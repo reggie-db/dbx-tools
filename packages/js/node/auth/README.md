@@ -36,3 +36,20 @@ before passing it to either `createProviderAuthWithStorage` or
 `@dbx-tools/databricks-auth`'s `createPersistentAuthWithStorage`. No Postgres client is bundled.
 The standard package root exports generated contracts and `uniffiModule`, the
 generator-owned converter table used by dependent bindings.
+
+## Unverified JWT claims
+
+`unverifiedJwtClaims`, `unverifiedJwtClaimValue`, and
+`unverifiedJwtClaimValues` decode JWT metadata without validating the
+signature, issuer, audience, or expiration. Values use the `JsonValue` contract
+from [`@dbx-tools/json`](../json).
+
+```ts
+import { unverifiedJwtClaimValue } from "@dbx-tools/auth";
+import { JsonValue_Tags } from "@dbx-tools/json";
+
+const value = unverifiedJwtClaimValue(token, "active");
+if (value?.tag === JsonValue_Tags.Boolean) {
+  const active = value.inner.value;
+}
+```

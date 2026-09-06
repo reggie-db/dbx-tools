@@ -367,6 +367,21 @@ jobs:
           SECONDS=0
           trap 'status=$?; echo "phase=uniffi_packaging duration_seconds=$SECONDS status=$status"; exit "$status"' EXIT
           node .projen/uniffi-release.mjs build \
+            --crate "dbx-tools-json" \
+            --node "packages/js/node/json" \
+            --python "packages/py/json" \
+            --node-package "@dbx-tools/json" \
+            --python-package "dbx-tools-json" \
+            --cargo-target "${{ matrix.cargo }}" \
+            --node-triple "${{ matrix.node }}" \
+            --python-tag "${{ matrix.python }}" \
+            --os "${{ matrix.os }}" \
+            --cpu "${{ matrix.cpu }}" \
+            --libc "${{ matrix.libc }}" \
+            --version "$VERSION" \
+            --output "dist/release/dbx-tools-json/${{ matrix.node }}" \
+            --skip-build
+          node .projen/uniffi-release.mjs build \
             --crate "dbx-tools-auth" \
             --node "packages/js/node/auth" \
             --python "packages/py/auth" \
@@ -427,6 +442,20 @@ jobs:
             --output "dist/release/dbx-tools-google-auth/${{ matrix.node }}" \
             --skip-build
         shell: bash
+      - name: Upload dbx-tools-json native npm package
+        id: upload_dbx-tools-json_native_npm_package
+        uses: actions/upload-artifact@v7
+        with:
+          name: dbx-tools-json-${{ matrix.node }}-npm
+          path: dist/release/dbx-tools-json/${{ matrix.node }}/npm/*.tgz
+          retention-days: 7
+      - name: Upload dbx-tools-json Python wheel
+        id: upload_dbx-tools-json_python_wheel
+        uses: actions/upload-artifact@v7
+        with:
+          name: dbx-tools-json--${{ matrix.python }}--python-wheel
+          path: dist/release/dbx-tools-json/${{ matrix.node }}/python/*.whl
+          retention-days: 7
       - name: Upload dbx-tools-auth native npm package
         id: upload_dbx-tools-auth_native_npm_package
         uses: actions/upload-artifact@v7
@@ -558,6 +587,7 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |-
+          cargo publish --package "dbx-tools-json" --registry crates-io --no-verify
           cargo publish --package "dbx-tools-auth" --registry crates-io --no-verify
           cargo publish --package "dbx-tools-databricks" --registry crates-io --no-verify
           cargo publish --package "dbx-tools-databricks-auth" --registry crates-io --no-verify
@@ -596,6 +626,7 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.LOCAL_CARGO_TOKEN }}
         run: |-
+          cargo publish --package "dbx-tools-json" --registry "${{ vars.LOCAL_CARGO_REGISTRY }}" --no-verify
           cargo publish --package "dbx-tools-auth" --registry "${{ vars.LOCAL_CARGO_REGISTRY }}" --no-verify
           cargo publish --package "dbx-tools-databricks" --registry "${{ vars.LOCAL_CARGO_REGISTRY }}" --no-verify
           cargo publish --package "dbx-tools-databricks-auth" --registry "${{ vars.LOCAL_CARGO_REGISTRY }}" --no-verify
@@ -767,6 +798,8 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
         run: |-
+          node .projen/uniffi-release.mjs facade --node "packages/js/node/json" --node-package "@dbx-tools/json" --node-triple "linux-x64-gnu" --version "$RELEASE_VERSION" --output "dist/uniffi/facades/dbx-tools-json"
+          bun node_modules/@dbx-tools/projen/tasks/publish-npm.ts --directory "dist/uniffi/facades/dbx-tools-json/npm-facade" --version "$RELEASE_VERSION" $DRY_RUN
           node .projen/uniffi-release.mjs facade --node "packages/js/node/auth" --node-package "@dbx-tools/auth" --node-triple "linux-x64-gnu" --version "$RELEASE_VERSION" --output "dist/uniffi/facades/dbx-tools-auth"
           bun node_modules/@dbx-tools/projen/tasks/publish-npm.ts --directory "dist/uniffi/facades/dbx-tools-auth/npm-facade" --version "$RELEASE_VERSION" $DRY_RUN
           node .projen/uniffi-release.mjs facade --node "packages/js/node/databricks" --node-package "@dbx-tools/databricks" --node-triple "linux-x64-gnu" --version "$RELEASE_VERSION" --output "dist/uniffi/facades/dbx-tools-databricks"
@@ -785,6 +818,8 @@ jobs:
           trap 'rm -rf "$SMOKE_DIR"' EXIT
           cd "$SMOKE_DIR"
           npm init --yes >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund --package-lock=false "@dbx-tools/json@$RELEASE_VERSION"
+          node -e 'import("@dbx-tools/json")'
           npm install --ignore-scripts --no-audit --no-fund --package-lock=false "@dbx-tools/auth@$RELEASE_VERSION"
           node -e 'import("@dbx-tools/auth")'
           npm install --ignore-scripts --no-audit --no-fund --package-lock=false "@dbx-tools/databricks@$RELEASE_VERSION"
@@ -931,6 +966,25 @@ jobs:
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
+      - name: Download dbx-tools-json native wheels
+        id: download_dbx-tools-json_native_wheels
+        if: ${{ inputs.source_run_id == '' }}
+        uses: actions/download-artifact@v8
+        with:
+          pattern: dbx-tools-json--*--python-wheel
+          path: dist/json
+          merge-multiple: true
+      - name: Download recovered dbx-tools-json native wheels
+        id: download_recovered_dbx-tools-json_native_wheels
+        if: ${{ inputs.source_run_id != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          pattern: dbx-tools-json--*--python-wheel
+          path: dist/json
+          merge-multiple: true
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
       - name: Stamp workspace versions
         id: stamp_workspace_versions
         env:
@@ -956,6 +1010,7 @@ jobs:
           find dist/databricks -maxdepth 1 -name '*.whl' -print -quit | grep -q .
           find dist/databricks-auth -maxdepth 1 -name '*.whl' -print -quit | grep -q .
           find dist/google-auth -maxdepth 1 -name '*.whl' -print -quit | grep -q .
+          find dist/json -maxdepth 1 -name '*.whl' -print -quit | grep -q .
           find dist -type f \( -name '*.whl' -o -name '*.tar.gz' \) -print0 | xargs -0 uvx twine check
       - name: Upload distributions
         id: upload_distributions
@@ -1094,6 +1149,7 @@ jobs:
     needs:
       - verify-context
       - build-python
+      - publish-pypi-json
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -1144,6 +1200,7 @@ jobs:
     needs:
       - verify-context
       - build-python
+      - publish-pypi-json
       - publish-pypi-auth
       - publish-pypi-databricks
     runs-on: ubuntu-latest
@@ -1171,6 +1228,7 @@ jobs:
     needs:
       - verify-context
       - build-python
+      - publish-pypi-json
       - publish-pypi-auth
     runs-on: ubuntu-latest
     permissions:
@@ -1191,6 +1249,31 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/google-auth
+          skip-existing: true
+    timeout-minutes: 10
+  publish-pypi-json:
+    needs:
+      - verify-context
+      - build-python
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    environment:
+      name: pypi-dbx-tools-json
+      url: https://pypi.org/project/dbx-tools-json/
+    if: ${{ github.event_name == 'push' || (inputs.dry_run == false && (inputs.stage == 'all' || inputs.stage == 'python')) }}
+    steps:
+      - name: Download distributions
+        id: download_distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: python-distributions
+          path: dist
+      - name: Publish dbx-tools-json to PyPI
+        id: publish_dbx-tools-json_to_pypi
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/json
           skip-existing: true
     timeout-minutes: 10
 permissions:

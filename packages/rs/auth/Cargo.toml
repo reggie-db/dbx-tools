@@ -19,6 +19,7 @@ path = "uniffi-bindgen.rs"
 [dependencies]
 async-trait = { workspace = true }
 base64 = { workspace = true }
+dbx-tools-json = { version = "0.6.180", path = "../json", default-features = false }
 directories = { workspace = true }
 fs4 = { workspace = true }
 oauth2 = { workspace = true }

@@ -9,8 +9,12 @@
 import nativeModule from "./_bindings-ffi.ts";
 import { type UniffiRustFutureContinuationCallback, type UniffiForeignFutureDroppedCallback, type UniffiForeignFutureDroppedCallbackStruct, type UniffiForeignFutureResultRustBuffer, type UniffiForeignFutureCompleterustBuffer, type UniffiForeignFutureResultVoid, type UniffiForeignFutureCompletevoid, type UniffiVTableCallbackInterfaceDbxToolsAuthStorageAdapter,
 } from "./_bindings-ffi.ts";
-import { type FfiConverter, type UniffiByteArray, type UniffiGcObject, type UniffiHandle, type UniffiObjectFactory, type UniffiReferenceHolder, type UniffiRustCallStatus, AbstractFfiConverterByteArray, Cursor, FfiConverterArray, FfiConverterBool, FfiConverterInt64, FfiConverterObject, FfiConverterObjectWithCallbacks, FfiConverterOptional, FfiConverterUInt64, FfiConverterUInt8, RustBuffer, UniffiAbstractObject, UniffiEnum, UniffiError, UniffiInternalError, UniffiResult, UniffiRustCaller, destructorGuardSymbol, pointerLiteralSymbol, uniffiCreateFfiConverterString, uniffiCreateRecord, uniffiRustCallAsync, uniffiTraitInterfaceCall, uniffiTraitInterfaceCallAsyncWithError, uniffiTypeNameSymbol, variantOrdinalSymbol,
+import { JsonValue,
+} from "@dbx-tools/json";
+import { type FfiConverter, type UniffiByteArray, type UniffiGcObject, type UniffiHandle, type UniffiObjectFactory, type UniffiReferenceHolder, type UniffiRustCallStatus, AbstractFfiConverterByteArray, Cursor, FfiConverterArray, FfiConverterBool, FfiConverterInt64, FfiConverterMap, FfiConverterObject, FfiConverterObjectWithCallbacks, FfiConverterOptional, FfiConverterUInt64, FfiConverterUInt8, RustBuffer, UniffiAbstractObject, UniffiEnum, UniffiError, UniffiInternalError, UniffiResult, UniffiRustCaller, destructorGuardSymbol, pointerLiteralSymbol, uniffiCreateFfiConverterString, uniffiCreateRecord, uniffiRustCallAsync, uniffiTraitInterfaceCall, uniffiTraitInterfaceCallAsyncWithError, uniffiTypeNameSymbol, variantOrdinalSymbol,
 } from "@ubjs/core";
+import { uniffiModule as uniffiDbxToolsJsonModule } from "@dbx-tools/json";
+const { FfiConverterTypeJsonValue } = uniffiDbxToolsJsonModule.converters;
 const uniffiCaller = new UniffiRustCaller(() => ({ code: 0 }));
 
 const uniffiIsDebug =
@@ -139,6 +143,73 @@ export function credentialKey(provider: string, profile: string | undefined, sco
     );
     try {
         return FfiConverterString.lift(__rb);
+    } finally {
+        nativeModule().rustbuffer_free(__rb);
+    }
+    }
+
+/**
+ * Decode one JSON-compatible JWT claim without verifying the token.
+ */
+export function unverifiedJwtClaimValue(input: string, claim: string): JsonValue | undefined {
+    const __rb: Uint8Array = uniffiCaller.rustCall(
+            /*caller:*/ (callStatus) => {
+                return nativeModule().uniffi_dbx_tools_auth_fn_func_unverified_jwt_claim_value(
+        FfiConverterString.lower(input, nativeModule().rustbuffer_alloc),
+        FfiConverterString.lower(claim, nativeModule().rustbuffer_alloc),
+                callStatus);
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    );
+    try {
+        return FfiConverterOptionalTypeJsonValue.lift(__rb);
+    } finally {
+        nativeModule().rustbuffer_free(__rb);
+    }
+    }
+
+/**
+ * Decode one multi-valued JWT claim without verifying the token.
+ *
+ * Arrays return their values. String claims use the requested split behavior.
+ * Omitted options split on commas. An empty string produces no values, while
+ * surrounding whitespace and every other JSON type are preserved.
+ */
+export function unverifiedJwtClaimValues(input: string, claim: string, options: JwtClaimValuesOptions | undefined = undefined): Array<JsonValue> {
+    const __rb: Uint8Array = uniffiCaller.rustCall(
+            /*caller:*/ (callStatus) => {
+                return nativeModule().uniffi_dbx_tools_auth_fn_func_unverified_jwt_claim_values(
+        FfiConverterString.lower(input, nativeModule().rustbuffer_alloc),
+        FfiConverterString.lower(claim, nativeModule().rustbuffer_alloc),
+        FfiConverterOptionalTypeJwtClaimValuesOptions.lower(options, nativeModule().rustbuffer_alloc),
+                callStatus);
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    );
+    try {
+        return FfiConverterSequenceTypeJsonValue.lift(__rb);
+    } finally {
+        nativeModule().rustbuffer_free(__rb);
+    }
+    }
+
+/**
+ * Decode JWT claims without verifying the signature or validating any claim.
+ *
+ * The input may include a case-insensitive `Bearer` scheme and may omit the
+ * signature segment. Invalid inputs return an empty map.
+ */
+export function unverifiedJwtClaims(input: string): Map<string, JsonValue> {
+    const __rb: Uint8Array = uniffiCaller.rustCall(
+            /*caller:*/ (callStatus) => {
+                return nativeModule().uniffi_dbx_tools_auth_fn_func_unverified_jwt_claims(
+        FfiConverterString.lower(input, nativeModule().rustbuffer_alloc),
+                callStatus);
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    );
+    try {
+        return FfiConverterMapStringTypeJsonValue.lift(__rb);
     } finally {
         nativeModule().rustbuffer_free(__rb);
     }
@@ -283,6 +354,94 @@ const FfiConverterTypeAuthOptions = (() => {
              FfiConverterUInt64.allocationSize(value.lockTimeoutSeconds) +
              FfiConverterUInt64.allocationSize(value.loginTimeoutSeconds) +
              FfiConverterOptionalString.allocationSize(value.callbackImageSrc);
+
+        }
+    };
+    return new FFIConverter();
+})();
+
+/**
+ * String-claim splitting behavior for [`unverified_jwt_claim_values`].
+ */
+export enum JwtClaimSplit {
+    /**
+     * Split the claim on commas.
+     */
+    Comma,
+    /**
+     * Split the claim on ASCII or Unicode whitespace.
+     */
+    Whitespace,
+    /**
+     * Return the complete string claim as one value.
+     */
+    None
+}
+
+const FfiConverterTypeJwtClaimSplit = (() => {
+    type TypeName = JwtClaimSplit;
+    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+        readFromCursor(c: Cursor): TypeName {
+            switch (c.readI32()) {
+                case 1: return JwtClaimSplit.Comma;
+                case 2: return JwtClaimSplit.Whitespace;
+                case 3: return JwtClaimSplit.None;
+                default: throw new UniffiInternalError.UnexpectedEnumCase();
+            }
+        }
+        writeIntoCursor(value: TypeName, c: Cursor): void {
+            switch (value) {
+                case JwtClaimSplit.Comma: return c.writeI32(1);
+                case JwtClaimSplit.Whitespace: return c.writeI32(2);
+                case JwtClaimSplit.None: return c.writeI32(3);
+            }
+        }
+        allocationSize(value: TypeName): number {
+            return 4;
+        }
+    }
+    return new FFIConverter();
+})();
+
+/**
+ * Controls how [`unverified_jwt_claim_values`] reads string claims.
+ */
+export type JwtClaimValuesOptions = {
+    /**
+     * Delimiter used for string claims.
+     */
+    split: JwtClaimSplit
+}
+
+/**
+ * Generated factory for {@link JwtClaimValuesOptions} record objects.
+ */
+export const JwtClaimValuesOptions = (() => {
+    const defaults = () => ({
+    });
+    const create = (() => {
+        return uniffiCreateRecord<JwtClaimValuesOptions, ReturnType<typeof defaults>>(defaults);
+    })();
+    return Object.freeze({
+        create,
+        new: create,
+        defaults: () => Object.freeze(defaults()) as Partial<JwtClaimValuesOptions>,
+    });
+})();
+
+const FfiConverterTypeJwtClaimValuesOptions = (() => {
+    type TypeName = JwtClaimValuesOptions;
+    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+        readFromCursor(c: Cursor): TypeName {
+            return {
+                split: FfiConverterTypeJwtClaimSplit.readFromCursor(c)
+            };
+        }
+        writeIntoCursor(value: TypeName, c: Cursor): void {
+            FfiConverterTypeJwtClaimSplit.writeIntoCursor(value.split, c);
+        }
+        allocationSize(value: TypeName): number {
+            return FfiConverterTypeJwtClaimSplit.allocationSize(value.split);
 
         }
     };
@@ -1706,6 +1865,18 @@ const FfiConverterOptionalTypeAuthOptions = new FfiConverterOptional(FfiConverte
 // FfiConverter for boolean | undefined
 const FfiConverterOptionalBoolean = new FfiConverterOptional(FfiConverterBool);
 
+// FfiConverter for JsonValue | undefined
+const FfiConverterOptionalTypeJsonValue = new FfiConverterOptional(FfiConverterTypeJsonValue);
+
+// FfiConverter for JwtClaimValuesOptions | undefined
+const FfiConverterOptionalTypeJwtClaimValuesOptions = new FfiConverterOptional(FfiConverterTypeJwtClaimValuesOptions);
+
+// FfiConverter for Array<JsonValue>
+const FfiConverterSequenceTypeJsonValue = new FfiConverterArray(FfiConverterTypeJsonValue);
+
+// FfiConverter for Map<string, JsonValue>
+const FfiConverterMapStringTypeJsonValue = new FfiConverterMap(FfiConverterString, FfiConverterTypeJsonValue);
+
 
 /**
  * This should be called before anything else.
@@ -1739,6 +1910,15 @@ function uniffiEnsureInitialized() {
     }
     if (nativeModule().uniffi_dbx_tools_auth_checksum_func_credential_key() !== 22562) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_dbx_tools_auth_checksum_func_credential_key");
+    }
+    if (nativeModule().uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claim_value() !== 63358) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claim_value");
+    }
+    if (nativeModule().uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claim_values() !== 37183) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claim_values");
+    }
+    if (nativeModule().uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claims() !== 60939) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claims");
     }
     if (nativeModule().uniffi_dbx_tools_auth_checksum_method_providerauth_force_refresh_token() !== 35205) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_dbx_tools_auth_checksum_method_providerauth_force_refresh_token");
@@ -1784,6 +1964,8 @@ export default Object.freeze({
     FfiConverterTypeAuthError,
     FfiConverterTypeAuthOptions,
     FfiConverterTypeFileLayout,
+    FfiConverterTypeJwtClaimSplit,
+    FfiConverterTypeJwtClaimValuesOptions,
     FfiConverterTypeOAuthGrant,
     FfiConverterTypeProviderAuth,
     FfiConverterTypeProviderOptions,

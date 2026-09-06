@@ -5,4 +5,5 @@ cdylib_name = "dbx_tools_google_auth"
 strictTypeChecking = true
 
 [bindings.python.external_packages]
+dbx_tools_json = "dbx_tools.json.bindings"
 dbx_tools_auth = "dbx_tools.auth.bindings"

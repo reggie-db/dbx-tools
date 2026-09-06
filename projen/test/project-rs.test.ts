@@ -68,10 +68,10 @@ function stepNames(job: WorkflowJob): string[] {
 }
 
 describe("DBXToolsRustWorkspace", () => {
-  it("imports shared binding contracts through workspace dependencies", () => {
+  it("imports direct and transitive binding contracts through workspace dependencies", () => {
     const directory = mkdtempSync(join(tmpdir(), "project-rs-shared-"));
     try {
-      for (const name of ["auth", "provider"]) {
+      for (const name of ["json", "auth", "provider"]) {
         mkdirSync(join(directory, `packages/rs/${name}/src`), { recursive: true });
         writeFileSync(
           join(directory, `packages/rs/${name}/src/lib.rs`),
@@ -88,26 +88,36 @@ describe("DBXToolsRustWorkspace", () => {
         nodeRelease: false,
       });
       const rust = new DBXToolsRustWorkspace(project, {
-        workspaceDependencies: { shared: { package: "fixture-auth", path: "packages/rs/auth" } },
-        packages: { provider: { dependencies: { shared: { workspace: true } } } },
+        workspaceDependencies: {
+          json: { package: "fixture-json", path: "packages/rs/json" },
+          shared: { package: "fixture-auth", path: "packages/rs/auth" },
+        },
+        packages: {
+          auth: { dependencies: { json: { workspace: true } } },
+          provider: { dependencies: { shared: { workspace: true } } },
+        },
       });
       project.synth();
       assert.deepEqual(
         rust.pythonPackages.find((pkg) => pkg.directory === "provider")?.internalDependencies,
-        ["auth"],
+        ["json", "auth"],
       );
       const manifest = JSON.parse(
         readFileSync(join(directory, "packages/js/node/provider/package.json"), "utf8"),
       );
       assert.equal(manifest.dependencies["@fixture/auth"], "workspace:*");
-      assert.match(
-        readFileSync(join(directory, "packages/rs/provider/uniffi.toml"), "utf8"),
-        /fixture_auth = "fixture.auth.bindings"/,
-      );
+      assert.equal(manifest.dependencies["@fixture/json"], "workspace:*");
+      const uniffi = readFileSync(join(directory, "packages/rs/provider/uniffi.toml"), "utf8");
+      assert.match(uniffi, /fixture_auth = "fixture.auth.bindings"/);
+      assert.match(uniffi, /fixture_json = "fixture.json.bindings"/);
       assert.deepEqual(
         rust.bindingMappings.find((binding) => binding.crate === "fixture-provider")?.dependencies,
-        ["fixture-auth"],
+        ["fixture-json", "fixture-auth"],
       );
+      const tasks = JSON.parse(readFileSync(join(directory, ".projen/tasks.json"), "utf8")) as {
+        tasks: Record<string, { steps: Array<{ exec?: string }> }>;
+      };
+      assert.equal(tasks.tasks["rs:bindings:demo"]?.steps[0]?.exec, "bun run rs:bindings");
       assert.equal("publish-fixture-provider" in readWorkflow(directory).jobs, false);
     } finally {
       rmSync(directory, { recursive: true, force: true });

@@ -66,4 +66,19 @@ Both `create_provider_auth_with_storage` and
 with `create_storage_handle` (Node: `createStorageHandle`) before passing it to
 either factory.
 
+## Unverified JWT claims
+
+`unverified_jwt_claims` decodes the claims object from a two-part or three-part
+JWT, with or without a case-insensitive `Bearer` scheme. It does not verify the
+signature or validate the issuer, audience, expiration, or any other claim.
+Use it only when unverified token metadata is appropriate.
+
+`unverified_jwt_claim_value` reads one JSON-compatible claim.
+`unverified_jwt_claim_values` returns array members and accepts optional
+`JwtClaimValuesOptions`. String claims split on commas by default.
+`JwtClaimSplit` can select comma splitting, whitespace splitting, or no
+splitting. Returned values preserve their surrounding whitespace.
+The [`dbx-tools-json`](../json) package owns the `JsonValue` returned through
+the generated Node and Python bindings.
+
 See the [Node](../../js/node/auth) and [Python](../../py/auth) packages.

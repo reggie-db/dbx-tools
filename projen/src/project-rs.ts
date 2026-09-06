@@ -473,7 +473,7 @@ export class DBXToolsRustWorkspace {
     );
 
     const bindings = this.packages.filter((pkg) => pkg.uniffi);
-    const bindingDependencies = (pkg: DBXToolsRustProject, language: "node" | "python") =>
+    const directBindingDependencies = (pkg: DBXToolsRustProject, language: "node" | "python") =>
       bindings.filter(
         (dependency) =>
           dependency !== pkg &&
@@ -495,6 +495,23 @@ export class DBXToolsRustWorkspace {
             );
           }),
       );
+    const bindingDependencies = (
+      pkg: DBXToolsRustProject,
+      language: "node" | "python",
+    ): DBXToolsRustProject[] => {
+      const dependencies: DBXToolsRustProject[] = [];
+      const visited = new Set([pkg]);
+      const visit = (current: DBXToolsRustProject): void => {
+        for (const dependency of directBindingDependencies(current, language)) {
+          if (visited.has(dependency)) continue;
+          visited.add(dependency);
+          visit(dependency);
+          dependencies.push(dependency);
+        }
+      };
+      visit(pkg);
+      return dependencies;
+    };
     this.bindingMappings = orderRustBindings(
       bindings.map((pkg) => {
         const targets = pkg.packageOptions.bindings ?? ["node", "python"];
@@ -695,17 +712,17 @@ export class DBXToolsRustWorkspace {
     if (this.bindingMappings.some((binding) => binding.node)) {
       project.tasks.tryFind("pre-compile")?.spawn(bindingsTask);
     }
+    const bindingDemos = this.bindingMappings.flatMap((binding) => [
+      ...(binding.node && existsSync(resolve(project.outdir, binding.node, "test/cli.ts"))
+        ? [`bun ${binding.node}/test/cli.ts`]
+        : []),
+      ...(binding.python && existsSync(resolve(project.outdir, binding.python, "test/cli.py"))
+        ? [`uv run --project ${binding.python} ${binding.python}/test/cli.py`]
+        : []),
+    ]);
     project.addTask("rs:bindings:demo", {
       description: "Generate and run UniFFI Node and Python example CLIs",
-      exec: [
-        "bun run rs:bindings",
-        ...this.bindingMappings.flatMap((binding) => [
-          ...(binding.node ? [`bun ${binding.node}/test/cli.ts`] : []),
-          ...(binding.python
-            ? [`uv run --project ${binding.python} ${binding.python}/test/cli.py`]
-            : []),
-        ]),
-      ].join(" && "),
+      exec: ["bun run rs:bindings", ...bindingDemos].join(" && "),
     });
     if (releaseEnabled) {
       this.addReleaseWorkflow(project, options, releaseTargets(options));

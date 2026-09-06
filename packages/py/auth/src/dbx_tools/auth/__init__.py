@@ -10,6 +10,8 @@ __all__ = [
     "AuthOptions",
     "FileLayout",
     "InternalError",
+    "JwtClaimSplit",
+    "JwtClaimValuesOptions",
     "OAuthGrant",
     "ProviderAuth",
     "ProviderAuthProtocol",
@@ -24,4 +26,7 @@ __all__ = [
     "create_provider_auth_with_storage",
     "create_storage_handle",
     "credential_key",
+    "unverified_jwt_claim_value",
+    "unverified_jwt_claim_values",
+    "unverified_jwt_claims",
 ]

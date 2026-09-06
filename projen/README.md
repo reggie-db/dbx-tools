@@ -109,10 +109,12 @@ package root. Do not create a `nodeExports` binding subpath or a handwritten
 type facade.
 
 Rust dependencies between binding-enabled workspace crates become Node
-`workspace:*` and Python `internalDependencies` automatically. Python generation
-selects the owning crate and supplies `external_packages` imports. UBRN currently
-emits every linked component; the generation task discards dependency outputs
-and rewrites their imports to the owning package root, including its generated
+`workspace:*` and Python `internalDependencies` automatically. The complete
+transitive binding dependency set is included because linked components can
+expose types owned by their own dependencies. Python generation selects each
+owning crate and supplies `external_packages` imports. UBRN currently emits
+every linked component; the generation task discards dependency outputs and
+rewrites their imports to the owning package root, including its generated
 `uniffiModule` converter table. It never copies a dependency's records or enums.
 Foreign callback adapters must first be wrapped in an object created by their
 own native library (`createStorageHandle` for auth), because callback registries

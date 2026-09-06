@@ -86,11 +86,18 @@ Primary package areas:
   to be a separate `shared-sdk-model` package with exactly one consumer.
 - `packages/js/node/model` and `packages/js/shared/model` - intent-based Model
   Serving endpoint selection and shared schemas/classification.
+- `packages/rs/json`, `packages/js/node/json`, and `packages/py/json` own the
+  cross-language JSON value contract for UniFFI packages. `JsonValue` preserves
+  null, boolean, numeric, string, array, and object values through generated
+  bindings. Keep parsing, raw-text JSON type predicates, and serde conversion
+  here. Dependent Rust crates import this type so their Node and Python
+  bindings reference the owning package instead of generating copies.
 - `packages/rs/auth`, `packages/js/node/auth`, and `packages/py/auth` own
   provider-neutral OAuth, token lifecycle, credential storage, and locking.
   Providers supply endpoints and acquisition policy; optional profiles and
-  canonical scope sets select credentials. Shared UniFFI contracts belong to
-  this crate, and dependent bindings import them rather than generating copies.
+  canonical scope sets select credentials. Shared authentication UniFFI
+  contracts belong to this crate, and dependent bindings import them rather
+  than generating copies.
   Rust and UniFFI records use composition, not class inheritance: provider
   options embed the shared `AuthOptions` record as optional `auth`. Omission
   uses its Rust defaults. Keep lifecycle durations and callback configuration

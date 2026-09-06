@@ -26,6 +26,7 @@
   "dependencies": {
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/databricks": "workspace:*",
+    "@dbx-tools/json": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
     "@ubjs/core": "0.31.0-5",
     "@ubjs/node": "0.31.0-5"

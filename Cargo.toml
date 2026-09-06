@@ -1,5 +1,5 @@
 [workspace]
-members = ["packages/rs/auth", "packages/rs/databricks", "packages/rs/databricks-auth", "packages/rs/google-auth"]
+members = ["packages/rs/auth", "packages/rs/databricks", "packages/rs/databricks-auth", "packages/rs/google-auth", "packages/rs/json"]
 default-members = []
 resolver = "2"
 

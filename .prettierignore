@@ -37,6 +37,8 @@
 **/*-lock.yaml
 **/*-lock.yml
 **/*.lock
+packages/js/node/json/src/bindings.ts
+packages/js/node/json/src/_bindings*.ts
 packages/js/node/auth/src/bindings.ts
 packages/js/node/auth/src/_bindings*.ts
 packages/js/node/databricks/src/bindings.ts
@@ -49,6 +51,7 @@ packages/py/auth/pyproject.toml
 packages/py/databricks/pyproject.toml
 packages/py/databricks-auth/pyproject.toml
 packages/py/google-auth/pyproject.toml
+packages/py/json/pyproject.toml
 packages/py/core/pyproject.toml
 packages/py/postgres/pyproject.toml
 packages/py/model/pyproject.toml
@@ -105,6 +108,7 @@ packages/js/node/email/index.ts
 packages/js/node/fs/index.ts
 packages/js/node/genie/index.ts
 packages/js/node/google-auth/index.ts
+packages/js/node/json/index.ts
 packages/js/node/model/index.ts
 packages/js/node/path/index.ts
 packages/js/node/postgres/index.ts

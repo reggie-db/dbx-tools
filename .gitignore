@@ -96,6 +96,9 @@ jspm_packages/
 .dev.client.test/
 **/.logs/
 target/
+packages/js/node/json/src/*dbx_tools_json.*
+packages/py/json/src/dbx_tools/json/bindings.py
+packages/py/json/src/dbx_tools/json/*dbx_tools_json.*
 packages/js/node/auth/src/*dbx_tools_auth.*
 packages/py/auth/src/dbx_tools/auth/bindings.py
 packages/py/auth/src/dbx_tools/auth/*dbx_tools_auth.*
@@ -115,6 +118,7 @@ packages/py/google-auth/src/dbx_tools/google_auth/*dbx_tools_google_auth.*
 !/packages/py/databricks/pyproject.toml
 !/packages/py/databricks-auth/pyproject.toml
 !/packages/py/google-auth/pyproject.toml
+!/packages/py/json/pyproject.toml
 !/packages/py/core/pyproject.toml
 !/packages/py/postgres/pyproject.toml
 !/packages/py/model/pyproject.toml

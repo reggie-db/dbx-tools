@@ -98,6 +98,7 @@
     "packages/js/node/fs",
     "packages/js/node/genie",
     "packages/js/node/google-auth",
+    "packages/js/node/json",
     "packages/js/node/model",
     "packages/js/node/path",
     "packages/js/node/postgres",
@@ -189,11 +190,24 @@
         "packages/rs/auth",
         "packages/rs/databricks",
         "packages/rs/databricks-auth",
-        "packages/rs/google-auth"
+        "packages/rs/google-auth",
+        "packages/rs/json"
       ],
       "bindings": [
         {
+          "crate": "dbx-tools-json",
+          "rust": "packages/rs/json",
+          "node": "packages/js/node/json",
+          "nodePackage": "@dbx-tools/json",
+          "python": "packages/py/json",
+          "pythonPackage": "dbx-tools-json",
+          "pythonModule": "dbx_tools.json"
+        },
+        {
           "crate": "dbx-tools-auth",
+          "dependencies": [
+            "dbx-tools-json"
+          ],
           "rust": "packages/rs/auth",
           "node": "packages/js/node/auth",
           "nodePackage": "@dbx-tools/auth",
@@ -213,6 +227,7 @@
         {
           "crate": "dbx-tools-databricks-auth",
           "dependencies": [
+            "dbx-tools-json",
             "dbx-tools-auth",
             "dbx-tools-databricks"
           ],
@@ -226,6 +241,7 @@
         {
           "crate": "dbx-tools-google-auth",
           "dependencies": [
+            "dbx-tools-json",
             "dbx-tools-auth"
           ],
           "rust": "packages/rs/google-auth",

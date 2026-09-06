@@ -35,6 +35,7 @@
 /packages/py/databricks/pyproject.toml linguist-generated
 /packages/py/google-auth/pyproject.toml linguist-generated
 /packages/py/graphiti/pyproject.toml linguist-generated
+/packages/py/json/pyproject.toml linguist-generated
 /packages/py/litellm/pyproject.toml linguist-generated
 /packages/py/model/pyproject.toml linguist-generated
 /packages/py/postgres/pyproject.toml linguist-generated

@@ -903,11 +903,19 @@ const rustWorkspace = new projenProject.DBXToolsRustWorkspace(root, {
         url: { workspace: true },
       },
     },
+    json: {
+      description: "Cross-language JSON parsing and value types for UniFFI packages",
+      dependencies: {
+        serde_json: { workspace: true },
+        uniffi: { workspace: true },
+      },
+    },
     auth: {
       description: "Provider-neutral OAuth, credential storage, and locking",
       dependencies: {
         "async-trait": { workspace: true },
         base64: { workspace: true },
+        "dbx-tools-json": { path: "../json", version: root.version, defaultFeatures: false },
         directories: { workspace: true },
         fs4: { workspace: true },
         oauth2: { workspace: true },

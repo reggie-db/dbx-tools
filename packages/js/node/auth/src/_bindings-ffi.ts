@@ -325,6 +325,21 @@ const DEFINITIONS = {
       ret: FfiType.RustBuffer,
       hasRustCallStatus: true,
     },
+    "uniffi_dbx_tools_auth_fn_func_unverified_jwt_claim_value": {
+      args: [FfiType.RustBuffer, FfiType.RustBuffer],
+      ret: FfiType.RustBuffer,
+      hasRustCallStatus: true,
+    },
+    "uniffi_dbx_tools_auth_fn_func_unverified_jwt_claim_values": {
+      args: [FfiType.RustBuffer, FfiType.RustBuffer, FfiType.RustBuffer],
+      ret: FfiType.RustBuffer,
+      hasRustCallStatus: true,
+    },
+    "uniffi_dbx_tools_auth_fn_func_unverified_jwt_claims": {
+      args: [FfiType.RustBuffer],
+      ret: FfiType.RustBuffer,
+      hasRustCallStatus: true,
+    },
     "uniffi_dbx_tools_auth_fn_method_providerauth_force_refresh_token": {
       args: [FfiType.Handle],
       ret: FfiType.Handle,
@@ -406,6 +421,21 @@ const DEFINITIONS = {
       hasRustCallStatus: false,
     },
     "uniffi_dbx_tools_auth_checksum_func_credential_key": {
+      args: [],
+      ret: FfiType.UInt16,
+      hasRustCallStatus: false,
+    },
+    "uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claim_value": {
+      args: [],
+      ret: FfiType.UInt16,
+      hasRustCallStatus: false,
+    },
+    "uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claim_values": {
+      args: [],
+      ret: FfiType.UInt16,
+      hasRustCallStatus: false,
+    },
+    "uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claims": {
       args: [],
       ret: FfiType.UInt16,
       hasRustCallStatus: false,
@@ -627,6 +657,9 @@ interface NativeModuleInterface {
     uniffi_dbx_tools_auth_fn_func_create_provider_auth_with_storage(options: Uint8Array, storage: bigint): bigint;
     uniffi_dbx_tools_auth_fn_func_create_storage_handle(storage: bigint, uniffi_out_err: UniffiRustCallStatus): bigint;
     uniffi_dbx_tools_auth_fn_func_credential_key(provider: Uint8Array, profile: Uint8Array, scopes: Uint8Array, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
+    uniffi_dbx_tools_auth_fn_func_unverified_jwt_claim_value(input: Uint8Array, claim: Uint8Array, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
+    uniffi_dbx_tools_auth_fn_func_unverified_jwt_claim_values(input: Uint8Array, claim: Uint8Array, options: Uint8Array, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
+    uniffi_dbx_tools_auth_fn_func_unverified_jwt_claims(input: Uint8Array, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
     uniffi_dbx_tools_auth_fn_method_providerauth_force_refresh_token(uniffiSelf: bigint): bigint;
     uniffi_dbx_tools_auth_fn_method_providerauth_logout(uniffiSelf: bigint): bigint;
     uniffi_dbx_tools_auth_fn_method_providerauth_refresh_rejected_token(uniffiSelf: bigint, staleAccessToken: Uint8Array): bigint;
@@ -644,6 +677,9 @@ interface NativeModuleInterface {
     uniffi_dbx_tools_auth_checksum_func_create_provider_auth_with_storage(): number;
     uniffi_dbx_tools_auth_checksum_func_create_storage_handle(): number;
     uniffi_dbx_tools_auth_checksum_func_credential_key(): number;
+    uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claim_value(): number;
+    uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claim_values(): number;
+    uniffi_dbx_tools_auth_checksum_func_unverified_jwt_claims(): number;
     uniffi_dbx_tools_auth_checksum_method_providerauth_force_refresh_token(): number;
     uniffi_dbx_tools_auth_checksum_method_providerauth_logout(): number;
     uniffi_dbx_tools_auth_checksum_method_providerauth_refresh_rejected_token(): number;

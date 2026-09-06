@@ -41,6 +41,9 @@ workspace = true
 [tool.uv.sources.dbx-tools-google-auth]
 workspace = true
 
+[tool.uv.sources.dbx-tools-json]
+workspace = true
+
 [tool.uv.sources.dbx-tools-core]
 workspace = true
 
@@ -58,4 +61,4 @@ workspace = true
 
 [tool.pyrefly]
 ignore-errors-in-generated-code = true
-project-excludes = ["packages/py/auth/src/dbx_tools/auth/bindings.py", "packages/py/auth/src/dbx_tools/auth/__init__.py", "packages/py/databricks/src/dbx_tools/databricks/bindings.py", "packages/py/databricks/src/dbx_tools/databricks/__init__.py", "packages/py/databricks-auth/src/dbx_tools/databricks_auth/bindings.py", "packages/py/databricks-auth/src/dbx_tools/databricks_auth/__init__.py", "packages/py/google-auth/src/dbx_tools/google_auth/bindings.py", "packages/py/google-auth/src/dbx_tools/google_auth/__init__.py", "packages/py/model/src/dbx_tools/model/_retired_models.py"]
+project-excludes = ["packages/py/auth/src/dbx_tools/auth/bindings.py", "packages/py/auth/src/dbx_tools/auth/__init__.py", "packages/py/databricks/src/dbx_tools/databricks/bindings.py", "packages/py/databricks/src/dbx_tools/databricks/__init__.py", "packages/py/databricks-auth/src/dbx_tools/databricks_auth/bindings.py", "packages/py/databricks-auth/src/dbx_tools/databricks_auth/__init__.py", "packages/py/google-auth/src/dbx_tools/google_auth/bindings.py", "packages/py/google-auth/src/dbx_tools/google_auth/__init__.py", "packages/py/json/src/dbx_tools/json/bindings.py", "packages/py/json/src/dbx_tools/json/__init__.py", "packages/py/model/src/dbx_tools/model/_retired_models.py"]
