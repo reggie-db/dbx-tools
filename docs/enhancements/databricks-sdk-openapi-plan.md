@@ -39,13 +39,11 @@ versioned upstream source.
 
 ## Outputs
 
-The Node generator writes only Rust-owned artifacts:
-
-- `packages/rs/databricks-client/assets/openapi/<api>/openapi.json`;
-- `packages/rs/databricks-client/src/lib.rs`.
+The Node generator writes only Rust-owned OpenAPI documents under
+`packages/rs/client/assets/openapi/<api>/openapi.json`.
 
 Each JSON document is OpenAPI 3.0.3 so the Rust `progenitor` generator can
-consume it directly. The generated `dbx-tools-databricks-client` crate contains
+consume it directly from `build.rs`. The generated `dbx-tools-client` crate contains
 one public API module per modular SDK package. Each module exposes its own
 generated `Client` and types, which prevents operation and schema name
 collisions between services. Keeping this in a separate crate prevents its
@@ -53,9 +51,14 @@ large generated type surface and dependencies from reaching lower-level
 authentication consumers.
 
 The crate-root `Client` exposes those modules as fields such as
-`client.dataquality` and `client.jobs`. Its `new_with_client` constructor clones
-one `reqwest::Client` handle into every generated service client, so they share
-the same connection pool, TLS configuration, and default headers.
+`client.dataquality` and `client.jobs`. `Client::new` discovers standard
+Databricks authentication or accepts `DatabricksAuthOptions`.
+`from_auth_with_client` clones one caller-configured `reqwest::Client` handle
+into every generated service client, so they share the same connection pool,
+TLS configuration, and default headers.
+
+`progenitor` is a build dependency. Published runtime code depends only on
+`progenitor-client` and the libraries referenced by generated code.
 
 No output is written under `packages/js/openapi`.
 
@@ -67,7 +70,7 @@ No output is written under `packages/js/openapi`.
 2. Add every SDK as a development dependency of
    `@dbx-tools/databricks-openapi`.
 3. Write `dbxToolsConfig.databricksOpenapi` with the overrides file, JSON
-   output directory, Rust client path, and strict mode.
+   output directory, and strict mode.
 
 The root `openapi` task runs the Databricks generator before the existing tsoa
 generation path.
@@ -96,7 +99,8 @@ Generation follows this sequence:
 5. Stage every JSON document in a sibling temporary directory.
 6. Validate, optimize, and validate every staged document with the pinned
    Speakeasy executable.
-7. Stage the complete Rust client module.
+7. Run the Rust development generator against the staged documents, then stage
+   and rustfmt the complete static Rust client module.
 8. Replace all JSON documents and the Rust module as one rollback-capable batch.
 
 Any failure before the commit phase leaves every existing output unchanged. A
@@ -129,7 +133,7 @@ Run:
 bun run openapi
 bun test test
 cargo fmt --all -- --check
-cargo check -p dbx-tools-databricks
+cargo check -p dbx-tools-client
 ```
 
 The Rust check compiles every generated `progenitor` module against the

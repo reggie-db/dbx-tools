@@ -37,7 +37,6 @@ export async function generateDatabricksOpenapi(
         rustSpecPath: join(config.rustOutputDirectory, output, "openapi.json"),
       };
     }),
-    config.rustClientPath,
     options.artifactTools,
   );
 }

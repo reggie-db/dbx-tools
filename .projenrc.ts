@@ -279,7 +279,7 @@ project.applyToProjects(root, { identifierName: "cli-appkit-env", tags: "cli" },
 // tag, and the native OAuth implementation stays in the generated Databricks binding.
 project.applyToProjects(root, { identifierName: "cli-auth", tags: "cli" }, (p) => {
   p.package.addField("description", "Commander CLI for Databricks OAuth");
-  p.addDeps("@dbx-tools/databricks@workspace:*");
+  p.addDeps("@dbx-tools/core-rs@workspace:*");
 });
 
 // node-genie: the server-side Genie driver (live chat + space metadata).
@@ -306,8 +306,7 @@ project.applyToProjects(root, { identifierName: "model", tags: "node" }, (p) => 
   );
 });
 
-// node-databricks: generic Databricks/cloud infra with NO AppKit requirement -
-// workspace URL/id resolution + cloud provider/region detection (fetches
+// node-databricks: workspace URL/id resolution + cloud provider/region detection (fetches
 // AWS/GCP/Azure IP-range feeds, DNS via node:dns, disk cache). Consumes
 // node-appkit for the optional execution-context client + node-core for fs
 // stat. AppKit's facade owns client construction; workspace/DBFS calls cross
@@ -315,7 +314,7 @@ project.applyToProjects(root, { identifierName: "model", tags: "node" }, (p) => 
 project.applyToProjects(root, { identifierName: "databricks", tags: "node" }, (p) => {
   p.package.addField(
     "description",
-    "Databricks workspace, filesystem, cloud, runtime, and CLI utilities",
+    "Databricks workspace, filesystem, cloud, and network utilities",
   );
   p.addDeps(
     "@dbx-tools/appkit@workspace:*",
@@ -338,8 +337,7 @@ project.applyToProjects(root, { identifierName: "databricks-openapi", tags: "nod
   projectJs.addPackageFiles(p, "openapi-overrides.yaml");
   p.dbxToolsConfig.databricksOpenapi = {
     overrides: "openapi-overrides.yaml",
-    rustOutputDirectory: "../../../rs/databricks-client/assets/openapi",
-    rustClientPath: "../../../rs/databricks-client/src/lib.rs",
+    rustOutputDirectory: "../../../rs/client/assets/openapi",
     strict: true,
   };
 });
@@ -934,7 +932,7 @@ const rustWorkspace = new projenProject.DBXToolsRustWorkspace(root, {
       defaultFeatures: false,
       features: ["client-api-ring", "server-api-ring"],
     },
-    progenitor: "=0.14.0",
+    progenitor: { version: "=0.14.0", defaultFeatures: false },
     "progenitor-client": "=0.14.0",
     reqwest: { version: "0.12", defaultFeatures: false, features: ["json", "rustls-tls"] },
     regex: "1",
@@ -963,7 +961,7 @@ const rustWorkspace = new projenProject.DBXToolsRustWorkspace(root, {
     wiremock: "0.6",
   },
   packages: {
-    databricks: {
+    core: {
       description: "Databricks runtime, authentication, caching, and filesystem primitives",
       dependencies: {
         "async-trait": { workspace: true },
@@ -989,13 +987,13 @@ const rustWorkspace = new projenProject.DBXToolsRustWorkspace(root, {
         uuid: { workspace: true },
       },
     },
-    "databricks-client": {
+    client: {
       description: "Generated Rust clients for Databricks workspace and account APIs",
       dependencies: {
         bytes: { workspace: true },
         chrono: { version: "0.4", features: ["serde"] },
+        [`${root.scope}-core`]: { path: "../core" },
         futures: { workspace: true },
-        progenitor: { workspace: true },
         "progenitor-client": { workspace: true },
         reqwest: {
           version: "0.13",
@@ -1004,15 +1002,28 @@ const rustWorkspace = new projenProject.DBXToolsRustWorkspace(root, {
         },
         serde: { workspace: true },
         serde_json: { workspace: true },
+        thiserror: { workspace: true },
         uuid: { workspace: true, features: ["serde"] },
+      },
+      buildDependencies: {
+        openapiv3: "=2.2.0",
+        prettyplease: "=0.2.37",
+        progenitor: { workspace: true },
+        quote: "=1.0.47",
+        serde_json: { workspace: true },
+        syn: { version: "=2.0.119", features: ["full"] },
+      },
+      devDependencies: {
+        tempfile: { workspace: true },
+        tokio: { workspace: true },
       },
     },
     google: {
       description: "Google integrations including Application Default Credentials",
       dependencies: {
         "async-trait": { workspace: true },
-        [`${root.scope}-databricks`]: {
-          path: "../databricks",
+        [`${root.scope}-core`]: {
+          path: "../core",
           defaultFeatures: false,
         },
         "google-cloud-auth": { workspace: true },
@@ -1021,10 +1032,31 @@ const rustWorkspace = new projenProject.DBXToolsRustWorkspace(root, {
         uniffi: { workspace: true },
       },
     },
+    lakebase: {
+      description: "Lakebase address parsing, resource discovery, and database credentials",
+      dependencies: {
+        [`${root.scope}-client`]: { path: "../client" },
+        [`${root.scope}-core`]: { path: "../core" },
+        "mini-moka": { workspace: true },
+        "percent-encoding": { workspace: true },
+        serde: { workspace: true },
+        serde_json: { workspace: true },
+        thiserror: { workspace: true },
+        tracing: { workspace: true },
+        uniffi: { workspace: true },
+        url: { workspace: true },
+      },
+      devDependencies: {
+        tempfile: { workspace: true },
+        tokio: { workspace: true },
+        wiremock: { workspace: true },
+      },
+    },
     model: {
       description: "Databricks model discovery, caching, classification, and fuzzy resolution",
       dependencies: {
-        [`${root.scope}-databricks`]: { path: "../databricks" },
+        [`${root.scope}-client`]: { path: "../client" },
+        [`${root.scope}-core`]: { path: "../core" },
         "difflib-fast": { workspace: true },
         regex: { workspace: true },
         reqwest: { workspace: true },
@@ -1054,14 +1086,16 @@ const rustWorkspace = new projenProject.DBXToolsRustWorkspace(root, {
         "async-trait": { workspace: true },
         axum: "0.8",
         clap: { workspace: true },
-        [`${root.scope}-databricks`]: {
-          path: "../databricks",
-          defaultFeatures: false,
-        },
+        [`${root.scope}-client`]: { path: "../client" },
+        [`${root.scope}-core`]: { path: "../core", defaultFeatures: false },
         [`${root.scope}-model`]: { path: "../model" },
         "eventsource-stream": "0.2",
         "futures-util": "0.3",
-        reqwest: { workspace: true, features: ["stream"] },
+        reqwest: {
+          version: "0.13",
+          defaultFeatures: false,
+          features: ["json", "rustls", "stream"],
+        },
         serde: { workspace: true },
         "serde_json": { workspace: true },
         thiserror: { workspace: true },
@@ -1080,22 +1114,16 @@ const rustWorkspace = new projenProject.DBXToolsRustWorkspace(root, {
         "async-trait": { workspace: true },
         bytes: { workspace: true },
         clap: { workspace: true },
-        [`${root.scope}-databricks`]: {
-          path: "../databricks",
-          defaultFeatures: false,
-        },
+        [`${root.scope}-core`]: { path: "../core", defaultFeatures: false },
+        [`${root.scope}-lakebase`]: { path: "../lakebase" },
         futures: { workspace: true },
-        "mini-moka": { workspace: true },
         pgwire: { workspace: true },
         rustls: { workspace: true },
-        serde: { workspace: true },
-        "serde_json": { workspace: true },
         thiserror: { workspace: true },
         tokio: { workspace: true, features: ["signal"] },
         "tokio-util": { workspace: true },
         "tokio-rustls": { workspace: true },
         tracing: { workspace: true },
-        url: { workspace: true },
         "webpki-roots": { workspace: true },
       },
       devDependencies: {
@@ -1123,7 +1151,7 @@ const pythonPackages: projenProject.PythonPackageOptions[] = [
     directory: "postgres",
     description:
       "WorkspaceClient-backed Lakebase Postgres resolution, SQLAlchemy engines, advisory locks, and LISTEN/NOTIFY topic bus",
-    internalDependencies: ["core", "databricks"],
+    internalDependencies: ["core", "lakebase-rs"],
     dependencies: [
       "asyncpg>=0.30",
       "databricks-sdk>=0.63.0",
@@ -1164,10 +1192,9 @@ new projenProject.DBXToolsPythonWorkspace(root, {
   },
   release: true,
 });
-root.annotateGenerated("/packages/rs/databricks/assets/brand.yaml");
-root.annotateGenerated("/packages/rs/databricks/assets/logo-light.svg");
-root.annotateGenerated("/packages/rs/databricks-client/assets/openapi/**");
-root.annotateGenerated("/packages/rs/databricks-client/src/lib.rs");
+root.annotateGenerated("/packages/rs/core/assets/brand.yaml");
+root.annotateGenerated("/packages/rs/core/assets/logo-light.svg");
+root.annotateGenerated("/packages/rs/client/assets/openapi/**");
 new BrandPackageAssets(root);
 new ModelMetadataSource(root);
 root.addTask("demo:emitter", {

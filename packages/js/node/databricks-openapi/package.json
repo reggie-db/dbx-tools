@@ -140,8 +140,7 @@
   "dbxToolsConfig": {
     "databricksOpenapi": {
       "overrides": "openapi-overrides.yaml",
-      "rustOutputDirectory": "../../../rs/databricks-client/assets/openapi",
-      "rustClientPath": "../../../rs/databricks-client/src/lib.rs",
+      "rustOutputDirectory": "../../../rs/client/assets/openapi",
       "strict": true
     },
     "tags": [

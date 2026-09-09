@@ -1,0 +1,34 @@
+[package]
+name = "dbx-tools-lakebase"
+version = { workspace = true }
+edition = { workspace = true }
+rust-version = { workspace = true }
+description = "Lakebase address parsing, resource discovery, and database credentials"
+license = { workspace = true }
+repository = { workspace = true }
+
+[lib]
+name = "dbx_tools_lakebase"
+path = "src/lib.rs"
+crate-type = ["lib", "cdylib"]
+
+[[bin]]
+name = "dbx-tools-lakebase-uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+dbx-tools-client = { version = "0.6.186", path = "../client" }
+dbx-tools-core = { version = "0.6.186", path = "../core" }
+mini-moka = { workspace = true }
+percent-encoding = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uniffi = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true }
+wiremock = { workspace = true }

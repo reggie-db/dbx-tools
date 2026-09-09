@@ -37,7 +37,7 @@ use tokio::{
 use tokio_rustls::{client::TlsStream, TlsConnector};
 use tokio_util::codec::{Decoder, Encoder, Framed};
 
-use crate::databricks::ResolvedLakebase;
+use dbx_tools_lakebase::ResolvedLakebase;
 
 use super::{cancellation::PostgresCancellationMap, tunnel::PrefixedIo, ProxyError};
 

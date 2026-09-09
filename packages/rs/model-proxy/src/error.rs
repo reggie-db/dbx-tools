@@ -5,7 +5,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use dbx_tools_databricks::DatabricksClientError;
+use dbx_tools_client::ClientError;
 use dbx_tools_model::ModelError;
 use serde_json::json;
 
@@ -24,7 +24,7 @@ pub(crate) enum ProxyError {
     #[error("invalid JSON: {0}")]
     Json(#[from] serde_json::Error),
     #[error("Databricks request failed: {0}")]
-    Databricks(#[from] DatabricksClientError),
+    Databricks(#[from] ClientError),
     #[error("model resolution failed: {0}")]
     Model(#[from] ModelError),
 }
@@ -36,10 +36,7 @@ impl IntoResponse for ProxyError {
             | Self::EmbeddingModelNotFound(_)
             | Self::Json(_)
             | Self::Unsupported(_) => StatusCode::BAD_REQUEST,
-            Self::Databricks(DatabricksClientError::Authentication(_))
-            | Self::Model(ModelError::Databricks(DatabricksClientError::Authentication(_))) => {
-                StatusCode::UNAUTHORIZED
-            }
+            Self::Databricks(ClientError::Authentication(_)) => StatusCode::UNAUTHORIZED,
             Self::Upstream(_) | Self::Translation(_) | Self::Databricks(_) | Self::Model(_) => {
                 StatusCode::BAD_GATEWAY
             }

@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, time::Duration};
 
-use dbx_tools_databricks::{DatabricksAuthOptions, DatabricksClient, FileCache};
+use dbx_tools_client::Client;
+use dbx_tools_core::{DatabricksAuthOptions, FileCache};
 use dbx_tools_model::{
     endpoints_from_response, is_responses_only, lookup_models, model_search_query,
     model_service_names, models_payload, models_payload_with_capabilities,
@@ -396,7 +397,7 @@ async fn client_discovers_resolves_and_caches_the_live_catalogue() {
         ),
     )
     .unwrap();
-    let databricks = DatabricksClient::with_options(DatabricksAuthOptions {
+    let databricks = Client::with_options(DatabricksAuthOptions {
         profile: Some("DEFAULT".into()),
         config_file: Some(config_file.to_string_lossy().into_owned()),
         cache_dir: Some(directory.path().join("auth").to_string_lossy().into_owned()),

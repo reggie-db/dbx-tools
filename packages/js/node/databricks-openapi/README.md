@@ -13,10 +13,11 @@ packages.
   comments.
 - Supports narrow, source-cited YAML overrides for raw response details.
 - Validates OpenAPI 3.0.3 before and after Speakeasy optimization.
-- Generates a Rust `progenitor` client module from every validated document.
-- Commits JSON contracts and the Rust client module as one transactional batch.
+- Leaves Rust expansion to the client crate's `build.rs`.
+- Commits all JSON contracts as one transactional batch.
+- Preserves byte-identical files so Cargo does not rerun client generation.
 - Preserves every existing output when extraction, validation, optimization,
-  or Rust client staging fails.
+  or artifact staging fails.
 
 The generator is Databricks-specific and intentionally lives outside
 `@dbx-tools/projen`. This repository prepends its one-shot CLI to the existing
@@ -35,11 +36,10 @@ Unity Catalog, identity, Apps, sharing, and account proxy services exposed
 alongside workspace APIs.
 
 Every OpenAPI document is written under
-`packages/rs/databricks-client/assets/openapi/<api>/openapi.json`. The generated
-`packages/rs/databricks-client/src/lib.rs` exposes one Rust client module per
-API. No generated Node package or client is created. SDK packages are
-development dependencies of this generator and do not become Rust runtime
-dependencies.
+`packages/rs/client/assets/openapi/<api>/openapi.json`. The Rust crate expands
+one client module per API into Cargo's `OUT_DIR`. No generated Node package,
+Node client, or committed expanded Rust source is created. SDK packages and
+`progenitor` are generator inputs and do not become Rust runtime dependencies.
 
 ## Overrides
 
@@ -55,7 +55,6 @@ operation.
 - `ast` extracts HTTP operations and wire schemas.
 - `overrides` applies narrow raw response and media-type corrections.
 - `render` emits deterministic OpenAPI 3.0.3.
-- `artifacts` validates and optimizes JSON, generates the Rust module, and
-  commits outputs.
+- `artifacts` validates, optimizes, and commits JSON outputs.
 - `generator` coordinates one complete transactional generation.
 - `cli` runs the configured one-shot generator.

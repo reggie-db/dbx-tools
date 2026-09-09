@@ -106,10 +106,6 @@ export function readDatabricksOpenapiConfig(packageJsonPath: string): {
         packageRoot,
         text(raw.rustOutputDirectory, "databricksOpenapi.rustOutputDirectory"),
       ),
-      rustClientPath: relativePath(
-        packageRoot,
-        text(raw.rustClientPath, "databricksOpenapi.rustClientPath"),
-      ),
       strict:
         raw.strict === undefined
           ? true

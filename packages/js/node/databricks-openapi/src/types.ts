@@ -106,7 +106,6 @@ export interface DatabricksOpenapiConfig {
   inputs: DatabricksSdkInput[];
   overrides?: string;
   rustOutputDirectory: string;
-  rustClientPath: string;
   strict: boolean;
 }
 

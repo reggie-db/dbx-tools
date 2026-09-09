@@ -2,9 +2,8 @@
 
 use std::{collections::BTreeMap, time::Duration};
 
-use dbx_tools_databricks::{
-    platform_cache_root, DatabricksClient, DatabricksClientError, FileCache, FileCacheError,
-};
+use dbx_tools_client::Client;
+use dbx_tools_core::{platform_cache_root, FileCache, FileCacheError};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -26,22 +25,19 @@ const MODEL_CACHE_VERSION: u8 = 3;
 /// Client for discovering, caching, and resolving Databricks Model Serving endpoints.
 #[derive(Clone)]
 pub struct ModelClient {
-    client: DatabricksClient,
+    client: Client,
     cache: FileCache,
     status: ModelStatusResolver,
 }
 
 impl ModelClient {
     /// Create a model client with the default file-backed cache.
-    pub fn new(client: DatabricksClient) -> Result<Self, ModelError> {
+    pub fn new(client: Client) -> Result<Self, ModelError> {
         Self::with_cache_ttl(client, DEFAULT_MODEL_CACHE_TTL)
     }
 
     /// Create a model client with an explicit endpoint-cache lifetime.
-    pub fn with_cache_ttl(
-        client: DatabricksClient,
-        cache_ttl: Duration,
-    ) -> Result<Self, ModelError> {
+    pub fn with_cache_ttl(client: Client, cache_ttl: Duration) -> Result<Self, ModelError> {
         assert!(!cache_ttl.is_zero(), "model cache TTL must be positive");
         let key = format!("{:x}", Sha256::digest(client.host().as_bytes()));
         let cache = FileCache::new(
@@ -59,7 +55,7 @@ impl ModelClient {
     }
 
     /// Create a model client with an explicit endpoint cache.
-    pub fn with_cache(client: DatabricksClient, cache: FileCache) -> Result<Self, ModelError> {
+    pub fn with_cache(client: Client, cache: FileCache) -> Result<Self, ModelError> {
         Ok(Self::with_cache_and_status(
             client,
             cache,
@@ -69,7 +65,7 @@ impl ModelClient {
 
     /// Create a model client with explicit endpoint and retirement-status caches.
     pub fn with_cache_and_status(
-        client: DatabricksClient,
+        client: Client,
         cache: FileCache,
         status: ModelStatusResolver,
     ) -> Self {
@@ -140,7 +136,16 @@ impl ModelClient {
     }
 
     async fn fetch_models(&self) -> Result<Vec<ServingEndpointSummary>, ModelError> {
-        let value = self.client.get("/api/2.0/serving-endpoints").await?;
+        let response = self
+            .client
+            .modelserving
+            .model_serving_list_inference_endpoints()
+            .send()
+            .await
+            .map_err(|error| ModelError::Api(error.to_string()))?
+            .into_inner();
+        let value =
+            serde_json::to_value(response).map_err(|error| ModelError::Api(error.to_string()))?;
         let retired = self.status.retired_model_names().await?;
         endpoints_from_response_with_retired(&value, &retired)
     }
@@ -400,9 +405,9 @@ pub enum ModelError {
     /// Model retirement status could not be resolved.
     #[error(transparent)]
     Status(#[from] ModelStatusError),
-    /// A Databricks API request failed.
-    #[error(transparent)]
-    Databricks(#[from] DatabricksClientError),
+    /// A generated Databricks service request failed.
+    #[error("Databricks API request failed: {0}")]
+    Api(String),
     /// A Databricks API response did not contain the expected endpoint data.
     #[error("invalid Databricks model response: {0}")]
     InvalidResponse(&'static str),

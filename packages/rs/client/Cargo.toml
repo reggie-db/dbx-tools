@@ -1,0 +1,36 @@
+[package]
+name = "dbx-tools-client"
+version = { workspace = true }
+edition = { workspace = true }
+rust-version = { workspace = true }
+description = "Generated Rust clients for Databricks workspace and account APIs"
+license = { workspace = true }
+repository = { workspace = true }
+
+[lib]
+name = "dbx_tools_client"
+path = "src/lib.rs"
+
+[dependencies]
+bytes = { workspace = true }
+chrono = { version = "0.4", features = ["serde"] }
+dbx-tools-core = { version = "0.6.186", path = "../core" }
+futures = { workspace = true }
+progenitor-client = { workspace = true }
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls", "stream"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true }
+
+[build-dependencies]
+openapiv3 = "=2.2.0"
+prettyplease = "=0.2.37"
+progenitor = { workspace = true }
+quote = "=1.0.47"
+serde_json = { workspace = true }
+syn = { version = "=2.0.119", features = ["full"] }

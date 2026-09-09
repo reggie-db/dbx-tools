@@ -7,13 +7,11 @@ mod tunnel;
 
 use std::{io, sync::Arc, time::Duration};
 
-use dbx_tools_databricks::{parse_lakebase_address, DatabricksClientError};
+use dbx_tools_lakebase::{parse_lakebase_address, ClientError, LakebaseClient, LakebaseError};
 use pgwire::error::{PgWireClientError, PgWireError};
 use rustls::{ClientConfig, RootCertStore};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
-
-use crate::databricks::{DatabricksError, LakebaseClient};
 
 pub use statistics::{report_connection_stats, ConnectionStats};
 
@@ -246,10 +244,10 @@ impl ProxyError {
     }
 }
 
-impl From<DatabricksError> for ProxyError {
-    fn from(error: DatabricksError) -> Self {
+impl From<LakebaseError> for ProxyError {
+    fn from(error: LakebaseError) -> Self {
         match error {
-            DatabricksError::Client(DatabricksClientError::Authentication(error)) => {
+            LakebaseError::Client(ClientError::Authentication(error)) => {
                 Self::Authentication(error)
             }
             error => Self::Database(error.to_string()),

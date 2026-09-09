@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -44,15 +51,12 @@ test("preserves all existing outputs when a staged build fails", async () => {
   try {
     const first = plan(root, "first");
     const second = plan(root, "second");
-    const rustClientPath = join(root, "rust", "src", "openapi.rs");
     seedOldArtifacts(first);
     seedOldArtifacts(second);
-    mkdirSync(join(rustClientPath, ".."), { recursive: true });
-    writeFileSync(rustClientPath, "old-client");
     let optimized = 0;
 
     await assert.rejects(
-      writeOpenapiArtifacts([first, second], rustClientPath, {
+      writeOpenapiArtifacts([first, second], {
         ...TOOLS,
         optimize: () => {
           optimized += 1;
@@ -64,25 +68,26 @@ test("preserves all existing outputs when a staged build fails", async () => {
 
     assert.equal(readFileSync(first.rustSpecPath, "utf8"), "old-rust");
     assert.equal(readFileSync(second.rustSpecPath, "utf8"), "old-rust");
-    assert.equal(readFileSync(rustClientPath, "utf8"), "old-client");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("repeated generation produces byte-identical JSON and Rust artifacts", async () => {
+test("repeated generation preserves byte-identical JSON files", async () => {
   const root = mkdtempSync(join(tmpdir(), "databricks-openapi-repeat-"));
   try {
     const value = plan(root, "widgets");
-    const rustClientPath = join(root, "rust", "src", "openapi.rs");
-    await writeOpenapiArtifacts([value], rustClientPath, TOOLS);
-    const first = [readFileSync(value.rustSpecPath), readFileSync(rustClientPath)];
+    await writeOpenapiArtifacts([value], TOOLS);
+    const first = readFileSync(value.rustSpecPath);
+    const firstStat = statSync(value.rustSpecPath, { bigint: true });
 
-    await writeOpenapiArtifacts([value], rustClientPath, TOOLS);
-    const second = [readFileSync(value.rustSpecPath), readFileSync(rustClientPath)];
+    await writeOpenapiArtifacts([value], TOOLS);
+    const second = readFileSync(value.rustSpecPath);
+    const secondStat = statSync(value.rustSpecPath, { bigint: true });
 
-    assert.equal(first.length, second.length);
-    first.forEach((bytes, index) => assert.deepEqual(bytes, second[index]));
+    assert.deepEqual(first, second);
+    assert.equal(secondStat.ino, firstStat.ino);
+    assert.equal(secondStat.mtimeNs, firstStat.mtimeNs);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

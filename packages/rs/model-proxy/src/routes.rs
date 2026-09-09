@@ -13,7 +13,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use dbx_tools_databricks::DatabricksClient;
+use dbx_tools_client::Client;
 use dbx_tools_model::{
     codex_model_name, is_responses_only, models_payload_with_capabilities,
     ModelCapabilitiesResolver, ModelClass, ModelClient,
@@ -35,7 +35,7 @@ const ORIGINATOR_HEADER: &str = "originator";
 #[derive(Clone)]
 pub(crate) struct AppState {
     capabilities: ModelCapabilitiesResolver,
-    databricks: DatabricksClient,
+    databricks: Client,
     models: ModelClient,
     target: TargetWire,
     throttle: RequestThrottle,
@@ -44,7 +44,7 @@ pub(crate) struct AppState {
 impl AppState {
     pub(crate) fn new(
         capabilities: ModelCapabilitiesResolver,
-        databricks: DatabricksClient,
+        databricks: Client,
         models: ModelClient,
         target: TargetWire,
         tokens_per_minute: Option<NonZeroU64>,

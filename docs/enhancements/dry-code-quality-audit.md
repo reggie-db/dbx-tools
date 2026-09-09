@@ -9,8 +9,11 @@ public surface cannot be reviewed and maintained from its owning module.
 
 ## Sources Of Truth
 
-- `dbx-tools-databricks` owns Databricks authentication, rejected-token retry,
-  Lakebase address parsing, and the UniFFI contract.
+- `dbx-tools-core` owns Databricks authentication and shared runtime
+  primitives.
+- `dbx-tools-client` owns generated APIs, raw requests, and rejected-token
+  retry.
+- `dbx-tools-lakebase` owns Lakebase parsing and discovery.
 - `dbx-tools-model` owns server-side model discovery, model-name parsing,
   capability policy, retirement status, ranking, and Databricks model identity.
 - `@dbx-tools/shared-model` owns browser-safe schemas and request/response

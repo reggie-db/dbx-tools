@@ -13,7 +13,8 @@ use std::{
 };
 
 use clap::Parser;
-use dbx_tools_databricks::{init_logging, DatabricksClient};
+use dbx_tools_client::Client;
+use dbx_tools_core::{init_logging, DatabricksAuthOptions};
 use dbx_tools_model::{ModelCapabilitiesResolver, ModelClient};
 use protocol::TargetWire;
 use routes::AppState;
@@ -56,7 +57,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         max_request_bytes,
         tokens_per_minute,
     } = Cli::parse();
-    let databricks = DatabricksClient::new(profile).await?;
+    let databricks = Client::with_options(DatabricksAuthOptions {
+        profile,
+        prefer_user_to_machine: false,
+        ..Default::default()
+    })
+    .await?;
     let models = ModelClient::new(databricks.clone())?;
     let state = AppState::new(
         ModelCapabilitiesResolver::new()?,

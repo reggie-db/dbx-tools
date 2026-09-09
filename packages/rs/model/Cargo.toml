@@ -12,7 +12,8 @@ name = "dbx_tools_model"
 path = "src/lib.rs"
 
 [dependencies]
-dbx-tools-databricks = { version = "0.6.186", path = "../databricks" }
+dbx-tools-client = { version = "0.6.186", path = "../client" }
+dbx-tools-core = { version = "0.6.186", path = "../core" }
 difflib-fast = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true }
