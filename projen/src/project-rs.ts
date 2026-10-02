@@ -999,6 +999,9 @@ export class DBXToolsRustWorkspace extends Component {
           name: binary.binaryName,
           generated: true,
           data: {
+            binary: binary.binaryName,
+            crate: binary.crateName,
+            features: binary.cargoFeatures,
             targets: resolved.nativeTargets.filter((target) =>
               binary.assets.some((asset) => asset.os === target.os && asset.cpu === target.cpu),
             ),
@@ -1095,8 +1098,17 @@ export class DBXToolsRustWorkspace extends Component {
     }
     configureRustReleaseTask(project, plan);
     if (project.releaseCatalog.mode === "independent") {
-      if (plan.hasTargetOutputs && plan.targets.length) {
-        workflow.addJob("rust-build", rustBuildJob(plan, independentReleaseSetupSteps(project)));
+      if (plan.uniffiTargets.length) {
+        workflow.addJob(
+          "rust-uniffi",
+          rustBuildJob(plan, "uniffi", independentReleaseSetupSteps(project)),
+        );
+      }
+      if (plan.binaryTargets.length) {
+        workflow.addJob(
+          "rust-binaries",
+          rustBuildJob(plan, "binaries", independentReleaseSetupSteps(project)),
+        );
       }
       if (plan.publicCrates.length) {
         workflow.addJob("publish-cargo", independentRustCargoPublishJob(project, plan));
@@ -1117,8 +1129,11 @@ export class DBXToolsRustWorkspace extends Component {
       }
       return;
     }
-    if (plan.hasTargetOutputs && plan.targets.length) {
-      workflow.addJob("rust-build", rustBuildJob(plan));
+    if (plan.uniffiTargets.length) {
+      workflow.addJob("rust-uniffi", rustBuildJob(plan, "uniffi"));
+    }
+    if (plan.binaryTargets.length) {
+      workflow.addJob("rust-binaries", rustBuildJob(plan, "binaries"));
     }
     if (plan.publicCrates.length) {
       workflow.addJob("publish-cargo", rustCargoPublishJob(project, plan));
@@ -1127,7 +1142,7 @@ export class DBXToolsRustWorkspace extends Component {
     if (plan.releaseBinaries.length || plan.publicCrates.length) {
       workflow.addJob(
         "publish-github-release",
-        rustGitHubReleaseJob(plan.publicCrates.length > 0, plan.releaseBinaries.length > 0),
+        rustGitHubReleaseJob(plan, plan.publicCrates.length > 0, plan.releaseBinaries.length > 0),
       );
       registerPublicationJob(workflow, "publish-github-release");
     }
