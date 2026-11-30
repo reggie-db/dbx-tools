@@ -1037,6 +1037,7 @@
             "packages/js/cli/dbx-tools/test/lakebase-proxy-proxy.test.ts",
             "packages/js/cli/dbx-tools/test/model-gateway-cli.test.ts",
             "packages/js/cli/dbx-tools/test/model-gateway-server.test.ts",
+            "packages/js/cli/dbx-tools/test/model-gateway-token.test.ts",
             "packages/js/cli/dbx-tools/test/root.test.ts",
             "packages/js/cli/dbx-tools/test/runtime-commands.test.ts",
             "packages/js/cli/dbx-tools/test/runtime-dependencies.test.ts",
