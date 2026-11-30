@@ -6,7 +6,7 @@ Status: Implemented in source; pending the next dbx-tools release
 
 ## Scope
 
-`@dbx-tools/model` now consumes `@dbx-tools/dbx-model-catalog` for public model
+`@dbx-tools/model` now consumes `@dbx-tools/dbx-model-catalog` for public models
 metadata. The catalog replaces the runtime documentation and dataset parsing in
 `@dbx-tools/model`. Consumers now use the catalog's generated record contracts
 directly; workspace-aware selection remains owned by `@dbx-tools/model`.
@@ -49,15 +49,15 @@ Databricks lookup even when public documentation has not added it yet.
 
 ## Parser replacement mapping
 
-| Existing dbx-tools source                                   | Catalog replacement                                       |
-| ----------------------------------------------------------- | --------------------------------------------------------- |
-| Retirement documentation parser                             | `status`, retirement fields, identities, and aliases      |
-| Responses, apply-patch, image-input, and web-search parsers | `capabilities` and `modalities`                           |
-| models.dev and modelparams.dev normalization                | normalized capabilities and reasoning efforts             |
-| Databricks rate-limit parser                                | `rate_limits`                                             |
-| Databricks pricing parser                                   | `average_price.DBU.rates`                                 |
-| Public latency benchmark parser                             | `latency`                                                 |
-| LMArena dataset loader and percentile conversion            | direct `rankings` records                                 |
+| Existing dbx-tools source                                   | Catalog replacement                                  |
+| ----------------------------------------------------------- | ---------------------------------------------------- |
+| Retirement documentation parser                             | `status`, retirement fields, identities, and aliases |
+| Responses, apply-patch, image-input, and web-search parsers | `capabilities` and `modalities`                      |
+| models.dev and modelparams.dev normalization                | normalized capabilities and reasoning efforts        |
+| Databricks rate-limit parser                                | `rate_limits`                                        |
+| Databricks pricing parser                                   | `average_price.DBU.rates`                            |
+| Public latency benchmark parser                             | `latency`                                            |
+| LMArena dataset loader and percentile conversion            | direct `rankings` records                            |
 
 The local parsers, generated snapshots, mirror schemas, and compatibility
 adapters were removed. `modelCatalogRecordFor()` returns `CatalogModelRecord`

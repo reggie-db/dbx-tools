@@ -121,9 +121,14 @@ const ModelGatewayRuntimeOptionsShape = {
     .boolean()
     .default(false)
     .describe("Prefer system.ai services over serving endpoints for non-exact model selection."),
-  listen: listenAddressSchema({ port: 4000, loopback: true }).describe(
-    "Loopback listener address.",
+  listen: listenAddressSchema({ host: "0.0.0.0", port: 4000 }).describe(
+    "Model-gateway listener address.",
   ),
+  allowLoopback: z
+    .boolean()
+    .default(true)
+    .describe("Allow unauthenticated requests from a direct loopback connection.")
+    .meta({ env: "MODEL_GATEWAY_ALLOW_LOOPBACK" }),
   profile: ModelGatewayProfilesSchema,
   bodyLimit: z.string().trim().min(1).default("100mb").describe("Maximum JSON request body size."),
   bearerToken: z
@@ -142,6 +147,10 @@ const ModelGatewayRuntimeOptionsShape = {
 export const ModelGatewayOptionsSchema = ModelSelectionOptionsSchema.safeExtend(
   ModelGatewayRuntimeOptionsShape,
 )
+  .refine((options) => options.allowLoopback || options.bearerToken !== undefined, {
+    message: "A bearer token is required when loopback access is disabled.",
+    path: ["bearerToken"],
+  })
   .strict()
   .describe("Model-gateway server configuration.");
 
@@ -175,11 +184,32 @@ export const ModelGatewayCliOptionsSchema = ModelSelectionOptionsSchema.safeExte
     .min(1)
     .optional()
     .describe("Select a Smart Router model from a JSON or text file; use - for standard input."),
+  bearerTokenFile: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("File containing the model-gateway bearer token; created when missing or empty.")
+    .meta({ env: "MODEL_GATEWAY_BEARER_TOKEN_FILE", helpDefault: false }),
 })
   .refine((options) => options.listen.port > 0, {
     message: "Port must be an integer from 1 through 65535.",
     path: ["listen"],
   })
+  .refine((options) => !(options.bearerToken && options.bearerTokenFile), {
+    message: "Bearer token and bearer token file are mutually exclusive.",
+    path: ["bearerTokenFile"],
+  })
+  .refine(
+    (options) =>
+      options.allowLoopback ||
+      options.bearerToken !== undefined ||
+      options.bearerTokenFile !== undefined,
+    {
+      message: "A bearer token or bearer token file is required when loopback access is disabled.",
+      path: ["bearerTokenFile"],
+    },
+  )
   .describe("Model-gateway command-line configuration.");
 
 export type ModelGatewayOptions = z.input<typeof ModelGatewayOptionsSchema>;

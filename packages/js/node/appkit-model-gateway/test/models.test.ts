@@ -76,6 +76,19 @@ describe("model gateway catalogue", () => {
     assert.equal(codexModelSlug(claude, true), "databricks/databricks-claude-test");
   });
 
+  it("publishes exact efforts and only documented defaults", () => {
+    const withoutDefault = target("gpt");
+    const withDefault = { ...target("gpt"), defaultReasoningEffort: "medium" as const };
+    const openAi = listModelsPayload([withDefault], false);
+    const codexWithoutDefault = listModelsPayload([withoutDefault], true);
+    const codexWithDefault = listModelsPayload([withDefault], true);
+
+    assert.deepEqual(openAi.data[0]?.reasoning_efforts, ["medium"]);
+    assert.equal(openAi.data[0]?.default_reasoning_effort, "medium");
+    assert.equal(codexWithoutDefault.models[0]?.default_reasoning_level, undefined);
+    assert.equal(codexWithDefault.models[0]?.default_reasoning_level, "medium");
+  });
+
   it("publishes Codex models after bundled priorities with GPT first", () => {
     const targets = [
       target("gpt", { responses: true, openResponses: false, customTools: true }),
@@ -295,7 +308,7 @@ function catalogTarget(id: string): ModelTarget {
     displayName: catalog.name,
     endpoint: {
       name: id,
-      family: catalog.family,
+      ...(catalog.family ? { family: catalog.family } : {}),
       class: ModelClass.ChatBalanced,
       catalog,
     },

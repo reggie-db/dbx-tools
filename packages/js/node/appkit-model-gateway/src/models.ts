@@ -137,6 +137,10 @@ function openAiModel(target: ModelTarget, includeCatalog: boolean): OpenAIModel 
     name: target.displayName,
     model_source: target.endpoint?.modelSource ?? "custom",
     task: target.endpoint?.task,
+    reasoning_efforts: target.reasoningEfforts,
+    ...(target.defaultReasoningEffort
+      ? { default_reasoning_effort: target.defaultReasoningEffort }
+      : {}),
     ...(includeCatalog ? { catalog: modelCatalogRecordFor(target.endpoint ?? target.id) } : {}),
     capabilities: {
       smart_router: target.id === SMART_ROUTER_MODEL_ID,
@@ -261,8 +265,8 @@ function codexModel(
       effort,
       description: REASONING_DESCRIPTIONS[effort] ?? `Use the ${effort} reasoning budget`,
     })),
-    ...(efforts.length > 0
-      ? { default_reasoning_level: efforts.includes("medium") ? "medium" : efforts[0] }
+    ...(target.defaultReasoningEffort
+      ? { default_reasoning_level: target.defaultReasoningEffort }
       : {}),
     shell_type: "unified_exec",
     visibility: "list",

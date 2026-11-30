@@ -6,6 +6,7 @@
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { refreshWorkspaceClientAuthentication } from "@dbx-tools/databricks";
+import { repairServingResponse } from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";
 import { stripUnsupportedChatFields } from "@dbx-tools/shared-model";
 import { upstreamUrl, type GatewayRoute } from "@dbx-tools/shared-model-gateway";
@@ -148,6 +149,16 @@ export function gatewayResponseHeaders(upstream: Headers): Headers {
     if (!BLOCKED_RESPONSE_HEADERS.has(name.toLowerCase())) headers.set(name, value);
   });
   return headers;
+}
+
+/** Repair direct Chat responses while leaving every other native protocol byte-identical. */
+export function repairDatabricksResponse(
+  route: Pick<GatewayRoute, "upstreamProtocol">,
+  response: Response,
+): Promise<Response> {
+  return route.upstreamProtocol === "databricks-chat"
+    ? repairServingResponse(response)
+    : Promise.resolve(response);
 }
 
 async function logUpstreamFailureBody(

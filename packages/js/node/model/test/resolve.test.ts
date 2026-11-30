@@ -229,7 +229,7 @@ describe("listServingEndpointsUncached model policy", () => {
         {
           name: "databricks-gpt-5-3-codex",
           family: "gpt",
-          reasoningEfforts: ["low", "medium", "high", "xhigh"],
+          reasoningEfforts: ["none", "low", "medium", "high", "xhigh"],
           supportsTools: true,
         },
         {

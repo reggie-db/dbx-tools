@@ -33,21 +33,6 @@ const geminiPartsResponse = {
 };
 
 describe("serving request sanitize", () => {
-  it("forces reasoning_effort none for GPT 5.6 with tools", () => {
-    for (const reasoningEffort of [undefined, "high"]) {
-      const result = JSON.parse(
-        rewriteServingBody(
-          JSON.stringify({
-            model: "databricks-gpt-5-6-sol",
-            tools: [{ type: "function" }],
-            ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
-          }),
-        ),
-      );
-      assert.equal(result.reasoning_effort, "none");
-    }
-  });
-
   it("leaves other models and compatible Astra requests unchanged", () => {
     for (const body of [
       JSON.stringify({
@@ -91,6 +76,7 @@ describe("serving request sanitize", () => {
         model: "databricks-gpt-5-6-sol",
         tools: [{ type: "function" }],
         reasoning_effort: "high",
+        store: true,
       }),
     });
 
@@ -99,7 +85,9 @@ describe("serving request sanitize", () => {
     assert.equal(rewritten.init, undefined);
     assert.equal(rewritten.input.headers.get("content-length"), null);
     assert.equal(rewritten.input.headers.get("content-encoding"), null);
-    assert.equal(JSON.parse(await rewritten.input.clone().text()).reasoning_effort, "none");
+    const body = JSON.parse(await rewritten.input.clone().text());
+    assert.equal(body.reasoning_effort, "high");
+    assert.equal(body.store, undefined);
   });
 
   it("intercepts Request-owned bodies without an init object", async () => {
@@ -122,7 +110,7 @@ describe("serving request sanitize", () => {
     await wrapped(request);
 
     assert.ok(received);
-    assert.equal(JSON.parse(await received.clone().text()).reasoning_effort, "none");
+    assert.equal(JSON.parse(await received.clone().text()).reasoning_effort, undefined);
   });
 
   it("routes Chat Completions with the configured model when the body omits it", async () => {
@@ -276,6 +264,8 @@ describe("serving response sanitize", () => {
       `data: ${JSON.stringify({
         choices: [{ delta: { content: { type: "text", text: "KPI summary" } } }],
       })}\n\n`,
+      "data: null\n\n",
+      "data: : keepalive\n\n",
       "data: [DONE]\n\n",
     ].join("");
     const bytes = new TextEncoder().encode(sse);
@@ -298,6 +288,7 @@ describe("serving response sanitize", () => {
     assert.equal(data[0].choices[0].delta.reasoning_content, "Planning the answer.");
     assert.equal(data[0].choices[0].delta.role, "assistant");
     assert.equal(data[1].choices[0].delta.content, "KPI summary");
+    assert.doesNotMatch(rewritten, /data: null|data: : keepalive/);
     assert.ok(rewritten.endsWith("data: [DONE]\n\n"));
   });
 

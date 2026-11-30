@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bundledModelCatalogIndex } from "@dbx-tools/dbx-model-catalog/snapshot";
+import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 
 import {
   estimateModelTokenPrice,
@@ -8,8 +9,10 @@ import {
   modelCatalogRecordFor,
   modelCatalogUpdatedAt,
   modelLatencyFor,
+  modelDefaultReasoningEffortFor,
   modelRankingsFor,
   modelRateLimitsFor,
+  modelReasoningEffortsFor,
   modelReasoningLevelsFor,
   modelTemperatureSupportFor,
 } from "../src/metadata.ts";
@@ -91,6 +94,39 @@ test("uses catalog reasoning efforts before local family defaults", () => {
   assert.ok(record);
   assert.ok(modelReasoningLevelsFor(record.id).length > 0);
   assert.ok(modelReasoningLevelsFor("unknown-model").length > 0);
+});
+
+test("preserves exact catalog efforts and only publishes concrete defaults", () => {
+  const record = bundledModelCatalogIndex.records.find(
+    (candidate) => candidate.capabilities.reasoning?.supported === true,
+  );
+  assert.ok(record);
+  const endpoint: ServingEndpointSummary = {
+    name: "workspace-reasoner",
+    catalog: {
+      ...record,
+      capabilities: {
+        ...record.capabilities,
+        reasoning: {
+          supported: true as const,
+          effort: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+          default_effort: "none" as const,
+        },
+      },
+    },
+  };
+
+  assert.deepEqual(modelReasoningEffortsFor(endpoint), [
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+  ]);
+  assert.equal(modelDefaultReasoningEffortFor(endpoint), "none");
+  assert.equal(modelDefaultReasoningEffortFor(record.id), undefined);
 });
 
 test("reports the direct catalog publication timestamp", () => {

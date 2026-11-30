@@ -195,6 +195,7 @@ export async function runGenieCode(input: RunGenieCodeOptions = {}): Promise<voi
           PATH: path,
           LISTEN: prepared.gatewayListen,
           DATABRICKS_CONFIG_PROFILE: prepared.profile,
+          DBX_TOOLS_MODEL_GATEWAY_ALLOW_LOOPBACK: "false",
           DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN: prepared.bearerToken,
         },
       },

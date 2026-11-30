@@ -683,18 +683,30 @@ dbx model-gateway [options] [command]
 | `--smart-router-route-ttl-seconds <value>`         | Seconds a logical turn remains pinned to its Smart Router-selected model. (default: 21600, env: SMART_ROUTER_ROUTE_TTL_SECONDS)                                            |
 | `--prefer-system-models`                           | Prefer system.ai services over serving endpoints for non-exact model selection. (default: false, env: PREFER_SYSTEM_MODELS)                                                |
 | `--no-prefer-system-models`                        | Disable prefer system.ai services over serving endpoints for non-exact model selection.                                                                                    |
-| `-l, --listen <value>`                             | Loopback listener address. (default: tcp://localhost:4000, env: LISTEN)                                                                                                    |
+| `-l, --listen <value>`                             | Model-gateway listener address. (default: tcp://0.0.0.0:4000, env: LISTEN)                                                                                                 |
+| `-a, --allow-loopback`                             | Allow unauthenticated requests from a direct loopback connection. (default: true, env: MODEL_GATEWAY_ALLOW_LOOPBACK)                                                       |
+| `--no-allow-loopback`                              | Disable allow unauthenticated requests from a direct loopback connection.                                                                                                  |
 | `--profile <value>`                                | Ordered Databricks profiles used for model discovery and rate-limit fallback. (env: DATABRICKS_CONFIG_PROFILE)                                                             |
 | `--body-limit <value>`                             | Maximum JSON request body size. (default: "100mb", env: BODY_LIMIT)                                                                                                        |
 | `-r, --runtime-info`                               | Print runtime implementation metadata. (default: false, env: RUNTIME_INFO)                                                                                                 |
 | `--no-runtime-info`                                | Disable print runtime implementation metadata.                                                                                                                             |
 | `--select-model-from <value>`                      | Select a Smart Router model from a JSON or text file; use - for standard input. (env: SELECT_MODEL_FROM)                                                                   |
+| `--bearer-token-file <value>`                      | File containing the model-gateway bearer token; created when missing or empty. (env: MODEL_GATEWAY_BEARER_TOKEN_FILE)                                                      |
 
 #### Commands
 
-| Command   | Description                            |
-| --------- | -------------------------------------- |
-| `service` | Install and manage the desktop service |
+| Command   | Description                                                 |
+| --------- | ----------------------------------------------------------- |
+| `token`   | Generate or print the configured model-gateway bearer token |
+| `service` | Install and manage the desktop service                      |
+
+### `dbx model-gateway token`
+
+Generate or print the configured model-gateway bearer token
+
+```sh
+dbx model-gateway token
+```
 
 ### `dbx model-gateway service`
 

@@ -42,6 +42,12 @@ export const OpenAIModelSchema = z.object({
   name: z.string().min(1),
   model_source: ModelSourceSchema.describe("API-derived foundation or custom model source."),
   task: z.string().optional(),
+  reasoning_efforts: z
+    .array(ReasoningEffortSchema)
+    .describe("Reasoning effort values accepted by this model."),
+  default_reasoning_effort: ReasoningEffortSchema.optional().describe(
+    "Documented reasoning effort used when the request omits an explicit value.",
+  ),
   capabilities: OpenAIModelCapabilitiesSchema,
   catalog: CatalogModelRecordWireSchema.optional().describe(
     "Optional direct model-catalog record requested with catalog=true.",

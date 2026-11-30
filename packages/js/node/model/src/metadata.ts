@@ -22,17 +22,25 @@ import {
   createModelCatalogIndex,
   type ModelCatalogIndex,
 } from "@dbx-tools/dbx-model-catalog/snapshot";
-import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
+import {
+  ReasoningEffortSchema,
+  type ReasoningEffort,
+  type ServingEndpointSummary,
+} from "@dbx-tools/shared-model";
 
 import { compareVersionTuples, versionTuple } from "./classify.ts";
 import { createMetadataCache, mergePreferFreshRecord } from "./metadata-cache.ts";
-import { modelFamily, modelSearchQuery } from "./policy.ts";
+import {
+  modelFamily,
+  modelReasoningEfforts as fallbackReasoningEfforts,
+  modelSearchQuery,
+} from "./policy.ts";
 import {
   defaultReasoningLevels,
   documentedReasoningLevels,
   parseReasoning,
   parseReasoningLevels,
-  type ReasoningLevel,
+  ReasoningLevel,
   type ReasoningModelCatalogue,
   uniqueReasoningLevels,
 } from "./reasoning-translation.ts";
@@ -278,6 +286,30 @@ export function modelReasoningLevelsFor(model: string | ServingEndpointSummary):
   return defaultReasoningLevels(primary);
 }
 
+/** Resolve exact catalog efforts, then learned and family fallback efforts. */
+export function modelReasoningEffortsFor(
+  model: string | ServingEndpointSummary,
+): ReasoningEffort[] {
+  const published = catalogReasoningEfforts(modelCatalogPolicyRecordFor(model));
+  if (published?.length) return published;
+  for (const identity of modelIdentities(model)) {
+    const learned = documentedReasoningLevels(identity, metadataIndex().learnedReasoning);
+    if (learned?.length) return uniqueReasoningEfforts(learned.map(reasoningEffort));
+  }
+  const primary = typeof model === "string" ? model : (model.modelServiceName ?? model.name);
+  return uniqueReasoningEfforts(fallbackReasoningEfforts(primary));
+}
+
+/** Resolve the concrete documented default effort, or undefined when omission is the default. */
+export function modelDefaultReasoningEffortFor(
+  model: string | ServingEndpointSummary,
+): ReasoningEffort | undefined {
+  const reasoning = modelCatalogPolicyRecordFor(model)?.capabilities.reasoning;
+  if (!reasoning?.supported || reasoning.default_effort == null) return undefined;
+  const parsed = ReasoningEffortSchema.safeParse(reasoning.default_effort);
+  return parsed.success ? parsed.data : undefined;
+}
+
 /** Return the active catalog publication timestamp. */
 export function modelCatalogUpdatedAt(): string {
   return metadataIndex().catalog.catalog.updated_at;
@@ -292,6 +324,28 @@ function catalogReasoningLevels(
     reasoning.effort.flatMap((effort) => parseReasoning(effort) ?? []),
   );
   return levels.length ? levels : undefined;
+}
+
+function catalogReasoningEfforts(
+  record: CatalogModelRecord | undefined,
+): ReasoningEffort[] | undefined {
+  const reasoning = record?.capabilities.reasoning;
+  if (!reasoning?.supported || !reasoning.effort?.length) return undefined;
+  const efforts = uniqueReasoningEfforts(
+    reasoning.effort.flatMap((effort) => {
+      const parsed = ReasoningEffortSchema.safeParse(effort);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  );
+  return efforts.length ? efforts : undefined;
+}
+
+function reasoningEffort(level: ReasoningLevel): ReasoningEffort {
+  return level === ReasoningLevel.ExtraHigh ? "xhigh" : level;
+}
+
+function uniqueReasoningEfforts(efforts: readonly ReasoningEffort[]): ReasoningEffort[] {
+  return [...new Set(efforts)];
 }
 
 function freezeLearnedCatalogue(

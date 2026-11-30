@@ -235,6 +235,9 @@ export class DatabricksModelRegistry implements ModelRegistry {
       endpoint,
       capabilities: { ...capabilities, ...override?.capabilities },
       reasoningEfforts: endpoint.reasoningEfforts ?? [],
+      ...(endpoint.defaultReasoningEffort
+        ? { defaultReasoningEffort: endpoint.defaultReasoningEffort }
+        : {}),
     };
   }
 

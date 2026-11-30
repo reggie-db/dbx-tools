@@ -8,6 +8,7 @@ import {
 } from "../src/metadata.ts";
 import {
   adaptRequestReasoning,
+  adaptRequestReasoningEffort,
   defaultReasoningLevels,
   formatReasoning,
   parseReasoning,
@@ -150,6 +151,50 @@ describe("remapReasoning and adaptRequestReasoning", () => {
     const absentEffort = adaptRequestReasoning({ model: "qwen-3-32b" }, qwenLevels);
     assert.equal(absentEffort.changed, false);
     assert.deepEqual(absentEffort.body, { model: "qwen-3-32b" });
+  });
+});
+
+describe("adaptRequestReasoningEffort", () => {
+  it("preserves exact efforts and removes unsupported no-reasoning requests", () => {
+    const exact = adaptRequestReasoningEffort(
+      {
+        reasoning_effort: "none",
+        reasoning: { effort: "minimal" },
+        output_config: { effort: "xhigh" },
+      },
+      ["none", "minimal", "low", "medium", "high", "xhigh"],
+    );
+    assert.equal(exact.changed, false);
+
+    const omitted = adaptRequestReasoningEffort(
+      {
+        reasoning_effort: "none",
+        reasoning: { effort: null },
+        output_config: { effort: "default" },
+      },
+      ["low", "medium", "high"],
+    );
+    assert.deepEqual(omitted.body, {});
+    assert.equal(omitted.changed, true);
+    assert.equal(omitted.wireEffort, undefined);
+  });
+
+  it("uses documented defaults and clamps recognized aliases dynamically", () => {
+    const defaulted = adaptRequestReasoningEffort(
+      { reasoning_effort: "none", output_config: { effort: "not-a-level" } },
+      ["low", "medium", "high"],
+      "medium",
+    );
+    assert.equal(defaulted.body.reasoning_effort, "medium");
+    assert.deepEqual(defaulted.body.output_config, { effort: "medium" });
+
+    const clamped = adaptRequestReasoningEffort({ reasoning_effort: "ultra" }, [
+      "minimal",
+      "low",
+      "medium",
+      "high",
+    ]);
+    assert.equal(clamped.body.reasoning_effort, "high");
   });
 });
 

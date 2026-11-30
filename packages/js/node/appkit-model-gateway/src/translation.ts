@@ -15,7 +15,7 @@ import {
   createDatabricksLanguageModel,
   type DatabricksLanguageModelProtocol,
 } from "@dbx-tools/model-protocol";
-import { log, toError } from "@dbx-tools/shared-core";
+import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import type { GatewayRoute } from "@dbx-tools/shared-model-gateway";
 import { streamText, type LanguageModel, type ToolSet } from "ai";
 
@@ -48,6 +48,9 @@ export async function translateGatewayRequest(
     ...(decoded.maxOutputTokens !== undefined ? { maxOutputTokens: decoded.maxOutputTokens } : {}),
     ...(decoded.temperature !== undefined ? { temperature: decoded.temperature } : {}),
     ...(decoded.topP !== undefined ? { topP: decoded.topP } : {}),
+    ...(decoded.reasoningEffort !== undefined && route.target.capabilities.responses
+      ? { providerOptions: { openai: { reasoningEffort: decoded.reasoningEffort } } }
+      : {}),
     maxRetries: 0,
     abortSignal: signal,
     onError: ({ error }) => {
@@ -70,16 +73,16 @@ export async function translateGatewayRequest(
   });
 
   if (body.stream === true) {
+    const prepared = await prepareGatewayStream(
+      result.stream as AsyncIterable<import("ai").TextStreamPart<ToolSet>>,
+    );
+    if ("error" in prepared) return translationErrorResponse(prepared.error);
     logger.debug("returning translated stream", {
       clientProtocol: route.clientProtocol,
       model: route.target.id,
     });
     return new Response(
-      encodeGatewayStream(
-        route.clientProtocol,
-        route.target.id,
-        result.stream as AsyncIterable<import("ai").TextStreamPart<ToolSet>>,
-      ),
+      encodeGatewayStream(route.clientProtocol, route.target.id, prepared.stream),
       {
         headers: {
           "cache-control": "no-cache",
@@ -111,6 +114,78 @@ export async function translateGatewayRequest(
       usage,
       finishReason,
     }),
+  );
+}
+
+async function prepareGatewayStream(
+  source: AsyncIterable<import("ai").TextStreamPart<ToolSet>>,
+): Promise<
+  | { readonly stream: AsyncIterable<import("ai").TextStreamPart<ToolSet>> }
+  | { readonly error: unknown }
+> {
+  const iterator = source[Symbol.asyncIterator]();
+  const buffered: import("ai").TextStreamPart<ToolSet>[] = [];
+  while (true) {
+    const next = await iterator.next();
+    if (next.done) return { stream: replayGatewayStream(buffered, iterator) };
+    buffered.push(next.value);
+    if (next.value.type === "error") {
+      await iterator.return?.();
+      return { error: next.value.error };
+    }
+    if (!isGatewayStreamPreamble(next.value.type)) {
+      return { stream: replayGatewayStream(buffered, iterator) };
+    }
+  }
+}
+
+async function* replayGatewayStream(
+  buffered: readonly import("ai").TextStreamPart<ToolSet>[],
+  iterator: AsyncIterator<import("ai").TextStreamPart<ToolSet>>,
+): AsyncGenerator<import("ai").TextStreamPart<ToolSet>> {
+  yield* buffered;
+  while (true) {
+    const next = await iterator.next();
+    if (next.done) return;
+    yield next.value;
+  }
+}
+
+function isGatewayStreamPreamble(type: import("ai").TextStreamPart<ToolSet>["type"]): boolean {
+  return (
+    type === "start" ||
+    type === "start-step" ||
+    type === "finish-step" ||
+    type === "text-start" ||
+    type === "text-end" ||
+    type === "reasoning-start" ||
+    type === "reasoning-end" ||
+    type === "raw"
+  );
+}
+
+function translationErrorResponse(error: unknown): Response {
+  const details = isRecord(error) ? error : {};
+  const statusCode = details.statusCode;
+  const status =
+    typeof statusCode === "number" &&
+    Number.isInteger(statusCode) &&
+    statusCode >= 400 &&
+    statusCode <= 599
+      ? statusCode
+      : 502;
+  const responseBody = typeof details.responseBody === "string" ? details.responseBody : undefined;
+  const headers = new Headers();
+  if (isRecord(details.responseHeaders)) {
+    for (const [name, value] of Object.entries(details.responseHeaders)) {
+      if (typeof value === "string") headers.set(name, value);
+    }
+  }
+  if (!headers.has("content-type")) headers.set("content-type", "application/json");
+  return new Response(
+    responseBody ??
+      JSON.stringify({ error: { type: "api_error", message: toError(error).message } }),
+    { status, headers },
   );
 }
 

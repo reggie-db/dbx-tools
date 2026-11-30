@@ -17,6 +17,7 @@ import {
   smartRouterCandidates,
 } from "@dbx-tools/appkit-model-gateway";
 import { createWorkspaceClient } from "@dbx-tools/databricks";
+import { ipInCidr } from "@dbx-tools/shared-core";
 import {
   resolveModelGatewayOptions,
   type ModelGatewayOptions,
@@ -26,7 +27,7 @@ import type express from "express";
 
 type AppKitServerOptions = NonNullable<Parameters<typeof server>[0]>;
 
-/** Resolve AppKit server settings for the loopback model gateway. */
+/** Resolve AppKit server settings for the standalone model gateway. */
 export function modelGatewayServerOptions(options: ModelGatewayOptions = {}): AppKitServerOptions {
   return appKitServerOptions(resolveModelGatewayOptions(options));
 }
@@ -39,16 +40,30 @@ function appKitServerOptions(options: ResolvedModelGatewayOptions): AppKitServer
   };
 }
 
-/** Require one bearer token without retaining or logging request credentials. */
-export function gatewayBearerMiddleware(token: string): express.RequestHandler {
-  const expected = createHash("sha256").update(token).digest();
+/** Access policy for standalone model-gateway HTTP routes. */
+export interface GatewayAccessOptions {
+  /** Allow a direct loopback socket peer without a bearer token. */
+  readonly allowLoopback: boolean;
+  /** Optional bearer token required for every other socket peer. */
+  readonly bearerToken?: string;
+}
+
+/** Allow direct loopback access or require one configured bearer token. */
+export function gatewayBearerMiddleware(options: GatewayAccessOptions): express.RequestHandler {
+  const expected = options.bearerToken
+    ? createHash("sha256").update(options.bearerToken).digest()
+    : undefined;
   return (request, response, next) => {
+    if (options.allowLoopback && isLoopbackPeer(request.socket.remoteAddress)) {
+      next();
+      return;
+    }
     const authorization = request.header("authorization");
     const match = /^Bearer\s+(.+)$/i.exec(authorization ?? "");
     const actual = createHash("sha256")
       .update(match?.[1] ?? "")
       .digest();
-    if (match && timingSafeEqual(actual, expected)) {
+    if (match && expected && timingSafeEqual(actual, expected)) {
       next();
       return;
     }
@@ -63,6 +78,12 @@ export function gatewayBearerMiddleware(token: string): express.RequestHandler {
         },
       });
   };
+}
+
+function isLoopbackPeer(address: string | undefined): boolean {
+  if (!address) return false;
+  const normalized = address.trim().replace(/^::ffff:/, "");
+  return ipInCidr(normalized, "127.0.0.0/8") || ipInCidr(normalized, "::1/128");
 }
 
 /** Start the foreground model gateway and keep its AppKit server active. */
@@ -86,9 +107,12 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
     plugins: [server(appKitServerOptions(resolved))],
     onPluginsReady(appkit) {
       appkit.server.extend((application) => {
-        if (resolved.bearerToken) {
-          application.use(gatewayBearerMiddleware(resolved.bearerToken));
-        }
+        application.use(
+          gatewayBearerMiddleware({
+            allowLoopback: resolved.allowLoopback,
+            ...(resolved.bearerToken ? { bearerToken: resolved.bearerToken } : {}),
+          }),
+        );
         application.get("/api/healthz", (_request, response) => {
           sendHealth(response);
         });

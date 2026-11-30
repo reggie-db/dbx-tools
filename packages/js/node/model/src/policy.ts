@@ -218,14 +218,6 @@ export function modelServingApi(name: string): "chat" | "responses" {
   return isResponsesOnly(name) ? "responses" : "chat";
 }
 
-/** Return the Chat Completions effort required when function tools are present. */
-export function chatToolReasoningEffort(name: string): ReasoningEffort | undefined {
-  const parsed = parseModelName(name);
-  if (!parsed || parsed.family !== "gpt") return undefined;
-  const [major = 0, minor = 0] = parsed.version;
-  return major === 5 && minor === 6 ? "none" : undefined;
-}
-
 /** Derive provider-specific model names from a Databricks model identity. */
 export function modelServiceNames(name: string): Record<string, string> {
   const parsed = parseModelName(name);

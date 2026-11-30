@@ -22,6 +22,10 @@
  */
 
 import { parseRecord, parse, isRecord, trimToNull } from "@dbx-tools/shared-core";
+import {
+  ReasoningEffort as ReasoningEffortValues,
+  type ReasoningEffort,
+} from "@dbx-tools/shared-model";
 import Fuse from "fuse.js";
 
 import { modelFamily, modelSearchQuery } from "./policy.ts";
@@ -121,6 +125,16 @@ const SUPPORTED_VALUES_PATTERN =
   /supported\s+values?\s+are\s*:?\s*(.+?)(?:\.?\s*(?:param|type|code)\b|$)/is;
 const TOKEN_PATTERN = /'([^']+)'|"([^"]+)"|`([^`]+)`|\b([a-z][a-z0-9_-]*)\b/gi;
 const MAX_JSON_UNWRAP_DEPTH = 8;
+const REASONING_EFFORTS = Object.values(ReasoningEffortValues);
+const REASONING_EFFORT_ORDER: readonly ReasoningEffort[] = [
+  ReasoningEffortValues.None,
+  ReasoningEffortValues.Minimal,
+  ReasoningEffortValues.Low,
+  ReasoningEffortValues.Medium,
+  ReasoningEffortValues.High,
+  ReasoningEffortValues.Xhigh,
+  ReasoningEffortValues.Max,
+];
 
 interface AliasDocument {
   readonly token: string;
@@ -157,6 +171,22 @@ export function parseReasoning(value: unknown): ReasoningLevel | undefined {
   return match.item.level;
 }
 
+/** Parse one provider or human effort label without collapsing `none` or `minimal`. */
+export function parseReasoningEffort(value: unknown): ReasoningEffort | "default" | undefined {
+  if (value == null) return undefined;
+  const normalized = normalizeReasoningToken(String(value));
+  if (!normalized) return undefined;
+  if (normalized === "default") return "default";
+  if (REASONING_EFFORTS.includes(normalized as ReasoningEffort)) {
+    return normalized as ReasoningEffort;
+  }
+  if (DISABLED_REASONING_TOKENS.has(normalized)) return ReasoningEffortValues.None;
+  if (["min", "tiny", "smallest"].includes(normalized)) return ReasoningEffortValues.Minimal;
+  const parsed = parseReasoning(normalized);
+  if (!parsed) return undefined;
+  return parsed === ReasoningLevel.ExtraHigh ? ReasoningEffortValues.Xhigh : parsed;
+}
+
 /**
  * Extract supported reasoning levels from an upstream error body.
  *
@@ -176,6 +206,21 @@ export function parseReasoningLevels(body: unknown): ReasoningLevel[] {
     }
   }
   return levels;
+}
+
+/** Extract exact supported reasoning efforts from an upstream error body. */
+export function parseReasoningEfforts(body: unknown): ReasoningEffort[] {
+  const efforts: ReasoningEffort[] = [];
+  const seen = new Set<ReasoningEffort>();
+  for (const text of collectTextLeaves(body)) {
+    for (const token of extractSupportedTokens(text)) {
+      const effort = parseReasoningEffort(token);
+      if (!effort || effort === "default" || seen.has(effort)) continue;
+      seen.add(effort);
+      efforts.push(effort);
+    }
+  }
+  return efforts;
 }
 
 /**
@@ -347,6 +392,67 @@ export interface AdaptedRequestReasoning {
 }
 
 /**
+ * Adapt exact reasoning effort fields using catalog-supported values.
+ *
+ * Exact values such as `none` and `minimal` are preserved. Unsupported disable,
+ * null, `default`, and unrecognized values use the documented default when one
+ * exists; otherwise the explicit effort is removed so the provider applies its
+ * native default.
+ */
+export function adaptRequestReasoningEffort(
+  body: Readonly<Record<string, unknown>>,
+  efforts: readonly ReasoningEffort[],
+  defaultEffort?: ReasoningEffort,
+): AdaptedRequestReasoning {
+  const reasoning = isRecord(body.reasoning) ? body.reasoning : undefined;
+  const outputConfig = isRecord(body.output_config) ? body.output_config : undefined;
+  const fields = [
+    Object.hasOwn(body, "reasoning_effort")
+      ? { owner: "body" as const, value: body.reasoning_effort }
+      : undefined,
+    reasoning && Object.hasOwn(reasoning, "effort")
+      ? { owner: "reasoning" as const, value: reasoning.effort }
+      : undefined,
+    outputConfig && Object.hasOwn(outputConfig, "effort")
+      ? { owner: "output_config" as const, value: outputConfig.effort }
+      : undefined,
+  ].filter((field) => field !== undefined);
+  if (fields.length === 0) return { body, changed: false };
+
+  let changed = false;
+  let wireEffort: ReasoningEffort | undefined;
+  const next: Record<string, unknown> = { ...body };
+  let nextReasoning = reasoning ? { ...reasoning } : undefined;
+  let nextOutputConfig = outputConfig ? { ...outputConfig } : undefined;
+
+  for (const field of fields) {
+    const adapted = adaptExactEffort(field.value, efforts, defaultEffort);
+    if (adapted) wireEffort ??= adapted;
+    if (adapted === undefined) {
+      changed = true;
+      if (field.owner === "body") delete next.reasoning_effort;
+      if (field.owner === "reasoning") delete nextReasoning!.effort;
+      if (field.owner === "output_config") delete nextOutputConfig!.effort;
+      continue;
+    }
+    if (field.value !== adapted) changed = true;
+    if (field.owner === "body") next.reasoning_effort = adapted;
+    if (field.owner === "reasoning") nextReasoning!.effort = adapted;
+    if (field.owner === "output_config") nextOutputConfig!.effort = adapted;
+  }
+
+  if (nextReasoning) {
+    if (Object.keys(nextReasoning).length > 0) next.reasoning = nextReasoning;
+    else delete next.reasoning;
+  }
+  if (nextOutputConfig) {
+    if (Object.keys(nextOutputConfig).length > 0) next.output_config = nextOutputConfig;
+    else delete next.output_config;
+  }
+  return changed ? { body: next, changed, wireEffort } : { body, changed, wireEffort };
+}
+
+/**
  * Rewrite `reasoning_effort` / `reasoning.effort` onto a supported ladder.
  *
  * Model-agnostic: callers supply the allowed levels (learned, documented, or
@@ -390,6 +496,31 @@ export function adaptRequestReasoning(
   return changed
     ? { body: next, changed: true, wireEffort: wire }
     : { body, changed: false, wireEffort: wire };
+}
+
+function adaptExactEffort(
+  requested: unknown,
+  efforts: readonly ReasoningEffort[],
+  defaultEffort: ReasoningEffort | undefined,
+): ReasoningEffort | undefined {
+  const supported = uniqueReasoningEfforts(efforts);
+  const fallback = defaultEffort;
+  const parsed = parseReasoningEffort(requested);
+  if (parsed === undefined || parsed === "default") return fallback;
+  if (supported.includes(parsed)) return parsed;
+  if (parsed === ReasoningEffortValues.None) return fallback;
+  if (supported.length === 0) return fallback;
+  const requestedIndex = REASONING_EFFORT_ORDER.indexOf(parsed);
+  const lower = supported
+    .filter((effort) => REASONING_EFFORT_ORDER.indexOf(effort) <= requestedIndex)
+    .sort(
+      (left, right) => REASONING_EFFORT_ORDER.indexOf(right) - REASONING_EFFORT_ORDER.indexOf(left),
+    )[0];
+  return lower ?? supported[0];
+}
+
+function uniqueReasoningEfforts(efforts: readonly ReasoningEffort[]): ReasoningEffort[] {
+  return [...new Set(efforts)];
 }
 
 /** Normalize labels for alias lookup (`Extra High` → `extra-high`). */

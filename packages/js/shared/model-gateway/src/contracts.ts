@@ -70,6 +70,9 @@ export const ModelTargetSchema = z
     reasoningEfforts: z
       .array(ReasoningEffortSchema)
       .describe("Reasoning effort values this target accepts."),
+    defaultReasoningEffort: ReasoningEffortSchema.optional().describe(
+      "Documented reasoning effort used when the request omits an explicit value.",
+    ),
   })
   .describe("One discovered model plus every alias accepted by the gateway.");
 

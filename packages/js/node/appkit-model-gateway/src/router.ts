@@ -60,6 +60,9 @@ export function resolveRoute(input: ResolveRouteInput): GatewayRoute {
   }
 
   if (clientProtocol === "openai-chat") {
+    if (features.tools && target.capabilities.reasoning && target.capabilities.responses) {
+      return translatedRoute(input);
+    }
     if (target.capabilities.chat && supportsTools(target, features)) {
       return directRoute(input, "databricks-chat", target.id);
     }

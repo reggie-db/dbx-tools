@@ -89,4 +89,47 @@ describe("Databricks AI SDK provider", () => {
     assert.equal(result.reasoningText, "Checking the result.");
     assert.equal(result.text, "The result is valid.");
   });
+
+  it("passes exact reasoning effort through the Responses provider", async () => {
+    let received: Request | undefined;
+    const model = createDatabricksLanguageModel({
+      ...baseOptions,
+      protocol: "responses",
+      fetch: async (input, init) => {
+        received = new Request(input, init);
+        return Response.json({
+          id: "resp_1",
+          object: "response",
+          created_at: 1,
+          status: "completed",
+          model: baseOptions.modelId,
+          output: [
+            {
+              id: "msg_1",
+              type: "message",
+              status: "completed",
+              role: "assistant",
+              content: [{ type: "output_text", text: "Done.", annotations: [] }],
+            },
+          ],
+          usage: {
+            input_tokens: 1,
+            input_tokens_details: { cached_tokens: 0 },
+            output_tokens: 1,
+            output_tokens_details: { reasoning_tokens: 0 },
+            total_tokens: 2,
+          },
+        });
+      },
+    });
+
+    await generateText({
+      model,
+      prompt: "Check the result.",
+      providerOptions: { openai: { reasoningEffort: "none" } },
+    });
+
+    assert.ok(received);
+    assert.deepEqual(JSON.parse(await received.clone().text()).reasoning, { effort: "none" });
+  });
 });

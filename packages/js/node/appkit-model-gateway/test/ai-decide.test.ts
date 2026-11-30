@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
+import { modelCatalogRecordFor } from "@dbx-tools/model";
 import { ModelClass, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 
 import { AiDecideRouterService } from "../src/ai-decide.ts";
@@ -73,12 +74,28 @@ describe("AiDecideRouterService", () => {
     assert.equal(state.candidates.length, 1);
     const benchmarks = state.candidates.find(({ id }) => id === "databricks-gpt-5-4-mini")
       ?.benchmarks as Record<string, number | null>;
-    assert.equal(benchmarks.best_catalog_rank, 54);
-    assert.equal(benchmarks.preference_rating, 1249.9484524077775);
-    assert.equal(benchmarks.normalized_response_time_ms, 3_840);
-    assert.equal(benchmarks.time_to_first_token_ms, 446.472);
-    assert.equal(benchmarks.output_tokens_per_second, 150.856);
-    assert.equal(benchmarks.successful_run_count, 5);
+    const catalog = modelCatalogRecordFor("databricks-gpt-5-4-mini");
+    assert.ok(catalog);
+    const ranked = [...catalog.rankings].sort((left, right) => left.rank - right.rank)[0];
+    const preferenceRating = catalog.rankings.find((ranking) => ranking.metric === "rating");
+    assert.equal(benchmarks.best_catalog_rank, ranked?.rank ?? null);
+    assert.equal(
+      benchmarks.preference_rating,
+      preferenceRating?.metric === "rating" ? preferenceRating.rating : null,
+    );
+    assert.equal(benchmarks.normalized_response_time_ms, catalog.latency?.score ?? null);
+    assert.equal(
+      benchmarks.time_to_first_token_ms,
+      catalog.latency?.measurements.time_to_first_token_ms ?? null,
+    );
+    assert.equal(
+      benchmarks.output_tokens_per_second,
+      catalog.latency?.measurements.output_tokens_per_second ?? null,
+    );
+    assert.equal(
+      benchmarks.successful_run_count,
+      catalog.latency?.measurements.successful_run_count ?? null,
+    );
     const instructions = (captured?.questions as { model: { instructions: string } }).model
       .instructions;
     assert.match(instructions, /Judge current_request/);

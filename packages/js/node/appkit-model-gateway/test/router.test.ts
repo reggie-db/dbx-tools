@@ -188,6 +188,28 @@ describe("model gateway routing", () => {
     );
   });
 
+  it("translates Chat tools for reasoning models through Responses when available", () => {
+    const target = fixtureTarget({ responses: true });
+    const route = resolveRoute({
+      clientProtocol: "openai-chat",
+      requestedModel: target.id,
+      features: { ...NO_FEATURES, tools: true },
+      target,
+    });
+
+    assert.equal(route.upstreamProtocol, "ai-sdk");
+    assert.equal(route.translateRequest, true);
+
+    const nonReasoningTarget = fixtureTarget({ responses: true, reasoning: false });
+    const direct = resolveRoute({
+      clientProtocol: "openai-chat",
+      requestedModel: nonReasoningTarget.id,
+      features: { ...NO_FEATURES, tools: true },
+      target: nonReasoningTarget,
+    });
+    assert.equal(direct.upstreamProtocol, "databricks-chat");
+  });
+
   it("routes embeddings only to embedding endpoints", () => {
     const target = fixtureTarget({
       chat: false,

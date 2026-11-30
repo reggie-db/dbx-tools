@@ -182,6 +182,7 @@ describe("managed Genie Code runtime", () => {
     const gateway = supervised[0]?.commands[0];
     assert.equal(gateway?.name, "gateway");
     assert.equal(gateway?.env?.DATABRICKS_CONFIG_PROFILE, "PROFILE");
+    assert.equal(gateway?.env?.DBX_TOOLS_MODEL_GATEWAY_ALLOW_LOOPBACK, "false");
     assert.equal(gateway?.env?.DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN, "sidecar-token");
     assert.equal(gateway?.env?.LISTEN, "tcp://127.0.0.1:4312");
     const genie = supervised[0]?.commands[1];

@@ -10,8 +10,7 @@ Use the foreground CLI for one local session:
 ```bash
 dbx model-gateway \
   --profile <primary-profile> \
-  --profile <fallback-profile> \
-  --listen tcp://127.0.0.1:4000
+  --profile <fallback-profile>
 ```
 
 Repeat `--profile` to define an ordered fallback list. Discovery, model
@@ -20,6 +19,43 @@ returns HTTP 429, the gateway retries the same model through the next profile
 whose workspace is not cooling down. Cooldowns are scoped to workspace and
 model id, not profile name, and the gateway returns to the first profile after
 the retry interval expires.
+
+The default listener is `tcp://0.0.0.0:4000`. Requests arriving directly from
+the local loopback interface may omit authentication. Other requests receive
+HTTP 401 unless a bearer token is configured. The gateway uses the direct
+socket peer and ignores forwarded-address headers for this decision.
+
+Use a token file for an installed service or a remotely reachable gateway:
+
+```bash
+dbx model-gateway \
+  --profile <profile> \
+  --bearer-token-file ~/.config/dbx-tools/model-gateway.token
+```
+
+If the file, its parent path, or its token value is missing, the gateway creates
+a random token through a cross-process check-lock-check sequence. It logs that
+the file was created or updated without logging the token, and restricts the
+file to mode `0600`.
+
+Disable unauthenticated loopback access when every request must provide the
+token:
+
+```bash
+dbx model-gateway \
+  --no-allow-loopback \
+  --bearer-token-file ~/.config/dbx-tools/model-gateway.token
+```
+
+The command fails before startup when loopback access is disabled without a
+token or token file. Print the effective token, creating the configured token
+file when needed, with:
+
+```bash
+dbx model-gateway \
+  --bearer-token-file ~/.config/dbx-tools/model-gateway.token \
+  token
+```
 
 The gateway uses `Retry-After` before a JSON `retry_after` field. A Databricks
 workspace tokens-per-minute response without explicit timing cools down for 60

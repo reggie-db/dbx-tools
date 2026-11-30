@@ -1004,6 +1004,7 @@
             "packages/js/node/appkit-model-gateway/test/router.test.ts",
             "packages/js/node/appkit-model-gateway/test/routes.test.ts",
             "packages/js/node/appkit-model-gateway/test/smart-router.test.ts",
+            "packages/js/node/appkit-model-gateway/test/translation.test.ts",
             "packages/js/node/appkit-model-gateway/test/transport.test.ts",
             "packages/js/node/appkit-web-search/test/allowlist.test.ts",
             "packages/js/node/appkit-web-search/test/html-text.test.ts",

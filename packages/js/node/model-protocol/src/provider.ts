@@ -114,7 +114,8 @@ function routeServingChatRequest(
   };
 }
 
-async function repairServingResponse(response: Response): Promise<Response> {
+/** Normalize Databricks Chat Completions responses to the public OpenAI-compatible wire shape. */
+export async function repairServingResponse(response: Response): Promise<Response> {
   const contentType = response.headers.get("content-type") ?? "";
   if (contentType.includes("text/event-stream") && response.body) {
     return rebuildServingResponse(response, rewriteServingResponseStream(response.body));

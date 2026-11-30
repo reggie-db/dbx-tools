@@ -5,6 +5,7 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,
@@ -22,6 +23,7 @@ import {
 import { Command } from "commander";
 
 import { selectSmartRouterModel, startModelGateway } from "./server.ts";
+import { createBearerToken, loadOrCreateBearerTokenFile } from "./token.ts";
 import { PACKAGE_VERSION } from "../../index.ts";
 import { databricksServiceAuthCommand } from "../service-auth.ts";
 
@@ -29,27 +31,42 @@ import { databricksServiceAuthCommand } from "../service-auth.ts";
 export interface ModelGatewayCliDependencies {
   start(options: ModelGatewayOptions): Promise<void>;
   select?(options: ModelGatewayOptions, input: unknown): Promise<Readonly<Record<string, unknown>>>;
+  /** Optional bearer-token generator for tests and embedding. */
+  createToken?(): string;
+  /** Optional bearer-token output boundary for tests and embedding. */
+  writeToken?(token: string): void;
   /** Optional service CLI boundary for tests and embedding. */
   readonly service?: CliServiceCliDependencies;
 }
 
+type ModelGatewayServiceOptions = ModelGatewayOptions & {
+  readonly bearerTokenFile?: string;
+};
+
 const DEFAULT_DEPENDENCIES: ModelGatewayCliDependencies = {
   start: startModelGateway,
   select: selectSmartRouterModel,
+  createToken: createBearerToken,
+  writeToken: (token) => process.stdout.write(`${token}\n`),
 };
 
 /** Build the tray-only model-gateway service definition. */
 export function modelGatewayServiceDefinition(
-  options: ModelGatewayOptions = {},
+  options: ModelGatewayServiceOptions = {},
   serviceOptions: Pick<CliServiceInstallOptions, "waitForAuth"> = {},
 ): CliServiceDefinition {
   const {
     runtimeInfo: _,
     bearerToken: _bearerToken,
     selectModelFrom: _selectModelFrom,
+    bearerTokenFile,
     ...resolved
   } = resolveModelGatewayCliOptions(options);
-  const host = urlHost(resolved.listen.host);
+  const persisted = {
+    ...resolved,
+    ...(bearerTokenFile ? { bearerTokenFile: resolve(bearerTokenFile) } : {}),
+  };
+  const host = urlHost(clientHost(resolved.listen.host));
   const waitForAuth = serviceOptions.waitForAuth ?? "auto";
   return defineService(import.meta.url, {
     id: "dbx-tools.cli-model-gateway",
@@ -58,7 +75,7 @@ export function modelGatewayServiceDefinition(
     authCommand: databricksServiceAuthCommand(waitForAuth, resolved.profile),
     command: {
       binName: "dbx-model-gateway",
-      arguments: serializeArgs(resolved),
+      arguments: serializeArgs(persisted),
     },
     menu: [
       {
@@ -91,12 +108,28 @@ export function buildProgram(
     const { runtimeInfo: _, selectModelFrom, ...serverOptions } = options;
     if (selectModelFrom) {
       const input = await readSelectionInput(selectModelFrom);
-      const selected = await (dependencies.select ?? selectSmartRouterModel)(serverOptions, input);
+      const { bearerTokenFile: _bearerTokenFile, ...selectionOptions } = serverOptions;
+      const selected = await (dependencies.select ?? selectSmartRouterModel)(
+        selectionOptions,
+        input,
+      );
       process.stdout.write(`${JSON.stringify(selected, null, 2)}\n`);
       return;
     }
-    await dependencies.start(serverOptions);
+    await dependencies.start(await resolveServerOptions(serverOptions));
   });
+  program
+    .command("token")
+    .description("Generate or print the configured model-gateway bearer token")
+    .action(async () => {
+      const options = modelGatewayOptions(program);
+      const token = options.bearerToken
+        ? options.bearerToken
+        : options.bearerTokenFile
+          ? await loadOrCreateBearerTokenFile(options.bearerTokenFile)
+          : (dependencies.createToken ?? createBearerToken)();
+      (dependencies.writeToken ?? DEFAULT_DEPENDENCIES.writeToken!)(token);
+    });
   const serviceCommand = buildServiceCommand((serviceOptions) => {
     return modelGatewayServiceDefinition(modelGatewayOptions(program), serviceOptions);
   }, dependencies.service);
@@ -110,6 +143,23 @@ function modelGatewayOptions(command: Command): ModelGatewayCliOptions {
 
 function urlHost(host: string): string {
   return host.includes(":") ? `[${host}]` : host;
+}
+
+function clientHost(host: string): string {
+  if (host === "0.0.0.0") return "127.0.0.1";
+  if (host === "::") return "::1";
+  return host;
+}
+
+async function resolveServerOptions(
+  options: Omit<ModelGatewayCliOptions, "runtimeInfo" | "selectModelFrom">,
+): Promise<ModelGatewayOptions> {
+  const { bearerTokenFile, ...serverOptions } = options;
+  if (!bearerTokenFile) return serverOptions;
+  return {
+    ...serverOptions,
+    bearerToken: await loadOrCreateBearerTokenFile(bearerTokenFile),
+  };
 }
 
 async function readSelectionInput(path: string): Promise<unknown> {

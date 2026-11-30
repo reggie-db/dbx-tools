@@ -5,6 +5,7 @@
  */
 
 import { isRecord } from "@dbx-tools/shared-core";
+import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
 import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
 import { dynamicTool, jsonSchema, type ModelMessage, type ToolSet } from "ai";
 
@@ -15,6 +16,7 @@ export interface DecodedGatewayRequest {
   readonly maxOutputTokens?: number;
   readonly temperature?: number;
   readonly topP?: number;
+  readonly reasoningEffort?: ReasoningEffort;
 }
 
 /** Decode one supported external protocol into AI SDK model messages and tools. */
@@ -36,7 +38,19 @@ export function decodeGatewayRequest(
       ? { temperature: finiteNumber(body.temperature) }
       : {}),
     ...(finiteNumber(body.top_p) !== undefined ? { topP: finiteNumber(body.top_p) } : {}),
+    ...reasoningEffortSetting(body),
   };
+}
+
+function reasoningEffortSetting(
+  body: Readonly<Record<string, unknown>>,
+): Pick<DecodedGatewayRequest, "reasoningEffort"> {
+  const reasoning = isRecord(body.reasoning) ? body.reasoning : undefined;
+  const outputConfig = isRecord(body.output_config) ? body.output_config : undefined;
+  const parsed = ReasoningEffortSchema.safeParse(
+    body.reasoning_effort ?? reasoning?.effort ?? outputConfig?.effort,
+  );
+  return parsed.success ? { reasoningEffort: parsed.data } : {};
 }
 
 function decodeResponsesMessages(body: Readonly<Record<string, unknown>>): ModelMessage[] {

@@ -188,20 +188,35 @@ async function* responsesEvents(
         delta: part.delta,
       });
     } else if (part.type === "tool-call") {
-      const index = toolIndexes.get(part.toolCallId) ?? outputIndex++;
+      let index = toolIndexes.get(part.toolCallId);
+      if (index === undefined) {
+        index = outputIndex++;
+        yield event("response.output_item.added", {
+          type: "response.output_item.added",
+          output_index: index,
+          item: {
+            id: `fc_${part.toolCallId}`,
+            type: "function_call",
+            call_id: part.toolCallId,
+            name: part.toolName,
+            arguments: "",
+            status: "in_progress",
+          },
+        });
+      }
       const item = {
         id: `fc_${part.toolCallId}`,
         type: "function_call",
         call_id: part.toolCallId,
         name: part.toolName,
-        arguments: JSON.stringify(part.input),
+        arguments: toolInputJson(part.input),
         status: "completed",
       };
       yield event("response.function_call_arguments.done", {
         type: "response.function_call_arguments.done",
         item_id: `fc_${part.toolCallId}`,
         output_index: index,
-        arguments: JSON.stringify(part.input),
+        arguments: toolInputJson(part.input),
       });
       yield event("response.output_item.done", {
         type: "response.output_item.done",
@@ -209,6 +224,7 @@ async function* responsesEvents(
         item,
       });
       output.push(item);
+      toolIndexes.delete(part.toolCallId);
     } else if (part.type === "finish") {
       usage = part.totalUsage;
     } else if (part.type === "error") {
@@ -240,6 +256,7 @@ async function* chatEvents(
     choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }],
   });
   const toolIndexes = new Map<string, number>();
+  const toolArgumentDeltas = new Set<string>();
   let nextToolIndex = 0;
   for await (const part of source) {
     if (part.type === "text-delta") {
@@ -276,6 +293,7 @@ async function* chatEvents(
         ],
       });
     } else if (part.type === "tool-input-delta") {
+      toolArgumentDeltas.add(part.id);
       yield data({
         id,
         object: "chat.completion.chunk",
@@ -296,6 +314,41 @@ async function* chatEvents(
           },
         ],
       });
+    } else if (part.type === "tool-call") {
+      let index = toolIndexes.get(part.toolCallId);
+      const started = index !== undefined;
+      if (index === undefined) {
+        index = nextToolIndex++;
+        toolIndexes.set(part.toolCallId, index);
+      }
+      if (!started || !toolArgumentDeltas.has(part.toolCallId)) {
+        yield data({
+          id,
+          object: "chat.completion.chunk",
+          created,
+          model,
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  {
+                    index,
+                    ...(!started ? { id: part.toolCallId, type: "function" } : {}),
+                    function: {
+                      ...(!started ? { name: part.toolName } : {}),
+                      arguments: toolInputJson(part.input),
+                    },
+                  },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        });
+      }
+      toolIndexes.delete(part.toolCallId);
+      toolArgumentDeltas.delete(part.toolCallId);
     } else if (part.type === "finish") {
       yield data({
         id,
@@ -332,6 +385,8 @@ async function* anthropicEvents(
   });
   let contentIndex = 0;
   const toolIndexes = new Map<string, number>();
+  const toolArgumentDeltas = new Set<string>();
+  const stoppedToolBlocks = new Set<string>();
   for await (const part of source) {
     if (part.type === "text-start") {
       yield sse("content_block_start", {
@@ -355,16 +410,49 @@ async function* anthropicEvents(
         content_block: { type: "tool_use", id: part.id, name: part.toolName, input: {} },
       });
     } else if (part.type === "tool-input-delta") {
+      toolArgumentDeltas.add(part.id);
       yield sse("content_block_delta", {
         type: "content_block_delta",
         index: toolIndexes.get(part.id) ?? 0,
         delta: { type: "input_json_delta", partial_json: part.delta },
       });
     } else if (part.type === "tool-input-end") {
-      yield sse("content_block_stop", {
-        type: "content_block_stop",
-        index: toolIndexes.get(part.id) ?? 0,
-      });
+      if (toolArgumentDeltas.has(part.id)) {
+        yield sse("content_block_stop", {
+          type: "content_block_stop",
+          index: toolIndexes.get(part.id) ?? 0,
+        });
+        stoppedToolBlocks.add(part.id);
+      }
+    } else if (part.type === "tool-call") {
+      let index = toolIndexes.get(part.toolCallId);
+      if (index === undefined) {
+        index = contentIndex++;
+        toolIndexes.set(part.toolCallId, index);
+        yield sse("content_block_start", {
+          type: "content_block_start",
+          index,
+          content_block: {
+            type: "tool_use",
+            id: part.toolCallId,
+            name: part.toolName,
+            input: {},
+          },
+        });
+      }
+      if (!toolArgumentDeltas.has(part.toolCallId)) {
+        yield sse("content_block_delta", {
+          type: "content_block_delta",
+          index,
+          delta: { type: "input_json_delta", partial_json: toolInputJson(part.input) },
+        });
+      }
+      if (!stoppedToolBlocks.has(part.toolCallId)) {
+        yield sse("content_block_stop", { type: "content_block_stop", index });
+      }
+      toolIndexes.delete(part.toolCallId);
+      toolArgumentDeltas.delete(part.toolCallId);
+      stoppedToolBlocks.delete(part.toolCallId);
     } else if (part.type === "finish") {
       yield sse("message_delta", {
         type: "message_delta",
@@ -408,6 +496,10 @@ function responsesObject(model: string, generation: CompletedGeneration): Record
     output,
     usage: responsesUsage(generation.usage),
   };
+}
+
+function toolInputJson(input: unknown): string {
+  return JSON.stringify(input ?? {}) ?? "{}";
 }
 
 function chatObject(model: string, generation: CompletedGeneration): Record<string, unknown> {

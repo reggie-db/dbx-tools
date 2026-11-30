@@ -5,7 +5,6 @@
  * @module
  */
 
-import { chatToolReasoningEffort } from "@dbx-tools/model";
 import { parseRecord, trimToNull } from "@dbx-tools/shared-core";
 import {
   type ChatMessage,
@@ -39,8 +38,7 @@ const REASONING_PART_TYPES: ReadonlySet<string> = new Set([
 export function rewriteServingBody(body: string): string {
   const parsed = parseRecord(body);
   if (!parsed) return body;
-  let changed =
-    stripUnsupportedChatFields(parsed).length > 0 || applyToolReasoningCompatibility(parsed);
+  let changed = stripUnsupportedChatFields(parsed).length > 0;
   if (Array.isArray(parsed.messages)) {
     const messages = parsed.messages as ServingChatMessage[];
     const stripped = stripReasoningFromServingMessages(messages);
@@ -67,16 +65,6 @@ export async function rewriteServingRequest(
     init: undefined,
     body: rewritten,
   };
-}
-
-/** Normalize Chat Completions reasoning for GPT tool calls. */
-export function applyToolReasoningCompatibility(body: Record<string, unknown>): boolean {
-  if (!Array.isArray(body.tools) || body.tools.length === 0) return false;
-  const model = trimToNull(body.model);
-  if (!model || chatToolReasoningEffort(model) !== "none") return false;
-  if (body.reasoning_effort === "none") return false;
-  body.reasoning_effort = "none";
-  return true;
 }
 
 /** Remove provider reasoning blocks that cannot be replayed safely. */
@@ -192,8 +180,11 @@ function rewriteServingResponseStreamLine(line: string): string {
   const lineEnding = line.endsWith("\r\n") ? "\r\n" : line.endsWith("\n") ? "\n" : "";
   const content = lineEnding ? line.slice(0, -lineEnding.length) : line;
   const match = /^(data:\s*)(.*)$/.exec(content);
-  if (!match || match[2] === "[DONE]") return line;
-  const parsed = parseRecord(match[2]);
+  if (!match) return line;
+  const payload = match[2].trim();
+  if (payload === "[DONE]") return line;
+  if (payload === "null" || payload === ": keepalive") return "";
+  const parsed = parseRecord(payload);
   if (!parsed || !flattenChoiceDeltaContent(parsed)) return line;
   return `${match[1]}${JSON.stringify(parsed)}${lineEnding}`;
 }

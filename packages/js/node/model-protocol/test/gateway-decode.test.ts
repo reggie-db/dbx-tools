@@ -27,4 +27,18 @@ describe("gateway protocol decoding", () => {
 
     assert.ok(decoded.tools.apply_patch);
   });
+
+  it("decodes reasoning effort from every supported client field", () => {
+    for (const body of [
+      { reasoning_effort: "none" },
+      { reasoning: { effort: "high" } },
+      { output_config: { effort: "xhigh" } },
+    ]) {
+      const decoded = decodeGatewayRequest("openai-chat", body);
+      assert.equal(
+        decoded.reasoningEffort,
+        body.reasoning_effort ?? body.reasoning?.effort ?? body.output_config?.effort,
+      );
+    }
+  });
 });

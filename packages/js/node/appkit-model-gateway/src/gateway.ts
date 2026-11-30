@@ -4,8 +4,8 @@
  * @module
  */
 
-import { modelTemperatureSupportFor } from "@dbx-tools/model";
-import { log } from "@dbx-tools/shared-core";
+import { modelTemperatureSupportFor, refreshModelCatalog } from "@dbx-tools/model";
+import { log, toError } from "@dbx-tools/shared-core";
 import {
   ModelClass,
   ModelClassSchema,
@@ -57,7 +57,7 @@ import {
   type SmartRouterStore,
 } from "./smart-router.ts";
 import { translateGatewayRequest } from "./translation.ts";
-import { fetchDatabricks, gatewayResponseHeaders } from "./transport.ts";
+import { fetchDatabricks, gatewayResponseHeaders, repairDatabricksResponse } from "./transport.ts";
 
 const logger = log.logger("appkit/model-gateway");
 const DATABRICKS_TEMPERATURE_MIN = 0;
@@ -104,8 +104,18 @@ export class ModelGateway {
   private readonly preferSystemModels: boolean;
   private readonly profileFallback?: ProfileFallback;
   private readonly primaryProfile?: ModelGatewayProfile;
+  private readonly catalogReady: Promise<void>;
 
   constructor(options: ModelGatewayOptions = {}, registry?: ModelRegistry) {
+    this.catalogReady = registry
+      ? Promise.resolve()
+      : refreshModelCatalog()
+          .then(() => undefined)
+          .catch((error) => {
+            logger.warn("could not refresh public model catalog; using cached metadata", {
+              error: toError(error),
+            });
+          });
     this.primaryProfile = options.profiles?.[0];
     this.profileFallback =
       options.profiles && options.profiles.length > 1
@@ -162,6 +172,7 @@ export class ModelGateway {
     modelSource: ModelSource | "all" = "foundation",
     includeCatalog = false,
   ): Promise<ModelListResponse> {
+    await this.catalogReady;
     logger.debug("listing models", { codex, search });
     const query = search?.trim();
     const smartRouterSearch =
@@ -221,6 +232,7 @@ export class ModelGateway {
     headers: Headers,
     signal: AbortSignal,
   ): Promise<Response> {
+    await this.catalogReady;
     const sanitizedBody = sanitizeInferenceBody(body);
     const selection = gatewayModelSelection(
       sanitizedBody,
@@ -317,13 +329,15 @@ export class ModelGateway {
       target.endpoint ?? target.id,
       smartRouter?.body ?? sanitizedBody,
     );
-    const adapted = adaptInferenceReasoning(target.id, temperatureBody);
+    const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
     let response = await this.forward(route, adapted.body, headers, signal);
     const retryBody = await learnAndAdaptReasoningRetry({
       model: target.id,
       body: temperatureBody,
       response,
       previousWireEffort: adapted.wireEffort,
+      allowChatToolNoneFallback:
+        route.upstreamProtocol === "databricks-chat" && !target.capabilities.responses,
     });
     if (retryBody) {
       await response.body?.cancel().catch(() => undefined);
@@ -339,6 +353,7 @@ export class ModelGateway {
       if (aiDecide) applyAiDecideObservationHeaders(response.headers, aiDecide.observation);
       return response;
     }
+    response = await repairDatabricksResponse(route, response);
     const forwarded = gatewayResponseHeaders(response.headers);
     forwarded.set("x-dbx-tools-upstream", route.upstreamProtocol);
     if (smartRouter) applySmartRouterObservationHeaders(forwarded, smartRouter.observation);
@@ -353,7 +368,7 @@ export class ModelGateway {
   /** Refresh the active principal's model catalogue. */
   refresh(): Promise<void> {
     logger.debug("refreshing model catalogue");
-    return this.registry.refresh();
+    return Promise.all([refreshModelCatalog(), this.registry.refresh()]).then(() => undefined);
   }
 
   private async forward(

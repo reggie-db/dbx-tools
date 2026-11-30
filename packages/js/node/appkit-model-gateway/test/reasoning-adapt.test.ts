@@ -4,23 +4,20 @@ import { describe, it } from "node:test";
 import { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "../src/reasoning-adapt.ts";
 
 describe("reasoning adaptation", () => {
-  it("proactively remaps unsupported wire tokens before upstream", () => {
+  it("omits unsupported no-reasoning tokens before upstream", () => {
     const adapted = adaptInferenceReasoning("databricks-grok-4-6", {
       model: "databricks-grok-4-6",
       reasoning: { effort: "none" },
     });
     assert.equal(adapted.changed, true);
-    assert.equal(adapted.wireEffort, "medium");
-    assert.deepEqual(adapted.body.reasoning, { effort: "medium" });
+    assert.equal(adapted.wireEffort, undefined);
+    assert.deepEqual(adapted.body, { model: "databricks-grok-4-6" });
   });
 
   it("clamps requests to the direct catalog reasoning ladder", () => {
     for (const [requested, expected] of [
       ["xhigh", "high"],
       ["max", "high"],
-      ["none", "medium"],
-      [null, "medium"],
-      ["not-a-level", "medium"],
     ] as const) {
       const adapted = adaptInferenceReasoning("databricks-gpt-5-4", {
         model: "databricks-gpt-5-4",
@@ -29,6 +26,16 @@ describe("reasoning adaptation", () => {
       assert.equal(adapted.changed, true);
       assert.equal(adapted.wireEffort, expected);
       assert.equal(adapted.body.reasoning_effort, expected);
+    }
+
+    for (const requested of ["none", null, "not-a-level"]) {
+      const adapted = adaptInferenceReasoning("databricks-gpt-5-4", {
+        model: "databricks-gpt-5-4",
+        reasoning_effort: requested,
+      });
+      assert.equal(adapted.changed, true);
+      assert.equal(adapted.wireEffort, undefined);
+      assert.equal("reasoning_effort" in adapted.body, false);
     }
 
     const absent = adaptInferenceReasoning("databricks-gpt-5-4", {
@@ -57,24 +64,65 @@ describe("reasoning adaptation", () => {
       model: "databricks-custom-reasoner",
       body: {
         model: "databricks-custom-reasoner",
-        reasoning_effort: "none",
+        reasoning_effort: "max",
       },
       response,
-      previousWireEffort: "none",
+      previousWireEffort: "max",
     });
     assert.ok(retry);
-    assert.equal(retry.reasoning_effort, "medium");
+    assert.equal(retry.reasoning_effort, "xhigh");
 
     const noRetry = await learnAndAdaptReasoningRetry({
       model: "databricks-custom-reasoner",
       body: {
         model: "databricks-custom-reasoner",
-        reasoning_effort: "none",
+        reasoning_effort: "max",
       },
       response: new Response(JSON.stringify(error), { status: 400 }),
-      previousWireEffort: "medium",
+      previousWireEffort: "xhigh",
     });
     assert.equal(noRetry, undefined);
+  });
+
+  it("uses none only when a direct Chat tool error explicitly requires it", async () => {
+    const retry = await learnAndAdaptReasoningRetry({
+      model: "custom-chat-reasoner",
+      body: {
+        model: "custom-chat-reasoner",
+        tools: [{ type: "function", function: { name: "lookup" } }],
+        reasoning_effort: "high",
+      },
+      response: new Response(
+        JSON.stringify({
+          error: {
+            message: "When function tools are present, reasoning_effort must be 'none'.",
+          },
+        }),
+        { status: 400 },
+      ),
+      previousWireEffort: "high",
+      allowChatToolNoneFallback: true,
+    });
+
+    assert.equal(retry?.reasoning_effort, "none");
+
+    const rejected = await learnAndAdaptReasoningRetry({
+      model: "custom-chat-reasoner",
+      body: {
+        model: "custom-chat-reasoner",
+        tools: [{ type: "function", function: { name: "lookup" } }],
+        reasoning_effort: "high",
+      },
+      response: new Response(
+        JSON.stringify({
+          error: { message: "reasoning_effort 'none' is not supported when tools are present." },
+        }),
+        { status: 400 },
+      ),
+      previousWireEffort: "high",
+      allowChatToolNoneFallback: true,
+    });
+    assert.equal(rejected, undefined);
   });
 
   it("removes reasoning and retries when the model rejects the feature", async () => {

@@ -78,7 +78,8 @@ import {
 const options = resolveModelGatewayOptions({
   smartRouter: "auto",
   smartRouterTimeoutMs: 10000,
-  listen: "localhost:4400",
+  listen: "0.0.0.0:4400",
+  allowLoopback: true,
   modelClass: "chat-balanced",
   preferSystemModels: true,
   bodyLimit: "100mb",
@@ -92,6 +93,17 @@ ModelGatewayOptionsSchema.parse(options);
 select the best available chat model. `preferSystemModels` defaults to `false`.
 When enabled, non-exact requests use `system.ai.*` services instead of workspace
 serving endpoints.
+
+The standalone CLI defaults to `tcp://0.0.0.0:4000`. Direct loopback
+connections may omit authentication while `allowLoopback` is enabled. Other
+connections require the bearer token configured through
+`DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN` or
+`DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN_FILE`. Disable loopback bypass with
+`--no-allow-loopback`; startup then fails unless one token source is configured.
+
+When a bearer-token file or its parent directory is missing, the CLI creates a
+random token while holding a cross-process file lock. It also replaces an empty
+token file. Created and existing token files are restricted to mode `0600`.
 
 The `smartRouter` module exports the canonical `smart-router` id, validated
 `routes:select` contracts, and response-header names used to observe the

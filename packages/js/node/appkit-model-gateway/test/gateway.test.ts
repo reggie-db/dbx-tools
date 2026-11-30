@@ -10,7 +10,7 @@ import {
   ModelGatewayError,
   sanitizeInferenceBody,
 } from "../src/gateway.ts";
-import type { ModelRegistry } from "../src/registry.ts";
+import { DatabricksModelRegistry, type ModelRegistry } from "../src/registry.ts";
 import { SmartRouterService } from "../src/smart-router.ts";
 
 const SMART_ROUTER_SETTINGS = {
@@ -136,21 +136,27 @@ describe("ModelGateway model discovery", () => {
         },
       },
     } as unknown as WorkspaceClient;
-    const gateway = new ModelGateway({
-      profiles: [
-        {
-          profile: "PRIMARY",
-          workspace: primaryWorkspace,
-          client: primaryClient,
-        },
-        {
-          profile: "FALLBACK",
-          workspace: fallbackWorkspace,
-          client: fallbackClient,
-        },
-      ],
-      smartRouter: "false",
-    });
+    const gateway = new ModelGateway(
+      {
+        profiles: [
+          {
+            profile: "PRIMARY",
+            workspace: primaryWorkspace,
+            client: primaryClient,
+          },
+          {
+            profile: "FALLBACK",
+            workspace: fallbackWorkspace,
+            client: fallbackClient,
+          },
+        ],
+        smartRouter: "false",
+      },
+      new DatabricksModelRegistry({
+        client: primaryClient,
+        cacheIdentity: "test-primary",
+      }),
+    );
 
     await gateway.models(false, "gpt");
     await gateway.models(false, "gpt");

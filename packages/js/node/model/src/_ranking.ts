@@ -4,7 +4,6 @@ import {
   type ModelClass as ModelClassType,
   type ModelQuery,
   type RankedModel,
-  type ReasoningEffort,
   type ServingEndpointSummary,
 } from "@dbx-tools/shared-model";
 import { toModelDisplayName } from "@dbx-tools/shared-model";
@@ -18,16 +17,12 @@ import {
   versionTuple,
 } from "./classify.ts";
 import {
+  modelDefaultReasoningEffortFor,
   modelCatalogPolicyRecordFor,
   modelCatalogRecordFor,
-  modelReasoningLevelsFor,
+  modelReasoningEffortsFor,
 } from "./metadata.ts";
-import {
-  isOpenWeightsGpt,
-  modelFamily,
-  modelReasoningEfforts,
-  modelServiceNames,
-} from "./policy.ts";
+import { isOpenWeightsGpt, modelFamily, modelServiceNames } from "./policy.ts";
 
 type ModelClass = ModelClassType;
 const ModelClass = ModelClassValues;
@@ -267,16 +262,13 @@ export function normalizeEndpoints(endpoints: readonly unknown[]): ServingEndpoi
       foundationModels.map((model) => trimToUndefined(model.model_class)).find(Boolean) ??
       identities.map(modelFamily).find(Boolean);
     const catalog = identities.map(modelCatalogRecordFor).find(Boolean);
-    const publishedReasoning = identities
-      .filter(
-        (identity) =>
-          modelCatalogPolicyRecordFor(identity)?.capabilities.reasoning?.supported === true,
-      )
-      .map((identity) => modelReasoningLevelsFor(identity).map(reasoningEffort));
     const reasoningEfforts =
-      [...publishedReasoning, ...identities.map(modelReasoningEfforts)].sort(
-        (left, right) => right.length - left.length,
-      )[0] ?? [];
+      identities
+        .map(modelReasoningEffortsFor)
+        .sort((left, right) => right.length - left.length)[0] ?? [];
+    const defaultReasoningEffort = identities
+      .map(modelDefaultReasoningEffortFor)
+      .find((effort) => effort !== undefined);
     const profile = entities.map(modelProfile).find(Boolean);
     const capabilitiesRecord = record(endpoint.capabilities);
     const foundationDescription = foundationModels
@@ -305,6 +297,7 @@ export function normalizeEndpoints(endpoints: readonly unknown[]): ServingEndpoi
       serviceNames: Object.assign({}, ...identities.map(modelServiceNames)),
       ...(modelServiceName ? { modelServiceName } : {}),
       ...(reasoningEfforts.length ? { reasoningEfforts } : {}),
+      ...(defaultReasoningEffort ? { defaultReasoningEffort } : {}),
       ...(catalog ? { catalog } : {}),
     };
     return [summary];
@@ -318,12 +311,6 @@ export function normalizeEndpoints(endpoints: readonly unknown[]): ServingEndpoi
 
 function isDeprecated(endpoint: ServingEndpointSummary): boolean {
   return endpoint.catalog?.status === "deprecated" || endpoint.catalog?.status === "retired";
-}
-
-function reasoningEffort(
-  level: ReturnType<typeof modelReasoningLevelsFor>[number],
-): ReasoningEffort {
-  return level === "extra-high" ? "xhigh" : level;
 }
 
 function compareRanked(left: RankedModel, right: RankedModel, preferSystemModels: boolean): number {

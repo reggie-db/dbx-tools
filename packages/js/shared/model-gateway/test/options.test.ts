@@ -17,7 +17,8 @@ describe("model-gateway options", () => {
       smartRouterProbeTtlMs: 300000,
       smartRouterRouteTtlSeconds: 21600,
       preferSystemModels: false,
-      listen: { scheme: "tcp", host: "localhost", port: 4000 },
+      listen: { scheme: "tcp", host: "0.0.0.0", port: 4000 },
+      allowLoopback: true,
       bodyLimit: "100mb",
     });
     assert.deepEqual(resolveModelGatewayOptions(), MODEL_GATEWAY_DEFAULTS);
@@ -38,6 +39,7 @@ describe("model-gateway options", () => {
         smartRouterRouteTtlSeconds: 21600,
         preferSystemModels: false,
         listen: { scheme: "tcp", host: "localhost", port: 4400 },
+        allowLoopback: true,
         profile: ["PROFILE", "FALLBACK"],
         bodyLimit: "100mb",
         runtimeInfo: false,
@@ -82,7 +84,31 @@ describe("model-gateway options", () => {
     assert.throws(() => ModelGatewayOptionsSchema.parse({ smartRouter: true }));
   });
 
-  it("rejects public listener hosts", () => {
-    assert.throws(() => resolveModelGatewayOptions({ listen: "0.0.0.0:4000" }), /loopback/);
+  it("allows public listener hosts and requires auth when loopback bypass is disabled", () => {
+    assert.equal(resolveModelGatewayOptions({ listen: "0.0.0.0:4000" }).listen.host, "0.0.0.0");
+    assert.throws(
+      () => resolveModelGatewayOptions({ allowLoopback: false }),
+      /bearer token is required/i,
+    );
+    assert.equal(
+      resolveModelGatewayOptions({ allowLoopback: false, bearerToken: "secret" }).allowLoopback,
+      false,
+    );
+  });
+
+  it("supports a CLI bearer-token file but rejects two token sources", () => {
+    assert.equal(
+      resolveModelGatewayCliOptions({ bearerTokenFile: "/tmp/model-gateway.token" })
+        .bearerTokenFile,
+      "/tmp/model-gateway.token",
+    );
+    assert.throws(
+      () =>
+        resolveModelGatewayCliOptions({
+          bearerToken: "secret",
+          bearerTokenFile: "/tmp/model-gateway.token",
+        }),
+      /mutually exclusive/i,
+    );
   });
 });

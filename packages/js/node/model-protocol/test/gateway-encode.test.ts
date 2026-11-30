@@ -33,15 +33,17 @@ describe("gateway protocol streams", () => {
     assert.doesNotMatch(text, /data: \[DONE\]/);
   });
 
-  it("preserves streamed tool argument deltas in Chat format", async () => {
+  it("synthesizes a complete Responses tool item from a final tool call", async () => {
     const body = encodeGatewayStream(
-      "openai-chat",
+      "openai-responses",
       "databricks-gpt-test",
       parts([
-        { type: "tool-input-start", id: "call-1", toolName: "lookup" },
-        { type: "tool-input-delta", id: "call-1", delta: '{"q":' },
-        { type: "tool-input-delta", id: "call-1", delta: '"model"}' },
-        { type: "tool-input-end", id: "call-1" },
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName: "lookup",
+          input: { q: "model" },
+        },
         {
           type: "finish",
           finishReason: "tool-calls",
@@ -52,9 +54,77 @@ describe("gateway protocol streams", () => {
     );
     const text = await new Response(body).text();
 
+    assert.match(text, /event: response\.output_item\.added/);
+    assert.match(text, /event: response\.function_call_arguments\.done/);
+    assert.match(text, /event: response\.output_item\.done/);
     assert.match(text, /"name":"lookup"/);
-    assert.match(text, /\{\\"q\\":/);
-    assert.match(text, /"finish_reason":"tool_calls"/);
+    assert.match(text, /"arguments":"\{\\"q\\":\\"model\\"\}"/);
+  });
+
+  it("synthesizes a Chat tool delta from a final tool call", async () => {
+    const body = encodeGatewayStream(
+      "openai-chat",
+      "databricks-gpt-test",
+      parts([
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName: "lookup",
+          input: { q: "model" },
+        },
+        {
+          type: "finish",
+          finishReason: "tool-calls",
+          rawFinishReason: "tool_calls",
+          totalUsage: usage(4, 3),
+        },
+      ]),
+    );
+    const events = chatEvents(await new Response(body).text());
+    const argumentsText = events
+      .flatMap((event) => event.choices ?? [])
+      .flatMap((choice) => choice.delta.tool_calls ?? [])
+      .map((call) => call.function.arguments ?? "")
+      .join("");
+
+    assert.equal(argumentsText, '{"q":"model"}');
+    assert.equal(events.at(-1)?.choices?.[0]?.finish_reason, "tool_calls");
+    assert.equal(events[1]?.choices?.[0]?.delta.tool_calls?.[0]?.function.name, "lookup");
+  });
+
+  it("preserves streamed tool argument deltas in Chat format", async () => {
+    const body = encodeGatewayStream(
+      "openai-chat",
+      "databricks-gpt-test",
+      parts([
+        { type: "tool-input-start", id: "call-1", toolName: "lookup" },
+        { type: "tool-input-delta", id: "call-1", delta: '{"q":' },
+        { type: "tool-input-delta", id: "call-1", delta: '"model"}' },
+        { type: "tool-input-end", id: "call-1" },
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName: "lookup",
+          input: { q: "model" },
+        },
+        {
+          type: "finish",
+          finishReason: "tool-calls",
+          rawFinishReason: "tool_calls",
+          totalUsage: usage(4, 3),
+        },
+      ]),
+    );
+    const events = chatEvents(await new Response(body).text());
+    const argumentsText = events
+      .flatMap((event) => event.choices ?? [])
+      .flatMap((choice) => choice.delta.tool_calls ?? [])
+      .map((call) => call.function.arguments ?? "")
+      .join("");
+
+    assert.equal(argumentsText, '{"q":"model"}');
+    assert.equal(events.at(-1)?.choices?.[0]?.finish_reason, "tool_calls");
+    assert.equal(events[1]?.choices?.[0]?.delta.tool_calls?.[0]?.function.name, "lookup");
   });
 
   it("emits Anthropic content and terminal events", async () => {
@@ -79,7 +149,51 @@ describe("gateway protocol streams", () => {
     assert.match(text, /event: content_block_delta/);
     assert.match(text, /event: message_stop/);
   });
+
+  it("synthesizes an Anthropic tool block from a final tool call", async () => {
+    const body = encodeGatewayStream(
+      "anthropic-messages",
+      "databricks-gpt-test",
+      parts([
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName: "lookup",
+          input: { q: "model" },
+        },
+        {
+          type: "finish",
+          finishReason: "tool-calls",
+          rawFinishReason: "tool_calls",
+          totalUsage: usage(4, 3),
+        },
+      ]),
+    );
+    const text = await new Response(body).text();
+
+    assert.match(text, /"type":"tool_use","id":"call-1","name":"lookup"/);
+    assert.match(text, /"partial_json":"\{\\"q\\":\\"model\\"\}"/);
+    assert.match(text, /"stop_reason":"tool_use"/);
+  });
 });
+
+interface ChatEvent {
+  readonly choices?: Array<{
+    readonly delta: {
+      readonly tool_calls?: Array<{
+        readonly function: { readonly name?: string; readonly arguments?: string };
+      }>;
+    };
+    readonly finish_reason: string | null;
+  }>;
+}
+
+function chatEvents(stream: string): ChatEvent[] {
+  return stream
+    .split("\n")
+    .filter((line) => line.startsWith("data: ") && line !== "data: [DONE]")
+    .map((line) => JSON.parse(line.slice("data: ".length)) as ChatEvent);
+}
 
 async function* parts(
   values: Array<TextStreamPart<ToolSet>>,

@@ -111,6 +111,9 @@ export const ServingEndpointSummarySchema = z
       .array(ReasoningEffortSchema)
       .optional()
       .describe("Reasoning effort values this endpoint accepts."),
+    defaultReasoningEffort: ReasoningEffortSchema.optional().describe(
+      "Documented reasoning effort used when the request omits an explicit value.",
+    ),
     catalog: CatalogModelRecordWireSchema.optional().describe(
       "Public model-catalog record matched to this live serving endpoint.",
     ),

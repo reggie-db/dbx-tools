@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -32,7 +32,10 @@ describe("model gateway CLI", () => {
     assert.match(help, /--select-model-from <value>/);
     assert.match(help, /--body-limit <value>/);
     assert.match(help, /BODY_LIMIT/);
-    assert.doesNotMatch(help, /bearer-token/i);
+    assert.match(help, /--allow-loopback/);
+    assert.match(help, /--bearer-token-file <value>/);
+    assert.doesNotMatch(help, /--bearer-token <value>/);
+    assert.match(help, /token/);
     assert.match(help, /service/);
     assert.equal(started, false);
   });
@@ -44,7 +47,7 @@ describe("model gateway CLI", () => {
       {
         type: "url",
         label: "Models",
-        url: "http://localhost:4000/v1/models",
+        url: "http://127.0.0.1:4000/v1/models",
       },
     ]);
     assert.equal(definition.packageName, "@dbx-tools/cli");
@@ -118,7 +121,8 @@ describe("model gateway CLI", () => {
       "21600",
       "--no-prefer-system-models",
       "--listen",
-      "tcp://localhost:4401",
+      "tcp://0.0.0.0:4401",
+      "--allow-loopback",
       "--profile",
       "SERVICE-PROFILE",
       "--profile",
@@ -139,7 +143,7 @@ describe("model gateway CLI", () => {
       {
         type: "url",
         label: "Models",
-        url: "http://localhost:4401/v1/models",
+        url: "http://127.0.0.1:4401/v1/models",
       },
     ]);
 
@@ -157,7 +161,8 @@ describe("model gateway CLI", () => {
         smartRouterProbeRefreshIntervalMs: 3600000,
         smartRouterProbeTtlMs: 300000,
         smartRouterRouteTtlSeconds: 21600,
-        listen: { scheme: "tcp", host: "localhost", port: 4401 },
+        listen: { scheme: "tcp", host: "0.0.0.0", port: 4401 },
+        allowLoopback: true,
         profile: ["SERVICE-PROFILE", "FALLBACK-PROFILE"],
         bodyLimit: "100mb",
         preferSystemModels: false,
@@ -172,6 +177,19 @@ describe("model gateway CLI", () => {
     });
 
     assert.doesNotMatch(definition.command?.arguments?.join(" ") ?? "", /secret|bearer/i);
+  });
+
+  it("persists an absolute bearer-token file path for services", () => {
+    const definition = modelGatewayServiceDefinition({
+      allowLoopback: false,
+      bearerTokenFile: "model-gateway.token",
+      profile: "SERVICE-PROFILE",
+    });
+
+    const args = definition.command?.arguments ?? [];
+    assert.ok(args.includes("--no-allow-loopback"));
+    const tokenFileIndex = args.indexOf("--bearer-token-file");
+    assert.equal(args[tokenFileIndex + 1], join(process.cwd(), "model-gateway.token"));
   });
 
   it("starts the foreground gateway with typed options", async () => {
@@ -193,7 +211,8 @@ describe("model gateway CLI", () => {
         smartRouterProbeRefreshIntervalMs: 3600000,
         smartRouterProbeTtlMs: 300000,
         smartRouterRouteTtlSeconds: 21600,
-        listen: { scheme: "tcp", host: "localhost", port: 4410 },
+        listen: { scheme: "tcp", host: "0.0.0.0", port: 4410 },
+        allowLoopback: true,
         profile: ["MODEL-PROFILE", "FALLBACK-PROFILE"],
         bodyLimit: "100mb",
         preferSystemModels: false,
@@ -265,19 +284,17 @@ describe("model gateway CLI", () => {
     });
   });
 
-  it("rejects public binds and invalid ports", async () => {
+  it("allows public binds and rejects invalid ports", async () => {
+    const calls: Parameters<ModelGatewayCliDependencies["start"]>[0][] = [];
     const dependencies: ModelGatewayCliDependencies = {
-      async start() {
-        throw new Error("should not start");
+      async start(options) {
+        calls.push(options);
       },
     };
-    await assert.rejects(
-      () =>
-        buildProgram("dbx model-gateway", dependencies).parseAsync(["--listen", "0.0.0.0:4000"], {
-          from: "user",
-        }),
-      /loopback/,
-    );
+    await buildProgram("dbx model-gateway", dependencies).parseAsync(["--listen", "0.0.0.0:4000"], {
+      from: "user",
+    });
+    assert.equal(calls[0]?.listen.host, "0.0.0.0");
     await assert.rejects(
       () =>
         buildProgram("dbx model-gateway", dependencies)
@@ -285,5 +302,52 @@ describe("model gateway CLI", () => {
           .parseAsync(["--listen", ":70000"], { from: "user" }),
       /65535/,
     );
+  });
+
+  it("creates and loads a bearer token file before starting", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "dbx-tools-model-gateway-cli-token-"));
+    const path = join(directory, "nested", "token");
+    const calls: Parameters<ModelGatewayCliDependencies["start"]>[0][] = [];
+    try {
+      await buildProgram("dbx model-gateway", {
+        async start(options) {
+          calls.push(options);
+        },
+      }).parseAsync(["--no-allow-loopback", "--bearer-token-file", path], { from: "user" });
+
+      const token = (await readFile(path, "utf8")).trim();
+      assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+      assert.equal(calls[0]?.allowLoopback, false);
+      assert.equal(calls[0]?.bearerToken, token);
+      assert.equal("bearerTokenFile" in (calls[0] ?? {}), false);
+      if (process.platform !== "win32") assert.equal((await stat(path)).mode & 0o777, 0o600);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects disabled loopback access without a token source", async () => {
+    await assert.rejects(
+      () =>
+        buildProgram("dbx model-gateway", {
+          async start() {
+            throw new Error("should not start");
+          },
+        }).parseAsync(["--no-allow-loopback"], { from: "user" }),
+      /bearer token/i,
+    );
+  });
+
+  it("prints a generated bearer token", async () => {
+    const output: string[] = [];
+    await buildProgram("dbx model-gateway", {
+      async start() {
+        throw new Error("should not start");
+      },
+      createToken: () => "generated-token",
+      writeToken: (token) => output.push(token),
+    }).parseAsync(["token"], { from: "user" });
+
+    assert.deepEqual(output, ["generated-token"]);
   });
 });
