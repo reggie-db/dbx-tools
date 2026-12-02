@@ -177,7 +177,6 @@
             "bun",
             "update",
             "@types/node",
-            "@types/semver",
             "projen",
             "@clack/prompts",
             "@dbx-tools/auth",
@@ -190,11 +189,9 @@
             "is-identifier",
             "node-stdlib-browser",
             "oxc-parser",
-            "semver",
             "smol-toml",
             "ts-to-zod",
             "typescript",
-            "yaml",
             "zod"
           ]
         },

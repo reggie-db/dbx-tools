@@ -1,7 +1,7 @@
 /** Shared Bun setup for generated workflows. */
 
 /** Bun version used by package manifests, generated workflows, and CLI services. */
-export const BUN_VERSION = "1.4.2";
+export const BUN_VERSION = "1.4.5";
 
 /** Oldest Bun release allowed to run generated project tasks. */
 export const MINIMUM_BUN_VERSION = BUN_VERSION;

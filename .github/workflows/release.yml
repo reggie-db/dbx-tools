@@ -37,7 +37,7 @@ jobs:
         id: setup_bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - name: Install dependencies
         id: install_dependencies
         run: bun install --frozen-lockfile
@@ -64,7 +64,7 @@ jobs:
       - name: Setup Python
         id: setup_python
         if: ${{ steps.release.outputs.validation == 'true' || steps.release.outputs.docs == 'true' || steps.release.outputs.pypi == 'true' }}
-        uses: actions/setup-python@v7.0.0
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.10"
       - name: Setup uv
@@ -98,7 +98,7 @@ jobs:
       - name: Upload npm archives
         id: upload_npm_archives
         if: ${{ success() && steps.release.outputs.npm == 'true' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-npm
           path: .release/npm
@@ -112,7 +112,7 @@ jobs:
       - name: Upload publication verifier
         id: upload_publication_verifier
         if: ${{ success() && (steps.release.outputs.npm == 'true' || steps.release.outputs.pypi == 'true') }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-publication-verifier
           path: .release/verifier/verify-publications.mjs
@@ -120,7 +120,7 @@ jobs:
       - name: Setup Node.js
         id: setup_node_js
         if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        uses: actions/setup-node@v7.0.0
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: "24"
       - name: Configure Pages
@@ -174,7 +174,7 @@ jobs:
       - name: Upload dbx-tools-node-runtime distributions
         id: upload_dbx-tools-node-runtime_distributions
         if: ${{ success() && steps.release.outputs.pypi == 'true' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-python-node-runtime
           path: .release/python/node-runtime
@@ -182,7 +182,7 @@ jobs:
       - name: Upload dbx-tools-graphiti distributions
         id: upload_dbx-tools-graphiti_distributions
         if: ${{ success() && steps.release.outputs.pypi == 'true' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-python-graphiti
           path: .release/python/graphiti
@@ -200,7 +200,7 @@ jobs:
     steps:
       - name: Download npm archives
         id: download_npm_archives
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: release-npm
           path: .release/npm
@@ -208,10 +208,10 @@ jobs:
         id: setup_bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - name: Setup Node.js
         id: setup_node_js
-        uses: actions/setup-node@v7.0.0
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
@@ -241,21 +241,21 @@ jobs:
     steps:
       - name: Download publication verifier
         id: download_publication_verifier
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: release-publication-verifier
           path: .release/verifier
       - name: Download npm archives
         id: download_npm_archives
         if: ${{ needs.build-release.outputs.npm == 'true' }}
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: release-npm
           path: .release/npm
       - name: Download Python distributions
         id: download_python_distributions
         if: ${{ needs.build-release.outputs.pypi == 'true' }}
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: release-python-*
           path: .release/python
@@ -264,7 +264,7 @@ jobs:
         id: setup_bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - name: Wait for public package availability
         id: wait_for_public_package_availability
         env:
@@ -318,7 +318,7 @@ jobs:
     steps:
       - name: Download dbx-tools-node-runtime distributions
         id: download_dbx-tools-node-runtime_distributions
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: release-python-node-runtime
           path: dist/node-runtime
@@ -342,7 +342,7 @@ jobs:
     steps:
       - name: Download dbx-tools-graphiti distributions
         id: download_dbx-tools-graphiti_distributions
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: release-python-graphiti
           path: dist/graphiti

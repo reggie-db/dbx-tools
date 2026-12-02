@@ -26,6 +26,11 @@
       "type": "build"
     },
     {
+      "name": "@ai-sdk/provider-utils",
+      "version": "^5.0.0",
+      "type": "runtime"
+    },
+    {
       "name": "@databricks/appkit",
       "version": "catalog:",
       "type": "runtime"

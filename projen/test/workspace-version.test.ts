@@ -14,7 +14,14 @@ import {
 describe("stable version parsing", () => {
   it("accepts only an exact stable semantic version", () => {
     assert.deepEqual(parseSemver("1.2.3"), [1, 2, 3]);
-    for (const value of ["bad1.2.3", "v1.2.3", "1.2.3-rc.1", "1.2.3+build", "01.2.3"]) {
+    for (const value of [
+      "bad1.2.3",
+      "v1.2.3",
+      "1.2.3-rc.1",
+      "1.2.3+build",
+      "01.2.3",
+      "999999999999999999999.1.1",
+    ]) {
       assert.equal(parseSemver(value), undefined, value);
     }
   });

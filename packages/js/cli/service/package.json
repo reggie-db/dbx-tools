@@ -26,7 +26,7 @@
     "@dbx-tools/cli-args": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
-    "bun": "1.4.2",
+    "bun": "1.4.5",
     "commander": "catalog:",
     "systray2": "catalog:",
     "zod": "catalog:"

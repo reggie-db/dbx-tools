@@ -80,15 +80,13 @@ const project = new typescript.TypeScriptProject({
     "is-identifier@^1",
     "node-stdlib-browser@^1.3.1",
     "oxc-parser@^0.90.0",
-    "semver@catalog:",
     "smol-toml@catalog:",
     "ts-to-zod@^5.1.0",
     "typescript@catalog:",
-    "yaml@catalog:",
     "zod@catalog:",
   ],
   peerDeps: [`projen@${PROJEN_VERSION}`],
-  devDeps: ["@types/node@^24.6.0", "@types/semver@catalog:"],
+  devDeps: ["@types/node@^24.6.0"],
 });
 project.deps.removeDependency("constructs", DependencyType.BUILD);
 project.deps.removeDependency("typescript", DependencyType.BUILD);

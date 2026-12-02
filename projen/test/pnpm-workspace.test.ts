@@ -19,6 +19,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it } from "node:test";
+import { BUN_VERSION } from "../src/bun-workflow.ts";
 import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-js.ts";
 
 let outdir: string;
@@ -100,7 +101,7 @@ describe("pnpm-workspace.yaml", () => {
 
   it("pins transitive toolchain and glob versions", () => {
     assert.match(yaml, /^overrides:$/m);
-    assert.match(yaml, /^ {2}bun: 1\.4\.2$/m);
+    assert.match(yaml, new RegExp(`^ {2}bun: ${BUN_VERSION.replaceAll(".", "\\.")}$`, "m"));
     assert.match(yaml, /^ {2}glob: \^13\.0\.0$/m);
   });
 
@@ -109,7 +110,7 @@ describe("pnpm-workspace.yaml", () => {
     // one projen captured; a key added later must still reach the file, and must
     // not displace what native workspace options supplied.
     assert.match(yaml, /^ {2}zod: \^4\.3\.6$/m);
-    assert.match(yaml, /^ {2}bun: 1\.4\.2$/m);
+    assert.match(yaml, new RegExp(`^ {2}bun: ${BUN_VERSION.replaceAll(".", "\\.")}$`, "m"));
     assert.match(yaml, /^ {2}glob: \^13\.0\.0$/m);
     // Same dotted-name guard as the catalog: a plain object key, never a
     // projen `addOverride` path that would split into `socket: { io: ... }`.

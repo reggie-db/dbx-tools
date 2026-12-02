@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@dbx-tools/email": "workspace:*",
-    "@types/bun": "1.4.2",
+    "@types/bun": "1.4.5",
     "@types/node": "catalog:",
     "typescript": "^5.9.3"
   },

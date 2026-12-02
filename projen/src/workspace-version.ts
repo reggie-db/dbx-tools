@@ -14,7 +14,6 @@
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readJsonFileSync, writeJsonFileSync } from "@dbx-tools/core";
-import { compare, parse as parseVersion } from "semver";
 
 /** Name of the repo-root file holding the workspace version. */
 export const VERSION_FILE = "VERSION";
@@ -22,7 +21,7 @@ export const VERSION_FILE = "VERSION";
 /** Version a fresh workspace reads before its first explicit VERSION write. */
 export const DEFAULT_VERSION = "0.0.1";
 
-const SEMVER = /^\d+\.\d+\.\d+$/;
+const SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
 /** A parsed `[major, minor, patch]` tuple. */
 export type Semver = [number, number, number];
@@ -34,21 +33,19 @@ export type VersionLevel = "patch" | "minor" | "major";
 export function parseSemver(raw: string): Semver | undefined {
   const value = raw.trim();
   if (!SEMVER.test(value)) return undefined;
-  const parsed = parseVersion(value);
-  if (
-    !parsed ||
-    parsed.version !== value ||
-    parsed.prerelease.length > 0 ||
-    parsed.build.length > 0
-  ) {
+  try {
+    Bun.semver.order(value, value);
+  } catch {
     return undefined;
   }
-  return [parsed.major, parsed.minor, parsed.patch];
+  const [major, minor, patch] = value.split(".").map(Number);
+  if (major === undefined || minor === undefined || patch === undefined) return undefined;
+  return [major, minor, patch];
 }
 
 /** Ordering comparator: negative when `a < b`, positive when `a > b`, zero when equal. */
 export function compareSemver(a: Semver, b: Semver): number {
-  return compare(a.join("."), b.join("."));
+  return Bun.semver.order(a.join("."), b.join("."));
 }
 
 /** Increment a semantic version tuple by the requested release level. */

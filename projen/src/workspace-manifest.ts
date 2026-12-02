@@ -14,7 +14,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { spawnSync, temporaryDirectorySync, writeJsonFileSync } from "@dbx-tools/core";
 import { readPackageManifest, recordedPackages } from "./packages.ts";
 

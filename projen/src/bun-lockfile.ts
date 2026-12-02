@@ -13,7 +13,7 @@
  * and a public npm URL pins npmjs explicitly. Integrity hashes are unchanged, so
  * frozen installs still verify the exact tarball content.
  *
- * Bun has no native setting for this as of 1.4.2: `[install.lockfile]` only
+ * Bun has no native setting for this as of 1.4.5: `[install.lockfile]` only
  * supports `save` and `print`, and Bun's own `BunLockFile` type marks the npm
  * registry field "TODO: remove if default". Replace this rewrite with that
  * native behavior once Bun ships it.

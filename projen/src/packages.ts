@@ -28,7 +28,6 @@ import { extname, relative, resolve, sep } from "node:path";
 import { projectUtils, relativePathWithin } from "@dbx-tools/core";
 import { findFilesSync } from "@dbx-tools/path";
 import { parseRecord, isRecord, toSlug } from "@dbx-tools/shared-core";
-import { parse } from "yaml";
 import { DBXToolsConfigDataSchema, type DBXToolsConfigData } from "./dbx-tools-config.ts";
 import { isGenerated } from "./generated.ts";
 
@@ -180,7 +179,7 @@ export class DiscoveredPackage {
 function readRecordedMembers(projectRoot: string = resolveRepoRoot()): string[] {
   const file = resolve(projectRoot, "pnpm-workspace.yaml");
   if (!existsSync(file)) return [];
-  const doc = parse(readFileSync(file, "utf8")) as {
+  const doc = Bun.YAML.parse(readFileSync(file, "utf8")) as {
     packages?: string[];
   } | null;
   return doc?.packages ?? [];

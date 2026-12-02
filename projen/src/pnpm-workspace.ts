@@ -58,8 +58,8 @@ export type AllowBuilds = Record<string, boolean>;
  * always available at `catalog:` without a per-repo override.
  */
 const DEFAULT_CATALOG: Catalog = {
-  react: "~19.2.4",
-  "react-dom": "~19.2.4",
+  react: "19.3.1",
+  "react-dom": "19.3.1",
   "@types/react": "^19.2.2",
   "@types/react-dom": "^19.2.2",
   tailwindcss: "^4.3.2",
@@ -133,7 +133,8 @@ const DEFAULT_WORKSPACE_YAML: javascript.PnpmWorkspaceYamlOptions = {
   // Every package resolves its siblings from source (`workspace:*` + an
   // `index.ts` entrypoint), so a stale `node_modules` after a branch switch
   // shows up as a warning on the next task rather than a confusing type error.
-  verifyDepsBeforeRun: "warn",
+  verifyDepsBeforeRun:
+    javascript.PnpmWorkspaceYamlSchemaVerifyDepsBeforeRun.fromString("warn"),
   // `strictDepBuilds` is deliberately absent. It turns any dependency with an
   // unreviewed install script into a hard install failure, which forces EVERY
   // such package to be declared, including ones only ever declined. Left off,

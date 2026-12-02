@@ -225,7 +225,7 @@ function configureTypeScript(project: javascript.NodeProject): void {
     include: ["client/src", "client/vite.config.override.ts", "shared/**/*.ts"],
     exclude: ["node_modules"],
   });
-  // Projen 0.104.26 does not expose these TypeScript compiler options yet.
+  // Projen does not expose these TypeScript compiler options yet.
   client.file.addOverride("compilerOptions.useDefineForClassFields", true);
   client.file.addOverride("compilerOptions.noUncheckedSideEffectImports", true);
   new javascript.TypescriptConfig(project, {

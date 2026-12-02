@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-js.ts";
+import { BUN_VERSION } from "../src/bun-workflow.ts";
 
 let temp: string;
 
@@ -84,7 +85,7 @@ describe("ROOT_INSTALL_ONLY_MIXIN", () => {
       devDependencies?: Record<string, string>;
       scripts?: Record<string, string>;
     };
-    assert.equal(manifest.devDependencies?.bun, "1.4.2");
+    assert.equal(manifest.devDependencies?.bun, BUN_VERSION);
     assert.equal(
       manifest.scripts?.postinstall,
       "bun node_modules/@dbx-tools/projen/tasks/bun-lockfile.ts",
@@ -92,7 +93,7 @@ describe("ROOT_INSTALL_ONLY_MIXIN", () => {
     const gitignore = readFileSync(join(outdir, ".gitignore"), "utf8").split("\n");
     assert.ok(gitignore.indexOf("!/bun.lock") > gitignore.indexOf("**/*.lock"));
     const check = readFileSync(join(outdir, "scripts/check-bun.ts"), "utf8");
-    assert.match(check, /MINIMUM_VERSION = "1\.4\.2"/);
+    assert.ok(check.includes(`MINIMUM_VERSION = ${JSON.stringify(BUN_VERSION)}`));
     assert.match(check, /bun run bun/);
   });
 

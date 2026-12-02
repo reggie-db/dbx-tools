@@ -48,8 +48,8 @@ packages:
   - packages/js/ui/mastra
   - projen
 catalog:
-  react: ~19.2.4
-  react-dom: ~19.2.4
+  react: 19.3.1
+  react-dom: 19.3.1
   "@types/react": ^19.2.2
   "@types/react-dom": ^19.2.2
   tailwindcss: ^4.3.2
@@ -75,7 +75,7 @@ catalog:
   cheerio: ^1.2.0
   concurrently: ^10.0.3
   fuse.js: ^7.4.2
-  eventsource-parser: ^3.1.1
+  eventsource-parser: ^4.1.3
   hyparquet: 1.31.5
   marked: ^18.0.5
   pg: ^8.22.0
@@ -126,7 +126,7 @@ catalog:
   "@ai-sdk/anthropic": ^4.0.0
   "@ai-sdk/open-responses": ^2.0.58
   "@ai-sdk/openai-compatible": ^3.0.62
-  ai: ^7.0.0
+  ai: 7.0.126
   echarts: ^6.0.0
   echarts-for-react: ^3.0.2
   shiki: ^3.0.0
@@ -136,7 +136,7 @@ catalogMode: manual
 overrides:
   "@typescript-eslint/eslint-plugin": 8.71.0
   "@typescript-eslint/parser": 8.71.0
-  bun: 1.4.2
+  bun: 1.4.5
   glob: ^13.0.0
   p-map: 7.0.8
   "@opentelemetry/api": 1.9.1

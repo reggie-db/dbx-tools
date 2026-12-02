@@ -7,7 +7,13 @@
 import { isRecord, parse } from "@dbx-tools/shared-core";
 import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
 import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
-import { dynamicTool, jsonSchema, type ModelMessage, type ToolSet } from "ai";
+import {
+  dynamicTool,
+  jsonSchema,
+  modelMessageSchema,
+  type ModelMessage,
+  type ToolSet,
+} from "ai";
 
 /** AI SDK call settings decoded from a gateway request. */
 export interface DecodedGatewayRequest {
@@ -31,7 +37,7 @@ export function decodeGatewayRequest(
         ? decodeAnthropicMessages(body)
         : decodeChatMessages(body);
   return {
-    messages: consolidateSystemMessages(messages),
+    messages: modelMessageSchema.array().parse(consolidateSystemMessages(messages)),
     tools: decodeTools(body.tools),
     ...numberSetting(body, "max_output_tokens", "max_tokens", "max_tokens_to_sample"),
     ...(finiteNumber(body.temperature) !== undefined

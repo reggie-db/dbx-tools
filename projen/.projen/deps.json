@@ -6,18 +6,13 @@
       "type": "build"
     },
     {
-      "name": "@types/semver",
-      "version": "catalog:",
+      "name": "projen",
+      "version": "^0.105.14",
       "type": "build"
     },
     {
       "name": "projen",
-      "version": "^0.104.26",
-      "type": "build"
-    },
-    {
-      "name": "projen",
-      "version": "^0.104.26",
+      "version": "^0.105.14",
       "type": "peer"
     },
     {
@@ -76,11 +71,6 @@
       "type": "runtime"
     },
     {
-      "name": "semver",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "smol-toml",
       "version": "catalog:",
       "type": "runtime"
@@ -92,11 +82,6 @@
     },
     {
       "name": "typescript",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "yaml",
       "version": "catalog:",
       "type": "runtime"
     },

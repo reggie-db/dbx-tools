@@ -735,7 +735,7 @@ root install and as the root `postinstall` script, which also covers `bun add`,
 `bun remove`, and `bun update`. It detects the active registry from the same
 environment, `.npmrc`, `bunfig.toml`, and pnpm configuration a package manager
 reads. When that registry is not public npm, it rewrites every tarball URL under
-it and leaves all other URLs unchanged. Bun 1.4.2 has no native setting that
+it and leaves all other URLs unchanged. Bun 1.4.5 has no native setting that
 omits registry URLs from `bun.lock`.
 
 The default replacement is an empty tarball field, which Bun resolves through

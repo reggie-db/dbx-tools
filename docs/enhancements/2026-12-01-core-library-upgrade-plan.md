@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 
-Status: Proposed
+Status: In progress
 
 ## Scope
 
@@ -55,13 +55,41 @@ split into `_*.ts` modules. Re-read line references before editing.
 | `eventsource-parser`                                                              | 3.1.1 (undeclared)                      | 4.1.3, declared                               | Low                                                                                        |
 | Bun                                                                               | 1.4.2                                   | 1.4.5                                         | Low                                                                                        |
 | `graphiti-core`                                                                   | 0.30.2                                  | 0.32.1                                        | Medium (interface change)                                                                  |
-| `post-graph`                                                                      | >=1.8,<2                                | 1.16.0                                        | Low                                                                                        |
+| `post-graph`                                                                      | >=1.8,<2                                | 1.16.0                                        | Medium; 1.16 requires Python 3.11                                                          |
 | `pythonmonkey`                                                                    | 1.3.2                                   | 1.5.1                                         | Medium (SpiderMonkey rebuild)                                                              |
 | `databricks-sdk` (Python)                                                         | >=0.40,<1                               | Raise the floor toward 0.171.0                | Low                                                                                        |
 
 All JavaScript pins live in Projen. They appear in `.projenrc.ts:118-153`,
 `projen/src/pnpm-workspace.ts:83-84`, and the generated catalogs. Change them
 in Projen and run `bunx projen` twice.
+
+## Implementation progress
+
+### Toolchain and safety phase complete
+
+- Upgraded Projen to 0.105.14, Bun to 1.4.5, React and React DOM to 19.3.1,
+  and `eventsource-parser` to 4.1.3.
+- Pinned the pre-Mastra AI SDK baseline to 7.0.126. AI SDK 7.0.183 and provider
+  4.0.39 move with Mastra 1.86 because a clean install proved they are not
+  type- or runtime-compatible with Mastra 1.71.
+- Added schema validation for every decoded gateway `ModelMessage` and tests
+  covering all supported gateway protocols.
+- Replaced the model gateway's local bounded response reader with
+  `@ai-sdk/provider-utils` `readResponseWithSizeLimit`.
+- Adopted Bun's native semver ordering and YAML parser in the Bun-only Projen
+  package, removing its direct `semver`, `@types/semver`, and `yaml`
+  dependencies.
+- Retained `pnpm-workspace.yaml`: package discovery and release materialization
+  read it as the workspace source of truth, and generated AppKit workspaces
+  still use pnpm installation.
+- Retained React Table 8.x. Version 9 remains a separate migration.
+- Moved `post-graph` 1.16 to Phase E after resolution proved it requires Python
+  3.11.
+
+Validation completed for this phase: the full Projen suite, model protocol,
+model gateway, AppKit Mastra, SSE consumers, demo compilation and boot, focused
+Graphiti tests, version checks, documentation links, lockfile policy, double
+Projen synthesis, and AI-SLOP review.
 
 ## Phase A: AppKit 0.106
 
@@ -172,7 +200,7 @@ Keep these, because Mastra does not cover them:
 
 | Item                                                                                      | Action                                                                                                                                                                                  |
 | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AI SDK 7.0.171 sends tool error text to browsers by default                               | Set `redactToolErrors: true` in `appkit-mastra/src/chat.ts:260` and `genie-chat.ts:451` unless exposure is intended. Land this before any bump                                          |
+| AI SDK 7.0.171 sends tool error text to browsers by default                               | Upgrade it with Mastra 1.86, then set `redactToolErrors: true` in `appkit-mastra/src/chat.ts:260` and `genie-chat.ts:451` unless exposure is intended. Current Mastra 1.71 does not type-check with AI SDK 7.0.183/provider 4.0.39, and the current AI SDK does not expose this option |
 | AI SDK 7.0.155 no longer validates `ModelMessage` input                                   | Validate decoded history in `decodeGatewayRequest` before `streamText` (`appkit-model-gateway/src/translation.ts:43`)                                                                   |
 | `@ai-sdk/anthropic` 4.0.110 changes the manual-thinking tool-choice fallback              | Run the `model-protocol` tests                                                                                                                                                          |
 | provider-utils `readResponseWithSizeLimit`                                                | Replace the capped reader in `appkit-model-gateway/src/transport.ts:142-170` and declare `@ai-sdk/provider-utils` directly (~25 LOC)                                                    |
@@ -259,7 +287,9 @@ Upgrade sequence, each step with tests:
      implement it.
    - `delete_communities` loses `group_ids`.
    - UUID lookups now check groups.
-2. `post-graph` 1.16, which is within range.
+2. `post-graph` 1.16. It requires Python 3.11, so raise the supported Python
+   floor in the same change or retain the current range with an explicit
+   disposition.
 3. `pythonmonkey` 1.5.1. Change both pins together: the graphiti dev extra and
    `node-runtime/bootstrap.py:25`. 1.5 rebuilds SpiderMonkey with
    SharedArrayBuffer.
@@ -466,21 +496,27 @@ On Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30, check:
 
 ## Order
 
-1. **Safety fixes on current versions:** `redactToolErrors`, gateway message
-   validation, the `detach` call, and disabling the built-in MCP route.
-2. **Low-risk bumps:** Projen 0.105, AI SDK 7.0.183, Zod 4.6.7, React 19.3,
-   Bun 1.4.5, `@mastra/express` 1.5.30, and `post-graph` 1.16.
+1. **Safety fixes:** gateway message validation lands before the AI SDK bump.
+   Direct Genie and Mastra chat redaction, observer `detach`, and the built-in
+   MCP disable land with Mastra 1.86 and AI SDK 7.0.183 because the currently
+   pinned Mastra and AI SDK packages do not expose a compatible set of APIs.
+2. **Low-risk bumps:** Projen 0.105, React 19.3, Bun 1.4.5, and
+   `eventsource-parser` 4.1.3. Zod 4.6.7 moves with
+   AppKit 0.106 because AppKit 0.81's nested Zod 4.3 schemas are nominally
+   incompatible. `@mastra/express` 1.5.30 moves with Mastra 1.86 because its
+   peer range starts at Mastra core 1.85.1.
 3. **Phase A:** the `node/databricks` client ownership change first, then
    AppKit 0.106 and the mechanical breaks, then the adoptions.
-4. **Phase B:** Mastra 1.86, with the chat stream type fix and the heartbeat
-   option.
+4. **Phase B:** Mastra 1.86 and AI SDK 7.0.183/provider 4.0.39, with the chat
+   stream type fix, error redaction, and the heartbeat option.
 5. **Phase D:** SDK method replacements on the owned client.
 6. **Phase F:** the built-in endpoint spike, then the Databricks `server.auth`
    provider, the exposure policy, the deletions, `dbx mcp`, and MCP tests.
 7. **Spikes:** AppKit Genie plugin, Mastra resumable chat, versioned skills,
    and react-table 9.
 8. **Phase E:** Python, starting with graphiti-core 0.32.1 together with the
-   MCP re-pin, then PythonMonkey 1.5.1.
+   MCP re-pin, then the Python 3.11/post-graph 1.16 decision, then
+   PythonMonkey 1.5.1.
 
 Acceptance for each step:
 

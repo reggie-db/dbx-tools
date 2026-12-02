@@ -1,5 +1,5 @@
 /** Minimum Bun version accepted by this workspace. */
-const MINIMUM_VERSION = "1.4.2";
+const MINIMUM_VERSION = "1.4.5";
 
 /** Convert one Bun version into a three-part numeric tuple. */
 function versionTuple(version: string): [number, number, number] {

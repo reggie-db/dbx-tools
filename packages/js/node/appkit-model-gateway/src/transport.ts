@@ -5,6 +5,7 @@
  */
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
+import { readResponseWithSizeLimit } from "@ai-sdk/provider-utils";
 import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import { repairServingResponse } from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";
@@ -88,7 +89,7 @@ export async function fetchDatabricks(request: DatabricksTransportRequest): Prom
       logger.debug("received upstream response", details);
     } else {
       logger.warn("upstream response failed", details);
-      void logUpstreamFailureBody(response.clone(), details);
+      void logUpstreamFailureBody(response.clone(), url, details);
     }
     return response;
   } catch (error) {
@@ -137,35 +138,20 @@ export function repairDatabricksResponse(
 
 async function logUpstreamFailureBody(
   response: Response,
+  url: string,
   details: Record<string, unknown>,
 ): Promise<void> {
-  const reader = response.body?.getReader();
-  if (!reader) return;
-  const decoder = new TextDecoder();
-  let preview = "";
-  let bytes = 0;
   try {
-    while (bytes < ERROR_PREVIEW_BYTES) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      const remaining = ERROR_PREVIEW_BYTES - bytes;
-      const value = chunk.value.subarray(0, remaining);
-      bytes += value.byteLength;
-      preview += decoder.decode(value, { stream: true });
-      if (value.byteLength < chunk.value.byteLength) break;
-    }
-    preview += decoder.decode();
+    const body = await readResponseWithSizeLimit({ response, url, maxBytes: ERROR_PREVIEW_BYTES });
     logger.warn("upstream error body", {
       ...details,
-      preview,
-      truncated: bytes >= ERROR_PREVIEW_BYTES,
+      preview: new TextDecoder().decode(body),
+      truncated: false,
     });
   } catch (error) {
     logger.debug("could not read upstream error body", {
       ...details,
       error: toError(error),
     });
-  } finally {
-    await reader.cancel().catch(() => undefined);
   }
 }
