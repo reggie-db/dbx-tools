@@ -1,4 +1,4 @@
-import { Button } from "@databricks/appkit-ui/react";
+import { Button, cn } from "@databricks/appkit-ui/react";
 import {
   EmailCard,
   emailBrandFromContext,
@@ -6,6 +6,7 @@ import {
   type EmailBrand,
 } from "@dbx-tools/shared-email-template";
 import { CheckIcon, MailIcon, PaperclipIcon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { attachmentNames, joinAddresses, type EmailDraft } from "./fields.ts";
 import { useBrand } from "../../branding/react/brand.tsx";
@@ -33,11 +34,29 @@ function senderInitials(name: string): string {
   return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
 }
 
-/** One muted "Label: value" row in the client chrome. */
-const ChromeRow = ({ label, value }: { label: string; value: string }) => (
-  <p className="truncate text-xs text-muted-foreground">
-    <span className="font-medium text-foreground/70">{label}</span> {value}
-  </p>
+/** Props for one compact email envelope or body field. */
+export interface EmailFieldRowProps {
+  /** Visible field label. */
+  label: string;
+  /** Field content. */
+  children: ReactNode;
+  /** Class applied to the row. */
+  className?: string;
+  /** Class applied to the field content. */
+  valueClassName?: string;
+}
+
+/** Compact labeled email field used by previews and approval surfaces. */
+export const EmailFieldRow = ({
+  label,
+  children,
+  className,
+  valueClassName,
+}: EmailFieldRowProps) => (
+  <div className={cn("flex min-w-0 gap-2 text-xs text-muted-foreground", className)}>
+    <span className="w-14 shrink-0 font-medium text-foreground/70">{label}</span>
+    <div className={cn("min-w-0 flex-1 truncate", valueClassName)}>{children}</div>
+  </div>
 );
 
 /**
@@ -84,9 +103,9 @@ export const EmailPreview = ({ email, brand }: EmailPreviewProps) => {
               </div>
               <time className="shrink-0 text-xs text-muted-foreground">Just now</time>
             </div>
-            {to ? <ChromeRow label="To" value={to} /> : null}
-            {cc ? <ChromeRow label="Cc" value={cc} /> : null}
-            {bcc ? <ChromeRow label="Bcc" value={bcc} /> : null}
+            {to ? <EmailFieldRow label="To">{to}</EmailFieldRow> : null}
+            {cc ? <EmailFieldRow label="Cc">{cc}</EmailFieldRow> : null}
+            {bcc ? <EmailFieldRow label="Bcc">{bcc}</EmailFieldRow> : null}
             <p className="pt-1 text-sm font-medium leading-snug text-foreground">{subject}</p>
           </div>
         </div>

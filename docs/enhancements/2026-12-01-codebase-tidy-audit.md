@@ -168,6 +168,10 @@ Specialized text-tab tooltips and the written-feedback dialog retain their
 custom triggers because they are not icon-button or confirmation-dialog
 compositions.
 
+Item 4.10 is complete. The shared email UI now exports the compact labeled field
+row used by its own preview, and Mastra approvals reuse that row plus the shared
+address formatter instead of maintaining a second email-field layout.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

@@ -10,6 +10,7 @@ import {
   ItemMedia,
   cn,
 } from "@databricks/appkit-ui/react";
+import { EmailFieldRow, joinAddresses } from "@dbx-tools/ui/email/react";
 import { CopyButton, IconTooltipButton, RecordPreview } from "@dbx-tools/ui/react";
 import type { UIMessage } from "ai";
 import {
@@ -86,9 +87,9 @@ type EmailApprovalInput = {
   body?: string;
 };
 
-/** Comma-join one-or-many addresses; empty string when none. */
-const joinAddresses = (value: string | string[] | undefined): string =>
-  (Array.isArray(value) ? value : value ? [value] : []).filter(Boolean).join(", ");
+/** Normalize one-or-many approval addresses for the shared email formatter. */
+const emailAddresses = (value: string | string[] | undefined): string[] | undefined =>
+  value === undefined ? undefined : Array.isArray(value) ? value : [value];
 
 /**
  * Recognize an approval input that is an email draft (the `send_email` tool),
@@ -106,43 +107,26 @@ const asEmailInput = (input: unknown): EmailApprovalInput | null => {
 
 /**
  * Labeled To / Cc / Subject / Body preview of an email awaiting approval, with
- * the body rendered as Markdown (headings, tables, lists) rather than the raw
- * source. Mirrors `ui-email`'s `EmailPreview` without a dependency on that
- * optional package, so the `send_email` approval card reads like an email
- * instead of a JSON blob.
+ * the body rendered as Markdown rather than raw source.
  */
 const EmailApprovalPreview = ({ email }: { email: EmailApprovalInput }) => {
-  const to = joinAddresses(email.to);
-  const cc = joinAddresses(email.cc);
+  const to = joinAddresses(emailAddresses(email.to));
+  const cc = joinAddresses(emailAddresses(email.cc));
   return (
-    <dl className="space-y-1 rounded bg-background/40 p-2 text-[11px]">
-      {to && (
-        <div className="flex gap-2">
-          <dt className="w-14 shrink-0 text-muted-foreground">To</dt>
-          <dd className="min-w-0 flex-1 truncate">{to}</dd>
-        </div>
-      )}
-      {cc && (
-        <div className="flex gap-2">
-          <dt className="w-14 shrink-0 text-muted-foreground">Cc</dt>
-          <dd className="min-w-0 flex-1 truncate">{cc}</dd>
-        </div>
-      )}
+    <div className="space-y-1 rounded bg-background/40 p-2 text-[11px]">
+      {to && <EmailFieldRow label="To">{to}</EmailFieldRow>}
+      {cc && <EmailFieldRow label="Cc">{cc}</EmailFieldRow>}
       {email.subject && (
-        <div className="flex gap-2">
-          <dt className="w-14 shrink-0 text-muted-foreground">Subject</dt>
-          <dd className="min-w-0 flex-1 truncate font-medium">{email.subject}</dd>
-        </div>
+        <EmailFieldRow label="Subject" valueClassName="font-medium text-foreground">
+          {email.subject}
+        </EmailFieldRow>
       )}
       {email.body && (
-        <div className="flex gap-2">
-          <dt className="w-14 shrink-0 text-muted-foreground">Body</dt>
-          <dd className="min-w-0 flex-1 break-words">
-            <ToolMarkdown>{email.body}</ToolMarkdown>
-          </dd>
-        </div>
+        <EmailFieldRow label="Body" valueClassName="whitespace-normal break-words text-foreground">
+          <ToolMarkdown>{email.body}</ToolMarkdown>
+        </EmailFieldRow>
       )}
-    </dl>
+    </div>
   );
 };
 
