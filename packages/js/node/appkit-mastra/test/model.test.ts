@@ -215,7 +215,7 @@ describe("Mastra serving API selection", () => {
 
   it("forwards the request ai_decide cost strategy", async () => {
     const previousFetch = globalThis.fetch;
-    const client = workspaceClient(["databricks-gpt-5-nano", "databricks-gpt-6-1-sol"]);
+    const client = workspaceClient(["test-gpt-99-nano", "test-gpt-99-sol"]);
     let selectedModel = "";
     globalThis.fetch = async (input, init) => {
       const request = new Request(input, init);
@@ -284,13 +284,13 @@ describe("Mastra serving API selection", () => {
             },
           };
           yield {
-            name: "databricks-gpt-5-nano",
+            name: "test-gpt-99-nano",
             task: "llm/v1/chat",
             config: {
               served_entities: [
                 {
-                  entity_name: "system.ai.databricks-gpt-5-nano",
-                  foundation_model: { name: "system.ai.databricks-gpt-5-nano" },
+                  entity_name: "system.ai.test-gpt-99-nano",
+                  foundation_model: { name: "system.ai.test-gpt-99-nano" },
                 },
               ],
             },
@@ -310,7 +310,7 @@ describe("Mastra serving API selection", () => {
         workspaceClient: client,
       });
 
-      assert.equal(model.modelId, "databricks-gpt-5-nano");
+      assert.equal(model.modelId, "test-gpt-99-nano");
     } finally {
       if (previousEndpoint === undefined) delete process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
       else process.env.DATABRICKS_SERVING_ENDPOINT_NAME = previousEndpoint;
@@ -349,13 +349,13 @@ describe("Mastra serving API selection", () => {
         async *list() {
           catalogueCalls += 1;
           yield {
-            name: "databricks-gpt-5-nano",
+            name: "test-gpt-99-nano",
             task: "llm/v1/chat",
             config: {
               served_entities: [
                 {
-                  entity_name: "system.ai.databricks-gpt-5-nano",
-                  foundation_model: { name: "system.ai.databricks-gpt-5-nano" },
+                  entity_name: "system.ai.test-gpt-99-nano",
+                  foundation_model: { name: "system.ai.test-gpt-99-nano" },
                 },
               ],
             },

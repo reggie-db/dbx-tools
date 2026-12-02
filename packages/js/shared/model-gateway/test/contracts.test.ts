@@ -141,6 +141,7 @@ describe("shared model-gateway schemas", () => {
             owned_by: "databricks",
             name: "GPT Test",
             model_source: "foundation",
+            reasoning_efforts: ["high"],
             catalog: CATALOG_RECORD,
             capabilities: {
               smart_router: false,
