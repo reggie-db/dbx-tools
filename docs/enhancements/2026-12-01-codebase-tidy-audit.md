@@ -126,6 +126,10 @@ spec-compliant chunk, CRLF, comment, and multiline-data handling. Mastra trace
 capture remains line-oriented because AI SDK data streams treat each `data:`
 line as an independent frame without requiring SSE blank-line delimiters.
 
+Item 4.3 is complete. `@dbx-tools/appkit` now converts Node request headers to
+WHATWG `Headers`, preserving repeated values through `append`; Lakebox upgrades
+and model-gateway inference both use that owner.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

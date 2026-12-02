@@ -9,6 +9,7 @@ export * as brandContext from "./src/brand-context.ts";
 export * as cacheStorage from "./src/cache-storage.ts";
 export * as databricks from "./src/databricks.ts";
 export * as eventStream from "./src/event-stream.ts";
+export * as http from "./src/http.ts";
 export * as identity from "./src/identity.ts";
 export * as interceptor from "./src/interceptor.ts";
 export * as lakebaseResolver from "./src/lakebase-resolver.ts";
@@ -33,6 +34,7 @@ export { responseAbortSignal, openEventStream, writeEvent } from "./src/event-st
 export type { ResponseCloseSource, EventStreamResponse, EventStreamEvent } from "./src/event-stream.ts";
 export { FilesCacheManager, FilesCachePlugin, filesCache } from "./src/files-cache.ts";
 export type { FilesCachePluginConfig, FilesCacheScope, FilesCacheSourceIdentity, FilesCacheExports } from "./src/files-cache.ts";
+export { requestHeaders } from "./src/http.ts";
 export { IDENTITY_MODES, DEFAULT_IDENTITY_MODE, resolveIdentityMode, requestAccessToken, requestUserId, requestUserEmail, useServicePrincipal, installAsUserDevelopmentPatch } from "./src/identity.ts";
 export type { IdentityMode, HeaderBearing } from "./src/identity.ts";
 export { createInterceptorContext, LifecycleBridgePlugin, lifecycleBridge } from "./src/interceptor.ts";

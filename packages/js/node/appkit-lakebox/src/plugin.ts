@@ -20,6 +20,7 @@ import {
   tryGetExecutionContext,
   captureServicePrincipalPool,
   require,
+  requestHeaders,
   entries,
   defineOperations,
   toolRegistryFromOperations,
@@ -428,18 +429,6 @@ function resolveUpgradeIdentityGate(plugin: unknown): UpgradeIdentityGate | unde
     return undefined;
   }
   return exports as UpgradeIdentityGate;
-}
-
-function requestHeaders(request: IncomingMessage): Headers {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(request.headers)) {
-    if (Array.isArray(value)) {
-      for (const item of value) headers.append(name, item);
-    } else if (value !== undefined) {
-      headers.set(name, value);
-    }
-  }
-  return headers;
 }
 
 /** AppKit plugin factory for {@link AppKitLakeboxPlugin}. */

@@ -931,6 +931,7 @@
             "packages/js/node/appkit/test/debug-capture.test.ts",
             "packages/js/node/appkit/test/event-stream.test.ts",
             "packages/js/node/appkit/test/files-cache.test.ts",
+            "packages/js/node/appkit/test/http.test.ts",
             "packages/js/node/appkit/test/identity.test.ts",
             "packages/js/node/appkit/test/interceptor.test.ts",
             "packages/js/node/appkit/test/lakebase-resolver.test.ts",

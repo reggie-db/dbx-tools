@@ -6,6 +6,7 @@
 
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { requestHeaders } from "@dbx-tools/appkit";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
@@ -153,15 +154,6 @@ function sendError(protocol: ClientProtocol, response: express.Response, error: 
       code: status,
     },
   });
-}
-
-function requestHeaders(request: express.Request): Headers {
-  const headers = new Headers();
-  for (const [name, raw] of Object.entries(request.headers)) {
-    if (typeof raw === "string") headers.set(name, raw);
-    else if (Array.isArray(raw)) headers.set(name, raw.join(", "));
-  }
-  return headers;
 }
 
 function record(value: unknown): Record<string, unknown> {
