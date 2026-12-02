@@ -11579,12 +11579,14 @@ class _PythonRequest {
 globals.Request ??= _PythonRequest;
 
 class PythonResponse {
+  body;
   headers;
   ok;
   status;
   #body;
   constructor(body, init = {}) {
     this.#body = body;
+    this.body = pythonResponseBody(body);
     this.status = init.status ?? 200;
     this.ok = this.status >= 200 && this.status < 300;
     this.headers = new Headers(init.headers);
@@ -11598,6 +11600,23 @@ class PythonResponse {
   async json() {
     return JSON.parse(await this.text());
   }
+}
+function pythonResponseBody(body) {
+  let consumed = false;
+  return {
+    cancel: async () => {
+      consumed = true;
+    },
+    getReader: () => ({
+      read: async () => {
+        if (consumed)
+          return { done: true, value: undefined };
+        consumed = true;
+        return { done: false, value: body };
+      },
+      releaseLock() {}
+    })
+  };
 }
 globals.Response ??= PythonResponse;
 globals.structuredClone ??= (value) => cloneStructured(value);

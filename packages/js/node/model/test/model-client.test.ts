@@ -116,11 +116,11 @@ describe("ModelClient", () => {
   });
 
   it("measures missing embedding dimensions from the selected endpoint", async () => {
-    const requests: Array<{ path: string; init?: RequestInit }> = [];
+    const requests: Array<{ operation: string; request?: unknown }> = [];
     const client = createModelClientWithDatabricksClient(
-      fakeClient(async (path, init) => {
-        requests.push({ path, init });
-        if (path === "/api/2.0/serving-endpoints") {
+      fakeClient(async (operation, request) => {
+        requests.push({ operation, request });
+        if (operation === "list") {
           return {
             endpoints: [endpoint("databricks-qwen-embedding", "llm/v1/embeddings")],
           };
@@ -130,8 +130,10 @@ describe("ModelClient", () => {
     );
 
     assert.equal((await client.listModels())[0]?.dimension, 3);
-    assert.equal(requests[1]?.path, "/serving-endpoints/databricks-qwen-embedding/invocations");
-    assert.equal(requests[1]?.init?.method, "POST");
+    assert.deepEqual(requests[1], {
+      operation: "query",
+      request: { name: "databricks-qwen-embedding", input: "ping" },
+    });
   });
 
   it("fails fast on invalid responses and cache TTLs", async () => {
@@ -164,7 +166,7 @@ function endpoint(name: string, task = "llm/v1/chat") {
 }
 
 function fakeClient(
-  load: (path: string, init?: RequestInit) => Promise<unknown>,
+  load: (operation: "list" | "query", request?: unknown) => Promise<unknown>,
   principal = "principal",
 ) {
   const auth = {
@@ -184,6 +186,22 @@ function fakeClient(
     host: () => HOST,
     principal: () => principal,
     workspaceId: () => "123",
-    request: load,
+    workspace: async () => ({
+      servingEndpoints: {
+        async *list() {
+          const response = await load("list");
+          if (
+            typeof response !== "object" ||
+            response === null ||
+            !("endpoints" in response) ||
+            !Array.isArray(response.endpoints)
+          ) {
+            throw new Error("Databricks serving-endpoints response is missing an endpoints array");
+          }
+          yield* response.endpoints;
+        },
+        query: (request: unknown) => load("query", request),
+      },
+    }),
   };
 }

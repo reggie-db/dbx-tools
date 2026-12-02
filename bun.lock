@@ -606,6 +606,7 @@
       "version": "0.9.214",
       "dependencies": {
         "@databricks/appkit": "catalog:",
+        "@databricks/sdk-modelserving": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
         "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/cache": "workspace:*",
@@ -1047,6 +1048,7 @@
     "@databricks/appkit": "0.106.0",
     "@databricks/appkit-ui": "0.106.0",
     "@databricks/sdk-experimental": "0.18.1",
+    "@databricks/sdk-modelserving": "0.53.0",
     "@dbx-tools/dbx-model-catalog": "^0.1.9",
     "@huggingface/hub": "2.17.5",
     "@mastra/ai-sdk": "1.12.1",

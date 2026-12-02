@@ -4,7 +4,7 @@ import { z } from "zod";
 const LAKEBOX_ROOT = "/api/2.0/lakebox";
 const LAKEBOXES_PATH = `${LAKEBOX_ROOT}/sandboxes`;
 const SSH_KEYS_PATH = `${LAKEBOX_ROOT}/ssh-keys`;
-const ORG_ID_HEADER = "X-Databricks-Org-Id";
+const WORKSPACE_ID_HEADER = "X-Databricks-Workspace-Id";
 const logger = log.logger("lakebox:rest");
 
 export const LakeboxEntrySchema = z
@@ -184,7 +184,7 @@ export class LakeboxClient {
     const url = new URL(path, baseUrl).toString();
     const headers = new Headers({ Accept: "application/json" });
     const workspaceId = this.auth.workspaceId;
-    if (workspaceId && workspaceId !== "none") headers.set(ORG_ID_HEADER, workspaceId);
+    if (workspaceId && workspaceId !== "none") headers.set(WORKSPACE_ID_HEADER, workspaceId);
     if (payload !== undefined) headers.set("Content-Type", "application/json");
     await this.auth.authenticate(headers);
     const startedAt = Date.now();

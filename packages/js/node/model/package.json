@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@databricks/appkit": "catalog:",
+    "@databricks/sdk-modelserving": "catalog:",
     "@dbx-tools/appkit": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/cache": "workspace:*",

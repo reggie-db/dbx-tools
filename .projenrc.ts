@@ -98,6 +98,7 @@ const root = new projectJs.DBXToolsNodeProject({
   // native workspace catalog.
   catalog: {
     "@dbx-tools/dbx-model-catalog": "^0.1.9",
+    "@databricks/sdk-modelserving": "0.53.0",
     "@types/json-schema": "^7",
     "@types/pg": "^8",
     "@types/semver": "^7.7.1",
@@ -564,6 +565,7 @@ project.applyToProjects(root, { identifierName: "model", tags: "node" }, (p) => 
     "@dbx-tools/cache@workspace:*",
     "@dbx-tools/auth@workspace:*",
     "@dbx-tools/databricks@workspace:*",
+    "@databricks/sdk-modelserving@catalog:",
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-model@workspace:*",
     "@dbx-tools/appkit@workspace:*",

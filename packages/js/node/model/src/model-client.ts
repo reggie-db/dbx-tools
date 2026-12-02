@@ -9,9 +9,9 @@
  * @module
  */
 import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
-import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
+import { ModelServingClient } from "@databricks/sdk-modelserving/v1";
 import type { CatalogModelRecord } from "@dbx-tools/dbx-model-catalog/browser";
-import { isRecord, urlBuilder } from "@dbx-tools/shared-core";
+import { urlBuilder } from "@dbx-tools/shared-core";
 import {
   ModelClass,
   type ModelQuery,
@@ -32,7 +32,6 @@ import {
   clearServingEndpointsCache,
   DEFAULT_MODEL_CACHE_TTL_MS,
   listServingEndpoints,
-  type LegacyModelServingClient,
   type WorkspaceClientLike,
 } from "./model-catalog.ts";
 import { modelServingApi, prefersSystemModelService, systemModelService } from "./policy.ts";
@@ -109,14 +108,30 @@ interface DatabricksModelClient {
   host(): string;
   principal(): string;
   workspaceId(): string | undefined;
-  request(path: string, init?: RequestInit): Promise<unknown>;
+  workspace(): Promise<WorkspaceClientLike>;
 }
 
 class AuthenticatedModelClient implements DatabricksModelClient {
-  constructor(
-    readonly auth: AuthClient,
-    private readonly fetcher: typeof globalThis.fetch,
-  ) {}
+  private readonly workspaceClient: Promise<WorkspaceClientLike>;
+
+  constructor(readonly auth: AuthClient) {
+    this.workspaceClient = Promise.resolve({
+      fetch: auth,
+      modelServing: new ModelServingClient({
+        host: auth.host,
+        ...(auth.workspaceId ? { workspaceId: auth.workspaceId } : {}),
+        credentials: {
+          name: () => auth.authType,
+          authHeaders: async () =>
+            Object.entries(await auth.headers()).map(([key, value]) => ({ key, value })),
+        },
+        profileOptions: {
+          noProfile: true,
+          disableEnv: true,
+        },
+      }),
+    });
+  }
 
   host(): string {
     return this.auth.host;
@@ -130,31 +145,20 @@ class AuthenticatedModelClient implements DatabricksModelClient {
     return this.auth.workspaceId;
   }
 
-  async request(path: string, init: RequestInit = {}): Promise<unknown> {
-    const headers = new Headers(init.headers);
-    if (init.body !== undefined && !headers.has("content-type")) {
-      headers.set("content-type", "application/json");
-    }
-    const response = await fetchWorkspace(this.auth, path, { ...init, headers }, this.fetcher);
-    const text = await response.text();
-    if (!response.ok) {
-      throw new Error(
-        `Databricks Model Serving API ${path} returned HTTP ${response.status}: ${text}`,
-      );
-    }
-    return text ? JSON.parse(text) : undefined;
+  workspace(): Promise<WorkspaceClientLike> {
+    return this.workspaceClient;
   }
 }
 
 class DefaultModelClient implements ModelClient {
-  private readonly workspaceClient: WorkspaceClientLike;
+  private readonly workspaceClient: Promise<WorkspaceClientLike>;
 
   constructor(
     private readonly client: DatabricksModelClient,
     private readonly cacheTtlMs: number,
     private readonly preferSystemModels: boolean,
   ) {
-    this.workspaceClient = workspaceClientFor(client);
+    this.workspaceClient = client.workspace();
   }
 
   async listModels(refresh = false): Promise<ServingEndpointSummary[]> {
@@ -236,7 +240,7 @@ class DefaultModelClient implements ModelClient {
     const host = this.client.host();
     const identity = catalogueIdentity(this.client);
     if (refresh) await clearServingEndpointsCache(host, identity);
-    return listServingEndpoints(this.workspaceClient, host, {
+    return listServingEndpoints(await this.workspaceClient, host, {
       cacheIdentity: identity,
       measureEmbeddingDimensions: true,
       ttlMs: this.cacheTtlMs,
@@ -249,7 +253,7 @@ export async function createModelClient(options: ModelClientOptions = {}): Promi
   const cacheTtlMs = validateCacheTtl(options.cacheTtlMs);
   if (options.hydrateCatalog ?? true) await hydrateModelCatalog();
   return new DefaultModelClient(
-    new AuthenticatedModelClient(await createAuthClient(options.auth), globalThis.fetch),
+    new AuthenticatedModelClient(await createAuthClient(options.auth)),
     cacheTtlMs,
     options.preferSystemModels ?? false,
   );
@@ -273,25 +277,6 @@ function validateCacheTtl(value = DEFAULT_MODEL_CLIENT_CACHE_TTL_MS): number {
 
 function catalogueIdentity(client: DatabricksModelClient): string {
   return [client.workspaceId() ?? "", client.principal()].join("\u0000");
-}
-
-function workspaceClientFor(client: DatabricksModelClient): WorkspaceClientLike {
-  const servingEndpoints: LegacyModelServingClient["servingEndpoints"] = {
-    async *list() {
-      const response = await client.request("/api/2.0/serving-endpoints");
-      if (!isRecord(response) || !Array.isArray(response.endpoints)) {
-        throw new Error("Databricks serving-endpoints response is missing an endpoints array");
-      }
-      yield* response.endpoints;
-    },
-    async query(request) {
-      return client.request(`/serving-endpoints/${encodeURIComponent(request.name)}/invocations`, {
-        method: "POST",
-        body: JSON.stringify({ input: request.input }),
-      });
-    },
-  };
-  return { servingEndpoints };
 }
 
 function inferProtocol(

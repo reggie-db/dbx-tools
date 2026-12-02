@@ -46,8 +46,17 @@ export interface LegacyModelServingClient {
   };
 }
 
+/** Modular Model Serving SDK paired with an authenticated invocation transport. */
+export interface ModularModelServingClient {
+  readonly modelServing: {
+    listInferenceEndpoints(request: Record<string, never>): Promise<unknown>;
+  };
+  readonly fetch: WorkspaceFetchClient;
+}
+
 /** Authenticated workspace surface required for catalogue discovery. */
-export type WorkspaceClientLike = WorkspaceFetchClient | LegacyModelServingClient;
+export type WorkspaceClientLike =
+  WorkspaceFetchClient | LegacyModelServingClient | ModularModelServingClient;
 
 /** Default TTL for the in-memory endpoint cache. Matches the Databricks SDK's session lifetime budget. */
 export const DEFAULT_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -129,6 +138,12 @@ export async function listServingEndpoints(
 export async function listServingEndpointsUncached(
   client: WorkspaceClientLike,
 ): Promise<ServingEndpointSummary[]> {
+  if ("modelServing" in client) {
+    const response = await client.modelServing.listInferenceEndpoints({});
+    const endpoints =
+      isRecord(response) && Array.isArray(response.endpoints) ? response.endpoints : [];
+    return normalizeEndpoints(endpoints);
+  }
   if ("servingEndpoints" in client) {
     const endpoints: unknown[] = [];
     for await (const endpoint of client.servingEndpoints.list()) endpoints.push(endpoint);
@@ -195,6 +210,9 @@ async function pingEmbeddingDimension(
   name: string,
 ): Promise<number | undefined> {
   try {
+    if ("modelServing" in client) {
+      return pingEmbeddingDimensionWithFetch(client.fetch, name);
+    }
     if ("servingEndpoints" in client) {
       const body = await client.servingEndpoints.query({ name, input: "ping" });
       const data = isRecord(body) && Array.isArray(body.data) ? body.data : [];
@@ -205,27 +223,34 @@ async function pingEmbeddingDimension(
       logger.warn("embedding ping returned no vector", { name });
       return undefined;
     }
-    const response = await fetchWorkspace(
-      client,
-      `/serving-endpoints/${encodeURIComponent(name)}/invocations`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ input: "ping" }),
-      },
-    );
-    const body: unknown = await response.json();
-    const data = isRecord(body) && Array.isArray(body.data) ? body.data : [];
-    const first = data[0];
-    const dimension =
-      isRecord(first) && Array.isArray(first.embedding) ? first.embedding.length : undefined;
-    if (typeof dimension === "number" && dimension > 0) return dimension;
-    logger.warn("embedding ping returned no vector", { name });
-    return undefined;
+    return pingEmbeddingDimensionWithFetch(client, name);
   } catch (err) {
     logger.warn("embedding ping failed", { name, error: toError(err) });
     return undefined;
   }
+}
+
+async function pingEmbeddingDimensionWithFetch(
+  client: WorkspaceFetchClient,
+  name: string,
+): Promise<number | undefined> {
+  const response = await fetchWorkspace(
+    client,
+    `/serving-endpoints/${encodeURIComponent(name)}/invocations`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input: "ping" }),
+    },
+  );
+  const body: unknown = await response.json();
+  const data = isRecord(body) && Array.isArray(body.data) ? body.data : [];
+  const first = data[0];
+  const dimension =
+    isRecord(first) && Array.isArray(first.embedding) ? first.embedding.length : undefined;
+  if (typeof dimension === "number" && dimension > 0) return dimension;
+  logger.warn("embedding ping returned no vector", { name });
+  return undefined;
 }
 
 /**

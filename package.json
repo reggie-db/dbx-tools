@@ -198,6 +198,7 @@
     "@databricks/appkit-ui": "0.106.0",
     "@databricks/sdk-experimental": "0.18.1",
     "@dbx-tools/dbx-model-catalog": "^0.1.9",
+    "@databricks/sdk-modelserving": "0.53.0",
     "@types/json-schema": "^7",
     "@types/pg": "^8",
     "@types/semver": "^7.7.1",

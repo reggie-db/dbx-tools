@@ -60,6 +60,7 @@ class _PythonRequest {
 globals.Request ??= _PythonRequest as unknown as typeof Request;
 
 class PythonResponse {
+  readonly body: ReadableStream<Uint8Array>;
   readonly headers: Headers;
   readonly ok: boolean;
   readonly status: number;
@@ -67,6 +68,7 @@ class PythonResponse {
 
   constructor(body: Uint8Array, init: ResponseInit = {}) {
     this.#body = body;
+    this.body = pythonResponseBody(body);
     this.status = init.status ?? 200;
     this.ok = this.status >= 200 && this.status < 300;
     this.headers = new Headers(init.headers);
@@ -83,6 +85,23 @@ class PythonResponse {
   async json(): Promise<unknown> {
     return JSON.parse(await this.text());
   }
+}
+
+function pythonResponseBody(body: Uint8Array): ReadableStream<Uint8Array> {
+  let consumed = false;
+  return {
+    cancel: async () => {
+      consumed = true;
+    },
+    getReader: () => ({
+      read: async () => {
+        if (consumed) return { done: true, value: undefined };
+        consumed = true;
+        return { done: false, value: body };
+      },
+      releaseLock() {},
+    }),
+  } as unknown as ReadableStream<Uint8Array>;
 }
 
 globals.Response ??= PythonResponse as unknown as typeof Response;

@@ -164,6 +164,35 @@ compilation; a live demo boot on the AppKit port; version consistency;
 documentation links; lockfile policy; one owner-driven synthesis; and the
 phase-level AI-SLOP review.
 
+### Phase D complete
+
+- Replaced the model catalogue's local endpoint-list REST call with the
+  modular `@databricks/sdk-modelserving` client. Endpoint discovery now uses
+  `listInferenceEndpoints()` without pulling the legacy monolithic SDK into
+  the browser-targeted PythonMonkey binding bundle.
+- Changed Lakebox routing to send the SDK-owned
+  `X-Databricks-Workspace-Id` header. A live read-only request against the
+  configured workspace returned HTTP 200 with either the old organization
+  header or the new workspace header, so the package now follows the SDK.
+- Retained raw Genie REST where the SDK is not behaviorally equivalent:
+  feedback comments, space creation, serialized-space retrieval, binary
+  visualization downloads, agent-mode SSE, and intermediate message polling.
+- Retained raw Lakebase project, branch, and endpoint REST because the legacy
+  SDK's Database APIs do not expose the Lakebase project API. The small
+  credential request remains the Phase A binding-safe exception.
+- Retained raw MLflow forwarded-viewer resolution because `currentUser.me()`
+  cannot resolve an arbitrary forwarded user or their group membership.
+- Retained raw Model Serving invocations for streaming and embedding-dimension
+  probes because the modular SDK does not expose data-plane invocation. The
+  Python Databricks SDK floor remains part of Phase E, where the Python
+  dependency set can move together.
+
+Validation completed for Phase D: focused Model, Lakebox, and Databricks
+package tests and compilation, followed by full workspace compilation, a live
+demo boot on the AppKit port, version consistency, documentation links,
+lockfile policy, one owner-driven synthesis, and the phase-level AI-SLOP
+review.
+
 ## Phase A: AppKit 0.106
 
 ### Blocker: credential injection

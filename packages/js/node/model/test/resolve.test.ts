@@ -138,6 +138,25 @@ describe("searchServingEndpoints / resolveModelId", () => {
 });
 
 describe("listServingEndpointsUncached model policy", () => {
+  it("lists endpoints through the modular Model Serving SDK", async () => {
+    let calls = 0;
+    const client = {
+      modelServing: {
+        async listInferenceEndpoints() {
+          calls += 1;
+          return { endpoints: [{ name: "databricks-gpt-5-4", task: CHAT_TASK }] };
+        },
+      },
+      fetch: {},
+    } as unknown as WorkspaceClientLike;
+
+    assert.deepEqual(
+      (await listServingEndpointsUncached(client)).map(({ name }) => name),
+      ["databricks-gpt-5-4"],
+    );
+    assert.equal(calls, 1);
+  });
+
   it("derives foundation versus custom source from served-entity metadata", async () => {
     const client = {
       servingEndpoints: {

@@ -53,7 +53,8 @@ describe("LakeboxClient", () => {
       "https://example.cloud.databricks.com/api/2.0/lakebox/sandboxes?page_size=100",
     );
     assert.match(requests[1]?.url ?? "", /page_token=next/);
-    assert.equal(requests[0]?.headers.get("X-Databricks-Org-Id"), "123");
+    assert.equal(requests[0]?.headers.get("X-Databricks-Workspace-Id"), "123");
+    assert.equal(requests[0]?.headers.has("X-Databricks-Org-Id"), false);
     assert.equal(requests[0]?.headers.get("Authorization"), "Bearer token");
   });
 
