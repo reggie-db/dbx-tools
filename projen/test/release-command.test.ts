@@ -274,6 +274,7 @@ describe("direct release tags", () => {
         publish: "pypi",
         docs: false,
         validation: false,
+        ciValidation: false,
         validationTasks: ["missing-task"],
         install: "never",
         localPublish: false,

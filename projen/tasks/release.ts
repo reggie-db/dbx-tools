@@ -532,6 +532,7 @@ export async function runRelease(
     readonly localPypi?: string;
     readonly install?: ReleaseInstallMode;
     readonly pythonRoot?: string;
+    readonly validation?: boolean;
     readonly validationTasks?: readonly string[];
     /** After tagging, stage and deploy the AppKit demo app. Off by default. */
     readonly demoDeploy?: boolean;
@@ -555,6 +556,7 @@ export async function runRelease(
 ): Promise<string> {
   const { branch, prefix, remote, root } = options;
   const selection = releaseStepSelection(options);
+  const localValidation = options.validation ?? true;
   const install = options.install ?? "auto";
   let githubAccount: ProjectGhAccount | undefined;
   let githubAccountResolved = false;
@@ -587,7 +589,7 @@ export async function runRelease(
       env: { ...process.env, ...RELEASE_INSTALL_ENV },
     });
   }
-  if (selection.validation && hasPackageScript(root, "eslint:fix")) {
+  if (localValidation && hasPackageScript(root, "eslint:fix")) {
     runTaskCommand(root, "bun", ["run", "eslint:fix"]);
   }
 
@@ -613,7 +615,7 @@ export async function runRelease(
   }
 
   runTaskCommand(root, "bun", ["run", "version:check"]);
-  for (const task of selection.validation ? (options.validationTasks ?? []) : []) {
+  for (const task of localValidation ? (options.validationTasks ?? []) : []) {
     runTaskCommand(root, "bun", ["run", task]);
   }
   if ((options.releaseNotes ?? true) && (options.bump ?? true)) {
@@ -702,7 +704,7 @@ export async function runRelease(
 
   if (options.demoDeploy) {
     const demoArgs = serializeArgs({
-      ...(selection.validation ? {} : { validation: false }),
+      ...(localValidation ? {} : { validation: false }),
       ...(options.demoProfile ? { profile: options.demoProfile } : {}),
     });
     runTaskCommand(root, "bun", [
@@ -763,7 +765,10 @@ export const ReleaseOptionsSchema = z.object({
   docs: releaseStepFields.docs.optional().describe("Build and deploy documentation"),
   validation: releaseStepFields.validation
     .default(true)
-    .describe("Run optional release validation tasks before publishing"),
+    .describe("Run release validation tasks locally before publishing"),
+  ciValidation: releaseStepFields.validation
+    .default(false)
+    .describe("Repeat release validation tasks in the tag-triggered GitHub Actions workflow"),
   watchGithubActions: z
     .boolean()
     .default(true)
@@ -835,6 +840,7 @@ export function createReleaseCommand(): Command {
       pypi: options.pypi,
       docs: options.docs,
       validation: options.validation,
+      ciValidation: options.ciValidation,
       watchGithubActions: options.watchGithubActions,
       validationTasks: options.validate,
       demoDeploy: options.demoDeploy,

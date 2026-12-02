@@ -14,6 +14,7 @@ async function flags(args: string[]): Promise<
   ReleaseSelectionOptions & {
     install: string;
     localPublish: boolean;
+    validation: boolean;
     demoDeploy?: boolean;
     releaseNotes?: boolean;
     releaseNotesInstructions?: string;
@@ -28,14 +29,15 @@ async function flags(args: string[]): Promise<
 }
 
 describe("per-run release selection", () => {
-  it("retains all default publication, validation, and auto-install behavior", async () => {
+  it("runs local validation without repeating it in CI by default", async () => {
     const options = await flags([]);
     assert.deepEqual(releaseStepSelection(options), {
       npm: true,
       pypi: true,
       docs: true,
-      validation: true,
+      validation: false,
     });
+    assert.equal(options.validation, true);
     assert.equal(options.install, "auto");
     assert.equal(options.localPublish, true);
     assert.equal(options.demoDeploy, undefined);
@@ -52,7 +54,7 @@ describe("per-run release selection", () => {
       npm: false,
       pypi: true,
       docs: false,
-      validation: true,
+      validation: false,
     });
     assert.equal(releasePublishesLocally(options.publish), false);
   });
@@ -63,7 +65,7 @@ describe("per-run release selection", () => {
       npm: false,
       pypi: false,
       docs: false,
-      validation: true,
+      validation: false,
     });
     assert.equal(options.install, "never");
     assert.equal(releasePublishesLocally(options.publish), true);
@@ -76,20 +78,22 @@ describe("per-run release selection", () => {
       "--no-pypi",
       "--no-docs",
       "--no-validation",
+      "--ci-validation",
       "--no-local-publish",
     ]);
     assert.deepEqual(releaseStepSelection(options), {
       npm: false,
       pypi: false,
       docs: false,
-      validation: false,
+      validation: true,
     });
+    assert.equal(options.validation, false);
     assert.equal(options.localPublish, false);
     assert.deepEqual(releaseStepSelection(await flags([])), {
       npm: true,
       pypi: true,
       docs: true,
-      validation: true,
+      validation: false,
     });
   });
 
@@ -122,7 +126,7 @@ describe("per-run release selection", () => {
       npm: true,
       pypi: true,
       docs: true,
-      validation: true,
+      validation: false,
     });
     assert.equal(releaseTagAnnotation("v1.2.3", releaseStepSelection(options)), "v1.2.3");
   });

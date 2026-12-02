@@ -38,8 +38,9 @@ export const ReleaseStepSelectionSchema = z
 export type ReleaseStepSelection = z.infer<typeof ReleaseStepSelectionSchema>;
 
 /** Flags consumed by the shared release-selection policy. */
-export interface ReleaseSelectionOptions extends Partial<ReleaseStepSelection> {
+export interface ReleaseSelectionOptions extends Partial<Omit<ReleaseStepSelection, "validation">> {
   readonly publish?: ReleasePublishTarget;
+  readonly ciValidation?: boolean;
 }
 
 const ANNOTATION_MARKER = "dbx-tools-release:";
@@ -51,13 +52,13 @@ export function releaseStepSelection(options: ReleaseSelectionOptions = {}): Rel
     npm: (target === "auto" || target === "npm") && options.npm !== false,
     pypi: (target === "auto" || target === "pypi") && options.pypi !== false,
     docs: options.docs ?? (target !== "local" && target !== "none"),
-    validation: options.validation ?? true,
+    validation: options.ciValidation ?? false,
   };
 }
 
 /** Record non-default CI selections alongside the existing annotated release tag. */
 export function releaseTagAnnotation(tag: string, selection: ReleaseStepSelection): string {
-  if (selection.npm && selection.pypi && selection.docs && selection.validation) return tag;
+  if (selection.npm && selection.pypi && selection.docs && !selection.validation) return tag;
   return `${tag}\n\n${ANNOTATION_MARKER} ${JSON.stringify(selection)}`;
 }
 

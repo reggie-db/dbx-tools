@@ -597,9 +597,9 @@ unsuccessful runs print failed-step logs only. Local-only releases and
 repositories without a resolved authenticated GitHub account skip the watcher.
 Stopping the local watcher does not cancel the remote run.
 
-One `build-release` job installs workspace dependencies, runs validation, packs
-the npm archives, builds all Python distributions, and builds the documentation
-site. Install validation prerequisites through `releaseSetupSteps`.
+One `build-release` job installs workspace dependencies, optionally repeats
+validation, packs the npm archives, builds all Python distributions, and builds
+the documentation site. Install validation prerequisites through `releaseSetupSteps`.
 `releaseDocs.prepareSteps` runs after validation.
 
 Publication jobs download the resulting artifacts rather than rebuilding the
@@ -648,9 +648,11 @@ committed bump.
 
 Automatic installation retains Projen's manifest-based install trigger; the
 other install modes force installation or reuse the current dependency tree.
-Local release validation runs `eslint:fix` before branch preparation and bump,
-then runs the selected fail-closed tasks. CI remains check-only and rebuilds
-selected release artifacts instead of checking generated-source fingerprints.
+Local release validation runs by default: it runs `eslint:fix` before branch
+preparation and bump, then runs the selected fail-closed tasks. The tag-triggered
+workflow does not repeat those tasks unless `--ci-validation` is passed. CI
+rebuilds selected release artifacts instead of checking generated-source
+fingerprints.
 
 Scopes select artifacts, not the normal commit and tag-push transaction.
 The annotated tag records CI step selections, so publishing a selected scope does
@@ -808,8 +810,10 @@ release [options]
 | `--no-pypi`                            | Disable build and publish python packages                                                                                                                         |
 | `--docs`                               | Build and deploy documentation (env: PROJEN_RELEASE_DOCS)                                                                                                         |
 | `--no-docs`                            | Disable build and deploy documentation                                                                                                                            |
-| `--validation`                         | Run optional release validation tasks before publishing (default: true, env: PROJEN_RELEASE_VALIDATION)                                                           |
-| `--no-validation`                      | Disable run optional release validation tasks before publishing                                                                                                   |
+| `--validation`                         | Run release validation tasks locally before publishing (default: true, env: PROJEN_RELEASE_VALIDATION)                                                            |
+| `--no-validation`                      | Disable run release validation tasks locally before publishing                                                                                                    |
+| `-c, --ci-validation`                  | Repeat release validation tasks in the tag-triggered GitHub Actions workflow (default: false, env: PROJEN_RELEASE_CI_VALIDATION)                                  |
+| `--no-ci-validation`                   | Disable repeat release validation tasks in the tag-triggered github actions workflow                                                                              |
 | `-w, --watch-github-actions`           | Wait for and log the tag-triggered GitHub Actions release (default: true, env: PROJEN_RELEASE_WATCH_GITHUB_ACTIONS)                                               |
 | `--no-watch-github-actions`            | Disable wait for and log the tag-triggered github actions release                                                                                                 |
 | `--release-notes`                      | Generate and commit release notes for a new version bump (default: true, env: PROJEN_RELEASE_RELEASE_NOTES)                                                       |
