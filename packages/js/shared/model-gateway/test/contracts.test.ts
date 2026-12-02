@@ -141,6 +141,9 @@ describe("shared model-gateway schemas", () => {
             owned_by: "databricks",
             name: "GPT Test",
             model_source: "foundation",
+            context_window: 144000,
+            max_input_tokens: 128000,
+            max_output_tokens: 16000,
             reasoning_efforts: ["high"],
             catalog: CATALOG_RECORD,
             capabilities: {
@@ -183,7 +186,7 @@ describe("shared model-gateway schemas", () => {
             default_verbosity: null,
             apply_patch_tool_type: "freeform",
             truncation_policy: { mode: "tokens", limit: 128000 },
-            context_window: null,
+            context_window: 144000,
             experimental_supported_tools: [],
             input_modalities: ["text"],
             web_search_tool_type: "text",

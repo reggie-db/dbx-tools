@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { modelMessageSchema } from "ai";
 
-import { decodeGatewayRequest } from "../src/gateway-decode.ts";
+import { decodeGatewayRequest, deduplicateGatewayRequest } from "../src/gateway-decode.ts";
 
 describe("gateway protocol decoding", () => {
   it("returns schema-valid model messages for every supported protocol", () => {
@@ -54,5 +54,54 @@ describe("gateway protocol decoding", () => {
         body.reasoning_effort ?? body.reasoning?.effort ?? body.output_config?.effort,
       );
     }
+  });
+
+  it("removes only exact Responses items with the same stable identity", () => {
+    const duplicate = {
+      type: "function_call_output",
+      call_id: "call-1",
+      output: "result",
+    };
+    const conflicting = { ...duplicate, output: "different result" };
+    const user = { type: "message", role: "user", content: "repeat me intentionally" };
+
+    const normalized = deduplicateGatewayRequest("openai-responses", {
+      input: [duplicate, { ...duplicate }, conflicting, user, { ...user }],
+    });
+
+    assert.equal(normalized.duplicateItems, 1);
+    assert.deepEqual(normalized.body.input, [duplicate, conflicting, user, user]);
+  });
+
+  it("removes exact duplicate tool definitions for every gateway protocol", () => {
+    const tool = {
+      type: "function",
+      function: {
+        name: "search",
+        description: "Search",
+        parameters: { type: "object", properties: {} },
+      },
+    };
+
+    for (const protocol of ["openai-responses", "openai-chat", "anthropic-messages"] as const) {
+      const normalized = deduplicateGatewayRequest(protocol, {
+        tools: [tool, { ...tool }, { ...tool, function: { ...tool.function, name: "read" } }],
+      });
+      assert.equal(normalized.duplicateTools, 1);
+      assert.deepEqual(normalized.body.tools, [
+        tool,
+        { ...tool, function: { ...tool.function, name: "read" } },
+      ]);
+    }
+  });
+
+  it("preserves opaque Responses items without stable identities", () => {
+    const message = { type: "message", role: "assistant", content: "same text" };
+    const normalized = deduplicateGatewayRequest("openai-responses", {
+      input: [message, { ...message }],
+    });
+
+    assert.equal(normalized.duplicateItems, 0);
+    assert.deepEqual(normalized.body.input, [message, message]);
   });
 });

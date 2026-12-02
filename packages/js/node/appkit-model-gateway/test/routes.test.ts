@@ -4,7 +4,7 @@ import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 import type express from "express";
 
-import type { ModelGateway } from "../src/gateway.ts";
+import { type ModelGateway, ModelGatewayContextLimitError } from "../src/gateway.ts";
 import { sendHealth, sendInference, sendModels } from "../src/routes.ts";
 
 describe("model gateway Express lifecycle", () => {
@@ -116,6 +116,40 @@ describe("model gateway Express lifecycle", () => {
 
     assert.equal(Buffer.concat(chunks).toString(), bytes);
   });
+
+  it("returns a client-recognizable context limit error with request metrics", async () => {
+    const gateway = {
+      async inference(): Promise<Response> {
+        throw new ModelGatewayContextLimitError("databricks-gpt-test", {
+          duplicateItems: 2,
+          duplicateTools: 1,
+          estimatedInputTokens: 120_000,
+          inputLimitTokens: 112_000,
+        });
+      },
+    } as unknown as ModelGateway;
+    const request = new MockRequest();
+    const response = new MockResponse();
+    const chunks: Buffer[] = [];
+    response.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+
+    await sendInference(
+      gateway,
+      "openai-responses",
+      request as unknown as express.Request,
+      response as unknown as express.Response,
+    );
+
+    const body = JSON.parse(Buffer.concat(chunks).toString()) as {
+      error: { code: string; type: string };
+    };
+    assert.equal(response.statusCode, 400);
+    assert.equal(body.error.code, "context_length_exceeded");
+    assert.equal(body.error.type, "invalid_request_error");
+    assert.equal(response.headerValue("x-dbx-tools-request-normalization"), "deduplicated");
+    assert.equal(response.headerValue("x-dbx-tools-request-input-tokens"), "120000");
+    assert.equal(response.headerValue("x-dbx-tools-request-input-limit"), "112000");
+  });
 });
 
 class MockRequest extends EventEmitter {
@@ -136,9 +170,11 @@ class MockRequest extends EventEmitter {
 class MockResponse extends PassThrough {
   headersSent = false;
   destroyedByGateway = false;
+  statusCode = 200;
   private readonly headerValues = new Map<string, string>();
 
-  status(_code: number): this {
+  status(code: number): this {
+    this.statusCode = code;
     return this;
   }
 
@@ -150,6 +186,10 @@ class MockResponse extends PassThrough {
   json(value: unknown): this {
     this.end(JSON.stringify(value));
     return this;
+  }
+
+  headerValue(name: string): string | undefined {
+    return this.headerValues.get(name.toLowerCase());
   }
 
   override destroy(error?: Error): this {

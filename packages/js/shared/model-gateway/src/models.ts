@@ -42,6 +42,24 @@ export const OpenAIModelSchema = z.object({
   name: z.string().min(1),
   model_source: ModelSourceSchema.describe("API-derived foundation or custom model source."),
   task: z.string().optional(),
+  context_window: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe("Documented total context window in tokens."),
+  max_input_tokens: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe("Maximum request input tokens accepted by the gateway."),
+  max_output_tokens: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe("Documented maximum output tokens for the model."),
   reasoning_efforts: z
     .array(ReasoningEffortSchema)
     .describe("Reasoning effort values accepted by this model."),
@@ -74,8 +92,12 @@ export type CodexReasoningLevel = z.infer<typeof CodexReasoningLevelSchema>;
 
 /** Codex client-side transcript truncation policy. */
 export const CodexTruncationPolicySchema = z.object({
-  mode: z.enum(["tokens", "bytes"]),
-  limit: z.number().int().positive(),
+  mode: z.enum(["tokens", "bytes"]).describe("Unit used for the client-side truncation limit."),
+  limit: z
+    .number()
+    .int()
+    .positive()
+    .describe("Maximum input size clients should retain before sending a request."),
 });
 /** Codex client-side transcript truncation policy. */
 export type CodexTruncationPolicy = z.infer<typeof CodexTruncationPolicySchema>;

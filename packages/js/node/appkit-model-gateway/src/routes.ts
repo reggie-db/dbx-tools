@@ -140,6 +140,9 @@ function sendError(protocol: ClientProtocol, response: express.Response, error: 
       ? error.status
       : 500;
   const message = error instanceof Error ? error.message : "Model gateway request failed";
+  if (error instanceof ModelGatewayError) {
+    for (const [name, value] of Object.entries(error.headers)) response.setHeader(name, value);
+  }
   if (protocol === "anthropic-messages") {
     response.status(status).json({
       type: "error",
@@ -151,7 +154,7 @@ function sendError(protocol: ClientProtocol, response: express.Response, error: 
     error: {
       message,
       type: status < 500 ? "invalid_request_error" : "api_error",
-      code: status,
+      code: error instanceof ModelGatewayError ? error.code : status,
     },
   });
 }

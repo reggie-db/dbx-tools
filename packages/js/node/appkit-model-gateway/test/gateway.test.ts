@@ -7,6 +7,7 @@ import {
   adaptInferenceTemperature,
   gatewayModelSelection,
   ModelGateway,
+  ModelGatewayContextLimitError,
   ModelGatewayError,
   sanitizeInferenceBody,
 } from "../src/gateway.ts";
@@ -195,6 +196,50 @@ describe("ModelGateway inference resolution", () => {
 
     assert.equal(lists, 0);
     assert.equal(resolutions, 1);
+  });
+
+  it("rejects input beyond the advertised fallback limit before forwarding", async () => {
+    const target = {
+      ...chatTarget(),
+      id: "custom-context-test",
+      aliases: ["custom-context-test"],
+      displayName: "Custom Context Test",
+      endpoint: {
+        name: "custom-context-test",
+        task: "llm/v1/chat",
+        class: "chat-balanced" as const,
+        modelSource: "custom" as const,
+      },
+    } satisfies ModelTarget;
+    const registry: ModelRegistry = {
+      async list() {
+        return [target];
+      },
+      async search() {
+        return [target];
+      },
+      async resolve() {
+        return target;
+      },
+      async refresh() {},
+    };
+    const gateway = new ModelGateway({ smartRouter: "false" }, registry);
+
+    await assert.rejects(
+      () =>
+        gateway.inference(
+          "openai-responses",
+          { model: target.id, input: "request ".repeat(120_000) },
+          new Headers(),
+          new AbortController().signal,
+        ),
+      (error) => {
+        assert.ok(error instanceof ModelGatewayContextLimitError);
+        assert.equal(error.code, "context_length_exceeded");
+        assert.equal(error.headers["x-dbx-tools-request-input-limit"], "112000");
+        return true;
+      },
+    );
   });
 });
 

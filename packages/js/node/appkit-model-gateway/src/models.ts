@@ -12,6 +12,7 @@ import {
   ModelFamily,
   modelFamily,
   modelFamilyRank,
+  modelCatalogPolicyRecordFor,
   modelCatalogRecordFor,
   versionTuple,
 } from "@dbx-tools/model";
@@ -32,6 +33,9 @@ const CODEX_BASE_INSTRUCTIONS =
 const CODEX_SMART_ROUTER_PRIORITY = 9_000;
 const CODEX_AI_DECIDE_PRIORITY = 9_001;
 const CODEX_MODEL_PRIORITY_BASE = 10_000;
+const FALLBACK_CONTEXT_WINDOW_TOKENS = 128_000;
+const FALLBACK_OUTPUT_TOKENS = 16_000;
+const CLIENT_INPUT_OVERHEAD_TOKENS = 8_000;
 const CODEX_FAMILY_ORDER = [
   ModelFamily.Gpt,
   ...Object.values(ModelFamily).filter((family) => family !== ModelFamily.Gpt),
@@ -46,6 +50,33 @@ const REASONING_DESCRIPTIONS: Readonly<Record<string, string>> = {
   xhigh: "Use an extra-high reasoning budget",
   max: "Use the largest available reasoning budget",
 };
+
+/** Effective context limits published to clients and enforced before forwarding. */
+export interface GatewayModelTokenLimits {
+  readonly contextWindow: number;
+  readonly input: number;
+  readonly output: number;
+  readonly clientTruncation: number;
+}
+
+/** Resolve catalog limits with a conservative fallback for custom and virtual models. */
+export function gatewayModelTokenLimits(target: ModelTarget): GatewayModelTokenLimits {
+  const limits = modelCatalogPolicyRecordFor(target.endpoint ?? target.id)?.limits;
+  const contextWindow = positiveTokenLimit(limits?.context) ?? FALLBACK_CONTEXT_WINDOW_TOKENS;
+  const output = Math.min(
+    positiveTokenLimit(limits?.output) ?? FALLBACK_OUTPUT_TOKENS,
+    Math.max(1, contextWindow - 1),
+  );
+  const input = Math.min(
+    positiveTokenLimit(limits?.input) ?? Math.max(1, contextWindow - output),
+    contextWindow,
+  );
+  const clientTruncation = Math.max(
+    1,
+    input - Math.min(CLIENT_INPUT_OVERHEAD_TOKENS, Math.floor(input / 8)),
+  );
+  return { contextWindow, input, output, clientTruncation };
+}
 
 /** Build the combined OpenAI and optional Codex model catalogue. */
 export function listModelsPayload(
@@ -129,6 +160,7 @@ export function listModelsPayload(
 }
 
 function openAiModel(target: ModelTarget, includeCatalog: boolean): OpenAIModel {
+  const limits = gatewayModelTokenLimits(target);
   return {
     id: target.id,
     object: "model",
@@ -137,6 +169,9 @@ function openAiModel(target: ModelTarget, includeCatalog: boolean): OpenAIModel 
     name: target.displayName,
     model_source: target.endpoint?.modelSource ?? "custom",
     task: target.endpoint?.task,
+    context_window: limits.contextWindow,
+    max_input_tokens: limits.input,
+    max_output_tokens: limits.output,
     reasoning_efforts: target.reasoningEfforts,
     ...(target.defaultReasoningEffort
       ? { default_reasoning_effort: target.defaultReasoningEffort }
@@ -255,6 +290,7 @@ function codexModel(
   includeCatalog: boolean,
 ): CodexModel {
   const efforts = target.reasoningEfforts;
+  const limits = gatewayModelTokenLimits(target);
   return {
     slug: codexModelSlug(target, preferSystemModels),
     display_name: codexDisplayName(target),
@@ -277,14 +313,18 @@ function codexModel(
     support_verbosity: false,
     default_verbosity: null,
     apply_patch_tool_type: target.capabilities.customTools ? "freeform" : null,
-    truncation_policy: { mode: "tokens", limit: 128_000 },
-    context_window: null,
+    truncation_policy: { mode: "tokens", limit: limits.clientTruncation },
+    context_window: limits.contextWindow,
     experimental_supported_tools: [],
     input_modalities: target.endpoint?.catalog?.modalities.input ?? ["text"],
     web_search_tool_type: "text",
     supports_search_tool: target.capabilities.webSearch,
     supports_image_detail_original: false,
   };
+}
+
+function positiveTokenLimit(value: number | null | undefined): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
 function codexDisplayName(target: ModelTarget): string {

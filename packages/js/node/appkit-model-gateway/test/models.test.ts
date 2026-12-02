@@ -167,6 +167,33 @@ describe("model gateway catalogue", () => {
     assert.equal(codexWithCatalog.models[0]?.catalog?.id, "databricks-gpt-5-4");
   });
 
+  it("publishes catalog context limits and conservative fallbacks", () => {
+    const catalog = catalogTarget("databricks-gpt-5-4");
+    const limits = modelCatalogRecordFor("databricks-gpt-5-4")?.limits;
+    assert.ok(limits?.context);
+    assert.ok(limits.input);
+    assert.ok(limits.output);
+
+    const standard = listModelsPayload([catalog], false).data[0];
+    const codex = listModelsPayload([catalog], true).models[0];
+    assert.equal(standard?.context_window, limits.context);
+    assert.equal(standard?.max_input_tokens, limits.input);
+    assert.equal(standard?.max_output_tokens, limits.output);
+    assert.equal(codex?.context_window, limits.context);
+    assert.equal(
+      codex?.truncation_policy.limit,
+      limits.input - Math.min(8_000, Math.floor(limits.input / 8)),
+    );
+
+    const fallbackStandard = listModelsPayload([target("gpt")], false).data[0];
+    const fallbackCodex = listModelsPayload([target("gpt")], true).models[0];
+    assert.equal(fallbackStandard?.context_window, 128_000);
+    assert.equal(fallbackStandard?.max_input_tokens, 112_000);
+    assert.equal(fallbackStandard?.max_output_tokens, 16_000);
+    assert.equal(fallbackCodex?.context_window, 128_000);
+    assert.equal(fallbackCodex?.truncation_policy.limit, 104_000);
+  });
+
   it("sorts OpenAI models as major-provider families, other chat, then embeddings", () => {
     const payload = listModelsPayload(
       [

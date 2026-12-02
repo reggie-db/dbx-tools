@@ -5,6 +5,7 @@
  */
 
 import { modelTemperatureSupportFor, refreshModelCatalog } from "@dbx-tools/model";
+import { gatewayDecode } from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";
 import {
   ModelClass,
@@ -19,6 +20,7 @@ import type {
   GatewayRoute,
   ModelCapabilityOverride,
   ModelListResponse,
+  ModelTarget,
   SmartRouterObservation,
   SmartRouterMode,
 } from "@dbx-tools/shared-model-gateway";
@@ -42,7 +44,8 @@ import {
 } from "@dbx-tools/shared-model-gateway";
 
 import { AiDecideRouterService } from "./ai-decide.ts";
-import { listModelsPayload } from "./models.ts";
+import { countModelTokens } from "./model-context.ts";
+import { gatewayModelTokenLimits, listModelsPayload } from "./models.ts";
 import { ProfileFallback, type ModelGatewayProfile } from "./profile-fallback.ts";
 import { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./reasoning-adapt.ts";
 import {
@@ -62,6 +65,18 @@ import { fetchDatabricks, gatewayResponseHeaders, repairDatabricksResponse } fro
 const logger = log.logger("appkit/model-gateway");
 const DATABRICKS_TEMPERATURE_MIN = 0;
 const DATABRICKS_TEMPERATURE_MAX = 2;
+const REQUEST_NORMALIZATION_HEADER = "x-dbx-tools-request-normalization";
+const REQUEST_INPUT_TOKENS_HEADER = "x-dbx-tools-request-input-tokens";
+const REQUEST_INPUT_LIMIT_HEADER = "x-dbx-tools-request-input-limit";
+const REQUEST_DUPLICATE_ITEMS_HEADER = "x-dbx-tools-request-duplicate-items";
+const REQUEST_DUPLICATE_TOOLS_HEADER = "x-dbx-tools-request-duplicate-tools";
+
+interface GatewayRequestStats {
+  readonly duplicateItems: number;
+  readonly duplicateTools: number;
+  readonly estimatedInputTokens: number;
+  readonly inputLimitTokens: number;
+}
 
 /** Model gateway runtime configuration. */
 export interface ModelGatewayOptions {
@@ -87,9 +102,24 @@ export class ModelGatewayError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code: string | number = status,
+    readonly headers: Readonly<Record<string, string>> = {},
   ) {
     super(message);
     this.name = "ModelGatewayError";
+  }
+}
+
+/** OpenAI-compatible error raised before forwarding a known oversized request. */
+export class ModelGatewayContextLimitError extends ModelGatewayError {
+  constructor(model: string, stats: GatewayRequestStats) {
+    super(
+      400,
+      `Estimated input for ${model} is ${stats.estimatedInputTokens} tokens, exceeding the ${stats.inputLimitTokens}-token input limit`,
+      "context_length_exceeded",
+      requestStatsHeaders(stats),
+    );
+    this.name = "ModelGatewayContextLimitError";
   }
 }
 
@@ -234,8 +264,10 @@ export class ModelGateway {
   ): Promise<Response> {
     await this.catalogReady;
     const sanitizedBody = sanitizeInferenceBody(body);
+    const normalized = gatewayDecode.deduplicateGatewayRequest(protocol, sanitizedBody);
+    const requestBody = normalized.body;
     const selection = gatewayModelSelection(
-      sanitizedBody,
+      requestBody,
       headers,
       {
         model: this.model,
@@ -250,9 +282,9 @@ export class ModelGateway {
       model: selection.model,
       modelClass: selection.modelClass,
       originator: headers.get("originator") ?? undefined,
-      stream: sanitizedBody.stream === true,
+      stream: requestBody.stream === true,
     });
-    const features = requestedFeatures(sanitizedBody);
+    const features = requestedFeatures(requestBody);
     if ((selection.smartRouter || selection.aiDecide) && protocol === "openai-embeddings") {
       throw new ModelGatewayError(
         400,
@@ -263,7 +295,7 @@ export class ModelGateway {
       selection.smartRouter && this.smartRouter
         ? await this.smartRouter.resolve({
             protocol: protocol as Exclude<ClientProtocol, "openai-embeddings">,
-            body: sanitizedBody,
+            body: requestBody,
             headers,
             features,
             targets: await this.registry.list(),
@@ -278,7 +310,7 @@ export class ModelGateway {
       !smartRouter && selection.aiDecide ? await this.registry.list() : undefined;
     const aiDecide = selection.aiDecide
       ? await this.aiDecide.select(
-          sanitizedBody,
+          requestBody,
           (aiDecideTargets ?? [])
             .map((candidate) => candidate.endpoint)
             .filter((endpoint): endpoint is ServingEndpointSummary => endpoint !== undefined),
@@ -327,9 +359,24 @@ export class ModelGateway {
 
     const temperatureBody = adaptInferenceTemperature(
       target.endpoint ?? target.id,
-      smartRouter?.body ?? sanitizedBody,
+      smartRouter?.body ?? requestBody,
     );
     const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
+    const requestStats =
+      protocol === "openai-embeddings"
+        ? undefined
+        : analyzeGatewayRequest(target, adapted.body, normalized);
+    if (requestStats && requestStats.estimatedInputTokens > requestStats.inputLimitTokens) {
+      throw new ModelGatewayContextLimitError(target.id, requestStats);
+    }
+    if (requestStats && (requestStats.duplicateItems > 0 || requestStats.duplicateTools > 0)) {
+      logger.debug("normalized request", {
+        duplicateItems: requestStats.duplicateItems,
+        duplicateTools: requestStats.duplicateTools,
+        estimatedInputTokens: requestStats.estimatedInputTokens,
+        model: target.id,
+      });
+    }
     let response = await this.forward(route, adapted.body, headers, signal);
     const retryBody = await learnAndAdaptReasoningRetry({
       model: target.id,
@@ -347,6 +394,7 @@ export class ModelGateway {
     logResponse(route.upstreamProtocol, target.id, response);
     if (route.upstreamProtocol === "ai-sdk") {
       response.headers.set("x-dbx-tools-upstream", route.upstreamProtocol);
+      if (requestStats) applyRequestStatsHeaders(response.headers, requestStats);
       if (smartRouter) {
         applySmartRouterObservationHeaders(response.headers, smartRouter.observation);
       }
@@ -356,6 +404,7 @@ export class ModelGateway {
     response = await repairDatabricksResponse(route, response);
     const forwarded = gatewayResponseHeaders(response.headers);
     forwarded.set("x-dbx-tools-upstream", route.upstreamProtocol);
+    if (requestStats) applyRequestStatsHeaders(forwarded, requestStats);
     if (smartRouter) applySmartRouterObservationHeaders(forwarded, smartRouter.observation);
     if (aiDecide) applyAiDecideObservationHeaders(forwarded, aiDecide.observation);
     return new Response(response.body, {
@@ -397,6 +446,40 @@ export class ModelGateway {
       signal,
       ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
     });
+  }
+}
+
+function analyzeGatewayRequest(
+  target: ModelTarget,
+  body: Readonly<Record<string, unknown>>,
+  normalized: Pick<
+    ReturnType<typeof gatewayDecode.deduplicateGatewayRequest>,
+    "duplicateItems" | "duplicateTools"
+  >,
+): GatewayRequestStats {
+  const limits = gatewayModelTokenLimits(target);
+  return {
+    duplicateItems: normalized.duplicateItems,
+    duplicateTools: normalized.duplicateTools,
+    estimatedInputTokens: countModelTokens(JSON.stringify(body) ?? ""),
+    inputLimitTokens: limits.input,
+  };
+}
+
+function requestStatsHeaders(stats: GatewayRequestStats): Readonly<Record<string, string>> {
+  return {
+    [REQUEST_NORMALIZATION_HEADER]:
+      stats.duplicateItems > 0 || stats.duplicateTools > 0 ? "deduplicated" : "unchanged",
+    [REQUEST_INPUT_TOKENS_HEADER]: String(stats.estimatedInputTokens),
+    [REQUEST_INPUT_LIMIT_HEADER]: String(stats.inputLimitTokens),
+    [REQUEST_DUPLICATE_ITEMS_HEADER]: String(stats.duplicateItems),
+    [REQUEST_DUPLICATE_TOOLS_HEADER]: String(stats.duplicateTools),
+  };
+}
+
+function applyRequestStatsHeaders(headers: Headers, stats: GatewayRequestStats): void {
+  for (const [name, value] of Object.entries(requestStatsHeaders(stats))) {
+    headers.set(name, value);
   }
 }
 

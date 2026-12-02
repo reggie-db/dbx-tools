@@ -4,7 +4,7 @@
  * @module
  */
 
-import { isRecord, parse } from "@dbx-tools/shared-core";
+import { isRecord, parse, toStableKey } from "@dbx-tools/shared-core";
 import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
 import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
 import { dynamicTool, jsonSchema, modelMessageSchema, type ModelMessage, type ToolSet } from "ai";
@@ -17,6 +17,37 @@ export interface DecodedGatewayRequest {
   readonly temperature?: number;
   readonly topP?: number;
   readonly reasoningEffort?: ReasoningEffort;
+}
+
+/** Lossless request normalization performed before routing or translation. */
+export interface DeduplicatedGatewayRequest {
+  readonly body: Readonly<Record<string, unknown>>;
+  readonly duplicateItems: number;
+  readonly duplicateTools: number;
+}
+
+/** Remove exact repeated wire items only when the protocol supplies a stable identity. */
+export function deduplicateGatewayRequest(
+  protocol: ClientProtocol,
+  body: Readonly<Record<string, unknown>>,
+): DeduplicatedGatewayRequest {
+  const tools = deduplicateExactValues(body.tools, () => "tool");
+  const input =
+    protocol === "openai-responses"
+      ? deduplicateExactValues(body.input, responseItemIdentity)
+      : { value: body.input, duplicates: 0 };
+  if (tools.duplicates === 0 && input.duplicates === 0) {
+    return { body, duplicateItems: 0, duplicateTools: 0 };
+  }
+  return {
+    body: {
+      ...body,
+      ...(tools.duplicates > 0 ? { tools: tools.value } : {}),
+      ...(input.duplicates > 0 ? { input: input.value } : {}),
+    },
+    duplicateItems: input.duplicates,
+    duplicateTools: tools.duplicates,
+  };
 }
 
 /** Decode one supported external protocol into AI SDK model messages and tools. */
@@ -273,6 +304,57 @@ function stringValue(value: unknown): string | undefined {
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function deduplicateExactValues(
+  value: unknown,
+  identity: (value: unknown) => string | undefined,
+): { readonly value: unknown; readonly duplicates: number } {
+  if (!Array.isArray(value) || value.length < 2) return { value, duplicates: 0 };
+  const seen = new Map<string, Set<string>>();
+  const retained: unknown[] = [];
+  let duplicates = 0;
+  for (const item of value) {
+    const stableIdentity = identity(item);
+    if (!stableIdentity) {
+      retained.push(item);
+      continue;
+    }
+    let payload: string;
+    try {
+      payload = toStableKey(item);
+    } catch {
+      retained.push(item);
+      continue;
+    }
+    const payloads = seen.get(stableIdentity);
+    if (payloads?.has(payload)) {
+      duplicates += 1;
+      continue;
+    }
+    if (payloads) payloads.add(payload);
+    else seen.set(stableIdentity, new Set([payload]));
+    retained.push(item);
+  }
+  return duplicates > 0 ? { value: retained, duplicates } : { value, duplicates: 0 };
+}
+
+function responseItemIdentity(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined;
+  const type = stringValue(value.type);
+  const id = stringValue(value.id);
+  if (id) return `${type ?? "item"}:id:${id}`;
+  const callId = stringValue(value.call_id);
+  if (
+    callId &&
+    (type === "function_call" ||
+      type === "function_call_output" ||
+      type === "custom_tool_call" ||
+      type === "custom_tool_call_output")
+  ) {
+    return `${type}:call:${callId}`;
+  }
+  return undefined;
 }
 
 function consolidateSystemMessages(messages: readonly ModelMessage[]): ModelMessage[] {

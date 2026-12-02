@@ -70,7 +70,7 @@ export async function normalizeModelContext(
     logicalTurn: task,
     continuation: false,
     events: task ? [{ role: "user", text: task }] : [],
-    tokenCount: countTokens(task),
+    tokenCount: countModelTokens(task),
   };
 }
 
@@ -137,7 +137,7 @@ function contextFromEvents(
   const latestUserIndex = lastEventIndex(events, "user");
   const taskEvent = latestUserIndex >= 0 ? events[latestUserIndex] : events.at(-1);
   const task = truncateText(taskEvent?.text ?? "", tokenLimit, "start");
-  let remaining = Math.max(0, tokenLimit - countTokens(task));
+  let remaining = Math.max(0, tokenLimit - countModelTokens(task));
   const context: string[] = [];
   for (
     let index = (taskEvent ? events.indexOf(taskEvent) : events.length) - 1;
@@ -150,7 +150,7 @@ function contextFromEvents(
     const retained = truncateText(value, remaining, "end");
     if (!retained) break;
     context.unshift(retained);
-    remaining -= countTokens(retained);
+    remaining -= countModelTokens(retained);
   }
   const combined = [...context, task].filter(Boolean).join("\n");
   const stateLatestUserIndex = lastEventIndex(stateEvents, "user");
@@ -163,7 +163,7 @@ function contextFromEvents(
       stateLatestUserIndex >= 0 &&
       stateEvents.slice(stateLatestUserIndex + 1).some((event) => event.role !== "system"),
     events,
-    tokenCount: countTokens(combined),
+    tokenCount: countModelTokens(combined),
   };
 }
 
@@ -278,7 +278,8 @@ function parseJsonString(input: unknown): unknown {
   return parse(trimmed, input);
 }
 
-function countTokens(text: string): number {
+/** Count o200k_base tokens for model-routing and gateway request estimates. */
+export function countModelTokens(text: string): number {
   return CONTEXT_ENCODING.encode(text, [], []).length;
 }
 
