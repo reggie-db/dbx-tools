@@ -350,9 +350,25 @@ describe("background chat routes", () => {
     });
     const agent = built.agents.analyst;
     let observeOptions: Parameters<typeof agent.observe>[1];
+    let detached = 0;
+    let markSourceReady!: () => void;
+    const sourceReady = new Promise<void>((resolve) => {
+      markSourceReady = resolve;
+    });
     agent.observe = (async (_runId, options) => {
       observeOptions = options;
-      throw new Error("stop after options");
+      return {
+        runId: "run-7",
+        output: new ReadableStream({
+          pull() {
+            markSourceReady();
+            // Leave the observation open until the request is cancelled.
+          },
+        }),
+        detach: () => {
+          detached += 1;
+        },
+      } as never;
     }) as typeof agent.observe;
     agent.listActiveRuns = (async () => ({
       runs: [
@@ -382,7 +398,29 @@ describe("background chat routes", () => {
 
     assert.equal(observeOptions?.idleTimeoutMs, CHAT_RUN_OBSERVE_IDLE_TIMEOUT_MS);
     assert.equal(await observeOptions?.isAlive?.(), true);
+    const pending = reader.read();
+    await sourceReady;
     await reader.cancel();
+    await pending;
+    assert.equal(detached, 1);
+  });
+
+  it("keeps Mastra's shared stability processors enabled", async () => {
+    const built = await buildAgents({
+      config: { agents: { analyst: { instructions: "Answer directly." } } },
+      context: undefined,
+      log: logger("test/chat"),
+    });
+
+    assert.deepEqual(
+      (await built.agents.analyst.listErrorProcessors()).map((processor) => processor.id),
+      [
+        "provider-history-compat",
+        "prefill-error-handler",
+        "unsupported-file-handler",
+        "stream-error-retry-processor",
+      ],
+    );
   });
 
   it("rejects orphaned persisted runs even when their snapshot still says running", async () => {
@@ -416,7 +454,8 @@ describe("background chat routes", () => {
     const body = await response.text();
 
     assert.match(body, /data-stream-heartbeat/);
-    assert.match(body, /Run run-orphaned is no longer available/);
+    assert.match(body, /The response could not be completed/);
+    assert.doesNotMatch(body, /run-orphaned/);
   });
 
   it("pins durable agent memory to the AppKit request context", async () => {

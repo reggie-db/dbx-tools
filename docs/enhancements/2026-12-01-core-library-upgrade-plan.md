@@ -128,6 +128,42 @@ documentation links, lockfile policy, one successful owner-driven synthesis,
 and the phase-level AI-SLOP review. The first synthesis attempt exposed the
 Lakebase binding incompatibility above; the corrected retry succeeded.
 
+### Phase B complete
+
+- Upgraded the Mastra packages to the 1.86-compatible line, including Mastra
+  AI SDK 1.12.1, Express 1.5.30, MCP 2.11.0, Memory 1.41.3, PG 1.38.0, and
+  Client JS 1.62.0. Upgraded AI SDK to 7.0.183 and its directly pinned provider
+  contract to 4.0.39.
+- Derived the deferred chat stream type from `handleChatStream`, removed the
+  duplicate interval timer, retained the immediate stream-opening part, and
+  delegated periodic keepalive framing to AI SDK's `keepAliveMs` option.
+- Detached Mastra background-run observers when a client disconnects or the
+  response finishes. Stream failures now log the detailed server error while
+  returning a fixed caller-safe message. The configured `onError` callback
+  also enables AI SDK 7's tool-error redaction default.
+- Kept Mastra's shared stability processors enabled and added a regression test
+  for the resolved processor set. The existing per-tool approval flags remain:
+  Mastra's global approval policy does not simplify the package's mixed read,
+  write, and destructive tool definitions.
+- Adopted Mastra's authored-turn markup for recalled user memory and sealed
+  recalled non-user text, so direct Genie context preserves trusted attribution
+  and cannot accept injected turn tags.
+- Disabled Mastra's built-in MCP endpoint while the existing per-plugin server
+  remains active, and changed the legacy server's internal default id so it no
+  longer collides with Mastra's reserved built-in id. Phase F replaces that
+  server and the temporary disablement together.
+- Retained the remote-skill cache. `VersionedSkillSource`,
+  `CompositeVersionedSkillSource`, and `SkillsPG` read versions already
+  published into Mastra's blob and skill stores; they do not download URL or AI
+  Tools sources, apply refresh policy, remove deleted files, or cover the
+  no-database path.
+
+Validation completed for Phase B: the AppKit Mastra, UI Mastra, model protocol,
+model gateway, and excluded AppKit route suites; full workspace and demo
+compilation; a live demo boot on the AppKit port; version consistency;
+documentation links; lockfile policy; one owner-driven synthesis; and the
+phase-level AI-SLOP review.
+
 ## Phase A: AppKit 0.106
 
 ### Blocker: credential injection

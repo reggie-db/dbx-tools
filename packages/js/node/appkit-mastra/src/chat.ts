@@ -4,7 +4,7 @@
  * @module
  */
 
-import { log, toError, errorMessage, isRecord, sleep } from "@dbx-tools/shared-core";
+import { log, toError, isRecord, sleep } from "@dbx-tools/shared-core";
 import {
   MASTRA_ROUTES,
   MODEL_ROUTE_PART_TYPE,
@@ -22,7 +22,6 @@ import type { RequestContext } from "@mastra/core/request-context";
 import { registerApiRoute } from "@mastra/core/server";
 import type { DataChunkType, MastraStreamTransform } from "@mastra/core/stream";
 import { createUIMessageStreamResponse } from "ai";
-import type { UIMessageChunk } from "ai";
 
 import type { MastraPluginConfig } from "./config.ts";
 import {
@@ -48,11 +47,14 @@ export const CHAT_RUN_OBSERVE_IDLE_TIMEOUT_MS = 15_000;
 /** Maximum age for a persisted `running` snapshot without a local producer. */
 const CHAT_REMOTE_RUN_FRESHNESS_MS = 60_000;
 
-const chatStreamHeartbeat = (): UIMessageChunk => ({
+type ChatStream = Awaited<ReturnType<typeof handleChatStream>>;
+type ChatStreamChunk = ChatStream extends ReadableStream<infer Chunk> ? Chunk : never;
+
+const chatStreamHeartbeat = (): ChatStreamChunk => ({
   type: "data-stream-heartbeat",
   data: null,
   transient: true,
-});
+}) as ChatStreamChunk;
 
 /** Mark the answer complete while post-turn processors continue before finish. */
 export function buildResponseCompleteTransform(): MastraStreamTransform {
@@ -211,24 +213,27 @@ export function buildThreadTitleTransform(
     });
 }
 
-function deferredChatStream(open: () => Promise<ReadableStream<UIMessageChunk>>): Response {
-  let reader: ReadableStreamDefaultReader<UIMessageChunk> | undefined;
-  let timer: ReturnType<typeof setInterval> | undefined;
+interface DeferredChatStreamSource {
+  stream: ChatStream;
+  detach?: () => void;
+}
+
+function deferredChatStream(open: () => Promise<DeferredChatStreamSource>): Response {
+  let reader: ReadableStreamDefaultReader<ChatStreamChunk> | undefined;
+  let detach: (() => void) | undefined;
   let settled = false;
 
-  const stream = new ReadableStream<UIMessageChunk>({
+  const stream = new ReadableStream<ChatStreamChunk>({
     start(controller) {
-      const writeHeartbeat = () => {
-        if (!settled) controller.enqueue(chatStreamHeartbeat());
-      };
-      writeHeartbeat();
-      timer = setInterval(writeHeartbeat, CHAT_STREAM_KEEPALIVE_MS);
-      timer.unref?.();
+      controller.enqueue(chatStreamHeartbeat());
 
       void (async () => {
         try {
-          const opened = await open();
+          const source = await open();
+          const opened = source.stream;
+          detach = source.detach;
           if (settled) {
+            detach?.();
             await opened.cancel();
             return;
           }
@@ -240,12 +245,12 @@ function deferredChatStream(open: () => Promise<ReadableStream<UIMessageChunk>>)
           }
         } catch (error) {
           if (!settled) {
-            controller.enqueue({ type: "error", errorText: errorMessage(error) });
+            controller.enqueue({ type: "error", errorText: serializeChatStreamError(error) });
           }
         } finally {
           const shouldClose = !settled;
           settled = true;
-          if (timer) clearInterval(timer);
+          detach?.();
           reader?.releaseLock();
           if (shouldClose) controller.close();
         }
@@ -253,7 +258,7 @@ function deferredChatStream(open: () => Promise<ReadableStream<UIMessageChunk>>)
     },
     async cancel(reason) {
       settled = true;
-      if (timer) clearInterval(timer);
+      detach?.();
       await reader?.cancel(reason);
     },
   });
@@ -365,35 +370,37 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
         const titleSettled = startThreadTitle({ agent, config, requestContext, userText });
         const tracingOptions = activeChatTracingOptions(undefined);
         return deferredChatStream(async () => {
-          return handleChatStream({
-            mastra,
-            agentId,
-            ...(versionId
-              ? { agentVersion: { versionId } }
-              : status
-                ? { agentVersion: { status } }
-                : {}),
-            params: withRequestMemoryScope(
-              {
-                ...params,
-                runId,
+          return {
+            stream: await handleChatStream({
+              mastra,
+              agentId,
+              ...(versionId
+                ? { agentVersion: { versionId } }
+                : status
+                  ? { agentVersion: { status } }
+                  : {}),
+              params: withRequestMemoryScope(
+                {
+                  ...params,
+                  runId,
+                  requestContext,
+                  ...(tracingOptions ? { tracingOptions } : {}),
+                  ...(abortSignal ? { abortSignal } : {}),
+                },
                 requestContext,
-                ...(tracingOptions ? { tracingOptions } : {}),
-                ...(abortSignal ? { abortSignal } : {}),
-              },
-              requestContext,
-            ),
-            experimentalTransform: chatStreamTransforms(
-              runId,
-              Boolean(followUps && followUps.mode !== "genie"),
-              titleSettled,
-              requestContext,
-            ),
-            version: "v7",
-            sendReasoning,
-            sendSources: true,
-            onError: serializeChatStreamError,
-          });
+              ),
+              experimentalTransform: chatStreamTransforms(
+                runId,
+                Boolean(followUps && followUps.mode !== "genie"),
+                titleSettled,
+                requestContext,
+              ),
+              version: "v7",
+              sendReasoning,
+              sendSources: true,
+              onError: serializeChatStreamError,
+            }),
+          };
         });
       },
     }),
@@ -413,17 +420,20 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
         }
         return deferredChatStream(async () => {
           const observed = await observeBackgroundRun(agent, runId);
-          return toAISdkStream(observed.output, {
-            from: "agent",
-            experimentalTransform: chatStreamTransforms(
-              runId,
-              Boolean(followUps && followUps.mode !== "genie"),
-            ),
-            version: "v7",
-            sendReasoning,
-            sendSources: true,
-            onError: serializeChatStreamError,
-          });
+          return {
+            stream: toAISdkStream(observed.output, {
+              from: "agent",
+              experimentalTransform: chatStreamTransforms(
+                runId,
+                Boolean(followUps && followUps.mode !== "genie"),
+              ),
+              version: "v7",
+              sendReasoning,
+              sendSources: true,
+              onError: serializeChatStreamError,
+            }),
+            detach: observed.detach,
+          };
         });
       },
     }),
@@ -459,5 +469,6 @@ function serializeChatStreamError(error: unknown): string {
     });
     return STALE_MASTRA_RESUME_STREAM_TEXT;
   }
-  return errorMessage(error);
+  logger.warn("chat stream failed", { error: toError(error) });
+  return "The response could not be completed.";
 }

@@ -1601,6 +1601,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       ...(instanceStorage ? { storage: instanceStorage } : {}),
       ...(observability ? { observability } : {}),
       ...(this.mcp ? { mcpServers: { [this.mcp.serverId]: this.mcp.server } } : {}),
+      server: { mcp: { enabled: false } },
     });
     this.mastraApp = express();
     attachRoutePatchMiddleware(this.mastraApp);

@@ -57,7 +57,7 @@ export interface ResolvedMcp {
  * `@mastra/express` (already mounted for the chat routes) - no extra
  * process, dependency, or network cost, and requests run under the same
  * OBO scope. So `undefined` (the default) and `true` both expose every
- * registered agent under a server id equal to the plugin name; only
+ * registered agent under a server id derived from the plugin name; only
  * `false` turns MCP off. The object form ({@link MastraMcpConfig}) tunes
  * the id / advertised metadata and can additionally expose the plugin's
  * ambient tools or a set of extra MCP-only tools. Ambient tools stay off
@@ -75,7 +75,7 @@ export function buildMcpServer(opts: {
   if (config.mcp === false) return null;
   const settings: MastraMcpConfig = typeof config.mcp === "object" ? config.mcp : {};
 
-  const serverId = settings.serverId ?? pluginName;
+  const serverId = settings.serverId ?? `${pluginName}-plugin`;
   const exposeAgents = settings.agents !== false;
   const exposeTools = settings.tools === true;
 

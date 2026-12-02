@@ -31,7 +31,7 @@ import {
   GENIE_VISUALIZATION_MARKER,
 } from "@dbx-tools/shared-mastra";
 import type { MastraDBMessage } from "@mastra/core/agent";
-import type { MastraMemory } from "@mastra/core/memory";
+import { asUserTurn, sealTurnMarkup, type MastraMemory } from "@mastra/core/memory";
 import { MASTRA_RESOURCE_ID_KEY, type RequestContext } from "@mastra/core/request-context";
 import { createUIMessageStream, type UIMessage, type UIMessageChunk } from "ai";
 
@@ -180,14 +180,18 @@ export function visibleGenieThreadTitle(title: string | undefined): string | und
   return visible.trim() || undefined;
 }
 
-function messageText(message: MastraDBMessage): string | undefined {
+function messageText(message: MastraDBMessage, resourceId: string): string | undefined {
   const text = message.content.parts
     .flatMap((part) =>
       isRecord(part) && part.type === "text" && typeof part.text === "string" ? [part.text] : [],
     )
     .join("\n")
     .trim();
-  return text ? `${message.role}: ${text}` : undefined;
+  if (!text) return undefined;
+  if (message.role === "user") {
+    return asUserTurn({ id: resourceId, name: "User", role: "user" }, text).content;
+  }
+  return `${message.role}: ${sealTurnMarkup(text)}`;
 }
 
 async function recalledMemory(
@@ -222,7 +226,7 @@ async function recalledMemory(
   const messages = recalled.messages
     .filter((message) => message.threadId !== conversationId)
     .slice(-GENIE_MEMORY_MESSAGES)
-    .flatMap((message) => messageText(message) ?? []);
+    .flatMap((message) => messageText(message, resourceId) ?? []);
   return messages.length > 0 ? messages.join("\n") : undefined;
 }
 

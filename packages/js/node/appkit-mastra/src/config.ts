@@ -198,7 +198,7 @@ export interface MastraCodeModeConfig {
 export interface MastraMcpConfig {
   /**
    * Server id used in the route path (`/mcp/<serverId>/...`) and as the
-   * MCP registry id. Defaults to the plugin's registered name.
+   * MCP registry id. Defaults to `<plugin-name>-plugin`.
    */
   serverId?: string;
   /** Display name advertised over MCP. Defaults to `"<displayName> MCP"`. */
