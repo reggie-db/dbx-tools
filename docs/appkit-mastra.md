@@ -1,4 +1,4 @@
-# @dbx-tools/appkit-mastra
+# Host Mastra agents with AppKit
 
 Host Mastra agents in a Databricks App with AppKit authentication, streaming
 routes, Lakebase-backed memory, Genie tools, model selection, chart and table

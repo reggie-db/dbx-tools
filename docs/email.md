@@ -1,4 +1,4 @@
-# @dbx-tools/email
+# Add approval-gated email
 
 Add model-drafted email with human approval, sender policy, SMTP delivery, and a
 local development outbox to an AppKit or Mastra backend. Browser-safe message

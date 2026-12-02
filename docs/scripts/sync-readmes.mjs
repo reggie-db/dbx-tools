@@ -75,10 +75,16 @@ function discoverGuides() {
     .filter((ent) => ent.isFile() && ent.name.endsWith(".md") && ent.name !== "README.md")
     .map((ent) => {
       const source = path.join(dir, ent.name);
+      const title = pageTitle(read(source), ent.name);
+      if (/^@dbx-tools\//.test(title)) {
+        throw new Error(
+          `${posix(path.relative(root, source))}: task guide title must describe the reader's goal, not a package name`,
+        );
+      }
       return {
         source,
         slug: ent.name.replace(/\.md$/, ""),
-        title: pageTitle(read(source), ent.name),
+        title,
       };
     })
     .sort((left, right) => {

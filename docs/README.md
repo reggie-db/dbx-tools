@@ -7,10 +7,10 @@ research, release history, and the documentation-site generator.
 
 - [Use the dbx CLI and local services](cli-and-local-services.md)
 - [Connect model clients to Databricks](model-gateway.md)
-- [Use AppKit and Mastra](appkit-mastra.md)
-- [Use AppKit backend utilities](appkit-backend.md)
-- [Use shared core utilities](shared-core.md)
-- [Send approval-gated email](email.md)
+- [Host Mastra agents with AppKit](appkit-mastra.md)
+- [Configure AppKit backends](appkit-backend.md)
+- [Use shared cross-runtime utilities](shared-core.md)
+- [Add approval-gated email](email.md)
 - [Work with data and files](data-and-files.md)
 
 Package READMEs provide the shortest runnable path. The generated API pages

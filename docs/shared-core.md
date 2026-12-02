@@ -1,4 +1,4 @@
-# @dbx-tools/shared-core
+# Use shared cross-runtime utilities
 
 Use browser-safe utilities shared by `@dbx-tools/*` packages in browsers,
 workers, Node, Bun, CLIs, and schema packages. The package includes logging,

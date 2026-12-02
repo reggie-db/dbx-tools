@@ -1,4 +1,4 @@
-# @dbx-tools/appkit
+# Configure AppKit backends
 
 Configure Lakebase before Databricks AppKit plugin startup and use AppKit request
 context, typed plugin lookup, and Databricks SDK cancellation from backend code.
