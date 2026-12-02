@@ -13,7 +13,6 @@ date and final status.
 ## Active plans
 
 - [Core library upgrade and MCP serving](2026-12-01-core-library-upgrade-plan.md)
-- [Codebase tidy audit](2026-12-01-codebase-tidy-audit.md)
 - [Projen runtime parity follow-up](2026-12-01-projen-runtime-parity.md)
 - [Shared brand typography and assistant density](2026-12-01-shared-brand-typography-and-assistant-density.md)
 - [Core-first duplication cleanup](2026-11-10-core-dry-audit.md)

@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 
-Status: In progress
+Status: Completed and archived 2026-12-01
 
 ## Scope
 
@@ -479,18 +479,13 @@ rejects the established `files-cache` and `web-search` keys. Compatible
 manifests still use the upstream validator; incompatible ones reverted to the
 direct typed form, preserving their public keys and full schemas.
 
-## Suggested order and acceptance
+## Completion evidence
 
-1. Phases 1, 2, and 8.1/8.4/8.5: deletions, route-rule fixes, and doc lifecycle.
-   Each is independent and small.
-2. Phase 3, one owner per change, with focused tests for every touched package.
-3. Phase 4: add the helper and migrate every copy in the same change.
-4. Phases 5 to 7 after the duplication work, so splits move less code.
+Every finding has a fixed, removed, retained, or explicitly evaluated
+disposition in Phases 1 through 11. Focused tests passed for each changed owner;
+the final phase included 84 path, filesystem, and cache tests plus Mastra chart,
+identity, embed-route, and client regressions. Relevant package compiles passed.
 
-Acceptance for each change:
-
-- Every replaced utility has one owner and direct callers, with no aliases.
-- Focused package tests pass, and unrelated failures are reported, not fixed.
-- Run `bunx projen` twice; the second run produces no diff.
-- `bun run docs:link-check` after README or docs changes; `bun run version:check`
-  after workspace changes.
+The final synthesis was idempotent across two `bunx projen` runs. Documentation
+links, workspace versions, generated Python Node bindings, and `git diff --check`
+passed. `bun run slop:review` returned a hard-gate pass.
