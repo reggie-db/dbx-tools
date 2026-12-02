@@ -16,7 +16,6 @@
  */
 
 import {
-  defineManifest,
   ResourceType,
   toPlugin,
   type PluginManifest,
@@ -107,7 +106,7 @@ const SERVING_ENDPOINT_RESOURCE = {
  * ```
  */
 export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
-  static manifest = defineManifest<"web-search">({
+  static manifest = {
     name: "web-search",
     displayName: "Web Search",
     description:
@@ -120,7 +119,7 @@ export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
       optional: [SERVING_ENDPOINT_RESOURCE],
     },
     config: { schema: WEB_SEARCH_CONFIG_SCHEMA },
-  } satisfies PluginManifest<"web-search">);
+  } satisfies PluginManifest<"web-search">;
 
   /** Runtime owned exclusively by this plugin instance. */
   private readonly runtime: WebSearchRuntime = createWebSearchRuntime(this.config, (fn, settings) =>

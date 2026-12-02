@@ -20,12 +20,7 @@
  * @module
  */
 
-import {
-  defineManifest,
-  toPlugin,
-  type IAppRouter,
-  type PluginManifest,
-} from "@databricks/appkit";
+import { toPlugin, type IAppRouter, type PluginManifest } from "@databricks/appkit";
 import { aiSearch, defineTool, type ToolRegistry } from "@databricks/appkit/beta";
 import { ToolRegistryPlugin, require } from "@dbx-tools/appkit";
 import { log, toError, errorMessage, trimToNull } from "@dbx-tools/shared-core";
@@ -91,7 +86,7 @@ const logger = log.logger("search");
  * ```
  */
 export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
-  static manifest = defineManifest<typeof SEARCH_PLUGIN_NAME>({
+  static manifest = {
     name: SEARCH_PLUGIN_NAME,
     displayName: "AI Search",
     description:
@@ -103,7 +98,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
       optional: [],
     },
     config: { schema: SEARCH_CONFIG_SCHEMA },
-  } satisfies PluginManifest<typeof SEARCH_PLUGIN_NAME>);
+  } satisfies PluginManifest<typeof SEARCH_PLUGIN_NAME>;
 
   /** Runtime owned exclusively by this plugin instance. */
   private readonly runtime: SearchRuntime = createSearchRuntime({ config: this.config });

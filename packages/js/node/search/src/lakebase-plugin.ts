@@ -5,7 +5,6 @@
  */
 
 import {
-  defineManifest,
   lakebase,
   Plugin,
   toPlugin,
@@ -80,14 +79,14 @@ function routeParam(value: string | string[]): string {
 
 /** Lakebase implementation of the native AppKit `aiSearch` contract. */
 export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
-  static manifest = defineManifest<"aiSearch">({
+  static manifest = {
     name: "aiSearch",
     displayName: "Lakebase AI Search",
     description: "AppKit AI Search contract backed by PostgreSQL full-text search",
     stability: "beta",
     resources: { required: [], optional: [] },
     config: { schema: CONFIG_SCHEMA },
-  } satisfies PluginManifest<"aiSearch">);
+  } satisfies PluginManifest<"aiSearch">;
 
   declare protected config: LakebaseAiSearchConfig;
   private servicePrincipalBackend: LakebaseSearchBackend | undefined;

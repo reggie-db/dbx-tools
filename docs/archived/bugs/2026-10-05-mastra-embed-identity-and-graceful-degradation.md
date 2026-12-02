@@ -1,6 +1,6 @@
 # Mastra embeds mix identities and turn missing artifacts into a network error
 
-Status: Open
+Status: Resolved and archived 2026-12-01
 
 ## Summary
 
@@ -14,10 +14,24 @@ separate:
    the same effective identity. The implementation must not mix the app service
    principal with the forwarded OBO user.
 
-An inaccessible statement currently exposes a third defect: the statement
+The incident also exposed a third defect: the statement
 resolver returns `undefined` through a cached execution path. AppKit then tries
 to serialize the value with `Buffer.from(undefined)`, replacing the intended
 not-found response with a `500`.
+
+## Resolution
+
+Chart creation and retrieval now share `attributedUserId`, including OBO,
+forwarded-user service-principal, and service-principal-only cases. The UI keeps
+embed `404` responses local to their slots, so surrounding assistant prose and
+other embeds remain available.
+
+Statement lookup now returns a JSON-serializable `null` sentinel inside the
+AppKit execution cache and translates it to the route's `undefined` not-found
+contract after execution. Route-level regression coverage verifies that an
+inaccessible statement returns `404` without caching `undefined`, while the
+same OBO user can hydrate an accessible statement. Identity, chart ownership,
+and `auto` mode tests cover the remaining acceptance cases.
 
 ## Observed deployment
 
@@ -64,7 +78,7 @@ WARN [mastra] embed:data:error {
 The same data failure occurred in this deployment on `2026-10-01T05:39:10Z`,
 so it is not isolated to one prompt.
 
-## Current code path
+## Original code path
 
 `appkit-mastra/src/plugin.ts` deliberately maps an inaccessible statement to
 `undefined` so the embed route can return `404`. The callback runs through the

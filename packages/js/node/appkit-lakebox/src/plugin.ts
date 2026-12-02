@@ -2,7 +2,6 @@ import type { IncomingHttpHeaders, IncomingMessage, Server as HttpServer } from 
 import type { Socket } from "node:net";
 import {
   createWorkspaceClient,
-  defineManifest,
   lakebase,
   toPlugin,
   type IAppRouter,
@@ -82,7 +81,7 @@ const CONFIG_SCHEMA = z.toJSONSchema(LakeboxPluginConfigSchema) as JSONSchema7;
  * user's Lakebox account and authorizes that user's routes.
  */
 export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig> {
-  static manifest = defineManifest<typeof LAKEBOX_PLUGIN_NAME>({
+  static manifest = {
     name: LAKEBOX_PLUGIN_NAME,
     displayName: "Lakebox",
     description:
@@ -90,7 +89,7 @@ export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig>
     stability: "beta",
     resources: { required: [], optional: [] },
     config: { schema: CONFIG_SCHEMA },
-  } satisfies PluginManifest<typeof LAKEBOX_PLUGIN_NAME>);
+  } satisfies PluginManifest<typeof LAKEBOX_PLUGIN_NAME>;
 
   readonly runtime: LakeboxRuntime;
   private mounted = false;

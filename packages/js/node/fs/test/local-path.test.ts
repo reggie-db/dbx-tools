@@ -3,13 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { isHomeRelativePath } from "@dbx-tools/shared-fs";
 import { LocalFileSystem } from "../src/local-fs.ts";
-import {
-  clearOsPathsCache,
-  expandLocalHomePath,
-  isHomeRelativePath,
-  resolveLocalRoot,
-} from "../src/local-path.ts";
+import { expandLocalHomePath, resolveLocalRoot } from "../src/local-path.ts";
+import { clearOsPathsCache } from "../src/os-path.ts";
 
 describe("local-path home expansion", () => {
   it("detects home-relative paths", () => {

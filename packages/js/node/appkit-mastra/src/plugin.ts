@@ -43,7 +43,6 @@
  */
 
 import {
-  defineManifest,
   ExecutionError,
   genie,
   getExecutionContext,
@@ -226,7 +225,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
   // inferred manifest type cannot be named in the emitted declaration. The
   // `PluginManifest<"mastra">` parameter still carries the literal name into
   // `toPlugin()`'s factory type.
-  static manifest: PluginManifest<"mastra"> = defineManifest<"mastra">({
+  static manifest: PluginManifest<"mastra"> = {
     name: "mastra",
     displayName: "Mastra",
     description:
@@ -247,7 +246,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       ],
     },
     config: { schema: MASTRA_CONFIG_SCHEMA },
-  });
+  };
 
   /**
    * Tighten resource requirements based on which features are enabled.
@@ -1408,7 +1407,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
   ): Promise<ExecutionResult<StatementData | undefined>> {
     const client = getExecutionContext().client;
     const limit = Math.min(options.limit ?? STATEMENT_ROW_CAP, STATEMENT_ROW_CAP);
-    return this.execute(
+    const result = await this.execute(
       async (executeSignal) => {
         const combined = combineAbortSignals(options.signal, executeSignal);
         try {
@@ -1424,9 +1423,11 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
             visualization,
           };
         } catch (err) {
-          // The Databricks SDK throws on 404; surface as `undefined`
-          // so the route maps to a clean HTTP 404 instead of a 500.
-          if (errorContext(err).notAccessible) return undefined;
+          // AppKit's persistent cache serializes callback results with
+          // JSON.stringify. `undefined` cannot be serialized into its BYTEA
+          // value, so keep a cache-safe null sentinel inside execute() and
+          // translate it to the route's `undefined` not-found contract below.
+          if (errorContext(err).notAccessible) return null;
           throw err;
         }
       },
@@ -1443,6 +1444,8 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         },
       },
     );
+    if (!result.ok) return result;
+    return { ok: true, data: result.data ?? undefined };
   }
 
   /**

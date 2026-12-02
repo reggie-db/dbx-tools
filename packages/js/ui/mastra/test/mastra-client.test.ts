@@ -219,6 +219,18 @@ describe("MastraPluginClient memory history", () => {
 });
 
 describe("MastraPluginClient embeds", () => {
+  it("keeps a missing embed local by returning undefined for 404", async () => {
+    globalThis.fetch = (async () =>
+      Response.json({ error: "chart not found" }, { status: 404 })) as typeof fetch;
+    const client = new MastraPluginClient({
+      basePath: "/api/mastra",
+      defaultAgent: "support",
+      agents: ["support"],
+    });
+
+    assert.equal(await client.chart("missing-chart"), undefined);
+  });
+
   it("loads native Genie visualization data from its OBO-only embed type", async () => {
     let received = "";
     globalThis.fetch = (async (input) => {

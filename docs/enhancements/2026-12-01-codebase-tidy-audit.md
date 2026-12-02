@@ -30,52 +30,52 @@ routes, no in-repository `databricks-zerobus` dependents, and the fixed bug stil
 
 ## Phase 1: Deletions and tracked cruft (completed 2026-12-01)
 
-| # | Item | Evidence | Action |
-| --- | --- | --- | --- |
-| 1.1 | Orphan Python module with a divergent `_parse_embedding` copy | `packages/py/graphiti/src/dbx_tools/graphiti/postgraph/record_parsers.py` (no importer); `.../postgraph/operations/entity_edge_ops.py:301-310` | Delete the module and keep the ops copy (~130 LOC) |
-| 1.2 | Tracked test artifact | `test-results/.last-run.json`; no `.gitignore` rule | `git rm` and add the ignore rule through Projen |
-| 1.3 | Empty or stale directories | `packages/js/{node,shared,ui}/teams` (Teams removed in `e65e2770e`); `packages/js/node/appkit-graphiti` (only `dist/`, `lib/`); `projen/eslint-rules/`; `projen/lib/`; root `tsconfig.tsbuildinfo` | Delete locally |
-| 1.4 | Externally consumed package | `packages/js/node/databricks-zerobus` (55 LOC, no in-repository dependents) | Keep it as a separate published package because downstream libraries consume it. Do not fold it into `databricks`, which would pull the native SDK into 5 dependents |
-| 1.5 | Notes outside `docs/` | `research/*.md` (3 files) | Move them under `docs/` or delete them |
-| 1.6 | Compatibility fallback | `appkit-generator/src/research.ts:52,105-113`: optional `fetchAssetPage` that the only caller always passes | Make it required and delete the fallback |
-| 1.7 | Unreachable guards | `appkit-mastra/src/plugin.ts:720-742` plus 13 `firstNonEmpty(req.params.x) ?? ""` sites | Use `req.params.x` directly (~15 LOC) |
-| 1.8 | Double PythonMonkey cache | `packages/py/node-runtime/.../runtime.py:178-186` re-memoizes `bootstrap.py:366-372` | Remove the wrapper |
+| #   | Item                                                          | Evidence                                                                                                                                                                                           | Action                                                                                                                                                               |
+| --- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.1 | Orphan Python module with a divergent `_parse_embedding` copy | `packages/py/graphiti/src/dbx_tools/graphiti/postgraph/record_parsers.py` (no importer); `.../postgraph/operations/entity_edge_ops.py:301-310`                                                     | Delete the module and keep the ops copy (~130 LOC)                                                                                                                   |
+| 1.2 | Tracked test artifact                                         | `test-results/.last-run.json`; no `.gitignore` rule                                                                                                                                                | `git rm` and add the ignore rule through Projen                                                                                                                      |
+| 1.3 | Empty or stale directories                                    | `packages/js/{node,shared,ui}/teams` (Teams removed in `e65e2770e`); `packages/js/node/appkit-graphiti` (only `dist/`, `lib/`); `projen/eslint-rules/`; `projen/lib/`; root `tsconfig.tsbuildinfo` | Delete locally                                                                                                                                                       |
+| 1.4 | Externally consumed package                                   | `packages/js/node/databricks-zerobus` (55 LOC, no in-repository dependents)                                                                                                                        | Keep it as a separate published package because downstream libraries consume it. Do not fold it into `databricks`, which would pull the native SDK into 5 dependents |
+| 1.5 | Notes outside `docs/`                                         | `research/*.md` (3 files)                                                                                                                                                                          | Move them under `docs/` or delete them                                                                                                                               |
+| 1.6 | Compatibility fallback                                        | `appkit-generator/src/research.ts:52,105-113`: optional `fetchAssetPage` that the only caller always passes                                                                                        | Make it required and delete the fallback                                                                                                                             |
+| 1.7 | Unreachable guards                                            | `appkit-mastra/src/plugin.ts:720-742` plus 13 `firstNonEmpty(req.params.x) ?? ""` sites                                                                                                            | Use `req.params.x` directly (~15 LOC)                                                                                                                                |
+| 1.8 | Double PythonMonkey cache                                     | `packages/py/node-runtime/.../runtime.py:178-186` re-memoizes `bootstrap.py:366-372`                                                                                                               | Remove the wrapper                                                                                                                                                   |
 
 ## Phase 2: Route-contract violations (completed 2026-12-01)
 
-| # | Item | Evidence | Action |
-| --- | --- | --- | --- |
-| 2.1 | Model gateway client and server repeat literal routes | `shared/model-gateway/src/client.ts:74,80`; `appkit-model-gateway/src/plugin.ts:39-50` | Add `MODEL_GATEWAY_ROUTES` to `shared/model-gateway` and import it on both sides |
-| 2.2 | Mastra workflow stream route is literal | `appkit-mastra/src/plugin.ts:1646` | Add `workflowStream` to `shared/mastra/src/routes.ts` |
-| 2.3 | Generator rebuilds its own base path | `appkit-generator/src/plugin.ts:75-77` instead of `GENERATOR_BASE_PATH` (`shared/generator/src/brand.ts:16`) | Use the shared constant |
-| 2.4 | Mastra client config is not schema-parsed | `appkit-mastra/src/plugin.ts:496-518` | `MastraClientConfigSchema.parse(...)` |
-| 2.5 | MCP alias paths are typed twice | `appkit-mastra/src/mcp.ts:103-105`; `plugin.ts:1293-1295` | Define them once in `mcp.ts` |
-| 2.6 | Demo bus page hard-codes its plugin paths | `packages/demo/client/src/pages/Bus.tsx:32,120,148`; `packages/demo/server/bus-demo.ts:103-108` | Shared route constants plus `clientConfig()` |
-| 2.7 | Stale route documentation | `appkit-mastra/src/plugin.ts:25-28` names `/route/history` and `/route/threads` | Fix the comment |
+| #   | Item                                                  | Evidence                                                                                                     | Action                                                                           |
+| --- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| 2.1 | Model gateway client and server repeat literal routes | `shared/model-gateway/src/client.ts:74,80`; `appkit-model-gateway/src/plugin.ts:39-50`                       | Add `MODEL_GATEWAY_ROUTES` to `shared/model-gateway` and import it on both sides |
+| 2.2 | Mastra workflow stream route is literal               | `appkit-mastra/src/plugin.ts:1646`                                                                           | Add `workflowStream` to `shared/mastra/src/routes.ts`                            |
+| 2.3 | Generator rebuilds its own base path                  | `appkit-generator/src/plugin.ts:75-77` instead of `GENERATOR_BASE_PATH` (`shared/generator/src/brand.ts:16`) | Use the shared constant                                                          |
+| 2.4 | Mastra client config is not schema-parsed             | `appkit-mastra/src/plugin.ts:496-518`                                                                        | `MastraClientConfigSchema.parse(...)`                                            |
+| 2.5 | MCP alias paths are typed twice                       | `appkit-mastra/src/mcp.ts:103-105`; `plugin.ts:1293-1295`                                                    | Define them once in `mcp.ts`                                                     |
+| 2.6 | Demo bus page hard-codes its plugin paths             | `packages/demo/client/src/pages/Bus.tsx:32,120,148`; `packages/demo/server/bus-demo.ts:103-108`              | Shared route constants plus `clientConfig()`                                     |
+| 2.7 | Stale route documentation                             | `appkit-mastra/src/plugin.ts:25-28` names `/route/history` and `/route/threads`                              | Fix the comment                                                                  |
 
 ## Phase 3: Consolidate repeated utilities on existing owners (completed 2026-12-01)
 
 Each row names an owner that already exists. Replace the local copies and do
 not add a new helper unless the row says so.
 
-| # | Concern | Owner | Copies |
-| --- | --- | --- | --- |
-| 3.1 | `isRecord` | `shared/core/src/object.ts` | `appkit-model-gateway/src/profile-fallback.ts:255`, `routes.ts:168`; `appkit-mastra/src/chart.ts:796`; `ui/mastra/src/react/tool-pill.tsx:446`, `support/browser-transcript.ts:100`, `support/chart-option.ts:55`; `lakebase/src/client.ts:457`; `model-protocol/src/gateway-decode.ts:274`; `shared/core/src/http.ts:196` |
-| 3.2 | Trim-to-undefined string helpers | `shared-core` `trimToUndefined`/`trimToNull` | `auth/src/_databricks-cli.ts:207`; `auth/src/client.ts:299`; `lakebase/src/client.ts:468`; `model/src/_ranking.ts:400`. `model-protocol` `stringValue` does not trim, so check it before swapping |
-| 3.3 | `sleep` with signal | `shared/core/src/async-utils.ts:308` | `appkit-model-gateway/src/profile-fallback.ts:260-276` |
-| 3.4 | Deadline polling | `shared-core` `poll` (`async-utils.ts:203`) | `search/src/client.ts:635-652`; `lakebox/src/lifecycle.ts:80-86`. Confirm the timeout error semantics match |
-| 3.5 | Retry backoff | `shared-core` `boundedRetryDelay` | `node/appkit/src/lakebase-resolver.ts:279` |
-| 3.6 | Non-throwing JSON parse | `shared/core/src/json.ts` `parse`/`parseRecord` | `lakebox/src/rest.ts:257`; `appkit-model-gateway/src/model-context.ts:276`, `reasoning-adapt.ts:79`; `model-protocol/src/gateway-decode.ts:231`; `postgres/src/persistence.ts:267`; `node/core/src/project-utils.ts:406`; `shared/mastra/src/genie-visualization.ts:36` |
-| 3.7 | `errorMessage` | `shared/core/src/error-utils.ts:35` | `ui/lakebox/src/react/use-lakebox.ts:194`, plus 7 inline `instanceof Error ? .message` sites in ui/mastra, ui/appkit, and the demo |
-| 3.8 | Trailing-slash host normalization | `shared/core/src/net.ts` `urlBuilder` | 8 sites: `auth/src/client.ts:231`, `_profile-config.ts:232`; `lakebase/src/client.ts:419`; `lakebox/src/rest.ts:182`; `model/src/invoke.ts:63,107`; `model/src/model-client.ts:135,227` |
-| 3.9 | npm registry detection | `node/core/src/project-utils.ts:535` `npmRegistry()` | `projen/src/npm-release.ts:81,147` read `NPM_CONFIG_REGISTRY` directly. Keep one public-npm URL constant (`projen/src/release-context.ts:11` vs `bun-lockfile.ts:43`) |
-| 3.10 | Semver comparison | `semver` (already a core dependency) | `cli/dbx-tools/src/bootstrap.ts:55-59` (ignores prereleases); `projen/src/workspace-version.ts:33-52`; `node/core/src/bin.ts:214-221` |
-| 3.11 | Subprocess spawn | `@dbx-tools/core` `exec` | `tunnel/src/frp.ts:12,133`; `cli/service/src/_host.ts:1`, `_startup.ts:1`; `projen/tasks/python-sync.ts:6,158,168,287` |
-| 3.12 | Environment reads | `node/core` `configUtils` | `databricks-zerobus` `resolveVariable`; `appkit-mastra/src/mlflow.ts` reads ~20 `process.env` keys. Check whether they are intentional external environment contracts |
-| 3.13 | Model catalogue cache and listing | `node/model/src/_cache.ts` `modelCatalogueCache`; `model-catalog.ts:102,129` | `model/src/model-client.ts:165,251-270` (module-level Map and TTL cache, raw REST listing). Also drop the `listProfiles` pass-through at `model-client.ts:332` (~30 LOC) |
-| 3.14 | Authenticated fetch with 401 refresh | `appkit-model-gateway/src/transport.ts:106-123` `fetchWorkspace` | `smart-router.ts:723-750`; `ai-decide.ts:522-548`; `lakebase/src/client.ts:420-423`; `model/src/model-client.ts:141-150`. The final owner should be `node/databricks` or `auth`; 8 more host+authenticate+fetch sites follow (`appkit-mastra/src/rest.ts:36-52`, `model.ts:246`, `appkit-memory/.../client.ts:221`, `model/src/invoke.ts:151`) (~85 LOC) |
-| 3.15 | Pass-through wrappers | `node/appkit/src/databricks.ts:33,57` | `node/databricks/src/workspace-client.ts:49-63`. Re-export or move them, without wrapping |
-| 3.16 | `uniqueReasoningEfforts` defined twice | `node/model` | `metadata.ts:347`; `reasoning-translation.ts:522,539`. Keep one generic `unique<T>` |
+| #    | Concern                                | Owner                                                                        | Copies                                                                                                                                                                                                                                                                                                                                                   |
+| ---- | -------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.1  | `isRecord`                             | `shared/core/src/object.ts`                                                  | `appkit-model-gateway/src/profile-fallback.ts:255`, `routes.ts:168`; `appkit-mastra/src/chart.ts:796`; `ui/mastra/src/react/tool-pill.tsx:446`, `support/browser-transcript.ts:100`, `support/chart-option.ts:55`; `lakebase/src/client.ts:457`; `model-protocol/src/gateway-decode.ts:274`; `shared/core/src/http.ts:196`                               |
+| 3.2  | Trim-to-undefined string helpers       | `shared-core` `trimToUndefined`/`trimToNull`                                 | `auth/src/_databricks-cli.ts:207`; `auth/src/client.ts:299`; `lakebase/src/client.ts:468`; `model/src/_ranking.ts:400`. `model-protocol` `stringValue` does not trim, so check it before swapping                                                                                                                                                        |
+| 3.3  | `sleep` with signal                    | `shared/core/src/async-utils.ts:308`                                         | `appkit-model-gateway/src/profile-fallback.ts:260-276`                                                                                                                                                                                                                                                                                                   |
+| 3.4  | Deadline polling                       | `shared-core` `poll` (`async-utils.ts:203`)                                  | `search/src/client.ts:635-652`; `lakebox/src/lifecycle.ts:80-86`. Confirm the timeout error semantics match                                                                                                                                                                                                                                              |
+| 3.5  | Retry backoff                          | `shared-core` `boundedRetryDelay`                                            | `node/appkit/src/lakebase-resolver.ts:279`                                                                                                                                                                                                                                                                                                               |
+| 3.6  | Non-throwing JSON parse                | `shared/core/src/json.ts` `parse`/`parseRecord`                              | `lakebox/src/rest.ts:257`; `appkit-model-gateway/src/model-context.ts:276`, `reasoning-adapt.ts:79`; `model-protocol/src/gateway-decode.ts:231`; `postgres/src/persistence.ts:267`; `node/core/src/project-utils.ts:406`; `shared/mastra/src/genie-visualization.ts:36`                                                                                  |
+| 3.7  | `errorMessage`                         | `shared/core/src/error-utils.ts:35`                                          | `ui/lakebox/src/react/use-lakebox.ts:194`, plus 7 inline `instanceof Error ? .message` sites in ui/mastra, ui/appkit, and the demo                                                                                                                                                                                                                       |
+| 3.8  | Trailing-slash host normalization      | `shared/core/src/net.ts` `urlBuilder`                                        | 8 sites: `auth/src/client.ts:231`, `_profile-config.ts:232`; `lakebase/src/client.ts:419`; `lakebox/src/rest.ts:182`; `model/src/invoke.ts:63,107`; `model/src/model-client.ts:135,227`                                                                                                                                                                  |
+| 3.9  | npm registry detection                 | `node/core/src/project-utils.ts:535` `npmRegistry()`                         | `projen/src/npm-release.ts:81,147` read `NPM_CONFIG_REGISTRY` directly. Keep one public-npm URL constant (`projen/src/release-context.ts:11` vs `bun-lockfile.ts:43`)                                                                                                                                                                                    |
+| 3.10 | Semver comparison                      | `semver` (already a core dependency)                                         | `cli/dbx-tools/src/bootstrap.ts:55-59` (ignores prereleases); `projen/src/workspace-version.ts:33-52`; `node/core/src/bin.ts:214-221`                                                                                                                                                                                                                    |
+| 3.11 | Subprocess spawn                       | `@dbx-tools/core` `exec`                                                     | `tunnel/src/frp.ts:12,133`; `cli/service/src/_host.ts:1`, `_startup.ts:1`; `projen/tasks/python-sync.ts:6,158,168,287`                                                                                                                                                                                                                                   |
+| 3.12 | Environment reads                      | `node/core` `configUtils`                                                    | `databricks-zerobus` `resolveVariable`; `appkit-mastra/src/mlflow.ts` reads ~20 `process.env` keys. Check whether they are intentional external environment contracts                                                                                                                                                                                    |
+| 3.13 | Model catalogue cache and listing      | `node/model/src/_cache.ts` `modelCatalogueCache`; `model-catalog.ts:102,129` | `model/src/model-client.ts:165,251-270` (module-level Map and TTL cache, raw REST listing). Also drop the `listProfiles` pass-through at `model-client.ts:332` (~30 LOC)                                                                                                                                                                                 |
+| 3.14 | Authenticated fetch with 401 refresh   | `appkit-model-gateway/src/transport.ts:106-123` `fetchWorkspace`             | `smart-router.ts:723-750`; `ai-decide.ts:522-548`; `lakebase/src/client.ts:420-423`; `model/src/model-client.ts:141-150`. The final owner should be `node/databricks` or `auth`; 8 more host+authenticate+fetch sites follow (`appkit-mastra/src/rest.ts:36-52`, `model.ts:246`, `appkit-memory/.../client.ts:221`, `model/src/invoke.ts:151`) (~85 LOC) |
+| 3.15 | Pass-through wrappers                  | `node/appkit/src/databricks.ts:33,57`                                        | `node/databricks/src/workspace-client.ts:49-63`. Re-export or move them, without wrapping                                                                                                                                                                                                                                                                |
+| 3.16 | `uniqueReasoningEfforts` defined twice | `node/model`                                                                 | `metadata.ts:347`; `reasoning-translation.ts:522,539`. Keep one generic `unique<T>`                                                                                                                                                                                                                                                                      |
 
 Progress on 2026-12-01: 3.1-3.4, 3.6-3.13, and 3.16 are complete. Item 3.5 stays
 unchanged after verification: `boundedRetryDelay` selects from a fixed schedule,
@@ -99,20 +99,20 @@ their `@dbx-tools/appkit` owner without pass-through wrappers.
 
 Add each helper once, then migrate every listed copy in the same change.
 
-| # | Helper | Proposed owner | Copies |
-| --- | --- | --- | --- |
-| 4.1 | SSE response writer: `openEventStream(res)`, `writeEvent`, close-to-abort signal | `packages/js/node/appkit` | `appkit-generator/src/plugin.ts:190-207`; `appkit-lakebox/src/plugin.ts:348-355`; `appkit-mastra/src/server.ts:566-573`; `appkit-model-gateway/src/translation.ts:85-92`; `model-protocol/src/gateway-encode.ts:601`; `res.on("close", ...)` at `appkit-mastra/src/plugin.ts:748,793,836,877` (~45 LOC) |
-| 4.2 | SSE frame reader | First check `eventsource-parser` (installed but undeclared). Otherwise `shared-core` | `genie/src/agent-mode.ts:172-210`; `ui/lakebox/src/react/client.ts:117-135`; `appkit-web-search/src/search.ts:288`; `appkit-mastra/src/telemetry.ts:311`; `shared/generator/src/brand.ts:236` (~100 LOC) |
-| 4.3 | `requestHeaders(req)` | `packages/js/node/appkit` | `appkit-lakebox/src/plugin.ts:433-443`; `appkit-model-gateway/src/routes.ts:158-164` (array handling differs) |
-| 4.4 | Probe cache, plus one `NEGATIVE_PROBE_TTL_MS` | `appkit-model-gateway` private module | `smart-router.ts:36,185-240,346-369,702`; `ai-decide.ts:41,117-120,288-304,384-393` (~50 LOC) |
-| 4.5 | `readJsonFile`/`writeJsonFile` | `node/core` or `node/fs` | 7 writers in `projen/src/workspace-*.ts`, `projen/tasks/python-sync.ts:207`, `cli/dbx-tools/src/bootstrap.ts:181`, `cli/service/src/_config.ts:30`; ~8 `JSON.parse(readFileSync)` reads |
-| 4.6 | Bun executable resolution | `node/core` | `projen/src/_task-command.ts:16`; `projen/src/npm-packaging.ts:68`; `cli/dbx-tools/src/bun.ts:95-101` |
-| 4.7 | One private subprocess builder | `projen/src/_task-command.ts` | Five wrappers at `:20-108` restate the same option block (~50 LOC) |
-| 4.8 | Service CLI scaffold | `@dbx-tools/cli-service` | `cli/dbx-tools/src/graphiti/cli.ts:49-101`; `lakebase-proxy/cli.ts:31-89` (~30 LOC) |
-| 4.9 | UI primitives: `CopyButton`/`useCopyFeedback`, `IconTooltipButton`, `ConfirmDialog`, safe storage plus `useStoredState`, `useElementSize` | `@dbx-tools/ui` (next to `clipboard.ts`) | Copy: 4 sites (the lakebox copy has no error handling, `lakebox-panel.tsx:358`). Tooltip button: 26 sites in 13 files. Confirm dialog: 3 sites. Storage: ~10 sites, including 3 repeated `browserStorage()` getters in `ui/mastra/src/support/`. Element size: `chat-thread-layout.tsx:18-33`, `mastra-assistant.tsx:278-292` (~265 LOC total) |
-| 4.10 | Email approval rows | Existing `ui/appkit/src/email/react` (`fields.ts:13`, `email-approval-card.tsx:37-41`) | `ui/mastra/src/react/bubbles.tsx:94-150` (~40 LOC) |
-| 4.11 | SQL code block | Existing `ui/appkit/src/react/highlighted-code.tsx:59` | `ui/mastra/src/react/markdown.tsx:422` |
-| 4.12 | Mastra client transport | Private `absoluteUrl()`/`chatTransport()`; agent path builder in `shared/mastra/src/routes.ts` | `ui/mastra/src/support/mastra-client.ts:117,167,197,223,293` origin fallback; `#uiSend`/`#uiReconnect` at `:160-215`; inline agent paths `:255,279,296,356` (~40 LOC) |
+| #    | Helper                                                                                                                                    | Proposed owner                                                                                 | Copies                                                                                                                                                                                                                                                                                                                                         |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4.1  | SSE response writer: `openEventStream(res)`, `writeEvent`, close-to-abort signal                                                          | `packages/js/node/appkit`                                                                      | `appkit-generator/src/plugin.ts:190-207`; `appkit-lakebox/src/plugin.ts:348-355`; `appkit-mastra/src/server.ts:566-573`; `appkit-model-gateway/src/translation.ts:85-92`; `model-protocol/src/gateway-encode.ts:601`; `res.on("close", ...)` at `appkit-mastra/src/plugin.ts:748,793,836,877` (~45 LOC)                                        |
+| 4.2  | SSE frame reader                                                                                                                          | First check `eventsource-parser` (installed but undeclared). Otherwise `shared-core`           | `genie/src/agent-mode.ts:172-210`; `ui/lakebox/src/react/client.ts:117-135`; `appkit-web-search/src/search.ts:288`; `appkit-mastra/src/telemetry.ts:311`; `shared/generator/src/brand.ts:236` (~100 LOC)                                                                                                                                       |
+| 4.3  | `requestHeaders(req)`                                                                                                                     | `packages/js/node/appkit`                                                                      | `appkit-lakebox/src/plugin.ts:433-443`; `appkit-model-gateway/src/routes.ts:158-164` (array handling differs)                                                                                                                                                                                                                                  |
+| 4.4  | Probe cache, plus one `NEGATIVE_PROBE_TTL_MS`                                                                                             | `appkit-model-gateway` private module                                                          | `smart-router.ts:36,185-240,346-369,702`; `ai-decide.ts:41,117-120,288-304,384-393` (~50 LOC)                                                                                                                                                                                                                                                  |
+| 4.5  | `readJsonFile`/`writeJsonFile`                                                                                                            | `node/core` or `node/fs`                                                                       | 7 writers in `projen/src/workspace-*.ts`, `projen/tasks/python-sync.ts:207`, `cli/dbx-tools/src/bootstrap.ts:181`, `cli/service/src/_config.ts:30`; ~8 `JSON.parse(readFileSync)` reads                                                                                                                                                        |
+| 4.6  | Bun executable resolution                                                                                                                 | `node/core`                                                                                    | `projen/src/_task-command.ts:16`; `projen/src/npm-packaging.ts:68`; `cli/dbx-tools/src/bun.ts:95-101`                                                                                                                                                                                                                                          |
+| 4.7  | One private subprocess builder                                                                                                            | `projen/src/_task-command.ts`                                                                  | Five wrappers at `:20-108` restate the same option block (~50 LOC)                                                                                                                                                                                                                                                                             |
+| 4.8  | Service CLI scaffold                                                                                                                      | `@dbx-tools/cli-service`                                                                       | `cli/dbx-tools/src/graphiti/cli.ts:49-101`; `lakebase-proxy/cli.ts:31-89` (~30 LOC)                                                                                                                                                                                                                                                            |
+| 4.9  | UI primitives: `CopyButton`/`useCopyFeedback`, `IconTooltipButton`, `ConfirmDialog`, safe storage plus `useStoredState`, `useElementSize` | `@dbx-tools/ui` (next to `clipboard.ts`)                                                       | Copy: 4 sites (the lakebox copy has no error handling, `lakebox-panel.tsx:358`). Tooltip button: 26 sites in 13 files. Confirm dialog: 3 sites. Storage: ~10 sites, including 3 repeated `browserStorage()` getters in `ui/mastra/src/support/`. Element size: `chat-thread-layout.tsx:18-33`, `mastra-assistant.tsx:278-292` (~265 LOC total) |
+| 4.10 | Email approval rows                                                                                                                       | Existing `ui/appkit/src/email/react` (`fields.ts:13`, `email-approval-card.tsx:37-41`)         | `ui/mastra/src/react/bubbles.tsx:94-150` (~40 LOC)                                                                                                                                                                                                                                                                                             |
+| 4.11 | SQL code block                                                                                                                            | Existing `ui/appkit/src/react/highlighted-code.tsx:59`                                         | `ui/mastra/src/react/markdown.tsx:422`                                                                                                                                                                                                                                                                                                         |
+| 4.12 | Mastra client transport                                                                                                                   | Private `absoluteUrl()`/`chatTransport()`; agent path builder in `shared/mastra/src/routes.ts` | `ui/mastra/src/support/mastra-client.ts:117,167,197,223,293` origin fallback; `#uiSend`/`#uiReconnect` at `:160-215`; inline agent paths `:255,279,296,356` (~40 LOC)                                                                                                                                                                          |
 
 Progress on 2026-12-01: 4.1 is complete for Node/Express responses.
 `@dbx-tools/appkit` now owns event-stream headers, JSON or raw SSE frames, and
@@ -190,16 +190,16 @@ capabilities, or would require a parallel context/configuration model merely to
 cross a file boundary. Phase 6 public-surface pruning precedes any future module
 split so new entry points are not created for exports that should be removed.
 
-| File | LOC | Split |
-| --- | --- | --- |
-| `ui/mastra/src/react/mastra-chat.tsx` `useMastraChat` | ~1,485-line hook | Thread/persistence, stream/run, approvals, and sidebar hooks |
-| `appkit-mastra/src/plugin.ts` | 1,762 | `routes/*.ts` per route group; the class keeps lifecycle and config |
-| `appkit-mastra/src/agents.ts` | 1,510 | `code-mode.ts`, `toolkit.ts`, `instructions.ts`; `buildAgents` stays |
-| `appkit-mastra/src/mlflow.ts` + `telemetry.ts` | 915 + 844 | Move the generic MLflow REST client to a Node package and keep the Mastra span wiring in place |
-| `projen/src/project-js.ts` `initProject` | 1,702 (324-line function) | Release wiring, package files, tsconfig/workspace |
-| `.projenrc.ts` | 1,666 (~1,000 lines of per-package rule tables) | Move the rule table into a data module |
-| `shared/core/src/object.ts` | 1,468 | Move `toNumber`/`toDuration`/`toDate`/`toBoolean` into `coerce.ts` |
-| Long functions | 100-200 lines each | `auth-gate/src/auth.ts:75`; `model-protocol/src/gateway-encode.ts:54,245,368`; `auth/src/_profile-config.ts:382`; `model/src/_ranking.ts:40`; `genie/src/chat.ts:144` |
+| File                                                  | LOC                                             | Split                                                                                                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui/mastra/src/react/mastra-chat.tsx` `useMastraChat` | ~1,485-line hook                                | Thread/persistence, stream/run, approvals, and sidebar hooks                                                                                                          |
+| `appkit-mastra/src/plugin.ts`                         | 1,762                                           | `routes/*.ts` per route group; the class keeps lifecycle and config                                                                                                   |
+| `appkit-mastra/src/agents.ts`                         | 1,510                                           | `code-mode.ts`, `toolkit.ts`, `instructions.ts`; `buildAgents` stays                                                                                                  |
+| `appkit-mastra/src/mlflow.ts` + `telemetry.ts`        | 915 + 844                                       | Move the generic MLflow REST client to a Node package and keep the Mastra span wiring in place                                                                        |
+| `projen/src/project-js.ts` `initProject`              | 1,702 (324-line function)                       | Release wiring, package files, tsconfig/workspace                                                                                                                     |
+| `.projenrc.ts`                                        | 1,666 (~1,000 lines of per-package rule tables) | Move the rule table into a data module                                                                                                                                |
+| `shared/core/src/object.ts`                           | 1,468                                           | Move `toNumber`/`toDuration`/`toDate`/`toBoolean` into `coerce.ts`                                                                                                    |
+| Long functions                                        | 100-200 lines each                              | `auth-gate/src/auth.ts:75`; `model-protocol/src/gateway-encode.ts:54,245,368`; `auth/src/_profile-config.ts:382`; `model/src/_ranking.ts:40`; `genie/src/chat.ts:144` |
 
 ## Phase 6: Shrink the public surface (completed 2026-12-01)
 
@@ -255,15 +255,15 @@ contracts. The docs generator calls the node owner directly.
 
 ## Phase 7: Package partitioning (completed 2026-12-01)
 
-| Package | Size | Recommendation |
-| --- | --- | --- |
-| `shared/email-template` | ~8 LOC of source plus generated assets | Merge into `shared/email` |
-| `shared/genie-code` | ~150 LOC, 2 consumers | Fold into `cli/dbx-tools` if no browser consumer appears |
-| `shared/graphiti` | ~140 LOC, consumed by `appkit-memory` and the CLI | Keep it unless a browser-safe home is clearly better |
-| `node/databricks` | 1,263 LOC, thin over `node/appkit/src/databricks.ts` | After 3.15, decide whether `workspace-client` belongs in `appkit` |
-| `node/search` | `lakebase.ts` (468 LOC) has its own `pg` pool factory | Reuse `postgres`/`lakebase` pool ownership |
-| `projen/src` | 44 flat files in `release*`, `python*`, `workspace-*` clusters | Decide the `index.<sub.folder>.ts` barrel contract before adding subfolders |
-| `cli/dbx-tools` | 82 files, 17 subdirectories | Check whether `brand/` and `genie-code/` belong in their owning packages |
+| Package                 | Size                                                           | Recommendation                                                              |
+| ----------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `shared/email-template` | ~8 LOC of source plus generated assets                         | Merge into `shared/email`                                                   |
+| `shared/genie-code`     | ~150 LOC, 2 consumers                                          | Fold into `cli/dbx-tools` if no browser consumer appears                    |
+| `shared/graphiti`       | ~140 LOC, consumed by `appkit-memory` and the CLI              | Keep it unless a browser-safe home is clearly better                        |
+| `node/databricks`       | 1,263 LOC, thin over `node/appkit/src/databricks.ts`           | After 3.15, decide whether `workspace-client` belongs in `appkit`           |
+| `node/search`           | `lakebase.ts` (468 LOC) has its own `pg` pool factory          | Reuse `postgres`/`lakebase` pool ownership                                  |
+| `projen/src`            | 44 flat files in `release*`, `python*`, `workspace-*` clusters | Decide the `index.<sub.folder>.ts` barrel contract before adding subfolders |
+| `cli/dbx-tools`         | 82 files, 17 subdirectories                                    | Check whether `brand/` and `genie-code/` belong in their owning packages    |
 
 No merge for `model`/`model-protocol`: merging would pull the AI SDK into
 `model`'s 5 dependents. Mastra and Lakebox UI stay separate per AGENTS.md.
@@ -303,20 +303,20 @@ now owns both its command and contracts.
 
 ## Phase 8: Documentation (completed 2026-12-01)
 
-| # | Item | Evidence | Action |
-| --- | --- | --- | --- |
-| 8.1 | AGENTS.md cites missing paths | `AGENTS.md:56,57,69`: `cli/lakebase-proxy` and `cli/tunnel` are under `cli/dbx-tools/src/`; `scripts/lakebox-service.py` is under `node/appkit-lakebox/scripts/` | Fix the paths |
-| 8.2 | AGENTS.md "Primary ownership" carries package internals | `AGENTS.md:42-72`: about half the file; 30 lines over 400 characters | One owner line per capability. Move internals (Lakebox SSH pools, UID hashing, Mastra storage, tunnel signals) into module headers |
-| 8.3 | Release process documented three times | `AGENTS.md:104-115`; `projen/README.md:40-50,600-660` | `projen/README.md` owns it; AGENTS.md keeps a 3-bullet summary |
-| 8.4 | Open items archived | `docs/archived/enhancements/2026-10-04-node-proxy-parity-audit.md` (active), `2026-10-04-pythonmonkey-auth-lockups.md` (proposed), `2026-10-05-model-proxy-event-loop-wedge.md` (open, high severity) | Restore the wedge to `docs/bugs`; reactivate or close the other two |
-| 8.5 | Completed items active | `docs/bugs/2026-11-04-model-retirement-prefix-matching.md` (fixed in v0.9.201); `2026-11-10-model-catalog-integration.md` (shipped by v0.9.208); `2026-11-10-projen-task-pruning.md` (implemented, with deferred work) | Archive them; split the deferred pruning work into a new dated plan |
-| 8.6 | Incomplete archive indexes | `docs/archived/bugs/README.md` lists 2 of 6; `docs/archived/README.md` has no index of the 41 plans; `2026-10-06-graphiti-falkordb-python-pruning.md` has no status line | Index every entry with its status and archive date |
-| 8.7 | `docs/README.md` is contributor material | `docs/README.md:6-52,101-130,161-166`: policy duplicated from AGENTS.md, the build block repeated 3 times, Cloudflare DNS operations | Turn it into a short guide index and move the build and DNS steps to `projen/README.md` |
-| 8.8 | Duplicated guide content | Model gateway: `docs/cli-and-local-services.md:63-73`, `cli/dbx-tools/README.md:52-66`, `docs/model-gateway.md:6-16`. CLI install and profiles: `docs/cli-and-local-services.md:7-32` vs `cli/dbx-tools/README.md:7-19` | The CLI README owns it; the guides link to it |
-| 8.9 | Reviewer boilerplate in release notes | 110 of 128 `docs/releases/*.md` contain "Configured release validation completed before this review..." | Remove it from the release-notes generator and optionally strip it from history |
-| 8.10 | Generated skill names predecessor repositories | `docs/agent-skills/dbx-tools-reuse/SKILL.md:43` from `docs/scripts/generate-agent-skill.mjs` | Reword without naming them and regenerate |
-| 8.11 | Oversized READMEs | `appkit-mastra/README.md` (1,404 lines, 25 H2s); `shared/core` (451); `node/appkit` (461); `node/email` (482) | Split into task guides and point reference material at generated API docs |
-| 8.12 | Ownership language in user guides | `appkit-mastra/README.md:293-294,493`; `node/appkit/README.md:224,259` | Rewrite as user-facing behavior |
+| #    | Item                                                    | Evidence                                                                                                                                                                                                                | Action                                                                                                                             |
+| ---- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 8.1  | AGENTS.md cites missing paths                           | `AGENTS.md:56,57,69`: `cli/lakebase-proxy` and `cli/tunnel` are under `cli/dbx-tools/src/`; `scripts/lakebox-service.py` is under `node/appkit-lakebox/scripts/`                                                        | Fix the paths                                                                                                                      |
+| 8.2  | AGENTS.md "Primary ownership" carries package internals | `AGENTS.md:42-72`: about half the file; 30 lines over 400 characters                                                                                                                                                    | One owner line per capability. Move internals (Lakebox SSH pools, UID hashing, Mastra storage, tunnel signals) into module headers |
+| 8.3  | Release process documented three times                  | `AGENTS.md:104-115`; `projen/README.md:40-50,600-660`                                                                                                                                                                   | `projen/README.md` owns it; AGENTS.md keeps a 3-bullet summary                                                                     |
+| 8.4  | Open items archived                                     | `docs/archived/enhancements/2026-10-04-node-proxy-parity-audit.md` (active), `2026-10-04-pythonmonkey-auth-lockups.md` (proposed), `2026-10-05-model-proxy-event-loop-wedge.md` (open, high severity)                   | Restore the wedge to `docs/bugs`; reactivate or close the other two                                                                |
+| 8.5  | Completed items active                                  | `docs/bugs/2026-11-04-model-retirement-prefix-matching.md` (fixed in v0.9.201); `2026-11-10-model-catalog-integration.md` (shipped by v0.9.208); `2026-11-10-projen-task-pruning.md` (implemented, with deferred work)  | Archive them; split the deferred pruning work into a new dated plan                                                                |
+| 8.6  | Incomplete archive indexes                              | `docs/archived/bugs/README.md` lists 2 of 6; `docs/archived/README.md` has no index of the 41 plans; `2026-10-06-graphiti-falkordb-python-pruning.md` has no status line                                                | Index every entry with its status and archive date                                                                                 |
+| 8.7  | `docs/README.md` is contributor material                | `docs/README.md:6-52,101-130,161-166`: policy duplicated from AGENTS.md, the build block repeated 3 times, Cloudflare DNS operations                                                                                    | Turn it into a short guide index and move the build and DNS steps to `projen/README.md`                                            |
+| 8.8  | Duplicated guide content                                | Model gateway: `docs/cli-and-local-services.md:63-73`, `cli/dbx-tools/README.md:52-66`, `docs/model-gateway.md:6-16`. CLI install and profiles: `docs/cli-and-local-services.md:7-32` vs `cli/dbx-tools/README.md:7-19` | The CLI README owns it; the guides link to it                                                                                      |
+| 8.9  | Reviewer boilerplate in release notes                   | 110 of 128 `docs/releases/*.md` contain "Configured release validation completed before this review..."                                                                                                                 | Remove it from the release-notes generator and optionally strip it from history                                                    |
+| 8.10 | Generated skill names predecessor repositories          | `docs/agent-skills/dbx-tools-reuse/SKILL.md:43` from `docs/scripts/generate-agent-skill.mjs`                                                                                                                            | Reword without naming them and regenerate                                                                                          |
+| 8.11 | Oversized READMEs                                       | `appkit-mastra/README.md` (1,404 lines, 25 H2s); `shared/core` (451); `node/appkit` (461); `node/email` (482)                                                                                                           | Split into task guides and point reference material at generated API docs                                                          |
+| 8.12 | Ownership language in user guides                       | `appkit-mastra/README.md:293-294,493`; `node/appkit/README.md:224,259`                                                                                                                                                  | Rewrite as user-facing behavior                                                                                                    |
 
 `AGENTS.md` now contains a short capability ownership index with the corrected
 consolidated-CLI and Lakebox controller paths. Lifecycle, transport, security,
@@ -360,10 +360,14 @@ refers only to predecessor repositories generically and was regenerated.
   formatting; the stale `/api/email/auth/status` comment in `demo/client/src/main.tsx:8-9`.
 
 The release workflow now derives the Node version and exact `setup-node` action
-reference from the Projen release owner. AppKit plugins consistently use the
-installed `defineManifest` API. The generator operations, memory configuration,
-and file-cache manager guards remain because they enforce AppKit setup ordering;
-they do not duplicate initialization or configuration policy.
+reference from the Projen release owner. Plugins whose names and configuration
+schemas fit AppKit 0.81's manifest validator use `defineManifest`. Manifests with
+established hyphenated names or JSON Schema unions, `pattern`, `oneOf`, `anyOf`,
+or exclusive bounds remain directly typed `PluginManifest` literals because the
+installed validator rejects those valid existing shapes at module import. The
+generator operations, memory configuration, and file-cache manager guards remain
+because they enforce AppKit setup ordering; they do not duplicate initialization
+or configuration policy.
 
 Production Projen code now uses the core temporary-directory helper instead of
 repeating `mkdtemp(join(tmpdir(), ...))`. The demo launches the generated
@@ -431,14 +435,49 @@ and no pull-request workflow. Validation is local during development and release
 with the only tracked workflow running from release tags. This audit does not add
 a new CI policy.
 
-## Not yet audited
+## Phase 11: Previously unaudited packages and regressions (completed 2026-12-01)
 
-`node/path` (1,020 LOC), `node/fs` (664), `shared/fs` (1,695), and `node/cache`
-(584) were sized but not reviewed for hand-rolled glob, ignore, or watch logic
-that `ignore` or `picomatch` already provides. The UI audit did not compare the
-genie client with appkit-ui `useGenieChat`. The `2026-10-05-mastra-embed-identity`
-bug was not checked for reproduction. `appkit-mastra/src/chart.ts` has
-uncommitted edits and was not reviewed in depth.
+The filesystem boundaries remain. `@dbx-tools/path` already delegates traversal
+and glob expansion to `glob`, Git-compatible rule semantics to `ignore`, watch
+events to Chokidar, and matching to Minimatch. Its local code owns nested
+`.gitignore` scoping and keeps scan/watch policy identical. `@dbx-tools/fs` is
+the host adapter for the browser-safe `@dbx-tools/shared-fs` contract;
+`shared-fs` owns portable namespace paths and cache decoration without taking on
+host glob policy. `@dbx-tools/cache` directly composes Cacheable and Keyv, adding
+ordered persistence, tracked write-behind, project-scoped disk paths,
+stale-while-refresh, and cached-on-error behavior. Replacing those package
+boundaries would discard repository policy rather than remove duplicate library
+implementations. Their focused suites pass. One stale filesystem test import was
+corrected to read `isHomeRelativePath` and `clearOsPathsCache` from their actual
+owners.
+
+The Mastra UI's `GenieChatClient` remains. AppKit UI 0.81's `useGenieChat` owns a
+standalone `/api/genie/:alias` React lifecycle with URL-persisted conversation
+state and AppKit-specific message items. The local client adapts direct Genie to
+the shared Mastra `UIMessage` shell, plugin route contracts, thread and memory
+model, AI SDK stream chunks, feedback, follow-up suggestions, export, and embed
+hydration. Adopting the hook would create a second chat product surface rather
+than replace the adapter.
+
+The Mastra embed bug reproduced against the installed AppKit persistent cache:
+its serializer still calls `Buffer.from(JSON.stringify(value))`, so a cached
+`undefined` fails. Statement lookup now caches a serializable `null` sentinel
+and translates it to the route's not-found contract after execution. Regression
+tests cover clean statement `404`, same-user OBO hydration, local UI handling of
+embed `404`, chart ownership isolation, and both `auto` identity branches. The
+resolved investigation moved to `docs/archived/bugs`.
+
+`appkit-mastra/src/chart.ts` has no remaining uncommitted state, TODO,
+suppression, or newly duplicated owner. Its planner, cache lifecycle, and custom
+renderer tests pass; Phase 5's earlier ownership review remains the disposition
+for its size.
+
+Runtime import checks also caught a Phase 9 regression: applying
+`defineManifest` to every plugin made modules fail during import because AppKit
+0.81 cannot validate several schemas already accepted by `PluginManifest` and
+rejects the established `files-cache` and `web-search` keys. Compatible
+manifests still use the upstream validator; incompatible ones reverted to the
+direct typed form, preserving their public keys and full schemas.
 
 ## Suggested order and acceptance
 
