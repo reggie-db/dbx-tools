@@ -68,7 +68,7 @@ import {
 import { stringify as stringifyYaml } from "yaml";
 
 import {
-  MASTRA_SCOPES_KEY,
+  DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_USER_EMAIL_KEY,
   MASTRA_USER_KEY,
   resolveUserKey,
@@ -467,10 +467,13 @@ function sandboxName(selection: WorkspaceSandboxSelection | undefined): string {
 
 /**
  * Return whether the request token carries a scope that allows workspace
- * file API access (`workspace` or `all-apis` on {@link MASTRA_SCOPES_KEY}).
+ * file API access (`workspace` or `all-apis` on {@link DATABRICKS_OAUTH_SCOPES_KEY}).
  */
 function hasWorkspaceFileScope(requestContext: RequestContext | undefined): boolean {
-  return includesAccessTokenScope(requestContext?.get(MASTRA_SCOPES_KEY), WORKSPACE_FILE_SCOPES);
+  return includesAccessTokenScope(
+    requestContext?.get(DATABRICKS_OAUTH_SCOPES_KEY),
+    WORKSPACE_FILE_SCOPES,
+  );
 }
 
 /** Resolve the request client and authorization-safe files-cache scope. */

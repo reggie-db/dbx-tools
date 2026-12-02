@@ -113,8 +113,8 @@ export function getAccessTokenScopes(
 /**
  * Return true when `scopes` contains any value from `allowed`.
  *
- * Accepts the raw {@link MASTRA_SCOPES_KEY} array stamped on
- * `RequestContext` as well as iterables from {@link getAccessTokenScopes}.
+ * Accepts a raw OAuth-scope array stamped on request context as well as
+ * iterables from {@link getAccessTokenScopes}.
  */
 export function includesAccessTokenScope(scopes: unknown, allowed: readonly string[]): boolean {
   if (allowed.length) {

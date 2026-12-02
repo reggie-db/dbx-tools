@@ -35,9 +35,9 @@ import type express from "express";
 
 import {
   attributedUserId,
+  DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_AUTH_MODE_KEY,
   MASTRA_REQUEST_ID_KEY,
-  MASTRA_SCOPES_KEY,
   MASTRA_USER_EMAIL_KEY,
   MASTRA_USER_KEY,
   MASTRA_USER_NAME_KEY,
@@ -78,7 +78,7 @@ const TRUSTED_REQUEST_CONTEXT_KEYS = [
   MASTRA_AUTH_MODE_KEY,
   MASTRA_REQUEST_ID_KEY,
   MASTRA_ORIGIN_KEY,
-  MASTRA_SCOPES_KEY,
+  DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_MODEL_OVERRIDE_KEY,
   MASTRA_RESOLVED_MODEL_KEY,
   MASTRA_SMART_ROUTER_INPUT_KEY,
@@ -326,13 +326,13 @@ export class MastraServer extends ExpressMastraServer {
 
   /**
    * Stamp OAuth scopes from the forwarded access token on
-   * {@link MASTRA_SCOPES_KEY} for workspace mount gating.
+   * {@link DATABRICKS_OAUTH_SCOPES_KEY} for workspace mount gating.
    */
   configureRequestContextScopes(req: express.Request, requestContext: RequestContext) {
     const scopes = [
       ...sequence(getAccessTokenScopes(req), getAccessTokenScopes(req, "authorization")).distinct(),
     ];
-    requestContext.set(MASTRA_SCOPES_KEY, scopes);
+    requestContext.set(DATABRICKS_OAUTH_SCOPES_KEY, scopes);
   }
 
   /**

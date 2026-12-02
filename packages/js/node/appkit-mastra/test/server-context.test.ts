@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { Agent } from "@mastra/core/agent";
 import {
   MASTRA_RESOURCE_ID_KEY,
+  MASTRA_SCOPES_KEY as MASTRA_AGENT_SCOPES_KEY,
   MASTRA_THREAD_ID_KEY,
   RequestContext,
 } from "@mastra/core/request-context";
+import { createMockModel } from "@mastra/core/test-utils/llm-mock";
 import type express from "express";
 
 import {
+  DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_REQUEST_ID_KEY,
-  MASTRA_SCOPES_KEY,
   MASTRA_USER_EMAIL_KEY,
   MASTRA_USER_KEY,
 } from "../src/config.ts";
@@ -28,6 +31,26 @@ import {
 import { MASTRA_SMART_ROUTER_INPUT_KEY } from "../src/serving.ts";
 
 describe("application request context boundary", () => {
+  it("keeps Databricks OAuth scopes outside Mastra agent scopes", async () => {
+    assert.notEqual(DATABRICKS_OAUTH_SCOPES_KEY, MASTRA_AGENT_SCOPES_KEY);
+
+    const context = new RequestContext();
+    context.set(DATABRICKS_OAUTH_SCOPES_KEY, ["ai-gateway"]);
+    const agent = new Agent({
+      id: "databricks-oauth-scope-regression",
+      name: "Databricks OAuth scope regression",
+      instructions: "Reply to the user.",
+      model: createMockModel({ mockText: "ok", version: "v2" }),
+    });
+
+    const result = await agent.stream("test", { requestContext: context });
+    let text = "";
+    for await (const part of result.textStream) text += part;
+
+    assert.equal(text, "ok");
+    assert.equal(context.has(MASTRA_AGENT_SCOPES_KEY), false);
+  });
+
   it("keeps application values and removes client-spoofable trusted fields", () => {
     const context = new RequestContext();
     context.setRaw("storeId", "store-1");
@@ -37,7 +60,7 @@ describe("application request context boundary", () => {
     context.setRaw(MASTRA_USER_EMAIL_KEY, "attacker@example.com");
     context.setRaw(MASTRA_REQUEST_ID_KEY, "attacker-request");
     context.setRaw(MASTRA_ORIGIN_KEY, "https://attacker.example");
-    context.setRaw(MASTRA_SCOPES_KEY, ["all-apis"]);
+    context.setRaw(DATABRICKS_OAUTH_SCOPES_KEY, ["all-apis"]);
     context.setRaw(MASTRA_SMART_ROUTER_INPUT_KEY, { input: "attacker task" });
     context.setRaw(FOLLOW_UP_USER_TEXT_KEY, "attacker question");
     context.setRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY, ["attacker suggestion"]);
@@ -53,7 +76,7 @@ describe("application request context boundary", () => {
       MASTRA_USER_EMAIL_KEY,
       MASTRA_REQUEST_ID_KEY,
       MASTRA_ORIGIN_KEY,
-      MASTRA_SCOPES_KEY,
+      DATABRICKS_OAUTH_SCOPES_KEY,
       MASTRA_SMART_ROUTER_INPUT_KEY,
       FOLLOW_UP_USER_TEXT_KEY,
       FOLLOW_UP_NATIVE_QUESTIONS_KEY,

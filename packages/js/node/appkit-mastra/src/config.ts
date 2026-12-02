@@ -69,12 +69,16 @@ export const MASTRA_AUTH_MODE_KEY = "mastra__authMode";
 export const MASTRA_REQUEST_ID_KEY = "mastra__requestId";
 
 /**
- * `RequestContext` key for OAuth scopes parsed from the forwarded
+ * `RequestContext` key for Databricks OAuth scopes parsed from the forwarded
  * access token by {@link MastraServer.configureRequestContextScopes}.
  * Workspace mounts that touch Databricks workspace files require
  * `workspace` or `all-apis` in this list.
+ *
+ * This must not use Mastra's `mastra__scopes` key. Mastra reserves that key
+ * for agent address scopes such as `resource:user-1` and rejects raw OAuth
+ * scopes before model invocation.
  */
-export const MASTRA_SCOPES_KEY = "mastra__scopes";
+export const DATABRICKS_OAUTH_SCOPES_KEY = "dbx_tools__databricksOAuthScopes";
 
 /**
  * Canonical list of `RequestContext` keys we want Mastra to extract

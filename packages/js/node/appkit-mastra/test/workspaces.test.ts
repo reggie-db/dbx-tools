@@ -23,7 +23,11 @@ import {
 import { z } from "zod";
 
 import { buildAgents } from "../src/agents.ts";
-import { MASTRA_SCOPES_KEY, MASTRA_USER_EMAIL_KEY, MASTRA_USER_KEY } from "../src/config.ts";
+import {
+  DATABRICKS_OAUTH_SCOPES_KEY,
+  MASTRA_USER_EMAIL_KEY,
+  MASTRA_USER_KEY,
+} from "../src/config.ts";
 import { filesystems } from "../src/filesystems.ts";
 import { MontySandbox } from "../src/monty-sandbox.ts";
 import { ORGANIZATION_ASSISTANT_PATH } from "../src/skill-paths.ts";
@@ -273,7 +277,7 @@ describe("databricksWorkspace skill source identity", () => {
     try {
       const workspace = databricksWorkspace({ sandbox: false });
       const requestContext = new RequestContext();
-      requestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
+      requestContext.set(DATABRICKS_OAUTH_SCOPES_KEY, ["workspace.workspace"]);
       requestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
       requestContext.set(MASTRA_USER_KEY, {
         id: "user-1",
@@ -339,7 +343,7 @@ describe("databricksWorkspace skill source identity", () => {
       ],
     });
     const requestContext = new RequestContext();
-    requestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
+    requestContext.set(DATABRICKS_OAUTH_SCOPES_KEY, ["workspace.workspace"]);
     requestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
     requestContext.set(MASTRA_USER_KEY, {
       id: "user-1",
@@ -383,7 +387,7 @@ describe("databricksWorkspace skill source identity", () => {
       skills: ["/organization-skills", "/personal-skills"],
     });
     const requestContext = new RequestContext();
-    requestContext.set(MASTRA_SCOPES_KEY, ["workspace"]);
+    requestContext.set(DATABRICKS_OAUTH_SCOPES_KEY, ["workspace"]);
     const catalogue = await resolveWorkspaceSkills(workspace, requestContext);
     const skills = await catalogue.list();
 
@@ -673,7 +677,7 @@ describe("databricksWorkspace skill source identity", () => {
         },
       });
       const requestContext = new RequestContext();
-      requestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
+      requestContext.set(DATABRICKS_OAUTH_SCOPES_KEY, ["workspace.workspace"]);
       requestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
       requestContext.set(MASTRA_USER_KEY, {
         id: "user-1",
@@ -710,7 +714,7 @@ describe("databricksWorkspace skill source identity", () => {
       });
       assert.equal(exportCalls, skillReadCalls + 1);
       const nextRequestContext = new RequestContext();
-      nextRequestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
+      nextRequestContext.set(DATABRICKS_OAUTH_SCOPES_KEY, ["workspace.workspace"]);
       nextRequestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
       nextRequestContext.set(MASTRA_USER_KEY, {
         id: "user-1",
@@ -767,7 +771,7 @@ describe("databricksWorkspace skill source identity", () => {
         },
       });
       const filteredContext = new RequestContext();
-      filteredContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
+      filteredContext.set(DATABRICKS_OAUTH_SCOPES_KEY, ["workspace.workspace"]);
       filteredContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
       filteredContext.set(MASTRA_USER_KEY, {
         id: "user-2",
