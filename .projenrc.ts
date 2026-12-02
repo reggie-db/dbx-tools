@@ -553,7 +553,6 @@ project.applyToProjects(root, { identifierName: "model", tags: "node" }, (p) => 
     "@dbx-tools/dbx-model-catalog@catalog:",
     "@dbx-tools/cache@workspace:*",
     "@dbx-tools/auth@workspace:*",
-    "@dbx-tools/shared-auth@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-model@workspace:*",
     "@dbx-tools/appkit@workspace:*",

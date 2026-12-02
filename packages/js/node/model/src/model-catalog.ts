@@ -38,12 +38,13 @@ import { classifyEndpointClasses, normalizeEndpoints, rankEndpoints } from "./_r
 
 const logger = log.logger("model/serving");
 
-/**
- * Structural type for the Databricks workspace client, re-exported so the rest
- * of this package can keep importing it from here. See
- * `appkit.WorkspaceClientLike` (node-appkit) for the canonical definition.
- */
-export type WorkspaceClientLike = Pick<appkit.WorkspaceClientLike, "servingEndpoints">;
+/** Minimal SDK-owned Model Serving surface required for catalogue discovery. */
+export type WorkspaceClientLike = {
+  readonly servingEndpoints: Pick<
+    appkit.WorkspaceClientLike["servingEndpoints"],
+    "list" | "query"
+  >;
+};
 
 /** Default TTL for the in-memory endpoint cache. Matches the Databricks SDK's session lifetime budget. */
 export const DEFAULT_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;

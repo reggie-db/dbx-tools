@@ -29,7 +29,7 @@ export { refreshModelCatalog, hydrateModelCatalog, modelCatalogRecordFor, modelC
 export type { ModelTokenUsage, EstimateModelTokenPriceOptions, ModelTokenPriceEstimate } from "./src/metadata.ts";
 export { DEFAULT_MODEL_CACHE_TTL_MS, DEFAULT_FUZZY_THRESHOLD, listServingEndpoints, listServingEndpointsUncached, clearServingEndpointsCache, searchServingEndpoints, resolveModelId } from "./src/model-catalog.ts";
 export type { WorkspaceClientLike, ListServingEndpointsOptions } from "./src/model-catalog.ts";
-export { DEFAULT_MODEL_CLIENT_CACHE_TTL_MS, createModelClient, listProfiles, createModelClientWithDatabricksClient, createModelClientWithDependencies } from "./src/model-client.ts";
+export { DEFAULT_MODEL_CLIENT_CACHE_TTL_MS, createModelClient, createModelClientWithDatabricksClient, createModelClientWithDependencies } from "./src/model-client.ts";
 export type { ModelAuthOptions, ModelClientOptions, ModelClientStatus, ModelProtocol, ModelRouteInput, ModelRoute, ModelClient } from "./src/model-client.ts";
 export { ModelFamily, modelFamily, modelFamilyRank, modelSearchQuery, inheritsNativeWebSearch, isFoundationModelIdentity, modelServiceName, systemModelService, prefersSystemModelService, isOpenWeightsGpt, isOpenWeightsModel, modelReasoningEfforts, modelSupportsTools, endpointSupportsTools, isResponsesOnly, modelServingApi, modelServiceNames } from "./src/policy.ts";
 export { ReasoningLevel, REASONING_LEVELS, parseReasoning, parseReasoningEffort, parseReasoningLevels, parseReasoningEfforts, documentedReasoningLevels, defaultReasoningLevels, reasoningLevelsFor, formatReasoning, remapReasoning, adaptRequestReasoningEffort, adaptRequestReasoning, normalizeReasoningToken, uniqueReasoningLevels } from "./src/reasoning-translation.ts";

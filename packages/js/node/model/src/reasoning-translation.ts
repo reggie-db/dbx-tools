@@ -29,6 +29,7 @@ import {
 import Fuse from "fuse.js";
 
 import { modelFamily, modelSearchQuery } from "./policy.ts";
+import { unique } from "./_unique.ts";
 
 /** Industry-generic reasoning budget levels, lowest to highest. */
 export type ReasoningLevel = "low" | "medium" | "high" | "extra-high" | "max";
@@ -503,7 +504,7 @@ function adaptExactEffort(
   efforts: readonly ReasoningEffort[],
   defaultEffort: ReasoningEffort | undefined,
 ): ReasoningEffort | undefined {
-  const supported = uniqueReasoningEfforts(efforts);
+  const supported = unique(efforts);
   const fallback = defaultEffort;
   const parsed = parseReasoningEffort(requested);
   if (parsed === undefined || parsed === "default") return fallback;
@@ -517,10 +518,6 @@ function adaptExactEffort(
       (left, right) => REASONING_EFFORT_ORDER.indexOf(right) - REASONING_EFFORT_ORDER.indexOf(left),
     )[0];
   return lower ?? supported[0];
-}
-
-function uniqueReasoningEfforts(efforts: readonly ReasoningEffort[]): ReasoningEffort[] {
-  return [...new Set(efforts)];
 }
 
 /** Normalize labels for alias lookup (`Extra High` → `extra-high`). */
@@ -537,14 +534,7 @@ export function normalizeReasoningToken(value: string): string {
 
 /** Deduplicate levels while preserving first-seen order. */
 export function uniqueReasoningLevels(levels: readonly ReasoningLevel[]): ReasoningLevel[] {
-  const seen = new Set<ReasoningLevel>();
-  const ordered: ReasoningLevel[] = [];
-  for (const level of levels) {
-    if (seen.has(level)) continue;
-    seen.add(level);
-    ordered.push(level);
-  }
-  return ordered;
+  return unique(levels);
 }
 
 function extractSupportedTokens(text: string): string[] {

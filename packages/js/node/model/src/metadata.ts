@@ -29,6 +29,7 @@ import {
 } from "@dbx-tools/shared-model";
 
 import { compareVersionTuples, versionTuple } from "./classify.ts";
+import { unique } from "./_unique.ts";
 import { createMetadataCache, mergePreferFreshRecord } from "./metadata-cache.ts";
 import {
   modelFamily,
@@ -294,10 +295,10 @@ export function modelReasoningEffortsFor(
   if (published?.length) return published;
   for (const identity of modelIdentities(model)) {
     const learned = documentedReasoningLevels(identity, metadataIndex().learnedReasoning);
-    if (learned?.length) return uniqueReasoningEfforts(learned.map(reasoningEffort));
+    if (learned?.length) return unique(learned.map(reasoningEffort));
   }
   const primary = typeof model === "string" ? model : (model.modelServiceName ?? model.name);
-  return uniqueReasoningEfforts(fallbackReasoningEfforts(primary));
+  return unique(fallbackReasoningEfforts(primary));
 }
 
 /** Resolve the concrete documented default effort, or undefined when omission is the default. */
@@ -331,7 +332,7 @@ function catalogReasoningEfforts(
 ): ReasoningEffort[] | undefined {
   const reasoning = record?.capabilities.reasoning;
   if (!reasoning?.supported || !reasoning.effort?.length) return undefined;
-  const efforts = uniqueReasoningEfforts(
+  const efforts = unique(
     reasoning.effort.flatMap((effort) => {
       const parsed = ReasoningEffortSchema.safeParse(effort);
       return parsed.success ? [parsed.data] : [];
@@ -342,10 +343,6 @@ function catalogReasoningEfforts(
 
 function reasoningEffort(level: ReasoningLevel): ReasoningEffort {
   return level === ReasoningLevel.ExtraHigh ? "xhigh" : level;
-}
-
-function uniqueReasoningEfforts(efforts: readonly ReasoningEffort[]): ReasoningEffort[] {
-  return [...new Set(efforts)];
 }
 
 function freezeLearnedCatalogue(

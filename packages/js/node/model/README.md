@@ -107,7 +107,7 @@ const response = await fetch(route.url, {
 It lists and normalizes endpoints, caches one
 catalogue per host, workspace ID, and principal, refreshes once after an
 unmatched fuzzy request, resolves routes, returns complete authentication
-headers, exposes profiles, and returns the matching direct catalog record. Its
+headers, and returns the matching direct catalog record. Its
 portable `@dbx-tools/model/python` entrypoint excludes the AppKit catalogue
 wrapper while reusing the same pure ranking and policy implementation.
 

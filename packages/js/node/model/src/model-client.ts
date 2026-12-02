@@ -13,10 +13,8 @@ import {
   type AuthClient,
   type DatabricksAuthDependencies,
 } from "@dbx-tools/auth";
-import { listProfiles as listAuthProfiles } from "@dbx-tools/auth";
 import type { CatalogModelRecord } from "@dbx-tools/dbx-model-catalog/browser";
-import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
-import { isRecord, log, toError, urlBuilder } from "@dbx-tools/shared-core";
+import { isRecord, urlBuilder } from "@dbx-tools/shared-core";
 import {
   ModelClass,
   type ModelQuery,
@@ -26,7 +24,6 @@ import {
   type ServingEndpointSummary,
 } from "@dbx-tools/shared-model";
 
-import { normalizeEndpoints } from "./_ranking.ts";
 import {
   aiGatewayCodexResponsesUrl,
   chatCompletionsUrl,
@@ -34,13 +31,17 @@ import {
   responsesUpstreamUrl,
 } from "./invoke.ts";
 import { hydrateModelCatalog, modelCatalogRecordFor } from "./metadata.ts";
+import {
+  clearServingEndpointsCache,
+  DEFAULT_MODEL_CACHE_TTL_MS,
+  listServingEndpoints,
+  type WorkspaceClientLike,
+} from "./model-catalog.ts";
 import { modelServingApi, prefersSystemModelService, systemModelService } from "./policy.ts";
 import { lookupModels, resolveModel } from "./selection.ts";
 
-const logger = log.logger("model/client");
-
 /** Default lifetime for one live endpoint catalogue. */
-export const DEFAULT_MODEL_CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
+export const DEFAULT_MODEL_CLIENT_CACHE_TTL_MS = DEFAULT_MODEL_CACHE_TTL_MS;
 
 /** Authentication options exposed by the portable model client. */
 export interface ModelAuthOptions {
@@ -159,19 +160,16 @@ class AuthenticatedModelClient implements DatabricksModelClient {
   }
 }
 
-interface CatalogueEntry {
-  readonly promise: Promise<readonly ServingEndpointSummary[]>;
-  expiresAt: number;
-}
-
-const catalogueCache = new Map<string, CatalogueEntry>();
-
 class DefaultModelClient implements ModelClient {
+  private readonly workspaceClient: WorkspaceClientLike;
+
   constructor(
     private readonly client: DatabricksModelClient,
     private readonly cacheTtlMs: number,
     private readonly preferSystemModels: boolean,
-  ) {}
+  ) {
+    this.workspaceClient = workspaceClientFor(client);
+  }
 
   async listModels(refresh = false): Promise<ServingEndpointSummary[]> {
     return cloneEndpoints(await this.catalogue(refresh));
@@ -248,75 +246,16 @@ class DefaultModelClient implements ModelClient {
     };
   }
 
-  private catalogue(refresh: boolean): Promise<readonly ServingEndpointSummary[]> {
-    const key = catalogueKey(this.client);
-    if (refresh) catalogueCache.delete(key);
-    const current = catalogueCache.get(key);
-    if (current && Date.now() < current.expiresAt) return current.promise;
-    const promise = this.fetchCatalogue();
-    const entry: CatalogueEntry = { promise, expiresAt: Number.POSITIVE_INFINITY };
-    catalogueCache.set(key, entry);
-    void promise.then(
-      () => {
-        entry.expiresAt = Date.now() + this.cacheTtlMs;
-      },
-      () => {
-        if (catalogueCache.get(key) === entry) catalogueCache.delete(key);
-      },
-    );
-    return promise;
-  }
-
-  private async fetchCatalogue(): Promise<readonly ServingEndpointSummary[]> {
-    const startedAt = Date.now();
-    const response = await this.client.request("/api/2.0/serving-endpoints");
-    if (!isRecord(response) || !Array.isArray(response.endpoints)) {
-      throw new Error("Databricks serving-endpoints response is missing an endpoints array");
-    }
-    const endpoints = await this.measureEmbeddingDimensions(normalizeEndpoints(response.endpoints));
-    logger.debug("listed", {
-      count: endpoints.length,
-      host: this.client.host(),
-      elapsedMs: Date.now() - startedAt,
+  private async catalogue(refresh: boolean): Promise<readonly ServingEndpointSummary[]> {
+    const host = this.client.host();
+    const identity = catalogueIdentity(this.client);
+    if (refresh) await clearServingEndpointsCache(host, identity);
+    return listServingEndpoints(this.workspaceClient, host, {
+      cacheIdentity: identity,
+      measureEmbeddingDimensions: true,
+      ttlMs: this.cacheTtlMs,
     });
-    return endpoints;
   }
-
-  private async measureEmbeddingDimensions(
-    endpoints: readonly ServingEndpointSummary[],
-  ): Promise<ServingEndpointSummary[]> {
-    return Promise.all(
-      endpoints.map(async (endpoint) => {
-        if (endpoint.class !== ModelClass.Embedding || endpoint.dimension !== undefined) {
-          return endpoint;
-        }
-        try {
-          const response = await this.client.request(
-            `/serving-endpoints/${encodeURIComponent(endpoint.name)}/invocations`,
-            {
-              method: "POST",
-              body: JSON.stringify({ input: ["ping"] }),
-            },
-          );
-          const dimension = embeddingDimension(response);
-          return dimension === undefined ? endpoint : { ...endpoint, dimension };
-        } catch (error) {
-          logger.warn("embedding dimension probe failed", {
-            model: endpoint.name,
-            error: toError(error),
-          });
-          return endpoint;
-        }
-      }),
-    );
-  }
-}
-
-function embeddingDimension(value: unknown): number | undefined {
-  if (!isRecord(value) || !Array.isArray(value.data)) return undefined;
-  const first = value.data[0];
-  if (!isRecord(first) || !Array.isArray(first.embedding)) return undefined;
-  return first.embedding.length > 0 ? first.embedding.length : undefined;
 }
 
 /** Create an authentication-aware Databricks model client. */
@@ -328,11 +267,6 @@ export async function createModelClient(options: ModelClientOptions = {}): Promi
     cacheTtlMs,
     options.preferSystemModels ?? false,
   );
-}
-
-/** List configured Databricks profiles outside the model client facade. */
-export function listProfiles(refresh = false): DatabricksProfileSummary[] {
-  return listAuthProfiles({ refresh });
 }
 
 /** @internal Construct a model client around a test or host-owned Databricks client. */
@@ -367,8 +301,30 @@ function validateCacheTtl(value = DEFAULT_MODEL_CLIENT_CACHE_TTL_MS): number {
   return value;
 }
 
-function catalogueKey(client: DatabricksModelClient): string {
-  return [client.host(), client.workspaceId() ?? "", client.principal()].join("\u0000");
+function catalogueIdentity(client: DatabricksModelClient): string {
+  return [client.workspaceId() ?? "", client.principal()].join("\u0000");
+}
+
+function workspaceClientFor(client: DatabricksModelClient): WorkspaceClientLike {
+  type ServingEndpoints = WorkspaceClientLike["servingEndpoints"];
+  type QueryInput = Parameters<ServingEndpoints["query"]>[0];
+  type QueryResult = Awaited<ReturnType<ServingEndpoints["query"]>>;
+  const servingEndpoints: WorkspaceClientLike["servingEndpoints"] = {
+    async *list() {
+      const response = await client.request("/api/2.0/serving-endpoints");
+      if (!isRecord(response) || !Array.isArray(response.endpoints)) {
+        throw new Error("Databricks serving-endpoints response is missing an endpoints array");
+      }
+      yield* response.endpoints;
+    },
+    async query(request: QueryInput): Promise<QueryResult> {
+      return (await client.request(
+        `/serving-endpoints/${encodeURIComponent(request.name)}/invocations`,
+        { method: "POST", body: JSON.stringify({ input: request.input }) },
+      )) as QueryResult;
+    },
+  };
+  return { servingEndpoints };
 }
 
 function inferProtocol(
