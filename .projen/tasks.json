@@ -973,6 +973,7 @@
             "packages/js/node/appkit-mastra/test/genie.test.ts",
             "packages/js/node/appkit-mastra/test/identity.test.ts",
             "packages/js/node/appkit-mastra/test/lifecycle.test.ts",
+            "packages/js/node/appkit-mastra/test/mcp.test.ts",
             "packages/js/node/appkit-mastra/test/memory.test.ts",
             "packages/js/node/appkit-mastra/test/mlflow.test.ts",
             "packages/js/node/appkit-mastra/test/model-usage.test.ts",

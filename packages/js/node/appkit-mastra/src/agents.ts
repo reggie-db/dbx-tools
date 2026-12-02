@@ -491,8 +491,8 @@ export interface BuiltAgents {
   defaultModels: Record<string, AgentDefaultModel>;
   /**
    * Ambient tools shared across every agent (the built-in system tools
-   * spread with `config.tools`). Surfaced so the optional MCP server
-   * can re-expose them when {@link MastraMcpConfig.tools} is enabled.
+   * spread with `config.tools`). Registered once on the Mastra instance so
+   * the HTTP and MCP tool surfaces use the same definitions as the agents.
    */
   ambientTools: MastraTools;
 }

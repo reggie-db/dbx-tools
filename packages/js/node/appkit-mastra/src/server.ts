@@ -455,8 +455,8 @@ export class MastraServer extends ExpressMastraServer {
 export interface MastraApiGateOptions {
   /** `config.apiAccess`; `"full"` short-circuits to allow everything. */
   access: "scoped" | "full";
-  /** Whether the MCP transport is mounted (so `/mcp/*` is legitimate). */
-  mcpEnabled: boolean;
+  /** Exact mount-relative path of the built-in MCP endpoint, or null when disabled. */
+  mcpPath: string | null;
 }
 
 /**
@@ -497,7 +497,7 @@ const MEMORY_THREAD_MUTATION = /^\/memory\/threads\/[^/]+$/i;
  * dispatched, given the configured {@link MastraApiGateOptions.access}.
  *
  * `path` is mount-relative (what the plugin's catch-all sees, e.g.
- * `/chat/x`, `/memory/threads`, `/mcp/...`). In `"scoped"`
+ * `/chat/x`, `/memory/threads`, `/mcp`). In `"scoped"`
  * mode the allowlist is deliberately tight - the chat client only ever
  * needs agent inference, read-only agent metadata, resource-scoped memory,
  * this plugin's own `/route/*` routes, and (when enabled) MCP. The remaining
@@ -513,7 +513,7 @@ export function isMastraRequestAllowed(
   // The plugin's `/route/*` additions validate their own inputs and trusted
   // AppKit request context before reaching product behavior.
   if (p === "/route" || p.startsWith("/route/")) return true;
-  if (opts.mcpEnabled && (p === "/mcp" || p.startsWith("/mcp/"))) return true;
+  if (opts.mcpPath && p === opts.mcpPath) return true;
   const m = method.toUpperCase();
   if (m === "POST" && AGENT_CHAT.test(p)) return true;
   if (m === "GET" && AGENT_CHAT_RUN.test(p)) return true;

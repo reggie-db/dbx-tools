@@ -193,6 +193,40 @@ demo boot on the AppKit port, version consistency, documentation links,
 lockfile policy, one owner-driven synthesis, and the phase-level AI-SLOP
 review.
 
+### Phase F complete
+
+- Replaced the per-plugin `MCPServer` registry with Mastra's built-in
+  Streamable HTTP endpoint at `/api/<plugin>/mcp`.
+- Registered native ambient Mastra tools once on the `Mastra` instance. The MCP
+  policy exposes agents, workflows, and read-only tools by default. Non-approval
+  writes require `allowWrites`; approval-gated tools remain available only
+  through agents and resumable workflows.
+- Removed the `/sse` and `/messages` aliases, URL rewriting, `getMcp`,
+  `mcpServers`, and the per-plugin server metadata options.
+- Removed the unused MCP v1 SDK dependency. Mastra 2.11 owns its v2 protocol
+  packages transitively.
+- Kept authentication with the AppKit host. AppKit already authenticates the
+  plugin request and `MastraServer` stamps that trusted identity into Mastra's
+  `RequestContext`; `@mastra/express` then attaches the same context to MCP tool
+  execution. Adding a second `server.auth` provider would duplicate the host's
+  authentication owner.
+- Did not add a `dbx mcp` stdio bridge. Current supported clients connect to
+  Streamable HTTP directly, and a bridge would add a second transport and
+  credential-forwarding implementation without a current consumer.
+
+The transport test initializes with `2025-06-18` and with a future
+`2026-07-28` request. The installed server accepts the latter by negotiating
+`2025-11-25`; both requests list and call tools, and the AppKit caller identity
+reaches the tool. Policy tests verify that writes and approval-gated tools stay
+hidden by default and that legacy aliases remain closed.
+
+Validation completed for Phase F: the AppKit Mastra Bun and Vitest suites,
+focused lint, full workspace compilation, a live demo boot on the AppKit port,
+MCP initialization and tool execution, version consistency, documentation
+source and link checks, lockfile policy, one owner-driven synthesis, and the
+phase-level AI-SLOP review. The AI-SLOP review passed; its reported hotspots
+were inherited Python files outside this phase.
+
 ## Phase A: AppKit 0.106
 
 ### Blocker: credential injection
@@ -443,8 +477,9 @@ Mastra's bundled docs describe it in
 `@mastra/mcp/dist/docs/references/docs-server-mcp.md`:
 
 - **Protocol:** one stateless Streamable HTTP endpoint (`/api/mcp`, set with
-  `server.mcp.path`). It speaks MCP 2026-07-28 and the 2025 revisions current
-  clients use, so both generations share one URL with no aliases.
+  `server.mcp.path`). The installed server accepts current 2025 revisions. A
+  2026-07-28 request negotiates 2025-11-25 and continues on the same URL with
+  no aliases.
 - **Toolsets:**
   - `agents`: `list_agents`, `get_agent`, and `call_agent`, which returns a
     `threadId` so memory carries across calls.
@@ -478,18 +513,11 @@ the built-in route. Confirm that in the spike below; it was not verified.
 
 Only the pieces Mastra cannot know about:
 
-1. **Databricks identity as `server.auth`.** Owner: `@dbx-tools/appkit-mastra`
-   (`src/mcp-auth.ts`), reusing `node/appkit/src/identity.ts` and
-   `@dbx-tools/auth`. It is a Mastra auth provider that resolves the caller
-   from either of two sources:
-   - the Databricks Apps forwarded user headers and OBO token, for clients
-     that reach the app through the Apps proxy;
-   - a Databricks bearer token, which it validates against the workspace with
-     SCIM `Me`. This is for clients that connect from outside.
-
-   It sets the Mastra `RequestContext` user so tool calls run as that user.
-   `@mastra/express` 1.5.30 is required. When external clients need it, an
-   OAuth discovery configuration can point at Databricks OAuth.
+1. **Databricks identity through AppKit.** The AppKit host remains the
+   authentication owner. `MastraServer` stamps the authenticated AppKit caller
+   into `RequestContext`, and `@mastra/express` 1.5.30 carries that trusted
+   context into MCP execution. A separate `server.auth` provider was not added
+   because it would repeat bearer validation already performed by the host.
 
 2. **Plugin tools registered once.** AppKit `ToolProvider` tools (search,
    memory recall, Genie query, web search, generator) become Mastra tools
@@ -518,12 +546,8 @@ Only the pieces Mastra cannot know about:
      which suspend and resume through `resume_workflow_run`.
    - The memory, observability, and agent-builder toolsets are off by default.
 
-4. **Local stdio.** `dbx mcp` in `packages/js/cli/dbx-tools/src/mcp/cli.ts`
-   bridges stdio to the app's `/api/mcp` over HTTP, sending a bearer token
-   from the resolved local profile (pass `--profile` explicitly). This keeps
-   one server implementation. Check first whether `@mastra/mcp` 2.11
-   `startStdio` accepts 2025 openings. If it does, a local in-process server
-   is an alternative for offline use.
+4. **Local stdio.** No `dbx mcp` bridge was added. Supported clients connect
+   to Streamable HTTP directly, and no repository consumer requires stdio.
 
 ### Delete
 
@@ -545,25 +569,23 @@ auth provider and policy function.
 
 ### Client matrix
 
-| Client                                      | Transport                  | Endpoint   | Status                                      |
-| ------------------------------------------- | -------------------------- | ---------- | ------------------------------------------- |
-| 2026-07-28 clients                          | Streamable HTTP            | `/api/mcp` | Supported                                   |
-| 2025 clients (VS Code, Cursor, Claude Code) | Streamable HTTP, stateless | `/api/mcp` | Supported                                   |
-| Header-less connectors (Claude apps)        | Streamable HTTP + OAuth    | `/api/mcp` | Needs OAuth discovery with Databricks OAuth |
-| Local stdio clients                         | stdio                      | `dbx mcp`  | Bridged to `/api/mcp`                       |
-| 2024-11-05 HTTP+SSE                         | GET + POST                 | none       | Dropped; already broken                     |
+| Client                                      | Transport                  | Endpoint            | Status                              |
+| ------------------------------------------- | -------------------------- | ------------------- | ----------------------------------- |
+| 2026-07-28 clients                          | Streamable HTTP            | `/api/<plugin>/mcp` | Negotiates `2025-11-25`; tools work |
+| 2025 clients (VS Code, Cursor, Claude Code) | Streamable HTTP, stateless | `/api/<plugin>/mcp` | Supported and tested                |
+| Header-less connectors (Claude apps)        | Streamable HTTP + OAuth    | `/api/<plugin>/mcp` | Requires host-level OAuth discovery |
+| Local stdio clients                         | stdio                      | none                | Not added; no current consumer      |
+| 2024-11-05 HTTP+SSE                         | GET + POST                 | none                | Dropped; already broken             |
 
 ### Spike before building
 
-On Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30, check:
+Verified on Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30:
 
-- that `/api/mcp` mounts under the AppKit Express router at the plugin base
-  path;
-- that a 2025 client (Claude Code with `--transport http`) and a 2026 client
-  both list and call tools;
-- that the caller identity from the custom `server.auth` reaches a tool that
-  requires user context;
-- that `include`/`exclude` hide approval-gated tools.
+- `/mcp` mounts under the AppKit Express router at the plugin base path;
+- 2025-06-18 clients initialize directly; a 2026-07-28 request negotiates
+  2025-11-25, then lists and calls tools;
+- the AppKit caller identity reaches a tool through `RequestContext`;
+- `include` and `exclude` hide write and approval-gated tools by default.
 
 ### Open questions
 
@@ -574,9 +596,8 @@ On Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30, check:
 - **Plugins without Mastra.** Plugins that do not run Mastra have no MCP
   endpoint. If one must expose tools, it registers them on the shared Mastra
   instance rather than adding a second server.
-- **Bearer validation latency.** Validating an external Databricks bearer with
-  SCIM `Me` costs one call per request. Cache it per token with a short TTL
-  through `node/cache`.
+- **Bearer validation latency.** AppKit owns validation, so this package does
+  not add an MCP-specific SCIM lookup or token cache.
 
 ## Audit interactions
 
@@ -612,8 +633,8 @@ On Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30, check:
 4. **Phase B:** Mastra 1.86 and AI SDK 7.0.183/provider 4.0.39, with the chat
    stream type fix, error redaction, and the heartbeat option.
 5. **Phase D:** SDK method replacements on the owned client.
-6. **Phase F:** the built-in endpoint spike, then the Databricks `server.auth`
-   provider, the exposure policy, the deletions, `dbx mcp`, and MCP tests.
+6. **Phase F:** the built-in endpoint, AppKit identity propagation, exposure
+   policy, legacy deletions, and MCP tests.
 7. **Spikes:** AppKit Genie plugin, Mastra resumable chat, versioned skills,
    and react-table 9.
 8. **Phase E:** Python, starting with graphiti-core 0.32.1 together with the

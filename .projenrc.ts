@@ -121,7 +121,6 @@ const root = new projectJs.DBXToolsNodeProject({
     "@mastra/express": "1.5.30",
     "@mastra/fastembed": "1.4.0",
     "@mastra/mcp": "2.11.0",
-    "@modelcontextprotocol/sdk": "^1.29.0",
     "@mastra/memory": "1.41.3",
     "@mastra/observability": "1.24.3",
     "@mastra/otel-bridge": "1.6.2",
@@ -821,10 +820,6 @@ project.applyToProjects(root, { identifierName: "appkit-mastra", tags: "node" },
     "express@catalog:",
     "@mastra/fastembed@catalog:",
     "@mastra/mcp@catalog:",
-    // `@mastra/mcp` loads `@modelcontextprotocol/ext-apps`, whose SDK is a
-    // peer. Some production installers omit that nested peer even though MCP
-    // imports it at runtime, so publish the SDK from this package explicitly.
-    "@modelcontextprotocol/sdk@catalog:",
     "@mastra/memory@catalog:",
     "@mastra/observability@catalog:",
     "@mastra/otel-bridge@catalog:",
@@ -834,8 +829,8 @@ project.applyToProjects(root, { identifierName: "appkit-mastra", tags: "node" },
     // TraceMetadataKey, TraceInfo, TraceState) from `@mlflow/core`, so the
     // module requires it at load time. Declared as a real dep - not an optional
     // peer - so it resolves from this package's own tree and is installed by
-    // production/service installers that drop peers (same reason express and
-    // `@modelcontextprotocol/sdk` are direct deps above).
+    // production/service installers that drop peers (same reason express is a
+    // direct dependency above).
     "@mlflow/core@catalog:",
     "@opentelemetry/api@catalog:",
     "@opentelemetry/core@catalog:",
@@ -853,10 +848,10 @@ project.applyToProjects(root, { identifierName: "appkit-mastra", tags: "node" },
     "vitest@catalog:",
   );
   p.testTask.reset(
-    "bun test test --pass-with-no-tests --path-ignore-patterns=test/toolkit.test.ts --path-ignore-patterns=test/genie-visualization-route.test.ts --path-ignore-patterns=test/embed-route.test.ts",
+    "bun test test --pass-with-no-tests --path-ignore-patterns=test/toolkit.test.ts --path-ignore-patterns=test/genie-visualization-route.test.ts --path-ignore-patterns=test/embed-route.test.ts --path-ignore-patterns=test/mcp.test.ts",
   );
   p.testTask.exec(
-    "bunx vitest run test/toolkit.test.ts test/genie-visualization-route.test.ts test/embed-route.test.ts",
+    "bunx vitest run test/toolkit.test.ts test/genie-visualization-route.test.ts test/embed-route.test.ts test/mcp.test.ts",
   );
   projectJs.addOptionalPeer(p, "@mastra/isolated-vm@catalog:");
   projectJs.addOptionalPeer(p, "@mastra/quickjs@catalog:");

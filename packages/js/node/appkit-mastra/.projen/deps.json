@@ -201,11 +201,6 @@
       "type": "runtime"
     },
     {
-      "name": "@modelcontextprotocol/sdk",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "@opentelemetry/api",
       "version": "catalog:",
       "type": "runtime"

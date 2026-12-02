@@ -25,6 +25,7 @@ import {
 import type { AgentConfig } from "@mastra/core/agent";
 import type { RequestContext } from "@mastra/core/request-context";
 import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
+import type { ServerMCPConfig } from "@mastra/core/server";
 import type { AnyWorkflow } from "@mastra/core/workflows";
 import type {
   WorkspaceSandbox,
@@ -190,43 +191,16 @@ export interface MastraCodeModeConfig {
   timeout?: number;
 }
 
-/**
- * Fine-grained control for the optional MCP server exposure
- * ({@link MastraPluginConfig.mcp}). Every field is optional; the object
- * form only needs to set what differs from the defaults.
- */
+/** Built-in Mastra MCP endpoint settings. */
 export interface MastraMcpConfig {
-  /**
-   * Server id used in the route path (`/mcp/<serverId>/...`) and as the
-   * MCP registry id. Defaults to `<plugin-name>-plugin`.
-   */
-  serverId?: string;
-  /** Display name advertised over MCP. Defaults to `"<displayName> MCP"`. */
-  name?: string;
-  /** Semantic version advertised over MCP. Defaults to `"1.0.0"`. */
-  version?: string;
-  /** Optional human-readable description advertised over MCP. */
-  description?: string;
-  /**
-   * Expose every registered agent as an `ask_<agentId>` MCP tool.
-   * Defaults to `true` - this is the "leverage the Mastra agents over
-   * MCP" behavior most callers want.
-   */
-  agents?: boolean;
-  /**
-   * Also expose the plugin's ambient tools (the built-in `render_data`
-   * plus anything in `config.tools`) as MCP tools. Defaults to `false`:
-   * the ambient tools assume an in-process chat turn (they publish
-   * writer events the chat UI consumes), so they aren't useful to a
-   * standalone MCP client. Turn this on only when those tools are safe
-   * to call out-of-band.
-   */
-  tools?: boolean;
-  /**
-   * Extra tools to expose over MCP beyond the agent / ambient sets.
-   * Use this for tools written specifically for MCP consumers.
-   */
-  extraTools?: MastraTools;
+  /** Agents that receive dedicated `agent_<id>` tools in addition to `call_agent`. */
+  featuredAgents?: string[];
+  /** Workflows that receive dedicated `workflow_<id>` tools. */
+  featuredWorkflows?: string[];
+  /** Expose non-read tools that do not require approval. Defaults to false. */
+  allowWrites?: boolean;
+  /** Identity and instructions reported by the MCP endpoint. */
+  serverInfo?: ServerMCPConfig["serverInfo"];
 }
 
 /** Optional post-turn follow-up suggestion policy. */
@@ -570,32 +544,10 @@ export interface MastraPluginConfig extends BasePluginConfig {
    */
   feedbackMode?: FeedbackModeOption;
   /**
-   * Expose the plugin's agents (and optionally tools) as a Mastra MCP
-   * server so external MCP clients - Claude Desktop, Cursor, the Mastra
-   * playground, or another agent - can call them over the standard MCP
-   * transports. Enabled by default (agents only): wrapping the
-   * already-registered agents costs nothing extra, so the endpoint is on
-   * out of the box; only the ambient tools (which assume an in-process
-   * chat turn) stay off unless explicitly opted in.
-   *
-   * - `undefined` (default) / `true`: expose every registered agent as
-   *   an `ask_<agentId>` MCP tool under a server whose id is the plugin
-   *   name.
-   * - `false`: no MCP endpoints.
-   * - {@link MastraMcpConfig}: fine-grained control over the server id,
-   *   advertised metadata, and which agents / tools are exposed.
-   *
-   * When enabled, the stock Mastra MCP routes mount under the plugin's
-   * base path (no bespoke route is added - the server is handed to the
-   * `Mastra` instance via `mcpServers`, which `@mastra/express` serves):
-   *
-   * - Streamable HTTP: `POST /api/<plugin>/mcp/<serverId>/mcp`
-   * - SSE (legacy):    `GET  /api/<plugin>/mcp/<serverId>/sse`
-   *                    `POST /api/<plugin>/mcp/<serverId>/messages`
-   *
-   * Requests run under the same AppKit OBO scope as the chat routes, so
-   * an agent invoked over MCP resolves its model and tools as the
-   * calling user.
+   * Serve Mastra's built-in Streamable HTTP MCP endpoint at
+   * `/api/<plugin>/mcp`. Enabled by default for agents and workflows. Registered
+   * read-only tools are exposed by default; write tools require `allowWrites`,
+   * and approval-gated tools are never exposed directly.
    */
   mcp?: boolean | MastraMcpConfig;
   /**
@@ -884,7 +836,7 @@ export const MASTRA_CONFIG_SCHEMA: ConfigSchema = {
     mcp: {
       type: ["boolean", "object"],
       description:
-        "Expose the registered agents over MCP. Defaults to agents-only; an object tunes the server id, advertised metadata, and whether ambient tools are exposed.",
+        "Serve the built-in Streamable HTTP MCP endpoint. Defaults to agents, workflows, and registered read-only tools; an object can feature selected primitives, allow non-approval writes, and set server identity.",
     },
     genieIdentity: {
       type: "string",

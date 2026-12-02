@@ -252,11 +252,12 @@ your agent tools callable by other AppKit hosts.
 
 Nothing here can be auto-inherited by another host as a side effect: with no
 AppKit `ToolRegistry`, there is no `autoInheritable` surface to opt in or out
-of. Every built-in tool is also read-only (Genie questions, statement reads,
-chart planning, summarization), and the ambient tools stay off the MCP server
-unless `mcp: { tools: true }` names them explicitly. Approval-gated tools you
-register yourself are enforced separately: boot fails if one is registered
-without Mastra storage to persist the suspended run.
+of. Native ambient Mastra tools are registered once on the hosted `Mastra`
+instance. The MCP endpoint exposes only tools marked read-only by default.
+`mcp: { allowWrites: true }` also exposes non-approval writes; approval-gated
+tools remain available only through agents and resumable workflows. Boot still
+fails when an approval-gated agent tool has no Mastra storage for its suspended
+run.
 
 ## Memory and storage
 
@@ -1195,22 +1196,26 @@ explicitly.
 
 ## MCP exposure
 
-`mcp.buildMcpServer()` exposes registered agents as MCP tools by default. The
-AppKit plugin publishes clean aliases under its base path:
+Mastra's built-in Streamable HTTP endpoint exposes registered agents,
+workflows, and safe native tools at `/api/<plugin>/mcp`. The default plugin name
+makes that `/api/mastra/mcp`.
 
 ```ts
 mastra({
   agents: analyst,
   mcp: {
-    serverId: "analytics",
-    name: "Analytics MCP",
-    tools: false,
+    featuredAgents: ["analyst"],
+    featuredWorkflows: ["review"],
+    serverInfo: { title: "Analytics assistant" },
   },
 });
 ```
 
-Use `mcp: false` to disable MCP. Turn on `tools: true` only for ambient tools
-that are safe outside an in-process chat turn.
+Use `mcp: false` to disable MCP. Read-only tools are exposed by default. Set
+`allowWrites: true` only when direct, non-approval write calls are appropriate.
+Approval-gated tools are always excluded from direct MCP calls so their agent
+or workflow can suspend and resume through Mastra's approval flow. The legacy
+`/sse` and `/messages` transports are not served.
 
 ## Drive a turn outside the routes
 
@@ -1272,7 +1277,7 @@ use Mastra's native route surfaces behind the same scoped request-context gate.
 | `GET`                      | `/agents/:agentId/suspended-runs`                                                             | Native persisted approval discovery after a reload or restart.                                                           |
 | `POST`                     | `/route/feedback`                                                                             | Send feedback to the resolved Genie or MLflow destination. `404` when feedback mode is none.                             |
 | `GET`                      | `/route/mlflow-experiment`                                                                    | Return the experiment URL only when the active viewer has effective `CAN_MANAGE`. Otherwise, return `{ "url": null }`.   |
-| `POST` / `GET`             | `/mcp`, `/sse`, `/messages`                                                                   | MCP transports, when `mcp` is enabled.                                                                                   |
+| `POST`                     | `/mcp`                                                                                        | Stateless Streamable HTTP MCP endpoint, when `mcp` is enabled.                                                           |
 
 The UI consumes `/chat/:agentId` with the AI SDK's `DefaultChatTransport`.
 
@@ -1338,8 +1343,8 @@ The main plugin options are:
   names are resolved through Databricks Model Serving.
 - `feedbackMode` is `auto`, `genie`, `mlflow`, or `none`. Explicit unavailable
   destinations fail startup.
-- `mcp` controls whether agents are exposed as MCP tools and how that server is
-  named.
+- `mcp` controls the built-in endpoint, featured agents and workflows, server
+  identity, and whether non-approval writes are exposed.
 - `genieIdentity` selects credentials for model discovery, Genie calls, and
   statement fetches. `"user"` uses OBO and requires workspace membership.
   `"service-principal"` lets account-level users call the app without workspace
@@ -1391,7 +1396,7 @@ Clients that call these routes can import the browser-safe schemas from
   or a direct fetch. Every source keeps a process-memory standard-skill copy.
   Databricks persistence and read-only local mounts are storage options, not
   runtime search roots. `refreshTtlMs` overrides the source default.
-- `mcp` - MCP server construction.
+- `mcp` - built-in MCP exposure policy and native tool registration.
 - `observability` / `mlflow` / `telemetry` - tracing, feedback, and stamping chat
   turn I/O onto the HTTP root span for MLflow's UC `*_trace_unified` view.
 - `server` / `rest` / `processors` - Express dispatch, Databricks REST helpers,

@@ -79,7 +79,7 @@ describe("application request context boundary", () => {
 });
 
 describe("scoped Mastra API gate", () => {
-  const options = { access: "scoped", mcpEnabled: false } as const;
+  const options = { access: "scoped", mcpPath: null } as const;
 
   it("allows resource-scoped native chat and memory operations", () => {
     for (const [method, path] of [
@@ -109,6 +109,14 @@ describe("scoped Mastra API gate", () => {
       ["DELETE", "/agents/support"],
     ]) {
       assert.equal(isMastraRequestAllowed(method, path, options), false, `${method} ${path}`);
+    }
+  });
+
+  it("allows only the configured MCP endpoint", () => {
+    const withMcp = { access: "scoped", mcpPath: "/mcp" } as const;
+    assert.equal(isMastraRequestAllowed("POST", "/mcp", withMcp), true);
+    for (const path of ["/mcp/server/mcp", "/sse", "/messages"]) {
+      assert.equal(isMastraRequestAllowed("POST", path, withMcp), false, path);
     }
   });
 });

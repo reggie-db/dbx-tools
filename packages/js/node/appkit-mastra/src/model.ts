@@ -236,10 +236,9 @@ export async function buildModel(
   overrides: BuildModelOverrides = {},
 ): Promise<DatabricksLanguageModel> {
   const context = requestContext ?? new RequestContext();
-  // The chat path stamps the AppKit user on the request context via
-  // `MastraServer`. The MCP transport routes don't thread that context
-  // into tool execution, so fall back to the ambient execution context
-  // (the active OBO scope, or the service principal) when it's absent.
+  // HTTP and MCP paths stamp the AppKit user on the request context via
+  // `MastraServer`. Non-HTTP callers fall back to the ambient execution
+  // context when no request context was supplied.
   const resolved = overrides.workspaceClient
     ? { client: overrides.workspaceClient, auth: "service-principal" as const }
     : resolveModelWorkspaceContext(context);

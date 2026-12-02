@@ -31,13 +31,10 @@
  *   `./defaults.js`). The stock `@mastra/express` surface is gated
  *   by `config.apiAccess` (default `"scoped"`): only agent inference,
  *   read-only agent metadata, the `/route/*` routes, and (when enabled)
- *   MCP are dispatched to Mastra; admin / mutating / bulk-export routes
+ *   the built-in MCP endpoint are dispatched to Mastra; admin / mutating / bulk-export routes
  *   are refused with `403`. See {@link isMastraRequestAllowed}.
- * - MCP: opt in with `config.mcp` to expose the agents (and optionally
- *   tools) as a Mastra `MCPServer`. It is registered on the `Mastra`
- *   instance via `mcpServers`, so `@mastra/express` serves the stock
- *   MCP transport routes (`/mcp/<serverId>/...`) under the mount. See
- *   `./mcp.js`.
+ * - MCP: Mastra's built-in Streamable HTTP endpoint exposes agents,
+ *   workflows, and the registered safe tool set at `/mcp` under the mount.
  *
  * @module
  */
@@ -103,6 +100,7 @@ import { workflowRoute } from "@mastra/ai-sdk";
 import type { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { RequestContext } from "@mastra/core/request-context";
+import type { ServerMCPConfig } from "@mastra/core/server";
 import type { AnyWorkflow } from "@mastra/core/workflows";
 import { pipeUIMessageStreamToResponse } from "ai";
 import express from "express";
@@ -142,7 +140,7 @@ import {
 } from "./genie-chat.ts";
 import { collectSpaceSuggestions, resolveGenieSpaces, type GenieSpaceConfig } from "./genie.ts";
 import { resolveIdentityMode } from "./identity.ts";
-import { buildMcpServer, type ResolvedMcp } from "./mcp.ts";
+import { mcpServerOptions, registeredMastraTools } from "./mcp.ts";
 import { createMastraLakebasePool, createMemoryBuilder, needsLakebase } from "./memory.ts";
 import {
   flushDirectMlflowTracing,
@@ -278,12 +276,8 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
   private readonly workflows: Record<string, AnyWorkflow> = {
     ...(this.config.workflows ?? {}),
   };
-  /**
-   * The optional MCP server exposing this plugin's agents / tools, or
-   * `null` when `config.mcp` is disabled (the default). Built in
-   * {@link buildAgentAndServer} and registered on the Mastra instance.
-   */
-  private mcp: ResolvedMcp | null = null;
+  /** Built-in MCP endpoint configuration, or null when disabled. */
+  private mcp: ServerMCPConfig | null = null;
   /** Resolved feedback destinations published to server and browser clients. */
   private resolvedFeedbackModes: FeedbackDestination[] = [];
   /**
@@ -431,37 +425,6 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       createRequestContext: (
         options: { threadId?: string; resourceId?: string; requestId?: string } = {},
       ): Promise<RequestContext> => createRequestContext(options),
-      /**
-       * MCP endpoint info when `config.mcp` is enabled, else `null`.
-       * Streamable HTTP is `http`; the SSE pair is the legacy transport.
-       *
-       * Each path is given twice: mount-relative (`httpPath`, `ssePath`,
-       * `messagePath`) for anything that already knows where the plugin is
-       * mounted, and absolute (`http`, `sse`, `messages`) for MCP clients,
-       * which take a single URL and cannot compose one. The absolute form is
-       * built from {@link basePath}, so it honors a `config.name` override but
-       * still assumes AppKit's default `/api/<name>` mount.
-       */
-      getMcp: (): {
-        serverId: string;
-        httpPath: string;
-        ssePath: string;
-        messagePath: string;
-        http: string;
-        sse: string;
-        messages: string;
-      } | null =>
-        this.mcp
-          ? {
-              serverId: this.mcp.serverId,
-              httpPath: this.mcp.httpPath,
-              ssePath: this.mcp.ssePath,
-              messagePath: this.mcp.messagePath,
-              http: `${this.basePath}${this.mcp.httpPath}`,
-              sse: `${this.basePath}${this.mcp.ssePath}`,
-              messages: `${this.basePath}${this.mcp.messagePath}`,
-            }
-          : null,
       /** Express subapp Mastra is mounted on; mostly for tests. */
       getMastraServer: () => this.mastraServer,
       /**
@@ -529,7 +492,6 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
   }
 
   override injectRoutes(router: IAppRouter): void {
-    this.registerMcpRoutes(router);
     this.registerModelRoutes(router);
     this.registerEmbedRoutes(router);
     this.registerSuggestionRoutes(router);
@@ -537,30 +499,6 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     this.registerFeedbackRoutes(router);
     this.registerMlflowExperimentRoute(router);
     this.registerAgentRoutes(router);
-  }
-
-  /** Register URL aliases for Mastra's MCP transports. */
-  private registerMcpRoutes(router: IAppRouter): void {
-    // Expose the MCP transport at the clean `/mcp` (plus the legacy
-    // `/sse` + `/messages`) under the plugin mount. `@mastra/express`
-    // mounts MCP under `/mcp/<serverId>/<transport>`, and the serverId
-    // defaults to the plugin name, so the raw route reads
-    // `/api/mastra/mcp/mastra/mcp` (doubled segment). This runs before
-    // the catch-all and rewrites the alias to the underlying route, so
-    // the public path is just `/api/<plugin>/mcp`; the query string
-    // (e.g. the SSE `sessionId`) is preserved.
-    //
-    // Middleware rather than `this.route`: it rewrites the URL for routes
-    // `@mastra/express` owns further down the chain instead of answering the
-    // request, which `RouteConfig` has no shape for.
-    router.use((req, _res, next) => {
-      const target = this.mcpRouteAlias(req.path);
-      if (target) {
-        const q = req.url.indexOf("?");
-        req.url = q >= 0 ? target + req.url.slice(q) : target;
-      }
-      next();
-    });
   }
 
   /** Register model catalogue and per-agent default-model routes. */
@@ -1190,10 +1128,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       if (
         !isMastraRequestAllowed(req.method, req.path, {
           access: this.config.apiAccess ?? "scoped",
-          // Reflect the *resolved* MCP state, not raw `config.mcp`: MCP is
-          // on by default (`config.mcp` undefined), so gate on whether the
-          // server was actually built and mounted.
-          mcpEnabled: this.mcp !== null,
+          mcpPath: this.mcp?.path ?? null,
         })
       ) {
         res.status(403).json({ error: "Endpoint not exposed to the client (apiAccess=scoped)" });
@@ -1254,22 +1189,6 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     next: express.NextFunction,
   ): void {
     this.mastraApp!(req, res, next);
-  }
-
-  /**
-   * Map a clean, mount-relative MCP alias path to the underlying
-   * `@mastra/express` route. Returns `null` when MCP is off or the path
-   * isn't an alias. Collapses the stock `/mcp/<serverId>/<transport>`
-   * layout (serverId defaults to the plugin name) down to `/mcp`,
-   * `/sse`, and `/messages`.
-   */
-  private mcpRouteAlias(path: string): string | null {
-    if (!this.mcp) return null;
-    const id = this.mcp.serverId;
-    if (path === this.mcp.httpPath) return `/mcp/${id}/mcp`;
-    if (path === this.mcp.ssePath) return `/mcp/${id}/sse`;
-    if (path === this.mcp.messagePath) return `/mcp/${id}/messages`;
-    return null;
   }
 
   /**
@@ -1582,26 +1501,23 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       enabled: this.config.observability,
       tracerProvider: await deferredNativeTracerProvider(),
     });
-    // Optional MCP exposure: build a Mastra MCP server from the
-    // registered agents (and, opt-in, the ambient tools) and register
-    // it on the Mastra instance. `@mastra/express` serves the stock MCP
-    // transport routes (`/mcp/<serverId>/...`) off `mcpServers`, so the
-    // catch-all dispatch below already routes MCP requests under OBO -
-    // no bespoke route needed. See `./mcp.js`.
-    this.mcp = buildMcpServer({
-      config: this.config,
-      pluginName: this.name,
-      displayName: MastraPlugin.manifest.displayName,
-      agents: this.built.agents,
-      ambientTools: this.built.ambientTools,
-    });
+    const registeredTools = registeredMastraTools(this.built.ambientTools);
+    const mcpConfig = typeof this.config.mcp === "object" ? this.config.mcp : undefined;
+    this.mcp =
+      this.config.mcp === false
+        ? null
+        : mcpServerOptions({
+            tools: registeredTools,
+            ...(mcpConfig ? { config: mcpConfig } : {}),
+            name: MastraPlugin.manifest.displayName,
+          });
     this.mastra = new Mastra({
       agents: this.built.agents,
       ...(Object.keys(this.workflows).length > 0 ? { workflows: this.workflows } : {}),
+      tools: registeredTools,
       ...(instanceStorage ? { storage: instanceStorage } : {}),
       ...(observability ? { observability } : {}),
-      ...(this.mcp ? { mcpServers: { [this.mcp.serverId]: this.mcp.server } } : {}),
-      server: { mcp: { enabled: false } },
+      server: { mcp: this.mcp ?? { enabled: false } },
     });
     this.mastraApp = express();
     attachRoutePatchMiddleware(this.mastraApp);
@@ -1638,7 +1554,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       defaultAgent: this.built.defaultAgentId,
       backgroundTurns: this.config.backgroundTurns !== false,
       apiAccess: this.config.apiAccess ?? "scoped",
-      mcp: this.mcp ? `${this.basePath}${this.mcp.httpPath}` : "off",
+      mcp: this.mcp ? `${this.basePath}${this.mcp.path}` : "off",
       lakebase: memoryPool !== undefined,
       feedback: this.feedbackModes(),
       observability: observability !== undefined ? "mlflow" : "off",

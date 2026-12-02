@@ -74,7 +74,6 @@
     "@mastra/otel-bridge": "catalog:",
     "@mastra/pg": "catalog:",
     "@mlflow/core": "catalog:",
-    "@modelcontextprotocol/sdk": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/core": "catalog:",
     "@opentelemetry/sdk-trace-base": "catalog:",
