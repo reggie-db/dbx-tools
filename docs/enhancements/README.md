@@ -12,6 +12,8 @@ date and final status.
 
 ## Active plans
 
+- [Codebase tidy audit](2026-12-01-codebase-tidy-audit.md)
+- [Shared brand typography and assistant density](2026-12-01-shared-brand-typography-and-assistant-density.md)
 - [Public model catalog integration](2026-11-10-model-catalog-integration.md)
 - [Projen task pruning](2026-11-10-projen-task-pruning.md)
 - [Core-first duplication cleanup](2026-11-10-core-dry-audit.md)

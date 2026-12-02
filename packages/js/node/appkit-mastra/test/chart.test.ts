@@ -349,3 +349,48 @@ describe("planToEchartsOption custom charts", () => {
     assert.deepEqual(planToEchartsOption(plan, "Flow").series, sankey.series);
   });
 });
+
+describe("application-defined chart rendering", () => {
+  it("uses the supplied renderer with the normal identity-scoped chart cache", async () => {
+    const { CacheManager } = await import("@databricks/appkit");
+    const { prepareChart, fetchChart } = await import("../src/chart.ts");
+    const originalAsync = CacheManager.getInstance;
+    const originalSync = CacheManager.getInstanceSync;
+    const entries = new Map<string, unknown>();
+    let settled!: () => void;
+    const terminal = new Promise<void>((resolve) => {
+      settled = resolve;
+    });
+    const fake = {
+      generateKey: (parts: unknown[], user: string) => JSON.stringify([user, parts]),
+      set: async (key: string, value: any) => {
+        entries.set(key, value);
+        if (value.result || value.error) settled();
+      },
+      get: async (key: string) => entries.get(key),
+    } as unknown as Awaited<ReturnType<typeof CacheManager.getInstance>>;
+    CacheManager.getInstance = async () => fake;
+    CacheManager.getInstanceSync = () => fake;
+    try {
+      const rows = [{ option: "Current", expected: 123 }];
+      const option = { title: { text: "Cost" }, series: [{ type: "bar", data: [123] }] };
+      const queued = await prepareChart({
+        config: {},
+        userKey: "owner",
+        resolveData: async () => ({ rows }),
+        buildChart: (data) => {
+          assert.deepEqual(data, rows);
+          return { chartType: "bar", option };
+        },
+      });
+      await terminal;
+      const rendered = await fetchChart(queued.chartId, { userKey: "owner", timeoutMs: 0 });
+      assert.deepEqual(rendered?.result?.option, option);
+      assert.equal(queued.marker, `[chart:${queued.chartId}]`);
+      assert.equal(await fetchChart(queued.chartId, { userKey: "other", timeoutMs: 0 }), undefined);
+    } finally {
+      CacheManager.getInstance = originalAsync;
+      CacheManager.getInstanceSync = originalSync;
+    }
+  });
+});

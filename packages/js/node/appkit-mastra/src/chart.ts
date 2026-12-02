@@ -44,6 +44,7 @@ import {
   formatMarker,
   ChartTypeSchema,
   ChartSchema,
+  ChartResultSchema,
 } from "@dbx-tools/shared-mastra";
 import { ModelClass } from "@dbx-tools/shared-model";
 import { Agent } from "@mastra/core/agent";
@@ -570,6 +571,13 @@ export interface PrepareChartOptions {
    */
   resolveData: (signal?: AbortSignal) => Promise<{ rows: ReadonlyArray<Record<string, unknown>> }>;
   /**
+   * Optional deterministic renderer for application-defined chart layouts.
+   * Receives the resolved rows and bypasses the model planner. Return a complete
+   * JSON-safe Echarts result, including the application's palette and typography.
+   * The normal identity-scoped cache, markers, errors and cancellation still apply.
+   */
+  buildChart?: (rows: ReadonlyArray<Record<string, unknown>>) => ChartResult | Promise<ChartResult>;
+  /**
    * Per-request `RequestContext`. Forwarded to the planner agent so
    * user-scoped model resolution (OBO) stays in effect.
    */
@@ -616,18 +624,20 @@ async function runPrepareChart(chartId: string, opts: PrepareChartOptions): Prom
     if (data.rows.length === 0) {
       throw new ExecutionError("Dataset has no rows; nothing to chart");
     }
-    const result = await runChartPlanner(
-      opts.config,
-      {
-        title: opts.title ?? "Chart",
-        ...(opts.description ? { description: opts.description } : {}),
-        data: data.rows as ChartPlannerRequest["data"],
-      },
-      {
-        ...(opts.requestContext ? { requestContext: opts.requestContext } : {}),
-        ...(opts.signal ? { abortSignal: opts.signal } : {}),
-      },
-    );
+    const result = opts.buildChart
+      ? ChartResultSchema.parse(await opts.buildChart(data.rows))
+      : await runChartPlanner(
+          opts.config,
+          {
+            title: opts.title ?? "Chart",
+            ...(opts.description ? { description: opts.description } : {}),
+            data: data.rows as ChartPlannerRequest["data"],
+          },
+          {
+            ...(opts.requestContext ? { requestContext: opts.requestContext } : {}),
+            ...(opts.signal ? { abortSignal: opts.signal } : {}),
+          },
+        );
     await writeChart({ chartId, result }, opts.userKey);
     logger.info("done", {
       chartId,

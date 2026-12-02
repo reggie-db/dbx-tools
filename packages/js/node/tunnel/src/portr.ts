@@ -1,7 +1,7 @@
 /**
  * portr install, config, and launch support for the tunnel runtime.
  *
- * The binary and config use portr's conventional `$HOME/.portr` tree. The
+ * The binary and private per-process configs use the `$HOME/.portr` tree. The
  * install is idempotent (the installer skips an existing executable). The
  * config is rendered from `TUNNEL_PUBLIC_DOMAIN`
  * (`<subdomain>.<server>`) + `PORTR_TOKEN` and points portr at the PUBLIC port
@@ -9,10 +9,11 @@
  *
  * @module
  */
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { delimiter, join } from "node:path";
-import { ensure, parseVersion, string, text, spawnSync, spawn } from "@dbx-tools/core";
+import { ensure, parseVersion, string, text, spawn } from "@dbx-tools/core";
 import type { ChildProcessResult, ChildProcessTerminationOptions } from "@dbx-tools/core";
 import { log, tcpPortOrZeroSchema, dedent } from "@dbx-tools/shared-core";
 import { z } from "zod";
@@ -126,14 +127,21 @@ export async function installPortr(options: PortrInstallOptions = {}): Promise<N
   };
 }
 
-/** Render `~/.portr/config.yaml` for the resolved tunnel. */
+function portrConfigPath(config: PortrConfig, childEnv: NodeJS.ProcessEnv): string {
+  const key = createHash("sha256")
+    .update(JSON.stringify([process.pid, config.server, config.subdomain, config.port]))
+    .digest("hex");
+  return join(childEnv.HOME ?? os.homedir(), ".portr", "tunnels", `${key}.yaml`);
+}
+
+/** Render a private config for this process and tunnel; return its path. */
 export async function writePortrConfig(
   config: PortrConfig,
   childEnv: NodeJS.ProcessEnv,
-): Promise<void> {
-  const directory = join(childEnv.HOME ?? os.homedir(), ".portr");
-  const path = join(directory, "config.yaml");
-  await mkdir(directory, { recursive: true });
+): Promise<string> {
+  const directory = join(childEnv.HOME ?? os.homedir(), ".portr", "tunnels");
+  const path = portrConfigPath(config, childEnv);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
   // prettier-ignore
   const template = (
     // ============================================================================
@@ -151,7 +159,8 @@ export async function writePortrConfig(
     // ============================================================================
   );
   const contents = dedent(template, { trimEnd: false });
-  await writeFile(path, contents);
+  await writeFile(path, contents, { mode: 0o600 });
+  return path;
 }
 
 /** Launch `portr start` as a child process (caller supervises + kills it). */
@@ -160,15 +169,8 @@ export function startPortr(
   childEnv: NodeJS.ProcessEnv,
   options: ChildProcessTerminationOptions = {},
 ): ChildProcessResult {
-  // Reclaim the subdomain from any portr left by a previous boot in this container.
-  spawnSync("pkill", ["-x", "portr"], {
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-
   logger.info(`portr tunneling https://${config.subdomain}.${config.server} -> :${config.port}`);
-  return spawn("portr", ["start"], {
+  return spawn("portr", ["--config", portrConfigPath(config, childEnv), "start"], {
     ...options,
     env: childEnv,
     stdin: "inherit",

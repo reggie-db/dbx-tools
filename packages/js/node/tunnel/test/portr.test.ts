@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -62,7 +62,7 @@ describe("writePortrConfig", () => {
   it("writes the resolved SSH endpoint", async () => {
     const homeDir = await mkdtemp(join(os.tmpdir(), "portr-config-"));
     try {
-      await writePortrConfig(
+      const path = await writePortrConfig(
         {
           subdomain: "demo",
           server: "apps.dbx.tools",
@@ -72,8 +72,21 @@ describe("writePortrConfig", () => {
         },
         { HOME: homeDir },
       );
-      const rendered = await readFile(join(homeDir, ".portr", "config.yaml"), "utf8");
+      const rendered = await readFile(path, "utf8");
       assert.match(rendered, /^ssh_url: portr-ssh\.apps\.dbx\.tools:443$/m);
+      assert.equal((await stat(path)).mode & 0o777, 0o600);
+      const other = await writePortrConfig(
+        {
+          subdomain: "other",
+          server: "apps.dbx.tools",
+          sshUrl: "portr-ssh.apps.dbx.tools:443",
+          token: "other-secret",
+          port: 8686,
+        },
+        { HOME: homeDir },
+      );
+      assert.notEqual(path, other);
+      assert.equal(await readFile(path, "utf8"), rendered);
     } finally {
       await rm(homeDir, { recursive: true, force: true });
     }
