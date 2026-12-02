@@ -1227,6 +1227,7 @@
             "packages/js/ui/mastra/test/external-link-dialog.test.ts",
             "packages/js/ui/mastra/test/genie-client.test.ts",
             "packages/js/ui/mastra/test/genie-image.test.ts",
+            "packages/js/ui/mastra/test/genie-launcher-icon.test.ts",
             "packages/js/ui/mastra/test/history-messages.test.ts",
             "packages/js/ui/mastra/test/image-attachments.test.ts",
             "packages/js/ui/mastra/test/markdown.test.ts",
