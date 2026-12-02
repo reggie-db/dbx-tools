@@ -7,13 +7,152 @@ reference.
 
 # dbx-tools
 
-Build Databricks Apps, agents, and local developer tools without reimplementing
-authentication, model routing, durable memory, per-user compute, or production
-UI.
+Build Databricks Apps that combine AppKit services with agents, AI/BI Genie,
+per-user compute, governed data access, and local developer tools.
 
-`dbx-tools` extends Databricks AppKit with Mastra agents, direct Genie chat,
-Lakebox workloads, model gateways, Databricks-first memory, search, approved
-actions, local services, and reusable React components.
+`dbx-tools` is a set of TypeScript, React, CLI, and Python packages for the
+integration work around a Databricks application. It connects AppKit to Mastra,
+hosts direct Genie chat, routes model clients to Databricks, adds durable memory
+and approval-gated actions, provides per-user Lakebox workloads, and keeps the
+browser and server on shared typed contracts.
+
+Use Databricks AppKit as the application foundation. Add only the dbx-tools
+packages needed for capabilities that span native plugins, local tools, or
+third-party runtimes.
+
+## How AppKit, dbx-tools, and Mastra fit together
+
+| Layer                                                                 | Responsibility                                                                                                                              |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Databricks AppKit](https://developers.databricks.com/docs/appkit/v0) | Application lifecycle, authentication and execution context, native Databricks plugins, server routes, testing, and React foundations.      |
+| dbx-tools                                                             | Databricks-specific integration and policy across AppKit plugins, Mastra, Genie, Lakebox, model protocols, local services, and reusable UI. |
+| [Mastra](https://mastra.ai/docs)                                      | Optional agent and workflow runtime for tools, memory, storage, MCP, processors, human approval, and durable execution.                     |
+
+An application can use AppKit without dbx-tools, and it can use dbx-tools
+without Mastra. The Mastra packages are one capability group in the larger
+workspace.
+
+## Use native AppKit first
+
+AppKit provides Analytics, Genie, Files, Lakebase, Model Serving, Jobs, UI
+components, testing, and evaluation contracts. It also provides beta AI Search
+and beta Agents plugins. Use those surfaces directly when they meet the
+application requirement.
+
+Use dbx-tools when an application needs integration or runtime policy outside
+one native plugin, including:
+
+- Mastra agents and workflows hosted inside an AppKit application.
+- Direct Genie chat and Mastra chat in one shared UI and route surface.
+- Per-user Lakebox accounts, persistent homes, services, and agent sandboxes.
+- Databricks-first memory with a lazy Graphiti fallback.
+- Model discovery and OpenAI, Anthropic, embedding, and Codex protocol
+  gateways.
+- Approval-gated communication, federated search, and web tools.
+- Shared configuration, authentication, local services, and browser-safe
+  contracts used across these capabilities.
+
+This repository tests `@databricks/appkit` and `@databricks/appkit-ui` 0.81 as
+an exact pair.
+
+## What dbx-tools adds
+
+- **AppKit application defaults:** Resolve supported Databricks, bundle,
+  `app.yaml`, and Lakebase configuration before AppKit plugins initialize.
+- **Mastra inside AppKit:** Register agents and workflows with AppKit identity,
+  Databricks toolkits, model selection, Lakebase-backed storage, MCP, tracing,
+  and streaming routes.
+- **Direct Genie experiences:** Stream Genie Agent Mode events into the same
+  typed message and UI system used by Mastra while Genie remains the
+  conversation owner.
+- **Per-user Lakebox workloads:** Map each authenticated application user to an
+  isolated account with a persistent home, terminal, desktop, services,
+  metrics, and a Mastra workspace sandbox.
+- **Model routing and protocol gateways:** Discover workspace models by
+  capability or loose name and expose them through OpenAI Responses, Chat
+  Completions, Anthropic Messages, embeddings, and Codex-compatible routes.
+- **Memory, search, and approved actions:** Combine Databricks Agent Memory,
+  Graphiti, AI Search, Lakebase full-text search, web search, and human-approved
+  communication tools.
+- **Reusable product UI:** Add AppKit-oriented branding, authentication,
+  search, email, Mastra chat, direct Genie chat, Lakebox controls, threads,
+  approvals, charts, tables, exports, and feedback.
+- **Local Databricks services:** Use one CLI for authentication, model gateways,
+  Genie Code, Lakebase proxying, Graphiti, AppKit environment export, and gated
+  tunnels.
+- **Shared configuration, locking, and messaging:** Resolve settings from
+  project and Databricks sources, serialize critical sections across processes
+  or replicas, and publish typed Postgres topic events between app instances.
+- **Portable data and runtime contracts:** Share Zod schemas, filesystems,
+  configuration, logging, networking, and generated PythonMonkey bindings
+  across browser, Node, Bun, and Python environments.
+
+## Build an AppKit agent
+
+Install the AppKit and agent packages:
+
+```bash
+bun add @databricks/appkit @dbx-tools/appkit @dbx-tools/appkit-mastra
+```
+
+Register an agent with native AppKit plugins:
+
+```ts
+import { genie, lakebase, server } from "@databricks/appkit";
+import { appkit } from "@dbx-tools/appkit";
+import { agents, mastra } from "@dbx-tools/appkit-mastra";
+
+const analyst = agents.createAgent({
+  instructions: "Answer questions about workspace data.",
+  async tools(plugins) {
+    return {
+      ...((await plugins.genie?.toolkit()) ?? {}),
+    };
+  },
+});
+
+await appkit.createApp({
+  plugins: [
+    server(),
+    genie(),
+    lakebase(),
+    mastra({
+      agents: { analyst },
+      defaultAgent: "analyst",
+      genieSpaces: {
+        sales: process.env.DATABRICKS_GENIE_SPACE_ID!,
+      },
+    }),
+  ],
+});
+```
+
+`lakebase()` enables durable Mastra threads and vector memory unless the Mastra
+configuration disables them. AppKit tool-provider plugins flow into the agent
+through the asynchronous `tools(plugins)` callback.
+
+Add the matching React chat surface:
+
+```tsx
+import "@databricks/appkit-ui/styles.css";
+import "@dbx-tools/ui-mastra/styles.css";
+import { MastraChat } from "@dbx-tools/ui-mastra/react";
+
+export function ChatPage() {
+  return <MastraChat agentId="analyst" threadPlacement="auto" showModelPicker enableExport />;
+}
+```
+
+The same component can connect directly to a configured Genie space:
+
+```tsx
+<MastraChat genieSpace="sales" threadPlacement="auto" enableExport />
+```
+
+Direct mode keeps conversations and messages in Genie. Agent mode uses the
+configured Mastra memory and storage policy. See
+[Build agents and Genie experiences](docs/agents-and-genie.md) for the runtime
+selection guide.
 
 ## Choose what to build
 
@@ -32,64 +171,177 @@ actions, local services, and reusable React components.
 - [Use the dbx CLI and local services](docs/cli-and-local-services.md) for
   authentication, Lakebase proxying, Genie Code, model gateways, and tunnels.
 
-## Capabilities
+## Common workflows
 
-### Agents and conversational data
+### Configure AppKit before plugin startup
 
-Use [@dbx-tools/appkit-mastra](packages/js/node/appkit-mastra) for Mastra
-agents with AppKit authentication, Lakebase-backed threads, model selection,
-tools, approvals, MCP, and tracing. Use
-[@dbx-tools/genie](packages/js/node/genie) for typed Genie Agent Mode events.
-Use [@dbx-tools/ui-mastra](packages/js/ui/mastra) for Mastra or direct Genie
-chat.
+Use [@dbx-tools/appkit](packages/js/node/appkit) when an AppKit backend needs
+configuration before native plugins initialize. The wrapper delegates
+application construction to AppKit after it resolves supported configuration
+sources.
 
-### Per-user Lakebox workloads
+```ts
+import { lakebase, server } from "@databricks/appkit";
+import { appkit } from "@dbx-tools/appkit";
 
-Use [@dbx-tools/appkit-lakebox](packages/js/node/appkit-lakebox) to give each
-authenticated app user a locked Linux account, persistent home, terminal,
-desktop, service routes, and machine metrics in one app-managed Lakebox. Use
-[@dbx-tools/ui-lakebox](packages/js/ui/lakebox) for the matching React
-controls.
+await appkit.createApp({
+  plugins: [server(), lakebase()],
+});
+```
 
-### Model and coding-tool gateways
+### Add an application-wide assistant
 
-Use
-[@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway) to
-serve OpenAI, Anthropic, embedding, and Codex protocols from AppKit or the
-standalone `dbx model-gateway` command. Model discovery includes workspace
-serving endpoints and supported `system.ai.*` services.
+Mount `MastraAssistant` above the route outlet when chat state must survive
+navigation. Its dock mode reflows the application and provides a resizable
+split. Overlay mode is available when covering application content is
+intentional.
 
-### Memory, search, and actions
+```tsx
+import { MastraAssistant } from "@dbx-tools/ui-mastra/react";
 
-Use [@dbx-tools/appkit-memory](packages/js/node/appkit-memory) for
-actor-scoped memory that checks Databricks Agent Memory first and starts
-Graphiti only when the managed store is unavailable. Add AI Search, Lakebase
-full-text search, web search, or email tools from their owning packages.
+export function App() {
+  return (
+    <MastraAssistant
+      mode="dock"
+      side="right"
+      resizable={{ defaultSize: 480, minSize: 360 }}
+      chat={{ showModelPicker: true, threadPlacement: "top" }}
+    >
+      <AuthenticatedApplication />
+    </MastraAssistant>
+  );
+}
+```
 
-### Local Databricks development
+### Give each user a persistent Lakebox
 
-Use [@dbx-tools/cli](packages/js/cli/dbx-tools) for Databricks authentication,
-Lakebase proxying, managed Genie Code, model gateway services, Graphiti, gated
-tunnels, and AppKit environment export. Use
-[@dbx-tools/cli-service](packages/js/cli/service) to install supported commands
-as current-user background services.
+Use [@dbx-tools/appkit-lakebox](packages/js/node/appkit-lakebox) to share one
+application-managed Lakebox across authenticated users while isolating their
+accounts, homes, routes, ports, and services. The same runtime can back the
+Lakebox React controls and Mastra workspace sandbox. See
+[Run per-user Lakebox workloads](docs/lakebox.md) for the complete setup.
 
-### Data and files
+### Select a workspace model by intent
 
-Use native AppKit Files for application routes and UI over Unity Catalog
-volumes. Use [@dbx-tools/databricks](packages/js/node/databricks) for portable
-Workspace, volume, and DBFS access in backend or agent code. Use
-[@dbx-tools/databricks-zerobus](packages/js/node/databricks-zerobus) for
-region-aware Zerobus ingest streams.
+Use [@dbx-tools/model](packages/js/node/model) when backend code needs one model
+without hard-coding a serving endpoint. The client discovers available models,
+normalizes the catalogue, applies the requested protocol and capability policy,
+and returns the authenticated Databricks route.
 
-### UI and browser-safe contracts
+```ts
+import { createModelClient } from "@dbx-tools/model";
 
-Use [@dbx-tools/ui](packages/js/ui/appkit) for AppKit-oriented foundations,
-branding, authentication, email, and search. Mastra and Lakebox have separate
-UI packages. Shared packages own the Zod contracts that cross the browser and
-server boundary.
+const models = await createModelClient({
+  auth: { profile: "MY-PROFILE" },
+});
 
-### Python interoperability
+const selected = await models.resolveModel({ explicit: "claude sonnet" });
+const route = await models.route({
+  explicit: selected.modelId,
+  protocol: "responses",
+});
+```
+
+### Connect OpenAI and Anthropic clients
+
+Run the local model gateway when a coding tool or another client expects a
+standard model protocol:
+
+```bash
+dbx model-gateway --profile MY-PROFILE --listen tcp://127.0.0.1:4000
+```
+
+Point the client at `http://127.0.0.1:4000/v1`. Register
+[@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway) instead
+when the protocol routes belong inside a Databricks App.
+
+### Resolve Databricks authentication for local tools
+
+The CLI resolves project configuration automatically. Pass a profile explicitly
+when a command must target a specific workspace:
+
+```bash
+dbx auth --profile MY-PROFILE login
+dbx auth --profile MY-PROFILE status
+```
+
+[@dbx-tools/auth](packages/js/node/auth) provides the same credential lifecycle
+for Node and Bun code, including user OAuth, personal access tokens, machine
+credentials, App service principal identity, and App on-behalf-of-user identity.
+
+### Require human approval before email delivery
+
+Use [@dbx-tools/email](packages/js/node/email) to give a Mastra agent a
+`send_email` tool that suspends before delivery. The chat UI renders a formatted
+approval request and resumes the tool after the user approves or denies it.
+
+```ts
+import { emailTool } from "@dbx-tools/email";
+import { agents } from "@dbx-tools/appkit-mastra";
+
+const support = agents.createAgent({
+  instructions: "Draft the reply and request approval before sending it.",
+  tools: () => ({ send_email: emailTool() }),
+});
+```
+
+See [Add approval-gated email](docs/email.md) for AppKit plugin registration,
+sender policy, SMTP, outbox mode, and AppKit-native tool support.
+
+### Put an access gate in front of a local command
+
+Use the tunnel command when a local process needs a public URL restricted to
+approved email domains or addresses:
+
+```bash
+dbx tunnel --allow example.com -- bun src/server.ts
+dbx tunnel status --allow example.com
+```
+
+The command runs the target process on a private local port, fronts it with a
+tunnel, and applies the passwordless access gate before forwarding traffic.
+
+### Load shared brand context
+
+Use one YAML or JSON source for product names, assets, color, typography, and
+assistant writing guidance:
+
+```ts
+import { brandFiles } from "@dbx-tools/core";
+
+const context = await brandFiles.loadBrandContext();
+```
+
+Browser code can consume the same validated shape through
+`@dbx-tools/shared-core` and `@dbx-tools/ui/branding`.
+
+## Package map
+
+| Use case                                  | Packages                                                                                                                                                                                                               |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AppKit configuration and runtime helpers  | [@dbx-tools/appkit](packages/js/node/appkit)                                                                                                                                                                           |
+| AppKit-hosted Mastra agents and workflows | [@dbx-tools/appkit-mastra](packages/js/node/appkit-mastra), [@dbx-tools/shared-mastra](packages/js/shared/mastra), [@dbx-tools/ui-mastra](packages/js/ui/mastra)                                                       |
+| Genie streaming and browser contracts     | [@dbx-tools/genie](packages/js/node/genie), [@dbx-tools/shared-genie](packages/js/shared/genie)                                                                                                                        |
+| Per-user Lakebox workloads                | [@dbx-tools/lakebox](packages/js/node/lakebox), [@dbx-tools/appkit-lakebox](packages/js/node/appkit-lakebox), [@dbx-tools/shared-lakebox](packages/js/shared/lakebox), [@dbx-tools/ui-lakebox](packages/js/ui/lakebox) |
+| Workspace model discovery and policy      | [@dbx-tools/model](packages/js/node/model), [@dbx-tools/model-protocol](packages/js/node/model-protocol), [@dbx-tools/shared-model](packages/js/shared/model)                                                          |
+| Model protocol gateway                    | [@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway), [@dbx-tools/shared-model-gateway](packages/js/shared/model-gateway), [@dbx-tools/cli](packages/js/cli/dbx-tools)                             |
+| Databricks authentication                 | [@dbx-tools/auth](packages/js/node/auth), [@dbx-tools/shared-auth](packages/js/shared/auth), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                               |
+| Durable memory and Graphiti               | [@dbx-tools/appkit-memory](packages/js/node/appkit-memory), [dbx-tools-graphiti](packages/py/graphiti)                                                                                                                 |
+| AI Search and Lakebase full-text search   | [@dbx-tools/search](packages/js/node/search), [@dbx-tools/shared-search](packages/js/shared/search), [@dbx-tools/ui](packages/js/ui/appkit)                                                                            |
+| Approval-gated email                      | [@dbx-tools/email](packages/js/node/email), [@dbx-tools/shared-email](packages/js/shared/email), [@dbx-tools/shared-email-template](packages/js/shared/email-template), [@dbx-tools/ui](packages/js/ui/appkit)         |
+| Web search and page fetch                 | [@dbx-tools/appkit-web-search](packages/js/node/appkit-web-search)                                                                                                                                                     |
+| Databricks files and Zerobus ingest       | [@dbx-tools/databricks](packages/js/node/databricks), [@dbx-tools/databricks-zerobus](packages/js/node/databricks-zerobus), [@dbx-tools/fs](packages/js/node/fs), [@dbx-tools/shared-fs](packages/js/shared/fs)        |
+| Local services and gated tunnels          | [@dbx-tools/cli](packages/js/cli/dbx-tools), [@dbx-tools/cli-service](packages/js/cli/service), [@dbx-tools/tunnel](packages/js/node/tunnel), [@dbx-tools/auth-gate](packages/js/node/auth-gate)                       |
+| Postgres locks and topic messaging        | [@dbx-tools/postgres](packages/js/node/postgres)                                                                                                                                                                       |
+| React foundations and branding            | [@dbx-tools/ui](packages/js/ui/appkit), [@dbx-tools/ui-mastra](packages/js/ui/mastra), [@dbx-tools/ui-lakebox](packages/js/ui/lakebox)                                                                                 |
+| Shared configuration and contracts        | [@dbx-tools/shared-core](packages/js/shared/core), [@dbx-tools/core](packages/js/node/core), [@dbx-tools/path](packages/js/node/path), [@dbx-tools/cli-args](packages/js/cli/args)                                     |
+| Bun-first workspace generation            | [@dbx-tools/projen](projen)                                                                                                                                                                                            |
+
+Package READMEs own import examples, configuration, runtime behavior, and
+operational limits. The [generated API reference](https://docs.dbx.tools/api/)
+owns exported TypeScript and Python symbols.
+
+## Python packages
 
 Use [dbx-tools-graphiti](packages/py/graphiti) for the Graphiti REST and MCP
 runtime with PostGraph storage. Use
@@ -97,27 +349,11 @@ runtime with PostGraph storage. Use
 PythonMonkey-backed Node packages in notebooks, Lakeflow Jobs, and other
 managed Python environments.
 
-## Use native AppKit first
+Install a published distribution with `uv`:
 
-AppKit provides Analytics, Genie, Files, Lakebase, Model Serving, Jobs, UI
-components, testing, and evaluation contracts. It also provides beta AI Search
-and beta Agents plugins. Use those surfaces directly when they meet the
-application requirement.
-
-Use dbx-tools for integration and policy that remain outside the native owner,
-including:
-
-- Mastra hosting and direct Genie chat in one AppKit application.
-- Per-user Lakebox accounts, workloads, routes, metrics, and sandbox adapters.
-- Databricks-first memory with a lazy Graphiti fallback.
-- OpenAI, Anthropic, embedding, and Codex protocol gateways.
-- Approval-gated communication, federated search, and local service
-  supervision.
-- Shared configuration, authentication, and browser-safe contracts used across
-  these capabilities.
-
-This repository tests `@databricks/appkit` and `@databricks/appkit-ui` 0.81 as
-an exact pair.
+```bash
+uv add dbx-tools-graphiti
+```
 
 ## Requirements and boundaries
 
@@ -133,6 +369,7 @@ an exact pair.
 
 ## <a id="additional-resources"></a> Additional resources
 
+- [Guides](docs)
 - [Package reference](packages)
 - [CLI reference](packages/js/cli/dbx-tools)
 - [Generated API reference](https://docs.dbx.tools/api/)
