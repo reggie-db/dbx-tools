@@ -22,8 +22,15 @@
  * @module
  */
 
-import { createWorkspaceClient, type WorkspaceClient } from "@databricks/appkit";
-import { tryGetExecutionContext, type ExecutionContextLike } from "@dbx-tools/appkit";
+import {
+  createWorkspaceClient as createNativeWorkspaceClient,
+  type WorkspaceClient,
+} from "@databricks/appkit";
+import {
+  createWorkspaceClient,
+  tryGetExecutionContext,
+  type ExecutionContextLike,
+} from "@dbx-tools/appkit";
 import {
   AiDecideRouterService,
   SmartRouterService,
@@ -179,7 +186,10 @@ function resolveModelWorkspaceContext(
       cacheIdentity: executionContextUserId(executionContext),
     };
   }
-  return { client: createWorkspaceClient(), auth: "service-principal" };
+  return {
+    client: createWorkspaceClient(createNativeWorkspaceClient()),
+    auth: "service-principal",
+  };
 }
 
 /** Resolve the workspace client used for model discovery and inference. */

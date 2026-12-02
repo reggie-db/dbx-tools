@@ -32,6 +32,7 @@ import {
   createApp as appkitCreateApp,
   getExecutionContext,
   InitializationError,
+  ServiceContext,
 } from "@databricks/appkit";
 import { resolveProfile } from "@dbx-tools/auth";
 import { DEBUG_CAPTURE_PLUGIN_NAME } from "@dbx-tools/shared-appkit/debug";
@@ -59,6 +60,7 @@ import {
   configureNativeHttpTelemetry,
   stampHttpTraceUser,
 } from "./telemetry.ts";
+import { createWorkspaceClient } from "./workspace-client.ts";
 
 const logger = log.logger("appkit");
 
@@ -357,6 +359,10 @@ export async function createApp<T extends AppKitPlugins>(
     await onPluginsReady?.(app);
   };
 
+  appConfig.client = appConfig.client
+    ? createWorkspaceClient(appConfig.client)
+    : await createWorkspaceClient({ clientOptions: ServiceContext.getClientOptions() });
+
   if (shouldInjectCacheStorage(config)) {
     logger.debug("createApp: inject memory-first cache storage");
     const storage = await createAppKitCacheStorage({
@@ -441,7 +447,7 @@ export type WorkspaceClientLike = ExecutionContextLike["client"];
  *
  * @example
  * import { appkit } from "@dbx-tools/appkit";
- * import { createWorkspaceClient } from "@databricks/appkit";
+ * import { createWorkspaceClient } from "@dbx-tools/appkit";
  *
  * // OBO-scoped inside a request, service principal from a CLI or script.
  * const client = appkit.tryGetExecutionContext()?.client ?? createWorkspaceClient();

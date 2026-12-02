@@ -7,7 +7,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createWorkspaceClient } from "@databricks/appkit";
+import { createWorkspaceClient } from "@dbx-tools/appkit";
 import type { BrandResearch } from "@dbx-tools/appkit-generator";
 import { generateBrandPackage } from "@dbx-tools/appkit-generator";
 import {

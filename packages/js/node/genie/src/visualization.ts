@@ -1,4 +1,5 @@
-import { createWorkspaceClient, type WorkspaceClient } from "@databricks/appkit";
+import type { WorkspaceClient } from "@databricks/appkit";
+import { createWorkspaceClient } from "@dbx-tools/appkit";
 import { type ContextLike, toAbortSignal } from "@dbx-tools/databricks";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import {
@@ -82,7 +83,7 @@ export async function downloadGenieVisualization(
   input: GenieVisualizationRequest,
   options: DownloadGenieVisualizationOptions = {},
 ): Promise<Uint8Array> {
-  const client = options.workspaceClient ?? createWorkspaceClient();
+  const client = options.workspaceClient ?? (await createWorkspaceClient());
   const response = await client.request({
     path: genieVisualizationDownloadPath(input),
     method: "GET",

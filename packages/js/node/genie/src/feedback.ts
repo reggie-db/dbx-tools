@@ -4,7 +4,8 @@
  * @module
  */
 
-import { createWorkspaceClient, type WorkspaceClient } from "@databricks/appkit";
+import type { WorkspaceClient } from "@databricks/appkit";
+import { createWorkspaceClient } from "@dbx-tools/appkit";
 import { type ContextLike, toAbortSignal } from "@dbx-tools/databricks";
 import {
   type GenieMessageFeedbackRequest,
@@ -25,7 +26,7 @@ export async function sendGenieMessageFeedback(
   options?: SendGenieMessageFeedbackOptions,
 ): Promise<void> {
   const request = GenieMessageFeedbackRequestSchema.parse(input);
-  const client = options?.workspaceClient ?? createWorkspaceClient();
+  const client = options?.workspaceClient ?? (await createWorkspaceClient());
   await client.request({
     path: `/api/2.0/genie/spaces/${encodeURIComponent(request.space_id)}/conversations/${encodeURIComponent(request.conversation_id)}/messages/${encodeURIComponent(request.message_id)}/feedback`,
     method: "POST",

@@ -1,7 +1,6 @@
 import type { IncomingHttpHeaders, IncomingMessage, Server as HttpServer } from "node:http";
 import type { Socket } from "node:net";
 import {
-  createWorkspaceClient,
   lakebase,
   toPlugin,
   type IAppRouter,
@@ -15,16 +14,17 @@ import {
   type ToolRegistry,
 } from "@databricks/appkit/beta";
 import {
-  ToolRegistryPlugin,
+  captureServicePrincipalPool,
+  createWorkspaceClient,
+  defineOperations,
+  entries,
   openEventStream,
   type AgentToolExecutionContext,
-  tryGetExecutionContext,
-  captureServicePrincipalPool,
-  require,
   requestHeaders,
-  entries,
-  defineOperations,
+  require,
+  ToolRegistryPlugin,
   toolRegistryFromOperations,
+  tryGetExecutionContext,
   writeEvent,
 } from "@dbx-tools/appkit";
 import type { LakeboxAuth } from "@dbx-tools/lakebox";
@@ -117,7 +117,7 @@ export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig>
       const pool = captureServicePrincipalPool(
         require(this.context, lakebase, "appkit-lakebox").exports().pool,
       );
-      const workspaceClient = createWorkspaceClient();
+      const workspaceClient = await createWorkspaceClient();
       this.runtime.initialize(
         lakeboxAuth(workspaceClient),
         (headers) => this.requestIdentity(headers),

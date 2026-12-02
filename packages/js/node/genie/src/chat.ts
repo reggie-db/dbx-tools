@@ -25,11 +25,8 @@
  * @module
  */
 
-import {
-  createWorkspaceClient,
-  getExecutionContext,
-  type WorkspaceClient,
-} from "@databricks/appkit";
+import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
+import { createWorkspaceClient } from "@dbx-tools/appkit";
 import { type ContextLike, toContext } from "@dbx-tools/databricks";
 import { isRecord, log, type PollContext, poll, toError } from "@dbx-tools/shared-core";
 import {
@@ -351,7 +348,7 @@ export async function* genieEventChat(
  *
  *   1. Caller-supplied `options.workspaceClient`.
  *   2. AppKit's per-request execution-context client inside a request scope.
- *   3. Fresh native AppKit `createWorkspaceClient()`.
+ *   3. Fresh auth-backed AppKit `createWorkspaceClient()`.
  *
  */
 async function getWorkspaceClient(options?: GenieChatOptions): Promise<WorkspaceClient> {

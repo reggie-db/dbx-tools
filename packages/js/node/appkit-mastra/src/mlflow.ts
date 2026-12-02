@@ -26,9 +26,9 @@
  * @module
  */
 
-import { ConfigurationError, createWorkspaceClient } from "@databricks/appkit";
+import { ConfigurationError } from "@databricks/appkit";
 import { MlflowClient } from "@databricks/appkit/beta";
-import { type WorkspaceClientLike } from "@dbx-tools/appkit";
+import { createWorkspaceClient, type WorkspaceClientLike } from "@dbx-tools/appkit";
 import { log, sleep, isDatabricksAppEnv, toError, isRecord } from "@dbx-tools/shared-core";
 import {
   type MlflowFeedbackRequest,
@@ -429,7 +429,7 @@ export async function initializeAppMlflowTraceInfo(client?: WorkspaceClient): Pr
   if (appMlflowTraceInfoInitStarted || !appMlflowTraceInfoConfigured()) return false;
   appMlflowTraceInfoInitStarted = true;
   try {
-    const resolvedClient = client ?? (createWorkspaceClient() as WorkspaceClient);
+    const resolvedClient = client ?? (await createWorkspaceClient());
     appMlflowTraceInfoClient ??= resolvedClient;
     const prefix = await resolveUcTracePrefix(resolvedClient);
     if (!prefix || prefix.split(".").length !== 3) {

@@ -7,7 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { delimiter, dirname } from "node:path";
-import { createWorkspaceClient } from "@databricks/appkit";
+import { createWorkspaceClient } from "@dbx-tools/appkit";
 import { DatabricksModelRegistry, codexModelSlug } from "@dbx-tools/appkit-model-gateway";
 import * as auth from "@dbx-tools/auth";
 import { resolveServicePackageBin } from "@dbx-tools/cli-service";

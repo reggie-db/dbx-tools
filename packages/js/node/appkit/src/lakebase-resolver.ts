@@ -37,7 +37,6 @@
 
 import {
   ConfigurationError,
-  createWorkspaceClient,
   ExecutionError,
   getUsernameWithApiLookup,
   type LakebasePool,
@@ -61,6 +60,7 @@ import {
   toSlugWithOptions,
   MAX_TCP_PORT,
 } from "@dbx-tools/shared-core";
+import { createWorkspaceClient } from "./workspace-client.ts";
 
 const logger = log.logger("lakebase-resolver");
 const DEFAULT_PORT = 5432;

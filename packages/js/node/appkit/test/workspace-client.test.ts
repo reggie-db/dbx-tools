@@ -1,0 +1,337 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+
+import {
+  createWorkspaceClient as createNativeWorkspaceClient,
+  ServiceContext,
+} from "@databricks/appkit";
+import type { AuthClient } from "@dbx-tools/auth";
+import { createWorkspaceClient } from "../src/workspace-client.ts";
+
+const DATABRICKS_ENVIRONMENT_KEYS = [
+  "DATABRICKS_CONFIG_FILE",
+  "DATABRICKS_CONFIG_PROFILE",
+  "DATABRICKS_HOST",
+  "DATABRICKS_TOKEN",
+  "DATABRICKS_WORKSPACE_ID",
+] as const;
+
+interface RecordedRequest {
+  readonly request: Request;
+}
+
+describe("AppKit workspace authentication", () => {
+  it("keeps every client and delayed SDK call in its own dynamic auth scope", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "dbx-tools-appkit-workspace-auth-"));
+    const configFile = join(directory, "databrickscfg");
+    const previousEnvironment = Object.fromEntries(
+      DATABRICKS_ENVIRONMENT_KEYS.map((key) => [key, process.env[key]]),
+    );
+    const originalFetch = globalThis.fetch;
+    const requests: RecordedRequest[] = [];
+    let existingHookCalls = 0;
+
+    try {
+      await writeFile(
+        configFile,
+        [
+          "[EXPLICIT]",
+          "host = https://profile.example.com",
+          "workspace_id = 1234567890123456",
+          "auth_type = pat",
+          "token = profile-token",
+          "",
+          "[SECOND]",
+          "host = https://second.example.com",
+          "workspace_id = 2222222222222222",
+          "auth_type = pat",
+          "token = second-profile-token",
+          "",
+          "[AMBIENT]",
+          "host = https://ambient.example.com",
+          "workspace_id = 9999999999999999",
+          "auth_type = pat",
+          "token = ambient-token",
+          "",
+        ].join("\n"),
+      );
+      process.env.DATABRICKS_CONFIG_FILE = configFile;
+      process.env.DATABRICKS_CONFIG_PROFILE = "AMBIENT";
+      process.env.DATABRICKS_HOST = "https://ambient.example.com";
+      process.env.DATABRICKS_TOKEN = "ambient-token";
+      process.env.DATABRICKS_WORKSPACE_ID = "9999999999999999";
+      const transportFetch = async (
+        input: Parameters<typeof globalThis.fetch>[0],
+        init?: Parameters<typeof globalThis.fetch>[1],
+      ) => {
+        await Promise.resolve();
+        const request = new Request(input, init);
+        requests.push({ request });
+        const path = new URL(request.url).pathname;
+        if (path === "/api/2.0/serving-endpoints") {
+          return Response.json({ endpoints: [] });
+        }
+        if (path === "/api/2.2/jobs/runs/list") {
+          return Response.json({ runs: [], has_more: false });
+        }
+        if (path === "/api/2.2/jobs/run-now") {
+          return Response.json({ run_id: 1 });
+        }
+        if (path === "/api/2.2/jobs/runs/get") {
+          return Response.json({
+            run_id: 1,
+            state: { life_cycle_state: "TERMINATED", result_state: "SUCCESS" },
+          });
+        }
+        if (path === "/api/2.0/preview/scim/v2/Me") {
+          return Response.json(
+            { id: "service-user" },
+            { headers: { "x-databricks-org-id": "1234567890123456" } },
+          );
+        }
+        return new Response(null, { status: 204 });
+      };
+      globalThis.fetch = ((input, init) => {
+        existingHookCalls += 1;
+        const request = new Request(input, init);
+        const headers = new Headers(request.headers);
+        headers.set("x-existing-fetch-hook", "preserved");
+        return transportFetch(new Request(request, { headers }));
+      }) as typeof globalThis.fetch;
+
+      const client = await createWorkspaceClient({ profile: "EXPLICIT" });
+      assert.equal(await client.getHost(), "https://profile.example.com");
+      const installedFetch = globalThis.fetch;
+
+      const rawResponse = await client.request({ method: "GET", path: "/api/2.0/raw" });
+      await rawResponse.body?.cancel();
+      await client.modelServing.listInferenceEndpoints({});
+      for await (const _run of client.jobs.listRunsIter({})) break;
+
+      const nativeClient = createNativeWorkspaceClient({
+        host: "https://profile.example.com",
+        profile: "EXPLICIT",
+        token: "native-token",
+      });
+      const existingClient = createWorkspaceClient(nativeClient);
+      assert.notEqual(existingClient, nativeClient);
+      assert.equal(createWorkspaceClient(nativeClient), existingClient);
+      assert.equal(createWorkspaceClient(existingClient), existingClient);
+      assert.equal(globalThis.fetch, installedFetch);
+      const nativeResponse = await existingClient.request({
+        method: "GET",
+        path: "/api/2.0/native",
+        headers: { "x-databricks-workspace-id": "incorrect" },
+      });
+      await nativeResponse.body?.cancel();
+      await existingClient.modelServing.listInferenceEndpoints({});
+
+      const dbxFetch = globalThis.fetch;
+      let laterHookCalls = 0;
+      const laterFetch = ((input, init) => {
+        laterHookCalls += 1;
+        const request = new Request(input, init);
+        const headers = new Headers(request.headers);
+        headers.set("x-later-fetch-hook", "preserved");
+        return dbxFetch(new Request(request, { headers }));
+      }) as typeof globalThis.fetch;
+      globalThis.fetch = laterFetch;
+      assert.equal(createWorkspaceClient(existingClient), existingClient);
+      assert.equal(globalThis.fetch, laterFetch);
+
+      let firstHeaderCalls = 0;
+      let secondHeaderCalls = 0;
+      const firstAuth = authClient(
+        "https://profile.example.com",
+        "1234567890123456",
+        () => `first-token-${++firstHeaderCalls}`,
+      );
+      const secondAuth = authClient(
+        "https://second.example.com",
+        "2222222222222222",
+        () => `second-token-${++secondHeaderCalls}`,
+      );
+      const [firstClient, secondClient] = await Promise.all([
+        createWorkspaceClient(firstAuth),
+        createWorkspaceClient(secondAuth),
+      ]);
+      await Promise.all([
+        firstClient.request({ method: "GET", path: "/api/2.0/concurrent-first" }),
+        secondClient.request({ method: "GET", path: "/api/2.0/concurrent-second" }),
+        firstClient.modelServing.listInferenceEndpoints({}),
+        secondClient.modelServing.listInferenceEndpoints({}),
+      ]);
+      const waiter = await firstClient.jobs.runNow({ jobId: 1n });
+      assert.equal(await waiter.done(), true);
+      assert.equal(
+        firstHeaderCalls,
+        5,
+        JSON.stringify(
+          requests.map(({ request }) => ({
+            url: request.url,
+            authorization: request.headers.get("authorization"),
+          })),
+        ),
+      );
+      assert.equal(secondHeaderCalls, 3);
+
+      await globalThis.fetch("https://profile.example.com/api/2.0/outside", {
+        headers: {
+          authorization: "Bearer outside-token",
+          "x-databricks-workspace-id": "outside-workspace",
+        },
+      });
+
+      process.env.DATABRICKS_HOST = "https://profile.example.com";
+      process.env.DATABRICKS_WORKSPACE_ID = "1234567890123456";
+      const serviceClient = createWorkspaceClient(
+        createNativeWorkspaceClient({
+          host: "https://profile.example.com",
+          token: "service-token",
+        }),
+      );
+      ServiceContext.reset();
+      await ServiceContext.initialize({ warehouseId: false }, serviceClient);
+      const caller = ServiceContext.createCallerContext("obo-token", "user-1");
+      const oboResponse = await caller.client.request({
+        method: "GET",
+        path: "/api/2.0/obo",
+      });
+      await oboResponse.body?.cancel();
+
+      assertHeaders(requests, "/api/2.0/raw", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer profile-token",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.0/serving-endpoints", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer profile-token",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.2/jobs/runs/list", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer profile-token",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.0/native", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer native-token",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.0/serving-endpoints", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer native-token",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.0/concurrent-first", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer first-token-2",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.0/concurrent-second", {
+        origin: "https://second.example.com",
+        authorization: "Bearer second-token-2",
+        workspaceId: "2222222222222222",
+      });
+      assertHeaders(requests, "/api/2.2/jobs/run-now", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer first-token-4",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.2/jobs/runs/get", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer first-token-5",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.0/serving-endpoints", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer first-token-3",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.0/serving-endpoints", {
+        origin: "https://second.example.com",
+        authorization: "Bearer second-token-3",
+        workspaceId: "2222222222222222",
+      });
+      assertHeaders(requests, "/api/2.0/obo", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer obo-token",
+        workspaceId: "1234567890123456",
+      });
+      assertHeaders(requests, "/api/2.0/outside", {
+        origin: "https://profile.example.com",
+        authorization: "Bearer outside-token",
+        workspaceId: "outside-workspace",
+      });
+      assert.equal(existingHookCalls, requests.length);
+      assert.ok(laterHookCalls > 0);
+      const concurrentRequest = requests.find(
+        ({ request }) => new URL(request.url).pathname === "/api/2.0/concurrent-first",
+      )?.request;
+      assert.ok(concurrentRequest);
+      assert.equal(concurrentRequest.headers.get("x-existing-fetch-hook"), "preserved");
+      assert.equal(concurrentRequest.headers.get("x-later-fetch-hook"), "preserved");
+    } finally {
+      ServiceContext.reset();
+      globalThis.fetch = originalFetch;
+      for (const key of DATABRICKS_ENVIRONMENT_KEYS) {
+        const previous = previousEnvironment[key];
+        if (previous === undefined) delete process.env[key];
+        else process.env[key] = previous;
+      }
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+function authClient(
+  host: string,
+  workspaceId: string,
+  nextToken: () => string,
+): AuthClient {
+  return {
+    host,
+    workspaceId,
+    profile: undefined,
+    accountId: undefined,
+    target: "workspace",
+    authType: "pat",
+    principal: "test",
+    async token() {
+      return { accessToken: nextToken(), tokenType: "Bearer", scopes: [] };
+    },
+    async headers() {
+      return {
+        authorization: `Bearer ${nextToken()}`,
+        "x-databricks-workspace-id": workspaceId,
+      };
+    },
+    async logout() {},
+  } as AuthClient;
+}
+
+function assertHeaders(
+  requests: readonly RecordedRequest[],
+  path: string,
+  expected: { origin: string; authorization: string; workspaceId: string },
+): void {
+  const matching = requests.find(({ request }) => {
+    const url = new URL(request.url);
+    return (
+      url.pathname === path &&
+      url.origin === expected.origin &&
+      request.headers.get("authorization") === expected.authorization
+    );
+  });
+  assert.ok(
+    matching,
+    `No request was recorded for ${expected.authorization} at ${expected.origin}${path}`,
+  );
+  const request = matching.request;
+  assert.equal(request.headers.get("x-databricks-workspace-id"), expected.workspaceId);
+}
+

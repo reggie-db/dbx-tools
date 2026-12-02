@@ -22,6 +22,7 @@ export * as telemetry from "./src/telemetry.ts";
 export * as toolOperations from "./src/tool-operations.ts";
 export * as toolProvider from "./src/tool-provider.ts";
 export * as toolkitEntries from "./src/toolkit-entries.ts";
+export * as workspaceClient from "./src/workspace-client.ts";
 export { debugCaptureEnabled, autoConfigure, createApp, tryGetExecutionContext, ensureInitialized } from "./src/appkit.ts";
 export type { AutoConfigureMode, DebugCaptureMode, CreateAppConfig, ExecutionContextLike, WorkspaceClientLike } from "./src/appkit.ts";
 export { loadBrandContext, getBrandContext } from "./src/brand-context.ts";
@@ -57,3 +58,5 @@ export type { AppKitToolMeta, AppKitOperationSchemaMeta, AppKitOperation } from 
 export { ToolRegistryPlugin } from "./src/tool-provider.ts";
 export type { AgentToolProgressOptions, AgentToolExecutionContext } from "./src/tool-provider.ts";
 export { name, entries } from "./src/toolkit-entries.ts";
+export { createWorkspaceClient } from "./src/workspace-client.ts";
+export type { WorkspaceClientOptions } from "./src/workspace-client.ts";

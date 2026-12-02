@@ -5,7 +5,8 @@
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createApp, createWorkspaceClient, server } from "@databricks/appkit";
+import { server } from "@databricks/appkit";
+import { createApp, createWorkspaceClient } from "@dbx-tools/appkit";
 import {
   ModelGateway,
   SmartRouterService,

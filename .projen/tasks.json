@@ -942,6 +942,7 @@
             "packages/js/node/appkit/test/telemetry.test.ts",
             "packages/js/node/appkit/test/tool-operations.test.ts",
             "packages/js/node/appkit/test/toolkit-entries.test.ts",
+            "packages/js/node/appkit/test/workspace-client.test.ts",
             "packages/js/node/appkit-generator/test/assets.test.ts",
             "packages/js/node/appkit-generator/test/brand-history.test.ts",
             "packages/js/node/appkit-generator/test/data.test.ts",

@@ -21,7 +21,8 @@
  * @module
  */
 
-import { createWorkspaceClient, type WorkspaceClient } from "@databricks/appkit";
+import type { WorkspaceClient } from "@databricks/appkit";
+import { createWorkspaceClient } from "@dbx-tools/appkit";
 import { type ContextLike, toAbortSignal } from "@dbx-tools/databricks";
 import { log, toError, errorContext, parse, sequence, firstNonEmpty } from "@dbx-tools/shared-core";
 import {
@@ -72,7 +73,7 @@ export async function createGenieSpace(
   options?: CreateGenieSpaceOptions,
 ): Promise<GenieSpace> {
   const request = CreateGenieSpaceRequestSchema.parse(input);
-  const client = options?.workspaceClient ?? createWorkspaceClient();
+  const client = options?.workspaceClient ?? (await createWorkspaceClient());
   const response = await client.request({
     path: "/api/2.0/genie/spaces",
     method: "POST",
@@ -102,7 +103,7 @@ export async function getGenieSpace(
   spaceId: string,
   options?: GetGenieSpaceOptions,
 ): Promise<GenieSpace> {
-  const client = options?.workspaceClient ?? createWorkspaceClient();
+  const client = options?.workspaceClient ?? (await createWorkspaceClient());
   const serialized = options?.serialized !== false;
   const signal = toAbortSignal(options?.context);
   const request = (includeSerialized: boolean): Promise<unknown> =>
