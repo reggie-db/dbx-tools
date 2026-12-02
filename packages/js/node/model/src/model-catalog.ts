@@ -46,13 +46,19 @@ export interface LegacyModelServingClient {
   };
 }
 
-/** Modular Model Serving SDK paired with an authenticated invocation transport. */
-export interface ModularModelServingClient {
-  readonly modelServing: {
-    listInferenceEndpoints(request: Record<string, never>): Promise<unknown>;
-  };
-  readonly fetch: WorkspaceFetchClient;
+interface ModelServingApi {
+  readonly listInferenceEndpoints: (request: Record<string, never>) => Promise<unknown>;
 }
+
+/** Modular Model Serving SDK paired with or hosted by an authenticated invocation transport. */
+export type ModularModelServingClient =
+  | (WorkspaceFetchClient & {
+      readonly modelServing: ModelServingApi;
+    })
+  | {
+      readonly modelServing: ModelServingApi;
+      readonly fetch: WorkspaceFetchClient;
+    };
 
 /** Authenticated workspace surface required for catalogue discovery. */
 export type WorkspaceClientLike =
@@ -211,7 +217,8 @@ async function pingEmbeddingDimension(
 ): Promise<number | undefined> {
   try {
     if ("modelServing" in client) {
-      return pingEmbeddingDimensionWithFetch(client.fetch, name);
+      const transport = "fetch" in client ? client.fetch : client;
+      return await pingEmbeddingDimensionWithFetch(transport, name);
     }
     if ("servingEndpoints" in client) {
       const body = await client.servingEndpoints.query({ name, input: "ping" });
@@ -223,7 +230,7 @@ async function pingEmbeddingDimension(
       logger.warn("embedding ping returned no vector", { name });
       return undefined;
     }
-    return pingEmbeddingDimensionWithFetch(client, name);
+    return await pingEmbeddingDimensionWithFetch(client, name);
   } catch (err) {
     logger.warn("embedding ping failed", { name, error: toError(err) });
     return undefined;

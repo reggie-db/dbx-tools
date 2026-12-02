@@ -282,6 +282,72 @@ describe("listServingEndpointsUncached model policy", () => {
   });
 });
 
+describe("listServingEndpoints embedding enrichment", () => {
+  it("uses an AppKit modular client as its own authenticated invocation transport", async () => {
+    const originalFetch = globalThis.fetch;
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      requests.push(new Request(input, init));
+      return Response.json({ data: [{ embedding: [1, 2, 3, 4] }] });
+    }) as typeof globalThis.fetch;
+
+    try {
+      const client = {
+        modelServing: {
+          async listInferenceEndpoints() {
+            return { endpoints: [{ name: GTE, task: EMBEDDING_TASK }] };
+          },
+        },
+        getHost() {
+          return "https://appkit.example.com";
+        },
+        authenticate(headers: Headers) {
+          headers.set("authorization", "Bearer test");
+        },
+      } satisfies WorkspaceClientLike;
+
+      const endpoints = await listServingEndpoints(client, "https://appkit.example.com");
+
+      assert.equal(endpoints[0]?.dimension, 4);
+      assert.equal(
+        requests[0]?.url,
+        `https://appkit.example.com/serving-endpoints/${GTE}/invocations`,
+      );
+      assert.equal(requests[0]?.headers.get("authorization"), "Bearer test");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("keeps a failed modular embedding probe best-effort", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new Error("embedding endpoint unavailable");
+    }) as typeof globalThis.fetch;
+
+    try {
+      const client = {
+        modelServing: {
+          async listInferenceEndpoints() {
+            return { endpoints: [{ name: GTE, task: EMBEDDING_TASK }] };
+          },
+        },
+        getHost() {
+          return "https://appkit.example.com";
+        },
+        authenticate() {},
+      } satisfies WorkspaceClientLike;
+
+      const endpoints = await listServingEndpoints(client, "https://appkit.example.com");
+
+      assert.equal(endpoints[0]?.name, GTE);
+      assert.equal(endpoints[0]?.dimension, undefined);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
 describe("listServingEndpoints cache identity", () => {
   function catalogue(name: string, calls: { value: number }): WorkspaceClientLike {
     return {
