@@ -236,25 +236,24 @@ export function normalizeEndpoints(endpoints: readonly unknown[]): ServingEndpoi
     const endpoint = record(value);
     const name = trimToUndefined(endpoint.name);
     if (!name) return [];
-    const entities = arrayValue(record(endpoint.config).served_entities).map(record);
+    const entities = endpointEntities(endpoint);
     const identities = [
       name,
       ...entities.flatMap((entity) =>
         [
-          trimToUndefined(entity.entity_name),
-          trimToUndefined(record(entity.foundation_model).name),
-          trimToUndefined(record(entity.external_model).name),
+          entityName(entity),
+          trimToUndefined(foundationModel(entity).name),
+          trimToUndefined(externalModel(entity).name),
         ].filter((identity): identity is string => Boolean(identity)),
       ),
     ];
     const modelServiceName = entities
       .map(
         (entity) =>
-          trimToUndefined(record(entity.foundation_model).name) ??
-          trimToUndefined(entity.entity_name),
+          trimToUndefined(foundationModel(entity).name) ?? entityName(entity),
       )
       .find(Boolean);
-    const foundationModels = entities.map((entity) => record(entity.foundation_model));
+    const foundationModels = entities.map(foundationModel);
     const modelSource = foundationModels.some((model) => Object.keys(model).length > 0)
       ? "foundation"
       : "custom";
@@ -286,6 +285,7 @@ export function normalizeEndpoints(endpoints: readonly unknown[]): ServingEndpoi
       ...(description ? { description } : {}),
       supportsTools:
         booleanValue(capabilitiesRecord.function_calling) ??
+        booleanValue(capabilitiesRecord.functionCalling) ??
         catalog?.capabilities.tools ??
         identities.some(supportsToolsByFamily),
       supportsStructuredOutput: identities.some(
@@ -368,7 +368,8 @@ function searchableValues(endpoint: ServingEndpointSummary): string[] {
 }
 
 function modelProfile(entity: Record<string, unknown>) {
-  const source = record(record(entity.foundation_model).ai_gateway_model_profile);
+  const foundation = foundationModel(entity);
+  const source = record(foundation.ai_gateway_model_profile ?? foundation.aiGatewayModelProfile);
   const quality = finiteNumber(source.quality);
   const speed = finiteNumber(source.speed);
   const cost = finiteNumber(source.cost);
@@ -391,10 +392,34 @@ function providedDisplayName(
   }
   return (
     entities
-      .map((entity) => trimToUndefined(record(entity.foundation_model).display_name))
+      .map((entity) => {
+        const foundation = foundationModel(entity);
+        return trimToUndefined(foundation.display_name) ?? trimToUndefined(foundation.displayName);
+      })
       .find(Boolean) ??
-    entities.map((entity) => trimToUndefined(record(entity.external_model).name)).find(Boolean)
+    entities.map((entity) => trimToUndefined(externalModel(entity).name)).find(Boolean)
   );
+}
+
+function endpointEntities(endpoint: Record<string, unknown>): Record<string, unknown>[] {
+  const config = record(endpoint.config);
+  for (const key of ["served_entities", "servedEntities", "served_models", "servedModels"]) {
+    const entities = arrayValue(config[key]);
+    if (entities.length > 0) return entities.map(record);
+  }
+  return [];
+}
+
+function entityName(entity: Record<string, unknown>): string | undefined {
+  return trimToUndefined(entity.entity_name) ?? trimToUndefined(entity.entityName);
+}
+
+function foundationModel(entity: Record<string, unknown>): Record<string, unknown> {
+  return record(entity.foundation_model ?? entity.foundationModel);
+}
+
+function externalModel(entity: Record<string, unknown>): Record<string, unknown> {
+  return record(entity.external_model ?? entity.externalModel);
 }
 
 function record(value: unknown): Record<string, unknown> {

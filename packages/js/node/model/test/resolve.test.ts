@@ -192,6 +192,43 @@ describe("listServingEndpointsUncached model policy", () => {
     );
   });
 
+  it("normalizes modular SDK camel-case serving metadata", async () => {
+    const client = {
+      modelServing: {
+        async listInferenceEndpoints() {
+          return {
+            endpoints: [
+              {
+                name: "company-friendly-name",
+                task: CHAT_TASK,
+                state: { ready: "READY", configUpdate: "NOT_UPDATING" },
+                config: {
+                  servedEntities: [
+                    {
+                      entityName: "system.ai.gpt-5-4",
+                      foundationModel: {
+                        name: "system.ai.gpt-5-4",
+                        displayName: "GPT 5.4",
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          };
+        },
+      },
+      fetch: {},
+    } as unknown as WorkspaceClientLike;
+
+    const [endpoint] = await listServingEndpointsUncached(client);
+
+    assert.equal(endpoint?.modelSource, "foundation");
+    assert.equal(endpoint?.modelServiceName, "system.ai.gpt-5-4");
+    assert.equal(endpoint?.displayName, "GPT 5.4");
+    assert.equal(endpoint?.state, "READY");
+  });
+
   it("exposes TypeScript-derived family, reasoning, and tool metadata", async () => {
     const client = {
       servingEndpoints: {
@@ -295,7 +332,22 @@ describe("listServingEndpoints embedding enrichment", () => {
       const client = {
         modelServing: {
           async listInferenceEndpoints() {
-            return { endpoints: [{ name: GTE, task: EMBEDDING_TASK }] };
+            return {
+              endpoints: [
+                {
+                  name: GTE,
+                  task: EMBEDDING_TASK,
+                  config: {
+                    servedEntities: [
+                      {
+                        entityName: `system.ai.${GTE}`,
+                        foundationModel: { name: `system.ai.${GTE}` },
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
           },
         },
         getHost() {
@@ -309,6 +361,7 @@ describe("listServingEndpoints embedding enrichment", () => {
       const endpoints = await listServingEndpoints(client, "https://appkit.example.com");
 
       assert.equal(endpoints[0]?.dimension, 4);
+      assert.equal(endpoints[0]?.modelSource, "foundation");
       assert.equal(
         requests[0]?.url,
         `https://appkit.example.com/serving-endpoints/${GTE}/invocations`,
