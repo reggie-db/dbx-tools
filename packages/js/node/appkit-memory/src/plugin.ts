@@ -4,7 +4,12 @@
  * @module
  */
 
-import { getExecutionContext, toPlugin, type PluginManifest } from "@databricks/appkit";
+import {
+  defineManifest,
+  getExecutionContext,
+  toPlugin,
+  type PluginManifest,
+} from "@databricks/appkit";
 import {
   defineTool,
   executeFromRegistry,
@@ -41,14 +46,14 @@ import { DatabricksMemoryRuntime } from "./databricks/_runtime.ts";
 /** AppKit memory plugin with Databricks managed memory and Graphiti fallback. */
 export class MemoryPlugin extends ToolRegistryPlugin<MemoryPluginConfig> {
   static phase = "deferred" as const;
-  static manifest: PluginManifest<"memory"> = {
+  static manifest: PluginManifest<"memory"> = defineManifest<"memory">({
     name: "memory",
     displayName: "Memory",
     description: "Publishes Databricks-first durable memory tools with a lazy Graphiti fallback.",
     stability: "beta",
     resources: { required: [], optional: [] },
     config: { schema: MEMORY_CONFIG_SCHEMA },
-  };
+  });
 
   private readonly logger = logger(this);
   private resolved?: ResolvedMemoryPluginConfig;

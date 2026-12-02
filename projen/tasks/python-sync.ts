@@ -9,7 +9,6 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -17,9 +16,14 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { readJsonFileSync, spawnSync, withFileLock, writeJsonFileSync } from "@dbx-tools/core";
+import {
+  readJsonFileSync,
+  spawnSync,
+  temporaryDirectorySync,
+  withFileLock,
+  writeJsonFileSync,
+} from "@dbx-tools/core";
 import { parse } from "smol-toml";
 import { z } from "zod";
 import { runTaskMain } from "./cli.ts";
@@ -150,7 +154,7 @@ function replaceTarget(
   localize: { readonly modules: readonly string[]; readonly package: string } | undefined,
   manifest: Omit<SyncManifest, "source">,
 ): void {
-  const temporary = mkdtempSync(join(tmpdir(), "dbx-tools-python-sync-"));
+  const temporary = temporaryDirectorySync("dbx-tools-python-sync-");
   const checkout = join(temporary, "checkout");
   const staging = join(temporary, "staging");
   try {

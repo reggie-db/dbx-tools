@@ -89,24 +89,37 @@ function elapsedMs(
   return Math.max(0, completedAt - startedAt);
 }
 
-function formatDuration(value: number | undefined): string {
-  if (value === undefined) return "—";
-  return value < 1_000 ? `${Math.round(value)}ms` : `${(value / 1_000).toFixed(1)}s`;
+/** Presentation controls for a chat metric value. */
+export interface ChatMetricFormatOptions {
+  /** Abbreviate token counts at one thousand and above. Defaults to true. */
+  readonly compactTokens?: boolean;
+  /** Include the DBU suffix. Defaults to true. */
+  readonly includeUnit?: boolean;
+  /** Put a space before duration units. Defaults to false. */
+  readonly spacedDuration?: boolean;
 }
 
-function formatTokens(value: number | undefined): string {
+/** Format one chat metric consistently across per-turn and aggregate displays. */
+export function formatChatMetricValue(
+  metric: ChatMetric,
+  value: number | undefined,
+  options: ChatMetricFormatOptions = {},
+): string {
   if (value === undefined) return "—";
-  if (value < 1_000) return value.toLocaleString();
-  return `${(value / 1_000).toFixed(value < 10_000 ? 1 : 0)}k`;
-}
-
-function formatDbu(value: number | undefined): string {
-  if (value === undefined) return "—";
-  return `${value < 0.001 ? value.toFixed(6) : value.toFixed(4)} DBU`;
-}
-
-function formatUsd(value: number | undefined): string {
-  if (value === undefined) return "—";
+  if (metric === "tokens") {
+    if (options.compactTokens === false || value < 1_000) return Math.round(value).toLocaleString();
+    return `${(value / 1_000).toFixed(value < 10_000 ? 1 : 0)}k`;
+  }
+  if (metric === "time") {
+    const space = options.spacedDuration ? " " : "";
+    return value < 1_000
+      ? `${Math.round(value)}${space}ms`
+      : `${(value / 1_000).toFixed(1)}${space}s`;
+  }
+  if (metric === "dbu") {
+    const formatted = value < 0.001 ? value.toFixed(6) : value.toFixed(4);
+    return options.includeUnit === false ? formatted : `${formatted} DBU`;
+  }
   return `$${value < 0.01 ? value.toFixed(6) : value.toFixed(4)}`;
 }
 
@@ -146,10 +159,10 @@ function metricValues(
 ): MetricValues {
   const values = activityTurnMetrics(activity, message, active, now, fallbackStartedAt);
   return {
-    tokens: formatTokens(values.tokens),
-    time: formatDuration(values.timeMs),
-    dbu: formatDbu(values.dbu),
-    usd: formatUsd(values.usd),
+    tokens: formatChatMetricValue("tokens", values.tokens),
+    time: formatChatMetricValue("time", values.timeMs),
+    dbu: formatChatMetricValue("dbu", values.dbu),
+    usd: formatChatMetricValue("usd", values.usd),
   };
 }
 

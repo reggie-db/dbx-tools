@@ -8,14 +8,16 @@ import { randomUUID } from "node:crypto";
 import {
   Stats,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync as nodeStatSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, relative, sep } from "node:path";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 const recordCache = new Map<string, Record<string, unknown> | undefined>();
 
@@ -84,6 +86,16 @@ export function writeJsonFileSync(
   } finally {
     if (temporary) rmSync(temporary, { force: true });
   }
+}
+
+/** Create an operating-system temporary directory with the supplied name prefix. */
+export function temporaryDirectory(prefix = "dbx-tools-"): Promise<string> {
+  return mkdtemp(join(tmpdir(), prefix));
+}
+
+/** Create an operating-system temporary directory synchronously. */
+export function temporaryDirectorySync(prefix = "dbx-tools-"): string {
+  return mkdtempSync(join(tmpdir(), prefix));
 }
 
 /**

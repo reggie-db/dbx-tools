@@ -43,6 +43,7 @@
  */
 
 import {
+  defineManifest,
   ExecutionError,
   genie,
   getExecutionContext,
@@ -225,7 +226,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
   // inferred manifest type cannot be named in the emitted declaration. The
   // `PluginManifest<"mastra">` parameter still carries the literal name into
   // `toPlugin()`'s factory type.
-  static manifest: PluginManifest<"mastra"> = {
+  static manifest: PluginManifest<"mastra"> = defineManifest<"mastra">({
     name: "mastra",
     displayName: "Mastra",
     description:
@@ -246,7 +247,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       ],
     },
     config: { schema: MASTRA_CONFIG_SCHEMA },
-  };
+  });
 
   /**
    * Tighten resource requirements based on which features are enabled.

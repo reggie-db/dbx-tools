@@ -1,4 +1,5 @@
 import {
+  defineManifest,
   Plugin,
   toPlugin,
   type BasePluginConfig,
@@ -35,14 +36,14 @@ export interface DebugCapturePluginExports {
 
 /** AppKit plugin that receives browser diagnostic event batches. */
 export class DebugCapturePlugin extends Plugin<DebugCapturePluginConfig> {
-  static manifest = {
+  static manifest = defineManifest<typeof DEBUG_CAPTURE_PLUGIN_NAME>({
     name: DEBUG_CAPTURE_PLUGIN_NAME,
     displayName: "Browser Debug Capture",
     description: "Records bounded browser, viewport, focus, input, and pointer diagnostics.",
     stability: "beta",
     hidden: true,
     resources: { required: [], optional: [] },
-  } satisfies PluginManifest<typeof DEBUG_CAPTURE_PLUGIN_NAME>;
+  } satisfies PluginManifest<typeof DEBUG_CAPTURE_PLUGIN_NAME>);
 
   readonly #storage: DebugCaptureStorage;
 

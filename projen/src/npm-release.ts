@@ -2,16 +2,14 @@
 import { createHash } from "node:crypto";
 import {
   lstatSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   readlinkSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { npmRegistry, spawn, spawnSync } from "@dbx-tools/core";
+import { npmRegistry, spawn, spawnSync, temporaryDirectorySync } from "@dbx-tools/core";
 import { combineAbortSignals, log, poll, toError } from "@dbx-tools/shared-core";
 import {
   PUBLIC_NPM_REGISTRY_URL,
@@ -111,7 +109,7 @@ export async function publishedNpmRelease(
     if (!archive.ok) {
       throw new Error(`npm tarball lookup failed for ${name}@${version}: ${archive.status}`);
     }
-    const temp = mkdtempSync(join(tmpdir(), "projen-published-npm-"));
+    const temp = temporaryDirectorySync("projen-published-npm-");
     const path = join(temp, "package.tgz");
     try {
       writeFileSync(path, Buffer.from(await archive.arrayBuffer()));
@@ -296,7 +294,7 @@ export function readNpmArchiveIdentity(path: string): NpmReleaseIdentity {
 
 /** Hash paths, executable bits, symlink targets, and bytes while ignoring tar metadata. */
 export function npmArchiveContentDigest(path: string): string {
-  const temp = mkdtempSync(join(tmpdir(), "projen-npm-content-"));
+  const temp = temporaryDirectorySync("projen-npm-content-");
   try {
     spawnSync("tar", ["-xzf", path, "-C", temp], {
       cwd: process.cwd(),

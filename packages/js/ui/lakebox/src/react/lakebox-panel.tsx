@@ -291,7 +291,7 @@ function ServiceConfiguration({ service }: { service: LakeboxService }) {
                 href={openUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-blue-700 underline decoration-blue-700/40 underline-offset-2 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200"
+                className="text-primary underline decoration-primary/40 underline-offset-2 hover:text-primary/80"
               >
                 {openUrl}
               </a>
@@ -334,18 +334,18 @@ function ServiceLog({
   }, [log]);
   const output = log === undefined ? "Loading log" : log || `${name} has no recorded output.`;
   return (
-    <section aria-label={`${name} log`} className="border-t bg-zinc-950">
-      <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-1.5 sm:px-4">
-        <span className="text-xs font-medium text-zinc-100">{name} log</span>
+    <section aria-label={`${name} log`} className="border-t bg-foreground text-background">
+      <div className="flex items-center justify-between border-b border-background/20 px-3 py-1.5 sm:px-4">
+        <span className="text-xs font-medium">{name} log</span>
         <CopyButton
           value={output}
           label={`Copy ${name} log`}
-          className="size-6 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+          className="size-6 text-background/70 hover:bg-background/10 hover:text-background"
         />
       </div>
       <pre
         ref={logRef}
-        className="max-h-48 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 text-zinc-100 sm:px-4"
+        className="max-h-48 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 sm:px-4"
       >
         {output}
       </pre>

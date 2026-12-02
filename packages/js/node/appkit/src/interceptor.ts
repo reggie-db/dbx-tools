@@ -19,7 +19,13 @@
  * @module
  */
 
-import { Plugin, toPlugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
+import {
+  defineManifest,
+  Plugin,
+  toPlugin,
+  type BasePluginConfig,
+  type PluginManifest,
+} from "@databricks/appkit";
 import { log, toError } from "@dbx-tools/shared-core";
 import type { LakebaseConnection } from "./lakebase-resolver.ts";
 
@@ -163,14 +169,14 @@ function hasOnLifecycle(context: unknown): context is LifecycleContextLike {
  * events. It owns no routes, config surface, or exports.
  */
 export class LifecycleBridgePlugin extends Plugin<LifecycleBridgeConfig> {
-  static manifest = {
+  static manifest = defineManifest<"dbxToolsLifecycleBridge">({
     name: "dbxToolsLifecycleBridge",
     displayName: "Lifecycle Bridge",
     description: "Relays AppKit lifecycle events to the createApp interceptor context.",
     stability: "beta",
     hidden: true,
     resources: { required: [], optional: [] },
-  } satisfies PluginManifest<"dbxToolsLifecycleBridge">;
+  } satisfies PluginManifest<"dbxToolsLifecycleBridge">);
 
   override async setup(): Promise<void> {
     const runtime = this.config.runtime;

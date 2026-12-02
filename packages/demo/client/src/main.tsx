@@ -6,11 +6,10 @@ import "./index.css";
 
 const App = lazy(() => import("./App.tsx"));
 
-// `AuthGate` fronts the app with passkey-first Better Auth and email OTP recovery
-// when the server's tunnel authGate is active.
-// It checks `/api/email/auth/status` on mount: if the gate is off or a session
-// already exists it renders the lazy app, so unauthenticated visitors do not
-// download the feature UI and its chart/card/search dependencies.
+// `AuthGate` fronts the app when the server's tunnel auth gate is active. It
+// renders the lazy app immediately when authentication is not configured or a
+// session already exists, so unauthenticated visitors do not download the
+// feature UI and its chart/card/search dependencies.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>

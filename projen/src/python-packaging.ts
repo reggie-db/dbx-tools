@@ -4,15 +4,13 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { projectUtils, relativePathWithin } from "@dbx-tools/core";
+import { projectUtils, relativePathWithin, temporaryDirectorySync } from "@dbx-tools/core";
 import { parse, stringify } from "smol-toml";
 import { runTaskCommand } from "./_task-command.ts";
 import { preparePythonProjectForPublication, pythonProjectInfo } from "./python-release.ts";
@@ -75,7 +73,7 @@ export function publishPythonProjects(options: {
   readonly root: string;
   readonly version: string;
 }): void {
-  const output = mkdtempSync(join(tmpdir(), "projen-python-publish-"));
+  const output = temporaryDirectorySync("projen-python-publish-");
   try {
     buildPythonProjectsInternal({ ...options, output }, true);
     runTaskCommand(
@@ -138,7 +136,7 @@ function buildPythonProjectsInternal(
   }
   if (projects.length === 0) throw new Error(`No Python packages found under ${root}`);
 
-  const temporaryRoot = mkdtempSync(join(tmpdir(), "projen-python-release-"));
+  const temporaryRoot = temporaryDirectorySync("projen-python-release-");
   try {
     mkdirSync(output, { recursive: true });
     for (const project of projects) {

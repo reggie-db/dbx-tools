@@ -576,6 +576,8 @@ one synthesis. Work from the root:
 | `bun run sync`            | run one complete Projen synthesis                   |
 | `bun run sync -- --watch` | focused generation; synthesize when required        |
 | `bun run barrels`         | regenerate the read-only `index.ts` barrels         |
+| `bun run workspace:graph` | write package dependency and reverse-dependency data |
+| `bun run ui:bundle-sizes` | report focused auth, email, and search bundle sizes |
 | `bun run bump`            | increment `VERSION` and regenerate version surfaces |
 | `bun run version:check`   | verify every generated version against `VERSION`    |
 | `bun run release`         | run the configured release transaction              |
@@ -677,6 +679,13 @@ Don't run `projen default` or `bunx projen` from inside a member. Synthesis is a
 whole-tree operation driven by the root `.projenrc.ts`, so a member-level run
 re-synths the entire workspace from the member's directory. Run `bun run sync`
 from the root instead.
+
+Graphiti maintenance adds two repository-specific diagnostics:
+
+- `bun run graphiti:smoke:mastra` exercises the memory plugin through its lazy
+  Graphiti fallback.
+- `bun run graphiti:sync:verify-tag` verifies that the pinned upstream tag still
+  resolves to the synchronized commit before changing the source pin.
 
 ## Build and publish the documentation site
 

@@ -16,6 +16,7 @@
  */
 
 import {
+  defineManifest,
   lakebase,
   Plugin,
   toPlugin,
@@ -275,7 +276,7 @@ export interface AuthGateApi extends PasswordlessAuthRuntime {
  * other local callers pass through untouched (the gate keys on the `Host` header).
  */
 export class AuthGatePlugin extends Plugin<AuthGateConfig> {
-  static manifest = {
+  static manifest = defineManifest<"authGate">({
     name: "authGate",
     displayName: "Auth Gate",
     description: "Better Auth email OTP and passkey access gate for a public tunnel.",
@@ -296,7 +297,7 @@ export class AuthGatePlugin extends Plugin<AuthGateConfig> {
         },
       ],
     },
-  } satisfies PluginManifest<"authGate">;
+  } satisfies PluginManifest<"authGate">);
 
   private resolved!: ResolvedAuthGateConfig;
   private readonly runtimes = new Map<string, PasswordlessAuthRuntime>();

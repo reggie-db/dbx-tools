@@ -17,9 +17,9 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { GitIgnore } from "@dbx-tools/path";
-import { bunWorkflow, project, projectJs, projectPy } from "@dbx-tools/projen";
+import { bunWorkflow, project, projectJs, projectPy, release } from "@dbx-tools/projen";
 import { dedent } from "@dbx-tools/shared-core";
-import { Component, javascript, YamlFile } from "projen";
+import { Component, github, javascript, YamlFile } from "projen";
 
 const SCOPE = "dbx-tools";
 const DOCS_BUILD_ROOT = ".docs-build";
@@ -185,8 +185,8 @@ const root = new projectJs.DBXToolsNodeProject({
     prepareSteps: [
       {
         name: "Setup Node.js",
-        uses: "actions/setup-node@v7",
-        with: { "node-version": "24" },
+        uses: github.ActionRefs.ACTIONS_SETUP_NODE,
+        with: { "node-version": release.NODE_VERSION },
       },
       { name: "Configure Pages", uses: "actions/configure-pages@v5" },
       { name: "Generate docs from READMEs", run: "bun docs/scripts/sync-readmes.mjs" },

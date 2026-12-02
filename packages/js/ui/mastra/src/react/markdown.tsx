@@ -164,12 +164,11 @@ const MarkdownSpan = ({
 
 /** Chat links keep Streamdown's safety behavior while using a higher-contrast blue. */
 const MARKDOWN_LINK_CLASSES = cn(
-  "[&_[data-streamdown=link]]:font-normal [&_[data-streamdown=link]]:text-blue-700",
-  "[&_[data-streamdown=link]]:decoration-blue-700/40 [&_[data-streamdown=link]]:decoration-1 [&_[data-streamdown=link]]:underline-offset-2",
-  "[&_[data-streamdown=link]]:transition-colors [&_[data-streamdown=link]]:hover:text-blue-800 [&_[data-streamdown=link]]:hover:decoration-current",
+  "[&_[data-streamdown=link]]:font-normal [&_[data-streamdown=link]]:text-primary",
+  "[&_[data-streamdown=link]]:decoration-primary/40 [&_[data-streamdown=link]]:decoration-1 [&_[data-streamdown=link]]:underline-offset-2",
+  "[&_[data-streamdown=link]]:transition-colors [&_[data-streamdown=link]]:hover:text-primary/80 [&_[data-streamdown=link]]:hover:decoration-current",
   "[&_[data-streamdown=link]]:focus-visible:rounded-sm [&_[data-streamdown=link]]:focus-visible:outline-none",
   "[&_[data-streamdown=link]]:focus-visible:ring-2 [&_[data-streamdown=link]]:focus-visible:ring-ring [&_[data-streamdown=link]]:focus-visible:ring-offset-2",
-  "dark:[&_[data-streamdown=link]]:text-blue-300 dark:[&_[data-streamdown=link]]:decoration-blue-300/40 dark:[&_[data-streamdown=link]]:hover:text-blue-200",
 );
 
 /**

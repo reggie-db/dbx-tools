@@ -4,7 +4,13 @@
  * @module
  */
 
-import { Plugin, toPlugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
+import {
+  defineManifest,
+  Plugin,
+  toPlugin,
+  type BasePluginConfig,
+  type PluginManifest,
+} from "@databricks/appkit";
 import { cacheKeys, closeCache, createCache, getOrSet } from "@dbx-tools/cache";
 import { log, toError, toStableKey } from "@dbx-tools/shared-core";
 import { type CacheValue, type FileSystemCache, normalizeRoot } from "@dbx-tools/shared-fs";
@@ -268,13 +274,13 @@ export class FilesCacheManager {
 
 /** AppKit plugin that owns process-local filesystem caches. */
 export class FilesCachePlugin extends Plugin<FilesCachePluginConfig> {
-  static manifest = {
+  static manifest = defineManifest<"files-cache">({
     name: "files-cache",
     displayName: "Files Cache",
     description: "Provides bounded user-scoped process-local filesystem caches.",
     stability: "beta",
     resources: { required: [], optional: [] },
-  } satisfies PluginManifest<"files-cache">;
+  } satisfies PluginManifest<"files-cache">);
 
   private manager?: FilesCacheManager;
 

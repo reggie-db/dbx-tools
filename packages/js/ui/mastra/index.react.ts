@@ -49,8 +49,8 @@ export { useMastraAssistant, MastraAssistant } from "./src/react/mastra-assistan
 export type { MastraAssistantMode, MastraAssistantSide, MastraAssistantLauncherPosition, MastraAssistantResizeOptions, MastraAssistantLauncherOptions, MastraAssistantController, MastraAssistantProps } from "./src/react/mastra-assistant.tsx";
 export { useMastraChat, MastraChat } from "./src/react/mastra-chat.tsx";
 export type { ThreadIdChangeReason, BrowserConversationPersistenceOptions, UseMastraChatOptions, UseMastraChatResult, MastraChatProps } from "./src/react/mastra-chat.tsx";
-export { selectedModelActivity, selectedModelRoute, normalizeChatMetrics, selectedModelTurnMetrics, SelectedModelPill } from "./src/react/selected-model-pill.tsx";
-export type { SelectedModelActivity, SelectedModelMessage, SelectedModelTurnMetrics } from "./src/react/selected-model-pill.tsx";
+export { selectedModelActivity, selectedModelRoute, normalizeChatMetrics, formatChatMetricValue, selectedModelTurnMetrics, SelectedModelPill } from "./src/react/selected-model-pill.tsx";
+export type { SelectedModelActivity, SelectedModelMessage, SelectedModelTurnMetrics, ChatMetricFormatOptions } from "./src/react/selected-model-pill.tsx";
 export { SuggestionPills } from "./src/react/suggestion-pills.tsx";
 export type { SuggestionPillsProps } from "./src/react/suggestion-pills.tsx";
 export { dedupeSuggestions, collectSuggestions } from "./src/react/suggestions.ts";

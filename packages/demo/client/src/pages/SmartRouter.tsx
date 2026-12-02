@@ -10,6 +10,7 @@ import { readStoredItem, removeStoredItem, writeStoredItem } from "@dbx-tools/ui
 import {
   ChatComposer,
   ChatView,
+  formatChatMetricValue,
   isActiveChatStatus,
   selectedModelTurnMetrics,
   SuggestionPills,
@@ -581,10 +582,23 @@ const ModelChatPane = ({
           className="mt-1.5 grid grid-cols-4 divide-x divide-border/60 rounded-md bg-muted/35 py-1 text-xs"
           aria-label="Conversation totals"
         >
-          <Metric label="Tokens" value={formatTotalTokens(totalMetrics.tokens)} />
-          <Metric label="Time" value={formatTotalDuration(totalMetrics.timeMs)} />
-          <Metric label="DBU" value={formatTotalDbu(totalMetrics.dbu)} />
-          <Metric label="USD" value={formatTotalUsd(totalMetrics.usd)} />
+          <Metric
+            label="Tokens"
+            value={formatChatMetricValue("tokens", totalMetrics.tokens, {
+              compactTokens: false,
+            })}
+          />
+          <Metric
+            label="Time"
+            value={formatChatMetricValue("time", totalMetrics.timeMs, {
+              spacedDuration: true,
+            })}
+          />
+          <Metric
+            label="DBU"
+            value={formatChatMetricValue("dbu", totalMetrics.dbu, { includeUnit: false })}
+          />
+          <Metric label="USD" value={formatChatMetricValue("usd", totalMetrics.usd)} />
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
@@ -643,25 +657,6 @@ const Metric = ({ label, value }: { label: string; value: string }) => (
     </div>
   </div>
 );
-
-function formatTotalTokens(value: number | undefined): string {
-  return value === undefined ? "—" : Math.round(value).toLocaleString();
-}
-
-function formatTotalDuration(value: number | undefined): string {
-  if (value === undefined) return "—";
-  return value < 1_000 ? `${Math.round(value)} ms` : `${(value / 1_000).toFixed(1)} s`;
-}
-
-function formatTotalDbu(value: number | undefined): string {
-  if (value === undefined) return "—";
-  return value < 0.001 ? value.toFixed(6) : value.toFixed(4);
-}
-
-function formatTotalUsd(value: number | undefined): string {
-  if (value === undefined) return "—";
-  return `$${value < 0.01 ? value.toFixed(6) : value.toFixed(4)}`;
-}
 
 type ChatMessageLike = {
   id: string;

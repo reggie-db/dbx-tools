@@ -25,7 +25,8 @@ import {
 } from "./release-context.ts";
 import type { ReleaseStepSelection } from "./release-options.ts";
 
-const NODE_VERSION = "24";
+/** Node.js version used by release build and documentation jobs. */
+export const NODE_VERSION = "24";
 const NPM_VERSION = "11.4.2";
 const PUBLICATION_VERIFIER_ARTIFACT = "release-publication-verifier";
 const PUBLICATION_VERIFIER_JOB = "verify-publications";

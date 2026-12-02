@@ -340,7 +340,7 @@ The release-note prompt now rejects review-process boilerplate, and the existing
 boilerplate lines were removed from release history. The generated reuse skill
 refers only to predecessor repositories generically and was regenerated.
 
-## Phase 9: Consistency (low priority)
+## Phase 9: Consistency (completed 2026-12-01)
 
 - Setup-node pins drift in the release workflow: `.projenrc.ts:185-188` uses
   `@v7` with a literal `"24"`, and `projen/src/release.ts:28,101-104` uses
@@ -358,6 +358,22 @@ refers only to predecessor repositories generically and was regenerated.
   `graphiti:sync:verify-tag`, `ui:bundle-sizes`. Confirm or drop them.
 - Demo duplicates: the `SmartRouter.tsx:640` metric tile and duration/token
   formatting; the stale `/api/email/auth/status` comment in `demo/client/src/main.tsx:8-9`.
+
+The release workflow now derives the Node version and exact `setup-node` action
+reference from the Projen release owner. AppKit plugins consistently use the
+installed `defineManifest` API. The generator operations, memory configuration,
+and file-cache manager guards remain because they enforce AppKit setup ordering;
+they do not duplicate initialization or configuration policy.
+
+Production Projen code now uses the core temporary-directory helper instead of
+repeating `mkdtemp(join(tmpdir(), ...))`. The demo launches the generated
+development watcher through its exported script name instead of importing the
+repository task implementation across the package boundary. Existing diagnostic
+tasks remain and are documented in `projen/README.md`.
+
+Lakebox and Mastra UI colors now use semantic design tokens. The Smart Router
+reuses the Mastra metric formatter, and the stale auth-route comment now describes
+the public AuthGate behavior without naming an internal endpoint.
 
 ## Evaluations before committing to work
 

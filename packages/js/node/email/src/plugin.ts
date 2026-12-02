@@ -27,6 +27,7 @@ import {
   AuthenticationError,
   ConfigurationError,
   ConnectionError,
+  defineManifest,
   ExecutionError,
   getExecutionContext,
   toPlugin,
@@ -88,7 +89,7 @@ const logger = log.logger("email");
  * ```
  */
 export class EmailPlugin extends ToolRegistryPlugin<EmailPluginConfig> {
-  static manifest = {
+  static manifest = defineManifest<"email">({
     name: "email",
     displayName: "Email",
     description:
@@ -100,7 +101,7 @@ export class EmailPlugin extends ToolRegistryPlugin<EmailPluginConfig> {
       optional: [],
     },
     config: { schema: EMAIL_CONFIG_SCHEMA },
-  } satisfies PluginManifest<"email">;
+  } satisfies PluginManifest<"email">);
 
   /**
    * The tool this plugin offers to an AppKit agent.

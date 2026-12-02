@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, parse, resolve } from "node:path";
+import { basename, join, parse, resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import { file } from "../index.ts";
@@ -125,6 +125,23 @@ describe("JSON files", () => {
       await assert.rejects(file.writeJsonFile(join(root, "value.json"), undefined), TypeError);
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("temporary directories", () => {
+  it("creates unique async and synchronous directories with the requested prefix", async () => {
+    const asyncDirectory = await file.temporaryDirectory("dbx-tools-async-");
+    const syncDirectory = file.temporaryDirectorySync("dbx-tools-sync-");
+    try {
+      assert.match(basename(asyncDirectory), /^dbx-tools-async-/);
+      assert.match(basename(syncDirectory), /^dbx-tools-sync-/);
+      assert.notEqual(asyncDirectory, syncDirectory);
+    } finally {
+      await Promise.all([
+        rm(asyncDirectory, { recursive: true, force: true }),
+        rm(syncDirectory, { recursive: true, force: true }),
+      ]);
     }
   });
 });

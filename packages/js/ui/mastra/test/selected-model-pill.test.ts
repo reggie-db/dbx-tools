@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   SelectedModelPill,
+  formatChatMetricValue,
   normalizeChatMetrics,
   selectedModelActivity,
   selectedModelRoute,
@@ -75,6 +76,16 @@ describe("selected model pill", () => {
     assert.deepEqual(normalizeChatMetrics("time"), ["time"]);
     assert.deepEqual(normalizeChatMetrics(["usd", "tokens", "usd"]), ["usd", "tokens"]);
     assert.deepEqual(normalizeChatMetrics(undefined), []);
+  });
+
+  it("formats per-turn and aggregate metric variants consistently", () => {
+    assert.equal(formatChatMetricValue("tokens", 1_250), "1.3k");
+    assert.equal(formatChatMetricValue("tokens", 1_250, { compactTokens: false }), "1,250");
+    assert.equal(formatChatMetricValue("time", 1_250), "1.3s");
+    assert.equal(formatChatMetricValue("time", 1_250, { spacedDuration: true }), "1.3 s");
+    assert.equal(formatChatMetricValue("dbu", 0.0005), "0.000500 DBU");
+    assert.equal(formatChatMetricValue("dbu", 0.0005, { includeUnit: false }), "0.000500");
+    assert.equal(formatChatMetricValue("usd", undefined), "—");
   });
 
   it("uses the catalog-derived USD estimate without translating pricing", () => {

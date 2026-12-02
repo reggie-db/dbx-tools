@@ -47,10 +47,9 @@
  * error rather than something publication repairs. Local lockfiles are ignored
  * because configured registries can leak into them.
  */
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { relativePathWithin } from "@dbx-tools/core";
+import { relativePathWithin, temporaryDirectorySync } from "@dbx-tools/core";
 import { isRecord, log, mapConcurrent, sequence } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { runTaskMain, taskCommand, taskOptions, taskPositionals, taskRoot } from "./cli.ts";
@@ -216,14 +215,14 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 
   logger.info(`packing ${publishable.length} packages with concurrency ${concurrency}`);
-  const archiveDirectory = output ?? mkdtempSync(join(tmpdir(), "projen-npm-publish-"));
+  const archiveDirectory = output ?? temporaryDirectorySync("projen-npm-publish-");
   if (output) rmSync(archiveDirectory, { recursive: true, force: true });
   mkdirSync(archiveDirectory, { recursive: true });
   try {
     await mapConcurrent(
       publishable,
       async ({ dir, name, version: packageVersion, access }) => {
-        const packed = mkdtempSync(join(tmpdir(), "projen-npm-release-"));
+        const packed = temporaryDirectorySync("projen-npm-release-");
         try {
           const archive = packNpmPackage(dir, packed, path, applyPublishConfig);
           const local = readNpmArchiveIdentity(archive);

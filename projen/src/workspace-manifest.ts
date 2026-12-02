@@ -9,15 +9,13 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { spawnSync, writeJsonFileSync } from "@dbx-tools/core";
+import { spawnSync, temporaryDirectorySync, writeJsonFileSync } from "@dbx-tools/core";
 import { readPackageManifest, recordedPackages } from "./packages.ts";
 
 const DEPENDENCY_FIELDS = [
@@ -101,7 +99,7 @@ export async function withStagedWorkspaceManifests<T>(
   root: string,
   callback: (stage: string) => Promise<T>,
 ): Promise<T> {
-  const stage = mkdtempSync(join(tmpdir(), "dbx-tools-app-deploy-"));
+  const stage = temporaryDirectorySync("dbx-tools-app-deploy-");
   try {
     const listed = spawnSync(
       "git",
