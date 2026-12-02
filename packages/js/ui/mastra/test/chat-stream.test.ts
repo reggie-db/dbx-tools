@@ -118,6 +118,34 @@ describe("chat stream completion", () => {
     assert.equal(terminal, true);
   });
 
+  it("closes when the final model response is complete without waiting for post-turn work", async () => {
+    let cancelled = false;
+    const responseComplete = {
+      type: RESPONSE_COMPLETE_PART_TYPE,
+      data: null,
+      transient: true,
+    } as UIMessageChunk;
+    const upstream = new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        controller.enqueue({ type: "finish-step" });
+        controller.enqueue(responseComplete);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    const chunks: UIMessageChunk[] = [];
+    for await (const chunk of closeOnTerminalChunk(upstream)) chunks.push(chunk);
+
+    assert.deepEqual(chunks, [
+      { type: "finish-step" },
+      responseComplete,
+      { type: "finish", finishReason: "stop" },
+    ]);
+    assert.equal(cancelled, true);
+  });
+
   it("enters finishing only for the response-complete marker", () => {
     assert.equal(chatStatusForChunk({ type: "finish-step" }), undefined);
     assert.equal(

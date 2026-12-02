@@ -73,11 +73,13 @@ export function nativeAiSearchBackend(
 ): SearchReadBackend {
   const backend: SearchReadBackend = {
     supportsLifecycle: provider.providerKind !== "lakebase",
+    requiresUserContext: provider.providerKind !== "lakebase",
     async search(index: string, query: string, options: SearchOptions = {}): Promise<SearchResult> {
       options.signal?.throwIfAborted();
       const known = indexConfigFor(config, index);
       const alias = aliasFor(index, config);
-      const resolvedQueryType = toAiSearchQueryType(options.mode);
+      const resolvedQueryType =
+        provider.providerKind === "lakebase" ? "full_text" : toAiSearchQueryType(options.mode);
       const resolvedFilters = filters(options.filter);
       const response = await provider.query(alias, {
         queryText: query,

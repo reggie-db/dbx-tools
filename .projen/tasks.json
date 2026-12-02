@@ -1151,6 +1151,7 @@
             "packages/js/node/search/test/lakebase.test.ts",
             "packages/js/node/search/test/lifecycle.test.ts",
             "packages/js/node/search/test/native.test.ts",
+            "packages/js/node/search/test/plugin.test.ts",
             "packages/js/node/search/test/query.test.ts",
             "packages/js/node/search/test/runtime.test.ts",
             "packages/js/shared/appkit/test/debug-capture.test.ts",

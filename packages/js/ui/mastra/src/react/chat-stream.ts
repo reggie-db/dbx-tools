@@ -91,7 +91,17 @@ export function closeOnTerminalChunk(
           }
           onChunk?.(value);
           controller.enqueue(value);
-          if (value.type === "finish" || value.type === "abort" || value.type === "error") {
+          const responseComplete =
+            (value as { type?: string }).type === RESPONSE_COMPLETE_PART_TYPE;
+          if (responseComplete) {
+            controller.enqueue({ type: "finish", finishReason: "stop" });
+          }
+          if (
+            value.type === "finish" ||
+            value.type === "abort" ||
+            value.type === "error" ||
+            responseComplete
+          ) {
             onTerminal?.();
             controller.close();
             await reader.cancel("terminal AI SDK chunk received").catch(() => undefined);

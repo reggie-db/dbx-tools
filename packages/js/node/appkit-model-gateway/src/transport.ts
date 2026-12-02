@@ -7,7 +7,7 @@
 import { readResponseWithSizeLimit } from "@ai-sdk/provider-utils";
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
-import { repairServingResponse } from "@dbx-tools/model-protocol";
+import { repairResponsesResponseStream, repairServingResponse } from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";
 import { stripUnsupportedChatFields } from "@dbx-tools/shared-model";
 import { upstreamUrl, type GatewayRoute } from "@dbx-tools/shared-model-gateway";
@@ -126,14 +126,29 @@ export function gatewayResponseHeaders(upstream: Headers): Headers {
   return headers;
 }
 
-/** Repair direct Chat responses while leaving every other native protocol byte-identical. */
-export function repairDatabricksResponse(
+/** Repair direct protocol streams for strict OpenAI-compatible clients. */
+export async function repairDatabricksResponse(
   route: Pick<GatewayRoute, "upstreamProtocol">,
   response: Response,
 ): Promise<Response> {
-  return route.upstreamProtocol === "databricks-chat"
-    ? repairServingResponse(response)
-    : Promise.resolve(response);
+  if (route.upstreamProtocol === "databricks-chat") return repairServingResponse(response);
+  if (
+    !["databricks-responses", "databricks-open-responses", "databricks-ai-gateway-codex"].includes(
+      route.upstreamProtocol,
+    ) ||
+    !response.body ||
+    !response.headers.get("content-type")?.includes("text/event-stream")
+  ) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  headers.delete("content-encoding");
+  return new Response(repairResponsesResponseStream(response.body), {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 async function logUpstreamFailureBody(

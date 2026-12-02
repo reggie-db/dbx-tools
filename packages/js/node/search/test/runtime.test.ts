@@ -16,6 +16,7 @@ function runtimeOf(plugin: SearchPlugin): SearchRuntime {
 function backend(owner: string, calls: BackendCall[]): SearchReadBackend {
   return {
     supportsLifecycle: owner === "vector",
+    requiresUserContext: owner === "vector",
     async search(index, query) {
       calls.push({ owner, index });
       return {

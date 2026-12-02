@@ -54,6 +54,8 @@ const logger = log.logger("search/client");
 export interface SearchReadBackend {
   /** Whether Vector Search lifecycle methods are valid for this provider. */
   supportsLifecycle: boolean;
+  /** Whether execution must enter AppKit's on-behalf-of-user scope. */
+  requiresUserContext: boolean;
   search(index: string, query: string, options?: SearchOptions): Promise<SearchResult>;
   addDocuments?(
     index: string,

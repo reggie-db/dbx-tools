@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { generateText } from "ai";
+import { generateText, jsonSchema, streamText, tool } from "ai";
 
 import { createDatabricksLanguageModel } from "../src/provider.ts";
 
@@ -131,5 +131,215 @@ describe("Databricks AI SDK provider", () => {
 
     assert.ok(received);
     assert.deepEqual(JSON.parse(await received.clone().text()).reasoning, { effort: "none" });
+  });
+
+  it("finishes a Responses provider stream when the terminal event arrives", async () => {
+    const encoder = new TextEncoder();
+    const model = createDatabricksLanguageModel({
+      ...baseOptions,
+      protocol: "responses",
+      fetch: async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              for (const frame of [
+                {
+                  type: "response.created",
+                  sequence_number: 0,
+                  response: {
+                    id: "resp_open",
+                    object: "response",
+                    created_at: 1,
+                    status: "in_progress",
+                    model: baseOptions.modelId,
+                    output: [],
+                  },
+                },
+                {
+                  type: "response.output_item.added",
+                  sequence_number: 1,
+                  output_index: 0,
+                  item: {
+                    id: "msg_open",
+                    type: "message",
+                    status: "in_progress",
+                    role: "assistant",
+                    content: [],
+                  },
+                },
+                {
+                  type: "response.output_text.delta",
+                  sequence_number: 2,
+                  item_id: "msg_open",
+                  output_index: 0,
+                  content_index: 0,
+                  delta: "Done.",
+                },
+                {
+                  type: "response.output_item.done",
+                  sequence_number: 3,
+                  output_index: 0,
+                  item: {
+                    id: "msg_open",
+                    type: "message",
+                    status: "completed",
+                    role: "assistant",
+                    content: [{ type: "output_text", text: "Done.", annotations: [] }],
+                  },
+                },
+                {
+                  type: "response.completed",
+                  sequence_number: 4,
+                  response: {
+                    id: "resp_open",
+                    object: "response",
+                    created_at: 1,
+                    completed_at: 1,
+                    status: "completed",
+                    model: baseOptions.modelId,
+                    output: [
+                      {
+                        id: "msg_open",
+                        type: "message",
+                        status: "completed",
+                        role: "assistant",
+                        content: [{ type: "output_text", text: "Done.", annotations: [] }],
+                      },
+                    ],
+                    usage: {
+                      input_tokens: 1,
+                      input_tokens_details: { cached_tokens: 0 },
+                      output_tokens: 1,
+                      output_tokens_details: { reasoning_tokens: 0 },
+                      total_tokens: 2,
+                    },
+                  },
+                },
+              ]) {
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
+              }
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    });
+    const result = await model.doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: "Finish promptly." }] }],
+    });
+
+    const parts = await Promise.race([
+      (async () => {
+        const collected = [];
+        for await (const part of result.stream) collected.push(part);
+        return collected;
+      })(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Responses provider did not finish")), 2_000),
+      ),
+    ]);
+
+    assert.equal(parts.at(-1)?.type, "finish");
+    assert.equal(parts.at(-1)?.finishReason.unified, "stop");
+  });
+
+  it("materializes empty streamed tool input as an empty object", async () => {
+    const encoder = new TextEncoder();
+    const model = createDatabricksLanguageModel({
+      ...baseOptions,
+      protocol: "chat",
+      fetch: async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              const chunks = [
+                {
+                  id: "chatcmpl_tool",
+                  object: "chat.completion.chunk",
+                  created: 1,
+                  model: baseOptions.modelId,
+                  choices: [
+                    {
+                      index: 0,
+                      delta: {
+                        role: "assistant",
+                        tool_calls: [
+                          {
+                            index: 0,
+                            id: "call_1",
+                            type: "function",
+                            function: { name: "get_space_description", arguments: "" },
+                          },
+                        ],
+                      },
+                      finish_reason: null,
+                    },
+                  ],
+                },
+                {
+                  id: "chatcmpl_tool",
+                  object: "chat.completion.chunk",
+                  created: 1,
+                  model: baseOptions.modelId,
+                  choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+                  usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+                },
+              ];
+              for (const chunk of chunks) {
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+              }
+              controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+              controller.close();
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    });
+    const raw = await model.doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: "Describe the space." }] }],
+      tools: [
+        {
+          type: "function",
+          name: "get_space_description",
+          description: "Describe the configured space.",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        },
+      ],
+    });
+    const rawParts = [];
+    for await (const part of raw.stream) rawParts.push(part);
+    assert.ok(
+      rawParts.some(
+        (part) =>
+          part.type === "tool-input-delta" && part.id === "call_1" && part.delta === "{}",
+      ),
+    );
+    const rawCall = rawParts.find((part) => part.type === "tool-call");
+    assert.equal(rawCall?.type, "tool-call");
+    if (rawCall?.type === "tool-call") assert.equal(rawCall.input, "{}");
+
+    const result = streamText({
+      model,
+      prompt: "Describe the space.",
+      tools: {
+        get_space_description: tool({
+          description: "Describe the configured space.",
+          inputSchema: jsonSchema({ type: "object", properties: {}, additionalProperties: false }),
+          execute: async () => ({ description: "Example" }),
+        }),
+      },
+    });
+
+    const parts = [];
+    for await (const part of result.fullStream) parts.push(part);
+
+    assert.ok(
+      parts.some(
+        (part) =>
+          part.type === "tool-input-delta" && part.id === "call_1" && part.delta === "{}",
+      ),
+    );
+    const call = parts.find((part) => part.type === "tool-call");
+    assert.equal(call?.type, "tool-call");
+    if (call?.type === "tool-call") assert.deepEqual(call.input, {});
   });
 });

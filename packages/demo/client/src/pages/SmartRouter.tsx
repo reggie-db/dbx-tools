@@ -40,29 +40,6 @@ const FALLBACK_SUGGESTIONS = [
   "Compare optimistic and pessimistic locking, including when you would choose each.",
   "Design a zero-downtime plan to extract authentication from a TypeScript monolith, including rollout, rollback, observability, and data migration.",
 ] as const;
-const SUGGESTION_REQUESTS = [
-  {
-    request: "One simple follow-up grounded in the conversation",
-    instructions:
-      "Generate exactly one simple, focused next message grounded in the supplied conversation context. It should be answerable well by a small fast model.",
-  },
-  {
-    request: "One moderately complex follow-up grounded in the conversation",
-    instructions:
-      "Generate exactly one moderately complex next message grounded in the supplied conversation context. Prefer a useful comparison, implication, or tradeoff.",
-  },
-  {
-    request: "One complex follow-up grounded in the conversation",
-    instructions:
-      "Generate exactly one complex next message grounded in the supplied conversation context. Prefer design, planning, synthesis, or multi-constraint reasoning.",
-  },
-] as const;
-const SUGGESTION_INSTRUCTION_SUFFIX = [
-  "Write the item in the user's voice as a self-contained message that can be sent immediately.",
-  "Do not mention models, routing, difficulty, complexity, or these instructions.",
-  "Do not add a label or number.",
-].join(" ");
-
 const PaneDescriptorSchema = z
   .object({
     id: z.string().min(1).describe("Stable comparison-pane identifier."),
@@ -160,8 +137,8 @@ function defaultPanes(
 }
 
 const SmartRouter = () => {
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [suggestionLoading, setSuggestionLoading] = useState(true);
+  const [suggestions, setSuggestions] = useState<string[]>([...FALLBACK_SUGGESTIONS]);
+  const [suggestionLoading, setSuggestionLoading] = useState(false);
   const [panes, setPanes] = useState<PaneDescriptor[]>([]);
   const [panesInitialized, setPanesInitialized] = useState(false);
   const [genieAvailable, setGenieAvailable] = useState<boolean>();
@@ -173,77 +150,23 @@ const SmartRouter = () => {
   const [clearArmed, setClearArmed] = useState(false);
   const controllers = useRef(new Map<string, PaneController>());
   const recentPrompts = useRef<string[]>([]);
-  const suggestionController = useRef<AbortController | undefined>(undefined);
   const restoredContextTimer = useRef<number | undefined>(undefined);
   const regenerateAfterResponse = useRef(false);
   const defaultsInitialized = useRef(false);
   const mastraClient = useMastraClient();
   const { models, loading: modelsLoading } = useMastraModels();
 
-  const generateSuggestions = useCallback(
-    (sentPrompt?: string) => {
-      if (sentPrompt) {
-        recentPrompts.current = [...recentPrompts.current, sentPrompt].slice(-8);
-      }
-      suggestionController.current?.abort();
-      const controller = new AbortController();
-      suggestionController.current = controller;
-      setSuggestions([]);
-      setSuggestionLoading(true);
-      const conversations = [...controllers.current.values()]
-        .map((pane) => pane.context())
-        .filter(({ messages }) => messages.length > 0)
-        .map(({ title, messages }) => ({ title, messages: messages.slice(-8) }));
-      const hasConversationContext = conversations.length > 0 || Boolean(sentPrompt);
-      const context = {
-        purpose: "Continue the shared conversation with a useful next question.",
-        ...(sentPrompt ? { latestUserMessage: sentPrompt } : {}),
-        ...(conversations.length > 0 ? { conversations } : {}),
-        recentUserMessages: recentPrompts.current,
-        ...(!hasConversationContext ? { exampleQueries: FALLBACK_SUGGESTIONS } : {}),
-      };
-      void Promise.all(
-        SUGGESTION_REQUESTS.map(({ request, instructions }) =>
-          mastraClient.generateSuggestions(
-            {
-              context: { ...context, requestedQuestion: request },
-              maxSuggestions: 1,
-              maxTokens: 96,
-              existingSuggestions: recentPrompts.current,
-              instructions: `${instructions} ${SUGGESTION_INSTRUCTION_SUFFIX}`,
-            },
-            controller.signal,
-          ),
-        ),
-      )
-        .then((questionGroups) => {
-          if (controller.signal.aborted) return;
-          const questions = questionGroups.flat();
-          const recent = new Set(recentPrompts.current.map((value) => value.trim().toLowerCase()));
-          const fallback = hasConversationContext ? [] : FALLBACK_SUGGESTIONS;
-          const unique = [...new Set([...questions, ...fallback])].filter(
-            (question) => !recent.has(question.trim().toLowerCase()),
-          );
-          const candidates = unique.length > 0 ? unique : [...new Set([...questions, ...fallback])];
-          setSuggestions(candidates.slice(0, 3));
-        })
-        .catch(() => {
-          if (controller.signal.aborted) return;
-          setSuggestions(hasConversationContext ? [] : [...FALLBACK_SUGGESTIONS]);
-        })
-        .finally(() => {
-          if (controller.signal.aborted) return;
-          suggestionController.current = undefined;
-          setSuggestionLoading(false);
-        });
-    },
-    [mastraClient],
-  );
+  const generateSuggestions = useCallback(() => {
+    const recent = new Set(recentPrompts.current.map((value) => value.trim().toLowerCase()));
+    const available = FALLBACK_SUGGESTIONS.filter(
+      (suggestion) => !recent.has(suggestion.trim().toLowerCase()),
+    );
+    setSuggestions([...(available.length > 0 ? available : FALLBACK_SUGGESTIONS)]);
+    setSuggestionLoading(false);
+  }, []);
 
   useEffect(() => {
-    generateSuggestions();
     return () => {
-      suggestionController.current?.abort();
       if (restoredContextTimer.current !== undefined) {
         window.clearTimeout(restoredContextTimer.current);
       }
@@ -334,8 +257,11 @@ const SmartRouter = () => {
     const text = prompt.trim();
     if (!text || panes.length === 0) return;
     setClearArmed(false);
+    recentPrompts.current = [...recentPrompts.current, text].slice(-8);
+    regenerateAfterResponse.current = true;
+    setSuggestions([]);
+    setSuggestionLoading(false);
     for (const pane of panes) controllers.current.get(pane.id)?.send(text);
-    generateSuggestions(text);
   };
   const addPane = (value: string) => {
     if (value === GENIE_VALUE) {
@@ -370,7 +296,9 @@ const SmartRouter = () => {
     }
     setClearArmed(false);
     recentPrompts.current = [];
-    generateSuggestions();
+    regenerateAfterResponse.current = false;
+    setSuggestions([...FALLBACK_SUGGESTIONS]);
+    setSuggestionLoading(false);
     void Promise.all([...controllers.current.values()].map((controller) => controller.clear()));
   };
   const refreshRestoredSuggestions = useCallback(() => {
@@ -520,6 +448,7 @@ const ModelChatPane = ({
     browserPersistence: true,
     queueMessages: false,
     suggestions: [],
+    followUpSuggestions: "none",
     threadId: pane.threadId,
     threadPlacement: "disabled",
     requestContext: { route: "/smart-router", surface: pane.title },

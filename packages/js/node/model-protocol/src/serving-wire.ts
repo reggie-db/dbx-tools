@@ -166,6 +166,291 @@ export function rewriteServingResponseStream(
   );
 }
 
+/** Materialize an empty Anthropic tool input for stream consumers that rebuild it from deltas. */
+export function repairAnthropicResponseStream(
+  body: ReadableStream<Uint8Array>,
+): ReadableStream<Uint8Array> {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const tools = new Map<number, { pending?: string; receivedInput: boolean }>();
+  let buffer = "";
+
+  const rewriteEmptyInput = (frame: string): string =>
+    frame
+      .split(/(?<=\n)/)
+      .map((line) => {
+        const match = /^(data:\s*)(.*?)(\r?\n)?$/.exec(line);
+        if (!match) return line;
+        const event = parseRecord(match[2]);
+        if (
+          event?.type !== "content_block_delta" ||
+          !event.delta ||
+          typeof event.delta !== "object"
+        ) {
+          return line;
+        }
+        return `${match[1]}${JSON.stringify({
+          ...event,
+          delta: { ...(event.delta as Record<string, unknown>), partial_json: "{}" },
+        })}${match[3] ?? ""}`;
+      })
+      .join("");
+
+  const processFrame = (frame: string): string[] => {
+    const data = frame
+      .split(/\r?\n/)
+      .find((line) => line.startsWith("data:"))
+      ?.replace(/^data:\s*/, "");
+    const event = data ? parseRecord(data) : undefined;
+    const index = typeof event?.index === "number" ? event.index : undefined;
+    if (
+      event?.type === "content_block_start" &&
+      index !== undefined &&
+      event.content_block &&
+      typeof event.content_block === "object"
+    ) {
+      const block = event.content_block as Record<string, unknown>;
+      if (
+        block.type === "tool_use" &&
+        block.input &&
+        typeof block.input === "object" &&
+        Object.keys(block.input as Record<string, unknown>).length === 0
+      ) {
+        tools.set(index, { receivedInput: false });
+      }
+      return [frame];
+    }
+    if (
+      event?.type === "content_block_delta" &&
+      index !== undefined &&
+      event.delta &&
+      typeof event.delta === "object"
+    ) {
+      const tool = tools.get(index);
+      const delta = event.delta as Record<string, unknown>;
+      if (tool && delta.type === "input_json_delta") {
+        if (delta.partial_json === "") {
+          tool.pending = frame;
+          return [];
+        }
+        tool.receivedInput = true;
+        tool.pending = undefined;
+      }
+      return [frame];
+    }
+    if (event?.type === "content_block_stop" && index !== undefined) {
+      const tool = tools.get(index);
+      tools.delete(index);
+      return tool?.pending && !tool.receivedInput
+        ? [rewriteEmptyInput(tool.pending), frame]
+        : [frame];
+    }
+    return [frame];
+  };
+
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let separator = /\r?\n\r?\n/.exec(buffer);
+        while (separator?.index !== undefined) {
+          const end = separator.index + separator[0].length;
+          const frame = buffer.slice(0, end);
+          buffer = buffer.slice(end);
+          for (const output of processFrame(frame)) controller.enqueue(encoder.encode(output));
+          separator = /\r?\n\r?\n/.exec(buffer);
+        }
+      },
+      flush(controller) {
+        buffer += decoder.decode();
+        if (buffer) controller.enqueue(encoder.encode(buffer));
+      },
+    }),
+  );
+}
+
+const RESPONSES_COMPLETION_GRACE_MS = 250;
+
+/** Complete a Responses stream when every announced output item finishes and no terminal follows. */
+export function repairResponsesResponseStream(
+  body: ReadableStream<Uint8Array>,
+): ReadableStream<Uint8Array> {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const added = new Set<string>();
+  const done = new Set<string>();
+  const finalTextDone = new Set<string>();
+  const output = new Map<number, Record<string, unknown>>();
+  let buffer = "";
+  let created: Record<string, unknown> | undefined;
+  let terminal = false;
+  let completionTimer: ReturnType<typeof setTimeout> | undefined;
+  let sequenceNumber = -1;
+  let endsWithNewline = true;
+
+  const allOutputFinished = (): boolean =>
+    added.size > 0 &&
+    [...added].every((itemId) => {
+      if (done.has(itemId)) return true;
+      const item = [...output.values()].find((candidate) => candidate.id === itemId);
+      return item?.type === "message" && item.phase === "final_answer" && finalTextDone.has(itemId);
+    });
+
+  const completionEvent = (): Record<string, unknown> | undefined => {
+    if (terminal || !created || !allOutputFinished()) return undefined;
+    const response = {
+      ...created,
+      status: "completed",
+      completed_at: Math.floor(Date.now() / 1000),
+      error: null,
+      incomplete_details: null,
+      output: [...output.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([, item]) => item),
+    };
+    return {
+      type: "response.completed",
+      response,
+      sequence_number: sequenceNumber + 1,
+    };
+  };
+
+  const emitCompletion = (
+    controller: TransformStreamDefaultController<Uint8Array>,
+    terminate: boolean,
+  ): boolean => {
+    const event = completionEvent();
+    if (!event) return false;
+    terminal = true;
+    const prefix = endsWithNewline ? "" : "\n";
+    controller.enqueue(encoder.encode(`${prefix}data: ${JSON.stringify(event)}\n\n`));
+    if (terminate) controller.terminate();
+    return true;
+  };
+
+  const clearCompletionTimer = (): void => {
+    if (completionTimer) clearTimeout(completionTimer);
+    completionTimer = undefined;
+  };
+
+  const scheduleCompletion = (
+    controller: TransformStreamDefaultController<Uint8Array>,
+  ): void => {
+    clearCompletionTimer();
+    if (!completionEvent()) return;
+    completionTimer = setTimeout(() => {
+      completionTimer = undefined;
+      emitCompletion(controller, true);
+    }, RESPONSES_COMPLETION_GRACE_MS);
+    completionTimer.unref?.();
+  };
+
+  const observe = (line: string): void => {
+    const content = line.replace(/\r?\n$/, "");
+    const match = /^data:\s*(.*)$/.exec(content);
+    if (!match || match[1] === "[DONE]") return;
+    const event = parseRecord(match[1]);
+    if (!event || typeof event.type !== "string") return;
+    if (typeof event.sequence_number === "number") {
+      sequenceNumber = Math.max(sequenceNumber, event.sequence_number);
+    }
+    if (event.type === "response.created" && event.response && typeof event.response === "object") {
+      created = event.response as Record<string, unknown>;
+      return;
+    }
+    if (
+      event.type === "response.completed" ||
+      event.type === "response.failed" ||
+      event.type === "response.incomplete" ||
+      event.type === "error"
+    ) {
+      terminal = true;
+      clearCompletionTimer();
+      return;
+    }
+    if (
+      event.type === "response.output_item.added" &&
+      event.item &&
+      typeof event.item === "object"
+    ) {
+      const item = event.item as Record<string, unknown>;
+      const id = item.id;
+      if (typeof id === "string") added.add(id);
+      if (typeof event.output_index === "number") output.set(event.output_index, item);
+      return;
+    }
+    if (event.type === "response.output_text.done" && typeof event.item_id === "string") {
+      finalTextDone.add(event.item_id);
+      if (typeof event.output_index === "number") {
+        const item = output.get(event.output_index);
+        if (item?.id === event.item_id) {
+          const content = Array.isArray(item.content) ? [...item.content] : [];
+          const contentIndex =
+            typeof event.content_index === "number" ? event.content_index : content.length;
+          content[contentIndex] = {
+            type: "output_text",
+            text: typeof event.text === "string" ? event.text : "",
+            annotations: [],
+          };
+          output.set(event.output_index, { ...item, status: "completed", content });
+        }
+      }
+      return;
+    }
+    if (
+      event.type === "response.output_item.done" &&
+      event.item &&
+      typeof event.item === "object"
+    ) {
+      const item = event.item as Record<string, unknown>;
+      if (typeof item.id === "string") done.add(item.id);
+      if (typeof event.output_index === "number") output.set(event.output_index, item);
+    }
+  };
+
+  const forward = (
+    line: string,
+    controller: TransformStreamDefaultController<Uint8Array>,
+  ): boolean => {
+    const wasTerminal = terminal;
+    observe(line);
+    endsWithNewline = line.endsWith("\n");
+    controller.enqueue(encoder.encode(line));
+    if (!wasTerminal && terminal && /^data:/u.test(line)) {
+      controller.enqueue(encoder.encode(line.endsWith("\n") ? "\n" : "\n\n"));
+      controller.terminate();
+      return true;
+    }
+    if (/^data:/u.test(line)) scheduleCompletion(controller);
+    return false;
+  };
+
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let newline = buffer.indexOf("\n");
+        while (newline >= 0) {
+          const line = buffer.slice(0, newline + 1);
+          buffer = buffer.slice(newline + 1);
+          if (forward(line, controller)) {
+            buffer = "";
+            return;
+          }
+          newline = buffer.indexOf("\n");
+        }
+      },
+      flush(controller) {
+        clearCompletionTimer();
+        buffer += decoder.decode();
+        if (buffer && forward(buffer, controller)) return;
+        clearCompletionTimer();
+        emitCompletion(controller, false);
+      },
+    }),
+  );
+}
+
 /** Flatten Chat Completions `choices[].message.content` arrays to strings. */
 export function flattenChoiceMessageContent(payload: Record<string, unknown>): boolean {
   return flattenChoiceContent(payload, "message");

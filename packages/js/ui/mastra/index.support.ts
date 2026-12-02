@@ -18,7 +18,7 @@ export * as threadPersistence from "./src/support/thread-persistence.ts";
 export * as threadSessions from "./src/support/thread-sessions.ts";
 export * as threadTabs from "./src/support/thread-tabs.ts";
 export * as toolEvents from "./src/support/tool-events.ts";
-export { activeRunStorageKey, readStoredActiveRuns, storeActiveRun, removeStoredActiveRun } from "./src/support/active-runs.ts";
+export { activeRunsForThread, activeRunStorageKey, readStoredActiveRuns, storeActiveRun, removeStoredActiveRun } from "./src/support/active-runs.ts";
 export type { StoredActiveRun } from "./src/support/active-runs.ts";
 export { browserTranscriptStorageKey, readStoredBrowserTranscript, readBrowserMessageTimestamps, withBrowserMessageTimestamps, storeBrowserTranscript } from "./src/support/browser-transcript.ts";
 export type { BrowserMessageTimestamps } from "./src/support/browser-transcript.ts";

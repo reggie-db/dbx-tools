@@ -131,9 +131,11 @@ describe("native AI Search adapter", () => {
   });
 
   it("allows Lakebase document writes but rejects Vector lifecycle calls", async () => {
+    let request: Parameters<AiSearchProvider["query"]>[1] | undefined;
     const provider: AiSearchProvider = {
       providerKind: "lakebase",
-      async query() {
+      async query(_alias, nextRequest) {
+        request = nextRequest;
         return {
           results: [],
           totalCount: 0,
@@ -154,6 +156,13 @@ describe("native AI Search adapter", () => {
     const client = createSearchClient(config, undefined, backend);
 
     assert.equal(backend.supportsLifecycle, false);
+    assert.equal(backend.requiresUserContext, false);
+    await client.search("one", { mode: "hybrid" });
+    assert.deepEqual(request, {
+      queryText: "one",
+      numResults: 10,
+      queryType: "full_text",
+    });
     assert.deepEqual(await client.addDocuments("docs", [{ id: "1", text: "one" }]), {
       index: "docs",
       count: 1,

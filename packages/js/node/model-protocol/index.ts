@@ -12,7 +12,7 @@ export { deduplicateGatewayRequest, decodeGatewayRequest } from "./src/gateway-d
 export type { DecodedGatewayRequest, DeduplicatedGatewayRequest } from "./src/gateway-decode.ts";
 export { encodeGatewayStream, encodeGatewayResponse } from "./src/gateway-encode.ts";
 export type { CompletedGeneration } from "./src/gateway-encode.ts";
-export { createDatabricksLanguageModel, createDatabricksServingFetch, repairServingResponse } from "./src/provider.ts";
+export { createDatabricksLanguageModel, createDatabricksAnthropicFetch, createDatabricksResponsesFetch, createDatabricksServingFetch, repairServingResponse } from "./src/provider.ts";
 export type { DatabricksLanguageModelProtocol, DatabricksLanguageModel, DatabricksLanguageModelOptions } from "./src/provider.ts";
-export { rewriteServingBody, rewriteServingRequest, stripReasoningFromServingMessages, repairAssistantPrefill, rewriteServingResponseBody, rewriteServingResponseStream, flattenChoiceMessageContent, flattenChoiceDeltaContent } from "./src/serving-wire.ts";
+export { rewriteServingBody, rewriteServingRequest, stripReasoningFromServingMessages, repairAssistantPrefill, rewriteServingResponseBody, rewriteServingResponseStream, repairAnthropicResponseStream, repairResponsesResponseStream, flattenChoiceMessageContent, flattenChoiceDeltaContent } from "./src/serving-wire.ts";
 export type { ServingChatMessage, RewrittenServingRequest } from "./src/serving-wire.ts";

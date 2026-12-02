@@ -44,8 +44,8 @@ import type {
   ToolsInput,
 } from "@mastra/core/agent";
 import { Agent } from "@mastra/core/agent";
-import { createEventedAgent } from "@mastra/core/agent/durable";
-import { SkillSearchProcessor, ToolCallFilter } from "@mastra/core/processors";
+import { createDurableAgent } from "@mastra/core/agent/durable";
+import { SkillSearchProcessor, ToolCallFilter, ToolSearchProcessor } from "@mastra/core/processors";
 import type { OutputProcessor } from "@mastra/core/processors";
 import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
 import type { RequestContext } from "@mastra/core/request-context";
@@ -514,21 +514,21 @@ export const FALLBACK_AGENT_ID = "default";
  */
 export const DEFAULT_AGENT_MAX_STEPS = 25;
 
-const EVENTED_CONSTRUCTOR_MODEL = {
+const DURABLE_CONSTRUCTOR_MODEL = {
   specificationVersion: "v3",
   provider: "dbx-tools",
   modelId: "deferred",
   supportedUrls: {},
   async doGenerate() {
-    throw new Error("Deferred evented constructor model must not execute");
+    throw new Error("Deferred durable constructor model must not execute");
   },
   async doStream() {
-    throw new Error("Deferred evented constructor model must not execute");
+    throw new Error("Deferred durable constructor model must not execute");
   },
 } as never;
 
 /**
- * `EventedAgent` delegates model resolution to the wrapped agent at execution
+ * `DurableAgent` delegates model resolution to the wrapped agent at execution
  * time, but its constructor also probes an untyped `__model` slot and otherwise
  * calls `getModel()` with an empty request context. Temporarily filling that
  * probe avoids an eager service-principal lookup while preserving the wrapped
@@ -539,10 +539,10 @@ function createBackgroundAgent(agent: Agent, maxSteps: number): Agent {
   const descriptor = Object.getOwnPropertyDescriptor(agent, modelSlot);
   Object.defineProperty(agent, modelSlot, {
     configurable: true,
-    value: EVENTED_CONSTRUCTOR_MODEL,
+    value: DURABLE_CONSTRUCTOR_MODEL,
   });
   try {
-    return createEventedAgent({ agent, maxSteps }) as unknown as Agent;
+    return createDurableAgent({ agent, maxSteps }) as unknown as Agent;
   } finally {
     if (descriptor) Object.defineProperty(agent, modelSlot, descriptor);
     else delete (agent as Agent & { __model?: unknown }).__model;
@@ -571,9 +571,10 @@ export const DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS = [
 /** Hybrid routing guidance appended after Mastra's generated Code Mode contract. */
 export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Tool routing:",
-  "The Code Mode contract above explains how to use execute_typescript when selected; it does not require using Code Mode for every tool call.",
-  "Call a directly exposed tool directly when one ordinary call is sufficient.",
-  "Call independent tools directly in parallel when their results do not require code-side transformation.",
+  "Use search_tools to find relevant tools only when the request needs external capabilities.",
+  "Search results are loaded automatically and become directly callable on the next step.",
+  "Call a loaded tool directly when one ordinary call is sufficient.",
+  "Call independent loaded tools directly in parallel when their results do not require code-side transformation.",
   "Keep dependent calls as direct sequential tool calls when code-side transformation is unnecessary.",
   "Use execute_typescript when the user explicitly requests Code Mode or when code is useful for loops, filtering, joins, random selection, aggregation, arithmetic, dynamic fan-out, or keeping substantial intermediate results out of model context.",
   "Do not wrap a single ordinary tool call in execute_typescript.",
@@ -999,6 +1000,14 @@ export async function buildAgents(opts: {
     const agentCodeModeConfig =
       def.codeMode === undefined ? codeModeConfig : await resolveCodeModeConfig(def.codeMode);
     const resolveCodeMode = codeModeResolver(agentCodeModeConfig, tools, workspace);
+    const toolSearchProcessor = resolveCodeMode
+      ? new ToolSearchProcessor({
+          tools: {},
+          includeResolvedTools: true,
+          search: { topK: 5, minScore: 0, autoLoad: true },
+          storage: "context",
+        })
+      : undefined;
     const agent = new Agent({
       id,
       name: def.name ?? id,
@@ -1029,7 +1038,11 @@ export async function buildAgents(opts: {
         : tools,
       ...(memory ? { memory } : {}),
       ...(workspace ? { workspace } : {}),
-      inputProcessors: [...inputProcessors, ...workspaceSkillInputProcessors(workspace, config)],
+      inputProcessors: [
+        ...inputProcessors,
+        ...(toolSearchProcessor ? [toolSearchProcessor] : []),
+        ...workspaceSkillInputProcessors(workspace, config),
+      ],
       outputProcessors: [
         toolErrorLoggingProcessor(log),
         ...(followUpProcessor ? [followUpProcessor] : []),

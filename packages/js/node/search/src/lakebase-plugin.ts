@@ -98,7 +98,11 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
     this.context?.onLifecycle("setup:complete", async () => {
       const lake = require(this.context, lakebase, this);
       const schema = trimToNull(this.config.schema) ?? "public";
-      this.servicePrincipalBackend = new LakebaseSearchBackend(lake.exports().pool, schema);
+      const servicePrincipalPoolConfig = lake.exports().getPgConfig();
+      this.servicePrincipalBackend = new LakebaseSearchBackend(
+        () => servicePrincipalPoolConfig,
+        schema,
+      );
       this.userBackend = new LakebaseSearchBackend(
         { managedPool: () => lake.exports().pool },
         schema,

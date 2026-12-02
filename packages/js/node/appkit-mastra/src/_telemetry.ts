@@ -198,7 +198,7 @@ function activeChatTraceState(): ChatTraceState | undefined {
 /**
  * Bind a Mastra agent run to the trace selected by chat telemetry.
  *
- * Databricks Apps uses a dedicated agent trace because evented agents finish
+ * Databricks Apps uses a dedicated agent trace because durable background agents finish
  * before the HTTP server span. Promoting MLflow trace info after the agent root
  * closes avoids the sidecar replacing clean previews and tags with empty HTTP
  * trace metadata. Other runtimes retain the existing HTTP/local parentage.

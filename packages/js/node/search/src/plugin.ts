@@ -116,19 +116,21 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
    * granted explicitly.
    */
   protected get toolRegistry(): ToolRegistry {
-    const { config, readBackend } = this.runtime;
+    const { config } = this.runtime;
+    const readBackend = this.providerBackend();
+    const { requiresUserContext } = readBackend;
     const registry: ToolRegistry = {
       search: defineTool({
         description: SEARCH_TOOL_DESCRIPTION,
         schema: searchRequestSchema,
-        annotations: { effect: "read", requiresUserContext: true },
+        annotations: { effect: "read", requiresUserContext },
         autoInheritable: false,
         execute: async (args, signal) => this.runSearch(args, signal),
       }),
       universal_search: defineTool({
         description: UNIVERSAL_SEARCH_TOOL_DESCRIPTION,
         schema: universalSearchRequestSchema,
-        annotations: { effect: "read", requiresUserContext: true },
+        annotations: { effect: "read", requiresUserContext },
         autoInheritable: false,
         execute: async (args, signal) => this.runUniversalSearch(args, signal),
       }),
@@ -139,7 +141,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
         schema: searchRequestSchema
           .pick({ index: true })
           .extend({ documents: searchDocumentSchema.array() }),
-        annotations: { effect: "write", requiresUserContext: true },
+        annotations: { effect: "write", requiresUserContext },
         autoInheritable: false,
         execute: async (args, signal) => this.runAddDocuments(args, signal),
       });
@@ -165,8 +167,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
 
   /** Attach the registered provider and log the effective policy at boot. */
   override async setup(): Promise<void> {
-    const readBackend = this.resolveProviderBackend();
-    setSearchReadBackend(this.runtime, readBackend);
+    const readBackend = this.providerBackend();
     const { config } = this.runtime;
     logger.info("ready", {
       backend: readBackend.supportsLifecycle ? "appkit-ai-search" : "lakebase-ai-search",
@@ -191,6 +192,14 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
   private resolveProviderBackend(): ReturnType<typeof nativeAiSearchBackend> {
     const provider = require(this.context, aiSearch, this).exports();
     return nativeAiSearchBackend(provider, resolveSearchConfig(this.config));
+  }
+
+  /** Resolve and cache the provider before AppKit snapshots agent tool annotations. */
+  private providerBackend(): ReturnType<typeof nativeAiSearchBackend> {
+    if (this.runtime.readBackend) return this.runtime.readBackend;
+    const readBackend = this.resolveProviderBackend();
+    setSearchReadBackend(this.runtime, readBackend);
+    return readBackend;
   }
 
   /**
@@ -281,7 +290,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
       handler: async (req, res) => {
         await this.respond(res, "universalSearch", () => {
           const request = universalSearchRequestSchema.parse(req.body ?? {});
-          return this._asUserScoped(req).runUniversalSearch(request);
+          return this.requestScope(req).runUniversalSearch(request);
         });
       },
     });
@@ -304,7 +313,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
           return;
         }
         await this.respond(res, "addDocuments", () =>
-          this._asUserScoped(req).runAddDocuments(req.body ?? {}),
+          this.requestScope(req).runAddDocuments(req.body ?? {}),
         );
       },
     });
@@ -364,6 +373,10 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
       });
       res.status(500).json({ error: message });
     }
+  }
+
+  private requestScope(req: Parameters<Parameters<IAppRouter["post"]>[1]>[0]): this {
+    return this.providerBackend().requiresUserContext ? this._asUserScoped(req) : this;
   }
 
   /** Surface the index catalogue + defaults so a search box needs no round-trip. */

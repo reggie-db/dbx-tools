@@ -33,6 +33,14 @@ export type StoredActiveRun = Omit<z.infer<typeof StoredActiveRunSchema>, "userM
   userMessage: UIMessage;
 };
 
+/** Limit recovery to the fixed thread owned by an embedded chat instance. */
+export function activeRunsForThread(
+  runs: readonly StoredActiveRun[],
+  threadId?: string,
+): StoredActiveRun[] {
+  return threadId ? runs.filter((run) => run.threadId === threadId) : [...runs];
+}
+
 const StoredActiveRunFileSchema = z
   .object({
     version: z.literal(1).describe("Active run storage format version."),

@@ -254,6 +254,7 @@ export class MastraPluginClient extends MastraClient {
     model?: string;
     aiDecideStrategy?: AiDecideStrategy;
     reasoningEffort?: ReasoningEffort;
+    generateFollowUpSuggestions?: boolean;
     requestContext?: RequestContext;
     signal?: AbortSignal;
   }): Promise<MastraStreamResponse> {
@@ -265,6 +266,9 @@ export class MastraPluginClient extends MastraClient {
         runId: params.runId,
         ...(params.reasoningEffort
           ? { providerOptions: { openai: { reasoningEffort: params.reasoningEffort } } }
+          : {}),
+        ...(params.generateFollowUpSuggestions !== undefined
+          ? { generateFollowUpSuggestions: params.generateFollowUpSuggestions }
           : {}),
         ...(params.requestContext ? { requestContext: params.requestContext } : {}),
       },

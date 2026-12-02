@@ -1,8 +1,10 @@
 import { getAuthStatus } from "@dbx-tools/shared-auth";
 import { hash, log, toError } from "@dbx-tools/shared-core";
 import {
+  FOLLOW_UP_SUGGESTIONS_PART_TYPE,
   isStaleMastraResumeError,
   type GenieVisualizationMode,
+  type FollowUpSuggestionMode,
   type ModelRoutePartData,
   type ModelUsagePartData,
 } from "@dbx-tools/shared-mastra";
@@ -23,6 +25,7 @@ import { ChatView } from "./chat-view.tsx";
 import { dedupeSuggestions } from "./suggestions.ts";
 import type { ChatViewProps, ThreadPlacement, ThreadSummary } from "./types.ts";
 import {
+  activeRunsForThread,
   activeRunStorageKey,
   readStoredActiveRuns,
   removeStoredActiveRun,
@@ -54,6 +57,7 @@ import {
   readStoredModel,
   storeSelectedModel,
 } from "../support/model-selection.ts";
+import { messageTextFromParts } from "../support/message-text.ts";
 import {
   snapshotRequestContext,
   type MastraRequestContextSource,
@@ -244,6 +248,8 @@ export interface UseMastraChatOptions<
    * `[]` to force no suggestions.
    */
   suggestions?: string[];
+  /** Override the server-published post-turn suggestion policy for this chat instance. */
+  followUpSuggestions?: FollowUpSuggestionMode;
   /** Replace or omit the built-in empty transcript welcome block. */
   emptyState?: ChatViewProps["emptyState"];
   /**
@@ -348,6 +354,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     [genieSpace, genieVisualization, mastraConfig.basePath, mastraConfig.defaultAgent],
   );
   const mastraClient = genieClient ?? pluginClient;
+  const followUpSuggestions = options.followUpSuggestions ?? mastraClient.followUpSuggestions;
   // Genie chats key persisted state (active thread, sidebar) by space alias.
   const agentId = genieSpace
     ? `genie:${genieSpace}`
@@ -497,7 +504,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     loading: isLoadingThreads,
     error: threadsError,
     refresh: refreshThreads,
-    sync: syncThreads,
   } = useMastraThreads(options.agentId, enableThreads, genieClient);
   // Persist the active thread id so a reload reopens the same
   // conversation. Best-effort; storage may be unavailable.
@@ -768,6 +774,54 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     updateSession,
     writeMessages,
   });
+  const generateFollowUps = useCallback(
+    async (threadId: string, assistantId: string, userMessage: UIMessage) => {
+      if (
+        genieSpace ||
+        (followUpSuggestions !== "auto" && followUpSuggestions !== "generated")
+      ) {
+        return;
+      }
+      const assistant = getSession(threadId).messages.find(
+        (message) => message.id === assistantId && message.role === "assistant",
+      );
+      if (!assistant) return;
+      const userText = messageTextFromParts(userMessage.parts).trim();
+      const answer = messageTextFromParts(assistant.parts).trim();
+      if (!userText || !answer) return;
+      try {
+        const questions = await mastraClient.generateSuggestions({
+          context: { "User message": userText, "Assistant answer": answer },
+          maxSuggestions: mastraClient.followUpSuggestionLimit,
+          existingSuggestions: [userText],
+        });
+        if (questions.length === 0) return;
+        const messages = getSession(threadId).messages;
+        const current = messages.find((message) => message.id === assistantId);
+        if (
+          !current ||
+          current.parts.some((part) => part.type === FOLLOW_UP_SUGGESTIONS_PART_TYPE)
+        ) {
+          return;
+        }
+        const part = {
+          type: FOLLOW_UP_SUGGESTIONS_PART_TYPE,
+          data: { questions, source: "model" as const },
+        } as UIMessage["parts"][number];
+        writeMessages(
+          threadId,
+          messages.map((message) =>
+            message.id === assistantId
+              ? { ...message, parts: [...message.parts, part] }
+              : message,
+          ),
+        );
+      } catch (error) {
+        logger.warn("follow-up suggestion generation failed", { error: toError(error) });
+      }
+    },
+    [followUpSuggestions, genieSpace, getSession, mastraClient, writeMessages],
+  );
   const driveStream = useCallback(
     async (
       threadId: string,
@@ -870,29 +924,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
               : prev,
           );
         }
-        if (enableThreads) {
-          const synchronized = await syncThreads();
-          const generatedTitle = synchronized
-            .find((thread) => thread.id === sessionThreadId)
-            ?.title?.trim();
-          if (generatedTitle) {
-            setProvisionalTitles((prev) => ({
-              ...prev,
-              [sessionThreadId]: generatedTitle,
-            }));
-            setOptimisticThreads((prev) =>
-              prev[sessionThreadId]
-                ? {
-                    ...prev,
-                    [sessionThreadId]: {
-                      ...prev[sessionThreadId],
-                      title: generatedTitle,
-                    },
-                  }
-                : prev,
-            );
-          }
-        }
         updateSession(sessionThreadId, (session) => {
           if (session.runToken !== token) return session;
           return {
@@ -903,11 +934,14 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             runId: runIdRef.current,
           };
         });
+        refreshThreadsSoon();
         if (getSession(sessionThreadId).runToken === token) {
           const completedRunId = runIdRef.current;
           if (completedRunId) removeStoredActiveRun(activeRunsKey, completedRunId);
           // Turn finished on its own: start the oldest queued steer, if any.
           drainQueueRef.current(sessionThreadId);
+          const userMessage = lastUserMessage(getSession(sessionThreadId).messages);
+          if (userMessage) void generateFollowUps(sessionThreadId, assistantId, userMessage);
         }
       } catch (caught) {
         // A failed turn may still have created its server-side thread.
@@ -955,10 +989,10 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       activeRunsKey,
       enableThreads,
       getSession,
+      generateFollowUps,
       mastraClient,
       processStream,
       refreshThreadsSoon,
-      syncThreads,
       updateSession,
       writeMessages,
     ],
@@ -1009,6 +1043,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           model,
           aiDecideStrategy: aiDecideStrategyRef.current,
           reasoningEffort: turnReasoningEffort,
+          generateFollowUpSuggestions: false,
           requestContext,
           signal,
         });
@@ -1028,7 +1063,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   const recoveredRunsKeyRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!persistenceReady || mastraClient.backgroundTurns) return;
-    for (const run of readStoredActiveRuns(activeRunsKey)) {
+    for (const run of activeRunsForThread(readStoredActiveRuns(activeRunsKey), requestedThreadId)) {
       removeStoredActiveRun(activeRunsKey, run.runId);
     }
   }, [activeRunsKey, mastraClient.backgroundTurns, persistenceReady]);
@@ -1041,7 +1076,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       return;
     }
     recoveredRunsKeyRef.current = activeRunsKey;
-    for (const run of readStoredActiveRuns(activeRunsKey)) {
+    for (const run of activeRunsForThread(readStoredActiveRuns(activeRunsKey), requestedThreadId)) {
       const session = getSession(run.threadId);
       if (isSessionRunning(session) || session.runId === run.runId) continue;
       updateSession(run.threadId, (current) => ({
@@ -1083,6 +1118,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     getSession,
     mastraClient,
     persistenceReady,
+    requestedThreadId,
     updateSession,
     writeMessages,
   ]);
@@ -1737,7 +1773,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     onStop: stop,
     suggestions,
     emptyState: options.emptyState,
-    followUpSuggestions: mastraClient.followUpSuggestions,
+    followUpSuggestions,
     followUpSuggestionLimit: mastraClient.followUpSuggestionLimit,
     showSelectedModel: options.showSelectedModel ?? false,
     metrics: options.metrics,

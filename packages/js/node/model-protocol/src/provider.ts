@@ -10,7 +10,13 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { invoke } from "@dbx-tools/model";
 import { parseRecord, trimToNull } from "@dbx-tools/shared-core";
 import {
+  type LanguageModelMiddleware,
+  wrapLanguageModel,
+} from "ai";
+import {
+  repairAnthropicResponseStream,
   rewriteServingRequest,
+  repairResponsesResponseStream,
   rewriteServingResponseBody,
   rewriteServingResponseStream,
 } from "./serving-wire.ts";
@@ -42,35 +48,108 @@ export function createDatabricksLanguageModel(
   options: DatabricksLanguageModelOptions,
 ): DatabricksLanguageModel {
   const headers = { ...options.headers };
+  let model: DatabricksLanguageModel;
   switch (options.protocol) {
     case "responses":
-      return createOpenResponses({
+      model = createOpenResponses({
         name: options.providerName ?? "openai",
         url: invoke.responsesUrl(options.host),
         headers,
-        ...(options.fetch ? { fetch: options.fetch } : {}),
+        fetch: createDatabricksResponsesFetch(options.fetch),
       })(options.modelId);
+      break;
     case "anthropic":
-      return createAnthropic({
+      model = createAnthropic({
         name: options.providerName ?? "anthropic",
         baseURL: invoke.anthropicBaseUrl(options.host),
         authToken: bearerToken(headers),
         headers,
-        ...(options.fetch ? { fetch: options.fetch } : {}),
+        fetch: createDatabricksAnthropicFetch(options.fetch),
       })(options.modelId);
+      break;
     case "chat":
-      return createOpenAICompatible({
+      model = createOpenAICompatible({
         name: options.providerName ?? "openai",
         baseURL: invoke.servingEndpointsUrl(options.host),
         headers,
         supportsStructuredOutputs: true,
         fetch: createDatabricksServingFetch(options.fetch, options.host, options.modelId),
       }).chatModel(options.modelId);
+      break;
     default: {
       const protocol: never = options.protocol;
       throw new Error(`Unsupported Databricks model protocol: ${protocol}`);
     }
   }
+  return wrapLanguageModel({ model, middleware: emptyToolInputMiddleware });
+}
+
+const emptyToolInputMiddleware: LanguageModelMiddleware = {
+  specificationVersion: "v4",
+  async wrapStream({ doStream }) {
+    const result = await doStream();
+    type StreamPart = Awaited<ReturnType<typeof doStream>>["stream"] extends ReadableStream<
+      infer Part
+    >
+      ? Part
+      : never;
+    const input = new Map<string, boolean>();
+    return {
+      ...result,
+      stream: result.stream.pipeThrough(
+        new TransformStream<StreamPart, StreamPart>({
+          transform(part, controller) {
+            if (part.type === "tool-input-start") {
+              input.set(part.id, false);
+              controller.enqueue(part);
+              return;
+            }
+            if (part.type === "tool-input-delta") {
+              if (part.delta === "") return;
+              input.set(part.id, true);
+              controller.enqueue(part);
+              return;
+            }
+            if (part.type === "tool-input-end") {
+              if (input.get(part.id) === false) {
+                controller.enqueue({ type: "tool-input-delta", id: part.id, delta: "{}" });
+              }
+              input.delete(part.id);
+            }
+            if (part.type === "tool-call" && part.input.trim() === "") {
+              controller.enqueue({ ...part, input: "{}" });
+              return;
+            }
+            controller.enqueue(part);
+          },
+        }),
+      ),
+    };
+  },
+};
+
+/** Build a provider-local fetch that materializes empty Anthropic tool arguments. */
+export function createDatabricksAnthropicFetch(
+  fetcher: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
+): typeof globalThis.fetch {
+  return (async (input, init) => {
+    const response = await fetcher(input, init);
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.includes("text/event-stream") || !response.body) return response;
+    return rebuildServingResponse(response, repairAnthropicResponseStream(response.body));
+  }) as typeof globalThis.fetch;
+}
+
+/** Build a provider-local fetch that repairs completed Responses streams. */
+export function createDatabricksResponsesFetch(
+  fetcher: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
+): typeof globalThis.fetch {
+  return (async (input, init) => {
+    const response = await fetcher(input, init);
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.includes("text/event-stream") || !response.body) return response;
+    return rebuildServingResponse(response, repairResponsesResponseStream(response.body));
+  }) as typeof globalThis.fetch;
 }
 
 /**

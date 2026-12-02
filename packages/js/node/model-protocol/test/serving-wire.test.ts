@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 
 import { createDatabricksServingFetch } from "../src/provider.ts";
 import {
+  repairAnthropicResponseStream,
+  repairResponsesResponseStream,
   rewriteServingBody,
   rewriteServingRequest,
   rewriteServingResponseBody,
@@ -164,6 +166,238 @@ describe("serving request sanitize", () => {
 });
 
 describe("serving response sanitize", () => {
+  it("materializes empty Anthropic tool input without corrupting non-empty input", async () => {
+    const frames = [
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "tool_use", id: "tool-0", name: "empty", input: {} },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "input_json_delta", partial_json: "" },
+      },
+      { type: "content_block_stop", index: 0 },
+      {
+        type: "content_block_start",
+        index: 1,
+        content_block: { type: "tool_use", id: "tool-1", name: "search", input: {} },
+      },
+      {
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "input_json_delta", partial_json: "" },
+      },
+      {
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "input_json_delta", partial_json: '{"query":"metrics"}' },
+      },
+      { type: "content_block_stop", index: 1 },
+    ];
+    const source = new Response(
+      frames.map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`).join(""),
+    ).body!;
+
+    const repaired = await new Response(repairAnthropicResponseStream(source)).text();
+    const deltas = repaired
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)))
+      .filter((event) => event.type === "content_block_delta")
+      .map((event) => event.delta.partial_json);
+
+    assert.deepEqual(deltas, ["{}", '{"query":"metrics"}']);
+  });
+
+  it("completes a Responses stream when every announced output item finished", async () => {
+    const frames = [
+      {
+        type: "response.created",
+        sequence_number: 0,
+        response: { id: "resp-1", object: "response", status: "in_progress", output: [] },
+      },
+      {
+        type: "response.output_item.added",
+        sequence_number: 1,
+        output_index: 0,
+        item: { id: "msg-1", type: "message", status: "in_progress", content: [] },
+      },
+      {
+        type: "response.output_item.done",
+        sequence_number: 2,
+        output_index: 0,
+        item: {
+          id: "msg-1",
+          type: "message",
+          status: "completed",
+          content: [{ type: "output_text", text: "done", annotations: [] }],
+        },
+      },
+    ];
+    const source = new Response(
+      frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join(""),
+    ).body!;
+
+    const repaired = await new Response(repairResponsesResponseStream(source)).text();
+    const events = repaired
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)));
+
+    assert.equal(events.at(-1).type, "response.completed");
+    assert.equal(events.at(-1).sequence_number, 3);
+    assert.equal(events.at(-1).response.status, "completed");
+    assert.deepEqual(events.at(-1).response.output, [frames[2]!.item]);
+  });
+
+  it("completes a fully finished Responses stream without waiting for the upstream socket", async () => {
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        for (const frame of [
+          {
+            type: "response.created",
+            sequence_number: 0,
+            response: { id: "resp-open", object: "response", status: "in_progress", output: [] },
+          },
+          {
+            type: "response.output_item.added",
+            sequence_number: 1,
+            output_index: 0,
+            item: { id: "msg-open", type: "message", status: "in_progress", content: [] },
+          },
+          {
+            type: "response.output_item.done",
+            sequence_number: 2,
+            output_index: 0,
+            item: {
+              id: "msg-open",
+              type: "message",
+              status: "completed",
+              content: [{ type: "output_text", text: "done", annotations: [] }],
+            },
+          },
+        ]) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
+        }
+      },
+    });
+
+    const repaired = repairResponsesResponseStream(source);
+    const text = await Promise.race([
+      new Response(repaired).text(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("repaired stream did not terminate")), 2_000),
+      ),
+    ]);
+
+    assert.match(text, /"type":"response\.completed"/);
+  });
+
+  it("closes after forwarding a real terminal event without waiting for the upstream socket", async () => {
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            `event: response.completed\ndata: ${JSON.stringify({
+              type: "response.completed",
+              sequence_number: 1,
+              response: { id: "resp-terminal", status: "completed", output: [] },
+            })}\n\n`,
+          ),
+        );
+      },
+    });
+
+    const text = await Promise.race([
+      new Response(repairResponsesResponseStream(source)).text(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("terminal stream did not close")), 2_000),
+      ),
+    ]);
+
+    assert.match(text, /"type":"response\.completed"/);
+  });
+
+  it("completes a final-answer text item when Databricks omits item and response terminals", async () => {
+    const frames = [
+      {
+        type: "response.created",
+        sequence_number: 0,
+        response: { id: "resp-text", object: "response", status: "in_progress", output: [] },
+      },
+      {
+        type: "response.output_item.added",
+        sequence_number: 1,
+        output_index: 0,
+        item: {
+          id: "msg-text",
+          type: "message",
+          role: "assistant",
+          status: "in_progress",
+          content: [],
+          phase: "final_answer",
+        },
+      },
+      {
+        type: "response.output_text.done",
+        sequence_number: 2,
+        item_id: "msg-text",
+        output_index: 0,
+        content_index: 0,
+        text: "done",
+      },
+    ];
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        for (const frame of frames) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
+        }
+      },
+    });
+
+    const text = await Promise.race([
+      new Response(repairResponsesResponseStream(source)).text(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("text-only stream did not complete")), 2_000),
+      ),
+    ]);
+    const events = text
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)));
+
+    assert.equal(events.at(-1).type, "response.completed");
+    assert.equal(events.at(-1).response.output[0].status, "completed");
+    assert.equal(events.at(-1).response.output[0].content[0].text, "done");
+  });
+
+  it("does not complete a Responses stream with unfinished output", async () => {
+    const frames = [
+      {
+        type: "response.created",
+        sequence_number: 0,
+        response: { id: "resp-1", object: "response", status: "in_progress", output: [] },
+      },
+      {
+        type: "response.output_item.added",
+        sequence_number: 1,
+        output_index: 0,
+        item: { id: "msg-1", type: "message", status: "in_progress", content: [] },
+      },
+    ];
+    const source = new Response(
+      frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join(""),
+    ).body!;
+
+    const repaired = await new Response(repairResponsesResponseStream(source)).text();
+
+    assert.doesNotMatch(repaired, /response\.completed/);
+  });
+
   it("flattens Gemini's content parts to the string the AI SDK expects", () => {
     const result = JSON.parse(rewriteServingResponseBody(JSON.stringify(geminiPartsResponse)));
     assert.equal(result.choices[0].message.content, "Fuel Mart Weekly Sales Summary");

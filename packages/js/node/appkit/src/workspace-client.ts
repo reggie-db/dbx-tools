@@ -200,10 +200,20 @@ function proxyCallSurface(
       if (typeof value === "function") {
         const existingMethod = methods.get(property);
         if (existingMethod) return existingMethod;
-        const method = (...args: unknown[]) =>
-          state.storage.run(context, () =>
-            wrapCallResult(state, context, Reflect.apply(value, current, args)),
-          );
+        const method =
+          property === "authenticate"
+            ? async (...args: unknown[]) => {
+                await state.storage.run(context, () => Reflect.apply(value, current, args));
+                const headers = args[0];
+                if (!(headers instanceof Headers)) return;
+                for (const [name, headerValue] of Object.entries(await context.headers())) {
+                  headers.set(name, headerValue);
+                }
+              }
+            : (...args: unknown[]) =>
+                state.storage.run(context, () =>
+                  wrapCallResult(state, context, Reflect.apply(value, current, args)),
+                );
         methods.set(property, method);
         return method;
       }
@@ -393,7 +403,8 @@ function isCallSurface(value: unknown): value is object {
   while (owner && owner !== Object.prototype) {
     for (const property of Reflect.ownKeys(owner)) {
       if (property === "constructor") continue;
-      if (typeof Reflect.getOwnPropertyDescriptor(owner, property)?.value === "function") return true;
+      if (typeof Reflect.getOwnPropertyDescriptor(owner, property)?.value === "function")
+        return true;
     }
     owner = Reflect.getPrototypeOf(owner);
   }

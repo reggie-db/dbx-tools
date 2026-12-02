@@ -67,8 +67,12 @@ export function gatewayModelTokenLimits(target: ModelTarget): GatewayModelTokenL
     positiveTokenLimit(limits?.output) ?? FALLBACK_OUTPUT_TOKENS,
     Math.max(1, contextWindow - 1),
   );
+  const fallbackInput = Math.max(
+    1,
+    contextWindow - Math.min(FALLBACK_OUTPUT_TOKENS, Math.max(1, contextWindow - 1)),
+  );
   const input = Math.min(
-    positiveTokenLimit(limits?.input) ?? Math.max(1, contextWindow - output),
+    positiveTokenLimit(limits?.input) ?? fallbackInput,
     contextWindow,
   );
   const clientTruncation = Math.max(

@@ -7,6 +7,7 @@ import type { MastraPluginConfig } from "../src/config.ts";
 import {
   buildFollowUpSuggestionsProcessor,
   buildFollowUpSuggestionsTransform,
+  FOLLOW_UP_GENERATION_ENABLED_KEY,
   FOLLOW_UP_NATIVE_QUESTIONS_KEY,
   FOLLOW_UP_RUN_ID_KEY,
   FOLLOW_UP_USER_TEXT_KEY,
@@ -34,9 +35,43 @@ describe("follow-up suggestion config", () => {
 });
 
 describe("native Mastra output integration", () => {
+  test("skips blocking generation when the client owns post-turn suggestions", async () => {
+    const config = { followUpSuggestions: true } satisfies MastraPluginConfig;
+    const requestContext = new RequestContext();
+    requestContext.setRaw(FOLLOW_UP_GENERATION_ENABLED_KEY, false);
+    requestContext.setRaw(FOLLOW_UP_USER_TEXT_KEY, "How did revenue change?");
+    const messageList = new MessageList().add(
+      {
+        id: "answer-client-generated",
+        role: "assistant",
+        parts: [{ type: "text", text: "Revenue increased." }],
+      },
+      "response",
+    );
+    let called = false;
+    const processor = buildFollowUpSuggestionsProcessor(config, async () => {
+      called = true;
+      return ["Which region contributed most?"];
+    });
+
+    await processor?.processOutputResult?.({
+      result: {
+        text: "Revenue increased.",
+        finishReason: "stop",
+        steps: [],
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      },
+      messageList,
+      requestContext,
+    } as never);
+
+    expect(called).toBe(false);
+  });
+
   test("auto generates fallback questions when Genie supplies none", async () => {
     const config = { followUpSuggestions: true } satisfies MastraPluginConfig;
     const requestContext = new RequestContext();
+    requestContext.setRaw(FOLLOW_UP_GENERATION_ENABLED_KEY, true);
     requestContext.setRaw(FOLLOW_UP_RUN_ID_KEY, "run-no-native");
     requestContext.setRaw(FOLLOW_UP_USER_TEXT_KEY, "How did revenue change?");
     requestContext.setRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY, []);
@@ -83,6 +118,7 @@ describe("native Mastra output integration", () => {
   test("auto persists and streams generated questions after considering Genie", async () => {
     const config = { followUpSuggestions: true } satisfies MastraPluginConfig;
     const requestContext = new RequestContext();
+    requestContext.setRaw(FOLLOW_UP_GENERATION_ENABLED_KEY, true);
     requestContext.setRaw(FOLLOW_UP_RUN_ID_KEY, "run-1");
     requestContext.setRaw(FOLLOW_UP_USER_TEXT_KEY, "How did revenue change?");
     requestContext.setRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY, ["Show revenue by region"]);
@@ -191,6 +227,7 @@ describe("native Mastra output integration", () => {
   test("generated mode ignores native questions and failures stay open", async () => {
     const config = { followUpSuggestions: "generated" } satisfies MastraPluginConfig;
     const requestContext = new RequestContext();
+    requestContext.setRaw(FOLLOW_UP_GENERATION_ENABLED_KEY, true);
     requestContext.setRaw(FOLLOW_UP_USER_TEXT_KEY, "How did revenue change?");
     requestContext.setRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY, ["Show revenue by region"]);
     let received: SuggestFollowUpsOptions | undefined;

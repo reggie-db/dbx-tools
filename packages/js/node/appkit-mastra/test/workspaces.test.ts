@@ -9,7 +9,7 @@ import { CacheManager, type WorkspaceClient } from "@databricks/appkit";
 import type { FilesCacheExports } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
 import { MemoryFileSystem, type CacheValue, type FileSystemCache } from "@dbx-tools/shared-fs";
-import { isEventedAgent } from "@mastra/core/agent/durable";
+import { isDurableAgent } from "@mastra/core/agent/durable";
 import { RequestContext } from "@mastra/core/request-context";
 import { createSkill } from "@mastra/core/skills";
 import { createTool } from "@mastra/core/tools";
@@ -852,7 +852,7 @@ describe("databricksWorkspace skill source identity", () => {
 });
 
 describe("agent workspace selection", () => {
-  it("uses evented durable agents by default with an explicit opt-out", async () => {
+  it("uses local durable agents by default with an explicit opt-out", async () => {
     const durable = await buildAgents({
       config: { agents: { analyst: { instructions: "Answer directly." } } },
       context: undefined,
@@ -867,8 +867,8 @@ describe("agent workspace selection", () => {
       log: logger("test/agents"),
     });
 
-    assert.equal(isEventedAgent(durable.agents.analyst), true);
-    assert.equal(isEventedAgent(attached.agents.analyst), false);
+    assert.equal(isDurableAgent(durable.agents.analyst), true);
+    assert.equal(isDurableAgent(attached.agents.analyst), false);
   });
 
   it("allows one agent to opt out of durable background turns", async () => {
@@ -883,8 +883,8 @@ describe("agent workspace selection", () => {
       log: logger("test/agents"),
     });
 
-    assert.equal(isEventedAgent(built.agents.durable), true);
-    assert.equal(isEventedAgent(built.agents.attached), false);
+    assert.equal(isDurableAgent(built.agents.durable), true);
+    assert.equal(isDurableAgent(built.agents.attached), false);
   });
 
   it("tells agents to batch independent tool calls", async () => {
@@ -955,7 +955,9 @@ describe("agent workspace selection", () => {
       instructions,
       /Exclude that first line before calculating content character counts/,
     );
-    assert.match(instructions, /Call a directly exposed tool directly/);
+    assert.match(instructions, /Use search_tools to find relevant tools/);
+    assert.match(instructions, /Search results are loaded automatically/);
+    assert.match(instructions, /Call a loaded tool directly/);
     assert.match(instructions, /Keep dependent calls as direct sequential tool calls/);
     assert.match(instructions, /Do not wrap a single ordinary tool call in execute_typescript/);
     assert.ok(
@@ -963,6 +965,7 @@ describe("agent workspace selection", () => {
       "hybrid routing guidance must follow Mastra's Code Mode contract",
     );
     assert.ok(tools && "execute_typescript" in tools);
+    assert.ok(await built.agents.analyst?.resolveProcessorById("tool-search"));
     assert.equal(await built.agents.analyst?.getWorkspace(), workspace);
   });
 

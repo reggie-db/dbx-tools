@@ -177,6 +177,10 @@ describe("AppKit workspace authentication", () => {
         ),
       );
       assert.equal(secondHeaderCalls, 3);
+      const authenticatedHeaders = new Headers();
+      await firstClient.authenticate(authenticatedHeaders);
+      assert.equal(authenticatedHeaders.get("authorization"), "Bearer first-token-6");
+      assert.equal(authenticatedHeaders.get("x-databricks-workspace-id"), "1234567890123456");
 
       await globalThis.fetch("https://profile.example.com/api/2.0/outside", {
         headers: {
@@ -288,11 +292,7 @@ describe("AppKit workspace authentication", () => {
   });
 });
 
-function authClient(
-  host: string,
-  workspaceId: string,
-  nextToken: () => string,
-): AuthClient {
+function authClient(host: string, workspaceId: string, nextToken: () => string): AuthClient {
   return {
     host,
     workspaceId,
@@ -334,4 +334,3 @@ function assertHeaders(
   const request = matching.request;
   assert.equal(request.headers.get("x-databricks-workspace-id"), expected.workspaceId);
 }
-

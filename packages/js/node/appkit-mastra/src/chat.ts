@@ -10,14 +10,13 @@ import {
   MODEL_ROUTE_PART_TYPE,
   MODEL_USAGE_PART_TYPE,
   RESPONSE_COMPLETE_PART_TYPE,
-  THREAD_TITLE_PART_TYPE,
   isStaleMastraResumeError,
   STALE_MASTRA_RESUME_STREAM_TEXT,
 } from "@dbx-tools/shared-mastra";
 import { handleChatStream, toAISdkStream } from "@mastra/ai-sdk";
 import type { Agent } from "@mastra/core/agent";
-import { isEventedAgent } from "@mastra/core/agent/durable";
-import type { EventedAgent } from "@mastra/core/agent/durable";
+import { isDurableAgent } from "@mastra/core/agent/durable";
+import type { DurableAgent } from "@mastra/core/agent/durable";
 import type { RequestContext } from "@mastra/core/request-context";
 import { registerApiRoute } from "@mastra/core/server";
 import type { DataChunkType, MastraStreamTransform } from "@mastra/core/stream";
@@ -27,6 +26,7 @@ import { activeChatTracingOptions } from "./_telemetry.ts";
 import type { MastraPluginConfig } from "./config.ts";
 import {
   buildFollowUpSuggestionsTransform,
+  FOLLOW_UP_GENERATION_ENABLED_KEY,
   FOLLOW_UP_NATIVE_QUESTIONS_KEY,
   FOLLOW_UP_RUN_ID_KEY,
   FOLLOW_UP_USER_TEXT_KEY,
@@ -34,7 +34,6 @@ import {
 } from "./follow-up-suggestions.ts";
 import { requestMemoryScope, withRequestMemoryScope } from "./memory.ts";
 import { modelRoutePartData, modelUsagePartData } from "./model-usage.ts";
-import { titleModel, TITLE_INSTRUCTIONS } from "./summarize.ts";
 
 const logger = log.logger("mastra/chat");
 
@@ -132,7 +131,7 @@ export function buildModelUsageTransform(
 function chatStreamTransforms(
   runId: string,
   generatedFollowUps: boolean,
-  titleSettled?: Promise<string | undefined>,
+  startTitle?: () => Promise<string | undefined>,
   requestContext?: RequestContext,
 ): readonly MastraStreamTransform[] {
   return [
@@ -140,20 +139,29 @@ function chatStreamTransforms(
     buildResponseCompleteTransform(),
     ...(requestContext ? [buildModelUsageTransform(requestContext, runId)] : []),
     ...(generatedFollowUps ? [buildFollowUpSuggestionsTransform(runId)] : []),
-    ...(titleSettled ? [buildThreadTitleTransform(titleSettled)] : []),
+    ...(startTitle ? [buildThreadTitleTransform(startTitle)] : []),
   ];
 }
 
-type ThreadTitleAgent = Pick<Agent, "generateTitleFromUserMessage" | "getMemory">;
+type ThreadTitleAgent = Pick<Agent, "getMemory">;
+const THREAD_TITLE_MAX_LENGTH = 80;
+
+function threadTitleFromUserText(userText: string): string | undefined {
+  const title = userText.replace(/\s+/gu, " ").trim();
+  if (!title) return undefined;
+  if (title.length <= THREAD_TITLE_MAX_LENGTH) return title;
+  const shortened = title.slice(0, THREAD_TITLE_MAX_LENGTH + 1);
+  const boundary = shortened.lastIndexOf(" ");
+  return `${shortened.slice(0, boundary > 0 ? boundary : THREAD_TITLE_MAX_LENGTH).trimEnd()}…`;
+}
 
 /** Start one title generation and persistence future for a new thread. */
 export function startThreadTitle(options: {
   agent: ThreadTitleAgent;
-  config: MastraPluginConfig;
   requestContext: RequestContext;
   userText: string | undefined;
 }): Promise<string | undefined> {
-  const { agent, config, requestContext, userText } = options;
+  const { agent, requestContext, userText } = options;
   const scope = requestMemoryScope(requestContext);
   if (!scope || !userText) return Promise.resolve(undefined);
 
@@ -163,14 +171,7 @@ export function startThreadTitle(options: {
     const existing = await memory.getThreadById({ threadId: scope.thread });
     if (existing?.title?.trim()) return undefined;
 
-    const title = (
-      await agent.generateTitleFromUserMessage({
-        message: userText,
-        requestContext,
-        model: titleModel(config),
-        instructions: TITLE_INSTRUCTIONS,
-      })
-    )?.trim();
+    const title = threadTitleFromUserText(userText);
     if (!title) return undefined;
 
     const current = await memory.getThreadById({ threadId: scope.thread });
@@ -191,27 +192,22 @@ export function startThreadTitle(options: {
   });
 }
 
-/** Hold the terminal finish until the shared title future has persisted. */
+/** Start title persistence after the answer completes without delaying the stream. */
 export function buildThreadTitleTransform(
-  titleSettled: Promise<string | undefined>,
+  startTitle: () => Promise<string | undefined>,
 ): MastraStreamTransform {
-  return () =>
-    new TransformStream({
-      async transform(chunk, controller) {
-        if (chunk.type === "finish") {
-          const title = await titleSettled;
-          if (title) {
-            const part: DataChunkType = {
-              type: THREAD_TITLE_PART_TYPE,
-              data: { title },
-              transient: true,
-            };
-            controller.enqueue(part as never);
-          }
-        }
+  return () => {
+    let started = false;
+    return new TransformStream({
+      transform(chunk, controller) {
         controller.enqueue(chunk);
+        if (!started && chunk.type === RESPONSE_COMPLETE_PART_TYPE) {
+          started = true;
+          void startTitle();
+        }
       },
     });
+  };
 }
 
 interface DeferredChatStreamSource {
@@ -269,7 +265,7 @@ function deferredChatStream(open: () => Promise<DeferredChatStreamSource>): Resp
   });
 }
 
-async function backgroundRunAvailable(agent: EventedAgent, runId: string): Promise<boolean> {
+async function backgroundRunAvailable(agent: DurableAgent, runId: string): Promise<boolean> {
   if (agent.runRegistry.has(runId)) return true;
   const active = await agent.listActiveRuns();
   const run = active.runs.find((candidate) => candidate.runId === runId);
@@ -279,7 +275,7 @@ async function backgroundRunAvailable(agent: EventedAgent, runId: string): Promi
   return Number.isFinite(updatedAt) && Date.now() - updatedAt <= CHAT_REMOTE_RUN_FRESHNESS_MS;
 }
 
-async function observeBackgroundRun(agent: EventedAgent, runId: string) {
+async function observeBackgroundRun(agent: DurableAgent, runId: string) {
   const available = await Promise.race([
     backgroundRunAvailable(agent, runId),
     sleep(CHAT_RUN_OBSERVE_IDLE_TIMEOUT_MS).then(() => false),
@@ -302,9 +298,9 @@ async function observeBackgroundRun(agent: EventedAgent, runId: string) {
   ]);
 }
 
-/** Client request cancellation is detached only for evented background agents. */
+/** Client request cancellation is detached only for durable background agents. */
 export function agentAbortSignal(agent: unknown, signal: AbortSignal): AbortSignal | undefined {
-  return isEventedAgent(agent) ? undefined : signal;
+  return isDurableAgent(agent) ? undefined : signal;
 }
 
 function latestUserText(value: unknown): string | undefined {
@@ -366,9 +362,13 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
           typeof params.runId === "string" && params.runId ? params.runId : crypto.randomUUID();
         const userText = latestUserText(params.messages);
         if (userText) requestContext.setRaw(FOLLOW_UP_USER_TEXT_KEY, userText);
+        requestContext.setRaw(
+          FOLLOW_UP_GENERATION_ENABLED_KEY,
+          params.generateFollowUpSuggestions !== false,
+        );
         requestContext.setRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY, []);
         requestContext.setRaw(FOLLOW_UP_RUN_ID_KEY, runId);
-        const titleSettled = startThreadTitle({ agent, config, requestContext, userText });
+        const startTitle = () => startThreadTitle({ agent, requestContext, userText });
         const tracingOptions = activeChatTracingOptions(undefined);
         return deferredChatStream(async () => {
           return {
@@ -393,7 +393,7 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
               experimentalTransform: chatStreamTransforms(
                 runId,
                 Boolean(followUps && followUps.mode !== "genie"),
-                titleSettled,
+                startTitle,
                 requestContext,
               ),
               version: "v7",
@@ -413,7 +413,7 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
         const runId = context.req.param("runId");
         if (!agentId || !runId) throw new Error("Agent ID and run ID are required");
         const agent = mastra.getAgentById(agentId);
-        if (!isEventedAgent(agent)) {
+        if (!isDurableAgent(agent)) {
           return Response.json(
             { error: `Agent ${agentId} does not support background turns` },
             { status: 409 },
@@ -446,7 +446,7 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
         const runId = context.req.param("runId");
         if (!agentId || !runId) throw new Error("Agent ID and run ID are required");
         const agent = mastra.getAgentById(agentId);
-        if (!isEventedAgent(agent)) {
+        if (!isDurableAgent(agent)) {
           return Response.json(
             { error: `Agent ${agentId} does not support background turns` },
             { status: 409 },

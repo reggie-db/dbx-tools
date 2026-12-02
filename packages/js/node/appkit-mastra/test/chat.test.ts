@@ -6,7 +6,6 @@ import {
   MODEL_ROUTE_PART_TYPE,
   MODEL_USAGE_PART_TYPE,
   RESPONSE_COMPLETE_PART_TYPE,
-  THREAD_TITLE_PART_TYPE,
   type ModelUsagePartData,
 } from "@dbx-tools/shared-mastra";
 import {
@@ -205,37 +204,30 @@ describe("background chat routes", () => {
     );
   });
 
-  it("holds terminal finish until the title future settles", async () => {
+  it("starts title persistence after response completion without delaying finish", async () => {
     let settleTitle!: () => void;
+    let started = 0;
     const titleSettled = new Promise<string>((resolve) => {
       settleTitle = () => resolve("Synchronized Title");
     });
     const stream = new ReadableStream<ChunkType>({
       start(controller) {
-        controller.enqueue({ type: "step-start" } as ChunkType);
+        controller.enqueue({ type: RESPONSE_COMPLETE_PART_TYPE } as ChunkType);
         controller.enqueue({ type: "finish" } as ChunkType);
         controller.close();
       },
-    }).pipeThrough(buildThreadTitleTransform(titleSettled)());
+    }).pipeThrough(
+      buildThreadTitleTransform(() => {
+        started += 1;
+        return titleSettled;
+      })(),
+    );
     const reader = stream.getReader();
 
-    assert.equal((await reader.read()).value?.type, "step-start");
-    const finish = reader.read();
-    assert.equal(
-      await Promise.race([finish.then(() => "finished"), Promise.resolve("waiting")]),
-      "waiting",
-    );
-
-    settleTitle();
-    assert.deepEqual(await finish, {
-      done: false,
-      value: {
-        type: THREAD_TITLE_PART_TYPE,
-        data: { title: "Synchronized Title" },
-        transient: true,
-      },
-    });
+    assert.equal((await reader.read()).value?.type, RESPONSE_COMPLETE_PART_TYPE);
+    assert.equal(started, 1);
     assert.equal((await reader.read()).value?.type, "finish");
+    settleTitle();
   });
 
   it("generates and persists one title for an untitled thread", async () => {
@@ -243,7 +235,6 @@ describe("background chat routes", () => {
     requestContext.set(MASTRA_THREAD_ID_KEY, "thread-7");
     requestContext.set(MASTRA_RESOURCE_ID_KEY, "resource-7");
     const created: unknown[] = [];
-    let generated = 0;
     const memory = {
       getThreadById: async () => null,
       updateThread: async () => {
@@ -256,28 +247,20 @@ describe("background chat routes", () => {
     };
     const agent = {
       getMemory: async () => memory,
-      generateTitleFromUserMessage: async (input: { message?: unknown; model?: unknown }) => {
-        generated += 1;
-        assert.equal(input.message, "Explain fast model routing");
-        assert.equal(typeof input.model, "function");
-        return "Fast Model Routing";
-      },
     };
 
     const title = await startThreadTitle({
       agent: agent as never,
-      config: {},
       requestContext,
       userText: "Explain fast model routing",
     });
 
-    assert.equal(generated, 1);
-    assert.equal(title, "Fast Model Routing");
+    assert.equal(title, "Explain fast model routing");
     assert.deepEqual(created, [
       {
         threadId: "thread-7",
         resourceId: "resource-7",
-        title: "Fast Model Routing",
+        title: "Explain fast model routing",
       },
     ]);
   });
@@ -286,7 +269,6 @@ describe("background chat routes", () => {
     const requestContext = new RequestContext();
     requestContext.set(MASTRA_THREAD_ID_KEY, "thread-7");
     requestContext.set(MASTRA_RESOURCE_ID_KEY, "resource-7");
-    let generated = 0;
     const agent = {
       getMemory: async () => ({
         getThreadById: async () => ({
@@ -295,20 +277,13 @@ describe("background chat routes", () => {
           title: "Existing title",
         }),
       }),
-      generateTitleFromUserMessage: async () => {
-        generated += 1;
-        return "Replacement title";
-      },
     };
 
     await startThreadTitle({
       agent: agent as never,
-      config: {},
       requestContext,
       userText: "Another turn",
     });
-
-    assert.equal(generated, 0);
   });
 
   it("registers chat, observe, and abort endpoints", () => {
@@ -322,7 +297,7 @@ describe("background chat routes", () => {
     );
   });
 
-  it("detaches request cancellation only for evented agents", async () => {
+  it("detaches request cancellation only for durable agents", async () => {
     const durable = await buildAgents({
       config: { agents: { analyst: { instructions: "Answer directly." } } },
       context: undefined,

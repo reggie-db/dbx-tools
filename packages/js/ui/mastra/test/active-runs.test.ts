@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  activeRunsForThread,
   activeRunStorageKey,
   readStoredActiveRuns,
   removeStoredActiveRun,
@@ -17,6 +18,34 @@ function memoryStorage() {
 }
 
 describe("active background run persistence", () => {
+  it("isolates embedded chat recovery to its requested thread", () => {
+    const runs = [
+      {
+        threadId: "one",
+        runId: "run-one",
+        assistantId: "assistant-one",
+        userMessage: { id: "user-one", role: "user" as const, parts: [] },
+        startedAt: 1_000,
+      },
+      {
+        threadId: "two",
+        runId: "run-two",
+        assistantId: "assistant-two",
+        userMessage: { id: "user-two", role: "user" as const, parts: [] },
+        startedAt: 1_000,
+      },
+    ];
+
+    assert.deepEqual(
+      activeRunsForThread(runs, "two").map((run) => run.runId),
+      ["run-two"],
+    );
+    assert.deepEqual(
+      activeRunsForThread(runs).map((run) => run.runId),
+      ["run-one", "run-two"],
+    );
+  });
+
   it("namespaces, restores, and clears reload recovery metadata", () => {
     const storage = memoryStorage();
     const key = activeRunStorageKey("/api/mastra", "support");

@@ -4,7 +4,7 @@ import { modelCatalogRecordFor } from "@dbx-tools/model";
 import { ModelClass } from "@dbx-tools/shared-model";
 import type { ModelCapabilities, ModelTarget } from "@dbx-tools/shared-model-gateway";
 
-import { codexModelSlug, listModelsPayload } from "../src/models.ts";
+import { codexModelSlug, gatewayModelTokenLimits, listModelsPayload } from "../src/models.ts";
 
 const CAPABILITIES: ModelCapabilities = {
   responses: false,
@@ -192,6 +192,16 @@ describe("model gateway catalogue", () => {
     assert.equal(fallbackStandard?.max_output_tokens, 16_000);
     assert.equal(fallbackCodex?.context_window, 128_000);
     assert.equal(fallbackCodex?.truncation_policy.limit, 104_000);
+  });
+
+  it("does not collapse input to one token when only context and output are published", () => {
+    const grok = catalogTarget("databricks-grok-4-7");
+    const limits = gatewayModelTokenLimits(grok);
+
+    assert.equal(limits.contextWindow, 500_000);
+    assert.equal(limits.input, 484_000);
+    assert.equal(limits.output, 499_999);
+    assert.equal(limits.clientTruncation, 476_000);
   });
 
   it("sorts OpenAI models as major-provider families, other chat, then embeddings", () => {

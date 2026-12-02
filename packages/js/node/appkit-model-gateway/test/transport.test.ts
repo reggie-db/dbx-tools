@@ -124,4 +124,39 @@ describe("model gateway transport", () => {
       upstream,
     );
   });
+
+  it("repairs a direct Responses stream that omitted only its terminal event", async () => {
+    const upstream = new Response(
+      [
+        {
+          type: "response.created",
+          sequence_number: 0,
+          response: { id: "resp-1", object: "response", status: "in_progress", output: [] },
+        },
+        {
+          type: "response.output_item.added",
+          sequence_number: 1,
+          output_index: 0,
+          item: { id: "msg-1", type: "message", status: "in_progress", content: [] },
+        },
+        {
+          type: "response.output_item.done",
+          sequence_number: 2,
+          output_index: 0,
+          item: { id: "msg-1", type: "message", status: "completed", content: [] },
+        },
+      ]
+        .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+        .join(""),
+      { headers: { "content-type": "text/event-stream", "content-length": "1" } },
+    );
+
+    const repaired = await repairDatabricksResponse(
+      { upstreamProtocol: "databricks-open-responses" },
+      upstream,
+    );
+
+    assert.equal(repaired.headers.get("content-length"), null);
+    assert.match(await repaired.text(), /"type":"response\.completed"/);
+  });
 });

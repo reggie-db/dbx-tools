@@ -55,6 +55,8 @@ export const FOLLOW_UP_USER_TEXT_KEY = "mastra__follow_up_user_text";
 export const FOLLOW_UP_NATIVE_QUESTIONS_KEY = "mastra__follow_up_native_questions";
 /** Trusted request-context key coordinating one post-turn stream with its processor. */
 export const FOLLOW_UP_RUN_ID_KEY = "mastra__follow_up_run_id";
+/** Trusted request-context switch for clients that generate suggestions out of band. */
+export const FOLLOW_UP_GENERATION_ENABLED_KEY = "mastra__follow_up_generation_enabled";
 
 /** Fully resolved follow-up suggestion settings. */
 export interface ResolvedFollowUpSuggestionsConfig {
@@ -351,6 +353,7 @@ export function buildFollowUpSuggestionsProcessor(
       if (!requestContext || result.finishReason === "abort" || result.finishReason === "error") {
         return messageList;
       }
+      if (requestContext.getRaw(FOLLOW_UP_GENERATION_ENABLED_KEY) !== true) return messageList;
       const runIdValue = requestContext.getRaw(FOLLOW_UP_RUN_ID_KEY);
       const runId = typeof runIdValue === "string" ? runIdValue : undefined;
       const persisted = persistedFollowUpData(messageList);
