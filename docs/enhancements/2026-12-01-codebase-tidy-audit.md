@@ -148,6 +148,11 @@ commands, npm packing, CLI execution, and initial workspace synthesis use that
 single rule. CLI Service retains its package-pinned Bun binary because service
 compilation requires the declared Bun version rather than the caller runtime.
 
+Item 4.7 is complete. Projen's task command helpers now share one private
+subprocess builder for executable resolution, argv copying, environment,
+standard streams, cancellation, and exit checking. The public helpers retain
+their distinct run, spawn, capture, try, and quiet-success return contracts.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |
