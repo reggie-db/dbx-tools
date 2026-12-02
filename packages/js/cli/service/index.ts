@@ -8,7 +8,7 @@ export * as cli from "./src/cli.ts";
 export * as definition from "./src/definition.ts";
 export * as icon from "./src/icon.ts";
 export * as service from "./src/service.ts";
-export { buildServiceCommand } from "./src/cli.ts";
+export { buildServiceCommand, buildConfiguredServiceCommand } from "./src/cli.ts";
 export type { CliServiceDefinitionSource, CliServiceCliDependencies } from "./src/cli.ts";
 export { CliServiceWaitForAuthSchema, CliServiceCommandSchema, CliServiceMenuItemSchema, CliServicePythonPackageSchema, CliServiceDefinitionSchema, defineService, resolveServicePackageBin } from "./src/definition.ts";
 export type { CliServiceWaitForAuth, CliServiceCommand, CliServiceCommandInput, CliServiceMenuItem, CliServicePythonPackage, CliServicePythonPackageInput, CliServiceDefinition, CliServiceDefinitionOptions } from "./src/definition.ts";

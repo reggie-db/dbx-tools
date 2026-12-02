@@ -153,6 +153,11 @@ subprocess builder for executable resolution, argv copying, environment,
 standard streams, cancellation, and exit checking. The public helpers retain
 their distinct run, spawn, capture, try, and quiet-success return contracts.
 
+Item 4.8 is complete. `@dbx-tools/cli-service` now owns the schema-bound service
+installation scaffold: it attaches the consuming CLI's option schema to
+`service install`, parses those values, and supplies them to the definition
+factory. Graphiti and Lakebase proxy use the shared builder.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

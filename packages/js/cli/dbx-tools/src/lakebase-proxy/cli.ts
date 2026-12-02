@@ -2,7 +2,7 @@
 
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
-  buildServiceCommand,
+  buildConfiguredServiceCommand,
   type CliServiceCliDependencies,
   defineService,
   type CliServiceDefinition,
@@ -73,16 +73,13 @@ export function buildProgram(
     const target = options.target ?? options.lakebaseEndpoint!;
     process.stdout.write(`${connectionUrl(target, options.listen.host, options.listen.port)}\n`);
   });
-  let installCommand!: Command;
-  const serviceCommand = buildServiceCommand((serviceOptions) => {
-    return lakebaseProxyServiceDefinition(
-      parseArgs(installCommand, LakebaseProxyOptionsSchema),
-      serviceOptions,
-    );
-  }, dependencies.service);
-  installCommand = serviceCommand.commands.find((command) => command.name() === "install")!;
-  addArgs(installCommand, LakebaseProxyOptionsSchema);
-  program.addCommand(serviceCommand);
+  program.addCommand(
+    buildConfiguredServiceCommand(
+      LakebaseProxyOptionsSchema,
+      (options, serviceOptions) => lakebaseProxyServiceDefinition(options, serviceOptions),
+      dependencies.service,
+    ),
+  );
   return program;
 }
 

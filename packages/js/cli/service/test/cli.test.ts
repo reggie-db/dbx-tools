@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { z } from "zod";
 
-import { buildServiceCommand, type CliServiceCliDependencies } from "../src/cli.ts";
+import {
+  buildConfiguredServiceCommand,
+  buildServiceCommand,
+  type CliServiceCliDependencies,
+} from "../src/cli.ts";
 import type { CliServiceLifecycle } from "../src/service.ts";
 
 interface ExecutedCommand {
@@ -108,6 +113,33 @@ describe("CLI service command", () => {
     });
 
     assert.deepEqual(calls, ["install:true::false:false"]);
+  });
+
+  it("binds owning options to service installation", async () => {
+    const calls: string[] = [];
+    let configuredPort: number | undefined;
+    const schema = z.object({
+      port: z.coerce.number().default(4400).describe("Service port."),
+    });
+    const command = buildConfiguredServiceCommand(
+      schema,
+      (options) => {
+        configuredPort = options.port;
+        return {
+          id: "com.example.gateway",
+          name: "Example Gateway",
+          packageName: "@example/gateway",
+          version: "1.2.3",
+          icon: "/icon.png",
+        };
+      },
+      testDependencies(calls, [], []),
+    );
+
+    await command.parseAsync(["install", "--no-start", "--port", "5500"], { from: "user" });
+
+    assert.equal(configuredPort, 5500);
+    assert.deepEqual(calls, ["install:false::false:auto"]);
   });
 
   it("writes structured status output", async () => {

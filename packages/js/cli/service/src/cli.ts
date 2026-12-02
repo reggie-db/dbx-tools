@@ -7,7 +7,7 @@
  * @module
  */
 
-import { addArgs, parseArgs } from "@dbx-tools/cli-args";
+import { addArgs, parseArgs, type CliObjectSchema } from "@dbx-tools/cli-args";
 import { spawn } from "@dbx-tools/core";
 import { Command } from "commander";
 
@@ -118,6 +118,25 @@ export function buildServiceCommand(
       await service().uninstall();
     });
 
+  return command;
+}
+
+/** Build a service command whose install action accepts an owning option schema. */
+export function buildConfiguredServiceCommand<TSchema extends CliObjectSchema>(
+  schema: TSchema,
+  source: (
+    options: ReturnType<TSchema["parse"]>,
+    serviceOptions?: CliServiceInstallOptions,
+  ) => CliServiceDefinition,
+  dependencies: CliServiceCliDependencies = DEFAULT_DEPENDENCIES,
+): Command {
+  let install!: Command;
+  const command = buildServiceCommand(
+    (serviceOptions) => source(parseArgs(install, schema), serviceOptions),
+    dependencies,
+  );
+  install = command.commands.find((child) => child.name() === "install")!;
+  addArgs(install, schema);
   return command;
 }
 

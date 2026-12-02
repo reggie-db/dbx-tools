@@ -7,8 +7,11 @@ continues after its terminal closes on macOS, Linux, and Windows.
 ## Add service commands
 
 ```ts
-import { buildServiceCommand } from "@dbx-tools/cli-service/cli";
-import { defineService } from "@dbx-tools/cli-service/definition";
+import {
+  buildConfiguredServiceCommand,
+  buildServiceCommand,
+  defineService,
+} from "@dbx-tools/cli-service";
 import { Command } from "commander";
 
 const program = new Command("example");
@@ -65,6 +68,18 @@ defineService(import.meta.url, {
     },
   },
 });
+```
+
+When service installation needs options owned by the consuming CLI, use
+`buildConfiguredServiceCommand`. It adds the schema to `service install` and
+passes the parsed values to the definition factory:
+
+```ts
+program.addCommand(
+  buildConfiguredServiceCommand(OptionsSchema, (options, serviceOptions) =>
+    serviceDefinition(options, serviceOptions),
+  ),
+);
 ```
 
 ## Install and manage the service

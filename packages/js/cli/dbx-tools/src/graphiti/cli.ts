@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { runtime as graphitiRuntime } from "@dbx-tools/appkit-memory/graphiti";
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
-  buildServiceCommand,
+  buildConfiguredServiceCommand,
   type CliServiceCliDependencies,
   defineService,
   type CliServiceDefinition,
@@ -81,15 +81,17 @@ export function buildProgram(
     new Command()
       .name(name)
       .description("Run Graphiti or manage its current-user desktop service")
-      .version(PACKAGE_VERSION, "-v, --version"),
+      .version(PACKAGE_VERSION, "-v, --version")
+      .enablePositionalOptions(),
     GraphitiCliOptionsSchema,
   ).action(async () => {
     await dependencies.run(parseGraphitiOptions(program));
   });
 
   program.addCommand(
-    buildServiceCommand(
-      (serviceOptions) => graphitiServiceDefinition(parseGraphitiOptions(program), serviceOptions),
+    buildConfiguredServiceCommand(
+      GraphitiCliOptionsSchema,
+      (options, serviceOptions) => graphitiServiceDefinition(options, serviceOptions),
       dependencies.service,
     ),
   );
