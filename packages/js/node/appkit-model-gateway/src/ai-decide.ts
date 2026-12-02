@@ -5,7 +5,6 @@
  */
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import { closeCache, createCache, getOrSet } from "@dbx-tools/cache";
 import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import {
   endpointCapabilities,
@@ -26,19 +25,13 @@ import {
 } from "@dbx-tools/shared-model-gateway";
 import { z } from "zod";
 
-import {
-  AppKitSmartRouterProbeStore,
-  SmartRouterContextBuilder,
-  SmartRouterProbeRecordSchema,
-  type SmartRouterProbeRecord,
-  type SmartRouterProbeStore,
-} from "./smart-router.ts";
+import { CapabilityProbeCache, type ProbeStore } from "./_probe-cache.ts";
+import { SmartRouterContextBuilder } from "./smart-router.ts";
 
 const AI_DECIDE_PATH = "/api/2.0/ai-functions/ai-decide";
 const DEFAULT_TIMEOUT_MS = 10_000;
 const PROBE_KEY = "ai-decide-v1";
 const POSITIVE_PROBE_TTL_MS = 5 * 60_000;
-const NEGATIVE_PROBE_TTL_MS = 30_000;
 const PROBE_CACHE_TTL_MS = POSITIVE_PROBE_TTL_MS * 2;
 const logger = log.logger("appkit/model-gateway/ai-decide");
 
@@ -111,18 +104,26 @@ type AiDecideInvoker = (
   timeoutMs: number,
 ) => Promise<unknown>;
 
-type AiDecideProbeCache = ReturnType<typeof createCache>;
-
 /** Select the best sufficient live foundation model through Databricks `ai_decide`. */
 export class AiDecideRouterService {
   private readonly context = new SmartRouterContextBuilder();
-  private readonly probes = new WeakMap<object, AiDecideProbeCache>();
-  private readonly probeCaches = new Set<AiDecideProbeCache>();
+  private readonly probeCache: CapabilityProbeCache;
 
   constructor(
     private readonly invoke: AiDecideInvoker = invokeAiDecide,
-    private readonly probeStore: SmartRouterProbeStore = new AppKitSmartRouterProbeStore(),
-  ) {}
+    probeStore?: ProbeStore,
+  ) {
+    this.probeCache = new CapabilityProbeCache(
+      {
+        cacheTtlMs: PROBE_CACHE_TTL_MS,
+        maxEntries: 1,
+        positiveTtlMs: POSITIVE_PROBE_TTL_MS,
+        refreshIntervalMs: POSITIVE_PROBE_TTL_MS,
+        waitForLoadPersistence: true,
+      },
+      probeStore,
+    );
+  }
 
   async select(
     input: unknown,
@@ -285,32 +286,21 @@ export class AiDecideRouterService {
     } catch {
       return false;
     }
-    const cache = this.probeCache(workspaceClient);
-    const probe = await getOrSet(
-      cache,
-      PROBE_KEY,
-      () => this.loadProbe(endpoints, workspaceClient),
-      {
-        ttl: PROBE_CACHE_TTL_MS,
-        refreshAfterWrite: (value) => this.probeTtl(value.enabled),
-      },
+    return this.probeCache.get(PROBE_KEY, workspaceClient, () =>
+      this.executeProbe(endpoints, workspaceClient),
     );
-    return probe?.enabled ?? false;
   }
 
   /** Stop process-local probe caches after active refreshes settle. */
   dispose(): void {
-    for (const cache of this.probeCaches) void closeCache(cache);
-    this.probeCaches.clear();
+    this.probeCache.dispose();
   }
 
-  private async loadProbe(
+  private async executeProbe(
     endpoints: readonly ServingEndpointSummary[],
     client: WorkspaceClient,
-  ): Promise<SmartRouterProbeRecord> {
-    const stored = await this.readStoredProbe(client);
-    if (stored && stored.expiresAt > Date.now()) return stored;
-    const enabled = await this.select(
+  ): Promise<boolean> {
+    return this.select(
       "Choose the lowest-latency sufficient model for a one-sentence factual answer.",
       endpoints,
       client,
@@ -321,76 +311,10 @@ export class AiDecideRouterService {
         logger.debug("ai_decide capability probe unavailable", { error: toError(error) });
         return false;
       });
-    const probe = this.probeRecord(enabled);
-    await this.writeStoredProbe(probe, client);
-    return probe;
   }
 
   private setProbeValue(client: WorkspaceClient, enabled: boolean): void {
-    const probe = this.probeRecord(enabled);
-    void this.writeProcessProbe(this.probeCache(client), probe);
-    void this.writeStoredProbe(probe, client);
-  }
-
-  private probeRecord(enabled: boolean): SmartRouterProbeRecord {
-    return { enabled, expiresAt: Date.now() + this.probeTtl(enabled) };
-  }
-
-  private probeTtl(enabled: boolean): number {
-    return enabled ? POSITIVE_PROBE_TTL_MS : NEGATIVE_PROBE_TTL_MS;
-  }
-
-  private async readStoredProbe(
-    client: WorkspaceClient,
-  ): Promise<SmartRouterProbeRecord | undefined> {
-    try {
-      const parsed = SmartRouterProbeRecordSchema.safeParse(
-        await this.probeStore.get(PROBE_KEY, client),
-      );
-      return parsed.success ? parsed.data : undefined;
-    } catch (error) {
-      logger.debug("ai_decide probe cache read failed", { error: toError(error) });
-      return undefined;
-    }
-  }
-
-  private async writeProcessProbe(
-    cache: AiDecideProbeCache,
-    probe: SmartRouterProbeRecord,
-  ): Promise<void> {
-    try {
-      await cache.set(PROBE_KEY, probe, { ttl: PROBE_CACHE_TTL_MS });
-    } catch (error) {
-      logger.debug("ai_decide process probe cache write failed", { error: toError(error) });
-    }
-  }
-
-  private async writeStoredProbe(
-    probe: SmartRouterProbeRecord,
-    client: WorkspaceClient,
-  ): Promise<void> {
-    try {
-      await this.probeStore.set(
-        PROBE_KEY,
-        probe,
-        Math.max(1, Math.ceil(PROBE_CACHE_TTL_MS / 1_000)),
-        client,
-      );
-    } catch (error) {
-      logger.debug("ai_decide probe cache write failed", { error: toError(error) });
-    }
-  }
-
-  private probeCache(client: WorkspaceClient): AiDecideProbeCache {
-    const owner =
-      client.config && typeof client.config === "object" ? (client.config as object) : client;
-    let cache = this.probes.get(owner);
-    if (!cache) {
-      cache = createCache({ maxEntries: 1, useClone: false });
-      this.probes.set(owner, cache);
-      this.probeCaches.add(cache);
-    }
-    return cache;
+    this.probeCache.set(PROBE_KEY, client, enabled);
   }
 }
 

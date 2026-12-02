@@ -10,14 +10,13 @@ import type {
   SmartRouterRequest,
 } from "@dbx-tools/shared-model-gateway";
 
+import type { ProbeStore } from "../src/_probe-cache.ts";
 import {
   SmartModelRouter,
   SmartRouterContextBuilder,
   SmartRouterService,
   smartRouterCandidates,
   smartRouterTurnKey,
-  type SmartRouterProbeRecord,
-  type SmartRouterProbeStore,
   type SmartRouterStore,
 } from "../src/smart-router.ts";
 
@@ -353,15 +352,15 @@ class MemoryStore implements SmartRouterStore {
   }
 }
 
-class MemoryProbeStore implements SmartRouterProbeStore {
-  private readonly values = new Map<string, SmartRouterProbeRecord>();
+class MemoryProbeStore implements ProbeStore {
+  private readonly values = new Map<string, unknown>();
   ttlSeconds?: number;
 
   get(key: string): Promise<unknown> {
     return Promise.resolve(this.values.get(key));
   }
 
-  set(key: string, value: SmartRouterProbeRecord, ttlSeconds: number): Promise<void> {
+  set(key: string, value: unknown, ttlSeconds: number): Promise<void> {
     this.values.set(key, value);
     this.ttlSeconds = ttlSeconds;
     return Promise.resolve();

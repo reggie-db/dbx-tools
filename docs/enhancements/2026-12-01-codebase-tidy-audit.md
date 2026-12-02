@@ -130,6 +130,12 @@ Item 4.3 is complete. `@dbx-tools/appkit` now converts Node request headers to
 WHATWG `Headers`, preserving repeated values through `append`; Lakebox upgrades
 and model-gateway inference both use that owner.
 
+Item 4.4 is complete. A private model-gateway capability-probe cache now owns
+identity-scoped process caches, AppKit persistence, probe records, refresh and
+expiration policy, cleanup, and the single negative-probe TTL. Smart Router
+retains only its candidate-menu invalidation, and `ai_decide` retains only its
+probe request.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

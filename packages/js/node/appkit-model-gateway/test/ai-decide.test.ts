@@ -4,8 +4,8 @@ import type { WorkspaceClient } from "@databricks/appkit";
 import { modelCatalogRecordFor } from "@dbx-tools/model";
 import { ModelClass, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 
+import type { ProbeStore } from "../src/_probe-cache.ts";
 import { AiDecideRouterService } from "../src/ai-decide.ts";
-import type { SmartRouterProbeRecord, SmartRouterProbeStore } from "../src/smart-router.ts";
 
 describe("AiDecideRouterService", () => {
   it("sends normalized task context and direct catalog benchmarks", async () => {
@@ -281,8 +281,8 @@ describe("AiDecideRouterService", () => {
   });
 
   it("reuses an identity-scoped cached availability probe before exposing ai-decide", async () => {
-    const values = new Map<string, SmartRouterProbeRecord>();
-    const probeStore: SmartRouterProbeStore = {
+    const values = new Map<string, unknown>();
+    const probeStore: ProbeStore = {
       get: (key) => Promise.resolve(values.get(key)),
       set: (key, value) => {
         values.set(key, value);

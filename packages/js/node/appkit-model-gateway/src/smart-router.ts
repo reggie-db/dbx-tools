@@ -6,7 +6,6 @@
 
 import { createHash } from "node:crypto";
 import { CacheManager, getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import { closeCache, createCache, getOrSet } from "@dbx-tools/cache";
 import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
@@ -22,18 +21,15 @@ import {
   type SmartRouterObservation,
   type SmartRouterRequest,
 } from "@dbx-tools/shared-model-gateway";
-import { z } from "zod";
 
+import { CapabilityProbeCache, type ProbeStore } from "./_probe-cache.ts";
 import { normalizeModelContext, type NormalizedModelContext } from "./model-context.ts";
 import { resolveRoute } from "./router.ts";
 
 const logger = log.logger("appkit/model-gateway/smart-router");
 const ROUTE_CACHE_NAMESPACE = "model-gateway-smart-router";
 const ROUTE_POLICY_VERSION = 1;
-const PROBE_CACHE_NAMESPACE = "model-gateway-smart-router-probe";
-const PROBE_CACHE_VERSION = 1;
 const PROBE_TASK = "Check whether Smart Router can select an available model.";
-const NEGATIVE_PROBE_TTL_MS = 30_000;
 
 /** Runtime settings for Smart Router. */
 export interface SmartRouterSettings {
@@ -79,26 +75,6 @@ export interface SmartRouterStore {
   set(key: string, value: SmartRouterObservation, ttlSeconds: number): Promise<void>;
 }
 
-export const SmartRouterProbeRecordSchema = z
-  .object({
-    enabled: z.boolean().describe("Whether the live Smart Router probe succeeded."),
-    expiresAt: z.number().int().describe("Epoch milliseconds when this probe becomes stale."),
-  })
-  .describe("Persisted Smart Router capability probe result.");
-
-export type SmartRouterProbeRecord = z.infer<typeof SmartRouterProbeRecordSchema>;
-
-/** Optional persistent cache for capability probes. */
-export interface SmartRouterProbeStore {
-  get(key: string, client: WorkspaceClient): Promise<unknown>;
-  set(
-    key: string,
-    value: SmartRouterProbeRecord,
-    ttlSeconds: number,
-    client: WorkspaceClient,
-  ): Promise<void>;
-}
-
 /** Result applied to one concrete gateway request. */
 export interface SmartRouterResult {
   readonly body: Readonly<Record<string, unknown>>;
@@ -135,36 +111,6 @@ export class AppKitSmartRouterStore implements SmartRouterStore {
   }
 }
 
-/** AppKit cache adapter for process- and persistence-backed capability probes. */
-export class AppKitSmartRouterProbeStore implements SmartRouterProbeStore {
-  async get(key: string, client: WorkspaceClient): Promise<unknown> {
-    const cache = appKitCacheManager();
-    if (!cache) return undefined;
-    const identity = await smartRouterProbeIdentity(client);
-    return cache.get(
-      cache.generateKey([PROBE_CACHE_NAMESPACE, PROBE_CACHE_VERSION], `${identity}:${key}`),
-    );
-  }
-
-  async set(
-    key: string,
-    value: SmartRouterProbeRecord,
-    ttlSeconds: number,
-    client: WorkspaceClient,
-  ): Promise<void> {
-    const cache = appKitCacheManager();
-    if (!cache) return;
-    const identity = await smartRouterProbeIdentity(client);
-    await cache.set(
-      cache.generateKey([PROBE_CACHE_NAMESPACE, PROBE_CACHE_VERSION], `${identity}:${key}`),
-      value,
-      { ttl: ttlSeconds },
-    );
-  }
-}
-
-type SmartRouterProbeCache = ReturnType<typeof createCache>;
-
 /** Optional identity and cancellation inputs for one Smart Router call. */
 export interface SmartRouterSelectOptions {
   readonly client?: WorkspaceClient;
@@ -185,17 +131,26 @@ type SmartRouterInvoker = (
 export class SmartRouterService {
   readonly context: SmartRouterContextBuilder;
   private readonly settings: SmartRouterSettings;
-  private readonly probes = new WeakMap<object, SmartRouterProbeCache>();
+  private readonly probeCache: CapabilityProbeCache;
   private readonly probeKeys = new WeakMap<object, Set<string>>();
-  private readonly probeCaches = new Set<SmartRouterProbeCache>();
 
   constructor(
     settings: Partial<SmartRouterSettings> = {},
     private readonly invoke: SmartRouterInvoker = invokeSmartRouter,
-    private readonly probeStore: SmartRouterProbeStore = new AppKitSmartRouterProbeStore(),
+    probeStore?: ProbeStore,
   ) {
     this.settings = { ...SMART_ROUTER_DEFAULT_SETTINGS, ...settings };
     this.context = new SmartRouterContextBuilder(this.settings.contextTokenBudget);
+    this.probeCache = new CapabilityProbeCache(
+      {
+        cacheTtlMs:
+          Math.max(this.settings.probeRefreshIntervalMs, this.settings.probeTtlMs) * 2,
+        maxEntries: 32,
+        positiveTtlMs: this.settings.probeTtlMs,
+        refreshIntervalMs: this.settings.probeRefreshIntervalMs,
+      },
+      probeStore,
+    );
   }
 
   /** Select one offered route for arbitrary input content. */
@@ -224,46 +179,26 @@ export class SmartRouterService {
   ): Promise<boolean> {
     const offered = uniqueCandidates(candidates);
     if (offered.length === 0) return false;
-    const cache = this.probeCache(client);
     const key = probeKey(offered, this.settings.routerName);
     this.rememberProbeKey(client, key);
-    const probe = await getOrSet(cache, key, () => this.loadProbe(key, offered, client), {
-      ttl: this.probeCacheTtlMs(),
-      refreshAfterWrite: (value) => this.probeRefreshAfterWrite(value.enabled),
-    });
-    return probe?.enabled ?? false;
+    return this.probeCache.get(key, client, () => this.executeProbe(offered, client));
   }
 
   /** Stop process-local probe caches after their active refreshes settle. */
   dispose(): void {
-    for (const cache of this.probeCaches) void closeCache(cache);
-    this.probeCaches.clear();
-  }
-
-  private async loadProbe<T>(
-    key: string,
-    candidates: readonly SmartRouterCandidate<T>[],
-    client: WorkspaceClient,
-  ): Promise<SmartRouterProbeRecord> {
-    const stored = await this.readStoredProbe(key, client);
-    if (stored && stored.expiresAt > Date.now()) return stored;
-    return this.executeProbe(key, candidates, client);
+    this.probeCache.dispose();
   }
 
   private async executeProbe<T>(
-    key: string,
     candidates: readonly SmartRouterCandidate<T>[],
     client: WorkspaceClient,
-  ): Promise<SmartRouterProbeRecord> {
-    const enabled = await this.selectTask(PROBE_TASK, candidates, { client })
+  ): Promise<boolean> {
+    return this.selectTask(PROBE_TASK, candidates, { client })
       .then(() => true)
       .catch((error) => {
         logger.debug("Smart Router capability probe unavailable", { error: toError(error) });
         return false;
       });
-    const probe = this.probeRecord(enabled);
-    void this.writeStoredProbe(key, probe, client);
-    return probe;
   }
 
   private setProbeValue<T>(
@@ -273,85 +208,22 @@ export class SmartRouterService {
   ): void {
     const offered = uniqueCandidates(candidates);
     if (offered.length === 0) return;
-    const cache = this.probeCache(client);
     const key = probeKey(offered, this.settings.routerName);
     this.rememberProbeKey(client, key);
-    const probe = this.probeRecord(enabled);
-    void this.writeProcessProbe(cache, key, probe);
-    void this.writeStoredProbe(key, probe, client);
+    this.probeCache.set(key, client, enabled);
   }
 
   private setProbeUnavailable<T>(
     candidates: readonly SmartRouterCandidate<T>[],
     client: WorkspaceClient,
   ): void {
-    const cache = this.probeCache(client);
     const offered = uniqueCandidates(candidates);
     const requestedKey = probeKey(offered, this.settings.routerName);
     this.rememberProbeKey(client, requestedKey);
     const keys = this.probeKeys.get(client.config as object) ?? new Set([requestedKey]);
     for (const key of keys) {
-      const probe = this.probeRecord(false);
-      void this.writeProcessProbe(cache, key, probe);
-      void this.writeStoredProbe(key, probe, client);
+      this.probeCache.set(key, client, false);
     }
-  }
-
-  private probeRecord(enabled: boolean): SmartRouterProbeRecord {
-    return { enabled, expiresAt: Date.now() + this.probeTtl(enabled) };
-  }
-
-  private async readStoredProbe(
-    key: string,
-    client: WorkspaceClient,
-  ): Promise<SmartRouterProbeRecord | undefined> {
-    try {
-      const parsed = SmartRouterProbeRecordSchema.safeParse(await this.probeStore.get(key, client));
-      return parsed.success ? parsed.data : undefined;
-    } catch (error) {
-      logger.debug("Smart Router probe cache read failed", { error: toError(error) });
-      return undefined;
-    }
-  }
-
-  private async writeProcessProbe(
-    cache: SmartRouterProbeCache,
-    key: string,
-    probe: SmartRouterProbeRecord,
-  ): Promise<void> {
-    try {
-      await cache.set(key, probe, { ttl: this.probeCacheTtlMs() });
-    } catch (error) {
-      logger.debug("Smart Router process probe cache write failed", { error: toError(error) });
-    }
-  }
-
-  private async writeStoredProbe(
-    key: string,
-    probe: SmartRouterProbeRecord,
-    client: WorkspaceClient,
-  ): Promise<void> {
-    try {
-      await this.probeStore.set(
-        key,
-        probe,
-        Math.max(1, Math.ceil(this.probeCacheTtlMs() / 1_000)),
-        client,
-      );
-    } catch (error) {
-      logger.debug("Smart Router probe cache write failed", { error: toError(error) });
-    }
-  }
-
-  private probeCache(client: WorkspaceClient): SmartRouterProbeCache {
-    const owner = client.config as object;
-    let cache = this.probes.get(owner);
-    if (!cache) {
-      cache = createCache({ maxEntries: 32, useClone: false });
-      this.probes.set(owner, cache);
-      this.probeCaches.add(cache);
-    }
-    return cache;
   }
 
   private rememberProbeKey(client: WorkspaceClient, key: string): void {
@@ -362,20 +234,6 @@ export class SmartRouterService {
       this.probeKeys.set(owner, keys);
     }
     keys.add(key);
-  }
-
-  private probeCacheTtlMs(): number {
-    return Math.max(this.settings.probeRefreshIntervalMs, this.settings.probeTtlMs) * 2;
-  }
-
-  private probeTtl(enabled: boolean): number {
-    return enabled
-      ? this.settings.probeTtlMs
-      : Math.min(this.settings.probeTtlMs, NEGATIVE_PROBE_TTL_MS);
-  }
-
-  private probeRefreshAfterWrite(enabled: boolean): number {
-    return Math.min(this.settings.probeRefreshIntervalMs, this.probeTtl(enabled));
   }
 
   private async selectTask<T>(
@@ -697,27 +555,6 @@ function probeKey<T>(candidates: readonly SmartRouterCandidate<T>[], routerName:
         `${left.harness}:${left.model}`.localeCompare(`${right.harness}:${right.model}`),
       ),
   });
-}
-
-function appKitCacheManager(): CacheManager | undefined {
-  try {
-    return CacheManager.getInstanceSync();
-  } catch {
-    return undefined;
-  }
-}
-
-async function smartRouterProbeIdentity(client: WorkspaceClient): Promise<string> {
-  const headers = new Headers();
-  const host = (await client.config.getHost()).toString();
-  await client.config.authenticate(headers);
-  return createHash("sha256")
-    .update(host)
-    .update("\0")
-    .update(headers.get("authorization") ?? "")
-    .update("\0")
-    .update(headers.get("x-databricks-workspace-id") ?? "")
-    .digest("hex");
 }
 
 async function invokeSmartRouter(
