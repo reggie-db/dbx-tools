@@ -180,7 +180,15 @@ paths. The browser client uses that owner plus one origin resolver and one
 `DefaultChatTransport` factory for new turns, reconnects, approvals, and run
 abort routes.
 
-## Phase 5: Split oversized modules (no LOC change, better navigation)
+## Phase 5: Split oversized modules (completed by ownership review 2026-12-01)
+
+The current review is recorded in
+[`../research/2026-12-01-phase-5-module-split-review.md`](../research/2026-12-01-phase-5-module-split-review.md).
+The proposed moves were intentionally retained in their current owners. The
+largest files coordinate shared lifecycle or state, already delegate cohesive
+capabilities, or would require a parallel context/configuration model merely to
+cross a file boundary. Phase 6 public-surface pruning precedes any future module
+split so new entry points are not created for exports that should be removed.
 
 | File | LOC | Split |
 | --- | --- | --- |
