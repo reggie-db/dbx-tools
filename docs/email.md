@@ -1,13 +1,43 @@
 # Add approval-gated email
 
-Add model-drafted email with human approval, sender policy, SMTP delivery, and a
-local development outbox to an AppKit or Mastra backend. Browser-safe message
-and result schemas live in
+Add email to an AppKit or Mastra backend while keeping model-generated sends
+behind a human approval step. The same runtime applies sender policy, content
+limits, rendering, and delivery whether a send comes from an agent or
+application code. Browser-safe message and result schemas live in
 [@dbx-tools/shared-email](../packages/js/shared/email), and the reusable React Email
 presentation lives in
 [@dbx-tools/shared-email-template](../packages/js/shared/email-template).
 
-## Quick start
+## Choose the send path
+
+Choose the entry point based on who authorizes the send:
+
+| Use case                                | Entry point                                           | Approval behavior                                                      |
+| --------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| A Mastra agent drafts a message         | `emailTool()`                                         | Suspends the run until the host resumes it with an approval or denial. |
+| A native AppKit agent drafts a message  | `plugins.email.toolkit()`                             | Exposes `email.send` as a write tool for the host's approval gate.     |
+| Application code sends operational mail | `transport.sendEmail()` or `appkit.email.sendEmail()` | Sends immediately. The caller owns authorization and approval.         |
+| Local development or tests              | Any entry point with outbox mode                      | Writes an HTML preview instead of contacting SMTP.                     |
+
+Use SMTP mode for deployed applications. Use outbox mode for local development
+and tests where a real message must not be delivered.
+
+## Understand the approval lifecycle
+
+The Mastra tool validates the draft, suspends the run, and returns the tool call
+to the host UI. The UI presents the recipients, sender, subject, body, and
+attachments. Approval resumes the same stored run and performs the send. Denial
+resumes the run with a denial result and does not contact SMTP.
+
+Suspension requires durable Mastra storage. Register `lakebase()` or configure
+another supported store before using approval-gated email. The package supplies
+the tool and shared presentation components, while the host decides how to show
+the approval and who can approve it.
+
+Direct transport and plugin sends do not enter this lifecycle. Use them only
+after the application has made its own authorization and approval decision.
+
+## Add an approval-gated Mastra tool
 
 Give an agent an email tool that pauses before delivery:
 
@@ -370,7 +400,6 @@ const text = await emailHtml.renderEmailText({
   subject: "Incident update",
   body: "## Status\nResolved.",
 });
-
 ```
 
 `renderEmailHtml()` and `renderEmailText()` render the same shared React Email

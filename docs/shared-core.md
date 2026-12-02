@@ -1,57 +1,49 @@
 # Use shared cross-runtime utilities
 
-Use browser-safe utilities shared by `@dbx-tools/*` packages in browsers,
-workers, Node, Bun, CLIs, and schema packages. The package includes logging,
-options, networking, JSON, hashing, predicates, and other dependency-light
-foundations.
+Use `@dbx-tools/shared-core` when one implementation must work in a browser,
+worker, Node, or Bun process. Its dependency-light utilities handle common
+boundary work such as untrusted JSON, cancellation, error normalization,
+stable identifiers, URL options, and logging without importing host-only APIs.
 
-Import the namespaces that your code uses:
+## Choose the owning package
+
+Keep each concern with the narrowest package that owns its runtime:
+
+| Need                                                                           | Package                                                                                           |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Browser-safe parsing, schemas, async control, hashing, networking, and logging | `@dbx-tools/shared-core`                                                                          |
+| Filesystem, process, executable, configuration, project discovery, or locking  | [@dbx-tools/core](../packages/js/node/core)                                                       |
+| AppKit plugins, request identity, workspace clients, or Databricks operations  | [@dbx-tools/appkit](../packages/js/node/appkit) or the capability package that owns the operation |
+
+Do not move capability policy into shared core to make it reusable. Keep the
+policy with its owning package and use shared core only for the cross-runtime
+mechanics.
+
+## Start with boundary-safe parsing
+
+Parse unknown input without throwing, narrow it to a record, normalize the
+field, and preserve caller cancellation:
 
 ```ts
-import {
-  asyncUtils,
-  brandUtils,
-  environmentUtils,
-  errorUtils,
-  execution,
-  functionUtils,
-  hash,
-  http,
-  json,
-  log,
-  net,
-  object,
-  options,
-  pattern,
-  predicate,
-  stringUtils,
-  token,
-} from "@dbx-tools/shared-core";
+import { asyncUtils, errorUtils, json, stringUtils } from "@dbx-tools/shared-core";
+
+const record = json.parseRecord(await request.text());
+const name = stringUtils.trimToUndefined(record?.name);
+
+if (!name) {
+  return Response.json({ message: "A name is required." }, { status: 400 });
+}
+
+try {
+  await asyncUtils.sleep(250, request.signal);
+  return Response.json({ name });
+} catch (error) {
+  return Response.json({ message: errorUtils.errorMessage(error) }, { status: 500 });
+}
 ```
 
-Node-only helpers live in [@dbx-tools/core](../packages/js/node/core). AppKit and
-Databricks SDK helpers live in [@dbx-tools/appkit](../packages/js/node/appkit).
-
-Use these utilities for:
-
-- Abort-aware async utilities for polling, sleeping, and connecting cancellation
-  across web and Node runtimes.
-- Error normalization for unknown thrown values, nested causes, and HTTP-ish
-  status/message extraction.
-- Deterministic non-cryptographic hashes and short IDs for cache keys, slugs,
-  and generated names.
-- Non-throwing JSON parsing for untrusted input, with record narrowing so parsed
-  data is not cast blindly.
-- String normalization helpers for slugs, identifiers, unique labels, human
-  labels, config lists, and prompt descriptions.
-- Object/iterable, predicate, HTTP, cookie, network, token, memoization, and
-  logging helpers that avoid Node-only dependencies.
-- Namespace exports that make utility call sites explicit without creating a
-  grab-bag default import.
-- A Zod-backed `BrandContext` contract with dbx-tools defaults for browser and
-  library consumers.
-- Shared Zod option schemas for Databricks environment names, normalized URLs,
-  TCP ports, listener addresses, and schema-driven parse/serialization.
+Use the focused sections below when the same workflow also needs polling,
+stable keys, URL and listener option schemas, token claims, or structured logs.
 
 ## Runtime boundary
 

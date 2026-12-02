@@ -1,7 +1,22 @@
 # Configure AppKit backends
 
-Configure Lakebase before Databricks AppKit plugin startup and use AppKit request
-context, typed plugin lookup, and Databricks SDK cancellation from backend code.
+Use `@dbx-tools/appkit` when a Databricks App must resolve configuration or
+provision Lakebase access before AppKit initializes its plugins. The package
+preserves AppKit's application lifecycle and typed plugin exports, then adds
+backend helpers for code that also runs in scripts, tests, or background work.
+
+## Choose native AppKit or dbx-tools
+
+| Requirement                                                                                | Use                                                           |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| The app already has complete runtime environment variables and uses native plugin behavior | Native AppKit `createApp()`                                   |
+| Lakebase or Postgres values must be discovered before a plugin reads them                  | `appkit.createApp()` from `@dbx-tools/appkit`                 |
+| A handler, script, or background task needs safe access to AppKit request context          | The `context` and `identity` helpers from `@dbx-tools/appkit` |
+| One plugin needs typed access to another plugin's exports                                  | The plugin lookup helpers from `@dbx-tools/appkit`            |
+| Standalone Bun or Node code needs profile-aware Lakebase discovery                         | `@dbx-tools/lakebase`                                         |
+
+Use the wrapper only for the setup and reuse behavior that AppKit does not own.
+Continue to register native AppKit plugins and use their public APIs directly.
 
 ## Quick start
 
@@ -15,6 +30,19 @@ await appkit.createApp({
   plugins: [server(), lakebase()],
 });
 ```
+
+At startup, the wrapper performs these operations in order:
+
+1. Resolve enabled configuration sources, including the local profile, bundle,
+   and deployed app environment.
+2. Apply missing environment values and provision configured Lakebase targets.
+3. Run registered interceptors with the computed environment and AppKit
+   lifecycle hooks.
+4. Delegate plugin initialization and request serving to AppKit.
+
+Existing environment variables take precedence unless the caller passes
+explicit options. In a deployed Databricks App, native AppKit authentication
+remains the request identity boundary.
 
 Use these helpers for:
 

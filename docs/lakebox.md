@@ -4,7 +4,16 @@ Use the AppKit Lakebox plugin to give each authenticated application user a
 persistent Linux home, terminal, desktop, OCI image services, and machine
 metrics in one app-managed Databricks Lakebox.
 
-## Install the Lakebox packages
+Choose Lakebox when users or agents need commands, long-lived files, or
+containerized services beyond the Databricks App process. Use normal AppKit
+hosting when the application server itself is the only runtime. Use a
+`FileSystem` implementation when the requirement is file access without a
+Linux workspace.
+
+One Databricks App owns one Lakebox. Authenticated users share the machine but
+receive separate Linux accounts, persistent homes, and service ports.
+
+## Add a Lakebox runtime
 
 ```bash
 bun add @databricks/appkit @dbx-tools/appkit @dbx-tools/appkit-lakebox
@@ -13,9 +22,9 @@ bun add @databricks/appkit @dbx-tools/appkit @dbx-tools/appkit-lakebox
 Add `@dbx-tools/appkit-mastra` when an agent needs the Lakebox workspace
 sandbox. Add `@dbx-tools/ui-lakebox` when the browser needs Lakebox controls.
 
-## Share one runtime
-
-Create one `LakeboxRuntime` and pass it to each integration:
+Create one `LakeboxRuntime` and pass it to every integration that uses the
+machine. This keeps application routes, agent commands, services, metrics, and
+user identity on the same managed resource:
 
 ```ts
 import { lakebase, server } from "@databricks/appkit";
@@ -71,7 +80,8 @@ reads the route prefix from the plugin's client configuration.
 ## Create an image service
 
 Agents use `create_lakebox_service`. REST clients send the same request to the
-plugin service route:
+plugin service route. The following service exposes a Python HTTP server
+through the authenticated Lakebox route:
 
 ```json
 {
@@ -114,6 +124,11 @@ the Databricks platform.
   not expose process data.
 - Lakebase is required for resource identity, replica convergence, and
   last-known service definitions.
+
+Lakebox is application compute, not an alternate source of Databricks
+credentials. Commands and image services that need workspace access must use
+an explicit application-owned integration rather than inheriting the user's
+browser or app-service credentials.
 
 ## <a id="additional-resources"></a> Additional resources
 

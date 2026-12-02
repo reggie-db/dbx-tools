@@ -1,7 +1,25 @@
 # Add memory, search, and approved actions
 
-Combine AppKit tool-provider plugins when an agent needs durable user facts,
-governed search, web access, or communication actions.
+Give an AppKit or Mastra agent the smallest set of tools it needs for durable
+facts, governed application search, public web research, and approved writes.
+Each capability remains an AppKit plugin, so tool calls keep the plugin's
+identity, policy, cancellation, and telemetry behavior.
+
+## Choose the capability
+
+Start with the source or effect that the agent needs:
+
+| Need                                                                         | Use                            | Boundary                                                         |
+| ---------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------- |
+| Durable user or domain facts                                                 | `@dbx-tools/appkit-memory`     | Separate from Mastra thread history and semantic recall.         |
+| Standard Databricks Vector Search queries                                    | Native AppKit `aiSearch`       | Uses the configured AppKit index and identity mode.              |
+| Agent search tools, federated search, index lifecycle, or Lakebase full text | `@dbx-tools/search`            | Extends a native or Lakebase AppKit AI Search provider.          |
+| Public web search or page retrieval                                          | `@dbx-tools/appkit-web-search` | Applies URL policy and optional approval before outbound access. |
+| Model-drafted email                                                          | `@dbx-tools/email`             | Uses a suspended Mastra tool or an AppKit write approval gate.   |
+
+Use Mastra memory for conversation history and semantic recall. Add the memory
+plugin when the agent must save facts that outlive one thread or be recalled by
+another thread for the same actor.
 
 ## Add durable memory
 
@@ -65,12 +83,18 @@ pause for review.
 Lakebase-backed Mastra storage persists the suspended run. The Mastra UI
 renders the draft, lets the user approve or deny it, and resumes the same run.
 
-## Add the tools to Mastra
+## Compose the tools in Mastra
 
-Request each sibling toolkit asynchronously:
+Request each plugin toolkit from the agent, then register the same plugins with
+the AppKit application. This example combines durable memory with native Vector
+Search and the search extension:
 
 ```ts
-import { agents } from "@dbx-tools/appkit-mastra";
+import { createApp, server } from "@databricks/appkit";
+import { aiSearch } from "@databricks/appkit/beta";
+import { memory } from "@dbx-tools/appkit-memory";
+import { agents, mastra } from "@dbx-tools/appkit-mastra";
+import { search } from "@dbx-tools/search";
 
 const support = agents.createAgent({
   instructions: "Use memory and search when they help answer the request.",
@@ -85,11 +109,27 @@ const support = agents.createAgent({
     };
   },
 });
+
+await createApp({
+  plugins: [
+    server(),
+    aiSearch({
+      indexes: {
+        docs: { indexName: "main.support.docs" },
+      },
+    }),
+    search({ index: "main.support.docs" }),
+    memory(),
+    mastra({ agents: { support } }),
+  ],
+});
 ```
 
 Tool execution returns to the owning AppKit plugin, which preserves
 on-behalf-of-user identity, cancellation, telemetry, and trusted resource
-scope.
+scope. Add the web-search or email plugin only when the agent needs that
+capability. Approval-gated tools require durable Mastra storage so the same run
+can resume after the user approves or denies the call.
 
 ## Review boundaries
 

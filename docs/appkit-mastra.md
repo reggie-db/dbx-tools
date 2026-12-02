@@ -4,6 +4,14 @@ Host Mastra agents in a Databricks App with AppKit authentication, streaming
 routes, Lakebase-backed memory, Genie tools, model selection, chart and table
 embeds, Genie or MLflow feedback, and MCP exposure.
 
+The integration keeps each framework responsible for its native behavior:
+
+- AppKit owns application startup, authentication, request context, native
+  plugins, and the HTTP server.
+- Mastra owns agents, tools, workflows, processors, memory, storage, and MCP.
+- `@dbx-tools/appkit-mastra` adapts AppKit plugins and identity to Mastra and
+  publishes typed routes and client configuration for the paired React UI.
+
 ## Quick start
 
 Add an agent and run its command tools in the default Monty runtime:
@@ -24,27 +32,50 @@ durable threads or workspace tools.
 
 ## Choose Mastra, AppKit Agents, or direct Genie
 
-Native AppKit Agents is the shorter path for AppKit-native agent definitions,
-streaming chat, threads, cancellation, and approvals. Choose this package when
-the application already uses Mastra or needs Mastra-specific capabilities:
+| Runtime              | Choose it when                                                                                                            | Conversation history                          | Primary identity boundary                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------- |
+| Native AppKit Agents | The app needs AppKit-native agent definitions, tools, streaming, threads, cancellation, and approvals                     | AppKit Agents runtime                         | AppKit request context                                           |
+| Mastra agent         | The app needs Mastra workflows, MCP, processors, workspaces, memory, its tool ecosystem, or AppKit tools in a Mastra turn | Mastra storage, with Lakebase when registered | AppKit authentication with the configured Mastra identity policy |
+| Direct Genie         | One Genie space can own the conversation without a supervisor agent                                                       | Genie conversation history                    | Signed-in user's on-behalf-of-user identity                      |
 
-- Mastra's larger plugin/tool ecosystem, MCP support, memory/storage model,
-  workflow primitives, and `@mastra/client-js` stream shape.
-- AppKit toolkits as Mastra tools, so Analytics, Files, Genie, and other AppKit
-  ToolProvider plugins stay available without rewriting them.
-- Genie as an agent tool that emits typed progress events, result metadata, and
-  delayed chart/data markers into the same assistant turn.
-- A paired React client in [@dbx-tools/ui-mastra](../packages/js/ui/mastra) with model
-  picking, thread sidebar, approvals, feedback, exports, and inline embeds.
-- Per-request model override and fuzzy endpoint resolution through
-  [@dbx-tools/model](../packages/js/node/model), instead of binding every agent to a fixed
-  endpoint name.
+Mastra can consume AppKit tool-provider plugins, so Analytics, Files, Genie, and
+other native toolkits remain with their AppKit owners. The adapter also supports
+per-request model selection through
+[@dbx-tools/model](../packages/js/node/model), typed Genie progress and result
+events, and the paired [React UI](../packages/js/ui/mastra).
 
 Use direct Genie chat when one Genie space owns the conversation and users don't
 need a supervising agent. Choose Mastra when one turn must combine Genie with
 other tools, approvals, or workflows. Direct Genie keeps conversation history
 in Genie and, when Mastra memory is configured, adds resource-scoped semantic
 recall and saves completed turns to that memory.
+
+## Follow a chat turn
+
+A browser turn crosses these ownership boundaries:
+
+1. `MastraChat` or `MastraAssistant` reads the plugin's published client
+   configuration and sends the message to its AppKit route.
+2. AppKit authenticates the request and provides the trusted application and
+   user context.
+3. The adapter selects the agent, model, thread, and scoped tools. Native AppKit
+   tools keep their existing identity behavior.
+4. Mastra runs the agent or workflow and streams AI SDK events to the browser.
+5. Lakebase-backed Mastra storage persists agent history and memory when it is
+   registered. In direct Genie mode, Genie persists the conversation instead.
+
+Render a route-level chat when the page is dedicated to the conversation:
+
+```tsx
+import { MastraChat } from "@dbx-tools/ui-mastra/react";
+
+<MastraChat agentId="analyst" threadPlacement="auto" showModelPicker />;
+```
+
+Use `MastraAssistant` above the application route outlet when the assistant must
+remain available during navigation. Its desktop dock mode reflows the
+application beside a resizable panel. Closing the panel does not unmount the
+chat driver, so drafts, threads, and active streams remain available.
 
 ## Full app example
 
