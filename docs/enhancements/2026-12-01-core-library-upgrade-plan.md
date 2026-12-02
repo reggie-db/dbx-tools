@@ -61,7 +61,9 @@ split into `_*.ts` modules. Re-read line references before editing.
 
 All JavaScript pins live in Projen. They appear in `.projenrc.ts:118-153`,
 `projen/src/pnpm-workspace.ts:83-84`, and the generated catalogs. Change them
-in Projen and run `bunx projen` twice.
+in Projen and run one owner-driven `bunx projen` synthesis. Repeat synthesis
+only for a Projen or generator upgrade, a substantial generator-ownership
+change, or suspected nondeterminism.
 
 ## Implementation progress
 
@@ -89,7 +91,8 @@ in Projen and run `bunx projen` twice.
 Validation completed for this phase: the full Projen suite, model protocol,
 model gateway, AppKit Mastra, SSE consumers, demo compilation and boot, focused
 Graphiti tests, version checks, documentation links, lockfile policy, double
-Projen synthesis, and AI-SLOP review.
+Projen synthesis, and AI-SLOP review. The repeated synthesis was appropriate
+for the Projen upgrade in this phase; it is not a routine per-phase requirement.
 
 ## Phase A: AppKit 0.106
 
@@ -521,7 +524,9 @@ On Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30, check:
 Acceptance for each step:
 
 - Focused tests pass for every touched package, plus a demo boot (`bun run demo`).
-- Run `bunx projen` twice; the second run produces no diff.
+- Run one owner-driven `bunx projen` synthesis when generated configuration
+  changes. Repeat only for a Projen or generator upgrade, a substantial
+  generator-ownership change, or suspected nondeterminism.
 - Run `bun run version:check` and `bun run docs:link-check`.
 - No compatibility aliases remain for removed AppKit or Mastra APIs.
 - Unrelated failures are reported, not fixed.

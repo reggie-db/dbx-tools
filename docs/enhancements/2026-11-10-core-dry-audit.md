@@ -32,7 +32,9 @@ Remove replaced implementations rather than retaining compatibility aliases.
   sibling prefixes, real escapes, and names beginning with `..`.
 - Focused changed-package tests pass; unrelated failures are reported without
   attempted repairs.
-- Generated changes are synthesized twice with no second-pass changes.
+- Generated changes receive one owner-driven synthesis. Repeat synthesis only
+  for a Projen or generator upgrade, a substantial generator-ownership change,
+  or suspected nondeterminism.
 - Documentation links, version/workspace invariants where applicable, and
   repository-wide structural review are checked.
 
