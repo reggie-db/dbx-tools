@@ -134,6 +134,7 @@ describe("DBXToolsPythonWorkspace", () => {
       repository: "https://github.com/example/fixture.git",
       releaseDocs: {
         siteUrl: "https://docs.example.com",
+        manualDeploy: true,
         prepareSteps: [],
         buildSteps: [],
         artifactPath: "site/dist",
@@ -256,6 +257,16 @@ describe("DBXToolsPythonWorkspace", () => {
     assert.deepEqual(workflowStep(build, "Setup Python").with, { "python-version": "3.13" });
     assert.equal(workflowStep(build, "Setup uv").uses, "astral-sh/setup-uv@v7");
     assert.equal(workflowStep(build, "Setup uv").with, undefined);
+    const docs = readWorkflow(outdir, "docs");
+    const docsBuild = docs.jobs["build-docs"]!;
+    assert.deepEqual(workflowStep(docsBuild, "Setup Python").with, {
+      "python-version": "3.13",
+    });
+    assert.equal(workflowStep(docsBuild, "Setup uv").uses, "astral-sh/setup-uv@v7");
+    assert.ok(
+      docsBuild.steps.findIndex((candidate) => candidate.name === "Setup uv") <
+        docsBuild.steps.findIndex((candidate) => candidate.name === "Upload Pages artifact"),
+    );
     assert.ok(
       workflowStep(build, "Build Python distributions").run?.includes("--package-directories"),
     );

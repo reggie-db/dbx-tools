@@ -32,6 +32,7 @@ const PUBLICATION_VERIFIER_ARTIFACT = "release-publication-verifier";
 const PUBLICATION_VERIFIER_JOB = "verify-publications";
 const releaseTagPrefixes = new WeakMap<DBXToolsJavaScriptProject, string>();
 const releaseWorkflows = new WeakMap<DBXToolsJavaScriptProject, GithubWorkflow>();
+const docsWorkflows = new WeakMap<DBXToolsJavaScriptProject, GithubWorkflow>();
 
 /** GitHub Pages configuration included in the unified release workflow. */
 export interface ReleaseDocsOptions {
@@ -66,6 +67,11 @@ export interface DBXToolsReleaseOptions {
 /** Locate the unified workflow when release generation is enabled. */
 export function tryReleaseWorkflow(project: DBXToolsJavaScriptProject): GithubWorkflow | undefined {
   return releaseWorkflows.get(project);
+}
+
+/** Locate the manual documentation workflow when enabled. */
+export function tryDocsWorkflow(project: DBXToolsJavaScriptProject): GithubWorkflow | undefined {
+  return docsWorkflows.get(project);
 }
 
 /** Tag pattern accepted by the unified release workflow. */
@@ -483,6 +489,7 @@ function addManualDocsWorkflow(
       cancelInProgress: false,
     },
   });
+  docsWorkflows.set(project, workflow);
   workflow.on({ workflowDispatch: {} });
   workflow.file?.addOverride("permissions.contents", "read");
   workflow.addJob("build-docs", {

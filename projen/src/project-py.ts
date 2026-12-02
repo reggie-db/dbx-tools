@@ -24,6 +24,7 @@ import {
   releaseCondition,
   releaseBuildSteps,
   releaseTagPattern,
+  tryDocsWorkflow,
   tryReleaseWorkflow,
   uvSetupStep,
 } from "./release.ts";
@@ -189,21 +190,21 @@ function missingSetupSteps(job: Job, setupSteps: readonly JobStep[]): JobStep[] 
  * reused so repository-specific setup can override a version without causing a
  * duplicate installation.
  */
-function withPythonBuildSetup(job: Job, pythonVersion: string): Job {
-  const setupSteps = missingSetupSteps(
-    job,
-    pythonSetupSteps(pythonVersion, RELEASE_SETUP_CONDITION),
-  );
+function withPythonBuildSetup(job: Job, pythonVersion: string, condition?: string): Job {
+  const setupSteps = missingSetupSteps(job, pythonSetupSteps(pythonVersion, condition));
   if (setupSteps.length === 0) return job;
   const steps = resolvedJobSteps(job);
   const verificationIndex = steps.findIndex((step) => step.name === "Verify release context");
+  const installIndex = steps.findIndex((step) => step.name === "Install dependencies");
   const validationIndex = steps.findIndex((step) => step.name?.startsWith("Validate "));
   const insertionIndex =
     verificationIndex >= 0
       ? verificationIndex + 1
-      : validationIndex < 0
-        ? steps.length
-        : validationIndex;
+      : installIndex >= 0
+        ? installIndex + 1
+        : validationIndex < 0
+          ? steps.length
+          : validationIndex;
   return {
     ...job,
     steps: [...steps.slice(0, insertionIndex), ...setupSteps, ...steps.slice(insertionIndex)],
@@ -638,7 +639,19 @@ export class DBXToolsPythonWorkspace extends Component {
     }
     const configuredBuild = workflow.getJob("build-release") as Job | undefined;
     if (!configuredBuild) throw new Error("Python release requires the shared release build job");
-    const build = withPythonBuildSetup(configuredBuild, this.workflowPythonVersion);
+    const build = withPythonBuildSetup(
+      configuredBuild,
+      this.workflowPythonVersion,
+      RELEASE_SETUP_CONDITION,
+    );
+    const docsWorkflow = tryDocsWorkflow(project);
+    const configuredDocsBuild = docsWorkflow?.getJob("build-docs") as Job | undefined;
+    if (docsWorkflow && configuredDocsBuild) {
+      docsWorkflow.updateJob(
+        "build-docs",
+        withPythonBuildSetup(configuredDocsBuild, this.workflowPythonVersion),
+      );
+    }
     const pythonSteps: JobStep[] = [
       {
         name: "Build Python distributions",
