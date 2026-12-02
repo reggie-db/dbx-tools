@@ -113,7 +113,9 @@ export interface User {
  * user-scoped call, the service principal id otherwise.
  */
 export function executionContextUserId(context: ExecutionContextLike): string {
-  return "userId" in context ? context.userId : context.serviceUserId;
+  if ("principal" in context) return context.principal.userId;
+  if ("userId" in context && typeof context.userId === "string") return context.userId;
+  return context.serviceUserId;
 }
 
 /**
@@ -135,7 +137,9 @@ export function attributedUserId(
   executionContext: ExecutionContextLike,
   forwardedUserId?: string,
 ): string {
-  if ("isUserContext" in executionContext) return executionContextUserId(executionContext);
+  if ("principal" in executionContext || "isUserContext" in executionContext) {
+    return executionContextUserId(executionContext);
+  }
   return forwardedUserId ?? executionContextUserId(executionContext);
 }
 

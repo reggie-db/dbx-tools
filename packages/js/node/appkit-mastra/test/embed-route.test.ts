@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import {
+  createTestPlugin,
   createTestPluginContext,
   getListeningPort,
   runWithRequestContext,
 } from "@databricks/appkit/testing";
+import { MASTRA_ROUTES } from "@dbx-tools/shared-mastra";
+import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import express from "express";
 import { describe, it } from "vitest";
 
-import { MastraPlugin } from "../src/plugin.ts";
+import { mastra, MastraPlugin } from "../src/plugin.ts";
 
 async function withEmbedServer(
   plugin: MastraPlugin,
@@ -47,6 +50,56 @@ function serializingCache(values: unknown[]): object {
 }
 
 describe("Mastra embed routes", () => {
+  it("lists OBO models when Mastra also uses Lakebase storage", async () => {
+    const userClient = {
+      getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
+      servingEndpoints: {
+        async *list() {
+          yield {
+            name: "databricks-gpt-5-4",
+            task: "llm/v1/chat",
+            config: {
+              served_entities: [
+                {
+                  entity_name: "system.ai.gpt-5-4",
+                  foundation_model: { name: "system.ai.gpt-5-4" },
+                },
+              ],
+            },
+          };
+        },
+      },
+    } as unknown as WorkspaceClient;
+    const fixture = createTestPluginContext();
+    const plugin = await fixture.attach(
+      createTestPlugin(mastra, {
+        storage: true,
+        memory: false,
+        observability: false,
+      }),
+    );
+
+    await withEmbedServer(plugin, async (baseUrl) => {
+      await runWithRequestContext(
+        async () => {
+          const response = await fetch(`${baseUrl}${MASTRA_ROUTES.models}`, {
+            headers: {
+              "x-forwarded-access-token": "user-token",
+              "x-forwarded-user": "viewer-1",
+            },
+          });
+          assert.equal(response.status, 200);
+          const body = (await response.json()) as { endpoints: ServingEndpointSummary[] };
+          assert.deepEqual(
+            body.endpoints.map(({ name }) => name),
+            ["databricks-gpt-5-4"],
+          );
+        },
+        { userDatabricksClient: userClient },
+      );
+    });
+  });
+
   it("returns a clean 404 without caching undefined for an inaccessible statement", async () => {
     const cached: unknown[] = [];
     const userClient = {

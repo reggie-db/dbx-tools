@@ -49,7 +49,6 @@ import {
   type ExecutionResult,
   type IAppRouter,
   type PluginManifest,
-  type ResourceRequirement,
 } from "@databricks/appkit";
 import {
   pluginRegistry,
@@ -169,7 +168,6 @@ import { invalidFields } from "./validation.ts";
 import { inlineSkillsFromLocalMounts } from "./_workspaces.ts";
 
 const GENIE_MANIFEST = pluginRegistry.data(genie).plugin.manifest;
-const LAKEBASE_MANIFEST = pluginRegistry.data(lakebase).plugin.manifest;
 
 /** Ceiling on the `?timeoutMs=` long-poll budget a client may request. */
 const MAX_EMBED_POLL_TIMEOUT_MS = 5 * 60_000;
@@ -240,31 +238,10 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         // `@dbx-tools/genie`, so only the binding is shared, not the plugin's
         // tools.
         ...GENIE_MANIFEST.resources.required,
-        ...LAKEBASE_MANIFEST.resources.required,
       ],
     },
     config: { schema: MASTRA_CONFIG_SCHEMA },
   };
-
-  /**
-   * Tighten resource requirements based on which features are enabled.
-   * AppKit calls this at registration time (config-aware) so disabled
-   * features don't surface their resource asks to the host app.
-   */
-  static getResourceRequirements(config: MastraPluginConfig): ResourceRequirement[] {
-    const resources: ResourceRequirement[] = [];
-    const enabledManifests: PluginManifest<string>[] = [];
-
-    if (needsLakebase(config)) {
-      enabledManifests.push(LAKEBASE_MANIFEST);
-    }
-    for (const m of enabledManifests) {
-      for (const resource of m.resources.required) {
-        resources.push({ ...resource, required: true });
-      }
-    }
-    return resources;
-  }
 
   private logger = logger(this);
   private built: BuiltAgents | null = null;
@@ -319,7 +296,9 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
    *
    * In `"user"` mode (the default) this is AppKit's plugin-internal scoped
    * proxy, which runs every call inside `runInUserContext`, so `getExecutionContext()`
-   * returns the caller's OBO client. In `"service-principal"` mode it is `this`
+   * returns the caller's OBO client. Lakebase remains owned by the sibling
+   * `lakebase` plugin and does not make Mastra's user-scoped routes app-only.
+   * In `"service-principal"` mode it is `this`
    * unwrapped, so the same methods run in the ambient service context and
    * `getExecutionContext()` returns the app service principal's client - the same
    * "just don't enter user scope" pattern AppKit's own service-context calls use. One
