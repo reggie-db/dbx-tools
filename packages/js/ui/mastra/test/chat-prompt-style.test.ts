@@ -29,5 +29,9 @@ describe("chat prompt typography", () => {
       assert.match(html, /sm:leading-normal/);
     }
     assert.doesNotMatch(suggestionHtml, /text-xs/);
+    assert.match(suggestionHtml, /rounded-lg/);
+    assert.match(suggestionHtml, /bg-muted/);
+    assert.match(suggestionHtml, /border-0/);
+    assert.doesNotMatch(suggestionHtml, /rounded-2xl/);
   });
 });

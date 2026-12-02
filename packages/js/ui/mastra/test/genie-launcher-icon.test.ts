@@ -11,11 +11,11 @@ describe("Genie launcher icon", () => {
 
     assert.match(html, /data-mastra-assistant-genie-glyph/);
     assert.match(html, /data-mastra-assistant-genie-lamp/);
-    assert.match(html, /viewBox="0 0 512 512"/);
+    assert.match(html, /viewBox="0 0 16 16"/);
     assert.match(html, /fill="currentColor"/);
     assert.match(html, /aria-hidden="true"/);
     assert.doesNotMatch(html, /<text|Genie|Assistant/);
-    assert.doesNotMatch(html, /M6\.25 8c0 1\.415/);
+    assert.doesNotMatch(html, /M6\.25 8C6\.25 9\.41469/);
   });
 
   it("accepts host sizing while retaining current-color theming", () => {

@@ -50,9 +50,9 @@ export const SuggestionPills = ({
           key={q}
           type="button"
           size="sm"
-          variant="outline"
+          variant="ghost"
           className={cn(
-            "h-auto shrink-0 whitespace-normal rounded-2xl px-3 py-1.5 text-left font-normal",
+            "h-auto shrink-0 whitespace-normal rounded-lg border-0 bg-muted px-3 py-2 text-left font-normal shadow-none hover:bg-muted/80",
             CHAT_PROMPT_TEXT_CLASS,
             orientation === "horizontal"
               ? "max-w-[min(20rem,85vw)] md:max-w-full"

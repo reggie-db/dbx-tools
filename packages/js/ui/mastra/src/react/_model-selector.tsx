@@ -4,17 +4,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Slider,
   Spinner,
-  useIsMobile,
 } from "@databricks/appkit-ui/react";
 import { toLabel } from "@dbx-tools/shared-core";
 import type { ReasoningEffort } from "@dbx-tools/shared-model";
@@ -77,7 +72,7 @@ const ReasoningControl = ({
   );
 };
 
-/** Family menu that opens one scoped endpoint submenu at a time. */
+/** Family menu that shows one scoped endpoint list at a time. */
 const FamilyPicker = ({
   families,
   selectedModelId,
@@ -172,8 +167,7 @@ const FamilyPicker = ({
 };
 
 /**
- * Family-first model picker with fixed model controls above the scrollable
- * family submenus.
+ * Family-first model picker with one menu for models and controls.
  */
 export const ModelSelector = ({
   models,
@@ -186,9 +180,7 @@ export const ModelSelector = ({
   onModelChange,
   actions,
 }: ModelSelectorProps) => {
-  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
-  const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [activeFamily, setActiveFamily] = useState<string>();
   const selectedModelId = model || defaultModelId;
   const selectedModel = models.find((option) => option.name === selectedModelId);
@@ -217,10 +209,7 @@ export const ModelSelector = ({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) {
-          setModelPickerOpen(false);
-          setActiveFamily(undefined);
-        }
+        if (!next) setActiveFamily(undefined);
       }}
     >
       <DropdownMenuTrigger asChild>
@@ -247,87 +236,20 @@ export const ModelSelector = ({
       <DropdownMenuContent
         align="end"
         collisionPadding={8}
-        className="w-48 max-w-[calc(100vw_-_1rem)]"
+        className="max-h-[min(32rem,calc(100dvh-1rem))] w-48 max-w-[calc(100vw_-_1rem)] overflow-y-auto"
       >
-        {isMobile && modelPickerOpen ? (
+        <FamilyPicker
+          families={families}
+          selectedModelId={selectedModelId}
+          model={model}
+          defaultModelName={defaultModelName}
+          showLoading={showLoading}
+          activeFamily={activeFamily}
+          onActiveFamilyChange={setActiveFamily}
+          onModelChange={onModelChange}
+        />
+        {!activeFamily ? (
           <>
-            {!activeFamily && (
-              <>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-xs font-medium outline-none hover:bg-accent focus-visible:bg-accent"
-                  onClick={() => setModelPickerOpen(false)}
-                >
-                  <ChevronLeftIcon className="size-3" />
-                  Options
-                </button>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <FamilyPicker
-              families={families}
-              selectedModelId={selectedModelId}
-              model={model}
-              defaultModelName={defaultModelName}
-              showLoading={showLoading}
-              activeFamily={activeFamily}
-              onActiveFamilyChange={setActiveFamily}
-              onModelChange={onModelChange}
-            />
-          </>
-        ) : (
-          <>
-            {isMobile ? (
-              <button
-                type="button"
-                className="mx-1 flex w-[calc(100%_-_0.5rem)] items-center rounded-lg bg-accent/60 px-3 py-2 text-xs font-medium outline-none hover:bg-accent focus-visible:bg-accent"
-                onClick={() => setModelPickerOpen(true)}
-              >
-                {showLoading ? (
-                  <>
-                    <Spinner className="size-3 shrink-0" />
-                    <span className="sr-only">Loading default model</span>
-                  </>
-                ) : (
-                  <span className="truncate">{triggerLabel}</span>
-                )}
-                <ChevronRightIcon className="ml-auto size-3 shrink-0 text-muted-foreground" />
-              </button>
-            ) : (
-              <DropdownMenuSub
-                open={modelPickerOpen}
-                onOpenChange={(next) => {
-                  if (!next && open) return;
-                  setModelPickerOpen(next);
-                  if (!next) setActiveFamily(undefined);
-                }}
-              >
-                <DropdownMenuSubTrigger className="mx-1 justify-center rounded-lg bg-accent/60 px-3 py-2 text-xs font-medium">
-                  {showLoading ? (
-                    <>
-                      <Spinner className="size-3 shrink-0" />
-                      <span className="sr-only">Loading default model</span>
-                    </>
-                  ) : (
-                    triggerLabel
-                  )}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuPortal>
-                  <DropdownMenuSubContent collisionPadding={8} className="w-48">
-                    <FamilyPicker
-                      families={families}
-                      selectedModelId={selectedModelId}
-                      model={model}
-                      defaultModelName={defaultModelName}
-                      showLoading={showLoading}
-                      activeFamily={activeFamily}
-                      onActiveFamilyChange={setActiveFamily}
-                      onModelChange={onModelChange}
-                    />
-                  </DropdownMenuSubContent>
-                </DropdownMenuPortal>
-              </DropdownMenuSub>
-            )}
             {(actions || (reasoningEfforts.length > 0 && onReasoningEffortChange)) && (
               <DropdownMenuSeparator />
             )}
@@ -340,7 +262,7 @@ export const ModelSelector = ({
               />
             )}
           </>
-        )}
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

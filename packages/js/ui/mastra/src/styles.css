@@ -54,7 +54,6 @@
 
 [data-slot="aui_assistant-markdown"],
 [data-slot="aui_assistant-markdown"] :where(p, li, th, td, a),
-[data-slot="aui_suggestion-pills"] button,
 [data-slot="aui_composer-input"] {
   font-size: var(--brand-font-body-size, 0.875rem);
   line-height: var(--brand-font-body-line-height, 1.25rem);

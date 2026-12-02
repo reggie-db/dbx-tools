@@ -409,15 +409,12 @@ Set `showComposer={false}` when a parent surface owns one shared input, such as 
 side-by-side model comparison.
 
 `MastraChat` shows a spinner in the model control while its live default model
-is being resolved. The picker groups endpoints into
-model-family submenus. Its compact first popup shows only the current
-model, host-owned actions such as Genie Agent Mode, and a reasoning slider when
-the selected endpoint supports it. The current model opens the family picker,
-so the long endpoint catalog stays out of the primary control popup. Family
-and model menus use the same compact utility type as the composer actions,
-omit repeated headers, and omit the already-selected model. The model menu puts
-`Default (<resolved model>)` first, keeps `Other` last, and makes a one-model
-family directly selectable instead of opening another submenu.
+is being resolved. The picker opens directly to the model families, with
+`Default (<resolved model>)` first and `Other` last. Selecting a multi-model
+family replaces that list with its endpoints and a Back action; a one-model
+family is directly selectable. The menu uses the same compact utility type as
+the composer actions, omits the already-selected model, and shows host-owned
+actions plus the reasoning slider below the family list when applicable.
 
 ## Call plugin routes directly
 

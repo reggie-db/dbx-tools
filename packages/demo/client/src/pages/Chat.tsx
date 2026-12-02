@@ -18,12 +18,7 @@ const DOCKED_DEMOS = [
 const DockedChatContent = () => (
   <div className="min-h-0 flex-1 overflow-y-auto p-6 sm:p-10">
     <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Choose a demo</h1>
-        <p className="text-sm text-muted-foreground">
-          The chat stays available while you move between app surfaces.
-        </p>
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Choose a demo</h1>
       <nav className="grid gap-3 sm:grid-cols-2" aria-label="Demo pages">
         {DOCKED_DEMOS.map(({ path, label, icon: Icon }) => (
           <Button

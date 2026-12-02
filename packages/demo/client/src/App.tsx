@@ -441,9 +441,10 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
     serialize: serializeGuideOpen,
   });
   const directGenie = genieOnly && genieAvailable;
+  const dockedChat = layout === "sidebar" && pathname === "/chat";
   const content = (
     <div className="flex h-full flex-col">
-      {layout === "sidebar" ? <AssistantRouteContext /> : null}
+      {dockedChat ? <AssistantRouteContext /> : null}
       <header className="demo-header shrink-0">
         <Nav routes={routes} guideOpen={guideOpen} onShowGuide={() => updateGuideOpen(true)} />
         <Separator />
@@ -471,7 +472,7 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
     </div>
   );
 
-  if (layout === "page") return content;
+  if (!dockedChat) return content;
 
   return (
     <MastraAssistant
@@ -479,7 +480,6 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
       defaultOpen
       resizable={{ defaultSize: 480, minSize: 360, storageKey: "demo-assistant-size" }}
       title={directGenie ? "Genie" : "Workflow assistant"}
-      description="Persistent across every demo route"
       icon={<BrandIcon className="size-4" />}
       launcher={{ label: "Open chat" }}
       historyLeadingActions={<ChatSettingsMenu />}
