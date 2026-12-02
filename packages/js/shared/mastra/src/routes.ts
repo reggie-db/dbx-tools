@@ -45,6 +45,17 @@ export const MASTRA_ROUTES = {
   workflowStream: "/route/workflows/:workflowId/stream",
 } as const;
 
+function scopedRoutePath(root: string, scope: string, ...parts: string[]): string {
+  const encode = (part: string) =>
+    part.startsWith("/") || part.startsWith(":") ? part : encodeURIComponent(part);
+  return [root, ...[scope, ...parts].map(encode)].join("/").replace(/\/{2,}/g, "/");
+}
+
+/** Build a mount-relative AI SDK chat route for one Mastra agent. */
+export function agentChatRoutePath(agentId: string, ...parts: string[]): string {
+  return scopedRoutePath(MASTRA_ROUTES.chat, agentId, ...parts);
+}
+
 /**
  * Build a mount-relative direct Genie route for one space alias. Each part is
  * either a {@link MASTRA_ROUTES} segment (leading `/`), an Express parameter
@@ -55,7 +66,5 @@ export const MASTRA_ROUTES = {
  * genieRoutePath("default", MASTRA_ROUTES.threads, conversationId); // browser
  */
 export function genieRoutePath(alias: string, ...parts: string[]): string {
-  const encode = (part: string) =>
-    part.startsWith("/") || part.startsWith(":") ? part : encodeURIComponent(part);
-  return [MASTRA_ROUTES.genie, ...[alias, ...parts].map(encode)].join("/").replace(/\/{2,}/g, "/");
+  return scopedRoutePath(MASTRA_ROUTES.genie, alias, ...parts);
 }

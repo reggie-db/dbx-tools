@@ -1182,6 +1182,7 @@
             "packages/js/shared/mastra/test/follow-up.test.ts",
             "packages/js/shared/mastra/test/genie-visualization.test.ts",
             "packages/js/shared/mastra/test/resume.test.ts",
+            "packages/js/shared/mastra/test/routes.test.ts",
             "packages/js/shared/mastra/test/wire.test.ts",
             "packages/js/shared/model/test/contracts.test.ts",
             "packages/js/shared/model/test/display.test.ts",

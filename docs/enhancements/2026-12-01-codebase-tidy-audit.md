@@ -175,6 +175,11 @@ address formatter instead of maintaining a second email-field layout.
 Item 4.11 is complete. Mastra's formatted SQL surface now uses the shared
 `HighlightedCodeBlock`; Mastra retains only SQL formatting and its copy action.
 
+Item 4.12 is complete. The shared Mastra contracts now build encoded agent chat
+paths. The browser client uses that owner plus one origin resolver and one
+`DefaultChatTransport` factory for new turns, reconnects, approvals, and run
+abort routes.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

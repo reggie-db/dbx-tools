@@ -23,6 +23,7 @@ import {
   ChartSchema,
   StatementDataSchema,
   type GenieVisualizationEmbed,
+  agentChatRoutePath,
   genieVisualizationImagePath,
 } from "@dbx-tools/shared-mastra";
 import type { ModelSource, ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
@@ -38,6 +39,9 @@ import { DefaultChatTransport, type UIMessage, type UIMessageChunk } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type NativeAgentClient = ReturnType<MastraClient["getAgent"]>;
+
+const clientOrigin = (): string =>
+  typeof window !== "undefined" ? window.location.origin : "http://localhost";
 
 /** Browser stream and response headers returned by a Mastra chat request. */
 export interface MastraStreamResponse {
@@ -114,7 +118,7 @@ export class MastraPluginClient extends MastraClient {
 
   constructor(config: MastraClientConfig) {
     super({
-      baseUrl: typeof window !== "undefined" ? window.location.origin : "http://localhost",
+      baseUrl: clientOrigin(),
       apiPrefix: config.basePath,
       credentials: "include",
       headers: {},
@@ -163,20 +167,8 @@ export class MastraPluginClient extends MastraClient {
     routing: { threadId?: string; model?: string; aiDecideStrategy?: AiDecideStrategy };
     signal?: AbortSignal;
   }): Promise<MastraStreamResponse> {
-    let headers = new Headers();
-    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost";
-    const transport = new DefaultChatTransport<UIMessage>({
-      api: new URL(options.path, origin).toString(),
-      credentials: "include",
-      headers: this.#routingHeaders(options.routing),
-      fetch: async (input, init) => {
-        const response = await fetch(input, init);
-        headers = new Headers(response.headers);
-        await assertChatResponse(response);
-        return response;
-      },
-    });
-    const stream = await transport.sendMessages({
+    const request = this.#chatTransport(options.path, options.routing);
+    const stream = await request.transport.sendMessages({
       trigger: "submit-message",
       chatId: options.chatId,
       messageId: undefined,
@@ -184,7 +176,7 @@ export class MastraPluginClient extends MastraClient {
       abortSignal: options.signal,
       ...(options.body ? { body: options.body } : {}),
     });
-    return { headers, stream };
+    return { headers: request.headers(), stream };
   }
 
   async #uiReconnect(options: {
@@ -193,13 +185,32 @@ export class MastraPluginClient extends MastraClient {
     routing: { threadId?: string; model?: string };
     signal?: AbortSignal;
   }): Promise<MastraStreamResponse> {
+    const request = this.#chatTransport(options.path, options.routing, true);
+    const stream = await request.transport.reconnectToStream({
+      chatId: options.chatId,
+      abortSignal: options.signal,
+    });
+    if (!stream) throw new Error(`Run ${options.chatId} is no longer available`);
+    return { headers: request.headers(), stream };
+  }
+
+  #absoluteUrl(path: string): string {
+    return new URL(path, clientOrigin()).toString();
+  }
+
+  #chatTransport(
+    path: string,
+    routing: { threadId?: string; model?: string; aiDecideStrategy?: AiDecideStrategy },
+    reconnect = false,
+  ): { transport: DefaultChatTransport<UIMessage>; headers: () => Headers } {
     let headers = new Headers();
-    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost";
     const transport = new DefaultChatTransport<UIMessage>({
-      api: new URL(options.path, origin).toString(),
+      api: this.#absoluteUrl(path),
       credentials: "include",
-      headers: this.#routingHeaders(options.routing),
-      prepareReconnectToStreamRequest: ({ api }) => ({ api }),
+      headers: this.#routingHeaders(routing),
+      ...(reconnect
+        ? { prepareReconnectToStreamRequest: ({ api }: { api: string }) => ({ api }) }
+        : {}),
       fetch: async (input, init) => {
         const response = await fetch(input, init);
         headers = new Headers(response.headers);
@@ -207,12 +218,7 @@ export class MastraPluginClient extends MastraClient {
         return response;
       },
     });
-    const stream = await transport.reconnectToStream({
-      chatId: options.chatId,
-      abortSignal: options.signal,
-    });
-    if (!stream) throw new Error(`Run ${options.chatId} is no longer available`);
-    return { headers, stream };
+    return { transport, headers: () => headers };
   }
 
   #requestClient(
@@ -220,7 +226,7 @@ export class MastraPluginClient extends MastraClient {
     signal?: AbortSignal,
   ): MastraClient {
     return new MastraClient({
-      baseUrl: typeof window !== "undefined" ? window.location.origin : "http://localhost",
+      baseUrl: clientOrigin(),
       apiPrefix: this.basePath,
       credentials: "include",
       headers: this.#routingHeaders(routing),
@@ -252,7 +258,7 @@ export class MastraPluginClient extends MastraClient {
     signal?: AbortSignal;
   }): Promise<MastraStreamResponse> {
     return this.uiStream({
-      path: `${this.basePath}${MASTRA_ROUTES.chat}/${encodeURIComponent(params.agentId)}`,
+      path: `${this.basePath}${agentChatRoutePath(params.agentId)}`,
       chatId: params.threadId ?? params.runId,
       messages: params.messages,
       body: {
@@ -276,7 +282,11 @@ export class MastraPluginClient extends MastraClient {
     signal?: AbortSignal;
   }): Promise<MastraStreamResponse> {
     return this.#uiReconnect({
-      path: `${this.basePath}${MASTRA_ROUTES.chat}/${encodeURIComponent(params.agentId)}${MASTRA_ROUTES.runs}/${encodeURIComponent(params.runId)}`,
+      path: `${this.basePath}${agentChatRoutePath(
+        params.agentId,
+        MASTRA_ROUTES.runs,
+        params.runId,
+      )}`,
       chatId: params.runId,
       routing: params,
       signal: params.signal,
@@ -290,12 +300,15 @@ export class MastraPluginClient extends MastraClient {
     threadId?: string;
     signal?: AbortSignal;
   }): Promise<boolean> {
-    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost";
     const response = await this.#mutateJson(
-      new URL(
-        `${this.basePath}${MASTRA_ROUTES.chat}/${encodeURIComponent(params.agentId)}${MASTRA_ROUTES.runs}/${encodeURIComponent(params.runId)}${MASTRA_ROUTES.abort}`,
-        origin,
-      ).toString(),
+      this.#absoluteUrl(
+        `${this.basePath}${agentChatRoutePath(
+          params.agentId,
+          MASTRA_ROUTES.runs,
+          params.runId,
+          MASTRA_ROUTES.abort,
+        )}`,
+      ),
       "POST",
       MastraRunAbortResponseSchema,
       {
@@ -353,7 +366,7 @@ export class MastraPluginClient extends MastraClient {
     },
   ): Promise<MastraStreamResponse> {
     return this.uiStream({
-      path: `${this.basePath}${MASTRA_ROUTES.chat}/${encodeURIComponent(agentId)}`,
+      path: `${this.basePath}${agentChatRoutePath(agentId)}`,
       chatId: params.threadId ?? params.runId,
       messages: [],
       body: {
