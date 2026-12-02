@@ -26,7 +26,7 @@ the source module and regenerate with `bunx projen`.
 Spot-verified before writing: the orphan `record_parsers.py`, tracked
 `test-results/.last-run.json`, missing AGENTS.md paths, empty `teams`
 directories, `abortableSleep`, literal model-gateway and Mastra workflow
-routes, zero `databricks-zerobus` dependents, and the fixed bug still active.
+routes, no in-repository `databricks-zerobus` dependents, and the fixed bug still active.
 
 ## Phase 1: Deletions and tracked cruft (completed 2026-12-01)
 
@@ -35,7 +35,7 @@ routes, zero `databricks-zerobus` dependents, and the fixed bug still active.
 | 1.1 | Orphan Python module with a divergent `_parse_embedding` copy | `packages/py/graphiti/src/dbx_tools/graphiti/postgraph/record_parsers.py` (no importer); `.../postgraph/operations/entity_edge_ops.py:301-310` | Delete the module and keep the ops copy (~130 LOC) |
 | 1.2 | Tracked test artifact | `test-results/.last-run.json`; no `.gitignore` rule | `git rm` and add the ignore rule through Projen |
 | 1.3 | Empty or stale directories | `packages/js/{node,shared,ui}/teams` (Teams removed in `e65e2770e`); `packages/js/node/appkit-graphiti` (only `dist/`, `lib/`); `projen/eslint-rules/`; `projen/lib/`; root `tsconfig.tsbuildinfo` | Delete locally |
-| 1.4 | Unused package | `packages/js/node/databricks-zerobus` (55 LOC, 0 dependents; referenced only in `docs/data-and-files.md:53`) | Delete it or record why it stays. Do not fold it into `databricks`, which would pull the native SDK into 5 dependents |
+| 1.4 | Externally consumed package | `packages/js/node/databricks-zerobus` (55 LOC, no in-repository dependents) | Keep it as a separate published package because downstream libraries consume it. Do not fold it into `databricks`, which would pull the native SDK into 5 dependents |
 | 1.5 | Notes outside `docs/` | `research/*.md` (3 files) | Move them under `docs/` or delete them |
 | 1.6 | Compatibility fallback | `appkit-generator/src/research.ts:52,105-113`: optional `fetchAssetPage` that the only caller always passes | Make it required and delete the fallback |
 | 1.7 | Unreachable guards | `appkit-mastra/src/plugin.ts:720-742` plus 13 `firstNonEmpty(req.params.x) ?? ""` sites | Use `req.params.x` directly (~15 LOC) |
@@ -84,9 +84,10 @@ and random jitter to desynchronize concurrent application starts. Substituting t
 existing helper would change that behavior rather than consolidate it.
 
 Item 3.12 also stays unchanged after verification. The remaining direct reads are
-MLflow, OpenTelemetry, and standard Databricks environment contracts consumed by
-their owning libraries and deployment platforms. Routing them through `configUtils`
-would add the `DBX_TOOLS_` scope and change those external variable names.
+Zerobus overrides, MLflow, OpenTelemetry, and standard Databricks environment
+contracts consumed by their owning libraries and deployment platforms. Routing
+them through `configUtils` would add the `DBX_TOOLS_` scope and change those
+external variable names.
 
 Items 3.14 and 3.15 are complete. `@dbx-tools/databricks` now owns authenticated
 workspace fetch, including relative host resolution, AppKit or `AuthClient`
@@ -185,7 +186,7 @@ of maintaining separate `ResizeObserver` effects.
 Removing exports is an API change. Lockstep releases with no compatibility
 shims (AGENTS.md) make it acceptable, but do it per package with focused tests.
 
-- Dead exports (no importer outside the defining file): `createSdk`, `modelForClass`,
+- Dead exports (no importer outside the defining file): `modelForClass`,
   `rankModelIdLive`, `markdownToHtml`, `universalSearchTool`, `addDocumentsTool`,
   `DatabaseCredential`, `createModelClientWithDependencies`,
   `isFoundationModelIdentity`, `learnedReasoningCatalogue`, `reasoningLevelsFor`,

@@ -628,6 +628,21 @@ project.applyToProjects(root, { identifierName: "databricks", tags: "node" }, (p
   );
 });
 
+// node-databricks-zerobus: Zerobus streaming-ingest helpers. Uses the Zerobus
+// SDK directly (no AppKit); resolves the region-aware endpoint via
+// node-databricks (workspace URL/id + cloud location).
+project.applyToProjects(root, { identifierName: "databricks-zerobus", tags: "node" }, (p) => {
+  p.package.addField(
+    "description",
+    "Region-aware Zerobus ingest helpers for Databricks workspaces",
+  );
+  p.addDeps(
+    "@dbx-tools/databricks@workspace:*",
+    "@dbx-tools/shared-core@workspace:*",
+    "@databricks/zerobus-ingest-sdk@^1.1.0",
+  );
+});
+
 // node-email: server-side email add-on - SMTP transport (nodemailer) / local
 // outbox, React Email rendering, on-behalf-of sender
 // derivation, the approval-gated `send_email` Mastra tool, and the AppKit

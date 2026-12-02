@@ -292,7 +292,6 @@
         "@opentelemetry/sdk-trace-node": "catalog:",
         "@pydantic/monty": "catalog:",
         "ai": "catalog:",
-        "eventsource-parser": "catalog:",
         "express": "catalog:",
         "fuse.js": "catalog:",
         "pg": "catalog:",
@@ -333,7 +332,6 @@
         "@dbx-tools/databricks": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
         "@dbx-tools/shared-graphiti": "workspace:*",
-        "eventsource-parser": "catalog:",
         "semver": "catalog:",
         "zod": "catalog:",
       },
@@ -356,6 +354,7 @@
       "version": "0.9.214",
       "dependencies": {
         "@databricks/appkit": "catalog:",
+        "@dbx-tools/appkit": "workspace:*",
         "@dbx-tools/cache": "workspace:*",
         "@dbx-tools/databricks": "workspace:*",
         "@dbx-tools/model": "workspace:*",
@@ -490,6 +489,14 @@
         "typescript": "^5.9.3",
       },
     },
+    "packages/js/node/databricks-zerobus": {
+      "name": "@dbx-tools/databricks-zerobus",
+      "version": "0.9.214",
+      "devDependencies": {
+        "@types/node": "catalog:",
+        "typescript": "^5.9.3",
+      },
+    },
     "packages/js/node/email": {
       "name": "@dbx-tools/email",
       "version": "0.9.214",
@@ -536,6 +543,7 @@
         "@dbx-tools/appkit": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
         "@dbx-tools/shared-genie": "workspace:*",
+        "eventsource-parser": "catalog:",
       },
       "devDependencies": {
         "@types/node": "catalog:",
@@ -924,6 +932,7 @@
         "@databricks/appkit-ui": "catalog:",
         "@dbx-tools/shared-lakebox": "workspace:*",
         "@dbx-tools/ui": "workspace:*",
+        "eventsource-parser": "catalog:",
         "lucide-react": "catalog:",
       },
       "devDependencies": {
@@ -956,7 +965,6 @@
         "ai": "catalog:",
         "echarts": "catalog:",
         "echarts-for-react": "catalog:",
-        "eventsource-parser": "catalog:",
         "lucide-react": "catalog:",
         "marked": "catalog:",
         "sql-formatter": "catalog:",
@@ -1290,6 +1298,8 @@
     "@dbx-tools/core": ["@dbx-tools/core@workspace:packages/js/node/core"],
 
     "@dbx-tools/databricks": ["@dbx-tools/databricks@workspace:packages/js/node/databricks"],
+
+    "@dbx-tools/databricks-zerobus": ["@dbx-tools/databricks-zerobus@workspace:packages/js/node/databricks-zerobus"],
 
     "@dbx-tools/dbx-model-catalog": ["@dbx-tools/dbx-model-catalog@0.1.9", "", { "dependencies": { "zod": "^4.6.7" }, "peerDependencies": { "@chanx-js/client": "2.3.2", "pynect": "1.0.0" }, "optionalPeers": ["@chanx-js/client", "pynect"], "bin": { "dbx-model-catalog": "dist/cli.js" } }, "sha512-zeuuzbB06De6MHvOZwWHBykvNM2DrewQc7LW1buaZNd7ggoMv8iMlIifKW3mledxK6Z0PrOntPRw72g+X6jwhw=="],
 

@@ -78,7 +78,9 @@ as current-user background services.
 
 Use native AppKit Files for application routes and UI over Unity Catalog
 volumes. Use [@dbx-tools/databricks](packages/js/node/databricks) for portable
-Workspace, volume, and DBFS access in backend or agent code.
+Workspace, volume, and DBFS access in backend or agent code. Use
+[@dbx-tools/databricks-zerobus](packages/js/node/databricks-zerobus) for
+region-aware Zerobus ingest streams.
 
 ### UI and browser-safe contracts
 
