@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { isRecord } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 const DEFAULT_MAX_MESSAGES = 100;
@@ -96,10 +97,7 @@ export function withBrowserMessageTimestamps(
   message: UIMessage,
   timestamps: BrowserMessageTimestamps,
 ): UIMessage {
-  const existing =
-    message.metadata && typeof message.metadata === "object" && !Array.isArray(message.metadata)
-      ? message.metadata
-      : {};
+  const existing = isRecord(message.metadata) ? message.metadata : {};
   const current = readBrowserMessageTimestamps(message);
   const next = BrowserMessageTimestampsSchema.parse({
     ...existing,

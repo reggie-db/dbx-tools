@@ -6,7 +6,7 @@
 
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { log, toError } from "@dbx-tools/shared-core";
+import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
@@ -165,9 +165,7 @@ function requestHeaders(request: express.Request): Headers {
 }
 
 function record(value: unknown): Record<string, unknown> {
-  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
+  if (isRecord(value)) return value;
   throw new ModelGatewayError(400, "Request body must be a JSON object");
 }
 

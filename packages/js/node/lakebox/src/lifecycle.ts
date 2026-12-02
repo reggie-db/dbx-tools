@@ -1,4 +1,4 @@
-import { sleep } from "@dbx-tools/shared-core";
+import { poll } from "@dbx-tools/shared-core";
 import type { LakeboxStatus } from "@dbx-tools/shared-lakebox";
 import type { LakeboxClient, LakeboxEntry } from "./rest.ts";
 
@@ -75,14 +75,24 @@ async function waitForLakeboxStatus(
   expected: "running" | "stopped",
   signal?: AbortSignal,
 ): Promise<LakeboxEntry> {
-  const deadline = Date.now() + LIFECYCLE_TIMEOUT_MS;
-  let entry = current;
-  while (normalizeLakeboxStatus(entry.status) !== expected) {
-    if (Date.now() >= deadline) {
-      throw new Error(`Timed out waiting for Lakebox ${entry.sandboxId} to become ${expected}`);
+  try {
+    for await (const entry of poll<LakeboxEntry>(
+      ({ attempt, signal: pollSignal }) =>
+        attempt === 0 ? Promise.resolve(current) : api.get(current.sandboxId, pollSignal),
+      {
+        intervalMs: POLL_INTERVAL_MS,
+        predicate: (entry) => normalizeLakeboxStatus(entry.status) !== expected,
+        signal,
+        timeoutMs: LIFECYCLE_TIMEOUT_MS,
+      },
+    )) {
+      if (normalizeLakeboxStatus(entry.status) === expected) return entry;
     }
-    await sleep(POLL_INTERVAL_MS, signal);
-    entry = await api.get(entry.sandboxId, signal);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error(`Timed out waiting for Lakebox ${current.sandboxId} to become ${expected}`);
+    }
+    throw error;
   }
-  return entry;
+  throw new Error(`Timed out waiting for Lakebox ${current.sandboxId} to become ${expected}`);
 }

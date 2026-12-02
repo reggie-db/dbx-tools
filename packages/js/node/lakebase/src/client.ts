@@ -16,7 +16,7 @@ import {
   listProfiles,
 } from "@dbx-tools/auth";
 import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
-import { log, isRecord, tcpPortSchema, trimToUndefined } from "@dbx-tools/shared-core";
+import { isRecord, log, tcpPortSchema, trimToUndefined, urlBuilder } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 import type { ParsedAddress } from "./address.ts";
@@ -205,7 +205,7 @@ export class LakebaseClient {
     );
     endpointId = resourceId(endpoint, "endpoints");
     if (!endpointId) throw new Error("Lakebase endpoint has no resource name");
-    const host = text(at(endpoint, "status", "hosts", "host"));
+    const host = trimToUndefined(at(endpoint, "status", "hosts", "host"));
     if (!host) throw new Error(`Lakebase endpoint ${endpointId} has no writable host`);
     const port = number(at(endpoint, "status", "hosts", "port")) ?? 5432;
     const database = selectDatabase(
@@ -213,7 +213,7 @@ export class LakebaseClient {
       target.databaseResourceId ?? target.database,
     );
     const me = record(await client.request("/api/2.0/preview/scim/v2/Me"));
-    const user = text(me.userName);
+    const user = trimToUndefined(me.userName);
     if (!user) throw new Error("Databricks identity response did not contain userName");
     return {
       host,
@@ -260,7 +260,7 @@ export class LakebaseClient {
       const response = record(await client.request(query));
       const page = response[field];
       if (Array.isArray(page)) values.push(...page.filter(isRecord));
-      pageToken = text(response.next_page_token);
+      pageToken = trimToUndefined(response.next_page_token);
     } while (pageToken);
     return values;
   }
@@ -291,7 +291,7 @@ function selectBranch(project: object, branches: object[], explicit?: string): s
     if (!match) throw new Error(`Lakebase branch is unavailable: ${explicit}`);
     return explicit;
   }
-  const defaultBranch = text(at(project, "status", "default_branch"));
+  const defaultBranch = trimToUndefined(at(project, "status", "default_branch"));
   const flagged = usable.find((value) => at(value, "status", "default") === true);
   const candidates = usable.map((value) => resourceId(value, "branches")).filter(isString);
   const selected =
@@ -305,7 +305,7 @@ function selectBranch(project: object, branches: object[], explicit?: string): s
 
 function selectEndpoint(endpoints: object[], explicit?: string, host?: string): object {
   const usable = endpoints.filter((value) => {
-    const type = text(at(value, "status", "endpoint_type"))?.toUpperCase();
+    const type = trimToUndefined(at(value, "status", "endpoint_type"))?.toUpperCase();
     return (
       !isInactive(value) &&
       at(value, "status", "disabled") !== true &&
@@ -334,7 +334,7 @@ function selectDatabase(databases: object[], explicit?: string): string {
     .filter((value) => !isInactive(value))
     .map((value): DatabaseCandidate => ({
       id: resourceId(value, "databases"),
-      name: text(at(value, "status", "postgres_database")) ?? "",
+      name: trimToUndefined(at(value, "status", "postgres_database")) ?? "",
       default: at(value, "status", "default") === true,
     }))
     .filter((value) => Boolean(value.name));
@@ -380,14 +380,14 @@ function isGenericPostgresDatabase(value: string | undefined): boolean {
 }
 
 function isInactive(value: object): boolean {
-  const state = text(at(value, "status", "current_state"))?.toUpperCase();
+  const state = trimToUndefined(at(value, "status", "current_state"))?.toUpperCase();
   return (
     state === "ARCHIVED" || state === "DELETING" || state === "DELETED" || state === "DISABLED"
   );
 }
 
 function resourceId(value: object | undefined, kind: string): string | undefined {
-  const name = value ? text(record(value).name) : undefined;
+  const name = value ? trimToUndefined(record(value).name) : undefined;
   if (!name) return undefined;
   const parts = name.split("/");
   const index = parts.lastIndexOf(kind);
@@ -403,7 +403,7 @@ function resourcePathId(value: string | undefined, kind: string): string | undef
 
 function endpointHosts(value: object): string[] {
   return ["host", "read_write_pooled_host", "read_only_host"]
-    .map((name) => text(at(value, "status", "hosts", name)))
+    .map((name) => trimToUndefined(at(value, "status", "hosts", name)))
     .filter(isString);
 }
 
@@ -416,7 +416,9 @@ async function request(
   path: string,
   options: LakebaseRequestOptions = {},
 ): Promise<unknown> {
-  const url = new URL(path, `${auth.host.replace(/\/$/, "")}/`).toString();
+  const baseUrl = urlBuilder(auth.host);
+  if (!baseUrl) throw new Error("Databricks Lakebase requests require a valid workspace host");
+  const url = new URL(path, baseUrl).toString();
   let headers = await auth.headers();
   let response = await send(url, headers, options);
   if (response.status === 401) {
@@ -463,10 +465,6 @@ function at(value: object, ...path: string[]): unknown {
   let current: unknown = value;
   for (const key of path) current = isRecord(current) ? current[key] : undefined;
   return current;
-}
-
-function text(value: unknown): string | undefined {
-  return trimToUndefined(value);
 }
 
 function number(value: unknown): number | undefined {

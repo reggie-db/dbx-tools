@@ -5,7 +5,7 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { log } from "@dbx-tools/shared-core";
+import { isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
 
 import { fetchWorkspace } from "./transport.ts";
 
@@ -50,7 +50,7 @@ export class ProfileFallback {
       throw new TypeError("Profile fallback requires at least two profiles");
     }
     this.now = dependencies.now ?? Date.now;
-    this.sleep = dependencies.sleep ?? abortableSleep;
+    this.sleep = dependencies.sleep ?? sleep;
     this.fetcher = dependencies.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
@@ -215,10 +215,10 @@ function rateLimitBody(value: unknown): {
   const root = record(value);
   const error = record(root?.error) ?? root;
   const retryAfter = integer(error?.retry_after ?? root?.retry_after);
-  const errorCode = text(error?.error_code ?? root?.error_code);
+  const errorCode = trimToUndefined(error?.error_code ?? root?.error_code);
   const message =
-    text(error?.message ?? root?.message) ??
-    (typeof root?.error === "string" ? text(root.error) : undefined);
+    trimToUndefined(error?.message ?? root?.message) ??
+    (typeof root?.error === "string" ? trimToUndefined(root.error) : undefined);
   return {
     ...(retryAfter !== undefined ? { retryAfterMs: retryAfter * 1_000 } : {}),
     ...(errorCode ? { errorCode } : {}),
@@ -247,31 +247,6 @@ function integer(value: unknown): number | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
-function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
 function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
-function abortableSleep(delayMs: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const timeout = setTimeout(finish, delayMs);
-    function finish() {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }
-    function abort() {
-      clearTimeout(timeout);
-      reject(signal.reason);
-    }
-    signal.addEventListener("abort", abort, { once: true });
-  });
+  return isRecord(value) ? value : undefined;
 }

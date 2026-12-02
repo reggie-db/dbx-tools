@@ -3,6 +3,7 @@ import type {
   LakeboxService,
   LakeboxSummary,
 } from "@dbx-tools/shared-lakebox";
+import { errorMessage } from "@dbx-tools/shared-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LakeboxClient } from "./client.ts";
 import { resolveServiceUrl } from "./service-url.ts";
@@ -189,8 +190,4 @@ export function useLakeboxMetrics(
     return () => controller.abort();
   }, [client, enabled]);
   return series;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

@@ -1,6 +1,7 @@
 import type { DatabricksAuthClientInfo } from "@dbx-tools/shared-auth";
 import { AuthType, TargetKind } from "@dbx-tools/shared-auth";
 import { z } from "zod";
+import { trimToUndefined, urlBuilder } from "@dbx-tools/shared-core";
 import { DatabricksCliProvider, resolveDatabricksCli } from "./_databricks-cli.ts";
 import { AuthError } from "./_errors.ts";
 import { publicToken, TokenLifecycle } from "./_lifecycle.ts";
@@ -228,7 +229,8 @@ async function resolveOAuthEndpoints(
   profile: DatabricksProfile,
   fetcher: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<AuthorizationServer> {
-  const host = profile.host.replace(/\/$/, "");
+  const host = urlBuilder(profile.host)?.origin;
+  if (!host) throw new AuthError("config", `Profile ${profile.name} has an invalid host`);
   if (profile.target === TargetKind.Account) {
     if (!profile.accountId) throw new AuthError("config", "Account target requires account_id");
     const endpoints = {
@@ -261,7 +263,7 @@ async function resolveOAuthEndpoints(
     throw new AuthError("oauth", `OAuth discovery returned HTTP ${response.status}`);
   }
   const value = (await response.json()) as Record<string, unknown>;
-  const tokenEndpoint = stringValue(value.token_endpoint);
+  const tokenEndpoint = trimToUndefined(value.token_endpoint);
   if (!tokenEndpoint) throw new AuthError("oauth", "OAuth discovery response is incomplete");
   logger.debug("resolved OAuth token endpoint", {
     profile: profile.name,
@@ -294,10 +296,6 @@ function cliEnvironment(profile: DatabricksProfile, configFile: string): Record<
         }
       : {}),
   };
-}
-
-function stringValue(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value : undefined;
 }
 
 function usesDefaultCredentialSource(options: DatabricksAuthOptions): boolean {

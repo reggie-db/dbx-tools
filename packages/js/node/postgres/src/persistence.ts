@@ -8,7 +8,7 @@
  * @module
  */
 
-import { type SerializableValue, toDuration } from "@dbx-tools/shared-core";
+import { parseRecord, type SerializableValue, toDuration } from "@dbx-tools/shared-core";
 import type { QueryResultRow } from "pg";
 import type { PgPoolLike, PgQueryable } from "./advisory-lock.ts";
 import { withAdvisoryTransactionLock } from "./advisory-lock.ts";
@@ -265,14 +265,8 @@ export interface TopicPointer {
  */
 export function decodePointer(value: string | undefined): TopicPointer | undefined {
   if (!value) return undefined;
-  let record: unknown;
-  try {
-    record = JSON.parse(value);
-  } catch {
-    return undefined;
-  }
-  if (!record || typeof record !== "object" || Array.isArray(record)) return undefined;
-  const candidate = record as Record<string, unknown>;
+  const candidate = parseRecord(value);
+  if (!candidate) return undefined;
   if (candidate.v !== POINTER_VERSION) return undefined;
   const { scope, topic, id, sequence } = candidate;
   if (scope !== "open" && scope !== "restricted") return undefined;

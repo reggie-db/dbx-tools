@@ -4,7 +4,7 @@
  * @module
  */
 
-import { isRecord } from "@dbx-tools/shared-core";
+import { isRecord, parse } from "@dbx-tools/shared-core";
 import {
   convertToModelMessages,
   modelMessageSchema,
@@ -275,11 +275,7 @@ function parseJsonString(input: unknown): unknown {
   if (typeof input !== "string") return input;
   const trimmed = input.trim();
   if (!trimmed || (!trimmed.startsWith("{") && !trimmed.startsWith("["))) return input;
-  try {
-    return JSON.parse(trimmed) as unknown;
-  } catch {
-    return input;
-  }
+  return parse(trimmed, input);
 }
 
 function countTokens(text: string): number {

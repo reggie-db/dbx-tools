@@ -16,6 +16,7 @@ import {
   type DebugCaptureEvent,
   type DebugCaptureScalar,
 } from "@dbx-tools/shared-appkit/debug";
+import { errorMessage } from "@dbx-tools/shared-core";
 import { BugIcon, CheckIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -305,7 +306,7 @@ export function useBrowserDebugCapture(
         await post({ action: "append", captureId: activeCaptureId, events });
       })
       .catch((requestError: unknown) => {
-        setError(requestError instanceof Error ? requestError.message : "Debug capture failed.");
+        setError(errorMessage(requestError));
       });
     pendingRequestRef.current = request;
     return request;
@@ -403,7 +404,7 @@ export function useBrowserDebugCapture(
       setPhase("recording");
       return result.captureId;
     } catch (startError) {
-      setError(startError instanceof Error ? startError.message : "Could not start capture.");
+      setError(errorMessage(startError));
       setPhase("idle");
       return null;
     }
@@ -428,7 +429,7 @@ export function useBrowserDebugCapture(
       return activeCaptureId;
     } catch (stopError) {
       recordingRef.current = true;
-      setError(stopError instanceof Error ? stopError.message : "Could not stop capture.");
+      setError(errorMessage(stopError));
       setPhase("recording");
       return null;
     }

@@ -5,7 +5,7 @@ import {
   Spinner,
   cn,
 } from "@databricks/appkit-ui/react";
-import { parse, toLabel, capitalize } from "@dbx-tools/shared-core";
+import { capitalize, isRecord, parse, toLabel } from "@dbx-tools/shared-core";
 import { humanizeStatus } from "@dbx-tools/shared-genie";
 import { detectCodeLanguage, JsonBlock, RecordPreview } from "@dbx-tools/ui/react";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
@@ -443,9 +443,7 @@ export type ToolInputPresentation = {
 };
 
 const inputRecord = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
+  isRecord(value) ? value : undefined;
 
 /** Detect the most useful syntax grammar for a code-like tool request. */
 export function detectToolSourceLanguage(

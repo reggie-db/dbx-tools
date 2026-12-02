@@ -1,5 +1,5 @@
 import { spawn } from "@dbx-tools/core";
-import { toError, trimToNull } from "@dbx-tools/shared-core";
+import { toError, trimToUndefined } from "@dbx-tools/shared-core";
 
 import { AuthError } from "./_errors.ts";
 import { authLogger, failureMetadata, tokenMetadata } from "./_logging.ts";
@@ -15,7 +15,7 @@ export type DatabricksCliResolver = () => Promise<string | undefined>;
 export function resolveDatabricksCli(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<string | undefined> {
-  const candidate = stringValue(environment.DATABRICKS_CLI_PATH) ?? "databricks";
+  const candidate = trimToUndefined(environment.DATABRICKS_CLI_PATH) ?? "databricks";
   const cached = resolutionCache.get(candidate);
   if (cached) {
     logger.debug("reused Databricks CLI resolution", { candidate });
@@ -98,16 +98,16 @@ export async function databricksCliToken(
   } catch (cause) {
     throw new AuthError("cli", "Databricks CLI token output was not JSON", { cause });
   }
-  const accessToken = stringValue(value.access_token ?? value.accessToken);
+  const accessToken = trimToUndefined(value.access_token ?? value.accessToken);
   if (!accessToken) throw new AuthError("cli", "Databricks CLI token output had no access token");
   const token = {
     accessToken,
-    tokenType: stringValue(value.token_type ?? value.tokenType) ?? "Bearer",
-    ...(stringValue(value.refresh_token ?? value.refreshToken)
-      ? { refreshToken: stringValue(value.refresh_token ?? value.refreshToken) }
+    tokenType: trimToUndefined(value.token_type ?? value.tokenType) ?? "Bearer",
+    ...(trimToUndefined(value.refresh_token ?? value.refreshToken)
+      ? { refreshToken: trimToUndefined(value.refresh_token ?? value.refreshToken) }
       : {}),
-    ...(stringValue(value.expiry ?? value.expires_at)
-      ? { expiry: stringValue(value.expiry ?? value.expires_at) }
+    ...(trimToUndefined(value.expiry ?? value.expires_at)
+      ? { expiry: trimToUndefined(value.expiry ?? value.expires_at) }
       : {}),
     scopes: Array.isArray(value.scopes)
       ? value.scopes.filter((scope): scope is string => typeof scope === "string")
@@ -202,8 +202,4 @@ export class DatabricksCliProvider implements TokenProvider {
       });
     return this.resolution;
   }
-}
-
-function stringValue(value: unknown): string | undefined {
-  return trimToNull(value) ?? undefined;
 }

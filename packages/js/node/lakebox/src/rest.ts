@@ -1,4 +1,4 @@
-import { log, toError, urlBuilder } from "@dbx-tools/shared-core";
+import { log, parse, toError, urlBuilder } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 const LAKEBOX_ROOT = "/api/2.0/lakebox";
@@ -179,8 +179,9 @@ export class LakeboxClient {
     signal?: AbortSignal,
   ): Promise<unknown> {
     await this.auth.ensureResolved?.();
-    const host = this.auth.host?.replace(/\/+$/, "");
-    if (!host) throw new Error("Lakebox REST requests require a Databricks workspace host");
+    const baseUrl = urlBuilder(this.auth.host);
+    if (!baseUrl) throw new Error("Lakebox REST requests require a Databricks workspace host");
+    const url = new URL(path, baseUrl).toString();
     const headers = new Headers({ Accept: "application/json" });
     const workspaceId = this.auth.workspaceId;
     if (workspaceId && workspaceId !== "none") headers.set(ORG_ID_HEADER, workspaceId);
@@ -191,7 +192,7 @@ export class LakeboxClient {
     logger.debug("lakebox REST request", metadata);
     let response: Response;
     try {
-      response = await fetch(`${host}${path}`, {
+      response = await fetch(url, {
         method,
         headers,
         ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
@@ -255,10 +256,5 @@ function lakeboxPath(id: string): string {
 }
 
 function parseBody(text: string): unknown {
-  if (!text.trim()) return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return { message: text.slice(0, 4_000) };
-  }
+  return parse(text, text.trim() ? { message: text.slice(0, 4_000) } : undefined);
 }

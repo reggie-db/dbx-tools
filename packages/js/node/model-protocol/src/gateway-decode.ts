@@ -4,7 +4,7 @@
  * @module
  */
 
-import { isRecord } from "@dbx-tools/shared-core";
+import { isRecord, parse } from "@dbx-tools/shared-core";
 import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
 import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
 import { dynamicTool, jsonSchema, type ModelMessage, type ToolSet } from "ai";
@@ -230,11 +230,7 @@ function numberSetting(
 
 function parseToolInput(value: unknown): unknown {
   if (typeof value !== "string") return value ?? {};
-  try {
-    return JSON.parse(value);
-  } catch {
-    return { input: value };
-  }
+  return parse(value, { input: value });
 }
 
 function contentText(value: unknown): string {

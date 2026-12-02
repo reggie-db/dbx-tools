@@ -9,7 +9,12 @@ import {
   Textarea,
   usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
-import { deepEqual, defaultBrandContext, type BrandContext } from "@dbx-tools/shared-core";
+import {
+  deepEqual,
+  defaultBrandContext,
+  errorMessage,
+  type BrandContext,
+} from "@dbx-tools/shared-core";
 import { emailBrandFromContext, type EmailBrand } from "@dbx-tools/shared-email-template";
 import {
   GENERATOR_PLUGIN_NAME,
@@ -216,7 +221,7 @@ const BrandGenerator = ({ client, onGenerated }: BrandGeneratorProps) => {
       if (!completed) throw new Error("Brand generation ended before returning a package.");
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setError(cause instanceof Error ? cause.message : "Brand generation failed.");
+        setError(errorMessage(cause));
       }
     } finally {
       if (abortRef.current === controller) {

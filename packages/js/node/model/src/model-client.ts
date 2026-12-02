@@ -16,7 +16,7 @@ import {
 import { listProfiles as listAuthProfiles } from "@dbx-tools/auth";
 import type { CatalogModelRecord } from "@dbx-tools/dbx-model-catalog/browser";
 import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
-import { toError, log, isRecord } from "@dbx-tools/shared-core";
+import { isRecord, log, toError, urlBuilder } from "@dbx-tools/shared-core";
 import {
   ModelClass,
   type ModelQuery,
@@ -132,7 +132,9 @@ class AuthenticatedModelClient implements DatabricksModelClient {
   }
 
   async request(path: string, init: RequestInit = {}): Promise<unknown> {
-    const url = new URL(path, `${this.host().replace(/\/$/, "")}/`).toString();
+    const baseUrl = urlBuilder(this.host());
+    if (!baseUrl) throw new Error("Model client requires a valid Databricks workspace host");
+    const url = new URL(path, baseUrl).toString();
     const headers = new Headers(init.headers);
     for (const [name, value] of Object.entries(await this.auth.headers())) {
       headers.set(name, value);
@@ -224,7 +226,7 @@ class DefaultModelClient implements ModelClient {
       source: resolved.source,
       protocol,
       host,
-      apiBase: new URL("serving-endpoints", `${host.replace(/\/$/, "")}/`).toString(),
+      apiBase: urlBuilder(host)!.withPathReplace("serving-endpoints").toString(),
       url,
       headers,
       ...(catalog ? { catalog } : {}),

@@ -13,6 +13,7 @@ import { Stats, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
+  parse,
   parseRecord,
   type UrlBuilder,
   urlBuilder,
@@ -397,15 +398,13 @@ export function resolveProjectGhAccount(
     projectGhAccountCache.set(key, null);
     return undefined;
   }
-  let parsed: {
+  const parsed = parse<{
     hosts?: Record<
       string,
       Array<{ active?: boolean; host?: string; login?: string; state?: string }>
     >;
-  };
-  try {
-    parsed = JSON.parse(status) as typeof parsed;
-  } catch {
+  }>(status);
+  if (!parsed) {
     projectGhAccountCache.set(key, null);
     return undefined;
   }

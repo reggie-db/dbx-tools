@@ -26,7 +26,7 @@ import {
   cn,
   usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
-import { id, parseRecord, parse } from "@dbx-tools/shared-core";
+import { errorMessage, id, parseRecord, parse } from "@dbx-tools/shared-core";
 import { JsonBlock } from "@dbx-tools/ui/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -174,7 +174,7 @@ const Bus = () => {
       }
       setBodyText("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Message could not be sent.");
+      setError(errorMessage(cause));
     } finally {
       setSending(false);
     }

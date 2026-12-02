@@ -18,6 +18,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
+import { errorMessage } from "@dbx-tools/shared-core";
 import type { FileUIPart } from "ai";
 import {
   GripVerticalIcon,
@@ -357,7 +358,7 @@ export const ChatComposer = ({
         setFileError(`Only the first ${remaining} images were added`);
       }
     } catch (error) {
-      setFileError(error instanceof Error ? error.message : "Unable to attach image");
+      setFileError(errorMessage(error));
     } finally {
       setIsPreparingFiles(false);
       if (fileInputRef.current) fileInputRef.current.value = "";

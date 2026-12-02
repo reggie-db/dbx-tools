@@ -11,6 +11,7 @@ import {
   stringUtils,
   parseList,
   trimToUndefined,
+  urlBuilder,
 } from "@dbx-tools/shared-core";
 import { parse as parseIni } from "ini";
 
@@ -219,17 +220,12 @@ export function resolveProfileName(
 export function normalizeHost(value: string | undefined, profile = "DEFAULT"): string {
   const selected = trimToUndefined(value);
   if (!selected) throw new AuthError("config", `Profile ${profile} has no host`);
-  const withScheme = /^https?:\/\//i.test(selected) ? selected : `https://${selected}`;
-  let url: URL;
-  try {
-    url = new URL(withScheme);
-  } catch (cause) {
-    throw new AuthError("config", `Profile ${profile} has an invalid host`, { cause });
-  }
+  const url = urlBuilder(selected);
+  if (!url) throw new AuthError("config", `Profile ${profile} has an invalid host`);
   if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
     throw new AuthError("config", "Databricks host must use HTTPS");
   }
-  return url.toString().replace(/\/$/, "");
+  return url.origin;
 }
 
 export function resolveAuthType(

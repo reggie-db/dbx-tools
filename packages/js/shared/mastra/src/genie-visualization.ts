@@ -1,4 +1,5 @@
 import { GenieVisualizationRequestSchema } from "@dbx-tools/shared-genie";
+import { parse } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { genieRoutePath, MASTRA_ROUTES } from "./routes.ts";
 
@@ -34,7 +35,7 @@ export function encodeGenieVisualizationEmbed(reference: GenieVisualizationEmbed
 /** Read a native image marker, ignoring malformed or fabricated references. */
 export function parseGenieVisualizationEmbed(id: string): GenieVisualizationEmbed | undefined {
   try {
-    const parsed = GenieVisualizationEmbedSchema.safeParse(JSON.parse(decodeURIComponent(id)));
+    const parsed = GenieVisualizationEmbedSchema.safeParse(parse(decodeURIComponent(id)));
     return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;

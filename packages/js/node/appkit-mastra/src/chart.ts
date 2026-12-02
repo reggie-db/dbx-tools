@@ -34,6 +34,7 @@ import {
   sleep,
   toError,
   id,
+  isRecord,
   parseRecord,
   toNumber,
   toDescription,
@@ -792,9 +793,7 @@ type HeatmapCell = [number, number, number];
 
 /** Keep only `{name, value}` slices; drop nulls / bare numbers / tuples. */
 function namedSlices(data: ChartPlan["series"][number]["data"]): NamedSlice[] {
-  return data.filter(
-    (d): d is NamedSlice => d !== null && typeof d === "object" && !Array.isArray(d),
-  );
+  return data.filter((d): d is NamedSlice => isRecord(d));
 }
 
 /** Keep only finite numbers (category / radar / waterfall series). */

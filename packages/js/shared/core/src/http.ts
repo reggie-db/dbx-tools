@@ -11,6 +11,8 @@
  * @module
  */
 
+import { isRecord } from "./object.ts";
+
 // ────────────────────────────────────────────────────────────────
 // Types
 // ────────────────────────────────────────────────────────────────
@@ -193,7 +195,7 @@ function isWrapped(
   input: HeaderRecord | { headers: Headers | HeaderRecord },
 ): input is { headers: Headers | HeaderRecord } {
   const headers = (input as { headers?: unknown }).headers;
-  return headers != null && typeof headers === "object" && !Array.isArray(headers);
+  return isRecord(headers);
 }
 
 /**

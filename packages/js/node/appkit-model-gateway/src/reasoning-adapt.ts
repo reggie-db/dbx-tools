@@ -17,7 +17,7 @@ import {
   parseReasoningEfforts,
   parseReasoningLevels,
 } from "@dbx-tools/model";
-import { isRecord, log } from "@dbx-tools/shared-core";
+import { isRecord, log, parse } from "@dbx-tools/shared-core";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 
 const logger = log.logger("appkit/model-gateway/reasoning");
@@ -74,12 +74,8 @@ export async function learnAndAdaptReasoningRetry(input: {
 }): Promise<Readonly<Record<string, unknown>> | undefined> {
   if (input.response.ok || input.response.status !== 400) return undefined;
 
-  let errorBody: unknown;
-  try {
-    errorBody = JSON.parse(await input.response.clone().text());
-  } catch {
-    return undefined;
-  }
+  const errorBody = parse(await input.response.clone().text());
+  if (errorBody === undefined) return undefined;
 
   const serializedError = JSON.stringify(errorBody);
   if (INVALID_ENCRYPTED_REASONING_PATTERN.test(serializedError)) {

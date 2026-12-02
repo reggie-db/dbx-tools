@@ -18,6 +18,8 @@
  * @module
  */
 
+import { urlBuilder } from "@dbx-tools/shared-core";
+
 /**
  * Path segment appended to a serving endpoint for OpenAI-compatible chat
  * requests. Databricks routes `/serving-endpoints/<name>/invocations` to the
@@ -60,7 +62,7 @@ export const ANTHROPIC_MESSAGES_PATH = `${ANTHROPIC_BASE_PATH}/messages`;
 
 /** Workspace Model Serving root URL used by OpenAI-compatible providers. */
 export function servingEndpointsUrl(host: string): string {
-  return new URL(SERVING_ENDPOINTS_PATH, host).toString().replace(/\/$/, "");
+  return urlBuilder(host)!.withPathReplace(SERVING_ENDPOINTS_PATH).toString();
 }
 
 /**
@@ -104,7 +106,7 @@ export function anthropicMessagesUrl(host: string): string {
 
 /** Workspace Anthropic provider base URL used by AI SDK providers. */
 export function anthropicBaseUrl(host: string): string {
-  return new URL(ANTHROPIC_BASE_PATH, host).toString().replace(/\/$/, "");
+  return urlBuilder(host)!.withPathReplace(ANTHROPIC_BASE_PATH).toString();
 }
 
 /**

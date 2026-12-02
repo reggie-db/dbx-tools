@@ -23,7 +23,7 @@ import { ExecutionError, getExecutionContext } from "@databricks/appkit";
 import { Context } from "@databricks/sdk-experimental";
 import { appkit, tryGetExecutionContext, toContext } from "@dbx-tools/appkit";
 import { invoke, selection, modelCatalog } from "@dbx-tools/model";
-import { log, sleep, parseRecord, trimToEmpty, trimToNull } from "@dbx-tools/shared-core";
+import { log, parseRecord, poll, trimToEmpty, trimToNull } from "@dbx-tools/shared-core";
 import { ModelClass } from "@dbx-tools/shared-model";
 import type {
   IndexInfo,
@@ -637,18 +637,31 @@ export class SearchClient {
     timeoutMs: number,
     signal?: AbortSignal,
   ): Promise<IndexInfo> {
-    const deadline = Date.now() + timeoutMs;
-    let info = await this.getIndex(name, signal);
-    while (!info.ready) {
-      if (Date.now() > deadline) {
+    const initial = await this.getIndex(name, signal);
+    try {
+      for await (const info of poll<IndexInfo>(
+        ({ attempt, signal: pollSignal }) =>
+          attempt === 0 ? Promise.resolve(initial) : this.getIndex(name, pollSignal),
+        {
+          intervalMs: 5_000,
+          predicate: (info) => !info.ready,
+          signal,
+          timeoutMs,
+        },
+      )) {
+        if (info.ready) return info;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "TimeoutError") {
         throw new ExecutionError(`search: index ${name} did not come online in time`, {
           context: { operation: "provision" },
         });
       }
-      await sleep(5000, signal);
-      info = await this.getIndex(name, signal);
+      throw error;
     }
-    return info;
+    throw new ExecutionError(`search: index ${name} did not come online in time`, {
+      context: { operation: "provision" },
+    });
   }
 
   /** Trigger a sync of a Delta Sync index from its source table. */
