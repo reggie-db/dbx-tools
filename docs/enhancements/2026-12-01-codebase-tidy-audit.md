@@ -375,7 +375,7 @@ Lakebox and Mastra UI colors now use semantic design tokens. The Smart Router
 reuses the Mastra metric formatter, and the stale auth-route comment now describes
 the public AuthGate behavior without naming an internal endpoint.
 
-## Evaluations before committing to work
+## Phase 10: Upstream ownership evaluations (completed 2026-12-01)
 
 - Can `@databricks/lakebase` `generateDatabaseCredential` replace
   `lakebase/src/client.ts:106-147,414-426`? It is installed through AppKit
@@ -393,6 +393,43 @@ the public AuthGate behavior without naming an internal endpoint.
 - `escapeXml` (`cli/service/src/_startup.ts:198`) vs `escapeHtml`: reuse it only if
   the output is identical.
 - `.github/workflows` tracks only `release.yml`. Confirm where PR validation runs.
+
+The installed `@databricks/lakebase` 0.6.0 credential helper requires an SDK
+`WorkspaceClient`. `LakebaseClient` intentionally accepts dbx-tools auth and
+shares that lifecycle with discovery and 401 refresh. Calling the upstream helper
+would construct a second auth client while leaving the discovery request path in
+place, so it would remove only response validation rather than the estimated 60
+lines. The local credential request and cache remain.
+
+The installed `@databricks/sdk-experimental` 0.17.0 config loader selects only an
+explicit profile or `DEFAULT`; it does not implement dbx-tools settings-default,
+sole-profile, profile listing, target classification, or secret-free summaries.
+Its CLI credential provider has no interactive login entry point and does not
+expose the force-refresh lifecycle used by `@dbx-tools/auth`. The auth owner
+therefore remains separate for non-SDK consumers.
+
+Mastra 1.71.0 `VersionedSkillSource` and `CompositeVersionedSkillSource` read
+already-published `SkillVersionTree` manifests from Mastra blob storage. They do
+not fetch Git, download URLs, invoke the skills CLI, populate Databricks Workspace
+paths, or implement source refresh policy. Remote-skill provisioning remains in
+AppKit Mastra and hands the resulting trees to Mastra's standard agent skill API.
+
+AppKit UI 0.81.0 `useChartUITokens` reads four tokens from the document root.
+Mastra charts also require tooltip foreground and border values, a pre-paint
+unresolved state, and tokens inherited from a theme scoped around an embedded
+chat subtree. Partial adoption would split one theme decision across two owners,
+so the scoped chart hook remains. Lakebox machine metrics use IEC binary labels
+(`KiB`, `MiB`, and `GiB`); AppKit UI's `formatFileSize` divides by 1024 but labels
+the values `KB`, `MB`, and `GB`, so it is not used for those counters.
+
+The CLI service plist renderer now reuses shared-core `escapeHtml`. Its numeric
+apostrophe reference is valid XML and the other four escaped characters are
+identical, so the local XML-specific copy was removed.
+
+Live repository settings show no branch ruleset, no required checks on `main`,
+and no pull-request workflow. Validation is local during development and release,
+with the only tracked workflow running from release tags. This audit does not add
+a new CI policy.
 
 ## Not yet audited
 

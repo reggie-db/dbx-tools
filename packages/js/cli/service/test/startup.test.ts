@@ -144,6 +144,18 @@ describe("CLI service startup entries", () => {
     assert.match(content, /<string>\/opt\/node\/bin\/node<\/string>/);
   });
 
+  it("escapes markup-significant LaunchAgent argument characters", () => {
+    const content = renderLaunchAgent(DEFINITION, {
+      executable: "/opt/example & helper",
+      arguments: ["<value>", 'say "hello"', "it's ready"],
+    });
+
+    assert.match(content, /<string>\/opt\/example &amp; helper<\/string>/);
+    assert.match(content, /<string>&lt;value&gt;<\/string>/);
+    assert.match(content, /<string>say &quot;hello&quot;<\/string>/);
+    assert.match(content, /<string>it&#39;s ready<\/string>/);
+  });
+
   it("renders a Linux XDG autostart entry with quoted arguments", () => {
     const content = renderDesktopEntry(DEFINITION, LAUNCH);
 

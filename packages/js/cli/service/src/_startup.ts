@@ -2,7 +2,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import { spawn, type ChildProcessResult } from "@dbx-tools/core";
-import { sleep } from "@dbx-tools/shared-core";
+import { escapeHtml, sleep } from "@dbx-tools/shared-core";
 
 import type { ServicePaths, ServiceRuntimeContext } from "./_paths.ts";
 import type { CliServiceDefinition } from "./definition.ts";
@@ -92,7 +92,7 @@ export async function removeStartup(
 
 export function renderLaunchAgent(definition: CliServiceDefinition, launch: ServiceLaunch): string {
   const argumentsXml = [launch.executable, ...launch.arguments]
-    .map((argument) => `      <string>${escapeXml(argument)}</string>`)
+    .map((argument) => `      <string>${escapeHtml(argument)}</string>`)
     .join("\n");
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -100,7 +100,7 @@ export function renderLaunchAgent(definition: CliServiceDefinition, launch: Serv
     '<plist version="1.0">',
     "  <dict>",
     "    <key>Label</key>",
-    `    <string>${escapeXml(definition.id)}</string>`,
+    `    <string>${escapeHtml(definition.id)}</string>`,
     "    <key>ProgramArguments</key>",
     "    <array>",
     argumentsXml,
@@ -200,15 +200,6 @@ function runLaunchctl(
 
 function escapeDesktopValue(value: string): string {
   return value.replaceAll("\\", "\\\\").replaceAll("\n", "\\n");
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
 }
 
 function quoteDesktopArgument(value: string): string {
