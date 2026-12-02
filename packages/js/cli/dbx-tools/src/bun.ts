@@ -22,7 +22,7 @@
  */
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { spawnSync, npmRegistry } from "@dbx-tools/core";
+import { bunExecutable, spawnSync, npmRegistry } from "@dbx-tools/core";
 import { log, memoize } from "@dbx-tools/shared-core";
 import { needsInstall } from "./root.ts";
 
@@ -84,30 +84,13 @@ export function childEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
   return env;
 }
 
-/**
- * Resolve the argv prefix to run bun: the `bun` package's own bin when this CLI
- * is itself running under bun (`process.execPath` is the bun binary), else a bare
- * `bun` on PATH. No corepack/npx fallback - bun is the ambient runtime this
- * toolchain requires.
- */
-function resolveBunArgvImpl(): string[] {
-  // The running process IS bun in every supported path (the bin is `bun <file>`),
-  // so reuse it directly - no PATH lookup, no package-manager shim.
-  if (/\bbun\b/.test(process.execPath)) return [process.execPath];
-  return ["bun"];
-}
-
-/** Memoized `[command, ...prefix]` argv prefix to run bun. */
-export const resolveBunArgv = memoize(resolveBunArgvImpl);
-
 /** Run bun with inherited stdio from `cwd`, forcing the resolved registry. */
 export function runBun(args: string[], cwd: string): void {
-  const [command, ...prefix] = resolveBunArgv();
   const registryArgs = bunRegistryArgs(args);
   if (registryArgs.length > 0) {
     logger.info(`running bun with registry: ${registryArgs[1]}`);
   }
-  spawnSync(command, [...prefix, ...args, ...registryArgs], {
+  spawnSync(bunExecutable(), [...args, ...registryArgs], {
     cwd,
     check: true,
     env: childEnv(),

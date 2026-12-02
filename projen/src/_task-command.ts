@@ -1,6 +1,6 @@
 /** Shared subprocess policy for Projen source and task entrypoints. */
 
-import { spawnSync, type ChildProcessResult, spawn } from "@dbx-tools/core";
+import { bunExecutable, spawnSync, type ChildProcessResult, spawn } from "@dbx-tools/core";
 
 export interface TaskCommandOptions {
   readonly env?: NodeJS.ProcessEnv;
@@ -13,7 +13,7 @@ export interface CaptureTaskCommandOptions extends TaskCommandOptions {
 }
 
 function executable(command: string): string {
-  return command === "bun" && process.versions.bun ? process.execPath : command;
+  return command === "bun" ? bunExecutable() : command;
 }
 
 /** Run a non-interactive command with inherited output and checked exit status. */

@@ -2,7 +2,7 @@
 import { chmodSync, lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { spawnSync, root } from "@dbx-tools/core";
+import { bunExecutable, spawnSync, root } from "@dbx-tools/core";
 
 import type { NpmArchiveManifest } from "./npm-release.ts";
 import { materializeWorkspaceManifest } from "./workspace-manifest.ts";
@@ -65,7 +65,6 @@ export function packNpmPackage(
   path = process.env.PATH ?? "",
   transformManifest?: NpmArchiveManifestTransform,
 ): string {
-  const executable = process.versions.bun ? process.execPath : "bun";
   const manifest = join(directory, "package.json");
   const originalManifest = readFileSync(manifest, "utf8");
   const workspaceRoot = root(directory) ?? directory;
@@ -88,7 +87,7 @@ export function packNpmPackage(
   try {
     writeFileSync(manifest, packedManifest);
     spawnSync(
-      executable,
+      bunExecutable(),
       ["pm", "pack", "--destination", destination, "--ignore-scripts", "--quiet"],
       {
         cwd: directory,

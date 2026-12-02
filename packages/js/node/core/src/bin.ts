@@ -33,6 +33,11 @@ import { relativePathWithin } from "./file.ts";
 const execFileAsync = promisify(execFile);
 const logger = log.logger("core:bin");
 
+/** Resolve Bun to the active runtime when running under Bun, otherwise to the ambient command. */
+export function bunExecutable(): string {
+  return process.versions.bun ? process.execPath : "bun";
+}
+
 interface ParsedVersion {
   raw: string;
   depth: number;

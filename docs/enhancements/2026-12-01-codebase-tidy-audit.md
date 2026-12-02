@@ -142,6 +142,12 @@ file mode, and atomic replacement. Projen workspace tooling, Python source sync,
 release inspection, CLI bootstrap, CLI service state, and AppKit OpenAPI loading
 use that owner instead of repeating host-file parsing and serialization.
 
+Item 4.6 is complete. `@dbx-tools/core` now resolves Bun to the active runtime
+when the process is Bun and otherwise to the ambient `bun` command. Projen task
+commands, npm packing, CLI execution, and initial workspace synthesis use that
+single rule. CLI Service retains its package-pinned Bun binary because service
+compilation requires the declared Bun version rather than the caller runtime.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

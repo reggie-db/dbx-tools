@@ -10,7 +10,7 @@ export * as cli from "./src/cli.ts";
 export * as root from "./src/root.ts";
 export * as serviceAuth from "./src/service-auth.ts";
 export { ensureEngineCurrent, bootstrapWorkspace, seedToolchain, runInitialSynth } from "./src/bootstrap.ts";
-export { bunRegistryArgs, bunUsesRegistry, childEnv, resolveBunArgv, runBun, ensureWorkspaceReady, runProjen } from "./src/bun.ts";
+export { bunRegistryArgs, bunUsesRegistry, childEnv, runBun, ensureWorkspaceReady, runProjen } from "./src/bun.ts";
 export { prepareAndRunProjen, buildProgram, buildDocumentationProgram, runCli } from "./src/cli.ts";
 export { findWorkspaceRoot, needsBootstrap, needsInstall, needsToolchain, workspaceRoot, rootLabel } from "./src/root.ts";
 export { DatabricksServiceAuthOptionsSchema, databricksServiceAuthCommand, runDatabricksServiceAuth, runDatabricksServiceAuthCli } from "./src/service-auth.ts";

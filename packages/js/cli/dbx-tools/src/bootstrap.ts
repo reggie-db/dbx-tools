@@ -7,10 +7,10 @@ import { existsSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { intro, outro } from "@clack/prompts";
-import { readJsonFileSync, spawnSync, writeJsonFileSync } from "@dbx-tools/core";
+import { bunExecutable, readJsonFileSync, spawnSync, writeJsonFileSync } from "@dbx-tools/core";
 import { isRecord, log } from "@dbx-tools/shared-core";
 import { compare } from "semver";
-import { childEnv, resolveBunArgv, runBun } from "./bun.ts";
+import { childEnv, runBun } from "./bun.ts";
 import { rootLabel } from "./root.ts";
 
 const logger = log.logger("dbx-tools:bootstrap");
@@ -188,10 +188,9 @@ function normalizeSeedManifest(manifestPath: string): void {
  * `.projenrc.ts` has run once, so `projen sync` can't be the bootstrapping step.
  */
 export function runInitialSynth(root: string): void {
-  const [command, ...prefix] = resolveBunArgv();
   // bun runs the `.ts` directly. Registry environment aliases reach nested
   // commands through `childEnv` without writing project-level npm configuration.
-  spawnSync(command, [...prefix, ".projenrc.ts"], {
+  spawnSync(bunExecutable(), [".projenrc.ts"], {
     cwd: root,
     env: childEnv({ PROJEN_DISABLE_POST: "true" }),
     check: true,

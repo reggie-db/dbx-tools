@@ -21,6 +21,12 @@ function executableUrl(source: string = EXECUTABLE_SOURCE): string {
   return `data:application/octet-stream;base64,${Buffer.from(source).toString("base64")}`;
 }
 
+describe("bunExecutable", () => {
+  it("reuses the active Bun runtime", () => {
+    assert.equal(bin.bunExecutable(), process.versions.bun ? process.execPath : "bun");
+  });
+});
+
 async function serveFile(path: string): Promise<{
   close: () => Promise<void>;
   url: string;
