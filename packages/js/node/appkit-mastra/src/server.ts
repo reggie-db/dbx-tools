@@ -6,7 +6,7 @@
  */
 
 import { getExecutionContext } from "@databricks/appkit";
-import { requestUserEmail, requestUserId } from "@dbx-tools/appkit";
+import { openEventStream, requestUserEmail, requestUserId, writeEvent } from "@dbx-tools/appkit";
 import {
   log,
   toError,
@@ -565,11 +565,10 @@ export function attachStaleResumeRecovery(app: express.Express): void {
         return;
       }
       res.status(200);
-      res.setHeader("content-type", "text/event-stream; charset=utf-8");
-      res.setHeader("cache-control", "no-cache");
-      res.write(`data: ${JSON.stringify({ type: "start" })}\n\n`);
-      res.write(`data: ${JSON.stringify({ type: "finish" })}\n\n`);
-      res.write("data: [DONE]\n\n");
+      openEventStream(res);
+      writeEvent(res, { data: { type: "start" } });
+      writeEvent(res, { data: { type: "finish" } });
+      writeEvent(res, { data: "[DONE]", raw: true });
       res.end();
     },
   );

@@ -929,6 +929,7 @@
             "packages/js/node/appkit/test/cache-storage.test.ts",
             "packages/js/node/appkit/test/databricks.test.ts",
             "packages/js/node/appkit/test/debug-capture.test.ts",
+            "packages/js/node/appkit/test/event-stream.test.ts",
             "packages/js/node/appkit/test/files-cache.test.ts",
             "packages/js/node/appkit/test/identity.test.ts",
             "packages/js/node/appkit/test/interceptor.test.ts",

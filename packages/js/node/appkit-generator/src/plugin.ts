@@ -8,10 +8,12 @@ import { CacheManager, defineManifest, toPlugin, type IAppRouter } from "@databr
 import { defineTool, type ToolRegistry } from "@databricks/appkit/beta";
 import {
   ToolRegistryPlugin,
+  openEventStream,
   requestUserEmail,
   requestUserId,
   require,
   type HeaderBearing,
+  writeEvent,
 } from "@dbx-tools/appkit";
 import { mastra } from "@dbx-tools/appkit-mastra";
 import { webSearch } from "@dbx-tools/appkit-web-search";
@@ -189,28 +191,16 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           res.status(400).json({ error: "Enter brand information to research." });
           return;
         }
-        res.set({
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-          "Content-Type": "text/event-stream",
-          "X-Accel-Buffering": "no",
-        });
-        res.flushHeaders();
-        let closed = false;
-        const controller = new AbortController();
-        res.on("close", () => {
-          closed = true;
-          controller.abort();
-        });
+        const signal = openEventStream(res);
         const send = (event: BrandGenerationEvent) => {
-          if (closed) return;
+          if (signal.aborted) return;
           const validated = BrandGenerationEventSchema.parse(event);
-          res.write(`event: ${validated.type}\ndata: ${JSON.stringify(validated)}\n\n`);
+          writeEvent(res, { event: validated.type, data: validated });
         };
         try {
           const generated = await this.asUser(req)
             .requireOperations()
-            .generateBrand(parsed.data, controller.signal, send);
+            .generateBrand(parsed.data, signal, send);
           await this.rememberBrand(this.brandHistoryUser(req), parsed.data, generated).catch(
             (error) => logger.warn("brand-history-write-failed", { error: toError(error) }),
           );
@@ -223,7 +213,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
               "Brand generation failed. Retry the request; if it fails again, check the server logs.",
           });
         } finally {
-          if (!closed) res.end();
+          if (!signal.aborted) res.end();
         }
       },
     });

@@ -113,6 +113,12 @@ Add each helper once, then migrate every listed copy in the same change.
 | 4.11 | SQL code block | Existing `ui/appkit/src/react/highlighted-code.tsx:59` | `ui/mastra/src/react/markdown.tsx:422` |
 | 4.12 | Mastra client transport | Private `absoluteUrl()`/`chatTransport()`; agent path builder in `shared/mastra/src/routes.ts` | `ui/mastra/src/support/mastra-client.ts:117,167,197,223,293` origin fallback; `#uiSend`/`#uiReconnect` at `:160-215`; inline agent paths `:255,279,296,356` (~40 LOC) |
 
+Progress on 2026-12-01: 4.1 is complete for Node/Express responses.
+`@dbx-tools/appkit` now owns event-stream headers, JSON or raw SSE frames, and
+response-close abort signals. The model-protocol encoder keeps its
+protocol-specific frame strings, and model-gateway translation keeps its WHATWG
+`Response` construction; neither is a Node response writer.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

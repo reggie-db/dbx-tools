@@ -15,6 +15,7 @@ import {
 } from "@databricks/appkit/beta";
 import {
   ToolRegistryPlugin,
+  openEventStream,
   type AgentToolExecutionContext,
   tryGetExecutionContext,
   captureServicePrincipalPool,
@@ -22,6 +23,7 @@ import {
   entries,
   defineOperations,
   toolRegistryFromOperations,
+  writeEvent,
 } from "@dbx-tools/appkit";
 import { USER_ID_HEADER, USER_EMAIL_HEADER } from "@dbx-tools/shared-core";
 import {
@@ -191,7 +193,7 @@ export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig>
       name: "metricsStream",
       method: "get",
       path: LAKEBOX_ROUTES.metricsStream,
-      handler: async (req, res) => this.streamMetrics(req, res),
+      handler: async (_req, res) => this.streamMetrics(res),
     });
   }
 
@@ -342,19 +344,17 @@ export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig>
     }
   }
 
-  private async streamMetrics(req: Request, res: Response): Promise<void> {
+  private async streamMetrics(res: Response): Promise<void> {
     const initial = await this.runtime.metricsResponse();
     res.statusCode = 200;
-    res.setHeader("content-type", "text/event-stream; charset=utf-8");
-    res.setHeader("cache-control", "no-cache, no-transform");
-    res.setHeader("connection", "keep-alive");
-    res.setHeader("x-accel-buffering", "no");
-    res.flushHeaders?.();
-    res.write(`data: ${JSON.stringify(initial)}\n\n`);
+    const signal = openEventStream(res);
+    writeEvent(res, { data: initial });
     const unsubscribe = this.runtime.subscribeMetrics((snapshot) => {
-      res.write(`data: ${JSON.stringify({ status: "running", series: [snapshot] })}\n\n`);
+      if (!signal.aborted) {
+        writeEvent(res, { data: { status: "running", series: [snapshot] } });
+      }
     });
-    req.once("close", unsubscribe);
+    signal.addEventListener("abort", unsubscribe, { once: true });
   }
 
   private attachUpgradeHandler(server: ServerExtension): void {

@@ -65,6 +65,7 @@ import {
   requestAccessToken,
   requestUserEmail,
   requestUserId,
+  responseAbortSignal,
   useServicePrincipal,
 } from "@dbx-tools/appkit";
 import { downloadGenieVisualization, sendGenieMessageFeedback } from "@dbx-tools/genie";
@@ -732,10 +733,9 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         }
         // Bridge response close onto an AbortSignal so a client disconnect
         // releases long-poll and workspace calls immediately.
-        const controller = new AbortController();
-        res.on("close", () => controller.abort());
-        const result = await resolve(req, id, controller.signal);
-        if (controller.signal.aborted) return;
+        const signal = responseAbortSignal(res);
+        const result = await resolve(req, id, signal);
+        if (signal.aborted) return;
         if (!result.ok) {
           this.sendFailure(res, result, `embed:${type}`, `Could not resolve the ${type} embed`);
           return;
@@ -777,10 +777,9 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       req: express.Request,
       res: express.Response,
     ): Promise<void> => {
-      const controller = new AbortController();
-      res.on("close", () => controller.abort());
-      const result = await this.scopedSelf(req).fetchSuggestions(controller.signal);
-      if (controller.signal.aborted) return;
+      const signal = responseAbortSignal(res);
+      const result = await this.scopedSelf(req).fetchSuggestions(signal);
+      if (signal.aborted) return;
       if (!result.ok) {
         // Suggestions are a non-critical enhancement; a lookup failure should
         // leave the chat usable with a bare empty state rather than surfacing
@@ -820,13 +819,9 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
           });
           return;
         }
-        const controller = new AbortController();
-        res.on("close", () => controller.abort());
-        const questions = await this.scopedSelf(req).generateSuggestions(
-          parsed.data,
-          controller.signal,
-        );
-        if (!controller.signal.aborted) res.json({ questions });
+        const signal = responseAbortSignal(res);
+        const questions = await this.scopedSelf(req).generateSuggestions(parsed.data, signal);
+        if (!signal.aborted) res.json({ questions });
       },
     });
   }
@@ -861,13 +856,6 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       const parsed = GenieVisualizationModeSchema.safeParse(raw);
       return parsed.success ? parsed.data : undefined;
     };
-    /** Bridge the connection `close` event onto an abort signal. */
-    const closeSignal = (res: express.Response): AbortSignal => {
-      const controller = new AbortController();
-      res.on("close", () => controller.abort());
-      return controller.signal;
-    };
-
     this.route(router, {
       name: "genieChat",
       method: "post",
@@ -890,7 +878,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
             visualization: request.visualization ?? space.visualization,
           },
           request,
-          closeSignal(res),
+          responseAbortSignal(res),
         );
       },
     });
@@ -951,7 +939,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       handler: async (req, res) => {
         const space = spaceFor(req, res);
         if (!space) return;
-        const signal = closeSignal(res);
+        const signal = responseAbortSignal(res);
         const result = await this.asUser(req).genieConversationRead((client) =>
           downloadGenieVisualization(
             {
