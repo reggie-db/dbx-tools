@@ -24,10 +24,28 @@ function failingStore(
   id: string,
   attempts: { count: number },
   message = "must be owner of table mastra_threads",
+  repairs?: string[],
 ): SoftStore {
   return {
     id,
     schema: "mastra_test",
+    db: {
+      async none(statement: string) {
+        repairs?.push(statement);
+        return null;
+      },
+    },
+    stores: {
+      memory: {
+        constructor: {
+          getExportDDL: () => [
+            'CREATE TABLE IF NOT EXISTS "mastra_test"."mastra_threads" (id TEXT)',
+            'CREATE TABLE IF NOT EXISTS "mastra_test"."mastra_memory_run_fences" (id TEXT)',
+            'CREATE INDEX IF NOT EXISTS "ignored" ON "mastra_test"."mastra_threads" (id)',
+          ],
+        },
+      },
+    },
     isInitialized: false,
     async init() {
       attempts.count += 1;
@@ -40,13 +58,18 @@ function failingStore(
 describe("soft storage initialization", () => {
   it("coalesces concurrent calls and suppresses retries after a soft failure", async () => {
     const attempts = { count: 0 };
-    const store = withSoftStorageInit(failingStore("one", attempts));
+    const repairs: string[] = [];
+    const store = withSoftStorageInit(failingStore("one", attempts, undefined, repairs));
 
     await Promise.all([store.init(), store.init()]);
     await store.init();
 
     assert.equal(attempts.count, 1);
     assert.equal((store as SoftStore).isInitialized, true);
+    assert.deepEqual(repairs, [
+      'CREATE TABLE IF NOT EXISTS "mastra_test"."mastra_threads" (id TEXT)',
+      'CREATE TABLE IF NOT EXISTS "mastra_test"."mastra_memory_run_fences" (id TEXT)',
+    ]);
   });
 
   it("initializes every store instance independently", async () => {

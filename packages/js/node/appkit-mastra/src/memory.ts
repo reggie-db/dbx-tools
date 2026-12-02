@@ -10,8 +10,9 @@
  *   database. `PostgresStore` auto-creates the schema with
  *   `CREATE SCHEMA IF NOT EXISTS` on init. A failed migration (common on
  *   Lakebase when the connecting role is not the table owner) is logged
- *   and skipped via {@link withSoftStorageInit} so existing tables keep
- *   serving instead of retrying DDL on every request.
+ *   and repaired via {@link withSoftStorageInit}: missing tables are created
+ *   from Mastra's own exported domain schemas before the ownership-only
+ *   migration failure is accepted.
  * - **Memory** (semantic recall via `PgVector`): defaults to a single
  *   **shared** instance across every agent. Cross-agent recall on one
  *   index is almost always what users want; opt into per-agent recall
@@ -79,13 +80,16 @@ export function withRequestMemoryScope<T extends object>(
 }
 
 /**
- * Soften {@link PostgresStore.init} so a failed migration (e.g. Lakebase
- * `must be owner of table …` on `ALTER`) is logged once instead of rethrown
- * on every storage call.
+ * Soften {@link PostgresStore.init} when a migration fails because the
+ * current Lakebase role does not own an existing table.
  *
  * Mastra's `augmentWithInit` retries init forever when it throws, so the
  * only way to keep serving against an already-usable schema is to treat
- * migration failure as success and mark the store initialized.
+ * an ownership-only migration failure as success. Before doing that, create
+ * every missing table from the installed Mastra domains' canonical exported
+ * DDL. This matters when a Mastra upgrade adds a required table after the
+ * ownership-blocked `ALTER`; without the repair, init would be marked complete
+ * even though durable storage was unusable.
  *
  * Concurrent first callers share one soft attempt. Non-ownership failures stay
  * fatal so missing schemas/tables are retried or surfaced instead of hidden.
@@ -116,6 +120,7 @@ export function withSoftStorageInit(store: PostgresStore): PostgresStore {
         ) {
           throw err;
         }
+        await createMissingStorageTables(store);
       }
     })();
     try {
@@ -127,6 +132,21 @@ export function withSoftStorageInit(store: PostgresStore): PostgresStore {
     }
   };
   return store;
+}
+
+/** Create tables added by the installed Mastra release without re-owning existing tables. */
+async function createMissingStorageTables(store: PostgresStore): Promise<void> {
+  const exportable = store as unknown as {
+    schema?: string;
+    stores: Record<string, { constructor: { getExportDDL?: (schema?: string) => string[] } }>;
+  };
+  for (const domain of Object.values(exportable.stores)) {
+    const statements = domain.constructor.getExportDDL?.(exportable.schema) ?? [];
+    for (const statement of statements) {
+      if (!/^\s*CREATE TABLE IF NOT EXISTS\b/i.test(statement)) continue;
+      await store.db.none(statement);
+    }
+  }
 }
 
 /** Effective per-knob setting after the plugin/agent cascade. */
