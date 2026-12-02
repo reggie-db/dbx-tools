@@ -11,6 +11,9 @@ describe("brand context", () => {
     assert.equal(context.colors.primary, "#1B3139");
     assert.equal(context.colors.primaryHover, "#0E538B");
     assert.equal(context.colors.accent, "#00A972");
+    assert.equal(context.colors.chart, undefined);
+    assert.equal(context.typography.body, undefined);
+    assert.equal(context.density, undefined);
     assert.equal(context.tagline, undefined);
     assert.equal(
       brandUtils.defaultBrandContext.tagline,
@@ -31,5 +34,25 @@ describe("brand context", () => {
     assert.equal(context.colors.primary, "#123456");
     assert.equal(context.colors.background, "#FFFFFF");
     assert.equal(context.links.website, "https://example.com");
+  });
+
+  it("validates optional semantic typography, density, and chart colors", () => {
+    const context = brandUtils.parseBrandContext({
+      colors: {
+        chart: { baseline: "#112233", expected: "#445566", range: "#778899" },
+      },
+      typography: {
+        body: { size: 15, lineHeight: 22, weight: 450 },
+        title: { size: 18 },
+        caption: { lineHeight: 15 },
+      },
+      density: { controlHeight: 40, sectionSpacing: 16 },
+    });
+
+    assert.equal(context.typography.body?.size, 15);
+    assert.equal(context.typography.title?.size, 18);
+    assert.equal(context.typography.caption?.lineHeight, 15);
+    assert.equal(context.density?.controlHeight, 40);
+    assert.equal(context.colors.chart?.range, "#778899");
   });
 });

@@ -26,6 +26,7 @@ export const ChatView = ({
   className,
   showComposer = true,
   suggestions = [],
+  emptyState,
   followUpSuggestions = "none",
   followUpSuggestionLimit = 3,
   showSelectedModel = false,
@@ -132,6 +133,7 @@ export const ChatView = ({
         status={status}
         error={error}
         suggestions={suggestions}
+        emptyState={emptyState}
         followUpQuestions={followUpQuestions}
         showSelectedModel={showSelectedModel}
         metrics={metrics}

@@ -10,6 +10,61 @@ import { z } from "zod";
 
 const nonBlankString = z.string().trim().min(1);
 const color = z.string().regex(/^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i, "Expected a hex color.");
+const pixels = z.number().int().positive().max(256);
+const fontWeight = z.number().int().min(100).max(900);
+
+const BrandTextStyleSchema = z
+  .object({
+    size: pixels.optional().describe("Optional font size in CSS pixels."),
+    lineHeight: pixels.optional().describe("Optional line height in CSS pixels."),
+    weight: fontWeight.optional().describe("Optional numeric CSS font weight."),
+  })
+  .strict()
+  .describe("Semantic text size, line height, and weight.");
+
+/** Optional semantic colors for charts with baseline, expected, and range series. */
+export const BrandChartColorsSchema = z
+  .object({
+    baseline: color.describe("Observed or baseline series color."),
+    expected: color.describe("Expected, target, or comparison series color."),
+    range: color.describe("Range, interval, or uncertainty series color."),
+  })
+  .strict()
+  .describe("Optional semantic chart palette.");
+
+/** Semantic typography scale shared by application and assistant surfaces. */
+export const BrandTypographySchema = z
+  .object({
+    sans: nonBlankString
+      .default("'DM Sans', ui-sans-serif, system-ui, sans-serif")
+      .describe("Primary sans-serif CSS font stack."),
+    mono: nonBlankString
+      .default("'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace")
+      .describe("Monospace CSS font stack for code and tabular technical content."),
+    body: BrandTextStyleSchema.optional().describe("Default prose and control-label typography."),
+    title: BrandTextStyleSchema.optional().describe(
+      "Compact section and embedded-surface title typography.",
+    ),
+    caption: BrandTextStyleSchema.optional().describe(
+      "Supporting labels, metadata, and compact tool-summary typography.",
+    ),
+  })
+  .strict()
+  .prefault({})
+  .describe("Portable font families and semantic text scale.");
+
+/** Semantic density values shared by application and assistant surfaces. */
+export const BrandDensitySchema = z
+  .object({
+    controlHeight: pixels
+      .optional()
+      .describe("Optional default interactive control height in CSS pixels."),
+    sectionSpacing: pixels
+      .optional()
+      .describe("Optional spacing between adjacent content sections in CSS pixels."),
+  })
+  .strict()
+  .describe("Portable control and section density.");
 
 /** Package asset references used when a brand context supplies no custom artwork. */
 export const DEFAULT_BRAND_ASSETS = {
@@ -44,6 +99,9 @@ export const BrandColorsSchema = z
     surface: color.default("#F9F7F4").describe("Secondary surface background."),
     muted: color.default("#618794").describe("Muted text color."),
     border: color.default("#E4E2DD").describe("Default border color."),
+    chart: BrandChartColorsSchema.optional().describe(
+      "Optional semantic colors used before the categorical chart cycle.",
+    ),
   })
   .strict()
   .prefault({});
@@ -95,13 +153,10 @@ export const BrandContextSchema = z
       .strict()
       .default(DEFAULT_BRAND_ASSETS),
     colors: BrandColorsSchema,
-    typography: z
-      .object({
-        sans: nonBlankString.default("'DM Sans', ui-sans-serif, system-ui, sans-serif"),
-        mono: nonBlankString.default("'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace"),
-      })
-      .strict()
-      .prefault({}),
+    typography: BrandTypographySchema,
+    density: BrandDensitySchema.optional().describe(
+      "Optional semantic control height and section spacing.",
+    ),
     voice: BrandVoiceSchema,
     links: z
       .object({

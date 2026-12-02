@@ -22,7 +22,7 @@ export { activeRunStorageKey, readStoredActiveRuns, storeActiveRun, removeStored
 export type { StoredActiveRun } from "./src/support/active-runs.ts";
 export { browserTranscriptStorageKey, readStoredBrowserTranscript, readBrowserMessageTimestamps, withBrowserMessageTimestamps, storeBrowserTranscript } from "./src/support/browser-transcript.ts";
 export type { BrowserMessageTimestamps } from "./src/support/browser-transcript.ts";
-export { normalizeChartOption } from "./src/support/chart-option.ts";
+export { chartTitleText, normalizeChartOption } from "./src/support/chart-option.ts";
 export { LIGHT_CHART_CHROME, resolveChartChrome, useChartChrome } from "./src/support/chart-theme.ts";
 export type { ChartChrome } from "./src/support/chart-theme.ts";
 export { downloadFile } from "./src/support/download.ts";

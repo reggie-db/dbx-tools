@@ -46,6 +46,30 @@ import { dbxToolsAssetDataUrls } from "@dbx-tools/ui/branding/assets";
 Import `@dbx-tools/ui/branding/styles.css` for default brand variables. Static
 SVG assets are exported under `@dbx-tools/ui/branding/assets/*`.
 
+`BrandContext` can also publish an optional semantic typography and density
+scale. Omitted fields leave existing component sizing unchanged.
+
+```tsx
+import { parseBrandContext } from "@dbx-tools/shared-core";
+
+const brand = parseBrandContext({
+  typography: {
+    body: { size: 14, lineHeight: 20, weight: 400 },
+    title: { size: 16, lineHeight: 22, weight: 600 },
+    caption: { size: 12, lineHeight: 16, weight: 400 },
+  },
+  density: { controlHeight: 36, sectionSpacing: 12 },
+  colors: {
+    chart: { baseline: "#1B3139", expected: "#0E538B", range: "#00A972" },
+  },
+});
+```
+
+Applying this context publishes `--brand-font-body-*`,
+`--brand-font-title-*`, `--brand-font-caption-*`, `--brand-control-height`,
+`--brand-section-spacing`, and optional semantic chart variables alongside the
+existing family and identity-color variables.
+
 ## Authentication
 
 ```tsx

@@ -244,6 +244,8 @@ export interface UseMastraChatOptions<
    * `[]` to force no suggestions.
    */
   suggestions?: string[];
+  /** Replace or omit the built-in empty transcript welcome block. */
+  emptyState?: ChatViewProps["emptyState"];
   /**
    * Enable built-in conversation (thread) management: the chat tracks a
    * client-selected thread id, persists it across reloads, lists the
@@ -1734,6 +1736,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     regenerate: options.enableRetry === false ? undefined : regenerate,
     onStop: stop,
     suggestions,
+    emptyState: options.emptyState,
     followUpSuggestions: mastraClient.followUpSuggestions,
     followUpSuggestionLimit: mastraClient.followUpSuggestionLimit,
     showSelectedModel: options.showSelectedModel ?? false,

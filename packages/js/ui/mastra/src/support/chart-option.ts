@@ -60,6 +60,16 @@ function hasTitleText(title: unknown): boolean {
   return entries.some((t) => isObj(t) && typeof t.text === "string" && t.text.trim().length > 0);
 }
 
+/** Return the complete visible chart title for accessible labels and tooltips. */
+export function chartTitleText(option: unknown): string | undefined {
+  if (!isObj(option)) return undefined;
+  const entries = Array.isArray(option.title) ? option.title : [option.title];
+  const titles = entries
+    .flatMap((title) => (isObj(title) && typeof title.text === "string" ? [title.text.trim()] : []))
+    .filter(Boolean);
+  return titles.length > 0 ? titles.join(". ") : undefined;
+}
+
 /** True when one axis object carries a visible name. */
 function hasAxisName(axis: unknown): boolean {
   const entries = Array.isArray(axis) ? axis : [axis];
@@ -99,11 +109,19 @@ function lineColored(node: unknown, key: string, color: string): Obj {
 }
 
 /** Pin a title to the top-center so it clears the plot / axis names. */
-function normalizeTitle(title: unknown, chrome?: ChartChrome): unknown {
-  if (Array.isArray(title)) return title.map((t) => normalizeTitle(t, chrome));
+function normalizeTitle(title: unknown, typography: Obj, chrome?: ChartChrome): unknown {
+  if (Array.isArray(title)) return title.map((t) => normalizeTitle(t, typography, chrome));
   if (!isObj(title)) return title;
   const next: Obj = { left: "center", top: 8, ...title };
-  return chrome ? patched(next, "textStyle", { color: chrome.axisTitle }) : next;
+  const existing = isObj(next.textStyle) ? next.textStyle : {};
+  next.textStyle = {
+    ...typography,
+    ...existing,
+    width: existing.width ?? 280,
+    overflow: existing.overflow ?? "break",
+    ...(chrome ? { color: chrome.axisTitle } : {}),
+  };
+  return next;
 }
 
 /**
@@ -124,7 +142,7 @@ function normalizeGrid(
     left: 12,
     right: 24,
     ...base,
-    top: base.top ?? (opts.hasTitle ? 64 : 32),
+    top: base.top ?? (opts.hasTitle ? 80 : 32),
     bottom: minimumPixelMargin(base.bottom, bottom),
     containLabel: base.containLabel ?? true,
   };
@@ -145,7 +163,7 @@ function categoryLabelWidth(axis: Obj): number {
 }
 
 /** Patch a single axis node in place-safe fashion (`x` or `y`). */
-function normalizeAxis(axis: Obj, pos: "x" | "y", chrome?: ChartChrome): Obj {
+function normalizeAxis(axis: Obj, pos: "x" | "y", typography: Obj, chrome?: ChartChrome): Obj {
   let next: Obj = { ...axis };
   const existingLabel = isObj(next.axisLabel) ? next.axisLabel : {};
 
@@ -182,8 +200,8 @@ function normalizeAxis(axis: Obj, pos: "x" | "y", chrome?: ChartChrome): Obj {
     // Echarts defaults every one of these to a near-black that vanishes
     // on a dark surface, so all four follow the theme together: the
     // ticks and their labels, the axis name, and the split lines.
-    next = patched(next, "axisLabel", { color: chrome.axisLabel });
-    next = patched(next, "nameTextStyle", { color: chrome.axisTitle });
+    next = patched(next, "axisLabel", { ...typography, color: chrome.axisLabel });
+    next = patched(next, "nameTextStyle", { ...typography, color: chrome.axisTitle });
     next = lineColored(next, "axisLine", chrome.grid);
     next = lineColored(next, "axisTick", chrome.grid);
     next = lineColored(next, "splitLine", chrome.grid);
@@ -192,9 +210,16 @@ function normalizeAxis(axis: Obj, pos: "x" | "y", chrome?: ChartChrome): Obj {
 }
 
 /** Apply {@link normalizeAxis} across an axis field (object or array). */
-function normalizeAxisField(axis: unknown, pos: "x" | "y", chrome?: ChartChrome): unknown {
-  if (Array.isArray(axis)) return axis.map((a) => (isObj(a) ? normalizeAxis(a, pos, chrome) : a));
-  return isObj(axis) ? normalizeAxis(axis, pos, chrome) : axis;
+function normalizeAxisField(
+  axis: unknown,
+  pos: "x" | "y",
+  typography: Obj,
+  chrome?: ChartChrome,
+): unknown {
+  if (Array.isArray(axis)) {
+    return axis.map((a) => (isObj(a) ? normalizeAxis(a, pos, typography, chrome) : a));
+  }
+  return isObj(axis) ? normalizeAxis(axis, pos, typography, chrome) : axis;
 }
 
 /**
@@ -206,14 +231,14 @@ function normalizeAxisField(axis: unknown, pos: "x" | "y", chrome?: ChartChrome)
  * theme set - the font is brand identity and the same in either theme;
  * only the color is theme-dependent, so only the color is replaced.
  */
-function normalizeChrome(option: Obj, chrome: ChartChrome): Obj {
+function normalizeChrome(option: Obj, typography: Obj, chrome: ChartChrome): Obj {
   const next = patched(option, "textStyle", { color: chrome.axisTitle });
   // Legend and tooltip are patched only where the spec already declares
   // them: in Echarts a bare `legend: {}` is a SHOWN legend, so
   // conjuring one to hold a color would add a legend to a chart that
   // deliberately has none.
   if (isObj(next.legend)) {
-    next.legend = patched(next.legend, "textStyle", { color: chrome.axisLabel });
+    next.legend = patched(next.legend, "textStyle", { ...typography, color: chrome.axisLabel });
   }
   if (isObj(next.tooltip)) {
     next.tooltip = {
@@ -247,14 +272,15 @@ function normalizeChrome(option: Obj, chrome: ChartChrome): Obj {
 export function normalizeChartOption<T>(option: T, chrome?: ChartChrome): T {
   if (!isObj(option)) return option;
   let next: Obj = { ...option };
-  next.title = normalizeTitle(next.title, chrome);
+  const typography = isObj(next.textStyle) ? next.textStyle : {};
+  next.title = normalizeTitle(next.title, typography, chrome);
   next.grid = normalizeGrid(next.grid, {
     hasTitle: hasTitleText(next.title),
     hasXAxisName: hasAxisName(next.xAxis),
     hasLegend: hasVisibleLegend(next.legend),
   });
-  next.xAxis = normalizeAxisField(next.xAxis, "x", chrome);
-  next.yAxis = normalizeAxisField(next.yAxis, "y", chrome);
-  if (chrome) next = normalizeChrome(next, chrome);
+  next.xAxis = normalizeAxisField(next.xAxis, "x", typography, chrome);
+  next.yAxis = normalizeAxisField(next.yAxis, "y", typography, chrome);
+  if (chrome) next = normalizeChrome(next, typography, chrome);
   return next as T;
 }

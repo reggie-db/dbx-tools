@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { formatMarker } from "@dbx-tools/shared-mastra";
+import { parseBrandContext } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 import { chartPlanSchema, chartToolOutputSchema, planToEchartsOption } from "../src/chart.ts";
@@ -279,6 +280,35 @@ describe("planToEchartsOption", () => {
     );
     assert.equal((option.xAxis as { type: string }).type, "value");
     assert.equal((option.yAxis as { type: string }).type, "category");
+  });
+
+  it("uses optional semantic chart colors and typography before categorical defaults", () => {
+    const option = planToEchartsOption(
+      {
+        chartType: "bar",
+        categories: ["A"],
+        series: [{ name: "Actual", data: [1] }],
+      },
+      "Performance",
+      parseBrandContext({
+        colors: {
+          chart: { baseline: "#112233", expected: "#445566", range: "#778899" },
+        },
+        typography: {
+          body: { size: 15, lineHeight: 22, weight: 450 },
+          title: { size: 18, lineHeight: 24, weight: 700 },
+        },
+      }),
+    );
+
+    assert.deepEqual((option.color as string[]).slice(0, 3), ["#112233", "#445566", "#778899"]);
+    assert.deepEqual(option.textStyle, {
+      fontFamily: "'DM Sans', ui-sans-serif, system-ui, sans-serif",
+      fontSize: 15,
+      lineHeight: 22,
+      fontWeight: 450,
+    });
+    assert.equal((option.title as { textStyle: { fontSize: number } }).textStyle.fontSize, 18);
   });
 });
 

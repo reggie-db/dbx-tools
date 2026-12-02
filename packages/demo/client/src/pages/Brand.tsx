@@ -449,18 +449,25 @@ const BrandPage = ({ value, onChange }: BrandPageProps) => {
               <p className="text-xl font-semibold text-foreground">{context.name}</p>
               <p className="text-sm text-muted-foreground">{context.tagline}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {Object.entries(context.colors).map(([name, color]) => (
-                  <span
-                    key={name}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2 py-1 text-xs text-foreground"
-                  >
+                {Object.entries(context.colors).flatMap(([name, value]) =>
+                  (typeof value === "string"
+                    ? [[name, value] as const]
+                    : Object.entries(value).map(
+                        ([semantic, color]) => [`${name}.${semantic}`, color] as const,
+                      )
+                  ).map(([colorName, color]) => (
                     <span
-                      className="size-2.5 rounded-full border border-black/10"
-                      style={{ backgroundColor: color }}
-                    />
-                    {name}
-                  </span>
-                ))}
+                      key={colorName}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2 py-1 text-xs text-foreground"
+                    >
+                      <span
+                        className="size-2.5 rounded-full border border-black/10"
+                        style={{ backgroundColor: color }}
+                      />
+                      {colorName}
+                    </span>
+                  )),
+                )}
               </div>
             </div>
           </CardContent>

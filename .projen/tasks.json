@@ -1221,6 +1221,7 @@
             "packages/js/ui/mastra/test/chat-stream.test.ts",
             "packages/js/ui/mastra/test/chat-thread-layout.test.ts",
             "packages/js/ui/mastra/test/chat-transcript-follow.test.ts",
+            "packages/js/ui/mastra/test/chat-view-empty-state.test.ts",
             "packages/js/ui/mastra/test/composer-autosize.test.ts",
             "packages/js/ui/mastra/test/external-link-dialog.test.ts",
             "packages/js/ui/mastra/test/genie-client.test.ts",

@@ -190,6 +190,12 @@ export type ChatViewProps = {
    * questions when the caller doesn't pass an explicit list.
    */
   suggestions?: string[];
+  /**
+   * Empty transcript content rendered above starter suggestions. Omit for the
+   * built-in welcome, pass a React node to replace it, or `false` to render no
+   * welcome block while retaining suggestions and the composer.
+   */
+  emptyState?: ReactNode | false;
   /** Enabled post-turn follow-up sources published by the server. */
   followUpSuggestions?: FollowUpSuggestionMode;
   /** Maximum post-turn follow-up questions shown under one response. */

@@ -210,6 +210,7 @@ type ChatTranscriptProps = {
   status: ChatViewProps["status"];
   error: ChatViewProps["error"];
   suggestions: NonNullable<ChatViewProps["suggestions"]>;
+  emptyState: ChatViewProps["emptyState"];
   followUpQuestions: string[];
   showSelectedModel: NonNullable<ChatViewProps["showSelectedModel"]>;
   metrics: ChatViewProps["metrics"];
@@ -235,6 +236,7 @@ export const ChatTranscript = ({
   status,
   error,
   suggestions,
+  emptyState,
   followUpQuestions,
   showSelectedModel,
   metrics,
@@ -335,19 +337,23 @@ export const ChatTranscript = ({
           className="mx-auto flex min-h-full min-w-0 w-full max-w-4xl flex-col gap-3 overflow-x-clip px-4 py-3 md:px-6"
         >
           {messages.length === 0 && !isLoadingHistory ? (
-            <Empty className="h-full flex-1 px-0">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <MessageSquareIcon className="size-5" />
-                </EmptyMedia>
-                <EmptyTitle>Start a conversation</EmptyTitle>
-                <EmptyDescription>
-                  {suggestions.length > 0
-                    ? "Ask anything, or pick a suggestion below."
-                    : "Ask anything to get started."}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
+            emptyState === false ? null : (
+              (emptyState ?? (
+                <Empty className="h-full flex-1 px-0">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <MessageSquareIcon className="size-5" />
+                    </EmptyMedia>
+                    <EmptyTitle>Start a conversation</EmptyTitle>
+                    <EmptyDescription>
+                      {suggestions.length > 0
+                        ? "Ask anything, or pick a suggestion below."
+                        : "Ask anything to get started."}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ))
+            )
           ) : (
             <>
               {(isLoadingMore || isLoadingHistory) && (

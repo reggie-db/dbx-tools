@@ -733,7 +733,8 @@ export async function fetchChart(
  */
 interface ChartTheme {
   color: string[];
-  textStyle: { fontFamily: string };
+  textStyle: Record<string, string | number>;
+  titleTextStyle?: Record<string, string | number>;
 }
 
 /**
@@ -762,10 +763,17 @@ const APPKIT_CHART_PALETTE = [
  * palette, so multi-series / many-slice charts stay readable and match the
  * surrounding AppKit UI while the first one or two marks land on-brand.
  */
-function brandColorCycle(primary: string, accent: string): string[] {
+function brandColorCycle(
+  primary: string,
+  accent: string,
+  semantic?: BrandContext["colors"]["chart"],
+): string[] {
   const spread = APPKIT_CHART_PALETTE;
   const seen = new Set<string>();
-  return [primary, accent, ...spread].filter((c) => {
+  const preferred = semantic
+    ? [semantic.baseline, semantic.expected, semantic.range, primary, accent]
+    : [primary, accent];
+  return [...preferred, ...spread].filter((c) => {
     const key = c.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
@@ -779,9 +787,26 @@ function brandColorCycle(primary: string, accent: string): string[] {
  * font. Text colors are the renderer's job - see {@link ChartTheme}.
  */
 function brandChartTheme(brand: BrandContext): ChartTheme {
+  const body = brand.typography.body;
+  const title = brand.typography.title;
   return {
-    color: brandColorCycle(brand.colors.primary, brand.colors.accent),
-    textStyle: { fontFamily: brand.typography.sans },
+    color: brandColorCycle(brand.colors.primary, brand.colors.accent, brand.colors.chart),
+    textStyle: {
+      fontFamily: brand.typography.sans,
+      ...(body?.size !== undefined ? { fontSize: body.size } : {}),
+      ...(body?.lineHeight !== undefined ? { lineHeight: body.lineHeight } : {}),
+      ...(body?.weight !== undefined ? { fontWeight: body.weight } : {}),
+    },
+    ...(title
+      ? {
+          titleTextStyle: {
+            fontFamily: brand.typography.sans,
+            ...(title.size !== undefined ? { fontSize: title.size } : {}),
+            ...(title.lineHeight !== undefined ? { lineHeight: title.lineHeight } : {}),
+            ...(title.weight !== undefined ? { fontWeight: title.weight } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -960,8 +985,12 @@ export function planToEchartsOption(
   const grid = { left: 48, right: 24, top: 56, bottom: 48, containLabel: true };
   const theme = brand ? brandChartTheme(brand) : undefined;
   const themed = (option: Record<string, unknown>): Record<string, unknown> =>
-    theme ? { ...theme, ...option } : option;
-  const title = { text: baseTitle, left: "center" };
+    theme ? { color: theme.color, textStyle: theme.textStyle, ...option } : option;
+  const title = {
+    text: baseTitle,
+    left: "center",
+    ...(theme?.titleTextStyle ? { textStyle: theme.titleTextStyle } : {}),
+  };
   const legend = { bottom: 0 };
 
   if (plan.chartType === "custom") {

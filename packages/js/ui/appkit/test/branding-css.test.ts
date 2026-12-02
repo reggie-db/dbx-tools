@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
-import { defaultBrandContext } from "@dbx-tools/shared-core";
+import { defaultBrandContext, parseBrandContext } from "@dbx-tools/shared-core";
 
-import { brandCssVariables } from "../src/branding/browser.ts";
+import { applyBrandContext, brandCssVariables } from "../src/branding/browser.ts";
 
 const styles = await readFile(new URL("../src/branding/styles.css", import.meta.url), "utf8");
 const bridge = await readFile(new URL("../src/branding/brand-bridge.css", import.meta.url), "utf8");
@@ -35,5 +35,51 @@ describe("default brand CSS", () => {
       /--primary:\s*color-mix\([\s\S]*var\(--brand-color-primary-hover\) 58%,[\s\S]*var\(--foreground\)/,
     );
     assert.match(bridge, /--primary-foreground:\s*var\(--background\);/);
+  });
+
+  it("publishes optional semantic type, density, and chart variables", () => {
+    const defaults = brandCssVariables(defaultBrandContext);
+    assert.equal(defaults["--brand-font-body-size"], undefined);
+    assert.equal(defaults["--brand-control-height"], undefined);
+    assert.equal(defaults["--brand-chart-baseline"], undefined);
+
+    const variables = brandCssVariables(
+      parseBrandContext({
+        colors: {
+          chart: { baseline: "#112233", expected: "#445566", range: "#778899" },
+        },
+        typography: { body: { size: 15, lineHeight: 22, weight: 450 } },
+        density: { controlHeight: 40, sectionSpacing: 16 },
+      }),
+    );
+    assert.equal(variables["--brand-font-body-size"], "15px");
+    assert.equal(variables["--brand-font-body-line-height"], "22px");
+    assert.equal(variables["--brand-font-body-weight"], "450");
+    assert.equal(variables["--brand-control-height"], "40px");
+    assert.equal(variables["--brand-section-spacing"], "16px");
+    assert.equal(variables["--brand-chart-baseline"], "#112233");
+  });
+
+  it("clears optional variables when the next brand omits them", () => {
+    const properties = new Map<string, string>();
+    const root = {
+      style: {
+        setProperty: (name: string, value: string) => properties.set(name, value),
+        removeProperty: (name: string) => properties.delete(name),
+      },
+      setAttribute: () => undefined,
+    } as unknown as HTMLElement;
+    const configured = parseBrandContext({
+      typography: { body: { size: 15 } },
+      colors: { chart: { baseline: "#112233", expected: "#445566", range: "#778899" } },
+    });
+
+    applyBrandContext(configured, { root, updateTitle: false, updateFavicon: false });
+    assert.equal(properties.get("--brand-font-body-size"), "15px");
+    assert.equal(properties.get("--brand-chart-baseline"), "#112233");
+
+    applyBrandContext(defaultBrandContext, { root, updateTitle: false, updateFavicon: false });
+    assert.equal(properties.has("--brand-font-body-size"), false);
+    assert.equal(properties.has("--brand-chart-baseline"), false);
   });
 });

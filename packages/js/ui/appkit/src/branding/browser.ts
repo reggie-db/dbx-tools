@@ -9,6 +9,23 @@ const builtInAssets = new Map<string, string>([
   [DEFAULT_BRAND_ASSETS.favicon, dbxToolsAssetDataUrls.iconLight],
 ]);
 
+const optionalBrandVariables = [
+  "--brand-font-body-size",
+  "--brand-font-body-line-height",
+  "--brand-font-body-weight",
+  "--brand-font-title-size",
+  "--brand-font-title-line-height",
+  "--brand-font-title-weight",
+  "--brand-font-caption-size",
+  "--brand-font-caption-line-height",
+  "--brand-font-caption-weight",
+  "--brand-control-height",
+  "--brand-section-spacing",
+  "--brand-chart-baseline",
+  "--brand-chart-expected",
+  "--brand-chart-range",
+] as const;
+
 /** Resolve a brand asset identifier to a browser-loadable URL. */
 export type BrandAssetResolver = (source: string) => string;
 
@@ -18,7 +35,7 @@ export const resolveBrandAsset: BrandAssetResolver = (source) =>
 
 /** Convert a validated context to CSS custom properties. */
 export function brandCssVariables(context: BrandContext): Record<string, string> {
-  return {
+  const variables: Record<string, string> = {
     "--brand-color-primary": context.colors.primary,
     "--brand-color-primary-hover": context.colors.primaryHover,
     "--brand-color-accent": context.colors.accent,
@@ -30,6 +47,32 @@ export function brandCssVariables(context: BrandContext): Record<string, string>
     "--brand-font-sans": context.typography.sans,
     "--brand-font-mono": context.typography.mono,
   };
+  const textStyles = [
+    ["body", context.typography.body],
+    ["title", context.typography.title],
+    ["caption", context.typography.caption],
+  ] as const;
+  for (const [name, style] of textStyles) {
+    if (style?.size !== undefined) variables[`--brand-font-${name}-size`] = `${style.size}px`;
+    if (style?.lineHeight !== undefined) {
+      variables[`--brand-font-${name}-line-height`] = `${style.lineHeight}px`;
+    }
+    if (style?.weight !== undefined) {
+      variables[`--brand-font-${name}-weight`] = String(style.weight);
+    }
+  }
+  if (context.density?.controlHeight !== undefined) {
+    variables["--brand-control-height"] = `${context.density.controlHeight}px`;
+  }
+  if (context.density?.sectionSpacing !== undefined) {
+    variables["--brand-section-spacing"] = `${context.density.sectionSpacing}px`;
+  }
+  if (context.colors.chart) {
+    variables["--brand-chart-baseline"] = context.colors.chart.baseline;
+    variables["--brand-chart-expected"] = context.colors.chart.expected;
+    variables["--brand-chart-range"] = context.colors.chart.range;
+  }
+  return variables;
 }
 
 /** Document, root element, asset, title, and favicon behavior for applying a brand. */
@@ -48,7 +91,11 @@ export function applyBrandContext(
 ): void {
   const documentRef = options.document ?? globalThis.document;
   const root = options.root ?? documentRef?.documentElement;
-  for (const [name, value] of Object.entries(brandCssVariables(context))) {
+  const variables = brandCssVariables(context);
+  for (const name of optionalBrandVariables) {
+    if (!(name in variables)) root?.style.removeProperty(name);
+  }
+  for (const [name, value] of Object.entries(variables)) {
     root?.style.setProperty(name, value);
   }
   // Detection flag for the `brand-bridge.css` tag selector: setting

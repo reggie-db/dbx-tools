@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { normalizeChartOption } from "../src/support/chart-option.ts";
+import { chartTitleText, normalizeChartOption } from "../src/support/chart-option.ts";
 import { type ChartChrome, LIGHT_CHART_CHROME } from "../src/support/chart-theme.ts";
 
 /** Distinguishable stand-in so each field can be traced to its target node. */
@@ -83,6 +83,14 @@ describe("normalizeChartOption layout", () => {
     assert.equal(obj(out.grid).bottom, 120);
   });
 
+  it("wraps long titles and exposes their complete text", () => {
+    const title = "A complete title that must remain available in a narrow assistant";
+    const out = obj(normalizeChartOption({ title: { text: title } }));
+    assert.equal(obj(obj(out.title).textStyle).overflow, "break");
+    assert.equal(obj(obj(out.title).textStyle).width, 280);
+    assert.equal(chartTitleText(out), title);
+  });
+
   it("preserves a formatter the spec pinned itself", () => {
     const pinned = (v: number) => `${v}!`;
     const out = obj(
@@ -126,6 +134,23 @@ describe("normalizeChartOption chrome", () => {
     assert.equal(obj(out.tooltip).backgroundColor, CHROME.tooltipBackground);
     assert.equal(obj(out.tooltip).borderColor, CHROME.tooltipBorder);
     assert.equal(obj(obj(out.tooltip).textStyle).color, CHROME.tooltipForeground);
+  });
+
+  it("applies the base brand typography to axes and legends", () => {
+    const out = obj(
+      normalizeChartOption(
+        {
+          textStyle: { fontFamily: "Example Sans", fontSize: 15, fontWeight: 450 },
+          legend: {},
+          xAxis: { type: "category", data: ["A"] },
+          yAxis: { type: "value", name: "Amount" },
+        },
+        CHROME,
+      ),
+    );
+    assert.equal(obj(obj(out.xAxis).axisLabel).fontFamily, "Example Sans");
+    assert.equal(obj(obj(out.yAxis).nameTextStyle).fontSize, 15);
+    assert.equal(obj(obj(out.legend).textStyle).fontWeight, 450);
   });
 
   it("keeps the brand font while replacing the baked text color", () => {

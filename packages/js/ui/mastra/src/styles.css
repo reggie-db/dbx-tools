@@ -20,3 +20,84 @@
 @import "@dbx-tools/ui/styles.css";
 
 @source "./react";
+
+/*
+ * Semantic brand typography is opt-in. When a BrandContext omits these
+ * variables, every fallback below matches the component's existing Tailwind
+ * size and line-height. Attribute selectors deliberately outrank broad host
+ * resets such as `button { font: inherit }` without requiring consumers to
+ * target internal utility classes.
+ */
+[data-slot="aui_thread-frame"] {
+  font-family: var(--brand-font-sans, var(--font-sans, sans-serif));
+}
+
+[data-slot="aui_thread-content"] {
+  gap: var(--brand-section-spacing, 0.75rem);
+}
+
+[data-slot="aui_assistant-title"] {
+  font-size: var(--brand-font-title-size, 0.875rem);
+  line-height: var(--brand-font-title-line-height, 1.25rem);
+  font-weight: var(--brand-font-title-weight, 600);
+}
+
+[data-slot="aui_assistant-caption"],
+[data-slot="aui_tool-summary"],
+[data-slot="aui_tool-summary"] button,
+[data-slot="aui_tool-markdown"],
+[data-slot="aui_tool-markdown"] :where(p, li, th, td, a) {
+  font-size: var(--brand-font-caption-size, 0.75rem);
+  line-height: var(--brand-font-caption-line-height, 1rem);
+  font-weight: var(--brand-font-caption-weight, 400);
+}
+
+[data-slot="aui_assistant-markdown"],
+[data-slot="aui_assistant-markdown"] :where(p, li, th, td, a),
+[data-slot="aui_suggestion-pills"] button,
+[data-slot="aui_composer-input"] {
+  font-size: var(--brand-font-body-size, 0.875rem);
+  line-height: var(--brand-font-body-line-height, 1.25rem);
+  font-weight: var(--brand-font-body-weight, 400);
+}
+
+[data-slot="aui_assistant-markdown"] h1 {
+  font-size: var(--brand-font-title-size, 1.125rem);
+  line-height: var(--brand-font-title-line-height, 1.75rem);
+  font-weight: var(--brand-font-title-weight, 600);
+}
+
+[data-slot="aui_assistant-markdown"] h2 {
+  font-size: var(--brand-font-title-size, 1rem);
+  line-height: var(--brand-font-title-line-height, 1.5rem);
+  font-weight: var(--brand-font-title-weight, 600);
+}
+
+[data-slot="aui_assistant-markdown"] h3 {
+  font-size: var(--brand-font-title-size, 0.875rem);
+  line-height: var(--brand-font-title-line-height, 1.25rem);
+  font-weight: var(--brand-font-title-weight, 600);
+}
+
+[data-slot="aui_chat-table"] th {
+  font-size: var(--brand-font-caption-size, 0.75rem);
+  line-height: var(--brand-font-caption-line-height, 1rem);
+  font-weight: var(--brand-font-title-weight, 600);
+}
+
+[data-slot="aui_chat-table"],
+[data-slot="aui_chat-table"] td {
+  font-size: var(--brand-font-caption-size, 0.75rem);
+  line-height: var(--brand-font-caption-line-height, 1rem);
+  font-weight: var(--brand-font-caption-weight, 400);
+}
+
+[data-slot="aui_suggestion-pills"] button {
+  min-height: var(--brand-control-height, auto);
+}
+
+@media (max-width: 639px) {
+  [data-slot="aui_composer-input"] {
+    font-size: max(16px, var(--brand-font-body-size, 16px));
+  }
+}

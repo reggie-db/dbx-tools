@@ -18420,6 +18420,29 @@ config(en_default());
 // packages/js/shared/core/src/brand-utils.ts
 var nonBlankString = string2().trim().min(1);
 var color = string2().regex(/^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i, "Expected a hex color.");
+var pixels = number2().int().positive().max(256);
+var fontWeight = number2().int().min(100).max(900);
+var BrandTextStyleSchema = object({
+  size: pixels.optional().describe("Optional font size in CSS pixels."),
+  lineHeight: pixels.optional().describe("Optional line height in CSS pixels."),
+  weight: fontWeight.optional().describe("Optional numeric CSS font weight.")
+}).strict().describe("Semantic text size, line height, and weight.");
+var BrandChartColorsSchema = object({
+  baseline: color.describe("Observed or baseline series color."),
+  expected: color.describe("Expected, target, or comparison series color."),
+  range: color.describe("Range, interval, or uncertainty series color.")
+}).strict().describe("Optional semantic chart palette.");
+var BrandTypographySchema = object({
+  sans: nonBlankString.default("'DM Sans', ui-sans-serif, system-ui, sans-serif").describe("Primary sans-serif CSS font stack."),
+  mono: nonBlankString.default("'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace").describe("Monospace CSS font stack for code and tabular technical content."),
+  body: BrandTextStyleSchema.optional().describe("Default prose and control-label typography."),
+  title: BrandTextStyleSchema.optional().describe("Compact section and embedded-surface title typography."),
+  caption: BrandTextStyleSchema.optional().describe("Supporting labels, metadata, and compact tool-summary typography.")
+}).strict().prefault({}).describe("Portable font families and semantic text scale.");
+var BrandDensitySchema = object({
+  controlHeight: pixels.optional().describe("Optional default interactive control height in CSS pixels."),
+  sectionSpacing: pixels.optional().describe("Optional spacing between adjacent content sections in CSS pixels.")
+}).strict().describe("Portable control and section density.");
 var DEFAULT_BRAND_ASSETS = {
   icon: {
     light: "@dbx-tools/ui/branding/assets/icon-light.svg",
@@ -18443,7 +18466,8 @@ var BrandColorsSchema = object({
   background: color.default("#FFFFFF").describe("Default page background."),
   surface: color.default("#F9F7F4").describe("Secondary surface background."),
   muted: color.default("#618794").describe("Muted text color."),
-  border: color.default("#E4E2DD").describe("Default border color.")
+  border: color.default("#E4E2DD").describe("Default border color."),
+  chart: BrandChartColorsSchema.optional().describe("Optional semantic colors used before the categorical chart cycle.")
 }).strict().prefault({});
 var BrandVoiceSchema = object({
   audience: array(nonBlankString).default(["Databricks developers", "application engineers", "AI agents"]),
@@ -18467,10 +18491,8 @@ var BrandContextSchema = object({
     favicon: nonBlankString.default(DEFAULT_BRAND_ASSETS.favicon)
   }).strict().default(DEFAULT_BRAND_ASSETS),
   colors: BrandColorsSchema,
-  typography: object({
-    sans: nonBlankString.default("'DM Sans', ui-sans-serif, system-ui, sans-serif"),
-    mono: nonBlankString.default("'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace")
-  }).strict().prefault({}),
+  typography: BrandTypographySchema,
+  density: BrandDensitySchema.optional().describe("Optional semantic control height and section spacing."),
   voice: BrandVoiceSchema,
   links: object({
     website: string2().url().default("https://dbx.tools"),

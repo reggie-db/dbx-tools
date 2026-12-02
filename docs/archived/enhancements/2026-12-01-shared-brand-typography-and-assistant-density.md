@@ -2,7 +2,23 @@
 
 Date: 2026-12-01
 
-Status: Requested
+Status: Completed
+
+Archived: 2026-12-01
+
+## Outcome
+
+- `BrandContext` now accepts optional semantic body, title, caption, density,
+  and chart-palette values without changing existing consumers that omit them.
+- The AppKit branding bridge publishes those values as CSS custom properties,
+  and the Mastra assistant consumes them across prose, suggestions, tables,
+  composer input, tool summaries, headers, and charts.
+- `ChatView` accepts replacement or omitted empty content. `MastraAssistant`
+  supports an icon-free compact header and host-aligned toolbar height.
+- Chart titles wrap in narrow panels and retain their full accessible label.
+  Semantic chart colors lead the series cycle only when configured.
+- Package documentation records stylesheet order, cascade behavior, host reset
+  handling, and the public configuration surface.
 
 ## Problem
 

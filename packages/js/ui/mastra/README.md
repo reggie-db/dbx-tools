@@ -108,6 +108,13 @@ The stylesheet imports the shared `@dbx-tools/ui` foundation and registers
 this package's React files with Tailwind. It does not define design tokens. The
 chat UI uses AppKit semantic tokens from the host app.
 
+Keep the imports in that order. The Mastra stylesheet consumes the optional
+semantic typography and density variables published by `BrandProvider` or
+`applyBrandContext()`. Its public `data-slot` selectors have enough specificity
+to survive broad host resets such as `button { font: inherit }`; hosts should
+style the documented brand variables or public component props instead of
+targeting internal Tailwind class combinations.
+
 ## Add a persistent assistant
 
 Mount `MastraAssistant` inside the app's existing authentication gate and above
@@ -132,8 +139,15 @@ export function App() {
       side="right"
       resizable={{ defaultSize: 480, minSize: 360, storageKey: "assistant-size" }}
       title="Workflow assistant"
+      icon={false}
+      toolbarHeight={48}
       launcher={{ position: "bottom-right", label: "Open assistant" }}
-      chat={{ showModelPicker: true, enableExport: true, threadPlacement: "top" }}
+      chat={{
+        showModelPicker: true,
+        enableExport: true,
+        threadPlacement: "top",
+        emptyState: false,
+      }}
     >
       <RouterAndAuthenticatedApplication />
     </MastraAssistant>
@@ -144,14 +158,20 @@ export function App() {
 The desktop default is `mode="dock"`, which reflows the child application and
 keeps its controls visible. Use `mode="overlay"` only when covering application
 content is intentional.
+
 `side` accepts `top`, `right`, `bottom`, or `left`. Set `resizable={false}` to
 lock size, `launcher={false}` when every launch comes from
 `useMastraAssistant()`, `header={false}` to place New, History, and Close beside
 the conversation pills. With the header enabled those controls move into it and
 the conversation pills remain on their own second row. Replace `icon`, `closeIcon`,
-`newConversationIcon`, `historyIcon`, and `launcher.icon`. Below
-`mobileBreakpoint` the panel becomes a focus-contained modal overlay with Escape
-dismissal while the covered application is inert. A `storageKey` retains
+`newConversationIcon`, `historyIcon`, and `launcher.icon`; set `icon={false}` for
+a title-and-actions header and `toolbarHeight` to align it with the host toolbar.
+
+Set `chat.emptyState={false}` to omit the welcome block while keeping starter
+suggestions and the composer, or pass a React node to replace it.
+
+Below `mobileBreakpoint` the panel becomes a focus-contained modal overlay with
+Escape dismissal while the covered application is inert. A `storageKey` retains
 horizontal and vertical sizes independently.
 
 `MastraAssistant` remains mounted when closed, which preserves drafts, scroll
@@ -447,6 +467,13 @@ ECharts draws to a canvas and doesn't inherit CSS colors from its frame. The
 server planner provides the series palette and font stack. The browser resolves
 axis, grid, title, legend, and tooltip colors from AppKit semantic tokens at
 render time.
+
+When the active `BrandContext` supplies semantic body/title typography, charts
+apply it to titles, axes, and legends. Optional `colors.chart` values lead the
+series cycle as baseline, expected, and range; when omitted, the existing
+primary/accent plus AppKit categorical cycle remains unchanged. Long titles
+wrap within narrow assistant panels, and the complete title remains available
+as the chart frame's accessible label and browser tooltip.
 
 - Theme tokens are read from the chart element, so a theme scoped to a chat
   subtree takes precedence over the document theme. Charts update when the

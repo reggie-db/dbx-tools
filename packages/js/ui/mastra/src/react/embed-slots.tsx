@@ -13,7 +13,7 @@ import { lazy, Suspense, useMemo, useRef } from "react";
 import { GenieImageSlot } from "./_genie-image.tsx";
 import { DataGrid, humanizeLabel } from "./data-grid.tsx";
 import { AssistantMarkdown } from "./markdown.tsx";
-import { normalizeChartOption } from "../support/chart-option.ts";
+import { chartTitleText, normalizeChartOption } from "../support/chart-option.ts";
 import { useChartChrome } from "../support/chart-theme.ts";
 import {
   useChartFetch,
@@ -116,6 +116,7 @@ const ChartSlot = ({ chartId }: { chartId: string }) => {
     () => (chart?.result && chrome ? normalizeChartOption(chart.result.option, chrome) : undefined),
     [chart?.result, chrome],
   );
+  const accessibleTitle = chart?.result ? chartTitleText(chart.result.option) : undefined;
   const waiting = loading || chrome === undefined;
   // Settled 404 (unknown / TTL-expired id) -> small "expired" notice.
   // Hard-error / non-terminal payloads render nothing.
@@ -129,7 +130,13 @@ const ChartSlot = ({ chartId }: { chartId: string }) => {
   // across the transition, so the theme is already resolved when the
   // spec lands.
   return (
-    <div ref={frameRef} className={CHART_FRAME_CLASSES}>
+    <div
+      ref={frameRef}
+      className={CHART_FRAME_CLASSES}
+      role={option ? "img" : undefined}
+      aria-label={option ? (accessibleTitle ?? "Assistant chart") : undefined}
+      title={option ? accessibleTitle : undefined}
+    >
       {option ? (
         <Suspense fallback={<ChartLoading />}>
           <ReactECharts

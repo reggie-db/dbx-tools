@@ -96,7 +96,7 @@ function markdownTableData(
  * toolbar would dwarf the tiny inline pills it renders in).
  */
 const plainMarkdownTable = ({ children, ...rest }: React.HTMLAttributes<HTMLTableElement>) => (
-  <div className={TABLE_WRAPPER_CLASSES}>
+  <div data-slot="aui_chat-table" className={TABLE_WRAPPER_CLASSES}>
     <Table {...rest}>{children}</Table>
   </div>
 );
@@ -293,6 +293,7 @@ export const AssistantMarkdown = ({
   animate?: boolean;
 }) => (
   <Streamdown
+    data-slot="aui_assistant-markdown"
     components={animate ? STREAMING_MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS}
     plugins={SHIKI_PLUGIN}
     controls={false}
@@ -329,6 +330,7 @@ export const AssistantMarkdown = ({
  */
 export const ToolMarkdown = ({ children, className }: { children: string; className?: string }) => (
   <Streamdown
+    data-slot="aui_tool-markdown"
     components={TOOL_MARKDOWN_COMPONENTS}
     plugins={SHIKI_PLUGIN}
     controls={false}

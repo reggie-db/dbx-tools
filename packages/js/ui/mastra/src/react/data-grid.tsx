@@ -260,7 +260,7 @@ export const DataGrid = ({
     );
 
   return (
-    <div className={DATA_GRID_CARD_CLASSES}>
+    <div data-slot="aui_chat-table" className={DATA_GRID_CARD_CLASSES}>
       <div className={DATA_GRID_TOOLBAR_CLASSES}>
         <span>
           {truncated

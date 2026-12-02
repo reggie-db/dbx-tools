@@ -78,8 +78,11 @@ export interface MastraAssistantProps<TValues extends Record<string, unknown>> e
   launcher?: false | MastraAssistantLauncherOptions;
   title?: ReactNode;
   description?: ReactNode;
-  icon?: ReactNode;
+  /** Header icon, or `false` for a compact title-and-actions header. */
+  icon?: ReactNode | false;
   header?: boolean;
+  /** Optional shared toolbar height for aligning the assistant with its host app. */
+  toolbarHeight?: CSSProperties["minHeight"];
   closeIcon?: ReactNode;
   newConversationIcon?: ReactNode;
   historyIcon?: ReactNode;
@@ -199,6 +202,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
   description,
   icon,
   header = true,
+  toolbarHeight,
   closeIcon,
   newConversationIcon,
   historyIcon,
@@ -502,18 +506,28 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
         {resizeHandle}
         {header ? (
           <div
+            style={toolbarHeight === undefined ? undefined : { minHeight: toolbarHeight }}
             className={cn(
               "flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-2",
               headerClassName,
             )}
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-              {icon ?? <BotIcon className="size-4" />}
-            </span>
+            {icon === false ? null : (
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+                {icon ?? <BotIcon className="size-4" />}
+              </span>
+            )}
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold">{title}</div>
+              <div data-slot="aui_assistant-title" className="truncate text-sm font-semibold">
+                {title}
+              </div>
               {description ? (
-                <div className="truncate text-xs text-muted-foreground">{description}</div>
+                <div
+                  data-slot="aui_assistant-caption"
+                  className="truncate text-xs text-muted-foreground"
+                >
+                  {description}
+                </div>
               ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-1">{headerActions}</div>

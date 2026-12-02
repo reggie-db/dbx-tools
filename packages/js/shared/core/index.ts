@@ -25,7 +25,7 @@ export * as token from "./src/token.ts";
 export { mapConcurrent, boundedRetryDelay, poll, tieAbortSignal, combineAbortSignals, sleep } from "./src/async-utils.ts";
 export type { ConcurrentErrorMode, MapConcurrentOptions, PollContext, PollProducer, PollOptions } from "./src/async-utils.ts";
 export { logActiveLevel, logLevelEnabled } from "./src/bindings.ts";
-export { DEFAULT_BRAND_ASSETS, BrandAssetSetSchema, BrandColorsSchema, BrandVoiceSchema, BrandContextSchema, parseBrandContext, defaultBrandContext } from "./src/brand-utils.ts";
+export { BrandChartColorsSchema, BrandTypographySchema, BrandDensitySchema, DEFAULT_BRAND_ASSETS, BrandAssetSetSchema, BrandColorsSchema, BrandVoiceSchema, BrandContextSchema, parseBrandContext, defaultBrandContext } from "./src/brand-utils.ts";
 export type { BrandContext, BrandContextInput, BrandAssetSet } from "./src/brand-utils.ts";
 export { isDatabricksAppEnv } from "./src/environment-utils.ts";
 export { toError, errorMessage, errorNodes, errorContext } from "./src/error-utils.ts";

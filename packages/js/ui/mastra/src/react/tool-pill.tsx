@@ -814,6 +814,7 @@ export const ToolSessionPill = ({ events }: { events: ToolEvent[] }) => {
 
   return (
     <div
+      data-slot="aui_tool-summary"
       className={cn(
         "min-w-0 max-w-full overflow-hidden rounded-md border bg-background/30 px-2 py-1 transition-colors",
         // Loud-but-not-jarring "in flight" treatment when any row
