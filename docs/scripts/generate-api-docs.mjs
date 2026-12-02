@@ -79,19 +79,26 @@ function titleFromMarkdown(markdown, fallback) {
 
 /**
  * Strip the `.md` suffix from relative TypeDoc cross-links so Starlight
- * resolves them (it serves extension-less routes). External links (`http`,
- * `mailto`, anchors, absolute paths) pass through untouched. The remaining
- * case/dot mismatch between the flat filenames and Starlight's slugs is
- * reconciled later by {@link slugifyApiFiles}.
+ * resolves them (it serves extension-less routes). Databricks SDK references
+ * rooted at `/api/workspace` or `/api/accounts` belong to docs.databricks.com,
+ * so make their origin explicit before publishing them on this site. Other
+ * external links (`http`, `mailto`, anchors, absolute paths) pass through
+ * untouched. The remaining case/dot mismatch between the flat filenames and
+ * Starlight's slugs is reconciled later by {@link slugifyApiFiles}.
  */
 function normalizeTypedocLinks(markdown) {
-  return markdown.replace(
-    /(\]\()([^)]+?)(\.md)(#[^)]+)?(\))/g,
-    (match, open, target, _md, hash = "", close) => {
-      if (/^(https?:|mailto:|#|\/)/.test(target)) return match;
-      return `${open}${target}${hash}${close}`;
-    },
-  );
+  return markdown
+    .replace(
+      /(\]\()\/api\/(workspace|accounts)(\/[^)]*)(\))/g,
+      "$1https://docs.databricks.com/api/$2$3$4",
+    )
+    .replace(
+      /(\]\()([^)]+?)(\.md)(#[^)]+)?(\))/g,
+      (match, open, target, _md, hash = "", close) => {
+        if (/^(https?:|mailto:|#|\/)/.test(target)) return match;
+        return `${open}${target}${hash}${close}`;
+      },
+    );
 }
 
 /**
