@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { spawn as nativeSpawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, it } from "node:test";
@@ -97,6 +106,26 @@ function processTreeFixture(mode: "graceful" | "force" | "late") {
   });
   return { child, started, lateStarted, gracefulSignals };
 }
+
+describe("file descriptor output", () => {
+  it("writes stdout and stderr to an inherited descriptor", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dbx-tools-exec-fd-"));
+    const path = join(root, "process.log");
+    const descriptor = openSync(path, "a");
+    try {
+      await exec.spawn(process.execPath, ["-e", "console.log('out'); console.error('err')"], {
+        check: true,
+        stdin: "ignore",
+        stdout: descriptor,
+        stderr: descriptor,
+      });
+    } finally {
+      closeSync(descriptor);
+    }
+    assert.equal(readFileSync(path, "utf8"), "out\nerr\n");
+    rmSync(root, { recursive: true, force: true });
+  });
+});
 
 describe("shell-string arguments", () => {
   it("keeps a single argument when options are omitted", async () => {

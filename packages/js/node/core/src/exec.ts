@@ -77,6 +77,9 @@ const logger = log.logger("core:exec");
 /** Stdio mode for a subprocess fd. */
 export type ExecStdio = "inherit" | "pipe" | "ignore";
 
+/** Stdio mode or an already-open file descriptor inherited by the child. */
+export type ExecOutput = ExecStdio | number;
+
 /** Invoked once per output line when a fd is piped. */
 export type LineHandler = (line: string) => void;
 
@@ -92,13 +95,18 @@ export interface LineOutputOptions {
  * Stdio config for one fd.
  *
  * - `"inherit"` / `"pipe"` / `"ignore"` — pass through to `spawn`
+ * - a numeric file descriptor — inherit that open descriptor in the child
  * - `"capture"` — pipe the fd and append each line to the result
  * - {@link LineHandler} — pipe and invoke the handler per line (lines are still captured)
  * - {@link LineOutputOptions} — pipe and invoke the handler, with optional capture
  * - `(LineHandler | "capture")[]` — pipe; `"capture"` is a no-op marker, handlers run per line
  */
 export type StdioOption =
-  ExecStdio | LineHandler | LineOutputOptions | "capture" | (LineHandler | "capture")[];
+  | ExecOutput
+  | LineHandler
+  | LineOutputOptions
+  | "capture"
+  | (LineHandler | "capture")[];
 
 /** Outcome of {@link spawn} / {@link spawnSync}: exit code, captured output, and line views. */
 export type ExecResult = {
@@ -205,7 +213,7 @@ export type SyncExecOptions = Omit<SpawnOptions, "stdio" | "killSignal"> & {
  */
 type ResolvedStdio = {
   /** Value passed to `spawn`'s `stdio` tuple for this fd. */
-  mode: ExecStdio;
+  mode: ExecOutput;
   /** When set, each output line is appended to the capture buffer and forwarded here. */
   onLine?: LineHandler;
 };
@@ -881,6 +889,7 @@ function resolveStdio(
   defaultMode: ExecStdio = "inherit",
 ): ResolvedStdio {
   if (option === undefined) return { mode: defaultMode };
+  if (typeof option === "number") return { mode: option };
   if (isPassthroughMode(option) && option !== "pipe") return { mode: option };
 
   const handlers = lineHandlers(option);

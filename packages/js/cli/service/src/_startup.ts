@@ -1,8 +1,7 @@
-import { spawn as spawnChild, type ChildProcess } from "node:child_process";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { spawn } from "@dbx-tools/core";
+import { spawn, type ChildProcessResult } from "@dbx-tools/core";
 import { sleep } from "@dbx-tools/shared-core";
 
 import type { ServicePaths, ServiceRuntimeContext } from "./_paths.ts";
@@ -15,6 +14,11 @@ const LAUNCH_AGENT_POLL_INTERVAL_MILLISECONDS = 100;
 export interface ServiceLaunch {
   readonly executable: string;
   readonly arguments: readonly string[];
+}
+
+/** Live process started directly on platforms without a native service manager. */
+export interface StartedStartup {
+  readonly child?: ChildProcessResult;
 }
 
 export async function installStartup(
@@ -45,7 +49,7 @@ export async function startStartup(
   paths: ServicePaths,
   runtime: ServiceRuntimeContext,
   launch: ServiceLaunch,
-): Promise<ChildProcess | undefined> {
+): Promise<StartedStartup> {
   if (runtime.platform === "darwin") {
     const target = launchAgentTarget(definition, runtime);
     if (await launchAgentLoaded(definition, runtime)) {
@@ -57,14 +61,17 @@ export async function startStartup(
         true,
       );
     }
-    return undefined;
+    return {};
   }
-  const child = spawnChild(launch.executable, launch.arguments, {
+  const child = spawn(launch.executable, launch.arguments, {
     detached: true,
-    stdio: "ignore",
+    forwardTerminationSignals: false,
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "ignore",
   });
   child.unref();
-  return child;
+  return { child };
 }
 
 export async function stopStartup(

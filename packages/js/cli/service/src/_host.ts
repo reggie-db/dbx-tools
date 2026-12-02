@@ -1,10 +1,10 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { parseArgv } from "@dbx-tools/cli-args";
-import { shutdownProcessTree } from "@dbx-tools/core";
+import { spawn, shutdownProcessTree, type ChildProcessResult } from "@dbx-tools/core";
 import { boundedRetryDelay } from "@dbx-tools/shared-core";
 import * as systrayModule from "systray2";
 import type SysTrayType from "systray2";
@@ -77,10 +77,10 @@ export class CliServiceHost {
   private readonly listenForControl: typeof listenForServiceControl;
   private readonly restartBackoff: ServiceRestartBackoff;
   private tray?: ServiceTray;
-  private auth?: ChildProcess;
+  private auth?: ChildProcessResult;
   private authRestartTimer?: ReturnType<typeof setTimeout>;
   private authRestartAttempt = 0;
-  private service?: ChildProcess;
+  private service?: ChildProcessResult;
   private restartTimer?: ReturnType<typeof setTimeout>;
   private restartAttempt = 0;
   private control?: Awaited<ReturnType<typeof listenForServiceControl>>;
@@ -269,7 +269,7 @@ export class CliServiceHost {
     }, delay);
   }
 
-  private startProcess(command: CliServiceCommand): ChildProcess {
+  private startProcess(command: CliServiceCommand): ChildProcessResult {
     if (!command.executable) {
       throw new Error("installed service commands require an executable");
     }
@@ -277,7 +277,9 @@ export class CliServiceHost {
     const child = spawn(command.executable, command.arguments ?? [], {
       cwd: command.cwd,
       env: { ...process.env, ...command.environment },
-      stdio: ["ignore", logDescriptor, logDescriptor],
+      stdin: "ignore",
+      stdout: logDescriptor,
+      stderr: logDescriptor,
     });
     closeSync(logDescriptor);
     child.once("error", (error) => {
@@ -374,8 +376,8 @@ async function runCliServiceHost(configFile: string): Promise<void> {
   }
 }
 
-async function stopProcess(child: ChildProcess): Promise<void> {
-  await shutdownProcessTree(child, {
+async function stopProcess(child: ChildProcessResult): Promise<void> {
+  await child.shutdown({
     terminateTimeout: CHILD_TERMINATE_TIMEOUT_MILLISECONDS,
     killTimeout: CHILD_KILL_TIMEOUT_MILLISECONDS,
   });
@@ -383,7 +385,12 @@ async function stopProcess(child: ChildProcess): Promise<void> {
 
 async function stopTray(tray: ServiceTray): Promise<void> {
   const child = tray.process;
-  if (child) await stopProcess(child);
+  if (child) {
+    await shutdownProcessTree(child, {
+      terminateTimeout: CHILD_TERMINATE_TIMEOUT_MILLISECONDS,
+      killTimeout: CHILD_KILL_TIMEOUT_MILLISECONDS,
+    });
+  }
 }
 
 async function logError(path: string, error: unknown): Promise<void> {

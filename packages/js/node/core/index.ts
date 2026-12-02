@@ -23,7 +23,7 @@ export type { ConfigMapValue, ConfigData, ConfigSource, ConfigOptions, ConfigFil
 export { missingDependencies, resolveVersion, resolveDependencies } from "./src/dependency-resolver.ts";
 export type { DependencyResolverOptions, DependencyInfo, ResolvedNpmVersion, NpmSpecifierInput, ResolvedNpmDependencies, MissingDependencyInfo } from "./src/dependency-resolver.ts";
 export { COMMAND_NOT_FOUND_EXIT_CODE, onParentTerminationSignal, shutdownProcessTree, spawn, spawnSync, shlex } from "./src/exec.ts";
-export type { ExecStdio, LineHandler, LineOutputOptions, StdioOption, ExecResult, ChildProcessResult, ChildProcessTerminationOptions, ExecOptions, SyncExecStdio, SyncExecOptions, SpawnArgs } from "./src/exec.ts";
+export type { ExecStdio, ExecOutput, LineHandler, LineOutputOptions, StdioOption, ExecResult, ChildProcessResult, ChildProcessTerminationOptions, ExecOptions, SyncExecStdio, SyncExecOptions, SpawnArgs } from "./src/exec.ts";
 export { withFileLock, acquireFileLock } from "./src/file-lock.ts";
 export type { FileLockBackend, FileLockAcquisition, FileLockOptions, FileLockLease } from "./src/file-lock.ts";
 export { relativePathWithin, statSync, cachedRecord } from "./src/file.ts";

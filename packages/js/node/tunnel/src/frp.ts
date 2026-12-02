@@ -9,7 +9,6 @@
  * @module
  */
 
-import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { delimiter, join } from "node:path";
@@ -129,12 +128,11 @@ function frpDownloadUrl(): string {
 async function selectFrpc(source: string): Promise<string> {
   const path = join(source, frpArchiveDirectory(), "frpc");
   if (process.platform === "darwin") {
-    await new Promise<void>((resolve, reject) => {
-      const signer = spawn("codesign", ["--force", "--sign", "-", path], { stdio: "ignore" });
-      signer.once("error", reject);
-      signer.once("exit", (code) =>
-        code === 0 ? resolve() : reject(new Error(`codesign exited with code ${code}`)),
-      );
+    await exec.spawn("codesign", ["--force", "--sign", "-", path], {
+      check: true,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
     });
   }
   return path;

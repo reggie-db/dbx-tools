@@ -77,7 +77,7 @@ not add a new helper unless the row says so.
 | 3.15 | Pass-through wrappers | `node/appkit/src/databricks.ts:33,57` | `node/databricks/src/workspace-client.ts:49-63`. Re-export or move them, without wrapping |
 | 3.16 | `uniqueReasoningEfforts` defined twice | `node/model` | `metadata.ts:347`; `reasoning-translation.ts:522,539`. Keep one generic `unique<T>` |
 
-Progress on 2026-12-01: 3.1-3.4 and 3.6-3.10 are complete. Item 3.5 stays
+Progress on 2026-12-01: 3.1-3.4 and 3.6-3.11 are complete. Item 3.5 stays
 unchanged after verification: `boundedRetryDelay` selects from a fixed schedule,
 while the Lakebase resolver deliberately applies exponential growth, a hard cap,
 and random jitter to desynchronize concurrent application starts. Substituting the

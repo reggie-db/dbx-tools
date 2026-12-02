@@ -283,7 +283,7 @@ export class CliService implements CliServiceLifecycle {
         this.binaryContext(this.binaryName(installedDefinition, "service")).path,
       paths.configFile,
     );
-    const child = await startStartup(installedDefinition, paths, this.runtime, launch);
+    const { child } = await startStartup(installedDefinition, paths, this.runtime, launch);
     const started = waitForState(
       async () => (await requestServiceControl(paths.controlAddress, "status")) !== undefined,
       true,

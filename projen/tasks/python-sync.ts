@@ -3,7 +3,6 @@
  * Synchronize pinned Git source subsets into Python generated package trees.
  */
 
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -155,17 +154,31 @@ function replaceTarget(
   const checkout = join(temporary, "checkout");
   const staging = join(temporary, "staging");
   try {
-    execFileSync("git", ["init", "--quiet", checkout]);
-    execFileSync("git", [
-      "-C",
-      checkout,
-      "fetch",
-      "--quiet",
-      "--depth=1",
-      source.repository,
-      source.reference,
-    ]);
-    execFileSync("git", ["-C", checkout, "checkout", "--quiet", "FETCH_HEAD"]);
+    spawnSync("git", ["init", "--quiet", checkout], {
+      check: true,
+      stdin: "ignore",
+      stdout: "capture",
+      stderr: "capture",
+    });
+    spawnSync(
+      "git",
+      [
+        "-C",
+        checkout,
+        "fetch",
+        "--quiet",
+        "--depth=1",
+        source.repository,
+        source.reference,
+      ],
+      { check: true, stdin: "ignore", stdout: "capture", stderr: "capture" },
+    );
+    spawnSync("git", ["-C", checkout, "checkout", "--quiet", "FETCH_HEAD"], {
+      check: true,
+      stdin: "ignore",
+      stdout: "capture",
+      stderr: "capture",
+    });
     const root = resolve(checkout, source.subdirectory ?? ".");
     mkdirSync(staging, { recursive: true });
     const included = new Set<string>();
@@ -284,9 +297,11 @@ function parseSource(value: string): ParsedSource {
 
 function resolveCommit(source: ParsedSource): string {
   if (/^[a-f0-9]{40}$/i.test(source.reference)) return source.reference.toLowerCase();
-  const output = execFileSync("git", ["ls-remote", source.repository, source.reference], {
-    encoding: "utf8",
-  }).trim();
+  const { stdout: output } = spawnSync(
+    "git",
+    ["ls-remote", source.repository, source.reference],
+    { check: true, stdin: "ignore", stdout: "capture", stderr: "capture" },
+  );
   const commit = output.split(/\s+/, 1)[0];
   if (!commit) throw new Error(`Could not resolve ${source.reference} from ${source.repository}`);
   return commit.toLowerCase();
