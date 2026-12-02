@@ -51,6 +51,11 @@
       "type": "runtime"
     },
     {
+      "name": "eventsource-parser",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "lucide-react",
       "version": "catalog:",
       "type": "runtime"

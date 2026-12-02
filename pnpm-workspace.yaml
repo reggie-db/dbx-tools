@@ -75,6 +75,7 @@ catalog:
   cheerio: ^1.2.0
   concurrently: ^10.0.3
   fuse.js: ^7.4.2
+  eventsource-parser: ^3.1.1
   hyparquet: 1.31.5
   marked: ^18.0.5
   pg: ^8.22.0

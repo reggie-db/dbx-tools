@@ -328,7 +328,7 @@ function valueUsesGenie(value: unknown, depth = 0): boolean {
   return ["data", "event", "payload"].some((key) => valueUsesGenie(value[key], depth + 1));
 }
 
-/** Return the assistant text from one SSE line, or an empty string. */
+/** Return the assistant text from one AI SDK data-stream line, or an empty string. */
 function assistantTextFromSseLine(line: string): string {
   return assistantTextFromSseFrame(sseFrame(line));
 }

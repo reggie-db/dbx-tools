@@ -11,6 +11,11 @@
       "type": "runtime"
     },
     {
+      "name": "eventsource-parser",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "zod",
       "version": "catalog:",
       "type": "runtime"

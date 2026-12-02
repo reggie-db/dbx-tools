@@ -19,6 +19,7 @@ import {
   type LakeboxServiceLogsRequest,
   type LakeboxSummary,
 } from "@dbx-tools/shared-lakebox";
+import { EventSourceParserStream } from "eventsource-parser/stream";
 import { useMemo } from "react";
 
 /** Browser client for the Lakebox AppKit plugin API. */
@@ -114,27 +115,18 @@ export class LakeboxClient {
     if (!response.ok || !response.body) {
       throw new Error(`Lakebox metrics stream failed (${response.status})`);
     }
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = "";
+    const reader = response.body
+      .pipeThrough(new TextDecoderStream())
+      .pipeThrough(new EventSourceParserStream())
+      .getReader();
     try {
       while (true) {
         const { done, value } = await reader.read();
         if (done) return;
-        buffer += value;
-        let boundary = buffer.indexOf("\n\n");
-        while (boundary >= 0) {
-          const data = buffer
-            .slice(0, boundary)
-            .split("\n")
-            .filter((line) => line.startsWith("data:"))
-            .map((line) => line.slice(5).trimStart())
-            .join("\n");
-          buffer = buffer.slice(boundary + 2);
-          boundary = buffer.indexOf("\n\n");
-          if (data) yield lakeboxMetricsResponseSchema.parse(JSON.parse(data));
-        }
+        if (value.data) yield lakeboxMetricsResponseSchema.parse(JSON.parse(value.data));
       }
     } finally {
+      await reader.cancel().catch(() => undefined);
       reader.releaseLock();
     }
   }

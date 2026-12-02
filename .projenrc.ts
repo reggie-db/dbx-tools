@@ -105,6 +105,7 @@ const root = new projectJs.DBXToolsNodeProject({
     cheerio: "^1.2.0",
     concurrently: "^10.0.3",
     "fuse.js": "^7.4.2",
+    "eventsource-parser": "^3.1.1",
     hyparquet: "1.31.5",
     marked: "^18.0.5",
     pg: "^8.22.0",
@@ -348,7 +349,11 @@ project.applyToProjects(root, { identifierName: "shared-generator", tags: "share
     "description",
     "Browser-safe contracts and clients for AppKit generator workflows",
   );
-  p.addDeps("@dbx-tools/shared-core@workspace:*", "zod@catalog:");
+  p.addDeps(
+    "@dbx-tools/shared-core@workspace:*",
+    "eventsource-parser@catalog:",
+    "zod@catalog:",
+  );
 });
 
 // Node packages
@@ -537,6 +542,7 @@ project.applyToProjects(root, { identifierName: "genie", tags: "node" }, (p) => 
     "@dbx-tools/shared-genie@workspace:*",
     "@dbx-tools/appkit@workspace:*",
     "@databricks/appkit@catalog:",
+    "eventsource-parser@catalog:",
   );
   // Sharp owns the native libvips resize and unsharp-mask pipeline. Keep it as
   // an optional peer because its platform binaries are large; the runtime
@@ -673,6 +679,7 @@ project.applyToProjects(root, { identifierName: "appkit-web-search", tags: "node
     "entities@^4.5.0",
     "got-scraping@^4.2.1",
     "html-to-text@^9.0.5",
+    "eventsource-parser@catalog:",
     "zod@catalog:",
   );
   p.addDevDeps("@types/express@catalog:", "@types/html-to-text@^9", "@types/json-schema@catalog:");
@@ -1286,6 +1293,7 @@ project.applyToProjects(root, { identifierName: "ui-lakebox", tags: "ui" }, (p) 
     "@databricks/appkit-ui@catalog:",
     "@dbx-tools/shared-lakebox@workspace:*",
     "@dbx-tools/ui@workspace:*",
+    "eventsource-parser@catalog:",
     "lucide-react@catalog:",
   );
 });

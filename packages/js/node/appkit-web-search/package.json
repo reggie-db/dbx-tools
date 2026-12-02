@@ -36,6 +36,7 @@
     "@mastra/core": "catalog:",
     "cheerio": "catalog:",
     "entities": "^4.5.0",
+    "eventsource-parser": "catalog:",
     "got-scraping": "^4.2.1",
     "html-to-text": "^9.0.5",
     "zod": "catalog:"

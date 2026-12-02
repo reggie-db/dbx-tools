@@ -21,6 +21,7 @@ import {
   projectAgentModeConversation,
   GenieAgentModeEventSchema,
 } from "@dbx-tools/shared-genie";
+import { EventSourceParserStream } from "eventsource-parser/stream";
 
 const logger = log.logger("genie/agent-mode");
 const CANCEL_TIMEOUT_MS = 5_000;
@@ -174,37 +175,20 @@ async function cancelResponse(
 async function* parseSse(
   stream: ReadableStream<Uint8Array>,
 ): AsyncGenerator<GenieAgentModeEvent, void, void> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
+  const reader = stream
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new EventSourceParserStream())
+    .getReader();
   try {
     while (true) {
       const { done, value } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done });
-      const frames = buffer.split(/\r?\n\r?\n/);
-      buffer = frames.pop() ?? "";
-      for (const frame of frames) {
-        const event = parseSseFrame(frame);
-        if (event) yield event;
-      }
-      if (done) {
-        const event = parseSseFrame(buffer);
-        if (event) yield event;
-        break;
+      if (done) break;
+      if (value.data && value.data !== "[DONE]") {
+        yield GenieAgentModeEventSchema.parse(parse(value.data));
       }
     }
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
-}
-
-function parseSseFrame(frame: string): GenieAgentModeEvent | undefined {
-  const data = frame
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice(5).trimStart())
-    .join("\n");
-  if (!data || data === "[DONE]") return undefined;
-  return GenieAgentModeEventSchema.parse(parse(data));
 }

@@ -37,7 +37,7 @@ describe("LakeboxClient", () => {
     const payload = { status: "running", series: [] };
     globalThis.fetch = (async () =>
       new Response(
-        `data: ${JSON.stringify(payload)}\n\ndata: ${JSON.stringify(payload)}\n\n`,
+        `: keepalive\r\ndata: {"status":"running",\r\ndata: "series":[]}\r\n\r\ndata: ${JSON.stringify(payload)}\n\n`,
       )) as typeof fetch;
     const received: unknown[] = [];
     for await (const response of new LakeboxClient().metricsStream()) received.push(response);

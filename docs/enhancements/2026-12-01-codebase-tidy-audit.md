@@ -119,6 +119,13 @@ response-close abort signals. The model-protocol encoder keeps its
 protocol-specific frame strings, and model-gateway translation keeps its WHATWG
 `Response` construction; neither is a Node response writer.
 
+Item 4.2 is complete by adopting the installed `eventsource-parser` owner and
+declaring it directly in each true SSE consumer. Genie Agent Mode, Lakebox
+metrics, native web search, and generator brand streams now use its
+spec-compliant chunk, CRLF, comment, and multiline-data handling. Mastra trace
+capture remains line-oriented because AI SDK data streams treat each `data:`
+line as an independent frame without requiring SSE blank-line delimiters.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

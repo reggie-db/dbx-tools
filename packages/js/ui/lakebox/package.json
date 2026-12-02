@@ -32,6 +32,7 @@
     "@databricks/appkit-ui": "catalog:",
     "@dbx-tools/shared-lakebox": "workspace:*",
     "@dbx-tools/ui": "workspace:*",
+    "eventsource-parser": "catalog:",
     "lucide-react": "catalog:"
   },
   "main": "index.ts",

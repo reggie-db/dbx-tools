@@ -5,6 +5,7 @@
  */
 
 import { BrandContextSchema } from "@dbx-tools/shared-core";
+import { EventSourceParserStream } from "eventsource-parser/stream";
 import { z } from "zod";
 
 const nonBlankString = z.string().trim().min(1);
@@ -229,18 +230,6 @@ export function brandHistoryUrl(basePath: string = GENERATOR_BASE_PATH): string 
   return `${basePath.replace(/\/+$/, "")}${GENERATOR_ROUTES.brandHistory}`;
 }
 
-/** Parse one complete SSE frame into its validated brand event. */
-function parseEventFrame(frame: string): BrandGenerationEvent | undefined {
-  const data = frame
-    .split("\n")
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice(5).trimStart())
-    .join("\n");
-  if (!data) return undefined;
-  const value: unknown = JSON.parse(data);
-  return BrandGenerationEventSchema.parse(value);
-}
-
 /** Read a failed HTTP response without trusting its payload shape. */
 async function responseError(response: Response): Promise<string> {
   const value: unknown = await response
@@ -283,23 +272,20 @@ export class GeneratorPluginClient {
     if (!response.ok) throw new Error(await responseError(response));
     if (!response.body) throw new Error("Brand generation returned no event stream.");
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    for (;;) {
-      const { done, value } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done }).replaceAll("\r\n", "\n");
-      let boundary = buffer.indexOf("\n\n");
-      while (boundary >= 0) {
-        const event = parseEventFrame(buffer.slice(0, boundary));
-        if (event) yield event;
-        buffer = buffer.slice(boundary + 2);
-        boundary = buffer.indexOf("\n\n");
+    const reader = response.body
+      .pipeThrough(new TextDecoderStream())
+      .pipeThrough(new EventSourceParserStream())
+      .getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value.data) yield BrandGenerationEventSchema.parse(JSON.parse(value.data));
       }
-      if (done) break;
+    } finally {
+      await reader.cancel().catch(() => undefined);
+      reader.releaseLock();
     }
-    const event = parseEventFrame(buffer.trim());
-    if (event) yield event;
   }
 
   /** List the current user's persisted generated brands, newest first. */

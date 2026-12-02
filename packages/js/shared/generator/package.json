@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@dbx-tools/shared-core": "workspace:*",
+    "eventsource-parser": "catalog:",
     "zod": "catalog:"
   },
   "main": "index.ts",

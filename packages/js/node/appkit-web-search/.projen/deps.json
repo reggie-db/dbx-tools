@@ -76,6 +76,11 @@
       "type": "runtime"
     },
     {
+      "name": "eventsource-parser",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "got-scraping",
       "version": "^4.2.1",
       "type": "runtime"

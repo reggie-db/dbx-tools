@@ -36,6 +36,7 @@ import {
   chatContentToText,
 } from "@dbx-tools/shared-model";
 import { MODEL_ENV, type ResolvedWebSearchConfig } from "./config.ts";
+import { EventSourceParserStream } from "eventsource-parser/stream";
 import { toCallSettings, webSearchExecuteDefaults } from "./defaults.ts";
 import { supportsWebSearch, webSearchProviderForFamily, webSearchToolSpec } from "./provider.ts";
 import {
@@ -278,16 +279,12 @@ async function readStreamingResponse(
   response: Response,
   writeProgress: ProgressWriter,
 ): Promise<Record<string, unknown>> {
-  const reader = response.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
+  const reader = response
+    .body!.pipeThrough(new TextDecoderStream())
+    .pipeThrough(new EventSourceParserStream())
+    .getReader();
   let completed: Record<string, unknown> | undefined;
-  const consume = async (frame: string) => {
-    const data = frame
-      .split("\n")
-      .filter((line) => line.startsWith("data:"))
-      .map((line) => line.slice(5).trimStart())
-      .join("\n");
+  const consume = async (data: string) => {
     if (!data || data === "[DONE]") return;
     const event = JSON.parse(data) as unknown;
     if (!isRecord(event) || typeof event.type !== "string") return;
@@ -302,19 +299,16 @@ async function readStreamingResponse(
     }
   };
 
-  for (;;) {
-    const { done, value } = await reader.read();
-    buffer += decoder.decode(value, { stream: !done });
-    buffer = buffer.replaceAll("\r\n", "\n");
-    let boundary = buffer.indexOf("\n\n");
-    while (boundary >= 0) {
-      await consume(buffer.slice(0, boundary));
-      buffer = buffer.slice(boundary + 2);
-      boundary = buffer.indexOf("\n\n");
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      await consume(value.data);
     }
-    if (done) break;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
-  if (buffer.trim()) await consume(buffer);
   if (!completed) throw new ExecutionError("web-search: streaming response did not complete");
   return completed;
 }
