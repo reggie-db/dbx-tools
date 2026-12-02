@@ -72,7 +72,7 @@ change, or suspected nondeterminism.
 
 ## Implementation progress
 
-### Toolchain and safety phase complete
+### Phase C and toolchain safety complete
 
 - Upgraded Projen to 0.105.14, Bun to 1.4.5, React and React DOM to 19.3.1,
   and `eventsource-parser` to 4.1.3.
