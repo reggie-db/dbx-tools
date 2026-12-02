@@ -159,6 +159,11 @@ The desktop default is `mode="dock"`, which reflows the child application and
 keeps its controls visible. Use `mode="overlay"` only when covering application
 content is intentional.
 
+The built-in icon-only launcher uses the official monochrome Databricks Genie
+glyph and follows the host theme through the button's foreground color. Keep
+`launcher.label` as its accessible name, or replace the glyph with
+`launcher.icon`.
+
 `side` accepts `top`, `right`, `bottom`, or `left`. Set `resizable={false}` to
 lock size, `launcher={false}` when every launch comes from
 `useMastraAssistant()`, `header={false}` to place New, History, and Close beside

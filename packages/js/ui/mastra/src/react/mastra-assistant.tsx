@@ -5,7 +5,7 @@ import {
   useElementSize,
   writeStoredItem,
 } from "@dbx-tools/ui/react";
-import { BotIcon, MessageCircleIcon, XIcon } from "lucide-react";
+import { BotIcon, XIcon } from "lucide-react";
 import {
   createContext,
   type CSSProperties,
@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { GenieLauncherIcon } from "./_genie-launcher-icon.tsx";
 import { ChatView } from "./chat-view.tsx";
 import { useMastraChat, type UseMastraChatOptions } from "./mastra-chat.tsx";
 import { ThreadActions } from "./thread-tabs.tsx";
@@ -566,7 +567,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
           launcherOptions.className,
         )}
       >
-        {launcherOptions.icon ?? <MessageCircleIcon className="size-6" />}
+        {launcherOptions.icon ?? <GenieLauncherIcon />}
       </Button>
     ) : null;
 

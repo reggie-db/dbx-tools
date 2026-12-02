@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GenieLauncherIcon } from "../src/react/_genie-launcher-icon.tsx";
+import { MastraAssistant } from "../src/react/mastra-assistant.tsx";
+
+describe("Genie launcher icon", () => {
+  it("renders the monochrome decorative glyph with theme-aware color", () => {
+    const html = renderToStaticMarkup(createElement(GenieLauncherIcon));
+
+    assert.match(html, /data-mastra-assistant-genie-glyph/);
+    assert.match(html, /viewBox="0 0 16 16"/);
+    assert.match(html, /fill="currentColor"/);
+    assert.match(html, /aria-hidden="true"/);
+    assert.doesNotMatch(html, /<text|Genie|Assistant/);
+  });
+
+  it("uses the glyph as the accessible icon-only launcher default", () => {
+    const html = renderToStaticMarkup(
+      createElement(MastraAssistant, { children: createElement("main", null, "Application") }),
+    );
+
+    assert.match(html, /data-mastra-assistant-launcher/);
+    assert.match(html, /aria-label="Open assistant"/);
+    assert.match(html, /title="Open assistant"/);
+    assert.match(html, /data-mastra-assistant-genie-glyph/);
+    assert.doesNotMatch(html, />Open assistant</);
+  });
+
+  it("preserves a caller-provided launcher icon", () => {
+    const html = renderToStaticMarkup(
+      createElement(MastraAssistant, {
+        children: createElement("main", null, "Application"),
+        launcher: { icon: createElement("span", { "data-custom-launcher-icon": true }) },
+      }),
+    );
+
+    assert.match(html, /data-custom-launcher-icon/);
+    assert.doesNotMatch(html, /data-mastra-assistant-genie-glyph/);
+  });
+});
