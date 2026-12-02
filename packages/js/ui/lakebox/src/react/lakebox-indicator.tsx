@@ -4,11 +4,9 @@ import {
   PopoverContent,
   PopoverTrigger,
   Spinner,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
+import { IconTooltipButton } from "@dbx-tools/ui/react";
 import { MonitorIcon, ServerIcon, SquareTerminalIcon } from "lucide-react";
 import { useState } from "react";
 import { useLakeboxClient } from "./client.ts";
@@ -38,26 +36,17 @@ export function LakeboxIndicator({ basePath, className }: LakeboxIndicatorProps)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Lakebox"
-              className={cn("relative size-7 shrink-0", className)}
-            >
-              <ServerIcon className="size-4" />
-              <StatusDot
-                status={summary?.status}
-                className="absolute bottom-1 right-1 size-1.5 ring-1 ring-background"
-              />
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Lakebox</TooltipContent>
-      </Tooltip>
+      <IconTooltipButton
+        tooltip="Lakebox"
+        className={cn("relative shrink-0", className)}
+        wrapButton={(button) => <PopoverTrigger asChild>{button}</PopoverTrigger>}
+      >
+        <ServerIcon className="size-4" />
+        <StatusDot
+          status={summary?.status}
+          className="absolute bottom-1 right-1 size-1.5 ring-1 ring-background"
+        />
+      </IconTooltipButton>
       <PopoverContent align="end" className="w-80 space-y-3 p-3" aria-label="Lakebox">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">

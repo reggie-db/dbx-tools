@@ -8,12 +8,9 @@ import {
   Item,
   ItemContent,
   ItemMedia,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
-import { CopyButton, RecordPreview } from "@dbx-tools/ui/react";
+import { CopyButton, IconTooltipButton, RecordPreview } from "@dbx-tools/ui/react";
 import type { UIMessage } from "ai";
 import {
   BugIcon,
@@ -417,21 +414,9 @@ export const AssistantBubble = ({
   const footerActions = (
     <>
       {hasText && isLast && regenerate && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-7"
-              onClick={() => regenerate()}
-              aria-label="Retry response"
-            >
-              <RefreshCcwIcon className="size-3" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Retry</TooltipContent>
-        </Tooltip>
+        <IconTooltipButton tooltip="Retry" onClick={() => regenerate()} aria-label="Retry response">
+          <RefreshCcwIcon className="size-3" />
+        </IconTooltipButton>
       )}
       {hasText && isLast && <CopyButton value={fullText} iconClassName="size-3" />}
       {hasText && onExport && <ExportMenu onExport={onExport} iconOnly tooltip="Export message" />}
@@ -444,21 +429,11 @@ export const AssistantBubble = ({
         />
       )}
       {hasText && mlflowTraceUrl && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button asChild type="button" size="icon" variant="ghost" className="size-7">
-              <a
-                href={mlflowTraceUrl}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Open MLflow trace"
-              >
-                <BugIcon className="size-3" />
-              </a>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Open MLflow trace</TooltipContent>
-        </Tooltip>
+        <IconTooltipButton tooltip="Open MLflow trace" asChild>
+          <a href={mlflowTraceUrl} target="_blank" rel="noreferrer">
+            <BugIcon className="size-3" />
+          </a>
+        </IconTooltipButton>
       )}
       {showResponseStatus && (
         <div className="flex items-center text-muted-foreground">

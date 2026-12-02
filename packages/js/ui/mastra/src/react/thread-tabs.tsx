@@ -8,6 +8,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
+import { IconTooltipButton } from "@dbx-tools/ui/react";
 import { HistoryIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { centeredThreadTabScrollLeft } from "./_thread-tab-scroll.ts";
@@ -73,40 +74,19 @@ export const ThreadActions = ({
   return (
     <>
       {onNew && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={onNew}
-              aria-label="New chat"
-              className="size-7 shrink-0"
-            >
-              {newIcon ?? <PlusIcon className="size-4" />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>New chat</TooltipContent>
-        </Tooltip>
+        <IconTooltipButton tooltip="New chat" onClick={onNew} className="shrink-0">
+          {newIcon ?? <PlusIcon className="size-4" />}
+        </IconTooltipButton>
       )}
       {historyLeadingActions}
       <Popover open={historyOpen} onOpenChange={setHistoryOpen} modal>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Conversation history"
-                className="size-7 shrink-0"
-              >
-                {historyIcon ?? <HistoryIcon className="size-4" />}
-              </Button>
-            </PopoverTrigger>
-          </TooltipTrigger>
-          <TooltipContent>Conversation history</TooltipContent>
-        </Tooltip>
+        <IconTooltipButton
+          tooltip="Conversation history"
+          className="shrink-0"
+          wrapButton={(button) => <PopoverTrigger asChild>{button}</PopoverTrigger>}
+        >
+          {historyIcon ?? <HistoryIcon className="size-4" />}
+        </IconTooltipButton>
         <PopoverContent
           align="end"
           aria-label="Conversation history"

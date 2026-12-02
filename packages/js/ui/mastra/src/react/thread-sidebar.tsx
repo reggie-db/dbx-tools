@@ -1,12 +1,5 @@
-import {
-  Button,
-  Input,
-  Spinner,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  cn,
-} from "@databricks/appkit-ui/react";
+import { Button, Input, Spinner, cn } from "@databricks/appkit-ui/react";
+import { IconTooltipButton } from "@dbx-tools/ui/react";
 import {
   Loader2Icon,
   MessageSquarePlusIcon,
@@ -156,21 +149,13 @@ export const ThreadSidebar = ({
             <div className={cn("shrink-0", !onNew && "ml-auto")}>{headerActions}</div>
           ) : null}
           {onHide && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={onHide}
-                  aria-label="Hide conversations"
-                  className={cn("size-8 shrink-0", !onNew && !headerActions && "ml-auto")}
-                >
-                  <HideIcon className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Hide conversations</TooltipContent>
-            </Tooltip>
+            <IconTooltipButton
+              tooltip="Hide conversations"
+              onClick={onHide}
+              className={cn("size-8 shrink-0", !onNew && !headerActions && "ml-auto")}
+            >
+              <HideIcon className="size-4" />
+            </IconTooltipButton>
           )}
         </div>
       )}
@@ -274,65 +259,41 @@ export const ThreadSidebar = ({
                         )}
                       >
                         {isStreaming && onCancel ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => onCancel(thread.id)}
-                                aria-label="Stop generating"
-                                className="size-6 text-primary"
-                              >
-                                <Loader2Icon className="size-3 animate-spin group-hover:hidden" />
-                                <SquareIcon className="hidden size-3 fill-current group-hover:block" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Stop generating</TooltipContent>
-                          </Tooltip>
+                          <IconTooltipButton
+                            tooltip="Stop generating"
+                            onClick={() => onCancel(thread.id)}
+                            className="size-6 text-primary"
+                          >
+                            <Loader2Icon className="size-3 animate-spin group-hover:hidden" />
+                            <SquareIcon className="hidden size-3 fill-current group-hover:block" />
+                          </IconTooltipButton>
                         ) : null}
                         {onRename && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                onClick={(e) => startEdit(e, thread)}
-                                aria-label="Rename conversation"
-                                className="size-6"
-                              >
-                                <PencilIcon className="size-3.5" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Rename conversation</TooltipContent>
-                          </Tooltip>
+                          <IconTooltipButton
+                            tooltip="Rename conversation"
+                            onClick={(event) => startEdit(event, thread)}
+                            className="size-6"
+                          >
+                            <PencilIcon className="size-3.5" />
+                          </IconTooltipButton>
                         )}
                         {onDelete && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                type="button"
-                                variant={isConfirming ? "destructive" : "ghost"}
-                                size="icon"
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={(e) => handleDeleteClick(e, thread.id)}
-                                aria-label={
-                                  isConfirming
-                                    ? "Confirm delete conversation"
-                                    : "Delete conversation"
-                                }
-                                className="size-6"
-                              >
-                                <Trash2Icon className="size-3.5" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              {isConfirming
+                          <IconTooltipButton
+                            tooltip={
+                              isConfirming
                                 ? "Click again to delete this conversation"
-                                : "Delete conversation"}
-                            </TooltipContent>
-                          </Tooltip>
+                                : "Delete conversation"
+                            }
+                            variant={isConfirming ? "destructive" : "ghost"}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={(event) => handleDeleteClick(event, thread.id)}
+                            aria-label={
+                              isConfirming ? "Confirm delete conversation" : "Delete conversation"
+                            }
+                            className="size-6"
+                          >
+                            <Trash2Icon className="size-3.5" />
+                          </IconTooltipButton>
                         )}
                       </div>
                     )}

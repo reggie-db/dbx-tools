@@ -27,7 +27,7 @@ import {
   usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
 import { errorMessage, id, parseRecord, parse } from "@dbx-tools/shared-core";
-import { JsonBlock } from "@dbx-tools/ui/react";
+import { browserStorage, JsonBlock, readStoredItem, writeStoredItem } from "@dbx-tools/ui/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -62,10 +62,11 @@ type ConnectionState = "connecting" | "connected" | "reconnecting";
  * `you` in the other.
  */
 function sessionValue(key: string, create: () => string): string {
-  const current = sessionStorage.getItem(key);
+  const storage = browserStorage("session");
+  const current = readStoredItem(key, storage);
   if (current) return current;
   const value = create();
-  sessionStorage.setItem(key, value);
+  writeStoredItem(key, value, storage);
   return value;
 }
 
@@ -152,7 +153,7 @@ const Bus = () => {
     if (!user.trim() || !type.trim() || sending) return;
     setSending(true);
     setError(undefined);
-    sessionStorage.setItem("dbx-tools-bus-user", user.trim());
+    writeStoredItem("dbx-tools-bus-user", user.trim(), browserStorage("session"));
     try {
       const metadata = parseMetadata(metadataText);
       const body = parseBody(bodyText);

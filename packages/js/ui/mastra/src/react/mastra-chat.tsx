@@ -9,6 +9,7 @@ import {
 import type { ReasoningEffort } from "@dbx-tools/shared-model";
 import type { AiDecideStrategy } from "@dbx-tools/shared-model-gateway";
 import { useBrand } from "@dbx-tools/ui/branding/react";
+import { readStoredItem, writeStoredItem } from "@dbx-tools/ui/react";
 import type { RequestContext } from "@mastra/client-js";
 import type { FileUIPart, UIMessage } from "ai";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -137,21 +138,12 @@ const deriveThreadTitle = (text: string): string => {
 
 /** Read the persisted active thread id, tolerating storage being unavailable. */
 const readStoredThreadId = (key: string): string | undefined => {
-  try {
-    return window.localStorage.getItem(key) ?? undefined;
-  } catch {
-    return undefined;
-  }
+  return readStoredItem(key);
 };
 
 /** Persist the active thread id, silently ignoring storage failures. */
 const storeStoredThreadId = (key: string, id: string): void => {
-  try {
-    window.localStorage.setItem(key, id);
-  } catch {
-    // Private-mode / disabled storage: persistence is best-effort, the
-    // in-memory selection still works for the session.
-  }
+  writeStoredItem(key, id);
 };
 
 /**
@@ -164,21 +156,13 @@ const sidebarStorageKey = (basePath: string, agentId: string): string =>
 
 /** Read the persisted sidebar open flag, falling back when unset / unavailable. */
 const readStoredSidebarOpen = (key: string, fallback: boolean): boolean => {
-  try {
-    const value = window.localStorage.getItem(key);
-    return value === null ? fallback : value === "1";
-  } catch {
-    return fallback;
-  }
+  const value = readStoredItem(key);
+  return value === undefined ? fallback : value === "1";
 };
 
 /** Persist the sidebar open flag, silently ignoring storage failures. */
 const storeStoredSidebarOpen = (key: string, open: boolean): void => {
-  try {
-    window.localStorage.setItem(key, open ? "1" : "0");
-  } catch {
-    // Best-effort; the in-session toggle still works without persistence.
-  }
+  writeStoredItem(key, open ? "1" : "0");
 };
 
 /** Options for {@link useMastraChat}. */

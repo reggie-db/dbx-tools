@@ -1206,6 +1206,7 @@
             "packages/js/ui/appkit/test/email-preview.test.ts",
             "packages/js/ui/appkit/test/record-preview.test.ts",
             "packages/js/ui/appkit/test/search-use-search.test.ts",
+            "packages/js/ui/appkit/test/storage.test.ts",
             "packages/js/ui/lakebox/test/client.test.ts",
             "packages/js/ui/lakebox/test/service-url.test.ts",
             "packages/js/ui/mastra/test/active-runs.test.ts",

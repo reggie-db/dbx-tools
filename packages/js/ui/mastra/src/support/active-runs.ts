@@ -1,3 +1,10 @@
+import {
+  browserStorage,
+  readStoredItem,
+  removeStoredItem,
+  writeStoredItem,
+  type StorageLike,
+} from "@dbx-tools/ui/react";
 import type { UIMessage } from "ai";
 import { z } from "zod";
 
@@ -34,8 +41,6 @@ const StoredActiveRunFileSchema = z
   .strict()
   .describe("Browser-persisted Mastra background run registry.");
 
-type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-
 /** Build the browser storage key for one Mastra agent's active runs. */
 export const activeRunStorageKey = (
   basePath: string,
@@ -46,14 +51,6 @@ export const activeRunStorageKey = (
   return resourceScope ? `${prefix}:${encodeURIComponent(resourceScope)}` : prefix;
 };
 
-function browserStorage(): StorageLike | undefined {
-  try {
-    return typeof window === "undefined" ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Read current non-stale background runs, deleting malformed storage. */
 export function readStoredActiveRuns(
   key: string,
@@ -62,7 +59,7 @@ export function readStoredActiveRuns(
 ): StoredActiveRun[] {
   if (!storage) return [];
   try {
-    const serialized = storage.getItem(key);
+    const serialized = readStoredItem(key, storage);
     if (!serialized) return [];
     const parsed = StoredActiveRunFileSchema.parse(JSON.parse(serialized));
     const parsedRuns: StoredActiveRun[] = parsed.runs.map((run) => ({
@@ -73,9 +70,7 @@ export function readStoredActiveRuns(
     if (runs.length !== parsed.runs.length) writeStoredActiveRuns(key, runs, storage);
     return runs as StoredActiveRun[];
   } catch {
-    try {
-      storage.removeItem(key);
-    } catch {}
+    removeStoredItem(key, storage);
     return [];
   }
 }
@@ -107,10 +102,10 @@ export function removeStoredActiveRun(
 function writeStoredActiveRuns(key: string, runs: StoredActiveRun[], storage: StorageLike): void {
   try {
     if (runs.length === 0) {
-      storage.removeItem(key);
+      removeStoredItem(key, storage);
       return;
     }
-    storage.setItem(key, JSON.stringify({ version: 1, runs }));
+    writeStoredItem(key, JSON.stringify({ version: 1, runs }), storage);
   } catch {
     // Browser persistence is best-effort; the live in-memory run remains valid.
   }

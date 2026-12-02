@@ -1,5 +1,12 @@
-import type { UIMessage } from "ai";
 import { isRecord } from "@dbx-tools/shared-core";
+import {
+  browserStorage,
+  readStoredItem,
+  removeStoredItem,
+  writeStoredItem,
+  type StorageLike,
+} from "@dbx-tools/ui/react";
+import type { UIMessage } from "ai";
 import { z } from "zod";
 
 const DEFAULT_MAX_MESSAGES = 100;
@@ -44,16 +51,6 @@ const StoredBrowserTranscriptSchema = z
   .strict()
   .describe("Browser-persisted Mastra conversation transcript.");
 
-type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-
-function browserStorage(): StorageLike | undefined {
-  try {
-    return typeof window === "undefined" ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Build the browser storage key for one resource-scoped Mastra thread. */
 export function browserTranscriptStorageKey(
   basePath: string,
@@ -72,14 +69,12 @@ export function readStoredBrowserTranscript(
 ): UIMessage[] {
   if (!storage) return [];
   try {
-    const serialized = storage.getItem(key);
+    const serialized = readStoredItem(key, storage);
     if (!serialized) return [];
     const parsed = StoredBrowserTranscriptSchema.parse(JSON.parse(serialized));
     return parsed.messages as UIMessage[];
   } catch {
-    try {
-      storage.removeItem(key);
-    } catch {}
+    removeStoredItem(key, storage);
     return [];
   }
 }
@@ -117,13 +112,13 @@ export function storeBrowserTranscript(
   if (!storage) return;
   try {
     if (messages.length === 0) {
-      storage.removeItem(key);
+      removeStoredItem(key, storage);
       return;
     }
     const limit = Number.isFinite(maxMessages)
       ? Math.max(1, Math.floor(maxMessages))
       : DEFAULT_MAX_MESSAGES;
-    storage.setItem(key, JSON.stringify({ version: 2, messages: messages.slice(-limit) }));
+    writeStoredItem(key, JSON.stringify({ version: 2, messages: messages.slice(-limit) }), storage);
   } catch {
     // Storage can be blocked or full; the live in-memory transcript remains valid.
   }

@@ -12,6 +12,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
+import { IconTooltipButton } from "@dbx-tools/ui/react";
 import { MessageSquareTextIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { FeedbackSubmission, FeedbackValue } from "./types.ts";
@@ -67,38 +68,22 @@ export const FeedbackControls = ({
 
   return (
     <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className={cn("size-7", value === "up" && "text-success")}
-            aria-label="Good response"
-            aria-pressed={value === "up"}
-            onClick={() => submitRating("up")}
-          >
-            <ThumbsUpIcon className="size-3" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Good response</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className={cn("size-7", value === "down" && "text-destructive")}
-            aria-label="Bad response"
-            aria-pressed={value === "down"}
-            onClick={() => submitRating("down")}
-          >
-            <ThumbsDownIcon className="size-3" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Bad response</TooltipContent>
-      </Tooltip>
+      <IconTooltipButton
+        tooltip="Good response"
+        className={cn(value === "up" && "text-success")}
+        aria-pressed={value === "up"}
+        onClick={() => submitRating("up")}
+      >
+        <ThumbsUpIcon className="size-3" />
+      </IconTooltipButton>
+      <IconTooltipButton
+        tooltip="Bad response"
+        className={cn(value === "down" && "text-destructive")}
+        aria-pressed={value === "down"}
+        onClick={() => submitRating("down")}
+      >
+        <ThumbsDownIcon className="size-3" />
+      </IconTooltipButton>
       <Dialog open={open} onOpenChange={setOpen}>
         <Tooltip>
           <TooltipTrigger asChild>

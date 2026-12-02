@@ -6,6 +6,7 @@ import {
   SelectTrigger,
 } from "@databricks/appkit-ui/react";
 import { getAuthStatus } from "@dbx-tools/shared-auth";
+import { readStoredItem, removeStoredItem, writeStoredItem } from "@dbx-tools/ui/react";
 import {
   ChatComposer,
   ChatView,
@@ -90,23 +91,17 @@ function createPane(descriptor: Omit<PaneDescriptor, "id" | "threadId">): PaneDe
 
 function readStoredPanes(): PaneDescriptor[] | undefined {
   try {
-    const serialized = window.localStorage.getItem(PANES_STORAGE_KEY);
+    const serialized = readStoredItem(PANES_STORAGE_KEY);
     if (!serialized) return undefined;
     return StoredPanesSchema.parse(JSON.parse(serialized)).panes;
   } catch {
-    try {
-      window.localStorage.removeItem(PANES_STORAGE_KEY);
-    } catch {}
+    removeStoredItem(PANES_STORAGE_KEY);
     return undefined;
   }
 }
 
 function storePanes(panes: readonly PaneDescriptor[]): void {
-  try {
-    window.localStorage.setItem(PANES_STORAGE_KEY, JSON.stringify({ version: 1, panes }));
-  } catch {
-    // Browser persistence is best-effort; the live comparison remains usable.
-  }
+  writeStoredItem(PANES_STORAGE_KEY, JSON.stringify({ version: 1, panes }));
 }
 
 type PaneController = {

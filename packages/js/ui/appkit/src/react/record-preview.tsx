@@ -5,23 +5,13 @@
  * @module
  */
 
-import {
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  cn,
-} from "@databricks/appkit-ui/react";
+import { Table, TableBody, TableCell, TableHead, TableRow, cn } from "@databricks/appkit-ui/react";
 import { BracesIcon, Table2Icon } from "lucide-react";
 import { createContext, Fragment, useContext, useState } from "react";
 import { Streamdown, type LinkSafetyConfig } from "streamdown";
 
 import { detectCodeLanguage, HighlightedCodeBlock, JsonBlock } from "./highlighted-code.tsx";
+import { IconTooltipButton } from "./icon-tooltip-button.tsx";
 import {
   formatRecordPreviewJson,
   looksLikeMarkdown,
@@ -82,22 +72,15 @@ export function RecordPreview({ value, className, linkSafety }: RecordPreviewPro
         )}
       >
         <div className="pointer-events-none sticky top-1 z-20 flex h-0 justify-end pr-1">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                aria-pressed={raw}
-                aria-label={raw ? "Show table" : "Show JSON"}
-                className="pointer-events-auto size-6 bg-background shadow-sm ring-1 ring-border/40"
-                onClick={() => setRaw((current) => !current)}
-              >
-                {raw ? <Table2Icon className="size-3" /> : <BracesIcon className="size-3" />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{raw ? "Table" : "JSON"}</TooltipContent>
-          </Tooltip>
+          <IconTooltipButton
+            tooltip={raw ? "Table" : "JSON"}
+            aria-pressed={raw}
+            aria-label={raw ? "Show table" : "Show JSON"}
+            className="pointer-events-auto size-6 bg-background shadow-sm ring-1 ring-border/40"
+            onClick={() => setRaw((current) => !current)}
+          >
+            {raw ? <Table2Icon className="size-3" /> : <BracesIcon className="size-3" />}
+          </IconTooltipButton>
         </div>
         {raw ? (
           <JsonBlock json={rawJson} className="rounded bg-background/40 p-2 pr-8 text-[11px]" />

@@ -1,12 +1,4 @@
-import {
-  Button,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-  cn,
-  usePluginClientConfig,
-} from "@databricks/appkit-ui/react";
+import { TooltipProvider, cn, usePluginClientConfig } from "@databricks/appkit-ui/react";
 import {
   DEBUG_CAPTURE_PLUGIN_NAME,
   DebugCaptureClientConfigSchema,
@@ -21,6 +13,8 @@ import { BugIcon, CheckIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { copyText } from "./clipboard.ts";
+import { IconTooltipButton } from "./icon-tooltip-button.tsx";
+import { browserStorage, readStoredItem, removeStoredItem, writeStoredItem } from "./storage.ts";
 
 const ACTIVE_CAPTURE_STORAGE_KEY = "dbx-tools.browser-debug-capture";
 const MAX_BUFFERED_EVENTS = 40;
@@ -107,21 +101,13 @@ export interface BrowserDebugCaptureState {
 }
 
 function storedCaptureId(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.sessionStorage.getItem(ACTIVE_CAPTURE_STORAGE_KEY);
-  } catch {
-    return null;
-  }
+  return readStoredItem(ACTIVE_CAPTURE_STORAGE_KEY, browserStorage("session")) ?? null;
 }
 
 function setStoredCaptureId(captureId: string | null): void {
-  try {
-    if (captureId) window.sessionStorage.setItem(ACTIVE_CAPTURE_STORAGE_KEY, captureId);
-    else window.sessionStorage.removeItem(ACTIVE_CAPTURE_STORAGE_KEY);
-  } catch {
-    // Recording remains usable when session storage is unavailable.
-  }
+  const storage = browserStorage("session");
+  if (captureId) writeStoredItem(ACTIVE_CAPTURE_STORAGE_KEY, captureId, storage);
+  else removeStoredItem(ACTIVE_CAPTURE_STORAGE_KEY, storage);
 }
 
 function targetConfig(target: string | BrowserDebugCaptureTarget): BrowserDebugCaptureTarget {
@@ -500,38 +486,31 @@ export function BrowserDebugCaptureButton({
   return (
     <div className="relative flex shrink-0 items-center">
       <TooltipProvider delayDuration={200}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              disabled={busy}
-              aria-label={recording ? "Stop browser capture and copy ID" : "Start browser capture"}
-              aria-pressed={recording}
-              data-capture-id={captureId ?? copiedId ?? undefined}
-              data-capture-state={phase}
-              className={cn(
-                "relative size-8",
-                recording && "bg-destructive/15 text-destructive hover:bg-destructive/25",
-                error && "text-destructive",
-                className,
-              )}
-              onClick={(event) => toggle(event.currentTarget)}
-            >
-              {copiedId && !recording ? (
-                <CheckIcon className="size-4" />
-              ) : (
-                <BugIcon className="size-4" />
-              )}
+        <IconTooltipButton
+          tooltip={tooltip}
+          disabled={busy}
+          aria-label={recording ? "Stop browser capture and copy ID" : "Start browser capture"}
+          aria-pressed={recording}
+          data-capture-id={captureId ?? copiedId ?? undefined}
+          data-capture-state={phase}
+          className={cn(
+            "relative size-8",
+            recording && "bg-destructive/15 text-destructive hover:bg-destructive/25",
+            error && "text-destructive",
+            className,
+          )}
+          onClick={(event) => toggle(event.currentTarget)}
+        >
+          {copiedId && !recording ? (
+            <CheckIcon className="size-4" />
+          ) : (
+            <BugIcon className="size-4" />
+          )}
 
-              {recording ? (
-                <span className="absolute right-1 top-1 size-1.5 rounded-full bg-destructive" />
-              ) : null}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{tooltip}</TooltipContent>
-        </Tooltip>
+          {recording ? (
+            <span className="absolute right-1 top-1 size-1.5 rounded-full bg-destructive" />
+          ) : null}
+        </IconTooltipButton>
       </TooltipProvider>
       {copiedId && !recording ? (
         <span

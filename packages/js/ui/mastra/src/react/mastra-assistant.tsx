@@ -1,12 +1,10 @@
+import { Button, TooltipProvider, cn } from "@databricks/appkit-ui/react";
 import {
-  Button,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-  cn,
-} from "@databricks/appkit-ui/react";
-import { useElementSize } from "@dbx-tools/ui/react";
+  IconTooltipButton,
+  readStoredItem,
+  useElementSize,
+  writeStoredItem,
+} from "@dbx-tools/ui/react";
 import { BotIcon, MessageCircleIcon, XIcon } from "lucide-react";
 import {
   createContext,
@@ -138,13 +136,9 @@ const panelSizeBounds = (
 };
 
 const readStoredSize = (key: string | undefined): number | undefined => {
-  if (!key || typeof window === "undefined") return undefined;
-  try {
-    const value = Number(window.localStorage.getItem(key));
-    return Number.isFinite(value) && value > 0 ? value : undefined;
-  } catch {
-    return undefined;
-  }
+  if (!key) return undefined;
+  const value = Number(readStoredItem(key));
+  return Number.isFinite(value) && value > 0 ? value : undefined;
 };
 
 const panelPositionClasses: Record<MastraAssistantSide, string> = {
@@ -335,16 +329,12 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
   }, [defaultSize, sizeStorageKey]);
 
   useEffect(() => {
-    if (!sizeStorageKey || typeof window === "undefined") return;
+    if (!sizeStorageKey) return;
     if (skipSizePersistenceRef.current) {
       skipSizePersistenceRef.current = false;
       return;
     }
-    try {
-      window.localStorage.setItem(sizeStorageKey, String(panelSize));
-    } catch {
-      // Size persistence is best-effort; the panel remains usable without storage.
-    }
+    writeStoredItem(sizeStorageKey, String(panelSize));
   }, [panelSize, sizeStorageKey]);
 
   useEffect(() => {
@@ -458,15 +448,9 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
     ) : null;
 
   const closeAction = (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className="size-7" onClick={close}>
-          {closeIcon ?? <XIcon className="size-4" />}
-          <span className="sr-only">Close assistant</span>
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Close assistant</TooltipContent>
-    </Tooltip>
+    <IconTooltipButton tooltip="Close assistant" onClick={close}>
+      {closeIcon ?? <XIcon className="size-4" />}
+    </IconTooltipButton>
   );
 
   const headerActions =

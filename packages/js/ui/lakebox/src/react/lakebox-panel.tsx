@@ -1,12 +1,4 @@
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Badge,
   Button,
   Card,
@@ -17,7 +9,7 @@ import {
   cn,
 } from "@databricks/appkit-ui/react";
 import type { LakeboxService, LakeboxStatus } from "@dbx-tools/shared-lakebox";
-import { CopyButton } from "@dbx-tools/ui/react";
+import { ConfirmDialog, CopyButton } from "@dbx-tools/ui/react";
 import {
   ChevronDownIcon,
   ExternalLinkIcon,
@@ -372,27 +364,18 @@ function RemoveServiceDialog({
   onConfirm: () => void;
 }) {
   return (
-    <AlertDialog open={Boolean(name)} onOpenChange={(open) => (open ? undefined : onCancel())}>
-      {name ? (
-        <AlertDialogContent className="w-[calc(100vw-2rem)] max-w-lg">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{`Remove ${name}?`}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {`This stops ${name} and deletes its saved definition and image files. Files in your home directory remain.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={onConfirm}
-            >
-              Remove service
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      ) : null}
-    </AlertDialog>
+    <ConfirmDialog
+      open={Boolean(name)}
+      onOpenChange={(open) => (open ? undefined : onCancel())}
+      title={`Remove ${name ?? "service"}?`}
+      description={`This stops ${name ?? "the service"} and deletes its saved definition and image files. Files in your home directory remain.`}
+      confirmLabel="Remove service"
+      confirmProps={{
+        className: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        onClick: onConfirm,
+      }}
+      className="w-[calc(100vw-2rem)] max-w-lg"
+    />
   );
 }
 

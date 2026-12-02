@@ -2,7 +2,7 @@ import { Button, Separator } from "@databricks/appkit-ui/react";
 import { browser, getAuthStatus } from "@dbx-tools/shared-auth";
 import { defaultBrandContext, PACKAGE_VERSION } from "@dbx-tools/shared-core";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
-import { BrowserDebugCaptureButton } from "@dbx-tools/ui/react";
+import { BrowserDebugCaptureButton, useStoredState } from "@dbx-tools/ui/react";
 import { MastraAssistant, useMastraAssistant } from "@dbx-tools/ui-mastra/react";
 import { CircleHelpIcon, LoaderCircleIcon, LogOutIcon, PanelRightCloseIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -15,6 +15,9 @@ const Chat = lazy(() => import("@/pages/Chat"));
 const Search = lazy(() => import("@/pages/Search"));
 const Lakebox = lazy(() => import("@/pages/Lakebox"));
 const SmartRouter = lazy(() => import("@/pages/SmartRouter"));
+
+const parseGuideOpen = (value: string): boolean => value !== "0";
+const serializeGuideOpen = (value: boolean): string => (value ? "1" : "0");
 
 const DEBUG_CAPTURE_TARGETS = {
   shell: {
@@ -427,21 +430,10 @@ const AssistantRouteContext = () => {
 const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
   const { pathname } = useLocation();
   const route = routes.find((candidate) => candidate.path === pathname) ?? routes[0]!;
-  const [guideOpen, setGuideOpen] = useState(() => {
-    try {
-      return window.localStorage.getItem(GUIDE_STORAGE_KEY) !== "0";
-    } catch {
-      return true;
-    }
+  const [guideOpen, updateGuideOpen] = useStoredState(GUIDE_STORAGE_KEY, true, {
+    parse: parseGuideOpen,
+    serialize: serializeGuideOpen,
   });
-  const updateGuideOpen = (next: boolean) => {
-    setGuideOpen(next);
-    try {
-      window.localStorage.setItem(GUIDE_STORAGE_KEY, next ? "1" : "0");
-    } catch {
-      // The in-session control still works when storage is unavailable.
-    }
-  };
   return (
     <MastraAssistant
       mode="overlay"

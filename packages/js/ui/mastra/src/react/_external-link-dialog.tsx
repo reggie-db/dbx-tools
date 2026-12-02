@@ -1,15 +1,5 @@
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-} from "@databricks/appkit-ui/react";
-import { useCopyFeedback } from "@dbx-tools/ui/react";
+import { Button } from "@databricks/appkit-ui/react";
+import { ConfirmDialog, useCopyFeedback } from "@dbx-tools/ui/react";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { useMemo } from "react";
 import type { LinkSafetyModalProps } from "streamdown";
@@ -64,44 +54,48 @@ export const ExternalLinkDialog = ({ isOpen, onClose, onConfirm, url }: LinkSafe
   const { copied, copy } = useCopyFeedback();
 
   return (
-    <AlertDialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-lg gap-5 overflow-y-auto border-border/60 p-5 shadow-2xl dark:border-white/10 sm:w-full sm:p-6">
-        <AlertDialogHeader className="text-left">
-          <AlertDialogTitle className="flex items-center gap-2.5">
-            <ExternalLinkIcon className="size-5 shrink-0" aria-hidden="true" />
-            Open external link?
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            You&apos;re about to visit a link outside this chat.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <div
-          className="max-h-32 overflow-y-auto break-all rounded-md border border-border/50 bg-muted/70 px-3 py-2.5 font-mono text-sm leading-5"
-          title={link.absoluteUrl}
+    <ConfirmDialog
+      open={isOpen}
+      onOpenChange={(open) => !open && onClose()}
+      title={
+        <span className="flex items-center gap-2.5">
+          <ExternalLinkIcon className="size-5 shrink-0" aria-hidden="true" />
+          Open external link?
+        </span>
+      }
+      description="You're about to visit a link outside this chat."
+      className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-lg gap-5 overflow-y-auto border-border/60 p-5 shadow-2xl dark:border-white/10 sm:w-full sm:p-6"
+      headerClassName="text-left"
+      cancelProps={{ className: "w-full sm:w-auto" }}
+      confirmLabel={
+        <>
+          <ExternalLinkIcon className="size-4" aria-hidden="true" />
+          Open link
+        </>
+      }
+      confirmProps={{ className: "w-full sm:w-auto", onClick: onConfirm }}
+      additionalActions={
+        <Button
+          className="w-full sm:w-auto"
+          type="button"
+          variant="outline"
+          onClick={() => void copy(link.absoluteUrl)}
         >
-          {link.displayUrl}
-        </div>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="w-full sm:w-auto">Cancel</AlertDialogCancel>
-          <Button
-            className="w-full sm:w-auto"
-            type="button"
-            variant="outline"
-            onClick={() => void copy(link.absoluteUrl)}
-          >
-            {copied ? (
-              <CheckIcon className="size-4" aria-hidden="true" />
-            ) : (
-              <CopyIcon className="size-4" aria-hidden="true" />
-            )}
-            {copied ? "Copied" : "Copy link"}
-          </Button>
-          <AlertDialogAction className="w-full sm:w-auto" onClick={onConfirm}>
-            <ExternalLinkIcon className="size-4" aria-hidden="true" />
-            Open link
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          {copied ? (
+            <CheckIcon className="size-4" aria-hidden="true" />
+          ) : (
+            <CopyIcon className="size-4" aria-hidden="true" />
+          )}
+          {copied ? "Copied" : "Copy link"}
+        </Button>
+      }
+    >
+      <div
+        className="max-h-32 overflow-y-auto break-all rounded-md border border-border/50 bg-muted/70 px-3 py-2.5 font-mono text-sm leading-5"
+        title={link.absoluteUrl}
+      >
+        {link.displayUrl}
+      </div>
+    </ConfirmDialog>
   );
 };

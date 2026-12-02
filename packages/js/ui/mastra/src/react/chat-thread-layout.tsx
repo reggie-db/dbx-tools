@@ -1,12 +1,5 @@
-import {
-  Button,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-  cn,
-} from "@databricks/appkit-ui/react";
-import { useElementSize } from "@dbx-tools/ui/react";
+import { TooltipProvider, cn } from "@databricks/appkit-ui/react";
+import { IconTooltipButton, useElementSize } from "@dbx-tools/ui/react";
 import { PanelLeftIcon, PanelRightIcon } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { ThreadSidebar, type ThreadSidebarProps } from "./thread-sidebar.tsx";
@@ -217,22 +210,13 @@ export const ChatThreadLayout = ({
                 dockedSide === "right" && "justify-end",
               )}
             >
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={toggleSidebar}
-                    aria-label={sidebarOpen ? "Hide conversations" : "Show conversations"}
-                  >
-                    <SidebarToggleIcon className="size-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {sidebarOpen ? "Hide conversations" : "Show conversations"}
-                </TooltipContent>
-              </Tooltip>
+              <IconTooltipButton
+                tooltip={sidebarOpen ? "Hide conversations" : "Show conversations"}
+                size="icon-sm"
+                onClick={toggleSidebar}
+              >
+                <SidebarToggleIcon className="size-4" />
+              </IconTooltipButton>
             </div>
           )}
           {children}

@@ -159,14 +159,14 @@ installation scaffold: it attaches the consuming CLI's option schema to
 `service install`, parses those values, and supplies them to the definition
 factory. Graphiti and Lakebase proxy use the shared builder.
 
-Progress on item 4.9: `@dbx-tools/ui` now owns clipboard feedback and the compact
-copy action. Mastra message and SQL copies, the external-link dialog, and
-Lakebox logs use the shared implementation, including the existing clipboard
-fallback and bounded success feedback.
-
-The shared UI package also now owns element-size observation. Mastra's thread
-layout and assistant shell derive responsive state from the same hook instead
-of maintaining separate `ResizeObserver` effects.
+Item 4.9 is complete. `@dbx-tools/ui` now owns clipboard feedback and the compact
+copy action, icon buttons with tooltips, confirmation dialogs, safe browser
+storage and stored React state, and element-size observation. Mastra, Lakebox,
+the shared AppKit UI, and the demo use those owners instead of repeating the
+same compositions, storage exception handling, and `ResizeObserver` effects.
+Specialized text-tab tooltips and the written-feedback dialog retain their
+custom triggers because they are not icon-button or confirmation-dialog
+compositions.
 
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 

@@ -6,6 +6,7 @@ import type {
   SortingState,
   VisibilityState,
 } from "@tanstack/react-table";
+import { browserStorage, type StorageLike } from "../../react/storage.ts";
 
 /** Browser storage used for persisted table state. */
 export type DataTableStorage = "local" | "session";
@@ -31,15 +32,6 @@ export interface DataTablePersistence {
   storage?: DataTableStorage;
   /** Limit which state fields are saved. */
   include?: readonly DataTablePersistedField[];
-}
-
-interface StorageReader {
-  getItem(key: string): string | null;
-}
-
-interface StorageWriter extends StorageReader {
-  removeItem(key: string): void;
-  setItem(key: string, value: string): void;
 }
 
 /** Default set of table fields saved between visits. */
@@ -95,7 +87,7 @@ function filterState(value: unknown): ColumnFiltersState | undefined {
 
 /** Read and validate a persisted table snapshot. */
 export function readDataTableState(
-  storage: StorageReader | undefined,
+  storage: Pick<StorageLike, "getItem"> | undefined,
   key: string,
 ): Partial<DataTableStateSnapshot> {
   if (!storage) return {};
@@ -132,7 +124,7 @@ export function mergeDataTableColumnOrder(
 
 /** Write selected table fields without breaking interaction when storage is unavailable. */
 export function writeDataTableState(
-  storage: StorageWriter | undefined,
+  storage: StorageLike | undefined,
   key: string,
   value: DataTableStateSnapshot,
   include: readonly DataTablePersistedField[],
@@ -149,11 +141,5 @@ export function writeDataTableState(
 }
 
 /** Resolve browser storage without throwing in SSR or privacy-restricted contexts. */
-export function dataTableBrowserStorage(kind: DataTableStorage): StorageWriter | undefined {
-  if (typeof window === "undefined") return undefined;
-  try {
-    return kind === "session" ? window.sessionStorage : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
+export const dataTableBrowserStorage = (kind: DataTableStorage): StorageLike | undefined =>
+  browserStorage(kind);

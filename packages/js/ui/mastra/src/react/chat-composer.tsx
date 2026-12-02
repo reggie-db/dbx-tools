@@ -1,24 +1,14 @@
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupTextarea,
   Spinner,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
 import { errorMessage } from "@dbx-tools/shared-core";
+import { ConfirmDialog, IconTooltipButton } from "@dbx-tools/ui/react";
 import type { FileUIPart } from "ai";
 import {
   GripVerticalIcon,
@@ -130,38 +120,24 @@ const QueuedSteerList = ({
               {steer.text || steer.files?.map((file) => file.filename || "Image").join(", ")}
             </span>
             {onSendSteerNow && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-6 shrink-0"
-                    onClick={() => onSendSteerNow(steer.id)}
-                    aria-label="Send now (interrupts current turn)"
-                  >
-                    <SendHorizontalIcon className="size-3" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Send now - interrupts</TooltipContent>
-              </Tooltip>
+              <IconTooltipButton
+                tooltip="Send now - interrupts"
+                className="size-6 shrink-0"
+                onClick={() => onSendSteerNow(steer.id)}
+                aria-label="Send now (interrupts current turn)"
+              >
+                <SendHorizontalIcon className="size-3" />
+              </IconTooltipButton>
             )}
             {onRemoveSteer && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-6 shrink-0"
-                    onClick={() => onRemoveSteer(steer.id)}
-                    aria-label="Remove queued message"
-                  >
-                    <XIcon className="size-3" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Remove</TooltipContent>
-              </Tooltip>
+              <IconTooltipButton
+                tooltip="Remove"
+                className="size-6 shrink-0"
+                onClick={() => onRemoveSteer(steer.id)}
+                aria-label="Remove queued message"
+              >
+                <XIcon className="size-3" />
+              </IconTooltipButton>
             )}
           </div>
         );
@@ -192,45 +168,36 @@ const ClearConversationAction = ({ onClear, isLoadingHistory }: ClearConversatio
 
   return (
     <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={() => setOpen(true)}
-            disabled={isLoadingHistory}
-            className="size-7 rounded-full [&_svg]:size-3"
-            aria-label="Clear conversation"
-          >
-            <Trash2Icon className="size-3" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Clear chat history for this thread</TooltipContent>
-      </Tooltip>
-      <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Clear this conversation?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently deletes the chat history for this thread. This can&apos;t be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={clearing}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault();
-                void handleConfirm();
-              }}
-              disabled={clearing}
-            >
-              {clearing ? <Spinner className="size-3" /> : null}
-              {clearing ? "Clearing..." : "Clear"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <IconTooltipButton
+        tooltip="Clear chat history for this thread"
+        variant="outline"
+        onClick={() => setOpen(true)}
+        disabled={isLoadingHistory}
+        className="rounded-full [&_svg]:size-3"
+        aria-label="Clear conversation"
+      >
+        <Trash2Icon className="size-3" />
+      </IconTooltipButton>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Clear this conversation?"
+        description="This permanently deletes the chat history for this thread. This can't be undone."
+        cancelProps={{ disabled: clearing }}
+        confirmLabel={
+          <>
+            {clearing ? <Spinner className="size-3" /> : null}
+            {clearing ? "Clearing..." : "Clear"}
+          </>
+        }
+        confirmProps={{
+          disabled: clearing,
+          onClick: (event) => {
+            event.preventDefault();
+            void handleConfirm();
+          },
+        }}
+      />
     </>
   );
 };
@@ -496,30 +463,21 @@ export const ChatComposer = ({
                     className="sr-only"
                     onChange={(event) => void addFiles(event.currentTarget.files)}
                   />
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className="size-7 rounded-full [&_svg]:size-3"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={
-                          isLoadingHistory ||
-                          isPreparingFiles ||
-                          files.length >= MAX_COMPOSER_IMAGES
-                        }
-                        aria-label="Upload images"
-                      >
-                        {isPreparingFiles ? (
-                          <Spinner className="size-3" />
-                        ) : (
-                          <ImagePlusIcon className="size-3" />
-                        )}
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Upload images</TooltipContent>
-                  </Tooltip>
+                  <IconTooltipButton
+                    tooltip="Upload images"
+                    variant="outline"
+                    className="rounded-full [&_svg]:size-3"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={
+                      isLoadingHistory || isPreparingFiles || files.length >= MAX_COMPOSER_IMAGES
+                    }
+                  >
+                    {isPreparingFiles ? (
+                      <Spinner className="size-3" />
+                    ) : (
+                      <ImagePlusIcon className="size-3" />
+                    )}
+                  </IconTooltipButton>
                 </>
               )}
               {composerLeadingActions}
