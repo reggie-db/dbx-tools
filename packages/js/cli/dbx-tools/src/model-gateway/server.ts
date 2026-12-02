@@ -5,7 +5,7 @@
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createApp, server } from "@databricks/appkit";
+import { createApp, createWorkspaceClient, server } from "@databricks/appkit";
 import {
   ModelGateway,
   SmartRouterService,
@@ -16,7 +16,6 @@ import {
   sendModels,
   smartRouterCandidates,
 } from "@dbx-tools/appkit-model-gateway";
-import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { ipInCidr } from "@dbx-tools/shared-core";
 import {
   MODEL_GATEWAY_ROUTES,
@@ -186,7 +185,7 @@ async function createModelGatewayProfiles(profiles: readonly string[] | undefine
       const client = await createWorkspaceClient(profile ? { profile } : {});
       return {
         ...(profile ? { profile } : {}),
-        workspace: (await client.config.getHost()).toString(),
+        workspace: await client.getHost(),
         client,
       };
     }),

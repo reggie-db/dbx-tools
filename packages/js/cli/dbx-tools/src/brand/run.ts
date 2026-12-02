@@ -7,6 +7,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createWorkspaceClient } from "@databricks/appkit";
 import type { BrandResearch } from "@dbx-tools/appkit-generator";
 import { generateBrandPackage } from "@dbx-tools/appkit-generator";
 import {
@@ -16,7 +17,6 @@ import {
   createWebSearchRuntime,
   runWebSearch,
 } from "@dbx-tools/appkit-web-search";
-import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { isRecord } from "@dbx-tools/shared-core";
 import type { BrandGenerationProgressEvent } from "@dbx-tools/shared-generator";
 
@@ -40,7 +40,7 @@ export async function exportBrandFromPrompt(
   const workspaceClient = await createWorkspaceClient({
     ...(options.profile ? { profile: options.profile } : {}),
   });
-  const host = (await workspaceClient.config.getHost()).toString();
+  const host = await workspaceClient.getHost();
   const runtime = createWebSearchRuntime({
     ...(options.model ? { model: options.model } : {}),
   });

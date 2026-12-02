@@ -7,11 +7,11 @@
 import { randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { delimiter, dirname } from "node:path";
+import { createWorkspaceClient } from "@databricks/appkit";
 import { DatabricksModelRegistry, codexModelSlug } from "@dbx-tools/appkit-model-gateway";
 import * as auth from "@dbx-tools/auth";
 import { resolveServicePackageBin } from "@dbx-tools/cli-service";
 import { configUtils, type BinContext } from "@dbx-tools/core";
-import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { log } from "@dbx-tools/shared-core";
 import type { ModelClass } from "@dbx-tools/shared-model";
 import concurrently from "concurrently";
