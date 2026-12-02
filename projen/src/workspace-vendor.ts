@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { readJsonFileSync, writeJsonFileSync } from "@dbx-tools/core";
 import { isRecord } from "@dbx-tools/shared-core";
 import { applyPublishConfig, packNpmPackage } from "./npm-packaging.ts";
 import { readPackageManifest, workspaceDependencyDirectories } from "./packages.ts";
@@ -101,14 +102,11 @@ export function vendorWorkspaceDependencies(
     }),
   );
   const stagedManifestPath = join(stagedApplication, "package.json");
-  const stagedManifest = JSON.parse(readFileSync(stagedManifestPath, "utf8")) as Record<
-    string,
-    unknown
-  >;
+  const stagedManifest = readJsonFileSync(stagedManifestPath) as Record<string, unknown>;
   const dependencies = isRecord(stagedManifest.dependencies) ? stagedManifest.dependencies : {};
   stagedManifest.dependencies = { ...dependencies, ...links };
   chmodSync(stagedManifestPath, statSync(stagedManifestPath).mode | 0o200);
-  writeFileSync(stagedManifestPath, `${JSON.stringify(stagedManifest, null, 2)}\n`);
+  writeJsonFileSync(stagedManifestPath, stagedManifest);
   _includeVendorArchives(stagedApplication);
   return {
     archives: Object.values(links),

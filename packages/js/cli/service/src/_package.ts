@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { projectUtils } from "@dbx-tools/core";
+import { projectUtils, readJsonFileSync } from "@dbx-tools/core";
 import { isRecord } from "@dbx-tools/shared-core";
 
 export interface ServicePackage {
@@ -170,7 +170,7 @@ function resolveBin(directory: string, value: unknown, name?: string): string {
 }
 
 function readRecord(path: string): Record<string, unknown> {
-  const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const value = readJsonFileSync(path);
   if (!isRecord(value)) throw new Error(`package manifest is not an object: ${path}`);
   return value;
 }

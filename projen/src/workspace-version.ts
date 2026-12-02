@@ -13,6 +13,7 @@
  */
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readJsonFileSync, writeJsonFileSync } from "@dbx-tools/core";
 import { compare, parse as parseVersion } from "semver";
 
 /** Name of the repo-root file holding the workspace version. */
@@ -95,15 +96,14 @@ export function writeWorkspaceVersion(root: string, version: string): void {
  */
 export function syncWorkspaceManifestVersion(manifestPath: string, version: string): boolean {
   if (!existsSync(manifestPath)) return false;
-  const content = readFileSync(manifestPath, "utf8");
-  const manifest = JSON.parse(content) as Record<string, unknown>;
+  const manifest = readJsonFileSync(manifestPath) as Record<string, unknown>;
   if (manifest.version === version) return false;
 
   manifest.version = version;
   const { mode } = statSync(manifestPath);
   chmodSync(manifestPath, mode | 0o200);
   try {
-    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    writeJsonFileSync(manifestPath, manifest);
   } finally {
     chmodSync(manifestPath, mode);
   }

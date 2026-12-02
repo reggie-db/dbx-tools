@@ -3,12 +3,12 @@
  *
  * @module
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { intro, outro } from "@clack/prompts";
-import { spawnSync } from "@dbx-tools/core";
-import { log, parseRecord } from "@dbx-tools/shared-core";
+import { readJsonFileSync, spawnSync, writeJsonFileSync } from "@dbx-tools/core";
+import { isRecord, log } from "@dbx-tools/shared-core";
 import { compare } from "semver";
 import { childEnv, resolveBunArgv, runBun } from "./bun.ts";
 import { rootLabel } from "./root.ts";
@@ -45,7 +45,8 @@ function ownVersion(): string | undefined {
     // in source but two levels away after compilation and silently fell back to
     // `@latest` in every installed CLI.
     const manifestPath = createRequire(import.meta.url).resolve(`${CLI_PACKAGE}/package.json`);
-    const version = parseRecord(readFileSync(manifestPath, "utf8"))?.version;
+    const manifest = readJsonFileSync(manifestPath);
+    const version = isRecord(manifest) ? manifest.version : undefined;
     return typeof version === "string" && version !== "0.0.0" ? version : undefined;
   } catch {
     return undefined;
@@ -56,7 +57,8 @@ function ownVersion(): string | undefined {
 function installedEngineVersion(root: string): string | undefined {
   try {
     const manifest = join(root, "node_modules", "@dbx-tools", "projen", "package.json");
-    const version = parseRecord(readFileSync(manifest, "utf8"))?.version;
+    const value = readJsonFileSync(manifest);
+    const version = isRecord(value) ? value.version : undefined;
     return typeof version === "string" ? version : undefined;
   } catch {
     return undefined;
@@ -167,12 +169,13 @@ export function seedToolchain(
  */
 function normalizeSeedManifest(manifestPath: string): void {
   try {
-    const manifest = parseRecord(readFileSync(manifestPath, "utf8"));
-    if (!manifest) return;
+    const value = readJsonFileSync(manifestPath);
+    if (!isRecord(value)) return;
+    const manifest = value;
     delete manifest.devEngines;
     delete manifest.packageManager;
     manifest.type = "module";
-    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    writeJsonFileSync(manifestPath, manifest);
   } catch {
     // A malformed/absent manifest here just means the later `bun add` recreates it.
   }

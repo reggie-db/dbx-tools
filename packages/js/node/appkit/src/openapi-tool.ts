@@ -4,7 +4,7 @@
  * @module
  */
 
-import { readFile } from "node:fs/promises";
+import { readJsonFile } from "@dbx-tools/core";
 import { isRecord } from "@dbx-tools/shared-core";
 import { urlBuilder, type UrlBuilder } from "@dbx-tools/shared-core";
 import type { JSONSchema7 } from "json-schema";
@@ -152,7 +152,7 @@ async function fetchDocument(url: URL, options: OpenApiToolsOptions): Promise<un
 }
 
 async function readDocument(path: string, signal?: AbortSignal): Promise<unknown> {
-  return JSON.parse(await readFile(path, { encoding: "utf8", signal }));
+  return readJsonFile(path, { signal });
 }
 
 function operationTool(

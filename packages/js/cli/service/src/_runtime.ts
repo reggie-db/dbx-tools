@@ -1,7 +1,7 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { spawn, withFileLock } from "@dbx-tools/core";
+import { readJsonFile, spawn, withFileLock, writeJsonFile } from "@dbx-tools/core";
 import { log, isRecord } from "@dbx-tools/shared-core";
 
 const logger = log.logger("cli:service");
@@ -37,25 +37,17 @@ export async function installServiceRuntime(
     const current = await readOptionalRecord(manifestPath);
     const previousOwners = ownerRecords(current[SERVICE_OWNERS_FIELD]);
     const owners = { ...previousOwners, [owner]: { ...dependencies } };
-    await writeFile(
-      manifestPath,
-      `${JSON.stringify(
-        {
-          ...current,
-          name: "@dbx-tools/service-runtime",
-          private: true,
-          dependencies: {
-            ...unownedDependencies(stringRecord(current.dependencies), previousOwners),
-            ...Object.assign({}, ...Object.values(owners)),
-            ...dependencies,
-          },
-          [SERVICE_OWNERS_FIELD]: owners,
-        },
-        null,
-        2,
-      )}\n`,
-      "utf8",
-    );
+    await writeJsonFile(manifestPath, {
+      ...current,
+      name: "@dbx-tools/service-runtime",
+      private: true,
+      dependencies: {
+        ...unownedDependencies(stringRecord(current.dependencies), previousOwners),
+        ...Object.assign({}, ...Object.values(owners)),
+        ...dependencies,
+      },
+      [SERVICE_OWNERS_FIELD]: owners,
+    });
     if (packages.length > 0) {
       logger.info("installing service runtime packages", { directory: runtimeDirectory, packages });
     }
@@ -148,7 +140,7 @@ export async function installServicePythonPackage(
 
 async function readOptionalRecord(path: string): Promise<Record<string, unknown>> {
   try {
-    const value: unknown = JSON.parse(await readFile(path, "utf8"));
+    const value = await readJsonFile(path);
     if (!isRecord(value)) throw new Error(`JSON file is not an object: ${path}`);
     return value;
   } catch (error) {

@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { spawnSync, withFileLock } from "@dbx-tools/core";
+import { readJsonFileSync, spawnSync, withFileLock, writeJsonFileSync } from "@dbx-tools/core";
 import { parse } from "smol-toml";
 import { z } from "zod";
 import { runTaskMain } from "./cli.ts";
@@ -215,10 +215,7 @@ function replaceTarget(
     if (localize) localizeImports(staging, source, localize.package, localize.modules);
     const license = join(checkout, "LICENSE");
     if (existsSync(license)) cpSync(license, join(staging, "LICENSE.upstream"));
-    writeFileSync(
-      join(staging, ".sync.json"),
-      `${JSON.stringify({ ...manifest, source: config.source }, null, 2)}\n`,
-    );
+    writeJsonFileSync(join(staging, ".sync.json"), { ...manifest, source: config.source });
     makeWritable(target);
     rmSync(target, { recursive: true, force: true });
     mkdirSync(dirname(target), { recursive: true });
@@ -326,7 +323,7 @@ function hash(value: unknown): string {
 
 function readManifest(target: string): SyncManifest | undefined {
   const path = join(target, ".sync.json");
-  return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as SyncManifest) : undefined;
+  return existsSync(path) ? (readJsonFileSync(path) as SyncManifest) : undefined;
 }
 
 function makeWritable(path: string): void {

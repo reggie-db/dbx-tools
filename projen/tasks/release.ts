@@ -1,9 +1,13 @@
 #!/usr/bin/env -S bun
 /** Run the configured release transaction. */
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serializeArgs } from "@dbx-tools/cli-args";
-import { projectUtils, type ProjectGhAccount, resolveProjectGhAccount } from "@dbx-tools/core";
+import {
+  projectUtils,
+  readJsonFileSync,
+  type ProjectGhAccount,
+  resolveProjectGhAccount,
+} from "@dbx-tools/core";
 import { log, toError, parse, sleep } from "@dbx-tools/shared-core";
 import type { Command } from "commander";
 import { z } from "zod";
@@ -325,7 +329,7 @@ export async function watchReleaseGithubActions(
 
 /** Whether the root manifest exposes one repository-owned script. */
 function hasPackageScript(root: string, name: string): boolean {
-  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+  const manifest = readJsonFileSync(join(root, "package.json")) as {
     scripts?: Record<string, string>;
   };
   return Boolean(manifest.scripts?.[name]);

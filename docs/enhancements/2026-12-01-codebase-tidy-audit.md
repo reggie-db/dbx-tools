@@ -136,6 +136,12 @@ expiration policy, cleanup, and the single negative-probe TTL. Smart Router
 retains only its candidate-menu invalidation, and `ai_decide` retains only its
 probe request.
 
+Item 4.5 is complete. `@dbx-tools/core` now owns synchronous and asynchronous
+JSON-file reads plus formatted writes, including optional directory creation,
+file mode, and atomic replacement. Projen workspace tooling, Python source sync,
+release inspection, CLI bootstrap, CLI service state, and AppKit OpenAPI loading
+use that owner instead of repeating host-file parsing and serialization.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

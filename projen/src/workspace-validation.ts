@@ -1,7 +1,6 @@
 /** Workspace dependency and test selection used by generated Projen tasks. */
-import { writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
-import { spawn, spawnSync } from "@dbx-tools/core";
+import { spawn, spawnSync, writeJsonFileSync } from "@dbx-tools/core";
 import { findFilesSync } from "@dbx-tools/path";
 import { log, sequence } from "@dbx-tools/shared-core";
 import { recordedPackages, toPosix, workspaceDependencyNames } from "./packages.ts";
@@ -64,7 +63,7 @@ export function workspaceGraph(root: string): WorkspaceGraph {
 /** Write the generated workspace graph consumed by diagnostics and local tooling. */
 export function writeWorkspaceGraph(root: string, graph: WorkspaceGraph): void {
   const path = join(root, ".projen", "workspace-graph.json");
-  writeFileSync(path, `${JSON.stringify(graph, null, 2)}\n`);
+  writeJsonFileSync(path, graph);
   logger.info(`wrote ${relative(root, path)}`);
 }
 

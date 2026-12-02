@@ -17,7 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { spawnSync } from "@dbx-tools/core";
+import { spawnSync, writeJsonFileSync } from "@dbx-tools/core";
 import { readPackageManifest, recordedPackages } from "./packages.ts";
 
 const DEPENDENCY_FIELDS = [
@@ -169,7 +169,7 @@ function storeManifest(path: string): StoredManifest {
 
 function writeManifest(path: string, manifest: Readonly<Record<string, unknown>>): void {
   chmodSync(path, 0o644);
-  writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+  writeJsonFileSync(path, manifest);
 }
 
 function restoreManifest(manifest: StoredManifest): void {
