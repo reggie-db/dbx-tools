@@ -4,6 +4,7 @@
 
 export * as brandPicker from "./src/react/brand-picker.tsx";
 export * as clipboard from "./src/react/clipboard.ts";
+export * as copyButton from "./src/react/copy-button.tsx";
 export * as debugCapture from "./src/react/debug-capture.tsx";
 export * as errorBoundary from "./src/react/error-boundary.tsx";
 export * as highlightedCode from "./src/react/highlighted-code.tsx";
@@ -13,6 +14,8 @@ export * as shikiPlugin from "./src/react/shiki-plugin.ts";
 export { BrandPicker } from "./src/react/brand-picker.tsx";
 export type { BrandPreset, BrandPickerProps } from "./src/react/brand-picker.tsx";
 export { copyText } from "./src/react/clipboard.ts";
+export { useCopyFeedback, CopyButton } from "./src/react/copy-button.tsx";
+export type { CopyButtonProps } from "./src/react/copy-button.tsx";
 export { useBrowserDebugCapture, BrowserDebugCaptureButton } from "./src/react/debug-capture.tsx";
 export type { BrowserDebugCaptureTarget, UseBrowserDebugCaptureOptions, BrowserDebugCaptureState, BrowserDebugCaptureButtonProps } from "./src/react/debug-capture.tsx";
 export { ErrorBoundary } from "./src/react/error-boundary.tsx";

@@ -9,9 +9,9 @@ import {
   AlertDialogTitle,
   Button,
 } from "@databricks/appkit-ui/react";
-import { copyText } from "@dbx-tools/ui/react";
+import { useCopyFeedback } from "@dbx-tools/ui/react";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import type { LinkSafetyModalProps } from "streamdown";
 
 /** Display and clipboard values for one confirmed chat link. */
@@ -61,24 +61,7 @@ export function resolveLinkPresentation(url: string, baseUrl?: string): LinkPres
 /** AppKit-styled confirmation shown before opening a link from assistant markdown. */
 export const ExternalLinkDialog = ({ isOpen, onClose, onConfirm, url }: LinkSafetyModalProps) => {
   const link = useMemo(() => resolveLinkPresentation(url), [url]);
-  const [copied, setCopied] = useState(false);
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (copiedTimer.current) clearTimeout(copiedTimer.current);
-    },
-    [],
-  );
-
-  const copyLink = () => {
-    void copyText(link.absoluteUrl).then((ok) => {
-      if (!ok) return;
-      setCopied(true);
-      if (copiedTimer.current) clearTimeout(copiedTimer.current);
-      copiedTimer.current = setTimeout(() => setCopied(false), 1500);
-    });
-  };
+  const { copied, copy } = useCopyFeedback();
 
   return (
     <AlertDialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -100,7 +83,12 @@ export const ExternalLinkDialog = ({ isOpen, onClose, onConfirm, url }: LinkSafe
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel className="w-full sm:w-auto">Cancel</AlertDialogCancel>
-          <Button className="w-full sm:w-auto" type="button" variant="outline" onClick={copyLink}>
+          <Button
+            className="w-full sm:w-auto"
+            type="button"
+            variant="outline"
+            onClick={() => void copy(link.absoluteUrl)}
+          >
             {copied ? (
               <CheckIcon className="size-4" aria-hidden="true" />
             ) : (

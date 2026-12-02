@@ -17,10 +17,9 @@ import {
   cn,
 } from "@databricks/appkit-ui/react";
 import type { LakeboxService, LakeboxStatus } from "@dbx-tools/shared-lakebox";
+import { CopyButton } from "@dbx-tools/ui/react";
 import {
-  CheckIcon,
   ChevronDownIcon,
-  CopyIcon,
   ExternalLinkIcon,
   FileTextIcon,
   MonitorIcon,
@@ -323,7 +322,6 @@ function ServiceLog({
   live: boolean;
 }) {
   const [log, setLog] = useState<string>();
-  const [copied, setCopied] = useState(false);
   const logRef = useRef<HTMLPreElement | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -341,24 +339,17 @@ function ServiceLog({
   }, [client, name, live]);
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-    setCopied(false);
   }, [log]);
   const output = log === undefined ? "Loading log" : log || `${name} has no recorded output.`;
   return (
     <section aria-label={`${name} log`} className="border-t bg-zinc-950">
       <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-1.5 sm:px-4">
         <span className="text-xs font-medium text-zinc-100">{name} log</span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
+        <CopyButton
+          value={output}
+          label={`Copy ${name} log`}
           className="size-6 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-          aria-label={`Copy ${name} log`}
-          title={copied ? "Copied" : "Copy log"}
-          onClick={() => void navigator.clipboard.writeText(output).then(() => setCopied(true))}
-        >
-          {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
-        </Button>
+        />
       </div>
       <pre
         ref={logRef}

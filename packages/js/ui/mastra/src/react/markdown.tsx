@@ -1,5 +1,4 @@
 import {
-  Button,
   Table,
   TableBody,
   TableCell,
@@ -8,19 +7,15 @@ import {
   TableHeader,
   TableRow,
   Spinner,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
 import {
-  copyText,
+  CopyButton,
   createShikiPlugin,
   highlightToHtml,
   useHighlightedHtml,
 } from "@dbx-tools/ui/react";
-import { CheckIcon, CopyIcon } from "lucide-react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Streamdown, type LinkSafetyConfig } from "streamdown";
 import { ExternalLinkDialog, isSameOriginLink } from "./_external-link-dialog.tsx";
 import { DataGrid, TABLE_WRAPPER_CLASSES, colorizeDelta, type DataRow } from "./data-grid.tsx";
@@ -373,49 +368,13 @@ async function _prettySql(sql: string): Promise<string> {
 }
 
 /**
- * Copy-to-clipboard button with a transient confirmation state: the
- * icon flips to a check for ~1.5s after a successful copy. Shared by
- * the SQL preview (and available to any block that needs a compact
- * copy affordance).
- */
-const CopyButton = ({ value, className }: { value: string; className?: string }) => {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => clearTimeout(timer.current ?? undefined), []);
-  const onCopy = () => {
-    void copyText(value).then((ok) => {
-      if (!ok) return;
-      setCopied(true);
-      clearTimeout(timer.current ?? undefined);
-      timer.current = setTimeout(() => setCopied(false), 1500);
-    });
-  };
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className={cn("size-6", className)}
-          onClick={onCopy}
-        >
-          {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{copied ? "Copied" : "Copy"}</TooltipContent>
-    </Tooltip>
-  );
-};
-
-/**
  * Render a SQL string as a syntax-highlighted code block. The query is
  * first run through {@link _prettySql} so one-line Genie output reads as
  * formatted SQL, then highlighted to minimal inline HTML via
  * {@link highlightToHtml} (shiki). Unlike Streamdown's code renderer,
  * this emits a plain `<pre><code>` with only per-token color spans - no
  * line-number gutter or per-line wrappers - so the SQL selects and
- * copies cleanly. A {@link CopyButton} copies the formatted source. The
+ * copies cleanly. A shared copy button copies the formatted source. The
  * highlighter loads asynchronously, so we render uncolored text until
  * the tokens are ready to avoid a flash of empty space.
  */

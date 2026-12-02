@@ -158,6 +158,11 @@ installation scaffold: it attaches the consuming CLI's option schema to
 `service install`, parses those values, and supplies them to the definition
 factory. Graphiti and Lakebase proxy use the shared builder.
 
+Progress on item 4.9: `@dbx-tools/ui` now owns clipboard feedback and the compact
+copy action. Mastra message and SQL copies, the external-link dialog, and
+Lakebox logs use the shared implementation, including the existing clipboard
+fallback and bounded success feedback.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

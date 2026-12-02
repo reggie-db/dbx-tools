@@ -13,13 +13,12 @@ import {
   TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
-import { RecordPreview, copyText } from "@dbx-tools/ui/react";
+import { CopyButton, RecordPreview } from "@dbx-tools/ui/react";
 import type { UIMessage } from "ai";
 import {
   BugIcon,
   CheckIcon,
   ChevronDownIcon,
-  CopyIcon,
   MessageSquareIcon,
   RefreshCcwIcon,
   UserIcon,
@@ -399,17 +398,6 @@ export const AssistantBubble = ({
   const activityItems = assistantActivityItems(message.parts, toolEvents);
   const fullText = messageTextFromParts(message.parts);
   const hasText = fullText.length > 0;
-  // Brief "copied" acknowledgement on the copy button (swaps the icon to a
-  // check for ~1.5s), so a tap gives visible feedback on touch where there's
-  // no hover/tooltip.
-  const [copied, setCopied] = useState(false);
-  const handleCopy = () => {
-    void copyText(fullText).then((ok) => {
-      if (!ok) return;
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    });
-  };
   // Suggestions are deferred until the turn is settled so they don't
   // pop in mid-stream. A bubble is "settled" if it isn't the active
   // streaming target - either the agent has returned to `ready` /
@@ -445,23 +433,7 @@ export const AssistantBubble = ({
           <TooltipContent>Retry</TooltipContent>
         </Tooltip>
       )}
-      {hasText && isLast && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-7"
-              onClick={handleCopy}
-              aria-label={copied ? "Copied" : "Copy"}
-            >
-              {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{copied ? "Copied" : "Copy"}</TooltipContent>
-        </Tooltip>
-      )}
+      {hasText && isLast && <CopyButton value={fullText} iconClassName="size-3" />}
       {hasText && onExport && <ExportMenu onExport={onExport} iconOnly tooltip="Export message" />}
       {hasText && onFeedback && (
         <FeedbackControls
