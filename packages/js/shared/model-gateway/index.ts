@@ -9,6 +9,7 @@ export * as client from "./src/client.ts";
 export * as contracts from "./src/contracts.ts";
 export * as models from "./src/models.ts";
 export * as options from "./src/options.ts";
+export * as routes from "./src/routes.ts";
 export * as smartRouter from "./src/smart-router.ts";
 export * as upstream from "./src/upstream.ts";
 export { AI_DECIDE_MODEL_ID, AI_DECIDE_SELECTED_MODEL_HEADER, AI_DECIDE_STRATEGY_HEADER, AI_DECIDE_CONFIDENCE_HEADER, AiDecideStrategySchema, AiDecideModelFiltersSchema, AiDecideObservationSchema, isAiDecideModelId } from "./src/ai-decide.ts";
@@ -21,6 +22,7 @@ export { OpenAIModelCapabilitiesSchema, OpenAIModelSchema, OpenAIModelListRespon
 export type { OpenAIModelCapabilities, OpenAIModel, OpenAIModelListResponse, CodexReasoningLevel, CodexTruncationPolicy, CodexModel, CodexModelListResponse, ModelListResponse, EmbeddingRequest, EmbeddingData, EmbeddingUsage, EmbeddingResponse, OpenAIErrorResponse, AnthropicErrorResponse, GatewayErrorResponse } from "./src/models.ts";
 export { ModelOptionSchema, ModelClassOptionSchema, ChatModelClassOptionSchema, ModelSelectionOptionsSchema, ChatModelSelectionOptionsSchema, SmartRouterModeSchema, ModelGatewayProfilesSchema, ModelGatewayOptionsSchema, ModelGatewayCliOptionsSchema, MODEL_GATEWAY_DEFAULTS, resolveModelGatewayOptions, resolveModelGatewayCliOptions } from "./src/options.ts";
 export type { ModelGatewayOptions, ResolvedModelGatewayOptions, ModelGatewayCliOptions, SmartRouterMode } from "./src/options.ts";
+export { MODEL_GATEWAY_ROUTES } from "./src/routes.ts";
 export { SMART_ROUTER_MODEL_ID, SMART_ROUTER_NAME, SMART_ROUTER_SELECTED_MODEL_HEADER, SMART_ROUTER_ROUTE_MODEL_HEADER, SMART_ROUTER_HARNESS_HEADER, SMART_ROUTER_SOURCE_HEADER, SMART_ROUTER_TASK_TIER_HEADER, SMART_ROUTER_SERVED_TIER_HEADER, SMART_ROUTER_PROFILER_STATUS_HEADER, SmartRouterHarnessSchema, SmartRouterRouteOptionSchema, SmartRouterRequestSchema, SmartRouterRouteSelectionSchema, SmartRouterResponseSchema, SmartRouterObservationSchema, isSmartRouterModelId } from "./src/smart-router.ts";
 export type { SmartRouterHarness, SmartRouterRouteOption, SmartRouterRequest, SmartRouterRouteSelection, SmartRouterResponse, SmartRouterObservation } from "./src/smart-router.ts";
 export { upstreamUrl } from "./src/upstream.ts";

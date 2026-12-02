@@ -15,6 +15,7 @@ import {
   type CliServiceInstallOptions,
 } from "@dbx-tools/cli-service";
 import {
+  MODEL_GATEWAY_ROUTES,
   ModelGatewayCliOptionsSchema,
   resolveModelGatewayCliOptions,
   type ModelGatewayCliOptions,
@@ -81,7 +82,7 @@ export function modelGatewayServiceDefinition(
       {
         type: "url",
         label: "Models",
-        url: `http://${host}:${resolved.listen.port}/v1/models`,
+        url: `http://${host}:${resolved.listen.port}${MODEL_GATEWAY_ROUTES.models}`,
       },
     ],
   });

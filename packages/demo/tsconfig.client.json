@@ -29,7 +29,7 @@
   "include": [
     "client/src",
     "client/vite.config.override.ts",
-    "shared/appkit-types"
+    "shared/**/*.ts"
   ],
   "exclude": [
     "node_modules"

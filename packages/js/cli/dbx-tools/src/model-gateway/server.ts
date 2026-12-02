@@ -19,6 +19,7 @@ import {
 import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { ipInCidr } from "@dbx-tools/shared-core";
 import {
+  MODEL_GATEWAY_ROUTES,
   resolveModelGatewayOptions,
   type ModelGatewayOptions,
   type ResolvedModelGatewayOptions,
@@ -116,14 +117,14 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
         application.get("/api/healthz", (_request, response) => {
           sendHealth(response);
         });
-        application.get("/v1/models", (request, response) => {
+        application.get(MODEL_GATEWAY_ROUTES.models, (request, response) => {
           void sendModels(gateway, request, response);
         });
         for (const [path, protocol] of [
-          ["/v1/chat/completions", "openai-chat"],
-          ["/v1/responses", "openai-responses"],
-          ["/v1/messages", "anthropic-messages"],
-          ["/v1/embeddings", "openai-embeddings"],
+          [MODEL_GATEWAY_ROUTES.chatCompletions, "openai-chat"],
+          [MODEL_GATEWAY_ROUTES.responses, "openai-responses"],
+          [MODEL_GATEWAY_ROUTES.messages, "anthropic-messages"],
+          [MODEL_GATEWAY_ROUTES.embeddings, "openai-embeddings"],
         ] as const) {
           application.post(path, (request, response) => {
             void sendInference(gateway, protocol, request, response);

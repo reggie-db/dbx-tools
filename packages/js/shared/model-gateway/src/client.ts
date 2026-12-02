@@ -10,6 +10,7 @@ import {
   type GatewayErrorResponse,
   type ModelListResponse,
 } from "./models.ts";
+import { MODEL_GATEWAY_ROUTES } from "./routes.ts";
 
 /** Construction options for {@link createModelGatewayClient}. */
 export interface ModelGatewayClientOptions {
@@ -71,13 +72,16 @@ export function createModelGatewayClient(
 function modelsUrl(baseUrl: string | URL | undefined): URL {
   if (baseUrl !== undefined) {
     const base = new URL(baseUrl.toString());
-    return new URL("v1/models", base.href.endsWith("/") ? base : `${base.href}/`);
+    return new URL(
+      MODEL_GATEWAY_ROUTES.models.slice(1),
+      base.href.endsWith("/") ? base : `${base.href}/`,
+    );
   }
   const location = (globalThis as { location?: { href: string } }).location;
   if (!location) {
     throw new Error("Model gateway baseUrl is required outside a browser");
   }
-  return new URL("/v1/models", location.href);
+  return new URL(MODEL_GATEWAY_ROUTES.models, location.href);
 }
 
 function errorMessage(status: number, response: GatewayErrorResponse | undefined): string {

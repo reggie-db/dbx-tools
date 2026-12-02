@@ -18,6 +18,7 @@ import { webSearch } from "@dbx-tools/appkit-web-search";
 import { log, toError } from "@dbx-tools/shared-core";
 import {
   BrandHistoryResponseSchema,
+  GENERATOR_BASE_PATH,
   GENERATOR_ROUTES,
   GeneratorClientConfigSchema,
   GeneratorPluginClient,
@@ -73,7 +74,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
 
   /** AppKit mount prefix used by browser clients. */
   private get basePath(): string {
-    return `/api/${this.name}`;
+    return GENERATOR_BASE_PATH;
   }
 
   /** Native tools exposed independently of the composed workflow. */

@@ -41,7 +41,7 @@ routes, zero `databricks-zerobus` dependents, and the fixed bug still active.
 | 1.7 | Unreachable guards | `appkit-mastra/src/plugin.ts:720-742` plus 13 `firstNonEmpty(req.params.x) ?? ""` sites | Use `req.params.x` directly (~15 LOC) |
 | 1.8 | Double PythonMonkey cache | `packages/py/node-runtime/.../runtime.py:178-186` re-memoizes `bootstrap.py:366-372` | Remove the wrapper |
 
-## Phase 2: Route-contract violations (AGENTS.md rule)
+## Phase 2: Route-contract violations (completed 2026-12-01)
 
 | # | Item | Evidence | Action |
 | --- | --- | --- | --- |

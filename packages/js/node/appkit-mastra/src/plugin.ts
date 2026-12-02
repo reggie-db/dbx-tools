@@ -22,10 +22,8 @@
  *   shared singleton across every agent.
  * - Server: the Express subapp wiring lives in `./server.js`.
  * - HTTP: AppKit mounts this plugin under `/api/mastra`. Alongside the
- *   Mastra agent routes, the plugin registers `/route/history`
- *   (load + clear a thread's messages), `/route/threads` (list the
- *   caller's conversations + delete one), `/models`, `/default-model`,
- *   `/suggestions`, `/route/feedback` (log a thumbs / comment to MLflow
+ *   Mastra agent routes, the plugin registers direct Genie conversation routes,
+ *   `/models`, `/default-model`, `/suggestions`, `/route/feedback` (log a thumbs / comment to MLflow
  *   when feedback is enabled), and the generic `/embed/:type/:id`
  *   resolver for inline chart / data markers. Each is registered through
  *   AppKit's `route()` so it lands in the plugin's endpoint map, and
@@ -90,6 +88,7 @@ import {
   type MlflowFeedbackRequest,
   type GenieFeedbackRequest,
   MASTRA_ROUTES,
+  MastraClientConfigSchema,
   genieRoutePath,
   GenieChatRequestSchema,
   GenieVisualizationModeSchema,
@@ -502,7 +501,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     // base-class signature; consumers read it through the typed
     // `MastraClientConfig` shape via `usePluginClientConfig<...>(...)`.
     const followUps = resolveFollowUpSuggestionsConfig(this.config.followUpSuggestions);
-    const config: MastraClientConfig = {
+    const config: MastraClientConfig = MastraClientConfigSchema.parse({
       basePath: this.basePath,
       defaultAgent: this.built?.defaultAgentId ?? FALLBACK_AGENT_ID,
       agents: Object.keys(this.built?.agents ?? {}),
@@ -514,7 +513,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       // the app, so a UI that hides chat behind an OBO-token probe should show
       // it regardless. `"user"` mode keeps the OBO-gated behavior.
       chatAlwaysAvailable: this.identityMode === "service-principal",
-    };
+    });
     return config as unknown as Record<string, unknown>;
   }
 
@@ -1279,9 +1278,9 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
   private mcpRouteAlias(path: string): string | null {
     if (!this.mcp) return null;
     const id = this.mcp.serverId;
-    if (path === "/mcp") return `/mcp/${id}/mcp`;
-    if (path === "/sse") return `/mcp/${id}/sse`;
-    if (path === "/messages") return `/mcp/${id}/messages`;
+    if (path === this.mcp.httpPath) return `/mcp/${id}/mcp`;
+    if (path === this.mcp.ssePath) return `/mcp/${id}/sse`;
+    if (path === this.mcp.messagePath) return `/mcp/${id}/messages`;
     return null;
   }
 
@@ -1632,7 +1631,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         customApiRoutes: [
           ...agentChatRoutes(this.config),
           workflowRoute({
-            path: "/route/workflows/:workflowId/stream",
+            path: MASTRA_ROUTES.workflowStream,
             version: "v7",
           }),
         ],

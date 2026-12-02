@@ -222,7 +222,7 @@ function configureTypeScript(project: javascript.NodeProject): void {
       baseUrl: "./client",
       paths: { "@/*": ["./src/*"] },
     },
-    include: ["client/src", "client/vite.config.override.ts", "shared/appkit-types"],
+    include: ["client/src", "client/vite.config.override.ts", "shared/**/*.ts"],
     exclude: ["node_modules"],
   });
   // Projen 0.104.26 does not expose these TypeScript compiler options yet.

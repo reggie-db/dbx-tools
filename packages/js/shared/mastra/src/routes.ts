@@ -42,6 +42,7 @@ export const MASTRA_ROUTES = {
   messages: "/messages",
   attachments: "/attachments",
   visualization: "/visualization",
+  workflowStream: "/route/workflows/:workflowId/stream",
 } as const;
 
 /**

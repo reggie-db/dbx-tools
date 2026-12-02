@@ -29,6 +29,12 @@ import { PostgresTopicBus, type TopicMessage, type TopicMetadata } from "@dbx-to
 import { log, toError, isRecord, isSerializableValue } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
+import {
+  BUS_DEMO_PLUGIN_NAME,
+  BUS_DEMO_ROUTES,
+  BusDemoClientConfigSchema,
+} from "../shared/bus-demo.ts";
+
 /**
  * The single topic every viewer publishes and subscribes to. A real app would key
  * this per room or per document; one constant is what makes every tab a peer.
@@ -100,18 +106,18 @@ function resolveEnvironmentMetadata(): Promise<Record<string, string>> {
  */
 class BusDemoPlugin extends Plugin {
   static manifest = {
-    name: "bus-demo",
+    name: BUS_DEMO_PLUGIN_NAME,
     displayName: "Message Bus Demo",
     description: "Broadcasts Postgres topic messages to multiple browser viewers.",
     stability: "beta",
     resources: { required: [], optional: [] },
-  } satisfies PluginManifest<"bus-demo">;
+  } satisfies PluginManifest<typeof BUS_DEMO_PLUGIN_NAME>;
 
   private bus: PostgresTopicBus | undefined;
 
   override async setup(): Promise<void> {
     this.context?.onLifecycle("setup:complete", async () => {
-      const lake = require(this.context, lakebase, "bus-demo");
+      const lake = require(this.context, lakebase, BUS_DEMO_PLUGIN_NAME);
       this.bus = new PostgresTopicBus(lake.exports().pool, {
         metadata: resolveEnvironmentMetadata,
         onError: (cause) => {
@@ -135,12 +141,16 @@ class BusDemoPlugin extends Plugin {
     await this.bus?.close();
   }
 
+  override clientConfig() {
+    return BusDemoClientConfigSchema.parse({ basePath: `/api/${this.name}` });
+  }
+
   override injectRoutes(router: IAppRouter): void {
     // POST /api/bus-demo/messages - persist one message and notify every viewer.
     this.route(router, {
       name: "send",
       method: "post",
-      path: "/messages",
+      path: BUS_DEMO_ROUTES.messages,
       handler: async (req, res) => {
         const bus = this.requireBus(res);
         if (!bus) return;
@@ -178,7 +188,7 @@ class BusDemoPlugin extends Plugin {
     this.route(router, {
       name: "events",
       method: "get",
-      path: "/events",
+      path: BUS_DEMO_ROUTES.events,
       handler: async (req, res) => {
         const bus = this.requireBus(res);
         if (!bus) return;

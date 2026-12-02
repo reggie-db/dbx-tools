@@ -24,12 +24,18 @@ import {
   Input,
   ScrollArea,
   cn,
+  usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
 import { id, parseRecord, parse } from "@dbx-tools/shared-core";
 import { JsonBlock } from "@dbx-tools/ui/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-const API = "/api/bus-demo";
+import {
+  BUS_DEMO_PLUGIN_NAME,
+  BUS_DEMO_ROUTES,
+  BusDemoClientConfigSchema,
+  busDemoUrl,
+} from "../../../shared/bus-demo.ts";
 /**
  * Sentinel distinguishing "the text is not JSON" from a successful parse of the
  * literal `null`, which a fallback of `null` or `undefined` could not.
@@ -90,6 +96,11 @@ function jsonText(value: unknown): string {
 }
 
 const Bus = () => {
+  const busConfig = BusDemoClientConfigSchema.parse(
+    usePluginClientConfig<unknown>(BUS_DEMO_PLUGIN_NAME),
+  );
+  const eventsUrl = busDemoUrl(BUS_DEMO_ROUTES.events, busConfig.basePath);
+  const messagesUrl = busDemoUrl(BUS_DEMO_ROUTES.messages, busConfig.basePath);
   const viewerId = useMemo(() => sessionValue("dbx-tools-bus-viewer", () => id()), []);
   const [user, setUser] = useState(() =>
     sessionValue("dbx-tools-bus-user", () => `Viewer ${viewerId.slice(0, 4).toUpperCase()}`),
@@ -117,7 +128,7 @@ const Bus = () => {
     // `EventSource` reconnects on its own, so `onerror` is a status change rather
     // than a failure. The server replays persisted history before live messages;
     // mergeMessages deduplicates envelopes already seen by this viewer.
-    const source = new EventSource(`${API}/events`);
+    const source = new EventSource(eventsUrl);
     source.onopen = () => setConnection("connected");
     source.onerror = () => setConnection("reconnecting");
     source.addEventListener("ready", () => setConnection("connected"));
@@ -130,7 +141,7 @@ const Bus = () => {
       }
     };
     return () => source.close();
-  }, [mergeMessages]);
+  }, [eventsUrl, mergeMessages]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -145,7 +156,7 @@ const Bus = () => {
     try {
       const metadata = parseMetadata(metadataText);
       const body = parseBody(bodyText);
-      const response = await fetch(`${API}/messages`, {
+      const response = await fetch(messagesUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

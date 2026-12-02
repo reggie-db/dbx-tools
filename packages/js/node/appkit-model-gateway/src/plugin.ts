@@ -11,7 +11,7 @@ import {
   type BasePluginConfig,
   type IAppRouter,
 } from "@databricks/appkit";
-import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
+import { MODEL_GATEWAY_ROUTES, type ClientProtocol } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
 import { ModelGateway, type ModelGatewayOptions } from "./gateway.ts";
@@ -36,20 +36,20 @@ export class ModelGatewayPlugin extends Plugin<ModelGatewayPluginConfig> {
     this.route(router, {
       name: "health",
       method: "get",
-      path: "/healthz",
+      path: MODEL_GATEWAY_ROUTES.health,
       handler: async (_request, response) => sendHealth(response),
     });
     this.route(router, {
       name: "models",
       method: "get",
-      path: "/v1/models",
+      path: MODEL_GATEWAY_ROUTES.models,
       handler: (request, response) => this.models(request, response),
     });
     for (const [name, path, protocol] of [
-      ["chatCompletions", "/v1/chat/completions", "openai-chat"],
-      ["responses", "/v1/responses", "openai-responses"],
-      ["messages", "/v1/messages", "anthropic-messages"],
-      ["embeddings", "/v1/embeddings", "openai-embeddings"],
+      ["chatCompletions", MODEL_GATEWAY_ROUTES.chatCompletions, "openai-chat"],
+      ["responses", MODEL_GATEWAY_ROUTES.responses, "openai-responses"],
+      ["messages", MODEL_GATEWAY_ROUTES.messages, "anthropic-messages"],
+      ["embeddings", MODEL_GATEWAY_ROUTES.embeddings, "openai-embeddings"],
     ] as const) {
       this.route(router, {
         name,
