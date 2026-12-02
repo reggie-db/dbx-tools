@@ -63,7 +63,7 @@ const GUIDE_ORDER = [
 ];
 
 /**
- * Hand-written contributor guides that live in `docs/*.md` (not package
+ * Hand-written task guides that live in `docs/*.md` (not package
  * READMEs). Published under `/guides/<slug>` so the site carries them
  * alongside the generated package reference.
  */
@@ -120,10 +120,6 @@ function discoverReleaseNotes() {
 
 function docsPathForGuide(guide) {
   return `/guides/${guide.slug}`;
-}
-
-function docsPathForGuideIndex() {
-  return "/guides/";
 }
 
 function docsPathForRelease(release) {
@@ -251,18 +247,6 @@ function buildPackageIndex(packages) {
   ].join("\n");
 }
 
-function buildGuideIndex(guides) {
-  return [
-    "Choose a task to start with dbx-tools.",
-    "",
-    ...guides.map((guide) => {
-      const summary = summaryText(read(guide.source));
-      return `- [${guide.title}](${withBase(docsPathForGuide(guide))})${summary ? `: ${summary}` : ""}`;
-    }),
-    "",
-  ].join("\n");
-}
-
 function releaseSummary(markdown) {
   const prose = markdown
     .split(/\r?\n\r?\n/)
@@ -304,14 +288,11 @@ function nav(packages, guides, releases) {
     ...(guides.length
       ? [
           {
-            label: "Start here",
-            items: [
-              { label: "Overview", link: docsPathForGuideIndex() },
-              ...guides.map((guide) => ({
-                label: guide.title,
-                link: docsPathForGuide(guide),
-              })),
-            ],
+            label: "Guides",
+            items: guides.map((guide) => ({
+              label: guide.title,
+              link: docsPathForGuide(guide),
+            })),
           },
         ]
       : []),
@@ -854,7 +835,7 @@ function main() {
     mappings.byFile.set(path.resolve(release.source), docsPathForRelease(release));
   }
   mappings.byDir.set(path.join(root, "packages"), "/packages/");
-  mappings.byDir.set(path.join(root, "docs"), docsPathForGuideIndex());
+  mappings.byDir.set(path.join(root, "docs"), "/");
   mappings.byDir.set(path.join(root, "docs", "releases"), docsPathForReleaseIndex());
   rm(sourceRoot);
   mkdir(docsContentRoot);
@@ -880,20 +861,6 @@ function main() {
     write(
       path.join(docsContentRoot, "packages", `${pkg.slug}.md`),
       `${packagePage.trimEnd()}\n\n## See more\n\n[Open the complete API reference](${withBase(`/api/${pkg.slug}/`)})\n`,
-    );
-  }
-
-  if (guides.length) {
-    const guideIndexSource = path.join(root, "docs", "README.md");
-    write(
-      path.join(docsContentRoot, "guides", "index.md"),
-      frontmatter({
-        title: "Start here",
-        description: "Task-based guides for building with dbx-tools.",
-        sourcePath: guideIndexSource,
-      }) +
-        generatedHeader(guideIndexSource) +
-        buildGuideIndex(guides),
     );
   }
 

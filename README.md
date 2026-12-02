@@ -133,7 +133,6 @@ an exact pair.
 
 ## <a id="additional-resources"></a> Additional resources
 
-- [Start-here guides](docs)
 - [Package reference](packages)
 - [CLI reference](packages/js/cli/dbx-tools)
 - [Generated API reference](https://docs.dbx.tools/api/)
