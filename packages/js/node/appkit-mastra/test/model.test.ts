@@ -71,13 +71,30 @@ describe("Mastra serving API selection", () => {
 
   it("prefers the request-scoped OBO client", () => {
     const requestContext = new RequestContext();
-    const client = { getHost: () => "https://example.cloud.databricks.com" };
+    const client = {
+      getHost: () => "https://example.cloud.databricks.com",
+      authenticate: () => undefined,
+    };
     requestContext.set(MASTRA_USER_KEY, {
       id: "user-1",
       executionContext: { client, isUserContext: true },
     });
 
     assert.equal(resolveModelWorkspaceClient(requestContext), client);
+  });
+
+  it("rejects a serialized request-scoped client with stripped methods", () => {
+    const requestContext = new RequestContext();
+    const serializedClient = {};
+    requestContext.set(MASTRA_USER_KEY, {
+      id: "user-1",
+      executionContext: { client: serializedClient, isUserContext: true },
+    });
+
+    const client = resolveModelWorkspaceClient(requestContext);
+    assert.notEqual(client, serializedClient);
+    assert.equal(typeof client.getHost, "function");
+    assert.equal(typeof client.authenticate, "function");
   });
 
   it("uses the highest-ranked live model when no default is configured", () => {

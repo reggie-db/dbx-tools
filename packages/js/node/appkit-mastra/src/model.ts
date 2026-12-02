@@ -23,7 +23,7 @@
  */
 
 import { createWorkspaceClient, type WorkspaceClient } from "@databricks/appkit";
-import { tryGetExecutionContext } from "@dbx-tools/appkit";
+import { tryGetExecutionContext, type ExecutionContextLike } from "@dbx-tools/appkit";
 import {
   AiDecideRouterService,
   SmartRouterService,
@@ -147,13 +147,32 @@ interface ResolvedModelWorkspaceClient {
   cacheIdentity?: string;
 }
 
+function hasUsableWorkspaceClient(value: unknown): value is ExecutionContextLike {
+  if (typeof value !== "object" || value === null || !("client" in value)) return false;
+  const client = value.client;
+  return (
+    typeof client === "object" &&
+    client !== null &&
+    "getHost" in client &&
+    typeof client.getHost === "function" &&
+    "authenticate" in client &&
+    typeof client.authenticate === "function"
+  );
+}
+
 /** Resolve an OBO workspace client when present, else a service-principal client. */
 function resolveModelWorkspaceContext(
   requestContext?: RequestContext,
 ): ResolvedModelWorkspaceClient {
   const user = requestContext?.get(MASTRA_USER_KEY) as User | undefined;
-  const executionContext = user?.executionContext ?? tryGetExecutionContext();
-  if (executionContext?.client) {
+  const requestExecutionContext = user?.executionContext;
+  const ambientExecutionContext = tryGetExecutionContext();
+  const executionContext = hasUsableWorkspaceClient(requestExecutionContext)
+    ? requestExecutionContext
+    : hasUsableWorkspaceClient(ambientExecutionContext)
+      ? ambientExecutionContext
+      : undefined;
+  if (executionContext) {
     return {
       client: executionContext.client,
       auth: "isUserContext" in executionContext ? "obo" : "service-principal",
