@@ -731,10 +731,8 @@ describe("MLflow experiment manager link", () => {
 
 function workspaceClient(): WorkspaceClientLike {
   return {
-    config: {
-      getHost: async () => new URL("https://workspace.example.com"),
-      authenticate: async () => {},
-    },
+    getHost: async () => new URL("https://workspace.example.com"),
+    authenticate: async (headers: Headers) => headers.set("authorization", "Bearer test-token"),
   } as unknown as WorkspaceClientLike;
 }
 

@@ -41,11 +41,6 @@
       "type": "peer"
     },
     {
-      "name": "@databricks/sdk-experimental",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "@dbx-tools/auth",
       "version": "workspace:*",
       "type": "runtime"
@@ -57,6 +52,11 @@
     },
     {
       "name": "@dbx-tools/core",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
+      "name": "@dbx-tools/databricks",
       "version": "workspace:*",
       "type": "runtime"
     },

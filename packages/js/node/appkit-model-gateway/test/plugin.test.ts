@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 import { createMockRouter } from "@databricks/appkit/testing";
+import { describe, it } from "vitest";
 
 import { ModelGatewayPlugin } from "../src/plugin.ts";
 

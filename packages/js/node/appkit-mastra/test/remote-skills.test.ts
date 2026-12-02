@@ -16,6 +16,41 @@ import {
   type RemoteSkillsMetadata,
 } from "../src/_remote-skills.ts";
 
+async function withWorkspaceApi<T>(
+  handler: (request: Request) => Response | Promise<Response>,
+  run: (client: { getHost(): Promise<URL>; authenticate(): Promise<void> }) => Promise<T>,
+): Promise<T> {
+  const server = createServer(async (incoming, outgoing) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of incoming) chunks.push(Buffer.from(chunk));
+    const body = Buffer.concat(chunks);
+    const request = new Request(
+      new URL(incoming.url ?? "/", `http://${incoming.headers.host}`).toString(),
+      {
+        method: incoming.method,
+        headers: incoming.headers as HeadersInit,
+        ...(body.length ? { body } : {}),
+      },
+    );
+    const response = await handler(request);
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    outgoing.end(Buffer.from(await response.arrayBuffer()));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as { port: number };
+  const client = {
+    getHost: async () => new URL(`http://127.0.0.1:${port}`),
+    authenticate: async () => {},
+  };
+  try {
+    return await run(client);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+}
+
 function directoryRoot(mount: LocalSkillMount | undefined): string {
   assert.ok(mount && "root" in mount, "expected a directory-backed skill mount");
   return mount.root;
@@ -339,38 +374,35 @@ describe("remote skill caching", () => {
    * (as the real API does) and `import` refuses the way Databricks does.
    */
   describe("destination fallback", () => {
-    /** A workspace client that lets directories be "created" but refuses writes. */
-    const unwritableClient = () => {
-      const calls: string[] = [];
-      const client = {
-        workspace: {
-          mkdirs: async () => {
-            calls.push("mkdirs");
-            return {};
-          },
-          getStatus: async () => ({ object_type: "DIRECTORY" as const, path: "/x" }),
-          import: async () => {
-            calls.push("import");
-            throw Object.assign(
-              new Error("The parent folder (/Workspace/.assistant/skills) does not exist."),
-              { errorCode: "RESOURCE_DOES_NOT_EXIST" },
-            );
-          },
-        },
-      };
-      return { client, calls };
-    };
-
     it("falls back to the local tree when the workspace destination refuses a write", async () => {
-      const { client, calls } = unwritableClient();
-      const result = await provisionRemoteSkills({
-        sources: [source],
-        client: client as never,
-        databricksBasePath: "/Workspace/.assistant/skills",
-        refreshTtlMs: 0,
-      });
+      const calls: string[] = [];
+      const result = await withWorkspaceApi(
+        async (request) => {
+          calls.push(request.url);
+          if (new URL(request.url).pathname.endsWith("/workspace/import")) {
+            return Response.json(
+              {
+                error_code: "RESOURCE_DOES_NOT_EXIST",
+                message: "The parent folder does not exist.",
+              },
+              { status: 404 },
+            );
+          }
+          return Response.json({ object_type: "DIRECTORY", path: "/x" });
+        },
+        (client) =>
+          provisionRemoteSkills({
+            sources: [source],
+            client: client as never,
+            databricksBasePath: "/Workspace/.assistant/skills",
+            refreshTtlMs: 0,
+          }),
+      );
 
-      assert.ok(calls.includes("import"), "the probe attempted a real write");
+      assert.ok(
+        calls.some((url) => url.includes("/workspace/import")),
+        "the probe attempted a real write",
+      );
       // The skills still resolve - only WHERE they are stored changed.
       assert.equal(result.databricksBasePath, undefined);
       assert.equal(result.localSkillMounts.length, 1);
@@ -379,24 +411,29 @@ describe("remote skill caching", () => {
 
     it("keeps the workspace destination when the write succeeds", async () => {
       const written: string[] = [];
-      const client = {
-        workspace: {
-          mkdirs: async () => ({}),
-          getStatus: async () => ({ object_type: "DIRECTORY" as const, path: "/x" }),
-          import: async (request: { path: string }) => {
-            written.push(request.path);
-            return {};
-          },
-          delete: async () => ({}),
+      const result = await withWorkspaceApi(
+        async (request) => {
+          const url = new URL(request.url);
+          if (url.pathname.endsWith("/workspace/import")) {
+            const body = (await request.json()) as { path?: string };
+            if (body.path) written.push(body.path);
+          }
+          if (url.pathname.endsWith("/workspace/get-status")) {
+            return Response.json({ object_type: "DIRECTORY", path: "/x" });
+          }
+          if (url.pathname.endsWith("/workspace/list")) {
+            return Response.json({ objects: [] });
+          }
+          return Response.json({});
         },
-      };
-
-      const result = await provisionRemoteSkills({
-        sources: [source],
-        client: client as never,
-        databricksBasePath: "/Workspace/.assistant/skills",
-        refreshTtlMs: 0,
-      });
+        (client) =>
+          provisionRemoteSkills({
+            sources: [source],
+            client: client as never,
+            databricksBasePath: "/Workspace/.assistant/skills",
+            refreshTtlMs: 0,
+          }),
+      );
 
       assert.equal(result.databricksBasePath, "/Workspace/.assistant/skills");
       // Nothing local to scan: the Assistant tree is already mounted per request.

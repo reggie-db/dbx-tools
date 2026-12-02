@@ -11,8 +11,9 @@
  * trace id (`tr-<hex(otelTraceId)>`), so the server stamps the active
  * trace id on each turn's response and the client sends it back here.
  *
- * There is no MLflow JS SDK, so this posts to the assessments REST
- * endpoint directly using a workspace client. The plugin uses the App service
+ * AppKit's beta MLflow client owns assessment POSTs and bearer handling; the
+ * remaining reads use the workspace client because the beta client is POST-only.
+ * The plugin uses the App service
  * principal for the write and supplies the trusted forwarded user identity as
  * the assessment source. UC-backed Apps traces use MLflow's location-scoped V4
  * endpoint and assessment contract. The table prefix is read from the
@@ -26,6 +27,7 @@
  */
 
 import { ConfigurationError, createWorkspaceClient } from "@databricks/appkit";
+import { MlflowClient } from "@databricks/appkit/beta";
 import { type WorkspaceClientLike } from "@dbx-tools/appkit";
 import { log, sleep, isDatabricksAppEnv, toError, isRecord } from "@dbx-tools/shared-core";
 import {
@@ -694,7 +696,7 @@ export async function mlflowExperimentViewerUrl(
   try {
     const experiment = await fetchExperiment(client);
     if (!experiment) return undefined;
-    const host = (await client.config.getHost()).toString();
+    const host = await client.getHost();
     return new URL(
       `/ml/experiments/${encodeURIComponent(experiment.experiment_id)}`,
       host,
@@ -785,7 +787,7 @@ async function resolveMlflowExperimentManagerUrl(
   });
   if (!canView) return undefined;
 
-  const host = (await client.config.getHost()).toString();
+  const host = await client.getHost();
   return new URL(`/ml/experiments/${encodeURIComponent(experimentId)}`, host).toString();
 }
 
@@ -874,42 +876,55 @@ export async function logFeedback(
   const path = location
     ? ucAssessmentsPath(location.location, rawTraceId)
     : assessmentsPath(assessmentTraceId);
+  let mlflow: MlflowClient;
+  try {
+    mlflow = await appKitMlflowClient(client);
+  } catch (err) {
+    logger.warn("feedback client initialization failed", {
+      traceId: params.traceId,
+      assessmentTraceId,
+      error: toError(err),
+    });
+    return undefined;
+  }
 
   for (let attempt = 0; attempt <= NOT_FOUND_RETRIES; attempt++) {
-    let res: Response;
     try {
-      res = await databricksFetch(client, path, {
-        method: "POST",
-        body,
-      });
+      const parsed = await mlflow.post<Record<string, unknown>>(path, body);
+      const assessmentId =
+        (parsed.assessment as { assessment_id?: unknown } | undefined)?.assessment_id ??
+        parsed.assessment_id;
+      return typeof assessmentId === "string" ? assessmentId : "";
     } catch (err) {
+      const status = mlflowPostStatus(err);
+      if (status === 404 && attempt < NOT_FOUND_RETRIES) {
+        await sleep(NOT_FOUND_BACKOFF_MS * (attempt + 1));
+        continue;
+      }
       logger.warn("feedback request failed", {
         traceId: params.traceId,
         assessmentTraceId,
+        status,
         error: toError(err),
       });
       return undefined;
     }
-    if (res.ok) {
-      const parsed = await readResponseJson(res);
-      const assessmentId =
-        (parsed as { assessment?: { assessment_id?: unknown } })?.assessment?.assessment_id ??
-        (parsed as { assessment_id?: unknown })?.assessment_id;
-      return typeof assessmentId === "string" ? assessmentId : "";
-    }
-    // Trace export is async; a fresh trace may not exist yet. Retry a
-    // few times with a short backoff before giving up softly.
-    if (res.status === 404 && attempt < NOT_FOUND_RETRIES) {
-      await sleep(NOT_FOUND_BACKOFF_MS * (attempt + 1));
-      continue;
-    }
-    logger.warn("feedback not recorded", {
-      traceId: params.traceId,
-      assessmentTraceId,
-      status: res.status,
-      body: await readResponseText(res),
-    });
-    return undefined;
   }
   return undefined;
+}
+
+/** Build AppKit's beta MLflow REST owner from the active workspace client. */
+async function appKitMlflowClient(client: WorkspaceClient): Promise<MlflowClient> {
+  const headers = new Headers();
+  await client.authenticate(headers);
+  const authorization = headers.get("authorization")?.trim();
+  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  if (!token) throw new Error("Databricks workspace authentication did not produce a bearer token");
+  return new MlflowClient(String(await client.getHost()), token);
+}
+
+/** Extract the HTTP status from AppKit MlflowClient's documented error format. */
+function mlflowPostStatus(error: unknown): number | undefined {
+  const match = error instanceof Error ? error.message.match(/ -> (\d{3})(?:\s|$)/) : undefined;
+  return match?.[1] ? Number(match[1]) : undefined;
 }

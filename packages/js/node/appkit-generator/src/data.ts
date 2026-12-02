@@ -5,7 +5,6 @@
  */
 
 import { ExecutionError, type WorkspaceClient } from "@databricks/appkit";
-import { toContext } from "@dbx-tools/appkit";
 import { poll } from "@dbx-tools/shared-core";
 import { MaterializedGeneratorDataSchema } from "@dbx-tools/shared-generator";
 import type {
@@ -18,7 +17,9 @@ import type {
 import { resolveGeneratorIdentity } from "./namespace.ts";
 
 const TERMINAL_STATEMENT_STATES = new Set(["SUCCEEDED", "FAILED", "CANCELED", "CLOSED"]);
-type StatementResponse = Awaited<ReturnType<WorkspaceClient["statementExecution"]["getStatement"]>>;
+type StatementResponse = Awaited<
+  ReturnType<WorkspaceClient["statementExecution"]["getStatementResult"]>
+>;
 
 /** Quote one already-validated SQL identifier. */
 function quoteIdentifier(value: string): string {
@@ -87,27 +88,23 @@ export async function executeGeneratorStatement(
   location: Pick<GeneratedSchema, "catalog" | "schema">,
   signal?: AbortSignal,
 ): Promise<StatementResponse> {
-  const context = signal ? toContext(signal) : undefined;
   let response = await client.statementExecution.executeStatement(
     {
-      warehouse_id: warehouseId,
+      warehouseId,
       statement,
       catalog: location.catalog,
       schema: location.schema,
-      wait_timeout: "50s",
-      on_wait_timeout: "CONTINUE",
+      waitTimeout: "50s",
+      onWaitTimeout: "CONTINUE",
     },
-    context,
+    { signal },
   );
   if (!TERMINAL_STATEMENT_STATES.has(response.status?.state ?? "")) {
-    const statementId = response.statement_id;
+    const statementId = response.statementId;
     if (!statementId) throw new ExecutionError("Statement execution returned no statement id");
     for await (const polled of poll<StatementResponse>(
       ({ signal: pollSignal }) =>
-        client.statementExecution.getStatement(
-          { statement_id: statementId },
-          toContext(pollSignal),
-        ),
+        client.statementExecution.getStatementResult({ statementId }, { signal: pollSignal }),
       {
         intervalMs: 1_000,
         timeoutMs: 180_000,
@@ -155,10 +152,10 @@ export async function materializeGeneratorData(
       location,
       signal,
     );
-    if (!response.statement_id) {
+    if (!response.statementId) {
       throw new ExecutionError(`Validation for ${metric.name} returned no statement id`);
     }
-    validationStatements[metric.name] = response.statement_id;
+    validationStatements[metric.name] = response.statementId;
   }
   return MaterializedGeneratorDataSchema.parse({
     tables: [fullTable],

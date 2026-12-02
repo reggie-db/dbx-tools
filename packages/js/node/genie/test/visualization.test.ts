@@ -24,13 +24,11 @@ const png = await sharp({
 
 describe("downloadGenieVisualization", () => {
   it("uses SDK raw mode and returns a four-times larger sharpened PNG", async () => {
-    let received: Parameters<WorkspaceClient["apiClient"]["request"]>[0] | undefined;
+    let received: Parameters<WorkspaceClient["request"]>[0] | undefined;
     const client = {
-      apiClient: {
-        request: async (request: NonNullable<typeof received>) => {
-          received = request;
-          return { "content-type": "image/png", contents: new Response(png).body };
-        },
+      request: async (request: NonNullable<typeof received>) => {
+        received = request;
+        return new Response(png, { headers: { "content-type": "image/png" } });
       },
     } as unknown as WorkspaceClient;
     const bytes = await downloadGenieVisualization(input, { workspaceClient: client });
@@ -41,24 +39,22 @@ describe("downloadGenieVisualization", () => {
     assert.equal(received?.path, genieVisualizationDownloadPath(input));
     assert.equal(received?.path.includes("space%2F1"), true);
     assert.equal(received?.method, "GET");
-    assert.equal(received?.raw, true);
     assert.equal(received?.headers.get("accept"), "image/png");
-    assert.deepEqual(received?.responseHeaders, ["content-type"]);
+    assert.equal(received?.signal, undefined);
   });
 
   it("cancels non-image bodies rather than returning JSON or SVG as PNG", async () => {
     let cancelled = false;
     const client = {
-      apiClient: {
-        request: async () => ({
-          "content-type": "application/json",
-          contents: new ReadableStream({
+      request: async () =>
+        new Response(
+          new ReadableStream({
             cancel() {
               cancelled = true;
             },
           }),
-        }),
-      },
+          { headers: { "content-type": "application/json" } },
+        ),
     } as unknown as WorkspaceClient;
     await assert.rejects(
       downloadGenieVisualization(input, { workspaceClient: client }),
@@ -70,7 +66,7 @@ describe("downloadGenieVisualization", () => {
   it("rejects an invalid PNG signature and a missing binary body", async () => {
     for (const contents of [new Response("not an image").body, undefined]) {
       const client = {
-        apiClient: { request: async () => ({ "content-type": "image/png", contents }) },
+        request: async () => new Response(contents, { headers: { "content-type": "image/png" } }),
       } as unknown as WorkspaceClient;
       await assert.rejects(downloadGenieVisualization(input, { workspaceClient: client }), /PNG/);
     }
@@ -80,10 +76,8 @@ describe("downloadGenieVisualization", () => {
     for (const status of [403, 404]) {
       const failure = Object.assign(new Error("Not accessible"), { status });
       const client = {
-        apiClient: {
-          request: async () => {
-            throw failure;
-          },
+        request: async () => {
+          throw failure;
         },
       } as unknown as WorkspaceClient;
       await assert.rejects(
@@ -97,14 +91,9 @@ describe("downloadGenieVisualization", () => {
     const controller = new AbortController();
     controller.abort();
     const client = {
-      apiClient: {
-        request: async (
-          _request: unknown,
-          context: { cancellationToken: { isCancellationRequested: boolean } },
-        ) => {
-          assert.equal(context.cancellationToken.isCancellationRequested, true);
-          throw new DOMException("Aborted", "AbortError");
-        },
+      request: async (request: { signal?: AbortSignal }) => {
+        assert.equal(request.signal?.aborted, true);
+        throw new DOMException("Aborted", "AbortError");
       },
     } as unknown as WorkspaceClient;
     await assert.rejects(

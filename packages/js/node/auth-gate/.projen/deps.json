@@ -11,6 +11,11 @@
       "type": "build"
     },
     {
+      "name": "vitest",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@better-auth/passkey",
       "version": "catalog:",
       "type": "runtime"

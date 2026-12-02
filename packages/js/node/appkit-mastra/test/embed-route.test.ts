@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import {
   createTestPluginContext,
@@ -7,6 +6,7 @@ import {
   runWithRequestContext,
 } from "@databricks/appkit/testing";
 import express from "express";
+import { describe, it } from "vitest";
 
 import { MastraPlugin } from "../src/plugin.ts";
 
@@ -51,7 +51,7 @@ describe("Mastra embed routes", () => {
     const cached: unknown[] = [];
     const userClient = {
       statementExecution: {
-        getStatement: async () => {
+        getStatementResult: async () => {
           throw Object.assign(new Error("statement not found"), { statusCode: 404 });
         },
       },
@@ -88,23 +88,23 @@ describe("Mastra embed routes", () => {
     const cached: unknown[] = [];
     const serviceClient = {
       statementExecution: {
-        getStatement: async () => {
+        getStatementResult: async () => {
           throw new Error("Must never use service principal");
         },
       },
     } as unknown as WorkspaceClient;
     const userClient = {
       statementExecution: {
-        getStatement: async () => {
+        getStatementResult: async () => {
           const context = getExecutionContext();
           assert.equal("isUserContext" in context, true);
           assert.equal("userId" in context && context.userId, "viewer-1");
           return {
             manifest: {
-              total_row_count: 1,
-              schema: { columns: [{ name: "value", type_name: "BIGINT" }] },
+              totalRowCount: 1,
+              schema: { columns: [{ name: "value", typeName: "BIGINT" }] },
             },
-            result: { data_array: [["42"]] },
+            result: { dataArray: [["42"]] },
           };
         },
       },

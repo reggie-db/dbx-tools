@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 import { Plugin, toPlugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
 import type { AgentToolDefinition, ToolkitEntry } from "@databricks/appkit/beta";
 import { createTestPlugin, createTestPluginContext } from "@databricks/appkit/testing";
@@ -8,6 +7,7 @@ import { logger } from "@dbx-tools/shared-core";
 import { TOOL_PROGRESS_PART_TYPE } from "@dbx-tools/shared-mastra";
 import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import type { Tool } from "@mastra/core/tools";
+import { describe, it } from "vitest";
 
 import { buildAgents, type MastraTools } from "../src/agents.ts";
 import { MASTRA_ORIGIN_KEY } from "../src/request-context.ts";

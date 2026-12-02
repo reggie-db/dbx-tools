@@ -44,10 +44,8 @@ function workspaceClient(
 ): WorkspaceClient {
   const endpoints = [endpoint("databricks-gpt-5-6-sol"), endpoint("system.ai.gpt-5-6-sol")];
   return {
-    config: {
-      async getHost() {
-        return new URL(host);
-      },
+    async getHost() {
+      return new URL(host);
     },
     servingEndpoints: {
       async *list() {

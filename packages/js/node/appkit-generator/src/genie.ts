@@ -5,7 +5,7 @@
  */
 
 import { ExecutionError } from "@databricks/appkit";
-import { toContext } from "@dbx-tools/appkit";
+import { createWorkspaceClientFromAuthentication, toContext } from "@dbx-tools/databricks";
 import { createGenieSpace } from "@dbx-tools/genie";
 import { hash } from "@dbx-tools/shared-core";
 import {
@@ -87,9 +87,8 @@ export async function createGeneratorGenieSpace(
   }
   const parentPath = `/Workspace/Users/${identity.principal}/.dbx-tools/generator/${input.location.schema}`;
   const context = signal ? toContext(signal) : undefined;
-  await identity.userClient
-    .toLegacyWorkspaceClient()
-    .workspace.mkdirs({ path: parentPath }, context);
+  const workspaceClient = await createWorkspaceClientFromAuthentication(identity.userClient);
+  await workspaceClient.workspace.mkdirs({ path: parentPath }, context);
   const title = `${input.company} ${input.purpose}`;
   const created = await createGenieSpace(
     {

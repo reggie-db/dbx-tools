@@ -1,5 +1,5 @@
 import { createWorkspaceClient, type WorkspaceClient } from "@databricks/appkit";
-import { type ContextLike, toContext } from "@dbx-tools/appkit";
+import { type ContextLike, toAbortSignal } from "@dbx-tools/databricks";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import {
   type GenieVisualizationRequest,
@@ -83,28 +83,20 @@ export async function downloadGenieVisualization(
   options: DownloadGenieVisualizationOptions = {},
 ): Promise<Uint8Array> {
   const client = options.workspaceClient ?? createWorkspaceClient();
-  const response = await client.apiClient.request(
-    {
-      path: genieVisualizationDownloadPath(input),
-      method: "GET",
-      headers: new Headers({ accept: "image/png" }),
-      responseHeaders: ["content-type"],
-      raw: true,
-    },
-    options.context ? toContext(options.context) : undefined,
-  );
+  const response = await client.request({
+    path: genieVisualizationDownloadPath(input),
+    method: "GET",
+    headers: new Headers({ accept: "image/png" }),
+    signal: toAbortSignal(options.context),
+  });
   if (
-    !isRecord(response) ||
-    typeof response["content-type"] !== "string" ||
-    response["content-type"].split(";")[0]?.trim().toLowerCase() !== "image/png" ||
-    !isByteStream(response.contents)
+    response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "image/png" ||
+    !isByteStream(response.body)
   ) {
-    if (isRecord(response) && isByteStream(response.contents)) {
-      await response.contents.cancel().catch(() => undefined);
-    }
+    await response.body?.cancel().catch(() => undefined);
     throw new TypeError("Genie did not return a PNG visualization");
   }
-  const bytes = new Uint8Array(await new Response(response.contents).arrayBuffer());
+  const bytes = new Uint8Array(await new Response(response.body).arrayBuffer());
   if (
     bytes.length < 8 ||
     bytes[0] !== 0x89 ||

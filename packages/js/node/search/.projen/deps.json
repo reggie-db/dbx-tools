@@ -26,6 +26,11 @@
       "type": "build"
     },
     {
+      "name": "vitest",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@databricks/appkit",
       "version": "catalog:",
       "type": "runtime"
@@ -42,6 +47,11 @@
     },
     {
       "name": "@dbx-tools/core",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
+      "name": "@dbx-tools/databricks",
       "version": "workspace:*",
       "type": "runtime"
     },

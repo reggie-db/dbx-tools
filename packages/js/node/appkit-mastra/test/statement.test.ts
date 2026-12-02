@@ -7,18 +7,18 @@ describe("fetchStatementEmbedData", () => {
   test("projects one statement for sortable rows and AppKit Genie visualization", async () => {
     const client = {
       statementExecution: {
-        getStatement: async () => ({
+        getStatementResult: async () => ({
           manifest: {
-            total_row_count: 2,
+            totalRowCount: 2,
             schema: {
               columns: [
-                { name: "week", type_name: "DATE" },
-                { name: "sales", type_name: "DOUBLE" },
+                { name: "week", typeName: "DATE" },
+                { name: "sales", typeName: "DOUBLE" },
               ],
             },
           },
           result: {
-            data_array: [
+            dataArray: [
               ["2026-10-04", "42.5"],
               ["2026-10-11", "45.0"],
             ],

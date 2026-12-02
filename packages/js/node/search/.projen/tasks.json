@@ -99,7 +99,10 @@
       "description": "Run tests",
       "steps": [
         {
-          "exec": "bun test test --pass-with-no-tests"
+          "exec": "bun test test --pass-with-no-tests --path-ignore-patterns=test/lakebase-plugin.test.ts"
+        },
+        {
+          "exec": "bunx vitest run test/lakebase-plugin.test.ts"
         }
       ]
     },

@@ -99,7 +99,10 @@
       "description": "Run tests",
       "steps": [
         {
-          "exec": "bun test test --pass-with-no-tests"
+          "exec": "bun test test --pass-with-no-tests --path-ignore-patterns=test/model-gateway-server.test.ts"
+        },
+        {
+          "exec": "bunx vitest run test/model-gateway-server.test.ts"
         }
       ]
     },

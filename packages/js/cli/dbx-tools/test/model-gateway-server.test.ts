@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 import { server } from "@databricks/appkit";
 import { createTestPlugin, getListeningPort } from "@databricks/appkit/testing";
 import { MODEL_GATEWAY_DEFAULTS } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
+import { describe, it } from "vitest";
 
 import { gatewayBearerMiddleware, modelGatewayServerOptions } from "../src/model-gateway/server.ts";
 

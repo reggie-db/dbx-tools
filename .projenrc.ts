@@ -166,8 +166,8 @@ const root = new projectJs.DBXToolsNodeProject({
   pnpmOptions: {
     workspaceYamlOptions: {
       overrides: {
-        // AppKit 0.81 pins api@1.9.0 while Mastra requires ^1.9.1. Without one
-        // physical API copy, Mastra sees AppKit's tracer provider as noop.
+        // Keep one physical API copy so Mastra and AppKit share the same tracer
+        // provider rather than observing separate global registrations.
         "@opentelemetry/api": "1.9.1",
         // Mastra 1.79 bundles provider 4.0.29. Provider 4.0.32 widened the V4
         // finish-reason union, so newer providers no longer satisfy its types.
@@ -423,25 +423,21 @@ project.applyToProjects(root, { identifierName: "auth", tags: "node" }, (p) => {
   p.addDevDeps("@types/ini@^4.1.1");
 });
 
-// node-appkit: the base for Node-side AppKit helpers and the legacy SDK
-// cancellation compatibility boundary.
-// Houses the SDK Context/AbortSignal adapter so the browser-safe shared-core
-// stays SDK-free. The Databricks SDK is a runtime dep here; `@databricks/appkit`
-// (used by `plugin.ts` for the execution-context + plugin-lookup helpers) is an
-// OPTIONAL peer so browser/test consumers that only touch `databricks.ts` needn't
-// install it. Generic configuration resolution lives in node-core.
+// node-appkit: the base for Node-side AppKit helpers. The Databricks SDK client
+// and cancellation boundary live in node-databricks; AppKit keeps only its own
+// runtime, execution-context, plugin, and lifecycle behavior.
 project.applyToProjects(root, { identifierName: "appkit", tags: "node" }, (p) => {
   p.package.addField("description", "Node-side helpers for Databricks AppKit applications");
   p.addDeps(
     "@dbx-tools/cache@workspace:*",
     "@dbx-tools/auth@workspace:*",
     "@dbx-tools/core@workspace:*",
+    "@dbx-tools/databricks@workspace:*",
     "@dbx-tools/lakebase@workspace:*",
     "@dbx-tools/postgres@workspace:*",
     "@dbx-tools/shared-appkit@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-fs@workspace:*",
-    "@databricks/sdk-experimental@catalog:",
     "@opentelemetry/api@catalog:",
     "@opentelemetry/sdk-trace-base@catalog:",
     "zod@catalog:",
@@ -452,6 +448,12 @@ project.applyToProjects(root, { identifierName: "appkit", tags: "node" }, (p) =>
     "@dbx-tools/shared-auth@workspace:*",
     "@types/json-schema@catalog:",
     "vitest@catalog:",
+  );
+  p.testTask.reset(
+    "bun test test --pass-with-no-tests --path-ignore-patterns=test/native-lifecycle.test.ts --path-ignore-patterns=test/plugin-registry.test.ts --path-ignore-patterns=test/debug-capture.test.ts",
+  );
+  p.testTask.exec(
+    "bunx vitest run test/native-lifecycle.test.ts test/plugin-registry.test.ts test/debug-capture.test.ts",
   );
 });
 
@@ -533,14 +535,15 @@ project.applyToProjects(root, { identifierName: "appkit-lakebox", tags: "node" }
 });
 
 // node-genie: the server-side Genie driver (live chat + space metadata).
-// Consumes the browser-safe shared-genie contracts and AppKit's public
-// workspace-client facade. AppKit handles request-scoped and default auth.
+// Consumes the browser-safe shared-genie contracts, AppKit's request-scoped
+// modular client, and node-databricks for SDK cancellation.
 project.applyToProjects(root, { identifierName: "genie", tags: "node" }, (p) => {
   p.package.addField("description", "Server-side Databricks Genie chat drivers");
   p.addDeps(
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-genie@workspace:*",
     "@dbx-tools/appkit@workspace:*",
+    "@dbx-tools/databricks@workspace:*",
     "@databricks/appkit@catalog:",
     "eventsource-parser@catalog:",
   );
@@ -607,11 +610,10 @@ project.applyToProjects(root, { identifierName: "lakebase", tags: "node" }, (p) 
   );
 });
 
-// node-databricks: workspace URL/id resolution + cloud provider/region detection (fetches
-// AWS/GCP/Azure IP-range feeds, DNS via node:dns, disk cache). Consumes
-// node-appkit for the optional execution-context client + node-core for fs
-// stat. AppKit's facade owns client construction; workspace/DBFS calls cross
-// its explicit `toLegacyWorkspaceClient()` compatibility handoff.
+// node-databricks: auth-backed legacy SDK construction, cancellation, workspace
+// URL/id resolution, cloud provider/region detection, filesystem access, and
+// network utilities. It accepts external host/auth providers through the SDK's
+// public CredentialProvider hook without depending on AppKit.
 project.applyToProjects(root, { identifierName: "databricks", tags: "node" }, (p) => {
   p.package.addField(
     "description",
@@ -619,13 +621,13 @@ project.applyToProjects(root, { identifierName: "databricks", tags: "node" }, (p
   );
   p.addDeps(
     "@dbx-tools/auth@workspace:*",
-    "@dbx-tools/appkit@workspace:*",
     "@dbx-tools/cli-service@workspace:*",
     "@dbx-tools/core@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-fs@workspace:*",
-    "@databricks/appkit@catalog:",
+    "@databricks/sdk-experimental@catalog:",
   );
+  p.addDevDeps("@dbx-tools/shared-auth@workspace:*", "vitest@catalog:");
 });
 
 // node-databricks-zerobus: Zerobus streaming-ingest helpers. Uses the Zerobus
@@ -712,6 +714,7 @@ project.applyToProjects(root, { identifierName: "appkit-generator", tags: "node"
     "@dbx-tools/appkit-mastra@workspace:*",
     "@dbx-tools/appkit-web-search@workspace:*",
     "@dbx-tools/core@workspace:*",
+    "@dbx-tools/databricks@workspace:*",
     "@dbx-tools/genie@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-generator@workspace:*",
@@ -753,6 +756,7 @@ project.applyToProjects(root, { identifierName: "search", tags: "node" }, (p) =>
     "@dbx-tools/shared-search@workspace:*",
     "@dbx-tools/shared-model@workspace:*",
     "@dbx-tools/appkit@workspace:*",
+    "@dbx-tools/databricks@workspace:*",
     "@dbx-tools/model@workspace:*",
     "@dbx-tools/postgres@workspace:*",
     "@databricks/appkit@catalog:",
@@ -763,7 +767,16 @@ project.applyToProjects(root, { identifierName: "search", tags: "node" }, (p) =>
     "pg@catalog:",
     "zod@catalog:",
   );
-  p.addDevDeps("@types/express@catalog:", "@types/json-schema@catalog:", "@types/pg@catalog:");
+  p.addDevDeps(
+    "@types/express@catalog:",
+    "@types/json-schema@catalog:",
+    "@types/pg@catalog:",
+    "vitest@catalog:",
+  );
+  p.testTask.reset(
+    "bun test test --pass-with-no-tests --path-ignore-patterns=test/lakebase-plugin.test.ts",
+  );
+  p.testTask.exec("bunx vitest run test/lakebase-plugin.test.ts");
 });
 
 // node-appkit-mastra: the AppKit Mastra agent layer - agents, memory, MCP, observability,
@@ -837,6 +850,12 @@ project.applyToProjects(root, { identifierName: "appkit-mastra", tags: "node" },
     "@types/pg@catalog:",
     "vitest@catalog:",
   );
+  p.testTask.reset(
+    "bun test test --pass-with-no-tests --path-ignore-patterns=test/toolkit.test.ts --path-ignore-patterns=test/genie-visualization-route.test.ts --path-ignore-patterns=test/embed-route.test.ts",
+  );
+  p.testTask.exec(
+    "bunx vitest run test/toolkit.test.ts test/genie-visualization-route.test.ts test/embed-route.test.ts",
+  );
   projectJs.addOptionalPeer(p, "@mastra/isolated-vm@catalog:");
   projectJs.addOptionalPeer(p, "@mastra/quickjs@catalog:");
   // `skills` (https://www.npmjs.com/package/skills) is the OPTIONAL Agent-Skills
@@ -878,6 +897,10 @@ project.applyToProjects(root, { identifierName: "appkit-model-gateway", tags: "n
     "openai@^6.16.0",
     "vitest@catalog:",
   );
+  p.testTask.reset(
+    "bun test test --pass-with-no-tests --path-ignore-patterns=test/plugin.test.ts --path-ignore-patterns=test/model-context.test.ts",
+  );
+  p.testTask.exec("bunx vitest run test/plugin.test.ts test/model-context.test.ts");
   p.tasks.tryFind("post-compile")?.exec("bun scripts/copy-manifest.ts");
   projectJs.addPackageFiles(p, "dist/plugins");
 });
@@ -934,6 +957,7 @@ project.applyToProjects(root, { identifierName: "auth-gate", tags: "node" }, (p)
     "env-paths@catalog:",
     "zod@catalog:",
   );
+  p.addDevDeps("vitest@catalog:");
 });
 
 // node-tunnel (`@dbx-tools/tunnel`): fronts a Databricks App with Portr and/or FRP
@@ -1218,7 +1242,11 @@ project.applyToProjects(root, { identifierName: "cli", tags: "cli" }, (p) => {
     "smol-toml@catalog:",
     "yaml@catalog:",
   );
-  p.addDevDeps("@types/pg@catalog:", "@types/semver@catalog:");
+  p.addDevDeps("@types/pg@catalog:", "@types/semver@catalog:", "vitest@catalog:");
+  p.testTask.reset(
+    "bun test test --pass-with-no-tests --path-ignore-patterns=test/model-gateway-server.test.ts",
+  );
+  p.testTask.exec("bunx vitest run test/model-gateway-server.test.ts");
 });
 
 // UI packages

@@ -106,7 +106,7 @@ export function isOtlpTracingConfigured(): boolean {
 
 /**
  * Honor the standard no-op propagator setting after AppKit registers its
- * tracer provider. AppKit 0.81 installs W3C propagation unconditionally, so
+ * tracer provider. AppKit installs W3C propagation unconditionally, so
  * disabling only the global propagator keeps async span context active while
  * preventing ingress extraction and downstream injection.
  */

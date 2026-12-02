@@ -6,6 +6,7 @@ import {
   toPlugin,
   type IAppRouter,
   type PluginManifest,
+  type WorkspaceClient,
 } from "@databricks/appkit";
 import {
   executeFromRegistry,
@@ -47,6 +48,7 @@ import {
   type LakeboxService,
   type LakeboxServiceLogsRequest,
 } from "@dbx-tools/shared-lakebox";
+import type { LakeboxAuth } from "@dbx-tools/lakebox";
 import type { Application, Request, Response } from "express";
 import type { JSONSchema7 } from "json-schema";
 import { z } from "zod";
@@ -115,8 +117,9 @@ export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig>
       const pool = captureServicePrincipalPool(
         require(this.context, lakebase, "appkit-lakebox").exports().pool,
       );
+      const workspaceClient = createWorkspaceClient();
       this.runtime.initialize(
-        createWorkspaceClient().config,
+        lakeboxAuth(workspaceClient),
         (headers) => this.requestIdentity(headers),
         new LakeboxServiceSnapshots(),
         new LakeboxResourceRegistry(this.runtime.config.application, pool),
@@ -396,6 +399,20 @@ export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig>
     }
     if (!(await this.runtime.routes.handleUpgrade(request, socket, head))) socket.destroy();
   }
+}
+
+/** Adapt AppKit's modular auth seam to the Lakebox transport contract. */
+function lakeboxAuth(client: WorkspaceClient): LakeboxAuth {
+  let host: string | undefined;
+  return {
+    get host() {
+      return host;
+    },
+    async ensureResolved() {
+      host = await client.getHost();
+    },
+    authenticate: (headers) => client.authenticate(headers),
+  };
 }
 
 function serviceName(req: Request): string {

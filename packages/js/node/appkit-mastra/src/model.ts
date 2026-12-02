@@ -153,7 +153,7 @@ function resolveModelWorkspaceContext(
 ): ResolvedModelWorkspaceClient {
   const user = requestContext?.get(MASTRA_USER_KEY) as User | undefined;
   const executionContext = user?.executionContext ?? tryGetExecutionContext();
-  if (executionContext?.client.config) {
+  if (executionContext?.client) {
     return {
       client: executionContext.client,
       auth: "isUserContext" in executionContext ? "obo" : "service-principal",
@@ -245,10 +245,9 @@ export async function buildModel(
     : resolveModelWorkspaceContext(context);
   const { client, auth, cacheIdentity } = resolved;
   recordActiveTraceAuth(auth);
-  const clientConfig = client.config;
-  const host = (await clientConfig.getHost()).toString();
+  const host = await client.getHost();
   const headers = new Headers();
-  await clientConfig.authenticate(headers);
+  await client.authenticate(headers);
   const logger = log.logger(config);
   const serving = resolveServingConfig(config);
   const internalClassOnly = overrides.modelClass !== undefined && overrides.modelId === undefined;

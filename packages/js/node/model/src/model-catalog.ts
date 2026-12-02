@@ -22,9 +22,9 @@
  */
 
 import { createHash } from "node:crypto";
-import { appkit } from "@dbx-tools/appkit";
 import { deleteCachedValue, getOrSet } from "@dbx-tools/cache";
-import { log, toError } from "@dbx-tools/shared-core";
+import { fetchWorkspace, type WorkspaceFetchClient } from "@dbx-tools/databricks/fetch";
+import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import {
   type ResolvedModel,
   type ResolveModelOptions,
@@ -38,13 +38,16 @@ import { classifyEndpointClasses, normalizeEndpoints, rankEndpoints } from "./_r
 
 const logger = log.logger("model/serving");
 
-/** Minimal SDK-owned Model Serving surface required for catalogue discovery. */
-export type WorkspaceClientLike = {
-  readonly servingEndpoints: Pick<
-    appkit.WorkspaceClientLike["servingEndpoints"],
-    "list" | "query"
-  >;
-};
+/** Legacy SDK model-serving seam retained for direct injected clients and tests. */
+export interface LegacyModelServingClient {
+  readonly servingEndpoints: {
+    list(): AsyncIterable<unknown>;
+    query(request: { name: string; input: string }): Promise<unknown>;
+  };
+}
+
+/** Authenticated workspace surface required for catalogue discovery. */
+export type WorkspaceClientLike = WorkspaceFetchClient | LegacyModelServingClient;
 
 /** Default TTL for the in-memory endpoint cache. Matches the Databricks SDK's session lifetime budget. */
 export const DEFAULT_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -126,10 +129,14 @@ export async function listServingEndpoints(
 export async function listServingEndpointsUncached(
   client: WorkspaceClientLike,
 ): Promise<ServingEndpointSummary[]> {
-  const endpoints: unknown[] = [];
-  for await (const ep of client.servingEndpoints.list()) {
-    endpoints.push(ep);
+  if ("servingEndpoints" in client) {
+    const endpoints: unknown[] = [];
+    for await (const endpoint of client.servingEndpoints.list()) endpoints.push(endpoint);
+    return normalizeEndpoints(endpoints);
   }
+  const response = await fetchWorkspace(client, "/api/2.0/serving-endpoints");
+  const body: unknown = await response.json();
+  const endpoints = isRecord(body) && Array.isArray(body.endpoints) ? body.endpoints : [];
   return normalizeEndpoints(endpoints);
 }
 
@@ -188,8 +195,30 @@ async function pingEmbeddingDimension(
   name: string,
 ): Promise<number | undefined> {
   try {
-    const response = await client.servingEndpoints.query({ name, input: "ping" });
-    const dimension = response.data?.[0]?.embedding?.length;
+    if ("servingEndpoints" in client) {
+      const body = await client.servingEndpoints.query({ name, input: "ping" });
+      const data = isRecord(body) && Array.isArray(body.data) ? body.data : [];
+      const first = data[0];
+      const dimension =
+        isRecord(first) && Array.isArray(first.embedding) ? first.embedding.length : undefined;
+      if (typeof dimension === "number" && dimension > 0) return dimension;
+      logger.warn("embedding ping returned no vector", { name });
+      return undefined;
+    }
+    const response = await fetchWorkspace(
+      client,
+      `/serving-endpoints/${encodeURIComponent(name)}/invocations`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ input: "ping" }),
+      },
+    );
+    const body: unknown = await response.json();
+    const data = isRecord(body) && Array.isArray(body.data) ? body.data : [];
+    const first = data[0];
+    const dimension =
+      isRecord(first) && Array.isArray(first.embedding) ? first.embedding.length : undefined;
     if (typeof dimension === "number" && dimension > 0) return dimension;
     logger.warn("embedding ping returned no vector", { name });
     return undefined;

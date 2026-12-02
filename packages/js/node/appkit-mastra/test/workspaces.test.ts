@@ -1,6 +1,7 @@
 /** Databricks workspace path, cache, skill, and approval behavior. */
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it } from "node:test";
@@ -39,6 +40,39 @@ import {
 before(async () => {
   await CacheManager.getInstance();
 });
+
+async function startWorkspaceApi(handler: (request: Request) => Response | Promise<Response>) {
+  const server = createServer(async (incoming, outgoing) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of incoming) chunks.push(Buffer.from(chunk));
+    const body = Buffer.concat(chunks);
+    const request = new Request(
+      new URL(incoming.url ?? "/", `http://${incoming.headers.host}`).toString(),
+      {
+        method: incoming.method,
+        headers: incoming.headers as HeadersInit,
+        ...(body.length ? { body } : {}),
+      },
+    );
+    const response = await handler(request);
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    outgoing.end(Buffer.from(await response.arrayBuffer()));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as { port: number };
+  const host = new URL(`http://127.0.0.1:${port}`);
+  return {
+    client: {
+      getHost: async () => host,
+      authenticate: async () => {},
+    },
+    host,
+    close: () =>
+      new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      ),
+  };
+}
 
 /** Resolve Mastra's request-scoped skill view for a workspace test. */
 async function resolveWorkspaceSkills(
@@ -233,39 +267,30 @@ describe("databricksWorkspace skill source identity", () => {
   });
 
   it("skips inaccessible organization and personal roots on first load", async () => {
-    const appkitClient = {
-      config: {
-        async getHost() {
-          return new URL("https://workspace.example.com");
-        },
-      },
-      toLegacyWorkspaceClient() {
-        return {
-          workspace: {
-            async getStatus() {
-              throw Object.assign(new Error("forbidden"), { statusCode: 403 });
-            },
-          },
-        };
-      },
-    };
-    const workspace = databricksWorkspace({ sandbox: false });
-    const requestContext = new RequestContext();
-    requestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
-    requestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
-    requestContext.set(MASTRA_USER_KEY, {
-      id: "user-1",
-      executionContext: { client: appkitClient },
-    });
-
-    const filesystem = await workspace.resolveFilesystem({ requestContext });
-    assert.ok(filesystem);
-
-    assert.deepEqual(
-      (await filesystem.readdir("/")).map(({ name }) => name),
-      [],
+    const api = await startWorkspaceApi(() =>
+      Response.json({ error_code: "PERMISSION_DENIED", message: "forbidden" }, { status: 403 }),
     );
-    await filesystem.destroy?.();
+    try {
+      const workspace = databricksWorkspace({ sandbox: false });
+      const requestContext = new RequestContext();
+      requestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
+      requestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
+      requestContext.set(MASTRA_USER_KEY, {
+        id: "user-1",
+        executionContext: { client: api.client },
+      });
+
+      const filesystem = await workspace.resolveFilesystem({ requestContext });
+      assert.ok(filesystem);
+
+      assert.deepEqual(
+        (await filesystem.readdir("/")).map(({ name }) => name),
+        [],
+      );
+      await filesystem.destroy?.();
+    } finally {
+      await api.close();
+    }
   });
 
   it("leaves request-scoped filesystem reuse to Mastra", async () => {
@@ -288,26 +313,16 @@ describe("databricksWorkspace skill source identity", () => {
 
   it("resolves home shortcuts and dynamic folder fields per request", async () => {
     const statusPaths: string[] = [];
-    const appkitClient = {
-      config: {
-        async getHost() {
-          return new URL("https://workspace.example.com");
-        },
-      },
-      toLegacyWorkspaceClient() {
-        return {
-          workspace: {
-            async getStatus({ path }: { path: string }) {
-              statusPaths.push(path);
-              return { path, object_type: "DIRECTORY" };
-            },
-            list() {
-              return (async function* () {})();
-            },
-          },
-        };
-      },
-    };
+    const api = await startWorkspaceApi((request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/workspace/get-status")) {
+        const path = url.searchParams.get("path") ?? "";
+        statusPaths.push(path);
+        return Response.json({ path, object_type: "DIRECTORY" });
+      }
+      if (url.pathname.endsWith("/workspace/list")) return Response.json({ objects: [] });
+      return Response.json({});
+    });
     const workspace = databricksWorkspace({
       assistantPaths: false,
       sandbox: false,
@@ -328,16 +343,19 @@ describe("databricksWorkspace skill source identity", () => {
     requestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
     requestContext.set(MASTRA_USER_KEY, {
       id: "user-1",
-      executionContext: { client: appkitClient },
+      executionContext: { client: api.client },
     });
-
-    const filesystem = await workspace.resolveFilesystem({ requestContext });
-    assert.ok(filesystem);
-    const home = (await filesystem.readdir("/Workspace/Users")).find(
-      ({ name }) => name === "user@example.com",
-    );
-    assert.equal(home?.mount?.displayName, "Home for user@example.com");
-    assert.ok(statusPaths.includes("/Workspace/Users/user@example.com"));
+    try {
+      const filesystem = await workspace.resolveFilesystem({ requestContext });
+      assert.ok(filesystem);
+      const home = (await filesystem.readdir("/Workspace/Users")).find(
+        ({ name }) => name === "user@example.com",
+      );
+      assert.equal(home?.mount?.displayName, "Home for user@example.com");
+      assert.ok(statusPaths.includes("/Workspace/Users/user@example.com"));
+    } finally {
+      await api.close();
+    }
   });
 
   it("preserves Mastra's native duplicate-skill error", async () => {
@@ -555,225 +573,225 @@ describe("databricksWorkspace skill source identity", () => {
     let listCalls = 0;
     let exportCalls = 0;
     const imports: string[] = [];
-    const legacyClient = {
-      workspace: {
-        async mkdirs() {},
-        async import({ path }: { path: string }) {
-          imports.push(path);
-        },
-        async getStatus({ path }: { path: string }) {
-          if (path.endsWith("SKILL.md") && !path.includes("/cached-skill/")) {
-            throw Object.assign(new Error("not found"), { statusCode: 404 });
-          }
-          return {
-            path,
-            object_type: path.endsWith("SKILL.md") ? "NOTEBOOK" : "DIRECTORY",
+    const api = await startWorkspaceApi(async (request) => {
+      const url = new URL(request.url);
+      const path = url.searchParams.get("path") ?? "";
+      if (url.pathname.endsWith("/workspace/import")) {
+        const body = (await request.json()) as { path?: string };
+        if (body.path) imports.push(body.path);
+        return Response.json({});
+      }
+      if (url.pathname.endsWith("/workspace/get-status")) {
+        if (path.endsWith("SKILL.md") && !path.includes("/cached-skill/")) {
+          return Response.json(
+            { error_code: "RESOURCE_DOES_NOT_EXIST", message: "not found" },
+            { status: 404 },
+          );
+        }
+        return Response.json({
+          path,
+          object_type: path.endsWith("SKILL.md") ? "NOTEBOOK" : "DIRECTORY",
+          modified_at: 1,
+        });
+      }
+      if (url.pathname.endsWith("/workspace/list")) {
+        listCalls += 1;
+        const objects = [];
+        if (path === "/Workspace/.assistant") {
+          objects.push({
+            path: `${path}/skills`,
+            object_type: "DIRECTORY",
             modified_at: 1,
-          };
-        },
-        list({ path }: { path: string }) {
-          listCalls += 1;
-          return (async function* () {
-            if (path === "/Workspace/.assistant") {
-              yield {
-                path: `${path}/skills`,
-                object_type: "DIRECTORY",
-                modified_at: 1,
-              };
-            } else if (path === "/Workspace/.assistant/skills") {
-              yield {
-                path: `${path}/cached-skill`,
-                object_type: "DIRECTORY",
-                modified_at: 1,
-              };
-            } else if (path === "/Workspace/.assistant/skills/cached-skill") {
-              yield {
-                path: `${path}/SKILL.md`,
-                object_type: "FILE",
-                modified_at: 1,
-              };
-            }
-          })();
-        },
-        async export() {
-          exportCalls += 1;
-          return { content: Buffer.from(skill).toString("base64") };
-        },
-      },
-    };
-    const appkitClient = {
-      config: {
-        async getHost() {
-          return new URL("https://workspace.example.com");
-        },
-      },
-      toLegacyWorkspaceClient() {
-        return legacyClient;
-      },
-    };
-    const values = new Map<string, CacheValue>();
-    const filesystemCache: FileSystemCache = {
-      async read(key, load) {
-        if (values.has(key)) return values.get(key) as never;
-        const value = await load();
-        values.set(key, value);
-        return value;
-      },
-      invalidate(key) {
-        values.delete(key);
-      },
-      keys() {
-        return values.keys();
-      },
-    };
-    const scopes: unknown[] = [];
-    const sources = new Map<string, object>();
-    const filesCache: FilesCacheExports = {
-      async forScope(scope) {
-        scopes.push(scope);
-        return filesystemCache;
-      },
-      async forFileSystem(scope, identity, load) {
-        const key = JSON.stringify([scope, identity]);
-        const existing = sources.get(key);
-        if (existing) return existing as Awaited<ReturnType<typeof load>>;
-        const source = await load();
-        sources.set(key, source);
-        return source;
-      },
-      async flush() {},
-    };
-    const workspace = databricksWorkspace({
-      sandbox: false,
-      pluginContext: {
-        getPlugins: () =>
-          new Map([
-            [
-              "files-cache",
-              {
-                exports: () => filesCache,
-              },
-            ],
-          ]),
-      },
+          });
+        } else if (path === "/Workspace/.assistant/skills") {
+          objects.push({
+            path: `${path}/cached-skill`,
+            object_type: "DIRECTORY",
+            modified_at: 1,
+          });
+        } else if (path === "/Workspace/.assistant/skills/cached-skill") {
+          objects.push({
+            path: `${path}/SKILL.md`,
+            object_type: "FILE",
+            modified_at: 1,
+          });
+        }
+        return Response.json({ objects });
+      }
+      if (url.pathname.endsWith("/workspace/export")) {
+        exportCalls += 1;
+        return Response.json({ content: Buffer.from(skill).toString("base64") });
+      }
+      return Response.json({});
     });
-    const requestContext = new RequestContext();
-    requestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
-    requestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
-    requestContext.set(MASTRA_USER_KEY, {
-      id: "user-1",
-      executionContext: { client: appkitClient },
-    });
-    const filesystem = await workspace.resolveFilesystem({ requestContext });
-    assert.ok(filesystem);
+    const appkitClient = api.client;
+    try {
+      const values = new Map<string, CacheValue>();
+      const filesystemCache: FileSystemCache = {
+        async read(key, load) {
+          if (values.has(key)) return values.get(key) as never;
+          const value = await load();
+          values.set(key, value);
+          return value;
+        },
+        invalidate(key) {
+          values.delete(key);
+        },
+        keys() {
+          return values.keys();
+        },
+      };
+      const scopes: unknown[] = [];
+      const sources = new Map<string, object>();
+      const filesCache: FilesCacheExports = {
+        async forScope(scope) {
+          scopes.push(scope);
+          return filesystemCache;
+        },
+        async forFileSystem(scope, identity, load) {
+          const key = JSON.stringify([scope, identity]);
+          const existing = sources.get(key);
+          if (existing) return existing as Awaited<ReturnType<typeof load>>;
+          const source = await load();
+          sources.set(key, source);
+          return source;
+        },
+        async flush() {},
+      };
+      const workspace = databricksWorkspace({
+        sandbox: false,
+        pluginContext: {
+          getPlugins: () =>
+            new Map([
+              [
+                "files-cache",
+                {
+                  exports: () => filesCache,
+                },
+              ],
+            ]),
+        },
+      });
+      const requestContext = new RequestContext();
+      requestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
+      requestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
+      requestContext.set(MASTRA_USER_KEY, {
+        id: "user-1",
+        executionContext: { client: appkitClient },
+      });
+      const filesystem = await workspace.resolveFilesystem({ requestContext });
+      assert.ok(filesystem);
 
-    const organizationMount = (await filesystem.readdir("/Workspace")).find(
-      ({ name }) => name === ".assistant",
-    );
-    assert.equal(organizationMount?.mount?.displayName, undefined);
-    assert.equal(organizationMount?.mount?.description, undefined);
-    const personalMount = (await filesystem.readdir("/Workspace/Users")).find(
-      ({ name }) => name === "user@example.com",
-    );
-    assert.equal(personalMount?.mount?.displayName, undefined);
-    assert.equal(personalMount?.mount?.description, undefined);
-    await filesystem.writeFile("/Workspace/.assistant/note.txt", "approved elsewhere");
-    assert.deepEqual(imports, ["/Workspace/.assistant/note.txt"]);
-    await filesystem.readdir("/Workspace/.assistant");
-    await filesystem.readdir("/Workspace/.assistant");
-    assert.equal(listCalls, 1);
-    const regularReadCalls = exportCalls;
-    await filesystem.readFile("/Workspace/.assistant/note.txt", { encoding: "utf8" });
-    await filesystem.readFile("/Workspace/.assistant/note.txt", { encoding: "utf8" });
-    assert.equal(exportCalls, regularReadCalls + 2);
-    const skillReadCalls = exportCalls;
-    await filesystem.readFile("/Workspace/.assistant/skills/cached-skill/SKILL.md", {
-      encoding: "utf8",
-    });
-    await filesystem.readFile("/Workspace/.assistant/skills/cached-skill/SKILL.md", {
-      encoding: "utf8",
-    });
-    assert.equal(exportCalls, skillReadCalls + 1);
-    const nextRequestContext = new RequestContext();
-    nextRequestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
-    nextRequestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
-    nextRequestContext.set(MASTRA_USER_KEY, {
-      id: "user-1",
-      executionContext: { client: appkitClient },
-    });
-    assert.equal(
-      await workspace.resolveFilesystem({ requestContext: nextRequestContext }),
-      filesystem,
-    );
-    const firstSkills = await resolveWorkspaceSkills(workspace, requestContext);
-    assert.deepEqual(
-      (await firstSkills.list()).map(({ name }) => name),
-      ["cached-skill"],
-    );
-    const firstExportCalls = exportCalls;
-    const nextSkills = await resolveWorkspaceSkills(workspace, nextRequestContext);
-    assert.deepEqual(
-      (await nextSkills.list()).map(({ name }) => name),
-      ["cached-skill"],
-    );
-    assert.equal(exportCalls, firstExportCalls);
-    assert.deepEqual(scopes, [
-      { host: "https://workspace.example.com/", userKey: "user-1" },
-      { host: "https://workspace.example.com/", userKey: "user-1" },
-    ]);
+      const organizationMount = (await filesystem.readdir("/Workspace")).find(
+        ({ name }) => name === ".assistant",
+      );
+      assert.equal(organizationMount?.mount?.displayName, undefined);
+      assert.equal(organizationMount?.mount?.description, undefined);
+      const personalMount = (await filesystem.readdir("/Workspace/Users")).find(
+        ({ name }) => name === "user@example.com",
+      );
+      assert.equal(personalMount?.mount?.displayName, undefined);
+      assert.equal(personalMount?.mount?.description, undefined);
+      await filesystem.writeFile("/Workspace/.assistant/note.txt", "approved elsewhere");
+      assert.deepEqual(imports, ["/Workspace/.assistant/note.txt"]);
+      await filesystem.readdir("/Workspace/.assistant");
+      await filesystem.readdir("/Workspace/.assistant");
+      assert.equal(listCalls, 1);
+      const regularReadCalls = exportCalls;
+      await filesystem.readFile("/Workspace/.assistant/note.txt", { encoding: "utf8" });
+      await filesystem.readFile("/Workspace/.assistant/note.txt", { encoding: "utf8" });
+      assert.equal(exportCalls, regularReadCalls + 2);
+      const skillReadCalls = exportCalls;
+      await filesystem.readFile("/Workspace/.assistant/skills/cached-skill/SKILL.md", {
+        encoding: "utf8",
+      });
+      await filesystem.readFile("/Workspace/.assistant/skills/cached-skill/SKILL.md", {
+        encoding: "utf8",
+      });
+      assert.equal(exportCalls, skillReadCalls + 1);
+      const nextRequestContext = new RequestContext();
+      nextRequestContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
+      nextRequestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
+      nextRequestContext.set(MASTRA_USER_KEY, {
+        id: "user-1",
+        executionContext: { client: appkitClient },
+      });
+      assert.equal(
+        await workspace.resolveFilesystem({ requestContext: nextRequestContext }),
+        filesystem,
+      );
+      const firstSkills = await resolveWorkspaceSkills(workspace, requestContext);
+      assert.deepEqual(
+        (await firstSkills.list()).map(({ name }) => name),
+        ["cached-skill"],
+      );
+      const firstExportCalls = exportCalls;
+      const nextSkills = await resolveWorkspaceSkills(workspace, nextRequestContext);
+      assert.deepEqual(
+        (await nextSkills.list()).map(({ name }) => name),
+        ["cached-skill"],
+      );
+      assert.equal(exportCalls, firstExportCalls);
+      assert.deepEqual(scopes, [
+        { host: api.host, userKey: "user-1" },
+        { host: api.host, userKey: "user-1" },
+      ]);
 
-    values.clear();
-    listCalls = 0;
-    exportCalls = 0;
-    const filteredWorkspace = databricksWorkspace({
-      assistantPaths: false,
-      sandbox: false,
-      cache: {
-        operations: "readFile",
-        paths: "/Workspace/.assistant/note.txt",
-      },
-      paths: [
-        {
-          path: "/Workspace/.assistant",
-          writable: true,
-          createRoot: false,
+      values.clear();
+      listCalls = 0;
+      exportCalls = 0;
+      const filteredWorkspace = databricksWorkspace({
+        assistantPaths: false,
+        sandbox: false,
+        cache: {
+          operations: "readFile",
+          paths: "/Workspace/.assistant/note.txt",
         },
-      ],
-      pluginContext: {
-        getPlugins: () =>
-          new Map([
-            [
-              "files-cache",
-              {
-                exports: () => filesCache,
-              },
-            ],
-          ]),
-      },
-    });
-    const filteredContext = new RequestContext();
-    filteredContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
-    filteredContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
-    filteredContext.set(MASTRA_USER_KEY, {
-      id: "user-2",
-      executionContext: { client: appkitClient },
-    });
-    const filteredFilesystem = await filteredWorkspace.resolveFilesystem({
-      requestContext: filteredContext,
-    });
-    assert.ok(filteredFilesystem);
-    const listBaseline = listCalls;
-    await filteredFilesystem.readdir("/Workspace/.assistant");
-    await filteredFilesystem.readdir("/Workspace/.assistant");
-    assert.equal(listCalls, listBaseline + 2);
-    const filteredReadBaseline = exportCalls;
-    await filteredFilesystem.readFile("/Workspace/.assistant/note.txt", { encoding: "utf8" });
-    await filteredFilesystem.readFile("/Workspace/.assistant/note.txt", { encoding: "utf8" });
-    assert.equal(exportCalls, filteredReadBaseline + 1);
-    const uncachedReadBaseline = exportCalls;
-    await filteredFilesystem.readFile("/Workspace/.assistant/other.txt", { encoding: "utf8" });
-    await filteredFilesystem.readFile("/Workspace/.assistant/other.txt", { encoding: "utf8" });
-    assert.equal(exportCalls, uncachedReadBaseline + 2);
+        paths: [
+          {
+            path: "/Workspace/.assistant",
+            writable: true,
+            createRoot: false,
+          },
+        ],
+        pluginContext: {
+          getPlugins: () =>
+            new Map([
+              [
+                "files-cache",
+                {
+                  exports: () => filesCache,
+                },
+              ],
+            ]),
+        },
+      });
+      const filteredContext = new RequestContext();
+      filteredContext.set(MASTRA_SCOPES_KEY, ["workspace.workspace"]);
+      filteredContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
+      filteredContext.set(MASTRA_USER_KEY, {
+        id: "user-2",
+        executionContext: { client: appkitClient },
+      });
+      const filteredFilesystem = await filteredWorkspace.resolveFilesystem({
+        requestContext: filteredContext,
+      });
+      assert.ok(filteredFilesystem);
+      const listBaseline = listCalls;
+      await filteredFilesystem.readdir("/Workspace/.assistant");
+      await filteredFilesystem.readdir("/Workspace/.assistant");
+      assert.equal(listCalls, listBaseline + 2);
+      const filteredReadBaseline = exportCalls;
+      await filteredFilesystem.readFile("/Workspace/.assistant/note.txt", { encoding: "utf8" });
+      await filteredFilesystem.readFile("/Workspace/.assistant/note.txt", { encoding: "utf8" });
+      assert.equal(exportCalls, filteredReadBaseline + 1);
+      const uncachedReadBaseline = exportCalls;
+      await filteredFilesystem.readFile("/Workspace/.assistant/other.txt", { encoding: "utf8" });
+      await filteredFilesystem.readFile("/Workspace/.assistant/other.txt", { encoding: "utf8" });
+      assert.equal(exportCalls, uncachedReadBaseline + 2);
+    } finally {
+      await api.close();
+    }
   });
 
   it("lets native Mastra workspace tool configuration override approval defaults", async () => {

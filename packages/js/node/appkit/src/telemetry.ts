@@ -163,7 +163,7 @@ function requireNativeTracerProvider(manager: NativeTelemetryManager): TracerPro
 
 /**
  * Extend AppKit's native HTTP request filter without registering a second HTTP
- * instrumentation. AppKit 0.81 owns the instrumentation but does not expose a
+ * instrumentation. AppKit owns the instrumentation but does not expose a
  * public filter option, so this compatibility hook mutates its existing
  * singleton before `createApp()` registers it.
  */

@@ -35,10 +35,7 @@ export class AppKitProbeStore implements ProbeStore {
     const cache = appKitCacheManager();
     if (!cache) return undefined;
     return cache.get(
-      cache.generateKey(
-        [PROBE_CACHE_NAMESPACE, PROBE_CACHE_VERSION],
-        await storedKey(key, client),
-      ),
+      cache.generateKey([PROBE_CACHE_NAMESPACE, PROBE_CACHE_VERSION], await storedKey(key, client)),
     );
   }
 
@@ -51,10 +48,7 @@ export class AppKitProbeStore implements ProbeStore {
     const cache = appKitCacheManager();
     if (!cache) return;
     await cache.set(
-      cache.generateKey(
-        [PROBE_CACHE_NAMESPACE, PROBE_CACHE_VERSION],
-        await storedKey(key, client),
-      ),
+      cache.generateKey([PROBE_CACHE_NAMESPACE, PROBE_CACHE_VERSION], await storedKey(key, client)),
       value,
       { ttl: ttlSeconds },
     );
@@ -70,11 +64,7 @@ export class CapabilityProbeCache {
     private readonly store: ProbeStore = new AppKitProbeStore(),
   ) {}
 
-  async get(
-    key: string,
-    client: WorkspaceClient,
-    load: () => Promise<boolean>,
-  ): Promise<boolean> {
+  async get(key: string, client: WorkspaceClient, load: () => Promise<boolean>): Promise<boolean> {
     const probe = await getOrSet(
       this.processCache(client),
       key,
@@ -123,10 +113,7 @@ export class CapabilityProbeCache {
       : Math.min(this.options.positiveTtlMs, NEGATIVE_PROBE_TTL_MS);
   }
 
-  private async readStored(
-    key: string,
-    client: WorkspaceClient,
-  ): Promise<ProbeRecord | undefined> {
+  private async readStored(key: string, client: WorkspaceClient): Promise<ProbeRecord | undefined> {
     try {
       const parsed = ProbeRecordSchema.safeParse(await this.store.get(key, client));
       return parsed.success ? parsed.data : undefined;
@@ -169,8 +156,7 @@ export class CapabilityProbeCache {
   }
 
   private processCache(client: WorkspaceClient): ProcessProbeCache {
-    const owner =
-      client.config && typeof client.config === "object" ? (client.config as object) : client;
+    const owner = client;
     let cache = this.probes.get(owner);
     if (!cache) {
       cache = createCache({ maxEntries: this.options.maxEntries, useClone: false });
@@ -191,8 +177,8 @@ function appKitCacheManager(): CacheManager | undefined {
 
 async function storedKey(key: string, client: WorkspaceClient): Promise<string> {
   const headers = new Headers();
-  const host = (await client.config.getHost()).toString();
-  await client.config.authenticate(headers);
+  const host = await client.getHost();
+  await client.authenticate(headers);
   const identity = createHash("sha256")
     .update(host)
     .update("\0")

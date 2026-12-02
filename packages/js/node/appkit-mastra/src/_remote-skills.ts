@@ -48,7 +48,10 @@ import { tryGetExecutionContext } from "@dbx-tools/appkit";
 import type { WorkspaceClientLike } from "@dbx-tools/appkit";
 import { flushCache, getOrSet, projectCache } from "@dbx-tools/cache";
 import { spawn } from "@dbx-tools/core";
-import { DatabricksFileSystem, toLegacyWorkspaceClient } from "@dbx-tools/databricks";
+import {
+  createWorkspaceClientFromAuthentication,
+  DatabricksFileSystem,
+} from "@dbx-tools/databricks";
 import { type LocalFileSystem, tmpFS, rebuildFS, scratchFS } from "@dbx-tools/fs";
 import { findFiles } from "@dbx-tools/path";
 import {
@@ -791,8 +794,9 @@ async function openWritableWorkspace(
   basePath: string,
   client: WorkspaceClient,
 ): Promise<DatabricksFileSystem | undefined> {
+  const sdkClient = await createWorkspaceClientFromAuthentication(client);
   const fs = new DatabricksFileSystem({
-    client: toLegacyWorkspaceClient(client),
+    client: sdkClient,
     root: basePath,
     readOnly: false,
     createRoot: true,

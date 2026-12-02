@@ -30,8 +30,8 @@ import {
   getExecutionContext,
   type WorkspaceClient,
 } from "@databricks/appkit";
-import { type ContextLike, toContext } from "@dbx-tools/appkit";
-import { log, type PollContext, poll, toError } from "@dbx-tools/shared-core";
+import { type ContextLike, toContext } from "@dbx-tools/databricks";
+import { isRecord, log, type PollContext, poll, toError } from "@dbx-tools/shared-core";
 import {
   type GenieChatEvent,
   type GenieMessage,
@@ -188,33 +188,38 @@ export async function* genieChat(
         if (pollCtx.attempt > 0) {
           throw new Error("Genie did not return a conversation id; refusing to retry");
         }
-        const startResponse = await client.genie.startConversation({ space_id, content }, ctx);
-        conversationId = startResponse.conversation_id;
-        messageId = startResponse.message_id;
-        return startResponse.message!;
+        const startResponse = await genieRequest(client, {
+          path: `/api/2.0/genie/spaces/${encodeURIComponent(space_id)}/start-conversation`,
+          method: "POST",
+          body: { content },
+          signal: controller.signal,
+        });
+        if (!isRecord(startResponse)) throw new TypeError("Genie returned an invalid response");
+        conversationId = stringField(startResponse, "conversation_id");
+        messageId = stringField(startResponse, "message_id");
+        return GenieMessageSchema.parse(startResponse.message);
       }
       if (!messageId) {
         // First poll of a follow-up turn: append to the seeded conversation.
-        // `client.genie.createMessage` returns a `Waiter<GenieMessage>`
-        // (`{ ...message, wait: async () => ... }`). Strip `wait` here so
-        // downstream serializers (e.g. yaml.stringify) don't choke on the
-        // AsyncFunction value.
-        const { wait: _wait, ...createResponse } = await client.genie.createMessage(
-          { space_id, conversation_id: conversationId, content },
-          ctx,
+        const createResponse = GenieMessageSchema.parse(
+          await genieRequest(client, {
+            path: `/api/2.0/genie/spaces/${encodeURIComponent(space_id)}/conversations/${encodeURIComponent(conversationId)}/messages`,
+            method: "POST",
+            body: { content },
+            signal: controller.signal,
+          }),
         );
         messageId = createResponse.message_id;
         return createResponse;
       }
       // Subsequent polls: re-fetch the current message until its status becomes
       // terminal.
-      return client.genie.getMessage(
-        {
-          space_id,
-          conversation_id: conversationId,
-          message_id: messageId,
-        },
-        ctx,
+      return GenieMessageSchema.parse(
+        await genieRequest(client, {
+          path: `/api/2.0/genie/spaces/${encodeURIComponent(space_id)}/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
+          method: "GET",
+          signal: controller.signal,
+        }),
       );
     };
 
@@ -357,4 +362,34 @@ async function getWorkspaceClient(options?: GenieChatOptions): Promise<Workspace
     // Not inside an AppKit request context; fall through to default auth.
   }
   return createWorkspaceClient();
+}
+
+async function genieRequest(
+  client: WorkspaceClient,
+  options: {
+    path: string;
+    method: "GET" | "POST";
+    body?: unknown;
+    signal: AbortSignal;
+  },
+): Promise<unknown> {
+  const response = await client.request({
+    path: options.path,
+    method: options.method,
+    headers: new Headers({
+      accept: "application/json",
+      ...(options.body === undefined ? {} : { "content-type": "application/json" }),
+    }),
+    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    signal: options.signal,
+  });
+  return response.json();
+}
+
+function stringField(value: Record<string, unknown>, name: string): string {
+  const field = value[name];
+  if (typeof field !== "string" || !field) {
+    throw new TypeError(`Genie response did not include ${name}`);
+  }
+  return field;
 }

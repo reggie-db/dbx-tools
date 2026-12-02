@@ -24,7 +24,10 @@ import {
   type FilesCacheScope,
   filesCache as filesCachePlugin,
 } from "@dbx-tools/appkit";
-import { DatabricksFileSystem, toLegacyWorkspaceClient } from "@dbx-tools/databricks";
+import {
+  createWorkspaceClientFromAuthentication,
+  DatabricksFileSystem,
+} from "@dbx-tools/databricks";
 import { LocalFileSystem } from "@dbx-tools/fs";
 import { type PathMatchInput, findFiles, toPathMatcher } from "@dbx-tools/path";
 import {
@@ -485,7 +488,7 @@ async function resolveFilesCacheScope(context: DatabricksWorkspaceContext): Prom
   return {
     client,
     scope: {
-      host: (await client.config.getHost()).toString(),
+      host: await client.getHost(),
       userKey: resolveUserKey(requestContext),
       ...(process.env.DATABRICKS_WORKSPACE_ID?.trim()
         ? { workspaceId: process.env.DATABRICKS_WORKSPACE_ID.trim() }
@@ -1053,7 +1056,7 @@ async function databricksFilesystem(
   | undefined
 > {
   const fs = new DatabricksFileSystem({
-    client: () => toLegacyWorkspaceClient(requestWorkspaceClient(client)),
+    client: () => createWorkspaceClientFromAuthentication(requestWorkspaceClient(client)),
     root,
     readOnly,
     createRoot,

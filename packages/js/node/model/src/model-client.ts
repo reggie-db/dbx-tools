@@ -8,10 +8,7 @@
  *
  * @module
  */
-import {
-  createAuthClient,
-  type AuthClient,
-} from "@dbx-tools/auth";
+import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
 import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import type { CatalogModelRecord } from "@dbx-tools/dbx-model-catalog/browser";
 import { isRecord, urlBuilder } from "@dbx-tools/shared-core";
@@ -35,6 +32,7 @@ import {
   clearServingEndpointsCache,
   DEFAULT_MODEL_CACHE_TTL_MS,
   listServingEndpoints,
+  type LegacyModelServingClient,
   type WorkspaceClientLike,
 } from "./model-catalog.ts";
 import { modelServingApi, prefersSystemModelService, systemModelService } from "./policy.ts";
@@ -278,10 +276,7 @@ function catalogueIdentity(client: DatabricksModelClient): string {
 }
 
 function workspaceClientFor(client: DatabricksModelClient): WorkspaceClientLike {
-  type ServingEndpoints = WorkspaceClientLike["servingEndpoints"];
-  type QueryInput = Parameters<ServingEndpoints["query"]>[0];
-  type QueryResult = Awaited<ReturnType<ServingEndpoints["query"]>>;
-  const servingEndpoints: WorkspaceClientLike["servingEndpoints"] = {
+  const servingEndpoints: LegacyModelServingClient["servingEndpoints"] = {
     async *list() {
       const response = await client.request("/api/2.0/serving-endpoints");
       if (!isRecord(response) || !Array.isArray(response.endpoints)) {
@@ -289,11 +284,11 @@ function workspaceClientFor(client: DatabricksModelClient): WorkspaceClientLike 
       }
       yield* response.endpoints;
     },
-    async query(request: QueryInput): Promise<QueryResult> {
-      return (await client.request(
-        `/serving-endpoints/${encodeURIComponent(request.name)}/invocations`,
-        { method: "POST", body: JSON.stringify({ input: request.input }) },
-      )) as QueryResult;
+    async query(request) {
+      return client.request(`/serving-endpoints/${encodeURIComponent(request.name)}/invocations`, {
+        method: "POST",
+        body: JSON.stringify({ input: request.input }),
+      });
     },
   };
   return { servingEndpoints };

@@ -136,9 +136,8 @@ function isOpenAiFamily(endpoint: string): boolean {
  * which SDK version resolved in its tree.
  */
 export interface AuthenticatingClientLike {
-  config: {
-    authenticate(headers: Headers): Promise<void>;
-  };
+  authenticate?(headers: Headers): Promise<void>;
+  config?: { authenticate(headers: Headers): Promise<void> };
 }
 
 /**
@@ -150,7 +149,13 @@ export async function authHeaders(
   client: AuthenticatingClientLike,
 ): Promise<Record<string, string>> {
   const headers = new Headers();
-  await client.config.authenticate(headers);
+  if (client.authenticate) {
+    await client.authenticate(headers);
+  } else if (client.config) {
+    await client.config.authenticate(headers);
+  } else {
+    throw new TypeError("Workspace client does not expose authentication");
+  }
   const out: Record<string, string> = {};
   headers.forEach((value, key) => {
     out[key] = value;

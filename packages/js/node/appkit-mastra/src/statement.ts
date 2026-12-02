@@ -20,7 +20,6 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { toContext } from "@dbx-tools/appkit";
 import { toNumber } from "@dbx-tools/shared-core";
 import {
   type GenieDatasetData,
@@ -52,20 +51,21 @@ function coerceCell(cell: string | null): unknown {
   return toNumber(cell, { separators: false, percent: false }) ?? cell;
 }
 
-type StatementResponse = Awaited<ReturnType<WorkspaceClient["statementExecution"]["getStatement"]>>;
+type StatementResponse = Awaited<
+  ReturnType<WorkspaceClient["statementExecution"]["getStatementResult"]>
+>;
 
 async function fetchStatementResponse(
   client: WorkspaceClient,
   statementId: string,
   signal?: AbortSignal,
 ): Promise<StatementResponse> {
-  const context = signal ? toContext(signal) : undefined;
-  return client.statementExecution.getStatement({ statement_id: statementId }, context);
+  return client.statementExecution.getStatementResult({ statementId }, { signal });
 }
 
 function normalizedStatementData(response: StatementResponse, limit?: number): GenieDatasetData {
   const columns = (response.manifest?.schema?.columns ?? []).map((column) => column.name ?? "");
-  const dataArray = (response.result?.data_array ?? []) as Array<Array<string | null>>;
+  const dataArray = (response.result?.dataArray ?? []) as Array<Array<string | null>>;
   const sliced = limit !== undefined && limit >= 0 ? dataArray.slice(0, limit) : dataArray;
   const rows = sliced.map((row) => {
     const record: Record<string, unknown> = {};
@@ -77,18 +77,18 @@ function normalizedStatementData(response: StatementResponse, limit?: number): G
   return {
     columns,
     rows,
-    rowCount: response.manifest?.total_row_count ?? dataArray.length,
+    rowCount: Number(response.manifest?.totalRowCount ?? dataArray.length),
   };
 }
 
 function visualizationData(response: StatementResponse, limit?: number): GenieVisualizationData {
-  const dataArray = (response.result?.data_array ?? []) as Array<Array<string | null>>;
+  const dataArray = (response.result?.dataArray ?? []) as Array<Array<string | null>>;
   return GenieVisualizationDataSchema.parse({
     manifest: {
       schema: {
         columns: (response.manifest?.schema?.columns ?? []).map((column) => ({
           name: column.name,
-          type_name: column.type_name,
+          type_name: column.typeName,
         })),
       },
     },

@@ -281,7 +281,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
       handler: async (req, res) => {
         await this.respond(res, "universalSearch", () => {
           const request = universalSearchRequestSchema.parse(req.body ?? {});
-          return this.asUser(req).runUniversalSearch(request);
+          return this._asUserScoped(req).runUniversalSearch(request);
         });
       },
     });
@@ -304,7 +304,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
           return;
         }
         await this.respond(res, "addDocuments", () =>
-          this.asUser(req).runAddDocuments(req.body ?? {}),
+          this._asUserScoped(req).runAddDocuments(req.body ?? {}),
         );
       },
     });
@@ -319,7 +319,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
           return;
         }
         await this.respond(res, "createIndex", () =>
-          this.asUser(req).runCreateIndex(req.body ?? {}),
+          this._asUserScoped(req).runCreateIndex(req.body ?? {}),
         );
       },
     });
@@ -333,7 +333,9 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
           res.status(403).json({ error: "the index write surface is disabled" });
           return;
         }
-        await this.respond(res, "syncIndex", () => this.asUser(req).runSyncIndex(req.body ?? {}));
+        await this.respond(res, "syncIndex", () =>
+          this._asUserScoped(req).runSyncIndex(req.body ?? {}),
+        );
       },
     });
   }

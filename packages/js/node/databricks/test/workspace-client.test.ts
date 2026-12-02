@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { AuthType } from "@dbx-tools/shared-auth";
 
-import { waitForWorkspaceAuth, type WorkspaceClient } from "../src/workspace-client.ts";
+import {
+  createWorkspaceClient,
+  refreshWorkspaceClientAuthentication,
+  waitForWorkspaceAuth,
+  type WorkspaceClient,
+} from "../src/workspace-client.ts";
 
 function fakeClient(me: () => Promise<{ userName: string }>): WorkspaceClient {
   return { currentUser: { me } } as unknown as WorkspaceClient;
@@ -36,5 +42,24 @@ describe("waitForWorkspaceAuth", () => {
       /stopped/,
     );
     assert.equal(calls, 1);
+  });
+});
+
+describe("Databricks workspace client authentication", () => {
+  it("delegates SDK authentication to the selected dbx-tools auth client", async () => {
+    const client = await createWorkspaceClient({
+      profile: "SELECTED",
+      host: "https://example.cloud.databricks.com",
+      workspaceId: "1234567890123456",
+      authType: AuthType.PersonalAccessToken,
+      accessToken: "profile-token",
+    });
+    const headers = new Headers();
+
+    await client.config.authenticate(headers);
+
+    assert.equal(headers.get("authorization"), "Bearer profile-token");
+    assert.equal(headers.get("x-databricks-workspace-id"), "1234567890123456");
+    assert.equal(await refreshWorkspaceClientAuthentication(client), true);
   });
 });

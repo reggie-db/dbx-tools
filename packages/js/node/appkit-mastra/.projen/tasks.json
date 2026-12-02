@@ -99,7 +99,10 @@
       "description": "Run tests",
       "steps": [
         {
-          "exec": "bun test test --pass-with-no-tests"
+          "exec": "bun test test --pass-with-no-tests --path-ignore-patterns=test/toolkit.test.ts --path-ignore-patterns=test/genie-visualization-route.test.ts --path-ignore-patterns=test/embed-route.test.ts"
+        },
+        {
+          "exec": "bunx vitest run test/toolkit.test.ts test/genie-visualization-route.test.ts test/embed-route.test.ts"
         }
       ]
     },

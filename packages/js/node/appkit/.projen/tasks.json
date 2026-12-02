@@ -99,7 +99,10 @@
       "description": "Run tests",
       "steps": [
         {
-          "exec": "bun test test --pass-with-no-tests"
+          "exec": "bun test test --pass-with-no-tests --path-ignore-patterns=test/native-lifecycle.test.ts --path-ignore-patterns=test/plugin-registry.test.ts --path-ignore-patterns=test/debug-capture.test.ts"
+        },
+        {
+          "exec": "bunx vitest run test/native-lifecycle.test.ts test/plugin-registry.test.ts test/debug-capture.test.ts"
         }
       ]
     },

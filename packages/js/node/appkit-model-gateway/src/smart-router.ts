@@ -143,8 +143,7 @@ export class SmartRouterService {
     this.context = new SmartRouterContextBuilder(this.settings.contextTokenBudget);
     this.probeCache = new CapabilityProbeCache(
       {
-        cacheTtlMs:
-          Math.max(this.settings.probeRefreshIntervalMs, this.settings.probeTtlMs) * 2,
+        cacheTtlMs: Math.max(this.settings.probeRefreshIntervalMs, this.settings.probeTtlMs) * 2,
         maxEntries: 32,
         positiveTtlMs: this.settings.probeTtlMs,
         refreshIntervalMs: this.settings.probeRefreshIntervalMs,
@@ -220,14 +219,14 @@ export class SmartRouterService {
     const offered = uniqueCandidates(candidates);
     const requestedKey = probeKey(offered, this.settings.routerName);
     this.rememberProbeKey(client, requestedKey);
-    const keys = this.probeKeys.get(client.config as object) ?? new Set([requestedKey]);
+    const keys = this.probeKeys.get(client) ?? new Set([requestedKey]);
     for (const key of keys) {
       this.probeCache.set(key, client, false);
     }
   }
 
   private rememberProbeKey(client: WorkspaceClient, key: string): void {
-    const owner = client.config as object;
+    const owner = client;
     let keys = this.probeKeys.get(owner);
     if (!keys) {
       keys = new Set();

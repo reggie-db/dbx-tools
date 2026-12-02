@@ -28,7 +28,7 @@ export type { MetadataCacheOptions, MetadataCacheMergeInput, MetadataCache } fro
 export { refreshModelCatalog, hydrateModelCatalog, modelCatalogRecordFor, modelCatalogPolicyRecordFor, modelRateLimitsFor, modelLatencyFor, modelRankingsFor, modelTemperatureSupportFor, estimateModelTokenPrice, reasoningModelCatalogue, rememberReasoningLevels, learnReasoningLevelsFromError, modelReasoningLevelsFor, modelReasoningEffortsFor, modelDefaultReasoningEffortFor, modelCatalogUpdatedAt } from "./src/metadata.ts";
 export type { ModelTokenUsage, EstimateModelTokenPriceOptions, ModelTokenPriceEstimate } from "./src/metadata.ts";
 export { DEFAULT_MODEL_CACHE_TTL_MS, DEFAULT_FUZZY_THRESHOLD, listServingEndpoints, listServingEndpointsUncached, clearServingEndpointsCache, searchServingEndpoints, resolveModelId } from "./src/model-catalog.ts";
-export type { WorkspaceClientLike, ListServingEndpointsOptions } from "./src/model-catalog.ts";
+export type { LegacyModelServingClient, WorkspaceClientLike, ListServingEndpointsOptions } from "./src/model-catalog.ts";
 export { DEFAULT_MODEL_CLIENT_CACHE_TTL_MS, createModelClient, createModelClientWithDatabricksClient } from "./src/model-client.ts";
 export type { ModelAuthOptions, ModelClientOptions, ModelClientStatus, ModelProtocol, ModelRouteInput, ModelRoute, ModelClient } from "./src/model-client.ts";
 export { ModelFamily, modelFamily, modelFamilyRank, modelSearchQuery, inheritsNativeWebSearch, modelServiceName, systemModelService, prefersSystemModelService, isOpenWeightsGpt, isOpenWeightsModel, modelReasoningEfforts, modelSupportsTools, endpointSupportsTools, isResponsesOnly, modelServingApi, modelServiceNames } from "./src/policy.ts";

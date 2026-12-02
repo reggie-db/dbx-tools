@@ -182,7 +182,7 @@ export async function stampRequestContextUser(
     userName = executionContext.userName;
     email = executionContext.userEmail ?? email;
   } else if (process.env.NODE_ENV === "development") {
-    const currentUser = await executionContext.client.currentUser.me();
+    const currentUser = await executionContext.client.currentUser.me({});
     userName = currentUser?.userName;
     email = currentUser?.emails?.filter((email) => email.primary).find((email) => email.value)
       ?.value as string;

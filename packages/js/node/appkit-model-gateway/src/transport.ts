@@ -53,7 +53,7 @@ export interface DatabricksTransportRequest {
 /** Execute a direct route with SDK-owned authentication and an unbuffered response body. */
 export async function fetchDatabricks(request: DatabricksTransportRequest): Promise<Response> {
   const client = request.client ?? getExecutionContext().client;
-  const host = (await client.config.getHost()).toString();
+  const host = await client.getHost();
   const headers = new Headers({ "content-type": "application/json" });
   request.headers.forEach((value, name) => {
     const normalized = name.toLowerCase();

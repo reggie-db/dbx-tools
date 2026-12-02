@@ -194,7 +194,7 @@ async function translationModel(
   client: WorkspaceClient = getExecutionContext().client,
   fetcher?: typeof globalThis.fetch,
 ): Promise<LanguageModel> {
-  const host = (await client.config.getHost()).toString();
+  const host = await client.getHost();
   const headers = await invoke.authHeaders(client);
   const protocol = translationProtocol(route);
   logger.debug("selected translation provider", { model: route.target.id, protocol });

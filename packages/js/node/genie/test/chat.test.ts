@@ -69,60 +69,49 @@ describe("genieChat Agent Mode", () => {
       },
     ];
     const client = {
-      apiClient: {
-        request: async (request: {
-          path: string;
-          raw: boolean;
-          payload: Record<string, unknown>;
-        }) => {
-          assert.equal(request.path, `/api/2.0/genie/agents/${AGENT_ID}/responses`);
-          assert.equal(request.raw, true);
-          assert.deepEqual(request.payload, {
-            input: [
-              {
-                type: "message",
-                role: "user",
-                content: [{ type: "input_text", text: submittedContent }],
+      request: async (request: { path: string; body?: string }) => {
+        assert.equal(request.path, `/api/2.0/genie/agents/${AGENT_ID}/responses`);
+        assert.deepEqual(JSON.parse(request.body ?? "null"), {
+          input: [
+            {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: submittedContent }],
+            },
+          ],
+        });
+        return new Response(
+          agentStream([
+            {
+              type: "response.created",
+              sequence_number: 0,
+              response: {
+                id: "response-1",
+                status: "in_progress",
+                conversation_id: "conversation-1",
+                output: [],
               },
-            ],
-          });
-          return {
-            contents: agentStream([
-              {
-                type: "response.created",
-                sequence_number: 0,
-                response: {
-                  id: "response-1",
-                  status: "in_progress",
-                  conversation_id: "conversation-1",
-                  output: [],
-                },
+            },
+            ...output.map((item, output_index) => ({
+              type: "response.output_item.done",
+              sequence_number: output_index + 1,
+              output_index,
+              item,
+            })),
+            {
+              type: "response.completed",
+              sequence_number: 5,
+              response: {
+                id: "response-1",
+                status: "completed",
+                conversation_id: "conversation-1",
+                created_at: 1_748_383_200,
+                output,
               },
-              ...output.map((item, output_index) => ({
-                type: "response.output_item.done",
-                sequence_number: output_index + 1,
-                output_index,
-                item,
-              })),
-              {
-                type: "response.completed",
-                sequence_number: 5,
-                response: {
-                  id: "response-1",
-                  status: "completed",
-                  conversation_id: "conversation-1",
-                  created_at: 1_748_383_200,
-                  output,
-                },
-              },
-            ]),
-          };
-        },
-      },
-      genie: {
-        startConversation: async () => {
-          throw new Error("polling must not run");
-        },
+            },
+          ]),
+          { headers: { "content-type": "text/event-stream" } },
+        );
       },
     } as unknown as WorkspaceClient;
 
@@ -147,13 +136,11 @@ describe("genieChat Agent Mode", () => {
 
   it("falls back to polling when Agent Mode is unavailable", async () => {
     const client = {
-      apiClient: {
-        request: async () => {
+      request: async (request: { path: string }) => {
+        if (request.path.endsWith("/responses")) {
           throw new Error("FEATURE_DISABLED: preview toggle is off");
-        },
-      },
-      genie: {
-        startConversation: async () => ({
+        }
+        return Response.json({
           conversation_id: "poll-conversation",
           message_id: "poll-message",
           message: {
@@ -164,7 +151,7 @@ describe("genieChat Agent Mode", () => {
             content: "Fallback question",
             status: "COMPLETED",
           },
-        }),
+        });
       },
     } as unknown as WorkspaceClient;
 
@@ -181,10 +168,8 @@ describe("genieChat Agent Mode", () => {
 
   it("fails instead of polling when Agent Mode is required", async () => {
     const client = {
-      apiClient: {
-        request: async () => {
-          throw new Error("FEATURE_DISABLED: preview toggle is off");
-        },
+      request: async () => {
+        throw new Error("FEATURE_DISABLED: preview toggle is off");
       },
     } as unknown as WorkspaceClient;
 
@@ -200,9 +185,9 @@ describe("genieChat Agent Mode", () => {
 
   it("projects a cancelled Agent Mode response as terminal", async () => {
     const client = {
-      apiClient: {
-        request: async () => ({
-          contents: agentStream([
+      request: async () =>
+        new Response(
+          agentStream([
             {
               type: "response.completed",
               response: {
@@ -213,8 +198,7 @@ describe("genieChat Agent Mode", () => {
               },
             },
           ]),
-        }),
-      },
+        ),
     } as unknown as WorkspaceClient;
 
     const messages = [];
@@ -229,16 +213,15 @@ describe("genieChat Agent Mode", () => {
 
   it("rejects malformed Agent Mode SSE events", async () => {
     const client = {
-      apiClient: {
-        request: async () => ({
-          contents: agentStream([
+      request: async () =>
+        new Response(
+          agentStream([
             {
               type: "response.created",
               response: { status: "in_progress", output: [] },
             },
           ]),
-        }),
-      },
+        ),
     } as unknown as WorkspaceClient;
 
     await assert.rejects(async () => {
@@ -253,25 +236,23 @@ describe("genieChat Agent Mode", () => {
   it("rejects premature EOF and cancels the server response", async () => {
     const requests: string[] = [];
     const client = {
-      apiClient: {
-        request: async (request: { path: string }) => {
-          requests.push(request.path);
-          return request.path.endsWith("/cancel")
-            ? {}
-            : {
-                contents: agentStream([
-                  {
-                    type: "response.created",
-                    response: {
-                      id: "response-1",
-                      status: "in_progress",
-                      conversation_id: "conversation-1",
-                      output: [],
-                    },
+      request: async (request: { path: string }) => {
+        requests.push(request.path);
+        return request.path.endsWith("/cancel")
+          ? Response.json({})
+          : new Response(
+              agentStream([
+                {
+                  type: "response.created",
+                  response: {
+                    id: "response-1",
+                    status: "in_progress",
+                    conversation_id: "conversation-1",
+                    output: [],
                   },
-                ]),
-              };
-        },
+                },
+              ]),
+            );
       },
     } as unknown as WorkspaceClient;
 
@@ -309,11 +290,9 @@ describe("genieChat Agent Mode", () => {
       },
     });
     const client = {
-      apiClient: {
-        request: async (request: { path: string }) => {
-          requests.push(request.path);
-          return request.path.endsWith("/cancel") ? {} : { contents: stream };
-        },
+      request: async (request: { path: string }) => {
+        requests.push(request.path);
+        return request.path.endsWith("/cancel") ? Response.json({}) : new Response(stream);
       },
     } as unknown as WorkspaceClient;
 

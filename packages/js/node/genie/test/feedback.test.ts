@@ -6,11 +6,9 @@ describe("Genie message feedback", () => {
   it("posts rating and comment to the targeted Agent Mode message", async () => {
     const requests: unknown[] = [];
     const client = {
-      apiClient: {
-        request: async (request: unknown) => {
-          requests.push(request);
-          return {};
-        },
+      request: async (request: unknown) => {
+        requests.push(request);
+        return Response.json({});
       },
     };
     await sendGenieMessageFeedback(
@@ -27,12 +25,12 @@ describe("Genie message feedback", () => {
       {
         path: "/api/2.0/genie/spaces/space-1/conversations/conversation-1/messages/message-1/feedback",
         method: "POST",
-        payload: {
+        body: JSON.stringify({
           rating: "NEGATIVE",
           comment: "The answer missed the date filter.",
-        },
-        headers: new Headers(),
-        raw: false,
+        }),
+        headers: new Headers({ "content-type": "application/json" }),
+        signal: undefined,
       },
     ]);
   });

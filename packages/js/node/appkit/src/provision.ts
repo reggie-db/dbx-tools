@@ -16,11 +16,10 @@
 
 import { createLakebasePool, ValidationError } from "@databricks/appkit";
 import { configUtils } from "@dbx-tools/core";
+import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { postgresConnectionOptions, quotePostgresIdentifier } from "@dbx-tools/postgres";
 import { log, isDatabricksAppEnv, parseList, toError, type Logger } from "@dbx-tools/shared-core";
 import { z } from "zod";
-
-import { createWorkspaceClient } from "./databricks.ts";
 
 const defaultLogger = log.logger("provision");
 
@@ -259,7 +258,7 @@ export async function provisionLakebaseAccess(
   // (host/database/endpoint) but not the identity, so createLakebasePool's
   // synchronous username lookup would otherwise throw. The auth-backed AppKit
   // client retains dbx-tools profile selection and interactive CLI recovery.
-  const workspaceClient = (await createWorkspaceClient()).toLegacyWorkspaceClient();
+  const workspaceClient = await createWorkspaceClient();
   const pool = createLakebasePool(
     postgresConnectionOptions({
       user: role,

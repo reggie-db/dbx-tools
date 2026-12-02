@@ -207,7 +207,7 @@ const webRuntime = runtime.createWebSearchRuntime({
 
 // web_search needs the OBO client + host from the active execution context:
 const ctx = getExecutionContext();
-const host = (await ctx.client.config.getHost()).toString();
+const host = await ctx.client.getHost();
 
 const result = await search.runWebSearch(
   { query: "unity catalog lineage best practices" },

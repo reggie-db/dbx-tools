@@ -60,13 +60,13 @@ catalog:
   "@types/node": ^24.6.0
   "@types/express": ^5.0.5
   express: ^5.1.0
-  zod: 4.3.6
+  zod: 4.6.7
   typescript: ^5.9.3
   commander: ^15.0.0
   "@clack/prompts": ^1.7.0
-  "@databricks/appkit": 0.81.0
-  "@databricks/appkit-ui": 0.81.0
-  "@databricks/sdk-experimental": ^0.17.0
+  "@databricks/appkit": 0.106.0
+  "@databricks/appkit-ui": 0.106.0
+  "@databricks/sdk-experimental": 0.18.1
   "@dbx-tools/dbx-model-catalog": ^0.1.9
   "@types/json-schema": ^7
   "@types/pg": ^8

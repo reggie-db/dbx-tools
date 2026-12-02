@@ -198,7 +198,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           writeEvent(res, { event: validated.type, data: validated });
         };
         try {
-          const generated = await this.asUser(req)
+          const generated = await this._asUserScoped(req)
             .requireOperations()
             .generateBrand(parsed.data, signal, send);
           await this.rememberBrand(this.brandHistoryUser(req), parsed.data, generated).catch(

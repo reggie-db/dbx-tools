@@ -23,7 +23,7 @@
  * @module
  */
 
-import { ExecutionError } from "@databricks/appkit";
+import { createLakebasePool, ExecutionError } from "@databricks/appkit";
 import { postgresConnectionOptions } from "@dbx-tools/postgres";
 import {
   log,
@@ -41,7 +41,7 @@ import type {
   SearchResult,
   UpsertResult,
 } from "@dbx-tools/shared-search";
-import { Pool, type PoolClient, type PoolConfig } from "pg";
+import type { Pool, PoolClient, PoolConfig } from "pg";
 
 const logger = log.logger("search/lakebase");
 
@@ -132,7 +132,7 @@ export class LakebaseSearchBackend {
     private readonly poolSource: LakebasePoolSource,
     private readonly schema = "public",
     /** How a pool is built from the resolved config. Overridable for tests. */
-    private readonly poolFactory: (config: PoolConfig) => Pool = (config) => new Pool(config),
+    private readonly poolFactory: (config: PoolConfig) => Pool = createLakebasePool,
   ) {}
 
   /** Lazily build (and cache) the pg pool from the resolved Lakebase config. */

@@ -79,13 +79,11 @@ function route(): GatewayRoute {
 
 function workspaceClient(): WorkspaceClient {
   return {
-    config: {
-      async getHost() {
-        return new URL("https://example.cloud.databricks.com");
-      },
-      async authenticate(headers: Headers) {
-        headers.set("authorization", "Bearer token");
-      },
+    async getHost() {
+      return new URL("https://example.cloud.databricks.com");
+    },
+    async authenticate(headers: Headers) {
+      headers.set("authorization", "Bearer token");
     },
   } as unknown as WorkspaceClient;
 }

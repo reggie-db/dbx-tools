@@ -5,7 +5,6 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { toContext } from "@dbx-tools/appkit";
 import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import { errorContext } from "@dbx-tools/shared-core";
 import { z } from "zod";
@@ -80,15 +79,12 @@ export class ManagedAgentMemoryClient {
 
   async available(signal?: AbortSignal): Promise<boolean> {
     try {
-      await this.client.apiClient.request(
-        {
-          path: `/api/2.0/agents/memory-stores/${encodeURIComponent(this.memoryStore)}`,
-          method: "GET",
-          headers: new Headers({ accept: "application/json" }),
-          raw: false,
-        },
-        signal ? toContext(signal) : undefined,
-      );
+      await this.client.request({
+        path: `/api/2.0/agents/memory-stores/${encodeURIComponent(this.memoryStore)}`,
+        method: "GET",
+        headers: new Headers({ accept: "application/json" }),
+        signal,
+      });
       return true;
     } catch (error) {
       if (errorContext(error).hasStatusCode(403, 404)) return false;
@@ -103,23 +99,22 @@ export class ManagedAgentMemoryClient {
     signal?: AbortSignal;
   }): Promise<ManagedMemorySearchResult[]> {
     const response = SearchMemoryResponseSchema.parse(
-      await this.client.apiClient.request(
-        {
+      await this.client
+        .request({
           path: `/api/2.0/agents/memory-stores/${encodeURIComponent(this.memoryStore)}/entries:search`,
           method: "POST",
           headers: new Headers({
             accept: "application/json",
             "content-type": "application/json",
           }),
-          raw: false,
-          payload: {
+          body: JSON.stringify({
             actor_id: input.actorId,
             query: input.query,
             page_size: input.limit,
-          },
-        },
-        input.signal ? toContext(input.signal) : undefined,
-      ),
+          }),
+          signal: input.signal,
+        })
+        .then((result) => result.json()),
     );
     if (response.results) {
       return response.results.map((result) => ({
@@ -159,25 +154,24 @@ export class ManagedAgentMemoryClient {
     signal?: AbortSignal;
   }): Promise<ManagedMemoryEntry> {
     return ManagedMemoryEntrySchema.parse(
-      await this.client.apiClient.request(
-        {
+      await this.client
+        .request({
           path: `/api/2.0/agents/memory-stores/${encodeURIComponent(this.memoryStore)}/entries`,
           method: "POST",
           headers: new Headers({
             accept: "application/json",
             "content-type": "application/json",
           }),
-          raw: false,
-          payload: {
+          body: JSON.stringify({
             actor_id: input.actorId,
             path: input.path,
             content: input.content,
             ...(input.description ? { description: input.description } : {}),
             source_type: "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
-          },
-        },
-        input.signal ? toContext(input.signal) : undefined,
-      ),
+          }),
+          signal: input.signal,
+        })
+        .then((result) => result.json()),
     );
   }
 
@@ -187,20 +181,19 @@ export class ManagedAgentMemoryClient {
     signal?: AbortSignal;
   }): Promise<ManagedMemoryEntry[]> {
     const response = ListMemoryResponseSchema.parse(
-      await this.client.apiClient.request(
-        {
+      await this.client
+        .request({
           path: `/api/2.0/agents/memory-stores/${encodeURIComponent(this.memoryStore)}/entries`,
           method: "GET",
           headers: new Headers({ accept: "application/json" }),
           query: {
             actor_id: input.actorId,
             path: input.path,
-            page_size: 100,
+            page_size: "100",
           },
-          raw: false,
-        },
-        input.signal ? toContext(input.signal) : undefined,
-      ),
+          signal: input.signal,
+        })
+        .then((result) => result.json()),
     );
     return (response.managed_memory_entries ?? []).filter((entry) => entry.path === input.path);
   }

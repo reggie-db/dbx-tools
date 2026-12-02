@@ -108,10 +108,8 @@ describe("ModelGateway model discovery", () => {
     const primaryWorkspace = `https://profile-cache-${Date.now()}.example.com`;
     const fallbackWorkspace = `https://profile-fallback-${Date.now()}.example.com`;
     const primaryClient = {
-      config: {
-        async getHost() {
-          return new URL(primaryWorkspace);
-        },
+      async getHost() {
+        return new URL(primaryWorkspace);
       },
       servingEndpoints: {
         async *list() {
@@ -125,10 +123,8 @@ describe("ModelGateway model discovery", () => {
       },
     } as unknown as WorkspaceClient;
     const fallbackClient = {
-      config: {
-        async getHost() {
-          return new URL(fallbackWorkspace);
-        },
+      async getHost() {
+        return new URL(fallbackWorkspace);
       },
       servingEndpoints: {
         async *list() {

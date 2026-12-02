@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import {
   createTestPluginContext,
@@ -9,6 +8,7 @@ import {
 import { genieVisualizationDownloadPath } from "@dbx-tools/shared-genie";
 import { genieVisualizationImagePath } from "@dbx-tools/shared-mastra";
 import express from "express";
+import { describe, it } from "vitest";
 import { MastraPlugin } from "../src/plugin.ts";
 
 const reference = {
@@ -33,27 +33,22 @@ describe("Genie visualization image route", () => {
     const requests: string[] = [];
     let upstreamStatus: number | undefined;
     const userClient = {
-      apiClient: {
-        request: async (request: { path: string; raw: boolean }) => {
-          const context = getExecutionContext();
-          assert.equal("isUserContext" in context, true);
-          assert.equal("userId" in context && context.userId, "viewer-1");
-          assert.equal(request.raw, true);
-          requests.push(request.path);
-          if (upstreamStatus) {
-            throw Object.assign(new Error("Private upstream detail"), {
-              statusCode: upstreamStatus,
-            });
-          }
-          return { "content-type": "image/png", contents: new Response(png).body };
-        },
+      request: async (request: { path: string }) => {
+        const context = getExecutionContext();
+        assert.equal("isUserContext" in context, true);
+        assert.equal("userId" in context && context.userId, "viewer-1");
+        requests.push(request.path);
+        if (upstreamStatus) {
+          throw Object.assign(new Error("Private upstream detail"), {
+            statusCode: upstreamStatus,
+          });
+        }
+        return new Response(png, { headers: { "content-type": "image/png" } });
       },
     } as unknown as WorkspaceClient;
     const serviceClient = {
-      apiClient: {
-        request: async () => {
-          throw new Error("Must never use service principal");
-        },
+      request: async () => {
+        throw new Error("Must never use service principal");
       },
     } as unknown as WorkspaceClient;
     const fixture = createTestPluginContext();

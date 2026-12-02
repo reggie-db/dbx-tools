@@ -5,7 +5,7 @@
  */
 
 import { ExecutionError } from "@databricks/appkit";
-import { toContext } from "@dbx-tools/appkit";
+import { createWorkspaceClientFromAuthentication, toContext } from "@dbx-tools/databricks";
 import { id } from "@dbx-tools/shared-core";
 import type { BrandContext } from "@dbx-tools/shared-core";
 import {
@@ -261,7 +261,7 @@ export async function createGeneratorDashboard(
   if (identity.principal !== input.location.principal) {
     throw new ExecutionError("Dashboard principal does not match the active OBO user");
   }
-  const legacy = identity.userClient.toLegacyWorkspaceClient();
+  const legacy = await createWorkspaceClientFromAuthentication(identity.userClient);
   const parentPath = `/Workspace/Users/${identity.principal}/.dbx-tools/generator/${input.location.schema}`;
   const context = signal ? toContext(signal) : undefined;
   await legacy.workspace.mkdirs({ path: parentPath }, context);

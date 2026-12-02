@@ -260,7 +260,7 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
   }
 
   private routeRuntime(index: ResolvedLakebaseIndex, req: express.Request): this {
-    return index.config.auth === "on-behalf-of-user" ? this.asUser(req) : this;
+    return index.config.auth === "on-behalf-of-user" ? this._asUserScoped(req) : this;
   }
 
   private requireBackend(index: ResolvedLakebaseIndex): LakebaseSearchBackend {

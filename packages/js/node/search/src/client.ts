@@ -21,7 +21,12 @@
 
 import { ExecutionError, getExecutionContext } from "@databricks/appkit";
 import { Context } from "@databricks/sdk-experimental";
-import { appkit, tryGetExecutionContext, toContext } from "@dbx-tools/appkit";
+import { appkit, tryGetExecutionContext } from "@dbx-tools/appkit";
+import {
+  createWorkspaceClientFromAuthentication,
+  toContext,
+  type WorkspaceClient,
+} from "@dbx-tools/databricks";
 import { invoke, selection, modelCatalog } from "@dbx-tools/model";
 import { log, parseRecord, poll, trimToEmpty, trimToNull } from "@dbx-tools/shared-core";
 import { ModelClass } from "@dbx-tools/shared-model";
@@ -42,7 +47,7 @@ import {
   type ResolvedSearchConfig,
 } from "./config.ts";
 
-type WorkspaceClientLike = ReturnType<appkit.WorkspaceClientLike["toLegacyWorkspaceClient"]>;
+type WorkspaceClientLike = WorkspaceClient;
 const logger = log.logger("search/client");
 
 /** Query backend used when AppKit owns the Vector Search execution path. */
@@ -229,7 +234,8 @@ export class SearchClient {
       timeoutMs: DEFAULT_TIMEOUT_MS,
       allowWrite: false,
     },
-    private readonly workspaceClientFactory: () => WorkspaceClientLike = defaultWorkspaceClient,
+    private readonly workspaceClientFactory: () =>
+      WorkspaceClientLike | Promise<WorkspaceClientLike> = defaultWorkspaceClient,
     private readonly readBackend?: SearchReadBackend,
   ) {}
 
@@ -419,7 +425,7 @@ export class SearchClient {
     if (explicit && !/\s/.test(explicit)) return explicit;
     signal?.throwIfAborted();
     const client = defaultAppKitWorkspaceClient();
-    const host = (await client.config.getHost()).toString();
+    const host = await client.getHost();
     const endpoints = await modelCatalog.listServingEndpoints(client, host);
     signal?.throwIfAborted();
     const { modelId } = selection.resolveModel(endpoints, {
@@ -742,7 +748,7 @@ export class SearchClient {
     signal: AbortSignal | undefined,
     fn: (client: WorkspaceClientLike, context?: Context) => Promise<T>,
   ): Promise<T> {
-    const client = this.workspaceClientFactory();
+    const client = await this.workspaceClientFactory();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
     const context = toContext(controller, signal);
@@ -759,8 +765,8 @@ export class SearchClient {
 }
 
 /** The OBO workspace client from the active context, or a service-principal client. */
-function defaultWorkspaceClient(): WorkspaceClientLike {
-  return defaultAppKitWorkspaceClient().toLegacyWorkspaceClient();
+function defaultWorkspaceClient(): Promise<WorkspaceClientLike> {
+  return createWorkspaceClientFromAuthentication(defaultAppKitWorkspaceClient());
 }
 
 /** AppKit workspace-client facade from the active request or service context. */
@@ -774,7 +780,7 @@ function defaultAppKitWorkspaceClient(): appkit.WorkspaceClientLike {
 /** Construct a {@link SearchClient} from a resolved config. */
 export function createSearchClient(
   config?: ResolvedSearchConfig,
-  workspaceClientFactory?: () => WorkspaceClientLike,
+  workspaceClientFactory?: () => WorkspaceClientLike | Promise<WorkspaceClientLike>,
   readBackend?: SearchReadBackend,
 ): SearchClient {
   return new SearchClient(config, workspaceClientFactory, readBackend);

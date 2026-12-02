@@ -240,40 +240,39 @@ describe("direct Genie context and memory", () => {
       },
     ];
     const client = {
-      apiClient: {
-        request: async (request: { payload: Record<string, unknown> }) => {
-          payload = request.payload;
-          return {
-            contents: agentStream([
-              {
-                type: "response.created",
-                sequence_number: 0,
-                response: {
-                  id: "response-1",
-                  status: "in_progress",
-                  conversation_id: "conv-1",
-                  output: [],
-                },
+      request: async (request: { body: string }) => {
+        payload = JSON.parse(request.body) as Record<string, unknown>;
+        return new Response(
+          agentStream([
+            {
+              type: "response.created",
+              sequence_number: 0,
+              response: {
+                id: "response-1",
+                status: "in_progress",
+                conversation_id: "conv-1",
+                output: [],
               },
-              {
-                type: "response.output_item.done",
-                sequence_number: 1,
-                output_index: 0,
-                item: output[0],
+            },
+            {
+              type: "response.output_item.done",
+              sequence_number: 1,
+              output_index: 0,
+              item: output[0],
+            },
+            {
+              type: "response.completed",
+              sequence_number: 2,
+              response: {
+                id: "response-1",
+                status: "completed",
+                conversation_id: "conv-1",
+                output,
               },
-              {
-                type: "response.completed",
-                sequence_number: 2,
-                response: {
-                  id: "response-1",
-                  status: "completed",
-                  conversation_id: "conv-1",
-                  output,
-                },
-              },
-            ]),
-          };
-        },
+            },
+          ]),
+          { headers: { "content-type": "text/event-stream" } },
+        );
       },
     } as unknown as WorkspaceClient;
     const saved: unknown[] = [];
@@ -351,27 +350,27 @@ describe("Genie conversation APIs", () => {
     const calls: unknown[] = [];
     const client = {
       genie: {
-        listConversations: async (request: unknown) => {
+        genieListConversations: async (request: unknown) => {
           calls.push(request);
           return {
             conversations: [
               {
-                conversation_id: "old",
+                conversationId: "old",
                 title: "Old",
-                created_timestamp: 1_000,
-                agent_type: "GENIE_CONVERSATION_TYPE_AGENT",
+                createdTimestamp: 1_000,
+                agentType: "GENIE_CONVERSATION_TYPE_AGENT",
               },
               {
-                conversation_id: "legacy",
+                conversationId: "legacy",
                 title: "Legacy",
-                created_timestamp: 3_000,
-                agent_type: "GENIE_CONVERSATION_TYPE_CHAT",
+                createdTimestamp: 3_000,
+                agentType: "GENIE_CONVERSATION_TYPE_CHAT",
               },
               {
-                conversation_id: "new",
+                conversationId: "new",
                 title: "New",
-                created_timestamp: 2_000,
-                agent_type: "GENIE_CONVERSATION_TYPE_AGENT",
+                createdTimestamp: 2_000,
+                agentType: "GENIE_CONVERSATION_TYPE_AGENT",
               },
             ],
           };
@@ -381,7 +380,7 @@ describe("Genie conversation APIs", () => {
 
     const threads = await listGenieThreads(client, SPACE);
     expect(threads.map((thread) => thread.id)).toEqual(["new", "old"]);
-    expect(calls[0]).toMatchObject({ space_id: "space-1" });
+    expect(calls[0]).toMatchObject({ spaceId: "space-1" });
   });
 
   test("recovers a truncated polluted title from the first visible question", async () => {
@@ -390,19 +389,19 @@ describe("Genie conversation APIs", () => {
       "\n</dbx-tools-genie-context>\n\nHow is this store performing?";
     const client = {
       genie: {
-        listConversations: async () => ({
+        genieListConversations: async () => ({
           conversations: [
             {
-              conversation_id: "polluted",
+              conversationId: "polluted",
               title: "<dbx-tools-genie-context> Use t",
-              created_timestamp: 1_000,
-              agent_type: "GENIE_CONVERSATION_TYPE_AGENT",
+              createdTimestamp: 1_000,
+              agentType: "GENIE_CONVERSATION_TYPE_AGENT",
             },
           ],
         }),
       },
-      apiClient: {
-        request: async () => ({
+      request: async () =>
+        Response.json({
           has_more: false,
           status: "completed",
           data: [
@@ -414,7 +413,6 @@ describe("Genie conversation APIs", () => {
             },
           ],
         }),
-      },
     } as unknown as WorkspaceClient;
 
     await expect(listGenieThreads(client, SPACE)).resolves.toEqual([
@@ -429,57 +427,55 @@ describe("Genie conversation APIs", () => {
   test("loads Agent Mode history from conversation items", async () => {
     const requests: string[] = [];
     const client = {
-      apiClient: {
-        request: async (request: { path: string; query: unknown }) => {
-          requests.push(request.path);
-          expect(request.query).toMatchObject({ limit: 100, order: "asc" });
-          return {
-            has_more: false,
-            status: "completed",
-            data: [
-              {
-                type: "message",
-                role: "user",
-                id: "m1_input",
-                content: [{ type: "input_text", text: "Plot sales" }],
+      request: async (request: { path: string; query: unknown }) => {
+        requests.push(request.path);
+        expect(request.query).toMatchObject({ limit: "100", order: "asc" });
+        return Response.json({
+          has_more: false,
+          status: "completed",
+          data: [
+            {
+              type: "message",
+              role: "user",
+              id: "m1_input",
+              content: [{ type: "input_text", text: "Plot sales" }],
+            },
+            {
+              type: "reasoning",
+              id: "r1",
+              content: [{ type: "reasoning_text", text: "Weekly trend." }],
+            },
+            {
+              type: "function_call",
+              id: "query-item-1",
+              call_id: "query-call-1",
+              name: "execute_sql",
+              arguments: JSON.stringify({ sql: "SELECT 1", title: "Sales" }),
+            },
+            {
+              type: "function_call_output",
+              id: "q1_out",
+              call_id: "query-call-1",
+              output: "| week | sales |",
+              metadata: { statement_id: "stmt-1" },
+            },
+            {
+              type: "function_call_output",
+              id: "v1_out",
+              call_id: "v1",
+              output: "Sales trend",
+              metadata: {
+                viz: { attachment_id: "v1", query_attachment_id: "query-call-1" },
               },
-              {
-                type: "reasoning",
-                id: "r1",
-                content: [{ type: "reasoning_text", text: "Weekly trend." }],
-              },
-              {
-                type: "function_call",
-                id: "query-item-1",
-                call_id: "query-call-1",
-                name: "execute_sql",
-                arguments: JSON.stringify({ sql: "SELECT 1", title: "Sales" }),
-              },
-              {
-                type: "function_call_output",
-                id: "q1_out",
-                call_id: "query-call-1",
-                output: "| week | sales |",
-                metadata: { statement_id: "stmt-1" },
-              },
-              {
-                type: "function_call_output",
-                id: "v1_out",
-                call_id: "v1",
-                output: "Sales trend",
-                metadata: {
-                  viz: { attachment_id: "v1", query_attachment_id: "query-call-1" },
-                },
-              },
-              {
-                type: "message",
-                role: "assistant",
-                id: "a1",
-                content: [{ type: "output_text", text: "Sales recovered." }],
-              },
-            ],
-          };
-        },
+            },
+            {
+              type: "message",
+              role: "assistant",
+              id: "a1",
+              content: [{ type: "output_text", text: "Sales recovered." }],
+            },
+          ],
+        });
       },
     } as unknown as WorkspaceClient;
 
@@ -502,16 +498,16 @@ describe("Genie conversation APIs", () => {
     let deleted: unknown;
     const client = {
       genie: {
-        deleteConversationMessage: async (request: unknown) => {
+        genieDeleteConversationMessage: async (request: unknown) => {
           deleted = request;
         },
       },
     } as unknown as WorkspaceClient;
     await deleteGenieThreadMessage(client, SPACE, "conv-1", "msg-1:question");
     expect(deleted).toEqual({
-      space_id: "space-1",
-      conversation_id: "conv-1",
-      message_id: "msg-1",
+      spaceId: "space-1",
+      conversationId: "conv-1",
+      messageId: "msg-1",
     });
   });
 });

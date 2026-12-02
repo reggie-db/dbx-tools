@@ -243,7 +243,7 @@ export class DatabricksModelRegistry implements ModelRegistry {
 
   private async context(): Promise<RegistryContext> {
     if (this.client) {
-      const host = (await this.client.config.getHost()).toString();
+      const host = await this.client.getHost();
       return {
         client: this.client,
         host,
@@ -263,7 +263,7 @@ function catalogueOptions(context: RegistryContext, ttlMs: number): ListServingE
 
 async function registryContext(): Promise<RegistryContext> {
   const context = getExecutionContext();
-  const host = (await context.client.config.getHost()).toString();
+  const host = await context.client.getHost();
   return {
     client: context.client,
     host,

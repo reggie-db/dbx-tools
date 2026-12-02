@@ -92,7 +92,7 @@ export type WebSearchModelSelectionOptions = Pick<
  */
 export async function resolveWebSearchContext(): Promise<WebSearchContext> {
   const ctx = getExecutionContext();
-  const host = (await ctx.client.config.getHost()).toString();
+  const host = await ctx.client.getHost();
   const cacheIdentity = "userId" in ctx ? ctx.userId : ctx.serviceUserId;
   return { client: ctx.client, host, cacheIdentity };
 }
@@ -196,16 +196,13 @@ function activeFamilyCooldowns(
 /**
  * POST a serving request as the OBO caller and return the parsed JSON body.
  *
- * Auth headers are minted per call from the OBO client's SDK config, which
+ * Auth headers are minted per call from the OBO client, which
  * refreshes the token when it is close to expiry, so the request carries the
  * requesting user's identity.
  *
- * This is the one Databricks call in the repo that does not go through
- * `apiClient.request` + `databricks.toContext` (which does forward
- * cancellation). Retry classification here has to distinguish a load-shed or
- * server fault from this request's own 4xx, and `fetch` exposes the HTTP status
- * directly; the SDK raises an `ApiError` that carries the status under
- * inconsistent keys, which is guesswork by comparison.
+ * This path deliberately uses authenticated `fetch`: retry classification has
+ * to distinguish a load-shed or server fault from this request's own 4xx, and
+ * `fetch` exposes the HTTP status directly while still forwarding cancellation.
  */
 async function postServing(
   ctx: WebSearchContext,

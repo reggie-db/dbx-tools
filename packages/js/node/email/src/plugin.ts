@@ -223,7 +223,7 @@ export class EmailPlugin extends ToolRegistryPlugin<EmailPluginConfig> {
       path: SENDERS_ROUTE,
       handler: async (req, res) => {
         const oboToken = trimToNull(req.header(ACCESS_TOKEN_HEADER));
-        const scoped = oboToken === null ? this : this.asUser(req);
+        const scoped = oboToken === null ? this : this._asUserScoped(req);
         const result = await scoped.executeListSenders();
         if (!result.ok) {
           res.status(result.status).json({ error: result.message });

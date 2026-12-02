@@ -66,12 +66,12 @@ describe("Mastra serving API selection", () => {
   });
 
   it("falls back to a configured service-principal client outside a request", () => {
-    assert.ok(resolveModelWorkspaceClient(new RequestContext()).config);
+    assert.equal(typeof resolveModelWorkspaceClient(new RequestContext()).getHost, "function");
   });
 
   it("prefers the request-scoped OBO client", () => {
     const requestContext = new RequestContext();
-    const client = { config: {} };
+    const client = { getHost: () => "https://example.cloud.databricks.com" };
     requestContext.set(MASTRA_USER_KEY, {
       id: "user-1",
       executionContext: { client, isUserContext: true },
@@ -134,12 +134,10 @@ describe("Mastra serving API selection", () => {
     let routeCalls = 0;
     let catalogueCalls = 0;
     const client = {
-      config: {
-        getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
-        authenticate: (headers: Headers) => {
-          headers.set("authorization", "Bearer test");
-          return Promise.resolve();
-        },
+      getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
+      authenticate: (headers: Headers) => {
+        headers.set("authorization", "Bearer test");
+        return Promise.resolve();
       },
       servingEndpoints: {
         async *list() {
@@ -249,12 +247,10 @@ describe("Mastra serving API selection", () => {
     const previousEndpoint = process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
     process.env.DATABRICKS_SERVING_ENDPOINT_NAME = "smart-router";
     const client = {
-      config: {
-        getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
-        authenticate: (headers: Headers) => {
-          headers.set("authorization", "Bearer test");
-          return Promise.resolve();
-        },
+      getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
+      authenticate: (headers: Headers) => {
+        headers.set("authorization", "Bearer test");
+        return Promise.resolve();
       },
       servingEndpoints: {
         async *list() {
@@ -306,12 +302,10 @@ describe("Mastra serving API selection", () => {
 
   it("never sends the virtual Smart Router id to Model Serving", async () => {
     const client = {
-      config: {
-        getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
-        authenticate: (headers: Headers) => {
-          headers.set("authorization", "Bearer test");
-          return Promise.resolve();
-        },
+      getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
+      authenticate: (headers: Headers) => {
+        headers.set("authorization", "Bearer test");
+        return Promise.resolve();
       },
     } as unknown as WorkspaceClient;
 
@@ -329,12 +323,10 @@ describe("Mastra serving API selection", () => {
     const identity = `user-${crypto.randomUUID()}`;
     const host = new URL(`https://${crypto.randomUUID()}.cloud.databricks.com`);
     const client = {
-      config: {
-        getHost: () => Promise.resolve(host),
-        authenticate: (headers: Headers) => {
-          headers.set("authorization", "Bearer test");
-          return Promise.resolve();
-        },
+      getHost: () => Promise.resolve(host),
+      authenticate: (headers: Headers) => {
+        headers.set("authorization", "Bearer test");
+        return Promise.resolve();
       },
       servingEndpoints: {
         async *list() {
@@ -373,12 +365,10 @@ describe("Mastra serving API selection", () => {
 
 function workspaceClient(names: readonly string[]): WorkspaceClient {
   return {
-    config: {
-      getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
-      authenticate: (headers: Headers) => {
-        headers.set("authorization", "Bearer test");
-        return Promise.resolve();
-      },
+    getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
+    authenticate: (headers: Headers) => {
+      headers.set("authorization", "Bearer test");
+      return Promise.resolve();
     },
     servingEndpoints: {
       async *list() {

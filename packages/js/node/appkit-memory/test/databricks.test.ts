@@ -7,43 +7,39 @@ function fakeWorkspaceClient(available = true) {
   const requests: Array<{
     path: string;
     method: string;
-    payload?: unknown;
+    body?: string;
     query?: unknown;
   }> = [];
   const client = {
-    apiClient: {
-      request: async (request: {
-        path: string;
-        method: string;
-        payload?: unknown;
-        query?: unknown;
-      }) => {
-        requests.push(request);
-        if (request.method === "GET") {
-          if (!available) throw Object.assign(new Error("forbidden"), { statusCode: 403 });
-          if (request.path.endsWith("/entries")) return { managed_memory_entries: [] };
-          return { name: "memory-stores/support-memory" };
-        }
+    request: async (request: { path: string; method: string; body?: string; query?: unknown }) => {
+      requests.push(request);
+      if (request.method === "GET") {
+        if (!available) throw Object.assign(new Error("forbidden"), { statusCode: 403 });
         if (request.path.endsWith("/entries")) {
-          return {
-            name: "memory-stores/support-memory/entries/preference",
-            ...request.payload,
-          };
+          return Response.json({ managed_memory_entries: [] });
         }
-        return {
-          results: [
-            {
-              managed_memory_entry: {
-                actor_id: "user-1",
-                path: "/preferences/response.md",
-                content: "Prefers concise answers.",
-                description: "Response preference",
-              },
-              score: 1,
+        return Response.json({ name: "memory-stores/support-memory" });
+      }
+      const body = request.body ? JSON.parse(request.body) : undefined;
+      if (request.path.endsWith("/entries")) {
+        return Response.json({
+          name: "memory-stores/support-memory/entries/preference",
+          ...body,
+        });
+      }
+      return Response.json({
+        results: [
+          {
+            managed_memory_entry: {
+              actor_id: "user-1",
+              path: "/preferences/response.md",
+              content: "Prefers concise answers.",
+              description: "Response preference",
             },
-          ],
-        };
-      },
+            score: 1,
+          },
+        ],
+      });
     },
   } as unknown as WorkspaceClient;
   return { client, requests };
@@ -57,10 +53,8 @@ describe("ManagedAgentMemoryClient", () => {
     expect(await unavailable.available()).toBe(false);
 
     const client = {
-      apiClient: {
-        request: async () => {
-          throw Object.assign(new Error("service unavailable"), { statusCode: 503 });
-        },
+      request: async () => {
+        throw Object.assign(new Error("service unavailable"), { statusCode: 503 });
       },
     } as unknown as WorkspaceClient;
     const transient = new ManagedAgentMemoryClient(client, { memoryStore: "support-memory" });
@@ -82,11 +76,11 @@ describe("ManagedAgentMemoryClient", () => {
     expect(fake.requests).toContainEqual(
       expect.objectContaining({
         path: "/api/2.0/agents/memory-stores/support-memory/entries:search",
-        payload: {
+        body: JSON.stringify({
           actor_id: "user-1",
           query: "How should you answer?",
           page_size: 5,
-        },
+        }),
       }),
     );
     expect(entries[0]).toMatchObject({

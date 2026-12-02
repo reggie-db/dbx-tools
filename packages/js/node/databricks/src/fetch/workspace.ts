@@ -4,15 +4,17 @@
  * @module
  */
 
-import type { WorkspaceClient } from "@databricks/appkit";
-import {
-  DEFAULT_ACCESS_TOKEN_HEADER,
-  type AuthClient,
-  WORKSPACE_ID_HEADER,
-} from "@dbx-tools/auth";
+import type { WorkspaceClient } from "@databricks/sdk-experimental";
+import { DEFAULT_ACCESS_TOKEN_HEADER, type AuthClient, WORKSPACE_ID_HEADER } from "@dbx-tools/auth";
+
+/** Public host and authentication surface used by AppKit's modular client. */
+export interface WorkspaceHttpClient {
+  getHost(): string | URL | Promise<string | URL>;
+  authenticate(headers: Headers): void | Promise<void>;
+}
 
 /** Authentication sources supported by {@link fetchWorkspace}. */
-export type WorkspaceFetchClient = WorkspaceClient | AuthClient;
+export type WorkspaceFetchClient = WorkspaceClient | WorkspaceHttpClient | AuthClient;
 
 /**
  * Execute one authenticated workspace request and refresh a rejected
@@ -50,9 +52,9 @@ async function workspaceUrl(client: WorkspaceFetchClient, input: string | URL): 
 }
 
 async function workspaceHost(client: WorkspaceFetchClient): Promise<string> {
-  return isWorkspaceClient(client)
-    ? (await client.config.getHost()).toString()
-    : client.host;
+  if (isWorkspaceClient(client)) return (await client.config.getHost()).toString();
+  if (isWorkspaceHttpClient(client)) return String(await client.getHost());
+  return client.host;
 }
 
 async function authenticate(
@@ -63,8 +65,13 @@ async function authenticate(
   headers.delete(DEFAULT_ACCESS_TOKEN_HEADER);
   headers.delete(WORKSPACE_ID_HEADER);
   if (isWorkspaceClient(client)) {
-    if (refresh && !(await refreshWorkspaceClient(client))) return false;
+    if (refresh) return false;
     await client.config.authenticate(headers);
+    return true;
+  }
+  if (isWorkspaceHttpClient(client)) {
+    if (refresh) return false;
+    await client.authenticate(headers);
     return true;
   }
   const values = await client.headers(refresh ? { login: false, refresh: true } : undefined);
@@ -76,8 +83,6 @@ function isWorkspaceClient(client: WorkspaceFetchClient): client is WorkspaceCli
   return "config" in client;
 }
 
-async function refreshWorkspaceClient(client: WorkspaceClient): Promise<boolean> {
-  const appkitModule: string = "@dbx-tools/appkit";
-  const { refreshWorkspaceClientAuthentication } = await import(appkitModule);
-  return refreshWorkspaceClientAuthentication(client);
+function isWorkspaceHttpClient(client: WorkspaceFetchClient): client is WorkspaceHttpClient {
+  return "getHost" in client && "authenticate" in client;
 }

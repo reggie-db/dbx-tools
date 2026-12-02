@@ -10,7 +10,7 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { type ContextLike, toContext } from "@dbx-tools/appkit";
+import { type ContextLike, toAbortSignal } from "@dbx-tools/databricks";
 import { log, errorContext, toError, parse, isRecord, deepEqual } from "@dbx-tools/shared-core";
 import {
   type GenieAgentModeEvent,
@@ -46,31 +46,27 @@ export async function* genieAgentModeChat(
   const ownedController = options.context ? undefined : new AbortController();
   const projection = new GenieAgentModeProjection(agentId, options.displayContent ?? content);
   try {
-    const context = options.context ? toContext(options.context) : toContext(ownedController!);
-    const response = await client.apiClient.request(
-      {
-        path: `/api/2.0/genie/agents/${encodeURIComponent(agentId)}/responses`,
-        method: "POST",
-        headers: new Headers({
-          accept: "text/event-stream",
-          "content-type": "application/json",
-        }),
-        raw: true,
-        payload: {
-          input: [
-            {
-              type: "message",
-              role: "user",
-              content: [{ type: "input_text", text: content }],
-            },
-          ],
-          ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
-          ...(options.enableVisualization ? { enable_viz: true } : {}),
-        },
-      },
-      context,
-    );
-    const stream = isRecord(response) ? response.contents : undefined;
+    const response = await client.request({
+      path: `/api/2.0/genie/agents/${encodeURIComponent(agentId)}/responses`,
+      method: "POST",
+      headers: new Headers({
+        accept: "text/event-stream",
+        "content-type": "application/json",
+      }),
+      body: JSON.stringify({
+        input: [
+          {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text: content }],
+          },
+        ],
+        ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
+        ...(options.enableVisualization ? { enable_viz: true } : {}),
+      }),
+      signal: toAbortSignal(options.context) ?? ownedController?.signal,
+    });
+    const stream = response.body;
     if (!isReadableStream(stream)) {
       throw new TypeError("Genie Agent Mode did not return an SSE stream");
     }
@@ -105,22 +101,21 @@ export async function listAgentModeConversation(
   conversationId: string,
   options: { context?: ContextLike } = {},
 ): Promise<GenieMessage[]> {
-  const context = options.context ? toContext(options.context) : undefined;
+  const signal = toAbortSignal(options.context);
   const items: GenieAgentOutputItem[] = [];
   let after: string | undefined;
   let status = "completed";
   do {
     const page = GenieAgentConversationItemsSchema.parse(
-      await client.apiClient.request(
-        {
+      await client
+        .request({
           path: `/api/2.0/genie/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/items`,
           method: "GET",
           headers: new Headers({ accept: "application/json" }),
-          query: { limit: ITEM_PAGE_SIZE, order: "asc", ...(after ? { after } : {}) },
-          raw: false,
-        },
-        context,
-      ),
+          query: { limit: String(ITEM_PAGE_SIZE), order: "asc", ...(after ? { after } : {}) },
+          signal,
+        })
+        .then((response) => response.json()),
     );
     items.push(...page.data);
     status = page.status ?? status;
@@ -148,18 +143,15 @@ async function cancelResponse(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), CANCEL_TIMEOUT_MS);
   try {
-    await client.apiClient.request(
-      {
-        path: `/api/2.0/genie/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/responses/${encodeURIComponent(responseId)}/cancel`,
-        method: "POST",
-        headers: new Headers({
-          accept: "application/json",
-          "content-type": "application/json",
-        }),
-        raw: false,
-      },
-      toContext(controller),
-    );
+    await client.request({
+      path: `/api/2.0/genie/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/responses/${encodeURIComponent(responseId)}/cancel`,
+      method: "POST",
+      headers: new Headers({
+        accept: "application/json",
+        "content-type": "application/json",
+      }),
+      signal: controller.signal,
+    });
   } catch (err) {
     logger.debug("response:cancel-failed", {
       agentId,

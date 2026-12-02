@@ -104,7 +104,10 @@
       "description": "Run tests",
       "steps": [
         {
-          "exec": "bun test test --pass-with-no-tests"
+          "exec": "bun test test --pass-with-no-tests --path-ignore-patterns=test/plugin.test.ts --path-ignore-patterns=test/model-context.test.ts"
+        },
+        {
+          "exec": "bunx vitest run test/plugin.test.ts test/model-context.test.ts"
         }
       ]
     },

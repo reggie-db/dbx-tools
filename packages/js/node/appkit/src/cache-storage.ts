@@ -25,9 +25,9 @@ import {
   projectCache,
   type CacheOptions,
 } from "@dbx-tools/cache";
+import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { postgresConnectionOptions } from "@dbx-tools/postgres";
 import { log, toError, id } from "@dbx-tools/shared-core";
-import { createWorkspaceClient } from "./databricks.ts";
 import { handleOwnershipMigrationError } from "./migration.ts";
 
 const logger = log.logger("cache-storage");
@@ -316,7 +316,7 @@ async function createPersistentStorage(
 
   let pool: LakebasePool | undefined;
   try {
-    const workspaceClient = (await createWorkspaceClient()).toLegacyWorkspaceClient();
+    const workspaceClient = await createWorkspaceClient();
     const createdPool = createLakebasePool(postgresConnectionOptions({ workspaceClient }));
     pool = createdPool;
     const storage = new PersistentStorage(cache ?? {}, createdPool);

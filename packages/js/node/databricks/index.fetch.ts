@@ -4,4 +4,4 @@
 
 export * as workspace from "./src/fetch/workspace.ts";
 export { fetchWorkspace } from "./src/fetch/workspace.ts";
-export type { WorkspaceFetchClient } from "./src/fetch/workspace.ts";
+export type { WorkspaceHttpClient, WorkspaceFetchClient } from "./src/fetch/workspace.ts";

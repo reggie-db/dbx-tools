@@ -308,12 +308,13 @@ context lookup in code paths that may run early.
 
 ## Adapt Databricks SDK cancellation
 
-Databricks SDK calls accept a `Context`. Many app and web APIs use
-`AbortSignal`. `databricks.toContext()` bridges the two.
+The legacy Databricks SDK accepts a `Context`. Many app and web APIs use
+`AbortSignal`. `@dbx-tools/databricks` owns that compatibility boundary.
 
 ```ts
-import { databricks } from "@dbx-tools/appkit";
+import { createWorkspaceClient, toContext } from "@dbx-tools/databricks";
 
+const client = await createWorkspaceClient();
 await client.apiClient.request(
   {
     path: "/api/2.0/serving-endpoints",
@@ -321,7 +322,7 @@ await client.apiClient.request(
     headers: new Headers(),
     raw: false,
   },
-  databricks.toContext(request.signal),
+  toContext(request.signal),
 );
 ```
 
@@ -414,9 +415,9 @@ import { identity } from "@dbx-tools/appkit";
 
 const mode = identity.resolveIdentityMode(config.identity, "MY_APP_IDENTITY");
 
-// One call decides whether this request enters `asUser`.
-const scoped = identity.useServicePrincipal(mode, req) ? this : this.asUser(req);
-const rows = await scoped.executeQuery(sql);
+// One call decides whether this request enters the app-level user scope.
+const scopedApp = identity.useServicePrincipal(mode, req) ? app : app.asUser(req);
+const rows = await scopedApp.analytics.query(sql);
 ```
 
 | Mode                | Behavior                                                                     |

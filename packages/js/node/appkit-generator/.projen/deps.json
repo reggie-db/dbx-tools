@@ -41,6 +41,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/databricks",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/genie",
       "version": "workspace:*",
       "type": "runtime"

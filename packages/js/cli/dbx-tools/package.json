@@ -30,7 +30,8 @@
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "@types/semver": "catalog:",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "catalog:"
   },
   "dependencies": {
     "@clack/prompts": "catalog:",

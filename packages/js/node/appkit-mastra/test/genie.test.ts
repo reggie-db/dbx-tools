@@ -18,6 +18,7 @@ function completedMessage(
   return {
     space_id: SPACE_ID,
     conversation_id: conversationId,
+    id: messageId,
     message_id: messageId,
     content,
     status: "COMPLETED",
@@ -44,41 +45,35 @@ describe("Genie Mastra tools", () => {
       [];
 
     const client = {
-      genie: {
-        createMessage: async (input: {
-          conversation_id: string;
-          content: string;
-        }): Promise<GenieMessage & { wait: () => Promise<GenieMessage> }> => {
+      request: async (request: { path: string; method: string; body?: string }) => {
+        const input = request.body ? (JSON.parse(request.body) as { content: string }) : undefined;
+        if (request.path.endsWith("/messages") && request.method === "POST" && input) {
+          const conversationId = request.path.split("/conversations/")[1]!.split("/")[0]!;
           calls.push({
             method: "create",
-            conversationId: input.conversation_id,
+            conversationId,
             content: input.content,
           });
           reusableCallStarted();
           await reusableCallGate;
-          const message = completedMessage(
-            input.conversation_id,
-            `message-${calls.length}`,
-            input.content,
+          return Response.json(
+            completedMessage(conversationId, `message-${calls.length}`, input.content),
           );
-          return { ...message, wait: async () => message };
-        },
-        startConversation: async (input: { content: string }) => {
+        }
+        if (request.path.endsWith("/start-conversation") && request.method === "POST" && input) {
           calls.push({ method: "start", content: input.content });
           const message = completedMessage(
             "isolated-conversation",
             "isolated-message",
             input.content,
           );
-          return {
+          return Response.json({
             conversation_id: message.conversation_id,
             message_id: message.message_id,
             message,
-          };
-        },
-        getMessage: async () => {
-          throw new Error("terminal messages must not be polled again");
-        },
+          });
+        }
+        throw new Error("terminal messages must not be polled again");
       },
     } as unknown as WorkspaceClient;
 

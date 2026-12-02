@@ -22,7 +22,7 @@
  */
 
 import { createWorkspaceClient, type WorkspaceClient } from "@databricks/appkit";
-import { type ContextLike, toContext } from "@dbx-tools/appkit";
+import { type ContextLike, toAbortSignal } from "@dbx-tools/databricks";
 import { log, toError, errorContext, parse, sequence, firstNonEmpty } from "@dbx-tools/shared-core";
 import {
   type CreateGenieSpaceRequest,
@@ -73,17 +73,14 @@ export async function createGenieSpace(
 ): Promise<GenieSpace> {
   const request = CreateGenieSpaceRequestSchema.parse(input);
   const client = options?.workspaceClient ?? createWorkspaceClient();
-  const context = options?.context ? toContext(options.context) : undefined;
-  const raw = await client.apiClient.request(
-    {
-      path: "/api/2.0/genie/spaces",
-      method: "POST",
-      payload: request,
-      headers: new Headers(),
-      raw: false,
-    },
-    context,
-  );
+  const response = await client.request({
+    path: "/api/2.0/genie/spaces",
+    method: "POST",
+    body: JSON.stringify(request),
+    headers: new Headers({ "content-type": "application/json" }),
+    signal: toAbortSignal(options?.context),
+  });
+  const raw = await response.json();
   return GenieSpaceSchema.parse(raw);
 }
 
@@ -107,18 +104,17 @@ export async function getGenieSpace(
 ): Promise<GenieSpace> {
   const client = options?.workspaceClient ?? createWorkspaceClient();
   const serialized = options?.serialized !== false;
-  const ctx = options?.context ? toContext(options.context) : undefined;
+  const signal = toAbortSignal(options?.context);
   const request = (includeSerialized: boolean): Promise<unknown> =>
-    client.apiClient.request(
-      {
+    client
+      .request({
         path: `/api/2.0/genie/spaces/${encodeURIComponent(spaceId)}`,
         method: "GET",
-        query: includeSerialized ? { include_serialized_space: true } : {},
+        query: includeSerialized ? { include_serialized_space: "true" } : {},
         headers: new Headers(),
-        raw: false,
-      },
-      ctx,
-    );
+        signal,
+      })
+      .then((response) => response.json());
 
   let raw: unknown;
   try {

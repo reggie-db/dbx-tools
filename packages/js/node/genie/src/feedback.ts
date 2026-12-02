@@ -5,7 +5,7 @@
  */
 
 import { createWorkspaceClient, type WorkspaceClient } from "@databricks/appkit";
-import { type ContextLike, toContext } from "@dbx-tools/appkit";
+import { type ContextLike, toAbortSignal } from "@dbx-tools/databricks";
 import {
   type GenieMessageFeedbackRequest,
   GenieMessageFeedbackRequestSchema,
@@ -26,18 +26,14 @@ export async function sendGenieMessageFeedback(
 ): Promise<void> {
   const request = GenieMessageFeedbackRequestSchema.parse(input);
   const client = options?.workspaceClient ?? createWorkspaceClient();
-  const context = options?.context ? toContext(options.context) : undefined;
-  await client.apiClient.request(
-    {
-      path: `/api/2.0/genie/spaces/${encodeURIComponent(request.space_id)}/conversations/${encodeURIComponent(request.conversation_id)}/messages/${encodeURIComponent(request.message_id)}/feedback`,
-      method: "POST",
-      payload: {
-        rating: request.rating,
-        ...(request.comment ? { comment: request.comment } : {}),
-      },
-      headers: new Headers(),
-      raw: false,
-    },
-    context,
-  );
+  await client.request({
+    path: `/api/2.0/genie/spaces/${encodeURIComponent(request.space_id)}/conversations/${encodeURIComponent(request.conversation_id)}/messages/${encodeURIComponent(request.message_id)}/feedback`,
+    method: "POST",
+    body: JSON.stringify({
+      rating: request.rating,
+      ...(request.comment ? { comment: request.comment } : {}),
+    }),
+    headers: new Headers({ "content-type": "application/json" }),
+    signal: toAbortSignal(options?.context),
+  });
 }

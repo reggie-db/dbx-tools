@@ -94,6 +94,40 @@ Graphiti tests, version checks, documentation links, lockfile policy, double
 Projen synthesis, and AI-SLOP review. The repeated synthesis was appropriate
 for the Projen upgrade in this phase; it is not a routine per-phase requirement.
 
+### Phase A complete
+
+- Upgraded AppKit and AppKit UI to 0.106.0, Zod to 4.6.7, and the directly
+  owned legacy Databricks SDK to 0.18.1.
+- Moved legacy SDK construction, authentication refresh, and cancellation out
+  of `node/appkit` and into `node/databricks`. AppKit now owns only its modular
+  client and execution-context behavior.
+- Ported AppKit, Genie, managed memory, Search, Generator, Model Gateway,
+  Lakebox, Email, and Mastra call sites to the modular `getHost()`,
+  `authenticate()`, and `request()` seams. The dbx-tools `createApp()` wrapper
+  now preserves AppKit's full `AppKitApi`, including the app-level guarded
+  `asUser()` API.
+- Removed the global development patch for deprecated `Plugin.asUser()`.
+  Plugin-internal request scoping now uses AppKit's protected
+  `_asUserScoped()` implementation, while an app-only-resource regression test
+  proves callers cannot bypass the app-level guard.
+- Adopted AppKit's `createLakebasePool` in Search and its modular Postgres
+  discovery methods in the ambient service-principal resolver. Retained the
+  profile-aware Lakebase client's small credential request: importing
+  `@databricks/lakebase` pulls its `pg` pool through the package root and breaks
+  the browser-targeted PythonMonkey binding bundle. That client remains the
+  binding-safe exception until the upstream package exports a credential-only
+  entrypoint.
+- Adopted AppKit beta `MlflowClient.post()` for assessment writes. Kept the
+  standalone Genie agent-mode implementation because AppKit's stream is still
+  plugin-bound. Deferred the browser `connectSSE` substitution to the Lakebox
+  UI phase because it is independent of the AppKit server upgrade.
+
+Validation completed for Phase A: affected package tests, full workspace and
+demo compilation, a live demo boot through AppKit's port, version consistency,
+documentation links, lockfile policy, one successful owner-driven synthesis,
+and the phase-level AI-SLOP review. The first synthesis attempt exposed the
+Lakebase binding incompatibility above; the corrected retry succeeded.
+
 ## Phase A: AppKit 0.106
 
 ### Blocker: credential injection
@@ -201,19 +235,19 @@ Keep these, because Mastra does not cover them:
 
 ## Phase C: Projen, AI SDK, and the JS toolchain
 
-| Item                                                                                      | Action                                                                                                                                                                                  |
-| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Item                                                                                      | Action                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | AI SDK 7.0.171 sends tool error text to browsers by default                               | Upgrade it with Mastra 1.86, then set `redactToolErrors: true` in `appkit-mastra/src/chat.ts:260` and `genie-chat.ts:451` unless exposure is intended. Current Mastra 1.71 does not type-check with AI SDK 7.0.183/provider 4.0.39, and the current AI SDK does not expose this option |
-| AI SDK 7.0.155 no longer validates `ModelMessage` input                                   | Validate decoded history in `decodeGatewayRequest` before `streamText` (`appkit-model-gateway/src/translation.ts:43`)                                                                   |
-| `@ai-sdk/anthropic` 4.0.110 changes the manual-thinking tool-choice fallback              | Run the `model-protocol` tests                                                                                                                                                          |
-| provider-utils `readResponseWithSizeLimit`                                                | Replace the capped reader in `appkit-model-gateway/src/transport.ts:142-170` and declare `@ai-sdk/provider-utils` directly (~25 LOC)                                                    |
-| Bun ignores `pnpm-workspace.yaml` catalogs and reads the root `package.json` `catalog`    | Check whether anything still reads `pnpm-workspace.yaml`. If nothing does, retire the `PnpmWorkspaceYaml` output in `projen/src/pnpm-workspace.ts` (up to ~290 LOC)                     |
-| Projen 0.105 `ActionRefs.ACTIONS_SETUP_NODE`                                              | Use it at `.projenrc.ts:188`. This closes tidy audit Phase 9's setup-node drift                                                                                                         |
-| Projen 0.105 still has no Bun lockfile, workspace protocol, or VS Code tasks support      | Keep `bun-lockfile.ts`, `workspace-manifest.ts`, `bun-app.ts`, and `vscode.ts`. The task-pruning findings still hold                                                                    |
-| `Bun.semver.order` / `Bun.YAML.parse`                                                     | Use them only in Bun-only Projen code (`projen/src/workspace-version.ts:17,50`; `projen/src/packages.ts:31`). Published packages keep `semver` and `yaml`. This narrows tidy audit 3.10 |
-| `@tanstack/react-table` 9 removes `useReactTable` in favor of `useTable`/`useLegacyTable` | Stay on 8.x. Migrate `ui/appkit/src/table/react/data-table.tsx:438` and `ui/mastra/src/react/data-grid.tsx:245` in a separate change                                                    |
-| `eventsource-parser` 4                                                                    | Declare it where tidy audit 4.2 adopts it. The call sites read only `.data`                                                                                                             |
-| Zod 4.6.7, express 5.3, React 19.3, Bun 1.4.5                                             | Low-risk bumps. Confirm with type-checks                                                                                                                                                |
+| AI SDK 7.0.155 no longer validates `ModelMessage` input                                   | Validate decoded history in `decodeGatewayRequest` before `streamText` (`appkit-model-gateway/src/translation.ts:43`)                                                                                                                                                                  |
+| `@ai-sdk/anthropic` 4.0.110 changes the manual-thinking tool-choice fallback              | Run the `model-protocol` tests                                                                                                                                                                                                                                                         |
+| provider-utils `readResponseWithSizeLimit`                                                | Replace the capped reader in `appkit-model-gateway/src/transport.ts:142-170` and declare `@ai-sdk/provider-utils` directly (~25 LOC)                                                                                                                                                   |
+| Bun ignores `pnpm-workspace.yaml` catalogs and reads the root `package.json` `catalog`    | Check whether anything still reads `pnpm-workspace.yaml`. If nothing does, retire the `PnpmWorkspaceYaml` output in `projen/src/pnpm-workspace.ts` (up to ~290 LOC)                                                                                                                    |
+| Projen 0.105 `ActionRefs.ACTIONS_SETUP_NODE`                                              | Use it at `.projenrc.ts:188`. This closes tidy audit Phase 9's setup-node drift                                                                                                                                                                                                        |
+| Projen 0.105 still has no Bun lockfile, workspace protocol, or VS Code tasks support      | Keep `bun-lockfile.ts`, `workspace-manifest.ts`, `bun-app.ts`, and `vscode.ts`. The task-pruning findings still hold                                                                                                                                                                   |
+| `Bun.semver.order` / `Bun.YAML.parse`                                                     | Use them only in Bun-only Projen code (`projen/src/workspace-version.ts:17,50`; `projen/src/packages.ts:31`). Published packages keep `semver` and `yaml`. This narrows tidy audit 3.10                                                                                                |
+| `@tanstack/react-table` 9 removes `useReactTable` in favor of `useTable`/`useLegacyTable` | Stay on 8.x. Migrate `ui/appkit/src/table/react/data-table.tsx:438` and `ui/mastra/src/react/data-grid.tsx:245` in a separate change                                                                                                                                                   |
+| `eventsource-parser` 4                                                                    | Declare it where tidy audit 4.2 adopts it. The call sites read only `.data`                                                                                                                                                                                                            |
+| Zod 4.6.7, express 5.3, React 19.3, Bun 1.4.5                                             | Low-risk bumps. Confirm with type-checks                                                                                                                                                                                                                                               |
 
 ## Phase D: Databricks APIs and SDKs
 

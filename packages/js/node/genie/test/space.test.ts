@@ -3,18 +3,16 @@ import { describe, it } from "node:test";
 import { createGenieSpace, genieSampleQuestions, getGenieSpace } from "../src/space.ts";
 
 /**
- * Minimal `WorkspaceClient` stand-in: records the query of every raw
- * `apiClient.request` so a test can assert whether the serialized retry ran.
+ * Minimal `WorkspaceClient` stand-in: records each modular request query so a
+ * test can assert whether the serialized retry ran.
  */
 function fakeWorkspaceClient(handler: (query: Record<string, unknown>) => unknown) {
   const queries: Record<string, unknown>[] = [];
   const client = {
-    apiClient: {
-      request: async (request: { query?: Record<string, unknown> }) => {
-        const query = request.query ?? {};
-        queries.push(query);
-        return handler(query);
-      },
+    request: async (request: { query?: Record<string, unknown> }) => {
+      const query = request.query ?? {};
+      queries.push(query);
+      return Response.json(handler(query));
     },
   };
   return { client: client as never, queries };
@@ -38,7 +36,7 @@ describe("getGenieSpace", () => {
 
     assert.deepEqual(
       queries.map((query) => query.include_serialized_space),
-      [true, undefined],
+      ["true", undefined],
     );
     assert.equal(space.title, "Sales");
     assert.deepEqual(genieSampleQuestions(space), []);
@@ -79,15 +77,13 @@ describe("createGenieSpace", () => {
   it("posts the validated serialized definition through the supplied identity", async () => {
     const requests: unknown[] = [];
     const client = {
-      apiClient: {
-        request: async (request: unknown) => {
-          requests.push(request);
-          return {
-            space_id: "space-1",
-            title: "Generated sales",
-            warehouse_id: "warehouse-1",
-          };
-        },
+      request: async (request: unknown) => {
+        requests.push(request);
+        return Response.json({
+          space_id: "space-1",
+          title: "Generated sales",
+          warehouse_id: "warehouse-1",
+        });
       },
     };
     const created = await createGenieSpace(
@@ -99,18 +95,22 @@ describe("createGenieSpace", () => {
       { workspaceClient: client as never },
     );
     assert.equal(created.space_id, "space-1");
-    assert.deepEqual(requests, [
-      {
-        path: "/api/2.0/genie/spaces",
-        method: "POST",
-        payload: {
-          warehouse_id: "warehouse-1",
-          title: "Generated sales",
-          serialized_space: '{"version":1,"data_sources":{"tables":[]}}',
-        },
-        headers: new Headers(),
-        raw: false,
-      },
-    ]);
+    assert.equal(requests.length, 1);
+    const request = requests[0] as {
+      path: string;
+      method: string;
+      body: string;
+      headers: Headers;
+      signal?: AbortSignal;
+    };
+    assert.equal(request.path, "/api/2.0/genie/spaces");
+    assert.equal(request.method, "POST");
+    assert.deepEqual(JSON.parse(request.body), {
+      warehouse_id: "warehouse-1",
+      serialized_space: '{"version":1,"data_sources":{"tables":[]}}',
+      title: "Generated sales",
+    });
+    assert.equal(request.headers.get("content-type"), "application/json");
+    assert.equal(request.signal, undefined);
   });
 });

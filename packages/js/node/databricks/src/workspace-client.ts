@@ -1,17 +1,16 @@
 /**
- * Resolve the current Databricks workspace's URL, numeric id, and client from
- * the active execution context (AppKit, when initialized), a default
- * {@link WorkspaceClient}, or the environment. Server-only.
+ * Construct an auth-backed Databricks SDK client and resolve workspace
+ * identity from it. Server-only.
  *
  * @module
  */
 
-import type { WorkspaceClient as AppKitWorkspaceClient } from "@databricks/appkit";
 import {
-  createWorkspaceClient,
-  refreshWorkspaceClientAuthentication,
-  tryGetExecutionContext,
-} from "@dbx-tools/appkit";
+  WorkspaceClient,
+  type Config,
+  type CredentialProvider,
+} from "@databricks/sdk-experimental";
+import { type DatabricksAuthOptions, createAuthClient } from "@dbx-tools/auth";
 import {
   boundedRetryDelay,
   log,
@@ -20,15 +19,20 @@ import {
   toError,
   type UrlBuilder,
   urlBuilder,
-  trimToUndefined,
 } from "@dbx-tools/shared-core";
 
 const logger = log.logger("databricks/workspace-client");
-
-export { createWorkspaceClient, refreshWorkspaceClientAuthentication };
-
-/** Databricks workspace ids are a 10-20 digit run embedded in the host. */
 const WORKSPACE_ID_REGEX = /\d{10,20}/;
+
+/** Host and credential behavior for an externally authenticated workspace. */
+export interface WorkspaceAuthentication {
+  /** Resolve the workspace host. */
+  getHost(): string | URL | Promise<string | URL>;
+  /** Add the current workspace authentication headers. */
+  authenticate(headers: Headers): void | Promise<void>;
+  /** Refresh rejected credentials. Returns false when refresh is unavailable. */
+  refresh?(): boolean | void | Promise<boolean | void>;
+}
 
 /** Options for {@link waitForWorkspaceAuth}. */
 export interface WaitForWorkspaceAuthOptions {
@@ -38,48 +42,62 @@ export interface WaitForWorkspaceAuthOptions {
   readonly delaysMs?: readonly number[];
 }
 
-/** Legacy SDK client exposed by AppKit for APIs not yet on its facade. */
-export type WorkspaceClient = ReturnType<AppKitWorkspaceClient["toLegacyWorkspaceClient"]>;
-type Config = WorkspaceClient["config"];
+export { WorkspaceClient };
 
-/** Resolve AppKit's facade or an existing legacy client to the legacy SDK surface. */
-export function toLegacyWorkspaceClient(
-  client: AppKitWorkspaceClient | WorkspaceClient,
-): WorkspaceClient {
-  return "toLegacyWorkspaceClient" in client ? client.toLegacyWorkspaceClient() : client;
+const workspaceAuthentication = new WeakMap<WorkspaceClient, WorkspaceAuthentication>();
+
+/** Create a legacy SDK client backed by the dbx-tools authentication lifecycle. */
+export async function createWorkspaceClient(
+  options: DatabricksAuthOptions = {},
+): Promise<WorkspaceClient> {
+  const auth = await createAuthClient(options);
+  return createWorkspaceClientFromAuthentication({
+    getHost: () => auth.host,
+    async authenticate(headers) {
+      for (const [name, value] of Object.entries(await auth.headers())) {
+        headers.set(name, value);
+      }
+    },
+    async refresh() {
+      await auth.headers({ login: false, refresh: true });
+    },
+  });
 }
 
-/**
- * Lazily-constructed default `WorkspaceClient` (env / profile auth), memoized so
- * construction happens at most once per process. Used only when there's no
- * AppKit execution context to borrow a client from.
- */
-const getDefaultWorkspaceClient = memoize(async () =>
-  (await createWorkspaceClient()).toLegacyWorkspaceClient(),
-);
-
-/**
- * The AppKit execution-context workspace client when available, otherwise
- * `undefined`. Never constructs a fallback client and never throws for a
- * missing AppKit scope.
- */
-export function tryGetWorkspaceClient(): WorkspaceClient | undefined {
-  return tryGetExecutionContext()?.client.toLegacyWorkspaceClient();
+/** Create a legacy SDK client from another owner's public auth surface. */
+export async function createWorkspaceClientFromAuthentication(
+  authentication: WorkspaceAuthentication,
+): Promise<WorkspaceClient> {
+  const credentials: CredentialProvider = {
+    name: "pat",
+    async configure(_config: Config) {
+      return async (headers) => authentication.authenticate(headers);
+    },
+  };
+  const client = new WorkspaceClient({
+    host: String(await authentication.getHost()),
+    credentials,
+  });
+  workspaceAuthentication.set(client, authentication);
+  return client;
 }
 
-/**
- * Resolve a {@link WorkspaceClient}: {@link tryGetWorkspaceClient} first, else
- * a memoized default client from env / profile auth.
- */
+/** Refresh credentials attached by a dbx-tools workspace-client constructor. */
+export async function refreshWorkspaceClientAuthentication(
+  client: WorkspaceClient,
+): Promise<boolean> {
+  const authentication = workspaceAuthentication.get(client);
+  if (!authentication?.refresh) return false;
+  return (await authentication.refresh()) !== false;
+}
+
+const getDefaultWorkspaceClient = memoize(createWorkspaceClient);
+
+/** Resolve a memoized default client from environment or profile authentication. */
 export async function getWorkspaceClient(): Promise<WorkspaceClient> {
-  return tryGetWorkspaceClient() ?? (await getDefaultWorkspaceClient());
+  return getDefaultWorkspaceClient();
 }
 
-/**
- * The active workspace `Config`: the AppKit execution-context client's config
- * when AppKit is initialized, else the default client's. Returns `undefined`
- * (never throws) when neither is available.
- */
 async function getWorkspaceConfig(): Promise<Config | undefined> {
   try {
     return (await getWorkspaceClient()).config;
@@ -88,43 +106,24 @@ async function getWorkspaceConfig(): Promise<Config | undefined> {
   }
 }
 
-/**
- * Current Databricks username for workspace home paths
- * (`/Workspace/Users/<userName>`).
- *
- * Prefers `userName` on the AppKit execution context when set, otherwise
- * calls `currentUser.me()` on {@link client} (or {@link getWorkspaceClient}).
- */
+/** Current Databricks username for workspace home paths. */
 export async function getCurrentUserName(client?: WorkspaceClient): Promise<string> {
-  const contextUser = readContextUserName(tryGetExecutionContext());
-  if (contextUser) return contextUser;
-
   const resolved = client ?? (await getWorkspaceClient());
   const me = await resolved.currentUser.me();
   const userName = me.userName?.trim();
-  if (!userName) {
-    throw new Error("Databricks currentUser.me() did not return a userName");
-  }
+  if (!userName) throw new Error("Databricks currentUser.me() did not return a userName");
   return userName;
 }
 
-/**
- * Call `currentUser.me()` until it succeeds, waiting between failures.
- *
- * Use before startup work that requires a reachable, authenticated workspace,
- * such as a login service that can start before the network or VPN is up.
- * Every failure is retried, so the caller decides when to give up through
- * {@link WaitForWorkspaceAuthOptions.signal}.
- */
+/** Call `currentUser.me()` until it succeeds, waiting between failures. */
 export async function waitForWorkspaceAuth(
-  client: AppKitWorkspaceClient | WorkspaceClient,
+  client: WorkspaceClient,
   options: WaitForWorkspaceAuthOptions = {},
 ): Promise<Awaited<ReturnType<WorkspaceClient["currentUser"]["me"]>>> {
-  const legacy = toLegacyWorkspaceClient(client);
   for (let attempt = 0; ; attempt += 1) {
     options.signal?.throwIfAborted();
     try {
-      return await legacy.currentUser.me();
+      return await client.currentUser.me();
     } catch (error) {
       const delayMs = boundedRetryDelay(attempt, options.delaysMs);
       logger.warn("workspace auth not ready", {
@@ -137,40 +136,20 @@ export async function waitForWorkspaceAuth(
   }
 }
 
-/** Best-effort `userName` off an AppKit execution context (shape varies by mode). */
-function readContextUserName(ctx: unknown): string | undefined {
-  if (typeof ctx !== "object" || ctx === null || !("userName" in ctx)) return undefined;
-  const value = (ctx as { userName?: unknown }).userName;
-  return trimToUndefined(value);
-}
-
-/**
- * Resolve the current workspace host as a `net.UrlBuilder`: the workspace
- * `Config` host first, then the `DATABRICKS_HOST` env var, else `undefined`.
- */
+/** Resolve the current workspace host. */
 export async function getWorkspaceUrl(): Promise<UrlBuilder | undefined> {
   const config = await getWorkspaceConfig();
   if (config) {
     const configHost = urlBuilder(await config.getHost());
     if (configHost) return configHost;
   }
-  const databricksHost = urlBuilder(process.env.DATABRICKS_HOST);
-  if (databricksHost) return databricksHost;
-  return undefined;
+  return urlBuilder(process.env.DATABRICKS_HOST);
 }
 
-/**
- * Resolve the numeric workspace id: the workspace `Config`'s `workspaceId`
- * first, else the 10-20 digit run of `workspaceHost` (defaulting to
- * {@link getWorkspaceUrl}'s host). `undefined` when neither yields an id.
- */
+/** Resolve the current numeric workspace id when available. */
 export async function getWorkspaceId(workspaceHost?: string): Promise<string | undefined> {
   const workspaceId = (await getWorkspaceConfig())?.workspaceId;
   if (workspaceId) return workspaceId;
   workspaceHost = workspaceHost ?? (await getWorkspaceUrl())?.host;
-  if (workspaceHost) {
-    const match = workspaceHost.match(WORKSPACE_ID_REGEX)?.[0];
-    if (match) return match;
-  }
-  return undefined;
+  return workspaceHost?.match(WORKSPACE_ID_REGEX)?.[0];
 }

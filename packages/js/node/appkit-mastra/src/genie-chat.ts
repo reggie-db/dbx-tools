@@ -13,7 +13,6 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { toContext } from "@dbx-tools/appkit";
 import { listAgentModeConversation, genieEventChat } from "@dbx-tools/genie";
 import { log, toError, id, isRecord } from "@dbx-tools/shared-core";
 import { type GenieMessage, eventsFromMessage, humanizeStatus } from "@dbx-tools/shared-genie";
@@ -354,32 +353,31 @@ export async function listGenieThreads(
   space: GenieChatSpace,
   signal?: AbortSignal,
 ): Promise<GenieThread[]> {
-  const context = signal ? toContext(signal) : undefined;
   const threads: Array<GenieThread & { recoverTitle?: boolean }> = [];
   let pageToken: string | undefined;
   do {
-    const page = await client.genie.listConversations(
+    const page = await client.genie.genieListConversations(
       {
-        space_id: space.spaceId,
-        page_size: LIST_PAGE_SIZE,
-        ...(pageToken ? { page_token: pageToken } : {}),
+        spaceId: space.spaceId,
+        pageSize: LIST_PAGE_SIZE,
+        ...(pageToken ? { pageToken } : {}),
       },
-      context,
+      { signal },
     );
     for (const conversation of page.conversations ?? []) {
-      if (!isRecord(conversation) || conversation.agent_type !== AGENT_CONVERSATION_TYPE) {
+      if (conversation.agentType !== AGENT_CONVERSATION_TYPE || !conversation.conversationId) {
         continue;
       }
-      const rawTitle = typeof conversation.title === "string" ? conversation.title : undefined;
+      const rawTitle = conversation.title;
       const title = visibleGenieThreadTitle(rawTitle);
       threads.push({
-        id: conversation.conversation_id,
+        id: conversation.conversationId,
         ...(title ? { title } : {}),
         ...(rawTitle?.trim().startsWith(GENIE_CONTEXT_TAG) && !title ? { recoverTitle: true } : {}),
-        createdAt: new Date(conversation.created_timestamp).toISOString(),
+        createdAt: new Date(Number(conversation.createdTimestamp ?? 0)).toISOString(),
       });
     }
-    pageToken = page.next_page_token || undefined;
+    pageToken = page.nextPageToken || undefined;
   } while (pageToken && threads.length < THREAD_LIMIT);
   const recovered = await Promise.all(
     threads.map(async ({ recoverTitle, ...thread }) => {
@@ -581,9 +579,9 @@ export async function deleteGenieThread(
   space: GenieChatSpace,
   conversationId: string,
 ): Promise<void> {
-  await client.genie.deleteConversation({
-    space_id: space.spaceId,
-    conversation_id: conversationId,
+  await client.genie.genieDeleteConversation({
+    spaceId: space.spaceId,
+    conversationId,
   });
 }
 
@@ -594,10 +592,10 @@ export async function deleteGenieThreadMessage(
   conversationId: string,
   messageId: string,
 ): Promise<void> {
-  await client.genie.deleteConversationMessage({
-    space_id: space.spaceId,
-    conversation_id: conversationId,
-    message_id: messageId.endsWith(QUESTION_ID_SUFFIX)
+  await client.genie.genieDeleteConversationMessage({
+    spaceId: space.spaceId,
+    conversationId,
+    messageId: messageId.endsWith(QUESTION_ID_SUFFIX)
       ? messageId.slice(0, -QUESTION_ID_SUFFIX.length)
       : messageId,
   });

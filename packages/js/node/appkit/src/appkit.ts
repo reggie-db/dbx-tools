@@ -28,13 +28,11 @@
  */
 
 import {
+  type AppKitApi,
   createApp as appkitCreateApp,
   getExecutionContext,
   InitializationError,
 } from "@databricks/appkit";
-// AppKit's root barrel re-exports `PluginData` but not `PluginMap`; the package
-// publishes this subpath for exactly that type.
-import type { PluginMap } from "@databricks/appkit/dist/shared/src/plugin";
 import { resolveProfile } from "@dbx-tools/auth";
 import { DEBUG_CAPTURE_PLUGIN_NAME } from "@dbx-tools/shared-appkit/debug";
 import { log, tieAbortSignal } from "@dbx-tools/shared-core";
@@ -43,7 +41,6 @@ import { resolveAutoConfigurePolicy } from "./_auto-configure.ts";
 import { loadBrandContext } from "./brand-context.ts";
 import { createAppKitCacheStorage } from "./cache-storage.ts";
 import { debugCapture } from "./debug/plugin.ts";
-import { installAsUserDevelopmentPatch } from "./identity.ts";
 import {
   createInterceptorContext,
   type Interceptor,
@@ -101,7 +98,7 @@ export type CreateAppConfig<T extends AppKitPlugins = AppKitPlugins> = Omit<
   "plugins" | "onPluginsReady"
 > & {
   plugins?: T;
-  onPluginsReady?: (appkit: PluginMap<T>) => void | Promise<void>;
+  onPluginsReady?: (appkit: AppKitApi<T>) => void | Promise<void>;
   /** Auto-configuration to run before AppKit boots. Defaults to `"provision"`. */
   autoConfigure?: AutoConfigureMode | false;
   /**
@@ -318,7 +315,7 @@ function interceptorList(interceptor: CreateAppConfig["interceptor"]): Intercept
  * AppKit boots - so an interceptor can read the resolved connection, register
  * lifecycle handlers, and start auxiliary work. A hidden {@link lifecycleBridge}
  * plugin is injected so those `onLifecycle` handlers fire on the genuine AppKit
- * events; it has no exports, so the returned {@link PluginMap} is unchanged.
+ * events; it has no exports, so the returned {@link AppKitApi} is unchanged.
  *
  * @example
  * import { lakebase, server } from "@databricks/appkit";
@@ -328,8 +325,7 @@ function interceptorList(interceptor: CreateAppConfig["interceptor"]): Intercept
  */
 export async function createApp<T extends AppKitPlugins>(
   config?: CreateAppConfig<T>,
-): Promise<PluginMap<T>> {
-  installAsUserDevelopmentPatch();
+): Promise<AppKitApi<T>> {
   await configureNativeHttpTelemetry({ spanHook: stampHttpTraceUser });
   const plugins = pluginNames(config);
   const interceptors = interceptorList(config?.interceptor);
@@ -408,7 +404,7 @@ export async function createApp<T extends AppKitPlugins>(
     logger.debug("createApp: interceptor done", { index: i });
   }
   // Append the bridge to the plugins tuple. It is hidden and exports nothing, so
-  // the returned map still matches `PluginMap<T>`; the cast (through `unknown`) is
+  // the returned map still matches `AppKitApi<T>`; the cast (through `unknown`) is
   // only because appending widens the tuple type beyond `T`.
   appConfig.plugins = [...(appConfig.plugins ?? []), lifecycleBridge({ runtime })] as unknown as T;
   logger.debug("createApp: lifecycle bridge injected; delegating to AppKit createApp", {

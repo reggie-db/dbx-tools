@@ -1032,7 +1032,7 @@ operations aligned around the same conversation id.
 ## Evaluate in process
 
 `eval.createMastraEvalDriver()` adapts a Mastra agent's native `generate()`
-result to AppKit 0.81's `EvalDriver` contract without reducing a chat stream:
+result to AppKit's `EvalDriver` contract without reducing a chat stream:
 
 ```ts
 import { runEval } from "@databricks/appkit/beta";

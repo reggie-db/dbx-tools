@@ -6,11 +6,15 @@
 
 import {
   ConfigurationError,
-  createWorkspaceClient,
   getExecutionContext,
-  type WorkspaceClient,
+  type WorkspaceClient as AppKitWorkspaceClient,
 } from "@databricks/appkit";
-import { toContext } from "@dbx-tools/appkit";
+import {
+  createWorkspaceClient,
+  createWorkspaceClientFromAuthentication,
+  toContext,
+  type WorkspaceClient,
+} from "@dbx-tools/databricks";
 import { errorContext, fnvHash, toIdentifierWithOptions, trimToNull } from "@dbx-tools/shared-core";
 import {
   GeneratedSchemaSchema,
@@ -32,7 +36,7 @@ export interface ProvisionSchemaInput {
 /** Trusted user identity and clients resolved from the active AppKit request. */
 export interface GeneratorIdentity {
   /** OBO workspace client. */
-  userClient: WorkspaceClient;
+  userClient: AppKitWorkspaceClient;
   /** Service-principal workspace client. */
   serviceClient: WorkspaceClient;
   /** Trusted Databricks user name. */
@@ -64,14 +68,14 @@ export async function resolveGeneratorIdentity(): Promise<GeneratorIdentity> {
   if (!("userId" in context)) {
     throw new ConfigurationError("Generator operations require an on-behalf-of user context");
   }
-  const current = await context.client.currentUser.me();
+  const current = await context.client.currentUser.me({});
   const principal = trimToNull(current.userName);
   if (!principal) {
     throw new ConfigurationError("The current Databricks user has no userName");
   }
   return {
     userClient: context.client,
-    serviceClient: createWorkspaceClient(),
+    serviceClient: await createWorkspaceClient(),
     principal,
     userId: context.userId,
   };
@@ -81,12 +85,9 @@ export async function resolveGeneratorIdentity(): Promise<GeneratorIdentity> {
 async function getSchema(
   client: WorkspaceClient,
   fullName: string,
-): Promise<
-  | Awaited<ReturnType<ReturnType<WorkspaceClient["toLegacyWorkspaceClient"]>["schemas"]["get"]>>
-  | undefined
-> {
+): Promise<Awaited<ReturnType<WorkspaceClient["schemas"]["get"]>> | undefined> {
   try {
-    return await client.toLegacyWorkspaceClient().schemas.get({ full_name: fullName });
+    return await client.schemas.get({ full_name: fullName });
   } catch (cause) {
     const context = errorContext(cause);
     if (context.hasStatusCode(404) || context.hasMessage("does not exist")) return undefined;
@@ -141,13 +142,14 @@ export async function provisionGeneratorSchemaWithIdentity(
   const ownerDigest = fnvHash(identity.userId);
   const requestDigest = fnvHash(identity.userId, input.request.company, input.request.purpose);
   const context = signal ? toContext(signal) : undefined;
+  const userClient = await createWorkspaceClientFromAuthentication(identity.userClient);
 
-  await identity.userClient.toLegacyWorkspaceClient().catalogs.get({ name: catalog });
+  await userClient.catalogs.get({ name: catalog });
 
   let schema = await getSchema(identity.serviceClient, fullName);
   if (!schema) {
     try {
-      await identity.serviceClient.toLegacyWorkspaceClient().schemas.create(
+      await identity.serviceClient.schemas.create(
         {
           catalog_name: catalog,
           name: schemaName,
@@ -169,7 +171,7 @@ export async function provisionGeneratorSchemaWithIdentity(
   }
   assertSchemaMarkers(schema, ownerDigest, requestDigest, fullName);
 
-  await identity.serviceClient.toLegacyWorkspaceClient().grants.update(
+  await identity.serviceClient.grants.update(
     {
       securable_type: "SCHEMA",
       full_name: fullName,

@@ -21,10 +21,13 @@ describe("server-less AppKit gate", () => {
         sendCode: async () => undefined,
       },
       {
-        apiClient: {
-          async request() {
-            return { "x-databricks-org-id": "test-workspace" };
-          },
+        async request() {
+          return new Response(null, {
+            headers: { "x-databricks-org-id": "test-workspace" },
+          });
+        },
+        async getHost() {
+          return "https://workspace.example";
         },
         currentUser: {
           async me() {

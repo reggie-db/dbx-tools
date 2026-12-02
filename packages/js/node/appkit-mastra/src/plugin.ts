@@ -323,18 +323,18 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
    * `req`, honoring {@link identityMode}. Direct Genie conversation routes use
    * AppKit OBO through `asUser(req)` instead.
    *
-   * In `"user"` mode (the default) this is `this.asUser(req)` - AppKit's own
-   * proxy that runs every call inside `runInUserContext`, so `getExecutionContext()`
+   * In `"user"` mode (the default) this is AppKit's plugin-internal scoped
+   * proxy, which runs every call inside `runInUserContext`, so `getExecutionContext()`
    * returns the caller's OBO client. In `"service-principal"` mode it is `this`
    * unwrapped, so the same methods run in the ambient service context and
    * `getExecutionContext()` returns the app service principal's client - the same
-   * "just don't enter `asUser`" pattern AppKit's own service-context calls use. One
+   * "just don't enter user scope" pattern AppKit's own service-context calls use. One
    * helper covers the agent-backed workspace calls (serving catalogue, general
    * suggestions, dispatched `ask_genie`, statement fetch, feedback), so the
    * identity decision lives in one place.
    */
   private scopedSelf(req: express.Request): this {
-    return useServicePrincipal(this.identityMode, req) ? this : this.asUser(req);
+    return useServicePrincipal(this.identityMode, req) ? this : this._asUserScoped(req);
   }
 
   /**
@@ -705,7 +705,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       },
       visualization: (req, id, signal) => {
         const limit = parseStatementLimit(req.query.limit);
-        return this.asUser(req).fetchStatement(id, {
+        return this._asUserScoped(req).fetchStatement(id, {
           ...(limit !== undefined ? { limit } : {}),
           signal,
         });
@@ -871,7 +871,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
           return;
         }
         const request = parsed.data;
-        await this.asUser(req).streamGenieChat(
+        await this._asUserScoped(req).streamGenieChat(
           res,
           {
             ...space,
@@ -889,7 +889,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       handler: async (req, res) => {
         const space = spaceFor(req, res);
         if (!space) return;
-        const result = await this.asUser(req).genieConversationRead((client) =>
+        const result = await this._asUserScoped(req).genieConversationRead((client) =>
           listGenieThreads(client, space),
         );
         if (!result.ok) {
@@ -907,7 +907,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         const space = spaceFor(req, res);
         if (!space) return;
         const threadId = req.params.threadId as string;
-        const result = await this.asUser(req).genieConversationRead((client) =>
+        const result = await this._asUserScoped(req).genieConversationRead((client) =>
           listGenieThreadMessages({
             client,
             space: {
@@ -940,7 +940,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         const space = spaceFor(req, res);
         if (!space) return;
         const signal = responseAbortSignal(res);
-        const result = await this.asUser(req).genieConversationRead((client) =>
+        const result = await this._asUserScoped(req).genieConversationRead((client) =>
           downloadGenieVisualization(
             {
               space_id: space.spaceId,
@@ -974,7 +974,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         const space = spaceFor(req, res);
         if (!space) return;
         const threadId = req.params.threadId as string;
-        const result = await this.asUser(req).genieConversationWrite((client) =>
+        const result = await this._asUserScoped(req).genieConversationWrite((client) =>
           deleteGenieThread(client, space, threadId),
         );
         if (!result.ok) {
@@ -998,7 +998,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         if (!space) return;
         const threadId = req.params.threadId as string;
         const messageId = req.params.messageId as string;
-        const result = await this.asUser(req).genieConversationWrite((client) =>
+        const result = await this._asUserScoped(req).genieConversationWrite((client) =>
           deleteGenieThreadMessage(client, space, threadId, messageId),
         );
         if (!result.ok) {
@@ -1020,7 +1020,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       handler: async (req, res) => {
         const space = spaceFor(req, res);
         if (!space) return;
-        const result = await this.asUser(req).fetchSuggestions(undefined, {
+        const result = await this._asUserScoped(req).fetchSuggestions(undefined, {
           [space.alias]: { spaceId: space.spaceId },
         });
         res.json({ questions: result.ok ? result.data : [] });
@@ -1156,7 +1156,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
           ...(hasOboToken ? { workspaceUser: true } : {}),
         };
         let result = hasOboToken
-          ? await this.asUser(req).fetchMlflowExperimentViewerUrl()
+          ? await this._asUserScoped(req).fetchMlflowExperimentViewerUrl()
           : undefined;
         if (!result?.ok || !result.data) {
           result = await this.fetchMlflowExperimentUrl(viewer);
@@ -1489,7 +1489,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       const context = getExecutionContext();
       const client = context.client;
       const cacheIdentity = executionContextUserId(context);
-      const host = (await client.config.getHost()).toString();
+      const host = await client.getHost();
       const serving = resolveServingConfig(this.config);
       const endpoints = await modelCatalog.listServingEndpoints(client, host, {
         ttlMs: serving.ttlMs,

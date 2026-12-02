@@ -37,11 +37,12 @@
 
 import {
   ConfigurationError,
+  createWorkspaceClient,
   ExecutionError,
   getUsernameWithApiLookup,
   type LakebasePool,
-  type WorkspaceClient as AppKitWorkspaceClient,
   ValidationError,
+  type WorkspaceClient,
 } from "@databricks/appkit";
 import { projectUtils, resolveValue } from "@dbx-tools/core";
 import {
@@ -55,26 +56,18 @@ import {
 import {
   log,
   sleep,
-  toError,
-  isRecord,
   tcpPortSchema,
   databricksEnvironmentNames,
   toSlugWithOptions,
   MAX_TCP_PORT,
 } from "@dbx-tools/shared-core";
-import { z } from "zod";
-
-import { createWorkspaceClient, toContext } from "./databricks.ts";
 
 const logger = log.logger("lakebase-resolver");
-const API_BASE = "/api/2.0/postgres";
 const DEFAULT_PORT = 5432;
 const DEFAULT_SSL_MODE: SslMode = "require";
 const DEFAULT_PG_VERSION = 17;
 /** Lakebase project ids: `^[a-z][a-z0-9-]{0,61}[a-z0-9]$`. */
 const PROJECT_ID_MAX_LEN = 63;
-const OPERATION_TIMEOUT_MS = 5 * 60_000;
-const OPERATION_POLL_MS = 2_000;
 const ENDPOINT_READY_TIMEOUT_MS = 5 * 60_000;
 const ENDPOINT_READY_POLL_MS = 2_000;
 /** Ceiling on a single backoff step, so a long wait still polls regularly. */
@@ -134,110 +127,15 @@ export function captureServicePrincipalPool(pool: LakebasePool): LakebasePool {
   return routingPool.activePool?.call(pool) ?? pool;
 }
 
-/**
- * Every field of the Lakebase REST payloads is modelled as optional and
- * validated at the boundary rather than asserted with a cast: the pickers below
- * branch on `status.*`, and a shape change upstream should surface as one loud
- * error here instead of an `undefined` three frames away. Enum-shaped fields
- * stay `string` so a newly added state does not fail the whole response.
- */
-const projectSchema = z.object({
-  name: z.string().optional().describe("Full resource path: projects/{p}."),
-});
-type Project = z.infer<typeof projectSchema>;
-
-const endpointSchema = z.object({
-  name: z
-    .string()
-    .optional()
-    .describe("Full resource path: projects/{p}/branches/{b}/endpoints/{e}."),
-  uid: z.string().optional().describe("Stable endpoint uid assigned by Lakebase."),
-  status: z
-    .object({
-      endpoint_type: z
-        .string()
-        .optional()
-        .describe("Endpoint role, such as ENDPOINT_TYPE_READ_WRITE."),
-      hosts: z
-        .object({
-          host: z.string().optional().describe("Writable primary hostname."),
-          read_only_host: z
-            .string()
-            .optional()
-            .describe("Read-only replica hostname when present."),
-        })
-        .optional()
-        .describe("Resolved hostnames. hosts.host is the writable primary."),
-      current_state: z
-        .string()
-        .optional()
-        .describe("Compute state: INITIALIZING, STARTING, READY, IDLE, and later values."),
-    })
-    .optional()
-    .describe("Server-side state. Runtime hostnames live here, not in the spec block."),
-});
-type Endpoint = z.infer<typeof endpointSchema>;
-
-const branchSchema = z.object({
-  name: z.string().optional().describe("Full resource path: projects/{p}/branches/{b}."),
-  status: z
-    .object({
-      default: z
-        .boolean()
-        .optional()
-        .describe("True for the project's default branch, such as production."),
-      current_state: z.string().optional().describe("Branch compute state reported by Lakebase."),
-    })
-    .optional(),
-});
-type Branch = z.infer<typeof branchSchema>;
-
-const databaseSchema = z.object({
-  name: z
-    .string()
-    .optional()
-    .describe("Full resource path: projects/{p}/branches/{b}/databases/{d}."),
-  status: z
-    .object({
-      postgres_database: z
-        .string()
-        .optional()
-        .describe(
-          "Actual Postgres database name used as PGDATABASE. May differ from the resource id.",
-        ),
-    })
-    .optional(),
-});
-type Database = z.infer<typeof databaseSchema>;
-
-/**
- * Lakebase REST list responses follow the Google AIP convention:
- * `{ <plural-resource>: T[], next_page_token?: string }`. We only read
- * the first page; for auto-config's "pick something sensible" semantics the
- * cap is fine.
- */
-const listResponseSchema = z.object({
-  next_page_token: z
-    .string()
-    .optional()
-    .describe("AIP page token. Only the first page is consumed."),
-  projects: z.array(projectSchema).optional(),
-  branches: z.array(branchSchema).optional(),
-  endpoints: z.array(endpointSchema).optional(),
-  databases: z.array(databaseSchema).optional(),
-});
-
-/**
- * Long-running operation envelope returned by mutating REST calls.
- * `done: true` means terminal; check `error` before reading `response`.
- */
-const operationSchema = z.object({
-  name: z.string().optional().describe("Operation resource name."),
-  done: z.boolean().optional().describe("True when the operation is terminal."),
-  error: z.unknown().optional().describe("Error payload present when the operation failed."),
-  response: z.unknown().optional().describe("Result payload present when the operation succeeded."),
-});
-type Operation = z.infer<typeof operationSchema>;
+type PostgresClient = WorkspaceClient["postgres"];
+type Project = NonNullable<Awaited<ReturnType<PostgresClient["listProjects"]>>["projects"]>[number];
+type Branch = NonNullable<Awaited<ReturnType<PostgresClient["listBranches"]>>["branches"]>[number];
+type Endpoint = NonNullable<
+  Awaited<ReturnType<PostgresClient["listEndpoints"]>>["endpoints"]
+>[number];
+type Database = NonNullable<
+  Awaited<ReturnType<PostgresClient["listDatabases"]>>["databases"]
+>[number];
 
 /** `PGPORT` must land inside the TCP port range. */
 const portSchema = tcpPortSchema;
@@ -490,93 +388,17 @@ export async function applyLakebaseEnv(
   return { resolved, ...(user ? { user } : {}) };
 }
 
-type WorkspaceClient = ReturnType<AppKitWorkspaceClient["toLegacyWorkspaceClient"]>;
 type WorkspaceClientResolver = () => Promise<WorkspaceClient>;
 
 /** Resolve one auth-backed SDK client lazily and reuse it across this operation. */
 function workspaceClientResolver(config?: LakebaseResolverInputs): WorkspaceClientResolver {
   let pending: Promise<WorkspaceClient> | undefined;
   return () =>
-    (pending ??= createWorkspaceClient({ profile: config?.bundleProfile }).then((client) =>
-      client.toLegacyWorkspaceClient(),
-    ));
-}
-
-/** The SDK `Context` accepted by the workspace client's own copy of the SDK. */
-type ApiRequestContext = NonNullable<Parameters<WorkspaceClient["apiClient"]["request"]>[1]>;
-
-/**
- * Adapt an {@link AbortSignal} into the api client's cancellation context.
- * AppKit resolves a different copy of `@databricks/sdk-experimental` than this
- * package does, and `Context` carries a private field, so the two declarations
- * are nominally incompatible even though the api client only reads
- * `cancellationToken` and `logger` off the object.
- */
-function requestContext(signal: AbortSignal | undefined): ApiRequestContext | undefined {
-  return signal ? (toContext(signal) as unknown as ApiRequestContext) : undefined;
-}
-
-/**
- * Validate a Lakebase REST body. The full payload is logged rather than thrown
- * so a client never receives upstream detail.
- */
-function parseResponse<T>(schema: z.ZodType<T>, path: string, body: unknown): T {
-  const parsed = schema.safeParse(body);
-  if (parsed.success) return parsed.data;
-  logger.error("autopg: unexpected Lakebase API response", {
-    path,
-    issues: parsed.error.issues,
-  });
-  throw new ExecutionError("Lakebase API returned an unexpected response", { context: { path } });
-}
-
-/** GET helper that validates the JSON body and forwards cancellation. */
-async function getJson<T>(
-  ws: WorkspaceClient,
-  path: string,
-  schema: z.ZodType<T>,
-  signal?: AbortSignal,
-): Promise<T> {
-  const res = await ws.apiClient.request(
-    {
-      path,
-      method: "GET",
-      headers: new Headers({ Accept: "application/json" }),
-      raw: false,
-    },
-    requestContext(signal),
-  );
-  return parseResponse(schema, path, res);
-}
-
-/** POST helper for create / mutate calls; validates the JSON body. */
-async function postJson<T>(
-  ws: WorkspaceClient,
-  path: string,
-  schema: z.ZodType<T>,
-  body: unknown,
-  query?: Record<string, string>,
-  signal?: AbortSignal,
-): Promise<T> {
-  const res = await ws.apiClient.request(
-    {
-      path,
-      method: "POST",
-      query,
-      headers: new Headers({
-        Accept: "application/json",
-        "Content-Type": "application/json",
-      }),
-      raw: false,
-      payload: body,
-    },
-    requestContext(signal),
-  );
-  return parseResponse(schema, path, res);
+    (pending ??= Promise.resolve(createWorkspaceClient({ profile: config?.bundleProfile })));
 }
 
 async function listProjects(ws: WorkspaceClient, signal?: AbortSignal): Promise<Project[]> {
-  const res = await getJson(ws, `${API_BASE}/projects`, listResponseSchema, signal);
+  const res = await ws.postgres.listProjects({}, { signal });
   return res.projects ?? [];
 }
 
@@ -585,12 +407,7 @@ async function listBranches(
   project: string,
   signal?: AbortSignal,
 ): Promise<Branch[]> {
-  const res = await getJson(
-    ws,
-    `${API_BASE}/projects/${project}/branches`,
-    listResponseSchema,
-    signal,
-  );
+  const res = await ws.postgres.listBranches({ parent: `projects/${project}` }, { signal });
   return res.branches ?? [];
 }
 
@@ -600,11 +417,9 @@ async function listEndpoints(
   branch: string,
   signal?: AbortSignal,
 ): Promise<Endpoint[]> {
-  const res = await getJson(
-    ws,
-    `${API_BASE}/projects/${project}/branches/${branch}/endpoints`,
-    listResponseSchema,
-    signal,
+  const res = await ws.postgres.listEndpoints(
+    { parent: `projects/${project}/branches/${branch}` },
+    { signal },
   );
   return res.endpoints ?? [];
 }
@@ -615,11 +430,9 @@ async function listDatabases(
   branch: string,
   signal?: AbortSignal,
 ): Promise<Database[]> {
-  const res = await getJson(
-    ws,
-    `${API_BASE}/projects/${project}/branches/${branch}/databases`,
-    listResponseSchema,
-    signal,
+  const res = await ws.postgres.listDatabases(
+    { parent: `projects/${project}/branches/${branch}` },
+    { signal },
   );
   return res.databases ?? [];
 }
@@ -631,11 +444,9 @@ async function getEndpoint(
   endpointId: string,
   signal?: AbortSignal,
 ): Promise<Endpoint> {
-  return getJson(
-    ws,
-    `${API_BASE}/projects/${project}/branches/${branch}/endpoints/${endpointId}`,
-    endpointSchema,
-    signal,
+  return ws.postgres.getEndpoint(
+    { name: `projects/${project}/branches/${branch}/endpoints/${endpointId}` },
+    { signal },
   );
 }
 
@@ -763,15 +574,14 @@ async function ensureProject(
 ): Promise<string> {
   logger.warn("autopg: no projects found; creating", { project: projectId });
   try {
-    const op = await postJson(
-      ws,
-      `${API_BASE}/projects`,
-      operationSchema,
-      { spec: { pg_version: DEFAULT_PG_VERSION } },
-      { project_id: projectId },
-      signal,
+    const operation = await ws.postgres.createProject(
+      {
+        projectId,
+        project: { spec: { pgVersion: DEFAULT_PG_VERSION } },
+      },
+      { signal },
     );
-    await waitForOperation(ws, op, signal);
+    await operation.wait({ signal, timeout: ENDPOINT_READY_TIMEOUT_MS });
     logger.info("autopg: created project", { project: projectId });
   } catch (err) {
     if (!isAlreadyExistsError(err)) throw err;
@@ -806,67 +616,6 @@ function isAlreadyExistsError(error: unknown): boolean {
 }
 
 /**
- * Reduce a Lakebase operation failure to an error safe to propagate: the
- * operation name plus whatever code the payload carries. The payload itself can
- * echo request context, so it goes to the log instead.
- */
-function operationFailed(opName: string, opError: unknown): ExecutionError {
-  logger.error("autopg: operation failed", {
-    operation: opName,
-    error: toError(opError),
-  });
-  const code = isRecord(opError) ? (opError.code ?? opError.reason) : undefined;
-  return new ExecutionError(`Lakebase operation failed: ${opName}`, {
-    context: {
-      operation: opName,
-      errorCode: typeof code === "string" || typeof code === "number" ? String(code) : "unknown",
-    },
-  });
-}
-
-/**
- * Poll a Lakebase long-running operation until `done: true`. Returns
- * the final operation envelope (which may carry `response` or `error`).
- *
- * Throws when:
- *   - the response carries an `error` field;
- *   - `op.name` is missing (nothing to poll);
- *   - the timeout elapses before `done: true`;
- *   - `signal` aborts mid-wait.
- */
-async function waitForOperation(
-  ws: WorkspaceClient,
-  op: Operation,
-  signal?: AbortSignal,
-): Promise<Operation> {
-  if (op.done) {
-    if (op.error) {
-      throw operationFailed(op.name ?? "unknown", op.error);
-    }
-    return op;
-  }
-  const opName = op.name;
-  if (!opName) {
-    throw ExecutionError.missingData("operation name");
-  }
-  const start = Date.now();
-  for (let attempt = 0; Date.now() - start < OPERATION_TIMEOUT_MS; attempt++) {
-    await pollDelay(attempt, OPERATION_POLL_MS, signal);
-    const current = await getJson(ws, `${API_BASE}/${opName}`, operationSchema, signal);
-    logger.debug("autopg: operation status", { op: opName, done: current.done });
-    if (current.done) {
-      if (current.error) {
-        throw operationFailed(opName, current.error);
-      }
-      return current;
-    }
-  }
-  throw new ExecutionError(`Lakebase operation did not complete: ${opName}`, {
-    context: { operation: opName, timeoutMs: OPERATION_TIMEOUT_MS },
-  });
-}
-
-/**
  * Poll `getEndpoint` until the compute reports a usable
  * `status.current_state`. `READY` and `IDLE` are both acceptable -
  * `IDLE` just means the compute has scaled to zero but a connection
@@ -883,7 +632,7 @@ async function waitEndpointReady(
   let last: Endpoint | null = null;
   for (let attempt = 0; Date.now() - start < ENDPOINT_READY_TIMEOUT_MS; attempt++) {
     last = await getEndpoint(ws, project, branch, endpointId, signal);
-    const state = last.status?.current_state;
+    const state = last.status?.currentState;
     if (state && CONNECTABLE_ENDPOINT_STATES.has(state)) return last;
     if (last.status?.hosts?.host && state !== INITIALIZING_ENDPOINT_STATE) {
       // Compute is in some other state (STARTING, etc.) but hostname is
@@ -900,7 +649,7 @@ async function waitEndpointReady(
       branch,
       endpointId,
       timeoutMs: ENDPOINT_READY_TIMEOUT_MS,
-      lastState: last?.status?.current_state ?? "unknown",
+      lastState: last?.status?.currentState ?? "unknown",
     },
   });
 }
@@ -962,7 +711,7 @@ async function pickEndpoint(
     );
   }
   const primary =
-    endpoints.find((e) => e.status?.endpoint_type === READ_WRITE_ENDPOINT_TYPE) ??
+    endpoints.find((e) => e.status?.endpointType === READ_WRITE_ENDPOINT_TYPE) ??
     (endpoints.length === 1 ? endpoints[0] : undefined);
   if (!primary?.name) {
     const names = endpoints.map((e) => e.name).filter(Boolean);
@@ -999,7 +748,7 @@ async function pickDatabase(
     );
   }
   const names = databases
-    .map((d) => d.status?.postgres_database)
+    .map((d) => d.status?.postgresDatabase)
     .filter((n): n is string => Boolean(n));
   const choice =
     names.find((n) => n === DEFAULT_DATABASE) ?? (names.length === 1 ? names[0] : undefined);

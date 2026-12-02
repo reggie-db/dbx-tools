@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 import {
   createMockRequest,
   createMockResponse,
   createMockRouter,
 } from "@databricks/appkit/testing";
+import { describe, it } from "vitest";
 
 import { LakebaseAiSearchPlugin, type LakebaseAiSearchConfig } from "../src/lakebase-plugin.ts";
 
@@ -111,7 +111,7 @@ describe("Lakebase AI Search HTTP policy", () => {
     });
     const requests: unknown[] = [];
     Object.assign(instance, {
-      asUser(request: unknown) {
+      _asUserScoped(request: unknown) {
         requests.push(request);
         return instance;
       },

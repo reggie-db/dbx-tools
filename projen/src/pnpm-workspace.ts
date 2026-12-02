@@ -76,13 +76,13 @@ const DEFAULT_CATALOG: Catalog = {
   // distinct type, so passing one to `defineTool` needs a cast. Matching the
   // pin keeps one zod in the tree and the boundary cast-free. Still inside
   // `@mastra/core`'s `^3.25.0 || ^4.0.0` peer range.
-  zod: "4.3.6",
+  zod: "4.6.7",
   typescript: "^5.9.3",
   commander: "^15.0.0",
   "@clack/prompts": "^1.7.0",
-  "@databricks/appkit": "0.81.0",
-  "@databricks/appkit-ui": "0.81.0",
-  "@databricks/sdk-experimental": "^0.17.0",
+  "@databricks/appkit": "0.106.0",
+  "@databricks/appkit-ui": "0.106.0",
+  "@databricks/sdk-experimental": "0.18.1",
 };
 
 /**
@@ -133,8 +133,7 @@ const DEFAULT_WORKSPACE_YAML: javascript.PnpmWorkspaceYamlOptions = {
   // Every package resolves its siblings from source (`workspace:*` + an
   // `index.ts` entrypoint), so a stale `node_modules` after a branch switch
   // shows up as a warning on the next task rather than a confusing type error.
-  verifyDepsBeforeRun:
-    javascript.PnpmWorkspaceYamlSchemaVerifyDepsBeforeRun.fromString("warn"),
+  verifyDepsBeforeRun: javascript.PnpmWorkspaceYamlSchemaVerifyDepsBeforeRun.fromString("warn"),
   // `strictDepBuilds` is deliberately absent. It turns any dependency with an
   // unreviewed install script into a hard install failure, which forces EVERY
   // such package to be declared, including ones only ever declined. Left off,

@@ -21,6 +21,11 @@
       "type": "build"
     },
     {
+      "name": "vitest",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@clack/prompts",
       "version": "catalog:",
       "type": "runtime"
