@@ -29,6 +29,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
+    "@types/semver": "catalog:",
     "typescript": "^5.9.3"
   },
   "dependencies": {
@@ -62,6 +63,7 @@
     "get-port": "^7.1.0",
     "http-proxy-3": "catalog:",
     "pg": "catalog:",
+    "semver": "catalog:",
     "smol-toml": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"

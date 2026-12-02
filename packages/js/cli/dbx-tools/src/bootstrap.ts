@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { intro, outro } from "@clack/prompts";
 import { spawnSync } from "@dbx-tools/core";
 import { log, parseRecord } from "@dbx-tools/shared-core";
+import { compare } from "semver";
 import { childEnv, resolveBunArgv, runBun } from "./bun.ts";
 import { rootLabel } from "./root.ts";
 
@@ -51,13 +52,6 @@ function ownVersion(): string | undefined {
   }
 }
 
-/** Compare `x.y.z` triples; returns <0, 0, or >0. Missing parts count as 0. */
-function compareVersions(a: string, b: string): number {
-  const parts = (v: string) => v.split(".").map((p) => Number.parseInt(p, 10) || 0);
-  const [x, y] = [parts(a), parts(b)];
-  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
-}
-
 /** Version of the engine currently installed at `root`, if any. */
 function installedEngineVersion(root: string): string | undefined {
   try {
@@ -84,7 +78,7 @@ export function ensureEngineCurrent(root: string): void {
   const expected = ownVersion();
   if (!expected) return;
   const installed = installedEngineVersion(root);
-  if (installed && compareVersions(installed, expected) >= 0) return;
+  if (installed && compare(installed, expected) >= 0) return;
   runBun(["add", "-D", defaultProjenSpecifier()], root);
 }
 

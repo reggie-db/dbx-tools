@@ -1202,10 +1202,11 @@ project.applyToProjects(root, { identifierName: "cli", tags: "cli" }, (p) => {
     "get-port@^7.1.0",
     "http-proxy-3@catalog:",
     "pg@catalog:",
+    "semver@catalog:",
     "smol-toml@catalog:",
     "yaml@catalog:",
   );
-  p.addDevDeps("@types/pg@catalog:");
+  p.addDevDeps("@types/pg@catalog:", "@types/semver@catalog:");
 });
 
 // UI packages

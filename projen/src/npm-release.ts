@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { spawn, spawnSync } from "@dbx-tools/core";
+import { npmRegistry, spawn, spawnSync } from "@dbx-tools/core";
 import { combineAbortSignals, log, poll, toError } from "@dbx-tools/shared-core";
 import {
   PUBLIC_NPM_REGISTRY_URL,
@@ -78,15 +78,16 @@ export function npmReleaseMatches(
 export async function publishedNpmRelease(
   name: string,
   version: string,
-  registry = process.env.NPM_CONFIG_REGISTRY ?? PUBLIC_NPM_REGISTRY_URL,
+  registry?: string,
   signal?: AbortSignal,
   options: { readonly content?: boolean; readonly timeoutMs?: number } = {},
 ): Promise<NpmReleaseIdentity | undefined> {
+  const selectedRegistry = npmReleaseRegistry(registry);
   const requestSignal = combineAbortSignals(
     signal,
     AbortSignal.timeout(options.timeoutMs ?? PUBLICATION_REQUEST_TIMEOUT_SECONDS * 1_000),
   );
-  const response = await fetch(registryUrl(registry, name, version), {
+  const response = await fetch(registryUrl(selectedRegistry, name, version), {
     headers: { accept: "application/json" },
     signal: requestSignal,
   });
@@ -144,7 +145,7 @@ export async function waitForMatchingNpmRelease(
     readonly timeoutMs?: number;
   } = {},
 ): Promise<void> {
-  const selectedRegistry = registry ?? process.env.NPM_CONFIG_REGISTRY ?? PUBLIC_NPM_REGISTRY_URL;
+  const selectedRegistry = npmReleaseRegistry(registry);
   let lastError: Error | undefined;
   try {
     for await (const _available of poll(
@@ -193,6 +194,10 @@ export async function waitForMatchingNpmRelease(
       cause: lastError ?? error,
     });
   }
+}
+
+function npmReleaseRegistry(registry?: string): string {
+  return registry ?? npmRegistry()?.href ?? PUBLIC_NPM_REGISTRY_URL;
 }
 
 /** Outcome of one idempotent npm archive publication. */

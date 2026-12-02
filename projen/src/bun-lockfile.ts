@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { npmRegistry } from "@dbx-tools/core";
 import { Component, type Task, javascript } from "projen";
 import { z } from "zod";
+import { PUBLIC_NPM_REGISTRY_URL } from "./release-context.ts";
 
 /** Bun's text lockfile at a workspace root. */
 export const BUN_LOCKFILE = "bun.lock";
@@ -38,9 +39,6 @@ export const BUN_LOCKFILE_COMMAND = [
   "bun",
   "node_modules/@dbx-tools/projen/tasks/bun-lockfile.ts",
 ] as const;
-
-/** Public npm registry used by the `npmjs` replacement. */
-const PUBLIC_NPM_REGISTRY = "https://registry.npmjs.org";
 
 /** Registry tarball entry: `"key": ["name@version", "<tarball>", ...`. */
 const TARBALL_ENTRY =
@@ -118,7 +116,7 @@ export function bunLockfileRegistries(
 /** Public npm tarball URL for one package version. */
 function npmjsTarball(name: string, version: string): string {
   const base = name.slice(name.lastIndexOf("/") + 1);
-  return `${PUBLIC_NPM_REGISTRY}/${name}/-/${base}-${version}.tgz`;
+  return `${PUBLIC_NPM_REGISTRY_URL}/${name}/-/${base}-${version}.tgz`;
 }
 
 /** Rewrite tarball URLs under any of `registries`; leave every other URL as is. */

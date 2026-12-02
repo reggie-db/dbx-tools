@@ -11,6 +11,11 @@
       "type": "build"
     },
     {
+      "name": "@types/semver",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "typescript",
       "version": "^5.9.3",
       "type": "build"
@@ -162,6 +167,11 @@
     },
     {
       "name": "pg",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "semver",
       "version": "catalog:",
       "type": "runtime"
     },

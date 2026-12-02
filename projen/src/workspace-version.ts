@@ -13,7 +13,7 @@
  */
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse as parseVersion } from "semver";
+import { compare, parse as parseVersion } from "semver";
 
 /** Name of the repo-root file holding the workspace version. */
 export const VERSION_FILE = "VERSION";
@@ -47,7 +47,7 @@ export function parseSemver(raw: string): Semver | undefined {
 
 /** Ordering comparator: negative when `a < b`, positive when `a > b`, zero when equal. */
 export function compareSemver(a: Semver, b: Semver): number {
-  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  return compare(a.join("."), b.join("."));
 }
 
 /** Increment a semantic version tuple by the requested release level. */

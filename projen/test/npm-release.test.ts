@@ -318,6 +318,32 @@ describe("npm release recovery", () => {
     }
   });
 
+  it("uses the configured npm registry when no override is passed", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalLower = process.env.npm_config_registry;
+    const originalUpper = process.env.NPM_CONFIG_REGISTRY;
+    let requested: string | undefined;
+    process.env.npm_config_registry = "https://registry.configured.example/root";
+    process.env.NPM_CONFIG_REGISTRY = "https://registry.configured.example/root";
+    globalThis.fetch = async (input) => {
+      requested = String(input);
+      return new Response(null, { status: 404 });
+    };
+    try {
+      assert.equal(await publishedNpmRelease("@fixture/native", "1.2.3"), undefined);
+      assert.equal(
+        requested,
+        "https://registry.configured.example/root/%40fixture%2Fnative/1.2.3",
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalLower === undefined) delete process.env.npm_config_registry;
+      else process.env.npm_config_registry = originalLower;
+      if (originalUpper === undefined) delete process.env.NPM_CONFIG_REGISTRY;
+      else process.env.NPM_CONFIG_REGISTRY = originalUpper;
+    }
+  });
+
   it("does not wait for an unpublished npm failure", async () => {
     const bin = join(outdir, "failed-bin");
     mkdirSync(bin);

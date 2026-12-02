@@ -24,7 +24,7 @@ import { promisify } from "node:util";
 
 import { toError, log } from "@dbx-tools/shared-core";
 import extractZip from "extract-zip";
-import { coerce, gte, type SemVer } from "semver";
+import { coerce, gte, rcompare, type SemVer } from "semver";
 import { x as extractTar } from "tar";
 
 import { withFileLock } from "./file-lock.ts";
@@ -35,7 +35,8 @@ const logger = log.logger("core:bin");
 
 interface ParsedVersion {
   raw: string;
-  parts: number[];
+  depth: number;
+  version: SemVer;
 }
 
 interface BinAccessContext {
@@ -183,16 +184,13 @@ function detectedVersions(output: string): ParsedVersion[] {
   const pattern = /\bv?(\d+(?:\.\d+){0,2})(?:[-+._]?[a-z][0-9a-z.+_-]*)?/gi;
   for (const match of output.matchAll(pattern)) {
     const raw = match[0].replace(/^v/i, "");
-    const parts = match[1]?.split(".").map(Number);
-    if (parts?.every(Number.isFinite)) versions.push({ raw, parts });
+    const numeric = match[1];
+    const version = numeric ? coerce(numeric) : null;
+    if (version && numeric) versions.push({ raw, depth: numeric.split(".").length, version });
   }
   return versions.sort((a, b) => {
-    if (a.parts.length !== b.parts.length) return b.parts.length - a.parts.length;
-    for (let index = 0; index < a.parts.length; index += 1) {
-      const order = (b.parts[index] ?? 0) - (a.parts[index] ?? 0);
-      if (order !== 0) return order;
-    }
-    return 0;
+    if (a.depth !== b.depth) return b.depth - a.depth;
+    return rcompare(a.version, b.version);
   });
 }
 
