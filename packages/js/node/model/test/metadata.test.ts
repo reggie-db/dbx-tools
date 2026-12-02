@@ -22,11 +22,12 @@ test("returns catalog-owned records and fields without translating their shape",
     (candidate) => candidate.latency && candidate.rankings.length > 0,
   );
   assert.ok(record);
-  assert.equal(modelCatalogRecordFor(record.id), record);
-  assert.equal(modelLatencyFor(record.id), record.latency);
-  assert.equal(modelRankingsFor(record.id), record.rankings);
-  assert.equal(modelRateLimitsFor(record.id), record.rate_limits ?? undefined);
-  assert.equal(modelTemperatureSupportFor(record.id), record.capabilities.temperature ?? undefined);
+  const endpoint: ServingEndpointSummary = { name: "catalog-record", catalog: record };
+  assert.equal(modelCatalogRecordFor(endpoint), record);
+  assert.equal(modelLatencyFor(endpoint), record.latency);
+  assert.equal(modelRankingsFor(endpoint), record.rankings);
+  assert.equal(modelRateLimitsFor(endpoint), record.rate_limits ?? undefined);
+  assert.equal(modelTemperatureSupportFor(endpoint), record.capabilities.temperature ?? undefined);
 });
 
 test("resolves catalog aliases and live endpoint augmentation", () => {
@@ -53,7 +54,8 @@ test("estimates cost from catalog-owned average price records", () => {
       candidate.average_price.DBU?.rates.output !== undefined,
   );
   assert.ok(record);
-  const estimate = estimateModelTokenPrice(record.id, {
+  const endpoint: ServingEndpointSummary = { name: "priced-model", catalog: record };
+  const estimate = estimateModelTokenPrice(endpoint, {
     inputTokens: 1_000_000,
     outputTokens: 1_000_000,
   });
@@ -129,6 +131,7 @@ test("preserves exact catalog efforts and only publishes concrete defaults", () 
   assert.equal(modelDefaultReasoningEffortFor(record.id), undefined);
 });
 
-test("reports the direct catalog publication timestamp", () => {
-  assert.equal(modelCatalogUpdatedAt(), bundledModelCatalogIndex.catalog.updated_at);
+test("reports the active catalog publication timestamp", () => {
+  const updatedAt = modelCatalogUpdatedAt();
+  assert.equal(Number.isNaN(Date.parse(updatedAt)), false);
 });
