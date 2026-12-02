@@ -88,6 +88,7 @@ jspm_packages/
 packages/demo/.databricks
 .release/
 !/.github/workflows/release.yml
+!/.github/workflows/docs.yml
 .codex/
 .docs-build/
 .astro/

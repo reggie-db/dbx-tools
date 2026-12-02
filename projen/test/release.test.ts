@@ -231,6 +231,60 @@ describe("unified release workflow", () => {
     assert.equal(release.jobs["publish-github-release"], undefined);
   });
 
+  it("generates an opt-in manual docs workflow from the release docs definition", () => {
+    const docsOutdir = mkdtempSync(join(tmpdir(), "release-docs-"));
+    try {
+      const project = new DBXToolsNodeProject({
+        name: "manual-docs-fixture",
+        outdir: docsOutdir,
+        github: true,
+        defaultTagMixins: false,
+        releaseDocs: {
+          siteUrl: "https://docs.example.com",
+          base: "/fixture/",
+          manualDeploy: true,
+          prepareSteps: [{ name: "Prepare docs", run: "bun tools/prepare-docs.ts" }],
+          buildSteps: [{ name: "Build docs", run: "bun tools/build-docs.ts" }],
+          artifactPath: "custom-site/dist",
+        },
+      });
+      project.synth();
+
+      const releaseWorkflow = readWorkflow(docsOutdir, "release");
+      const docsWorkflow = readWorkflow(docsOutdir, "docs");
+      assert.deepEqual(workflowTrigger(docsWorkflow, "workflow_dispatch"), {});
+      assert.deepEqual(docsWorkflow.permissions, { contents: "read" });
+      assert.deepEqual(docsWorkflow.concurrency, {
+        group: "docs",
+        "cancel-in-progress": false,
+      });
+
+      const build = docsWorkflow.jobs["build-docs"]!;
+      assert.deepEqual(build.permissions, { contents: "read" });
+      assert.equal(build.env?.DOCS_SITE_URL, "https://docs.example.com");
+      assert.equal(build.env?.DOCS_BASE, "/fixture/");
+      assert.equal(step(build, "Checkout documentation source").with?.ref, "main");
+      assert.equal(step(build, "Install dependencies").run, "bun install --frozen-lockfile");
+
+      const releaseBuild = releaseWorkflow.jobs["build-release"]!;
+      for (const name of ["Prepare docs", "Build docs", "Upload Pages artifact"]) {
+        const manualStep = step(build, name);
+        const releaseStep = step(releaseBuild, name);
+        assert.equal(manualStep.run, releaseStep.run);
+        assert.equal(manualStep.uses, releaseStep.uses);
+        assert.deepEqual(manualStep.with, releaseStep.with);
+      }
+
+      const deploy = docsWorkflow.jobs["deploy-docs"]!;
+      assert.equal(deploy.needs, "build-docs");
+      assert.deepEqual(deploy.permissions, { pages: "write", "id-token": "write" });
+      assert.equal(step(deploy, "Deploy to GitHub Pages").uses, "actions/deploy-pages@v4");
+      assert.equal(step(deploy, "Retry GitHub Pages deployment").uses, "actions/deploy-pages@v4");
+    } finally {
+      rmSync(docsOutdir, { recursive: true, force: true });
+    }
+  });
+
   it("contains no cross-workflow handoff", () => {
     assert.equal("repository_dispatch" in release.on, false);
     assert.equal("workflow_run" in release.on, false);

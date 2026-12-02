@@ -37,6 +37,8 @@ const releaseWorkflows = new WeakMap<DBXToolsJavaScriptProject, GithubWorkflow>(
 export interface ReleaseDocsOptions {
   readonly siteUrl: string;
   readonly base?: string;
+  /** Generate a workflow-dispatch-only documentation deployment workflow. */
+  readonly manualDeploy?: boolean;
   /** Documentation generation steps run in the shared release build after validation. */
   readonly prepareSteps: readonly JobStep[];
   /** Repository-defined documentation build and validation steps. */
@@ -120,6 +122,54 @@ export function uvSetupStep(): JobStep {
 }
 
 const DOCS_JOB = "deploy-docs";
+const DOCS_WORKFLOW_FILE = "docs.yml";
+
+function docsEnvironment(options: ReleaseDocsOptions): Record<string, string> {
+  return {
+    DOCS_SITE_URL: options.siteUrl,
+    DOCS_BASE: options.base ?? "/",
+  };
+}
+
+function docsBuildSteps(options: ReleaseDocsOptions): JobStep[] {
+  return [
+    ...options.prepareSteps,
+    ...options.buildSteps,
+    {
+      name: "Upload Pages artifact",
+      uses: "actions/upload-pages-artifact@v4",
+      with: { path: options.artifactPath },
+    },
+  ];
+}
+
+function docsDeployJob(needs: readonly string[], condition?: string): Job {
+  return {
+    ...(condition ? { if: condition } : {}),
+    needs: [...needs],
+    environment: {
+      name: "github-pages",
+      url: "${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}",
+    },
+    runsOn: ["ubuntu-latest"],
+    permissions: { pages: JobPermission.WRITE, idToken: JobPermission.WRITE },
+    timeoutMinutes: 15,
+    steps: [
+      {
+        name: "Deploy to GitHub Pages",
+        id: "deployment",
+        uses: "actions/deploy-pages@v4",
+        continueOnError: true,
+      },
+      {
+        name: "Retry GitHub Pages deployment",
+        id: "deployment_retry",
+        if: "${{ steps.deployment.outcome == 'failure' }}",
+        uses: "actions/deploy-pages@v4",
+      },
+    ],
+  };
+}
 
 function publicationRegistryJobs(workflow: GithubWorkflow): string[] {
   return Object.keys(workflow.jobs).filter(
@@ -275,9 +325,7 @@ function releaseBuildJob(
     env: {
       CI: "true",
       ...RELEASE_INSTALL_ENV,
-      ...(options.docs
-        ? { DOCS_SITE_URL: options.docs.siteUrl, DOCS_BASE: options.docs.base ?? "/" }
-        : {}),
+      ...(options.docs ? docsEnvironment(options.docs) : {}),
     },
     outputs: {
       release_tag: { stepId: "release", outputName: "release_tag" },
@@ -370,17 +418,7 @@ function releaseBuildJob(
           "if-no-files-found": "error",
         },
       },
-      ...(options.docs
-        ? releaseBuildSteps("docs", [
-            ...options.docs.prepareSteps,
-            ...options.docs.buildSteps,
-            {
-              name: "Upload Pages artifact",
-              uses: "actions/upload-pages-artifact@v4",
-              with: { path: options.docs.artifactPath },
-            },
-          ])
-        : []),
+      ...(options.docs ? releaseBuildSteps("docs", docsBuildSteps(options.docs)) : []),
     ],
   };
 }
@@ -417,35 +455,56 @@ function nodePublishJob(): Job {
 }
 
 function addDocsJobs(workflow: GithubWorkflow): void {
-  workflow.addJob(DOCS_JOB, {
-    if: releaseCondition([
-      "needs['build-release'].result == 'success'",
-      "needs['build-release'].outputs.docs == 'true'",
-    ]),
-    needs: ["build-release"],
-    environment: {
-      name: "github-pages",
-      url: "${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}",
+  workflow.addJob(
+    DOCS_JOB,
+    docsDeployJob(
+      ["build-release"],
+      releaseCondition([
+        "needs['build-release'].result == 'success'",
+        "needs['build-release'].outputs.docs == 'true'",
+      ]),
+    ),
+  );
+  refreshReleaseOrdering(workflow);
+}
+
+function addManualDocsWorkflow(
+  project: DBXToolsJavaScriptProject,
+  releaseBranch: string,
+  docs: ReleaseDocsOptions,
+  setupSteps: readonly JobStep[],
+): void {
+  if (!project.github) return;
+  const workflow = new GithubWorkflow(project.github, "docs", {
+    fileName: DOCS_WORKFLOW_FILE,
+    limitConcurrency: true,
+    concurrencyOptions: {
+      group: "docs",
+      cancelInProgress: false,
     },
+  });
+  workflow.on({ workflowDispatch: {} });
+  workflow.file?.addOverride("permissions.contents", "read");
+  workflow.addJob("build-docs", {
     runsOn: ["ubuntu-latest"],
-    permissions: { pages: JobPermission.WRITE, idToken: JobPermission.WRITE },
-    timeoutMinutes: 15,
+    permissions: { contents: JobPermission.READ },
+    timeoutMinutes: 60,
+    env: {
+      CI: "true",
+      ...RELEASE_INSTALL_ENV,
+      ...docsEnvironment(docs),
+    },
     steps: [
-      {
-        name: "Deploy to GitHub Pages",
-        id: "deployment",
-        uses: "actions/deploy-pages@v4",
-        continueOnError: true,
-      },
-      {
-        name: "Retry GitHub Pages deployment",
-        id: "deployment_retry",
-        if: "${{ steps.deployment.outcome == 'failure' }}",
-        uses: "actions/deploy-pages@v4",
-      },
+      github.WorkflowSteps.checkout({
+        name: "Checkout documentation source",
+        with: { ref: releaseBranch, fetchDepth: 0 },
+      }),
+      ...project.renderWorkflowSetup({ mutable: false }),
+      ...setupSteps,
+      ...docsBuildSteps(docs),
     ],
   });
-  refreshReleaseOrdering(workflow);
+  workflow.addJob(DOCS_JOB, docsDeployJob(["build-docs"]));
 }
 
 /** Owns the single release workflow and local release preparation tasks. */
@@ -507,6 +566,9 @@ export class DBXToolsRelease extends Component {
     refreshPublicationVerification(project);
     if (options.docs) {
       addDocsJobs(workflow);
+      if (options.docs.manualDeploy) {
+        addManualDocsWorkflow(project, releaseBranch, options.docs, options.setupSteps ?? []);
+      }
     }
     refreshReleaseDocsDependencies(project);
   }

@@ -182,6 +182,7 @@ const root = new projectJs.DBXToolsNodeProject({
   releaseDocs: {
     siteUrl: "https://docs.dbx.tools",
     base: "/",
+    manualDeploy: true,
     prepareSteps: [
       {
         name: "Setup Node.js",
