@@ -1,6 +1,6 @@
 # Node proxy parity audit
 
-Status: active
+Status: Completed and archived 2026-12-01
 
 ## Runtime ownership
 

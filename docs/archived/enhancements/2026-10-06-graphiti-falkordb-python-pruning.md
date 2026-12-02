@@ -1,5 +1,11 @@
 # Graphiti FalkorDB And Python Pruning
 
+Status: Abandoned and archived 2026-12-01
+
+The repository retained the Graphiti Python service and adopted the PostGraph
+driver instead of the FalkorDB architecture proposed here. This document is
+historical and is not an active implementation plan.
+
 ## Objective
 
 Replace Graphiti's managed Neo4j and PostgreSQL journal stack with the existing

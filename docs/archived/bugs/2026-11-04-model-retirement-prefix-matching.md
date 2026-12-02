@@ -1,6 +1,6 @@
 # Retired model prefix matching excludes active later versions
 
-Status: Fixed in v0.9.201
+Status: Fixed in v0.9.201 and archived 2026-12-01
 
 ## Summary
 

@@ -1,8 +1,12 @@
 # PythonMonkey auth/model lockups — remediation plan
 
-Status: proposed (no code written yet)
+Status: Resolved and archived 2026-12-01
 Date: 2026-10-04
 Owners: auth (`packages/js/node/auth`), model (`packages/js/node/model`), shims (`projen/shims/python-node`)
+
+The in-memory lock queue and PythonMonkey child-process cancellation defects
+were fixed in `c8d9264fd`. The original model-proxy runtime was subsequently
+removed, so its remaining proxy-specific validation steps are obsolete.
 
 This plan addresses recurring "PythonMonkey lockups" seen in the model-proxy auth path.
 It consolidates a prior investigation (reproduced below, unedited for the next agent's

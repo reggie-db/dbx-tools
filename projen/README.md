@@ -678,6 +678,45 @@ whole-tree operation driven by the root `.projenrc.ts`, so a member-level run
 re-synths the entire workspace from the member's directory. Run `bun run sync`
 from the root instead.
 
+## Build and publish the documentation site
+
+The documentation site is generated from the root README, package READMEs, and
+direct `docs/*.md` guides. The generator also writes the package catalogue,
+API references, `llms.txt`, and the Astro Starlight navigation.
+
+Use the fast generated-Markdown check while editing content:
+
+```sh
+bun run docs:link-check
+```
+
+Build and preview the complete site with search:
+
+```sh
+bun docs/scripts/sync-readmes.mjs
+bun install --cwd .docs-build/site
+bun docs/scripts/check-source-docs.mjs
+bun docs/scripts/generate-api-docs.mjs
+bun run --cwd .docs-build/site build
+bun run --cwd .docs-build/site check-links
+bun run --cwd .docs-build/site preview
+```
+
+The API build requires Python 3.11 or newer and Node 22.12 or newer. TypeDoc
+and Astro run under Node through `docs/scripts/docs-toolchain.mjs`; do not run
+them through npm. Generated files under `.docs-build/` are not committed.
+
+The published site uses `https://docs.dbx.tools` with a root base path. GitHub
+Pages owns the custom-domain setting. After setting that domain, configure the
+Cloudflare CNAME with a token that has Zone Read and DNS Edit:
+
+```sh
+CLOUDFLARE_API_TOKEN=... scripts/configure-pages-dns.sh
+```
+
+The script points `docs.dbx.tools` at `reggie-db.github.io` with Cloudflare
+proxying disabled for GitHub DNS and TLS verification.
+
 ## Commit a registry-neutral lockfile
 
 The root `bun.lock` is committed, and generated CI installs run

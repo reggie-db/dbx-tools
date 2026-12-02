@@ -43,7 +43,8 @@ describe("release notes", () => {
     assert.match(prompt, /Compare v1\.0\.0\.\.HEAD plus the working tree/);
     assert.match(prompt, /newer v\* tags and their release-note files as failed release attempts/);
     assert.match(prompt, /Do not reduce the notes to retry-only deployment or workflow fixes/);
-    assert.match(prompt, /do not run tests or other validation commands/);
+    assert.match(prompt, /Do not run tests or other validation commands/);
+    assert.match(prompt, /add boilerplate about whether validation was run/);
     assert.match(prompt, /Additional instructions:\nFocus on operator-visible changes\.$/);
   });
 

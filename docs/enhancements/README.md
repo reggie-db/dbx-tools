@@ -14,9 +14,8 @@ date and final status.
 
 - [Core library upgrade and MCP serving](2026-12-01-core-library-upgrade-plan.md)
 - [Codebase tidy audit](2026-12-01-codebase-tidy-audit.md)
+- [Projen runtime parity follow-up](2026-12-01-projen-runtime-parity.md)
 - [Shared brand typography and assistant density](2026-12-01-shared-brand-typography-and-assistant-density.md)
-- [Public model catalog integration](2026-11-10-model-catalog-integration.md)
-- [Projen task pruning](2026-11-10-projen-task-pruning.md)
 - [Core-first duplication cleanup](2026-11-10-core-dry-audit.md)
 - [Support service-principal MLflow feedback in Databricks Apps](2026-10-08-apps-feedback-service-principal-client.md)
 

@@ -16,7 +16,7 @@ import { captureTaskCommand, tryTaskCommand } from "../src/_task-command.ts";
 const logger = log.logger("projen:release-notes");
 
 const GENIE_PROMPT =
-  "Produce concise user-facing release notes. Ignore generated-file churn and test-only changes. Include breaking changes, fixes, and validation results. The configured release validation phase has already completed, so do not run tests or other validation commands and do not invent validation counts. Do not modify files.";
+  "Produce concise user-facing release notes. Ignore generated-file churn and test-only changes. Include breaking changes, fixes, and concrete validation results when the source material provides them. Do not run tests or other validation commands, invent validation counts, or add boilerplate about whether validation was run during this review. Do not modify files.";
 
 /** Inputs that define the release-note comparison and optional caller guidance. */
 export interface ReleaseNotesPromptOptions {

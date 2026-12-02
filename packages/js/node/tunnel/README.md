@@ -76,7 +76,7 @@ The package:
 - The sign-in code is system mail: it sends from `no-reply@EMAIL_DOMAIN` (or
   `EMAIL_SYSTEM_FROM`), never a person's address, because a reply to a
   machine-generated code reaches nobody. `EMAIL_FROM` is not required. See
-  [@dbx-tools/email](../../node/email#sender-addresses).
+  [email sender addresses](../../../../docs/email.md#sender-addresses).
 - Better Auth owns users, hashed OTP verification records, sessions, rate
   limits, and passkey credentials. `@dbx-tools/tunnel` supplies only its
   authorization policy, branded email delivery, and transport boundary.

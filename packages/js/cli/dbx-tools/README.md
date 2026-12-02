@@ -885,14 +885,25 @@ dbx graphiti service install [options]
 
 #### Options
 
-| Option                     | Description                                                                                                                                                                                 |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--start`                  | Start the service after installation. (default: true)                                                                                                                                       |
-| `--no-start`               | Disable start the service after installation.                                                                                                                                               |
-| `--python-project <value>` | Local Python project installed instead of the registry package.                                                                                                                             |
-| `--offline`                | Install Python packages from the uv cache without network access. (default: false)                                                                                                          |
-| `--no-offline`             | Disable install python packages from the uv cache without network access.                                                                                                                   |
-| `--wait-for-auth <value>`  | Authentication readiness mode: auto waits when the service provides an applicable auth preflight, true requires it, and false skips it. (choices: "auto", "true", "false", default: "auto") |
+| Option                             | Description                                                                                                                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--start`                          | Start the service after installation. (default: true)                                                                                                                                       |
+| `--no-start`                       | Disable start the service after installation.                                                                                                                                               |
+| `--python-project <value>`         | Local Python project installed instead of the registry package.                                                                                                                             |
+| `--offline`                        | Install Python packages from the uv cache without network access. (default: false)                                                                                                          |
+| `--no-offline`                     | Disable install python packages from the uv cache without network access.                                                                                                                   |
+| `--wait-for-auth <value>`          | Authentication readiness mode: auto waits when the service provides an applicable auth preflight, true requires it, and false skips it. (choices: "auto", "true", "false", default: "auto") |
+| `--profile <value>`                | Databricks profile used for model discovery and authentication. (env: DATABRICKS_CONFIG_PROFILE)                                                                                            |
+| `-b, --bearer <value>`             | Optional bearer token required by every Graphiti HTTP endpoint. (env: GRAPHITI_TOKEN)                                                                                                       |
+| `-g, --graphiti-home <value>`      | Application-owned Graphiti runtime directory. (env: GRAPHITI_HOME)                                                                                                                          |
+| `-m, --model-class <value>`        | Optional chat capability class used when selecting a default model. (choices: "chat-thinking", "chat-balanced", "chat-fast", default: "chat-fast", env: MODEL_CLASS)                        |
+| `-t, --temperature <value>`        | Sampling temperature forwarded to the Graphiti LLM client. (default: 1, env: TEMPERATURE)                                                                                                   |
+| `--structured-output-mode <value>` | Structured-output mode forwarded to Graphiti's OpenAI provider. (default: "json_object", env: LLM_STRUCTURED_OUTPUT_MODE)                                                                   |
+| `--startup-timeout-ms <value>`     | Maximum milliseconds allowed for the Graphiti runtime to become ready. (default: 180000, env: GRAPHITI_STARTUP_TIMEOUT_MS)                                                                  |
+| `-l, --listen <value>`             | Graphiti HTTP listener. (default: tcp://127.0.0.1:7272, env: GRAPHITI_LISTEN)                                                                                                               |
+| `--database-url <value>`           | PostgreSQL URL or Lakebase target. Omit it to use persistent embedded PostgreSQL. (env: LAKEBASE_ENDPOINT)                                                                                  |
+| `--database-schema <value>`        | PostgreSQL schema used for Lakebase graph tables. (default: "dbx_tools_graphiti", env: GRAPHITI_DATABASE_SCHEMA)                                                                            |
+| `--postgres-role <value>`          | PostgreSQL role assumed after authentication. (env: POSTGRES_ROLE)                                                                                                                          |
 
 ### `dbx graphiti service start`
 

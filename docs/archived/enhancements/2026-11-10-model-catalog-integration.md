@@ -2,7 +2,7 @@
 
 Date: 2026-11-10
 
-Status: Implemented in source; pending the next dbx-tools release
+Status: Completed in v0.9.208 and archived 2026-12-01
 
 ## Scope
 

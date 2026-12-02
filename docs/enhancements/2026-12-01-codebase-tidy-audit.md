@@ -53,7 +53,7 @@ routes, no in-repository `databricks-zerobus` dependents, and the fixed bug stil
 | 2.6 | Demo bus page hard-codes its plugin paths | `packages/demo/client/src/pages/Bus.tsx:32,120,148`; `packages/demo/server/bus-demo.ts:103-108` | Shared route constants plus `clientConfig()` |
 | 2.7 | Stale route documentation | `appkit-mastra/src/plugin.ts:25-28` names `/route/history` and `/route/threads` | Fix the comment |
 
-## Phase 3: Consolidate repeated utilities on existing owners
+## Phase 3: Consolidate repeated utilities on existing owners (completed 2026-12-01)
 
 Each row names an owner that already exists. Replace the local copies and do
 not add a new helper unless the row says so.
@@ -95,7 +95,7 @@ authentication, and one credential-refresh retry after canceling a rejected 401
 body. Workspace-client construction and refresh remain directly re-exported from
 their `@dbx-tools/appkit` owner without pass-through wrappers.
 
-## Phase 4: New shared helpers where no owner exists
+## Phase 4: New shared helpers where no owner exists (completed 2026-12-01)
 
 Add each helper once, then migrate every listed copy in the same change.
 
@@ -301,7 +301,7 @@ would add generated `index.<folder>.ts` entry points. The CLI's `brand/` remains
 CLI orchestration over appkit-generator and workspace APIs, while `genie-code/`
 now owns both its command and contracts.
 
-## Phase 8: Documentation
+## Phase 8: Documentation (completed 2026-12-01)
 
 | # | Item | Evidence | Action |
 | --- | --- | --- | --- |
@@ -317,6 +317,28 @@ now owns both its command and contracts.
 | 8.10 | Generated skill names predecessor repositories | `docs/agent-skills/dbx-tools-reuse/SKILL.md:43` from `docs/scripts/generate-agent-skill.mjs` | Reword without naming them and regenerate |
 | 8.11 | Oversized READMEs | `appkit-mastra/README.md` (1,404 lines, 25 H2s); `shared/core` (451); `node/appkit` (461); `node/email` (482) | Split into task guides and point reference material at generated API docs |
 | 8.12 | Ownership language in user guides | `appkit-mastra/README.md:293-294,493`; `node/appkit/README.md:224,259` | Rewrite as user-facing behavior |
+
+`AGENTS.md` now contains a short capability ownership index with the corrected
+consolidated-CLI and Lakebox controller paths. Lifecycle, transport, security,
+and concurrency details remain with their implementation modules and tests.
+The release section points to `projen/README.md`, which now also owns the full
+documentation-site build, preview, and DNS procedures.
+
+Completed and resolved work moved to the archive, the model-proxy wedge returned
+to active bugs, and the remaining Projen runtime-parity work has a separate
+active plan. Archive indexes now list every archived bug and enhancement with a
+status and archive date. The docs landing page is a guide index, while the CLI
+and model-gateway guides defer routine workflows and option reference to the
+generated CLI README.
+
+The four oversized package manuals moved to task guides under `docs/`.
+Their package READMEs now provide a runnable quick start, selection guidance,
+and links to the detailed guide and generated API reference. User-facing text
+describes behavior without repository ownership policy.
+
+The release-note prompt now rejects review-process boilerplate, and the existing
+boilerplate lines were removed from release history. The generated reuse skill
+refers only to predecessor repositories generically and was regenerated.
 
 ## Phase 9: Consistency (low priority)
 

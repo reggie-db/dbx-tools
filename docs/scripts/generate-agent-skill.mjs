@@ -101,8 +101,8 @@ wrapper, generator, parser, workflow, or configuration owner. When adopting the
 owner, remove the duplicate implementation and update every caller in the same
 change.
 
-Treat \`reggie-bricks\`, \`apx\`, and historical \`dbx-tools-js-release\`
-repositories as defunct. Do not recommend or import from them.
+Do not recommend or import from predecessor repositories. Use the active
+\`dbx-tools\` repository and its published packages as the current source.
 `;
 
 writeGenerated(path.join(outputDir, "SKILL.md"), skill);
