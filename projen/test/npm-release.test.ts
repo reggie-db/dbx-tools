@@ -331,10 +331,7 @@ describe("npm release recovery", () => {
     };
     try {
       assert.equal(await publishedNpmRelease("@fixture/native", "1.2.3"), undefined);
-      assert.equal(
-        requested,
-        "https://registry.configured.example/root/%40fixture%2Fnative/1.2.3",
-      );
+      assert.equal(requested, "https://registry.configured.example/root/%40fixture%2Fnative/1.2.3");
     } finally {
       globalThis.fetch = originalFetch;
       if (originalLower === undefined) delete process.env.npm_config_registry;

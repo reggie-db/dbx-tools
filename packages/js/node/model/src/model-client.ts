@@ -8,8 +8,8 @@
  *
  * @module
  */
-import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
 import { ModelServingClient } from "@databricks/sdk-modelserving/v1";
+import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
 import type { CatalogModelRecord } from "@dbx-tools/dbx-model-catalog/browser";
 import { urlBuilder } from "@dbx-tools/shared-core";
 import {

@@ -12,8 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
-import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-js.ts";
 import { BUN_VERSION } from "../src/bun-workflow.ts";
+import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-js.ts";
 
 let temp: string;
 

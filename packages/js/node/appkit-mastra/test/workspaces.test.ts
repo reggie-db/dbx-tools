@@ -22,15 +22,6 @@ import {
 } from "@mastra/core/workspace";
 import { z } from "zod";
 
-import { buildAgents } from "../src/agents.ts";
-import {
-  DATABRICKS_OAUTH_SCOPES_KEY,
-  MASTRA_USER_EMAIL_KEY,
-  MASTRA_USER_KEY,
-} from "../src/config.ts";
-import { filesystems } from "../src/filesystems.ts";
-import { MontySandbox } from "../src/monty-sandbox.ts";
-import { ORGANIZATION_ASSISTANT_PATH } from "../src/skill-paths.ts";
 import {
   databricksWorkspace,
   databricksWorkspaceConfig,
@@ -40,6 +31,15 @@ import {
   resolveDatabricksWorkspacePaths,
   type DatabricksWorkspacePathOptions,
 } from "../src/_workspaces.ts";
+import { buildAgents } from "../src/agents.ts";
+import {
+  DATABRICKS_OAUTH_SCOPES_KEY,
+  MASTRA_USER_EMAIL_KEY,
+  MASTRA_USER_KEY,
+} from "../src/config.ts";
+import { filesystems } from "../src/filesystems.ts";
+import { MontySandbox } from "../src/monty-sandbox.ts";
+import { ORGANIZATION_ASSISTANT_PATH } from "../src/skill-paths.ts";
 
 before(async () => {
   await CacheManager.getInstance();

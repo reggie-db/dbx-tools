@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { withFileLock } from "@dbx-tools/core";
 import { isRecord } from "@dbx-tools/shared-core";
+import { parse, stringify } from "smol-toml";
 import {
   GenieCodeBaseConfigSchema,
   GenieCodeConfigSchema,
@@ -19,7 +20,6 @@ import {
   type GenieCodeProviderOverlay,
 } from "./contracts.ts";
 import { genieCodeHomeName } from "./options.ts";
-import { parse, stringify } from "smol-toml";
 
 /** Provider identifier written to the base and invocation overlay configurations. */
 export const GENIE_CODE_GATEWAY_PROVIDER = "dbx_tools_model_gateway";

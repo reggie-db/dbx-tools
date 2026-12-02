@@ -56,6 +56,11 @@ import type { Workspace } from "@mastra/core/workspace";
 import { createSkillTools, createWorkspaceTools } from "@mastra/core/workspace";
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 
+import {
+  bindDatabricksWorkspaceContext,
+  databricksWorkspace,
+  type DatabricksWorkspaceOptions,
+} from "./_workspaces.ts";
 import { buildRenderDataTool } from "./chart.ts";
 import type {
   MastraCodeModeConfig,
@@ -80,11 +85,6 @@ import { MASTRA_ORIGIN_KEY } from "./request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "./serving.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 import { buildSummarizeTool } from "./summarize.ts";
-import {
-  bindDatabricksWorkspaceContext,
-  databricksWorkspace,
-  type DatabricksWorkspaceOptions,
-} from "./_workspaces.ts";
 
 const codeModeLogger = log.logger("mastra/code-mode");
 const ISOLATED_VM_PACKAGE = "@mastra/isolated-vm";

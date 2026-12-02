@@ -1,5 +1,5 @@
-import { isRecord } from "./object.ts";
 import type { HeaderLike } from "./http.ts";
+import { isRecord } from "./object.ts";
 
 type HeaderValueLike = string[] | string | undefined;
 type HeaderRecord = Record<string, HeaderValueLike>;

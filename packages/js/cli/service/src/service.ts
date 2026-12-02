@@ -297,8 +297,8 @@ export class CliService implements CliServiceLifecycle {
     await Promise.race([
       started,
       new Promise<never>((_resolve, reject) => {
-        child.once("error", reject);
-        child.once("exit", (code, signal) => {
+        void child.once("error", reject);
+        void child.once("exit", (code, signal) => {
           reject(
             new Error(
               `${this.definition.name} host exited before startup (${signal ?? String(code)})`,

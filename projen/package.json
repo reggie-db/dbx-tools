@@ -25,7 +25,8 @@
   },
   "devDependencies": {
     "@types/node": "^24.6.0",
-    "projen": "0.105.14"
+    "projen": "0.105.14",
+    "yaml": "catalog:"
   },
   "peerDependencies": {
     "projen": "^0.105.14"

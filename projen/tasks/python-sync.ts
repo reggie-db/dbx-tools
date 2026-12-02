@@ -166,15 +166,7 @@ function replaceTarget(
     });
     spawnSync(
       "git",
-      [
-        "-C",
-        checkout,
-        "fetch",
-        "--quiet",
-        "--depth=1",
-        source.repository,
-        source.reference,
-      ],
+      ["-C", checkout, "fetch", "--quiet", "--depth=1", source.repository, source.reference],
       { check: true, stdin: "ignore", stdout: "capture", stderr: "capture" },
     );
     spawnSync("git", ["-C", checkout, "checkout", "--quiet", "FETCH_HEAD"], {
@@ -298,11 +290,12 @@ function parseSource(value: string): ParsedSource {
 
 function resolveCommit(source: ParsedSource): string {
   if (/^[a-f0-9]{40}$/i.test(source.reference)) return source.reference.toLowerCase();
-  const { stdout: output } = spawnSync(
-    "git",
-    ["ls-remote", source.repository, source.reference],
-    { check: true, stdin: "ignore", stdout: "capture", stderr: "capture" },
-  );
+  const { stdout: output } = spawnSync("git", ["ls-remote", source.repository, source.reference], {
+    check: true,
+    stdin: "ignore",
+    stdout: "capture",
+    stderr: "capture",
+  });
   const commit = output.split(/\s+/, 1)[0];
   if (!commit) throw new Error(`Could not resolve ${source.reference} from ${source.repository}`);
   return commit.toLowerCase();

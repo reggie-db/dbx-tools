@@ -10,8 +10,8 @@ import {
   workflowTrigger,
   type WorkflowDefinition,
 } from "./workflow.ts";
-import { DBXToolsNodeProject } from "../src/project-js.ts";
 import { BUN_VERSION } from "../src/bun-workflow.ts";
+import { DBXToolsNodeProject } from "../src/project-js.ts";
 import { PUBLICATION_WAIT_TIMEOUT_SECONDS } from "../src/release-context.ts";
 
 let outdir: string;

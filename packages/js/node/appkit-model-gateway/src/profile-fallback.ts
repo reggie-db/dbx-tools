@@ -5,9 +5,8 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
-
 import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
+import { isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
 
 const logger = log.logger("appkit/model-gateway/profile-fallback");
 const GENERIC_RATE_LIMIT_COOLDOWN_MS = 15_000;

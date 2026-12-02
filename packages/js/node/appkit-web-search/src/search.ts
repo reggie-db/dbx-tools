@@ -35,8 +35,8 @@ import {
   chatContentParts,
   chatContentToText,
 } from "@dbx-tools/shared-model";
-import { MODEL_ENV, type ResolvedWebSearchConfig } from "./config.ts";
 import { EventSourceParserStream } from "eventsource-parser/stream";
+import { MODEL_ENV, type ResolvedWebSearchConfig } from "./config.ts";
 import { toCallSettings, webSearchExecuteDefaults } from "./defaults.ts";
 import { supportsWebSearch, webSearchProviderForFamily, webSearchToolSpec } from "./provider.ts";
 import {

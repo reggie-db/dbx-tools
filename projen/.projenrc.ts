@@ -86,7 +86,7 @@ const project = new typescript.TypeScriptProject({
     "zod@catalog:",
   ],
   peerDeps: [`projen@${PROJEN_VERSION}`],
-  devDeps: ["@types/node@^24.6.0"],
+  devDeps: ["@types/node@^24.6.0", "yaml@catalog:"],
 });
 project.deps.removeDependency("constructs", DependencyType.BUILD);
 project.deps.removeDependency("typescript", DependencyType.BUILD);

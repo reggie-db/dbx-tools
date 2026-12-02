@@ -7,13 +7,7 @@
 import { isRecord, parse } from "@dbx-tools/shared-core";
 import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
 import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
-import {
-  dynamicTool,
-  jsonSchema,
-  modelMessageSchema,
-  type ModelMessage,
-  type ToolSet,
-} from "ai";
+import { dynamicTool, jsonSchema, modelMessageSchema, type ModelMessage, type ToolSet } from "ai";
 
 /** AI SDK call settings decoded from a gateway request. */
 export interface DecodedGatewayRequest {

@@ -4,8 +4,8 @@
  * @module
  */
 
-import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { readResponseWithSizeLimit } from "@ai-sdk/provider-utils";
+import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import { repairServingResponse } from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";

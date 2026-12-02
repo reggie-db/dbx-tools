@@ -24,6 +24,8 @@ import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-j
 
 let outdir: string;
 let yaml: string;
+let appkitVersion: string;
+let appkitUiVersion: string;
 
 before(() => {
   process.env.PROJEN_DISABLE_POST = "1"; // no install/barrels during synth
@@ -47,6 +49,8 @@ before(() => {
   root.pnpmWorkspace?.allowBuild("esbuild");
   root.pnpmWorkspace?.addOverride("zod", "^4.3.6");
   root.pnpmWorkspace?.addOverride("socket.io", "^4.8.1");
+  appkitVersion = root.pnpmWorkspace?.options.catalog?.["@databricks/appkit"] ?? "";
+  appkitUiVersion = root.pnpmWorkspace?.options.catalog?.["@databricks/appkit-ui"] ?? "";
   root.synth();
 
   yaml = readFileSync(join(outdir, "pnpm-workspace.yaml"), "utf8");
@@ -67,8 +71,10 @@ describe("pnpm-workspace.yaml", () => {
   it("carries catalog pins added after construction", () => {
     assert.match(yaml, /^ {2}react: \^19\.9\.9$/m);
     assert.match(yaml, /^ {2}"@scoped\/name": \^2\.0\.0$/m);
-    assert.match(yaml, /^ {2}"@databricks\/appkit": 0\.81\.0$/m);
-    assert.match(yaml, /^ {2}"@databricks\/appkit-ui": 0\.81\.0$/m);
+    assert.ok(appkitVersion);
+    assert.ok(appkitUiVersion);
+    assert.ok(yaml.includes(`  "@databricks/appkit": ${appkitVersion}`));
+    assert.ok(yaml.includes(`  "@databricks/appkit-ui": ${appkitUiVersion}`));
   });
 
   it("does not expose engine-only or removed tooling through the product catalog", () => {

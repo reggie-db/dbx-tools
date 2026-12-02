@@ -1,7 +1,12 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 
-import { readStoredItem, removeStoredItem, writeStoredItem, type StorageLike } from "../src/react/storage.ts";
+import {
+  readStoredItem,
+  removeStoredItem,
+  writeStoredItem,
+  type StorageLike,
+} from "../src/react/storage.ts";
 
 const memoryStorage = (): StorageLike => {
   const values = new Map<string, string>();

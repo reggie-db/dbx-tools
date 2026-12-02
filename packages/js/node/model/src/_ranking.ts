@@ -248,10 +248,7 @@ export function normalizeEndpoints(endpoints: readonly unknown[]): ServingEndpoi
       ),
     ];
     const modelServiceName = entities
-      .map(
-        (entity) =>
-          trimToUndefined(foundationModel(entity).name) ?? entityName(entity),
-      )
+      .map((entity) => trimToUndefined(foundationModel(entity).name) ?? entityName(entity))
       .find(Boolean);
     const foundationModels = entities.map(foundationModel);
     const modelSource = foundationModels.some((model) => Object.keys(model).length > 0)

@@ -178,6 +178,7 @@
             "update",
             "@types/node",
             "projen",
+            "yaml",
             "@clack/prompts",
             "@dbx-tools/auth",
             "@dbx-tools/cli-args",

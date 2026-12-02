@@ -1,12 +1,6 @@
 /** Shared compact icon action with an accessible tooltip. */
 
-import {
-  Button,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  cn,
-} from "@databricks/appkit-ui/react";
+import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@databricks/appkit-ui/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 /** Props for the shared compact tooltip action. */

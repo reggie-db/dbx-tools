@@ -1,9 +1,9 @@
+import { errorMessage } from "@dbx-tools/shared-core";
 import type {
   LakeboxMetricsSnapshot,
   LakeboxService,
   LakeboxSummary,
 } from "@dbx-tools/shared-lakebox";
-import { errorMessage } from "@dbx-tools/shared-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LakeboxClient } from "./client.ts";
 import { resolveServiceUrl } from "./service-url.ts";

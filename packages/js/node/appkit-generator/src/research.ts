@@ -379,19 +379,21 @@ export async function researchBrand(
         ),
       ),
     ),
-    client.fetchAssetPage(
-      {
-        url: official.url,
-        maxLength: ASSET_HTML_MAX_LENGTH,
-      },
-      signal,
-    ).catch((error: unknown) => {
-      logger.warn("official-page-html-fetch-failed", {
-        url: official.url,
-        error: toError(error),
-      });
-      return undefined;
-    }),
+    client
+      .fetchAssetPage(
+        {
+          url: official.url,
+          maxLength: ASSET_HTML_MAX_LENGTH,
+        },
+        signal,
+      )
+      .catch((error: unknown) => {
+        logger.warn("official-page-html-fetch-failed", {
+          url: official.url,
+          error: toError(error),
+        });
+        return undefined;
+      }),
   ]);
   await options.onProgress?.({
     type: "progress",

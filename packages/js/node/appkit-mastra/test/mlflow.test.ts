@@ -9,6 +9,7 @@ import { context, trace } from "@opentelemetry/api";
 import type { ReadableSpan, Span, SpanProcessor } from "@opentelemetry/sdk-trace-base";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
+import { AppMlflowTraceInfoSpanProcessor } from "../src/_telemetry.ts";
 import { MASTRA_AUTH_MODE_KEY, MASTRA_USER_EMAIL_KEY } from "../src/config.ts";
 import {
   AgentTraceSpanProcessor,
@@ -29,7 +30,6 @@ import {
   resetUcTracePrefixCache,
   ucTracePrefixFromExperimentTags,
 } from "../src/mlflow.ts";
-import { AppMlflowTraceInfoSpanProcessor } from "../src/_telemetry.ts";
 import { APPKIT_AGENT_TRACE_ROOT_ATTR } from "../src/trace-attributes.ts";
 
 const originalExperimentId = process.env.MLFLOW_EXPERIMENT_ID;

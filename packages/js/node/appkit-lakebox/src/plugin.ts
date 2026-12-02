@@ -27,6 +27,7 @@ import {
   toolRegistryFromOperations,
   writeEvent,
 } from "@dbx-tools/appkit";
+import type { LakeboxAuth } from "@dbx-tools/lakebox";
 import { USER_ID_HEADER, USER_EMAIL_HEADER } from "@dbx-tools/shared-core";
 import {
   createLakeboxServiceOperationSchema,
@@ -48,7 +49,6 @@ import {
   type LakeboxService,
   type LakeboxServiceLogsRequest,
 } from "@dbx-tools/shared-lakebox";
-import type { LakeboxAuth } from "@dbx-tools/lakebox";
 import type { Application, Request, Response } from "express";
 import type { JSONSchema7 } from "json-schema";
 import { z } from "zod";

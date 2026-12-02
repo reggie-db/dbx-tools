@@ -16,10 +16,7 @@ import {
   type ListServingEndpointsOptions,
   type WorkspaceClientLike,
 } from "./model-catalog.ts";
-import {
-  lookupModels,
-  resolveModel,
-} from "./selection.ts";
+import { lookupModels, resolveModel } from "./selection.ts";
 
 /** Intent plus catalogue cache controls passed to {@link selectModel}. */
 export interface SelectModelInput extends ResolveModelInput {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatMarker } from "@dbx-tools/shared-mastra";
 import { parseBrandContext } from "@dbx-tools/shared-core";
+import { formatMarker } from "@dbx-tools/shared-mastra";
 import { z } from "zod";
 
 import { chartPlanSchema, chartToolOutputSchema, planToEchartsOption } from "../src/chart.ts";

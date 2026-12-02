@@ -11,10 +11,13 @@ import { findFiles } from "@dbx-tools/path";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const ALLOWED = new Set([
-  "packages/js/node/appkit/src/databricks.ts",
+  "packages/js/node/databricks/src/context.ts",
+  "packages/js/node/databricks/src/fetch/workspace.ts",
+  "packages/js/node/databricks/src/workspace-client.ts",
   "packages/js/node/search/src/client.ts",
 ]);
-const SDK_IMPORT = /^\s*import\b[^\n]*["']@databricks\/sdk-experimental["']/m;
+const SDK_IMPORT =
+  /^\s*import(?:\s+type)?(?:\s+[\s\S]*?\s+from)?\s*["']@databricks\/sdk-experimental["'];?/m;
 
 describe("Databricks SDK boundary", () => {
   it("rejects direct imports outside compatibility modules", async () => {

@@ -1128,6 +1128,7 @@ project.applyToProjects(root, { identifierName: "shared-mastra", tags: "shared" 
   p.addDeps(
     "@dbx-tools/dbx-model-catalog@catalog:",
     "zod@catalog:",
+    "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-genie@workspace:*",
     "@dbx-tools/shared-model@workspace:*",
     "@dbx-tools/shared-model-gateway@workspace:*",
@@ -1319,6 +1320,7 @@ project.applyToProjects(root, { identifierName: "ui-lakebox", tags: "ui" }, (p) 
   p.package.addField("description", "React controls for the app Lakebox, user services, and metrics");
   p.addDeps(
     "@databricks/appkit-ui@catalog:",
+    "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-lakebox@workspace:*",
     "@dbx-tools/ui@workspace:*",
     "eventsource-parser@catalog:",

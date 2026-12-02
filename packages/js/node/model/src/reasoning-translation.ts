@@ -28,8 +28,8 @@ import {
 } from "@dbx-tools/shared-model";
 import Fuse from "fuse.js";
 
-import { modelFamily, modelSearchQuery } from "./policy.ts";
 import { unique } from "./_unique.ts";
+import { modelFamily, modelSearchQuery } from "./policy.ts";
 
 /** Industry-generic reasoning budget levels, lowest to highest. */
 export type ReasoningLevel = "low" | "medium" | "high" | "extra-high" | "max";

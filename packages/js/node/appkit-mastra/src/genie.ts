@@ -55,13 +55,13 @@ import { MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
 import { createTool, type ToolExecutionContext } from "@mastra/core/tools";
 import { z } from "zod";
 
+import { recordActiveTraceAuth, stampGenieToolSpan } from "./_telemetry.ts";
 import type { MastraTools } from "./agents.ts";
 import { chartPlannerRequestSchema, chartToolOutputSchema, prepareChart } from "./chart.ts";
 import { MASTRA_USER_KEY, resolveUserKey } from "./config.ts";
 import type { MastraPluginConfig, User } from "./config.ts";
 import { FOLLOW_UP_NATIVE_QUESTIONS_KEY } from "./follow-up-suggestions.ts";
 import { fetchStatementData } from "./statement.ts";
-import { recordActiveTraceAuth, stampGenieToolSpan } from "./_telemetry.ts";
 import { safeWriteProgress } from "./writer.ts";
 
 const logger = log.logger("mastra/genie");

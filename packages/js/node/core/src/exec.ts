@@ -102,11 +102,7 @@ export interface LineOutputOptions {
  * - `(LineHandler | "capture")[]` — pipe; `"capture"` is a no-op marker, handlers run per line
  */
 export type StdioOption =
-  | ExecOutput
-  | LineHandler
-  | LineOutputOptions
-  | "capture"
-  | (LineHandler | "capture")[];
+  ExecOutput | LineHandler | LineOutputOptions | "capture" | (LineHandler | "capture")[];
 
 /** Outcome of {@link spawn} / {@link spawnSync}: exit code, captured output, and line views. */
 export type ExecResult = {

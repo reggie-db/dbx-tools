@@ -850,6 +850,7 @@
       "version": "0.9.214",
       "dependencies": {
         "@dbx-tools/dbx-model-catalog": "catalog:",
+        "@dbx-tools/shared-core": "workspace:*",
         "@dbx-tools/shared-genie": "workspace:*",
         "@dbx-tools/shared-model": "workspace:*",
         "@dbx-tools/shared-model-gateway": "workspace:*",
@@ -929,6 +930,7 @@
       "version": "0.9.214",
       "dependencies": {
         "@databricks/appkit-ui": "catalog:",
+        "@dbx-tools/shared-core": "workspace:*",
         "@dbx-tools/shared-lakebox": "workspace:*",
         "@dbx-tools/ui": "workspace:*",
         "eventsource-parser": "catalog:",
@@ -1013,6 +1015,7 @@
       "devDependencies": {
         "@types/node": "^24.6.0",
         "projen": "0.105.14",
+        "yaml": "catalog:",
       },
       "peerDependencies": {
         "projen": "^0.105.14",

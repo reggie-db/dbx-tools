@@ -155,12 +155,12 @@ export class CliServiceHost {
   private startAuthPreflight(command: CliServiceCommand): void {
     const child = this.startProcess(command);
     this.auth = child;
-    child.once("error", () => {
+    void child.once("error", () => {
       if (this.auth !== child) return;
       this.auth = undefined;
       this.requestStop();
     });
-    child.once("exit", (code, signal) => {
+    void child.once("exit", (code, signal) => {
       if (this.stopping || this.auth !== child) return;
       this.auth = undefined;
       if (code === 0) {
@@ -232,12 +232,12 @@ export class CliServiceHost {
     const child = this.startProcess(command);
     this.service = child;
     // A spawn failure (missing or non-executable binary) will not fix itself.
-    child.once("error", () => {
+    void child.once("error", () => {
       if (this.service !== child) return;
       this.service = undefined;
       this.requestStop();
     });
-    child.once("exit", (code, signal) => {
+    void child.once("exit", (code, signal) => {
       if (this.stopping || this.service !== child) return;
       this.service = undefined;
       this.scheduleServiceRestart(command, Date.now() - startedAt, signal ?? String(code));
@@ -282,7 +282,7 @@ export class CliServiceHost {
       stderr: logDescriptor,
     });
     closeSync(logDescriptor);
-    child.once("error", (error) => {
+    void child.once("error", (error) => {
       void logError(this.paths.hostLog, error);
     });
     return child;

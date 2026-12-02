@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { describe, it } from "vitest";
 import {
   Plugin,
   ResourceType,
@@ -8,6 +7,7 @@ import {
   type PluginManifest,
 } from "@databricks/appkit";
 import { createTestApp } from "@databricks/appkit/testing";
+import { describe, it } from "vitest";
 
 interface ShutdownProbeConfig extends BasePluginConfig {
   calls?: string[];

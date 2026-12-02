@@ -13,8 +13,6 @@ import {
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
-import { resetAppMlflowTraceInfo } from "../src/mlflow.ts";
-import { configureOtelPropagation } from "../src/observability.ts";
 import {
   activeChatTracingOptions,
   CHAT_GENIE_USED_ATTR,
@@ -36,6 +34,8 @@ import {
   recordActiveTraceUser,
   stampGenieToolSpan,
 } from "../src/_telemetry.ts";
+import { resetAppMlflowTraceInfo } from "../src/mlflow.ts";
+import { configureOtelPropagation } from "../src/observability.ts";
 import {
   MLFLOW_AGENT_TAG_ATTR,
   MLFLOW_GENIE_TAG_ATTR,

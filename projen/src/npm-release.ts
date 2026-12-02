@@ -1,13 +1,6 @@
 /** Side-effect-free npm release identity and public registry helpers. */
 import { createHash } from "node:crypto";
-import {
-  lstatSync,
-  readFileSync,
-  readdirSync,
-  readlinkSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { lstatSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { npmRegistry, spawn, spawnSync, temporaryDirectorySync } from "@dbx-tools/core";
 import { combineAbortSignals, log, poll, toError } from "@dbx-tools/shared-core";

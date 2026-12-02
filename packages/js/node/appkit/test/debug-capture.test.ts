@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "vitest";
 import {
   createMockRequest,
   createMockResponse,
   createMockRouter,
 } from "@databricks/appkit/testing";
+import { describe, it } from "vitest";
 
 import { debugCaptureEnabled } from "../src/appkit.ts";
 import { DebugCapturePlugin } from "../src/debug/plugin.ts";

@@ -104,6 +104,9 @@ import type { AnyWorkflow } from "@mastra/core/workflows";
 import { pipeUIMessageStreamToResponse } from "ai";
 import express from "express";
 
+import { provisionRemoteSkills } from "./_remote-skills.ts";
+import { attachChatTurnTelemetry, registerAppMlflowTraceInfoProcessor } from "./_telemetry.ts";
+import { inlineSkillsFromLocalMounts } from "./_workspaces.ts";
 import {
   buildAgents,
   FALLBACK_AGENT_ID,
@@ -151,7 +154,6 @@ import {
 } from "./mlflow.ts";
 import { resolveDefaultModelId, withModelRouterEndpoints } from "./model.ts";
 import { buildObservability, configureOtelPropagation } from "./observability.ts";
-import { provisionRemoteSkills } from "./_remote-skills.ts";
 import {
   attachRoutePatchMiddleware,
   attachStaleResumeRecovery,
@@ -163,9 +165,7 @@ import {
 } from "./server.ts";
 import { resolveServingConfig } from "./serving.ts";
 import { fetchStatementEmbedData, STATEMENT_ROW_CAP } from "./statement.ts";
-import { attachChatTurnTelemetry, registerAppMlflowTraceInfoProcessor } from "./_telemetry.ts";
 import { invalidFields } from "./validation.ts";
-import { inlineSkillsFromLocalMounts } from "./_workspaces.ts";
 
 const GENIE_MANIFEST = pluginRegistry.data(genie).plugin.manifest;
 

@@ -28,8 +28,8 @@ import {
   type ServingEndpointSummary,
 } from "@dbx-tools/shared-model";
 
-import { compareVersionTuples, versionTuple } from "./classify.ts";
 import { unique } from "./_unique.ts";
+import { compareVersionTuples, versionTuple } from "./classify.ts";
 import { createMetadataCache, mergePreferFreshRecord } from "./metadata-cache.ts";
 import {
   modelFamily,

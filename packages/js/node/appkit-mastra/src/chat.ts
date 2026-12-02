@@ -23,6 +23,7 @@ import { registerApiRoute } from "@mastra/core/server";
 import type { DataChunkType, MastraStreamTransform } from "@mastra/core/stream";
 import { createUIMessageStreamResponse } from "ai";
 
+import { activeChatTracingOptions } from "./_telemetry.ts";
 import type { MastraPluginConfig } from "./config.ts";
 import {
   buildFollowUpSuggestionsTransform,
@@ -34,7 +35,6 @@ import {
 import { requestMemoryScope, withRequestMemoryScope } from "./memory.ts";
 import { modelRoutePartData, modelUsagePartData } from "./model-usage.ts";
 import { titleModel, TITLE_INSTRUCTIONS } from "./summarize.ts";
-import { activeChatTracingOptions } from "./_telemetry.ts";
 
 const logger = log.logger("mastra/chat");
 
@@ -50,11 +50,12 @@ const CHAT_REMOTE_RUN_FRESHNESS_MS = 60_000;
 type ChatStream = Awaited<ReturnType<typeof handleChatStream>>;
 type ChatStreamChunk = ChatStream extends ReadableStream<infer Chunk> ? Chunk : never;
 
-const chatStreamHeartbeat = (): ChatStreamChunk => ({
-  type: "data-stream-heartbeat",
-  data: null,
-  transient: true,
-}) as ChatStreamChunk;
+const chatStreamHeartbeat = (): ChatStreamChunk =>
+  ({
+    type: "data-stream-heartbeat",
+    data: null,
+    transient: true,
+  }) as ChatStreamChunk;
 
 /** Mark the answer complete while post-turn processors continue before finish. */
 export function buildResponseCompleteTransform(): MastraStreamTransform {

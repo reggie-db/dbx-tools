@@ -51,6 +51,7 @@ import {
 } from "@dbx-tools/shared-model-gateway";
 import { RequestContext } from "@mastra/core/request-context";
 
+import { recordActiveTraceAuth, recordActiveTraceModel } from "./_telemetry.ts";
 import {
   executionContextUserId,
   MASTRA_USER_KEY,
@@ -66,7 +67,6 @@ import {
   type MastraModelRoute,
   resolveServingConfig,
 } from "./serving.ts";
-import { recordActiveTraceAuth, recordActiveTraceModel } from "./_telemetry.ts";
 
 type ModelClass = contracts.ModelClass;
 type ModelOptimization = contracts.ModelOptimization;

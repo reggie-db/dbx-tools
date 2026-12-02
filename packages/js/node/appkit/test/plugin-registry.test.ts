@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { describe, it } from "vitest";
 import { ConfigurationError, Plugin, toPlugin, type PluginManifest } from "@databricks/appkit";
 import { createTestPlugin, createTestPluginContext } from "@databricks/appkit/testing";
+import { describe, it } from "vitest";
 import { data, instance, require as requirePlugin } from "../src/plugin-registry.ts";
 
 class FakeLakebasePlugin extends Plugin {

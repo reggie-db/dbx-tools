@@ -69,9 +69,7 @@ export function ConfirmDialog({
         <AlertDialogFooter className={footerClassName}>
           <AlertDialogCancel {...cancelProps}>{cancelLabel}</AlertDialogCancel>
           {additionalActions}
-          <AlertDialogAction {...confirmProps}>
-            {confirmLabel}
-          </AlertDialogAction>
+          <AlertDialogAction {...confirmProps}>{confirmLabel}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

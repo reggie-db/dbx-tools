@@ -1,7 +1,7 @@
 import type { DatabricksAuthClientInfo } from "@dbx-tools/shared-auth";
 import { AuthType, TargetKind } from "@dbx-tools/shared-auth";
-import { z } from "zod";
 import { trimToUndefined, urlBuilder } from "@dbx-tools/shared-core";
+import { z } from "zod";
 import { DatabricksCliProvider, resolveDatabricksCli } from "./_databricks-cli.ts";
 import { AuthError } from "./_errors.ts";
 import { publicToken, TokenLifecycle } from "./_lifecycle.ts";
