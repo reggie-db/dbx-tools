@@ -1,8 +1,10 @@
+---
+status: backlog
+created: 2026-10-08
+specs: none
+---
+
 # Support service-principal MLflow feedback in Databricks Apps
-
-Date: 2026-10-08
-
-Status: Proposed
 
 ## Problem
 

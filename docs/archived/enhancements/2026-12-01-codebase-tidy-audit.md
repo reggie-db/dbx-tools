@@ -11,7 +11,7 @@ code, documentation cruft, and package partitioning. Six parallel reviews
 covered: foundation utilities, Node Databricks integrations, AppKit plugins, UI
 packages, CLI/Projen/Python/root tooling, and documentation.
 
-The [core-first duplication cleanup](2026-11-10-core-dry-audit.md) still owns
+The [core-first duplication cleanup](../../enhancements/2026-11-10-core-dry-audit.md) still owns
 host-path containment. The [projen task pruning](2026-11-10-projen-task-pruning.md)
 plan owns watcher, release, binding, and clean tasks. The
 [shared brand typography](2026-12-01-shared-brand-typography-and-assistant-density.md)
@@ -183,7 +183,7 @@ abort routes.
 ## Phase 5: Split oversized modules (completed by ownership review 2026-12-01)
 
 The current review is recorded in
-[`../research/2026-12-01-phase-5-module-split-review.md`](../research/2026-12-01-phase-5-module-split-review.md).
+[`../../research/codebase-tidy/2026-12-01-phase-5-module-split-review.md`](../../research/codebase-tidy/2026-12-01-phase-5-module-split-review.md).
 The proposed moves were intentionally retained in their current owners. The
 largest files coordinate shared lifecycle or state, already delegate cohesive
 capabilities, or would require a parallel context/configuration model merely to

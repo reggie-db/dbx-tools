@@ -95,7 +95,10 @@ details into this repository-wide ownership index.
 - Generate CLI command and option references from the owning parser's help or documentation API, including subcommands and forwarded options. Render each command as markdown tables for arguments, options, and child commands that command owns. Do not treat parent flags as global or repeat them on subcommands that do not declare them. Exclude built-in help commands and flags; do not maintain parallel option tables or hand-edit generated README sections.
 - CLI option names, defaults, choices, environment variables, and routine behavior belong in the owning schema descriptions. After changing them, run `bun run docs:cli` and commit the generated reference. Handwritten README prose may mention a flag only in a runnable workflow or when explaining a non-obvious interaction or operational constraint. Never enumerate or restate routine options beside generated help.
 - Put detailed workspace/generator guidance in `projen/README.md`.
-- Track active technical debt under `docs/enhancements/YYYY-MM-DD-*.md`; move completed or abandoned plans to `docs/archived/enhancements`.
+- Keep current product and contributor guides directly under `docs/`; package-specific guidance remains in package READMEs.
+- Track current technical work under `docs/enhancements` and `docs/bugs`. Move valid but non-current enhancement plans to `docs/backlog/enhancements`, and move completed, abandoned, superseded, or obsolete work to the matching `docs/archived` directory.
+- Group research under `docs/research/<topic>/` with an `index.md` that records the topic status. Research remains in `docs/research` when completed; do not move it into the work archive.
+- Keep generated release notes under `docs/releases`; do not mix release history with plans or research.
 - Do not mention predecessor repositories or migrations in public docs.
 - When changing future-agent behavior, update this file first.
 

@@ -2,7 +2,7 @@
 
 Findings from migrating a real downstream workspace (7 packages: shared/node/server
 tiers plus a React `app`) off pnpm + `tsx` + Vite and onto the bun engine, following
-[the migration runbook in `AGENTS.md`](../../AGENTS.md). Everything here is a case where
+[the migration runbook in `AGENTS.md`](../../../AGENTS.md). Everything here is a case where
 the runbook's happy path was not enough — a silently wrong flag, a watch mode that
 does not watch what you expect, a bundler default that breaks a Databricks deploy.
 

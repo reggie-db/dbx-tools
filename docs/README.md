@@ -1,7 +1,7 @@
 # dbx-tools documentation
 
-Use this directory for task guides, active engineering plans, resolved work,
-and the documentation-site generator.
+Use this directory for product guides, current engineering work, backlog,
+research, release history, and the documentation-site generator.
 
 ## Start with a task guide
 
@@ -20,9 +20,17 @@ in [the Projen guide](../projen/README.md).
 ## Track engineering work
 
 - [Active enhancements](enhancements/README.md)
+- [Enhancement backlog](backlog/enhancements/README.md)
 - [Active bugs](bugs/README.md)
+- [Research](research/README.md)
 - [Archived work](archived/README.md)
-- [Release notes](releases/README.md)
+- [Release notes](releases/)
+
+Keep direct `docs/*.md` files focused on current user and contributor guides.
+Working plans belong in `enhancements/`, deferred plans in
+`backlog/enhancements/`, open defects in `bugs/`, and closed work in
+`archived/`. Group research by topic under `research/`; completed research
+remains there with its status recorded in the topic index.
 
 ## Build the site
 

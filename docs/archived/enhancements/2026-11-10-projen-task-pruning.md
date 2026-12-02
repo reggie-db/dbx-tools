@@ -5,7 +5,7 @@ Date: 2026-11-10
 Status: Completed for implemented scope and archived 2026-12-01
 
 The remaining runtime-parity and capability decisions moved to
-[Projen runtime parity follow-up](../../enhancements/2026-12-01-projen-runtime-parity.md).
+[Projen runtime parity follow-up](../../backlog/enhancements/2026-12-01-projen-runtime-parity.md).
 
 ## Objective
 

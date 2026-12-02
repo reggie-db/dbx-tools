@@ -42,6 +42,9 @@
 | [Repository code-quality audit](enhancements/2026-10-30-repository-code-quality-audit.md) | Completed | 2026-10-30 |
 | [Public model catalog integration](enhancements/2026-11-10-model-catalog-integration.md) | Completed in v0.9.208 | 2026-12-01 |
 | [Projen task pruning](enhancements/2026-11-10-projen-task-pruning.md) | Completed for implemented scope | 2026-12-01 |
+| [Codebase tidy audit](enhancements/2026-12-01-codebase-tidy-audit.md) | Completed | 2026-12-01 |
+| [Core library upgrade](enhancements/2026-12-01-core-library-upgrade-plan.md) | Completed | 2026-12-01 |
+| [Shared brand typography and assistant density](enhancements/2026-12-01-shared-brand-typography-and-assistant-density.md) | Completed | 2026-12-01 |
 | [Code pruning](enhancements/code-pruning-plan.md) | Closed | 2026-09-09 |
 | [Databricks Volume video streaming](enhancements/databricks-volume-video-streaming.md) | Archived | 2026-08-13 |
 | [DRY code-quality audit](enhancements/dry-code-quality-audit.md) | Completed | 2026-09-08 |

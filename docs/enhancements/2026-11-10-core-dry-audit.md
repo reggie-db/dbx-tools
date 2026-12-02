@@ -1,8 +1,10 @@
+---
+status: active
+created: 2026-11-10
+specs: none
+---
+
 # Core-first duplication cleanup
-
-Date: 2026-11-10
-
-Status: In progress
 
 ## Scope
 

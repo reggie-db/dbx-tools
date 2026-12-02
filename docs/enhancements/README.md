@@ -2,7 +2,8 @@
 
 Keep plans here while code or documentation changes are still active. Move a
 plan to `docs/archived/enhancements` once its tracked work is complete or
-explicitly abandoned.
+explicitly abandoned. Move valid but non-current work to
+[`docs/backlog/enhancements`](../backlog/enhancements/README.md).
 
 Prefix new audits and plans with their creation date in `YYYY-MM-DD-` form so
 repeated reviews remain distinct. Update the active document as findings are
@@ -12,9 +13,7 @@ date and final status.
 
 ## Active plans
 
-- [Projen runtime parity follow-up](2026-12-01-projen-runtime-parity.md)
 - [Core-first duplication cleanup](2026-11-10-core-dry-audit.md)
-- [Support service-principal MLflow feedback in Databricks Apps](2026-10-08-apps-feedback-service-principal-client.md)
 
 ## Cross-repository suggestions
 

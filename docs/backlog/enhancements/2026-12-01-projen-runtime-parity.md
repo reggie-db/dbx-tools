@@ -1,13 +1,15 @@
+---
+status: backlog
+created: 2026-12-01
+specs: none
+---
+
 # Projen runtime parity follow-up
-
-Date: 2026-12-01
-
-Status: Proposed
 
 ## Scope
 
 This plan tracks the work intentionally deferred from the completed
-[Projen task pruning audit](../archived/enhancements/2026-11-10-projen-task-pruning.md).
+[Projen task pruning audit](../../archived/enhancements/2026-11-10-projen-task-pruning.md).
 
 ## Runtime parity checks
 
