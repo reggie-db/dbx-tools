@@ -3,11 +3,16 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@databricks/appkit-ui/react";
 import { getAuthStatus } from "@dbx-tools/shared-auth";
+import type { GenieVisualizationMode } from "@dbx-tools/shared-mastra";
 import { MastraChat, useChatThreadQuery } from "@dbx-tools/ui-mastra/react";
-import { BarChart3Icon, SettingsIcon, SparklesIcon } from "lucide-react";
+import { BarChart3Icon, ImageIcon, SettingsIcon, SparklesIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 // Focused chat surface: streaming, tool-session pills, approvals, model
@@ -17,13 +22,13 @@ type ChatSettingsMenu = "history" | "sidebar";
 
 const Chat = () => {
   const [genieOnly, setGenieOnly] = useState(false);
-  const [genieCharts, setGenieCharts] = useState(false);
+  const [genieVisualization, setGenieVisualization] =
+    useState<GenieVisualizationMode>("appkit");
   const [genieAvailable, setGenieAvailable] = useState(false);
   const [openSettingsMenu, setOpenSettingsMenu] = useState<ChatSettingsMenu | null>(null);
   const agentThread = useChatThreadQuery("thread");
   const genieThread = useChatThreadQuery("genieThread");
   const directGenie = genieOnly && genieAvailable;
-  const genieVisualization = genieCharts ? "image" : "appkit";
   const thread = directGenie ? genieThread : agentThread;
 
   useEffect(() => {
@@ -94,17 +99,34 @@ const Chat = () => {
             Genie only
           </DropdownMenuCheckboxItem>
           {genieOnly ? (
-            <DropdownMenuCheckboxItem
-              checked={genieCharts}
-              onCheckedChange={(checked) => {
-                setGenieCharts(checked === true);
-                keepSettingsMenuOpen(menu);
-              }}
-              onSelect={preserveSettingsMenuSelection(menu)}
-            >
-              <BarChart3Icon className="size-4" aria-hidden />
-              Genie charts
-            </DropdownMenuCheckboxItem>
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs">Genie presentation</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={genieVisualization}
+                onValueChange={(value) => {
+                  if (value === "appkit" || value === "image") {
+                    setGenieVisualization(value);
+                    keepSettingsMenuOpen(menu);
+                  }
+                }}
+              >
+                <DropdownMenuRadioItem
+                  value="appkit"
+                  onSelect={preserveSettingsMenuSelection(menu)}
+                >
+                  <BarChart3Icon className="size-4" aria-hidden />
+                  AppKit chart
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem
+                  value="image"
+                  onSelect={preserveSettingsMenuSelection(menu)}
+                >
+                  <ImageIcon className="size-4" aria-hidden />
+                  Genie image
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </>
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
