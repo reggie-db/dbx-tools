@@ -1,4 +1,5 @@
 import { Button, cn } from "@databricks/appkit-ui/react";
+import { CornerDownRightIcon } from "lucide-react";
 import { CHAT_PROMPT_TEXT_CLASS } from "./_chat-prompt-style.ts";
 
 // Shared rendering for suggested questions. Both the initial starter
@@ -52,7 +53,7 @@ export const SuggestionPills = ({
           size="sm"
           variant="ghost"
           className={cn(
-            "h-auto shrink-0 whitespace-normal rounded-lg border-0 bg-muted px-3 py-2 text-left font-normal shadow-none hover:bg-muted/80",
+            "h-auto shrink-0 items-start justify-start gap-2 whitespace-normal rounded-lg border-0 bg-muted px-3 py-2 text-left font-normal shadow-none hover:bg-muted/80",
             CHAT_PROMPT_TEXT_CLASS,
             orientation === "horizontal"
               ? "max-w-[min(20rem,85vw)] md:max-w-full"
@@ -61,7 +62,8 @@ export const SuggestionPills = ({
           onClick={() => onSelect?.(q)}
           disabled={disabled || !onSelect}
         >
-          {q}
+          <CornerDownRightIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+          <span>{q}</span>
         </Button>
       ))}
     </div>

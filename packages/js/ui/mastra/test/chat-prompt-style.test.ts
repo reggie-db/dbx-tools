@@ -32,6 +32,7 @@ describe("chat prompt typography", () => {
     assert.match(suggestionHtml, /rounded-lg/);
     assert.match(suggestionHtml, /bg-muted/);
     assert.match(suggestionHtml, /border-0/);
+    assert.match(suggestionHtml, /text-primary/);
     assert.doesNotMatch(suggestionHtml, /rounded-2xl/);
   });
 });
