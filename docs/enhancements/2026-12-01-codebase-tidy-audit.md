@@ -163,6 +163,10 @@ copy action. Mastra message and SQL copies, the external-link dialog, and
 Lakebox logs use the shared implementation, including the existing clipboard
 fallback and bounded success feedback.
 
+The shared UI package also now owns element-size observation. Mastra's thread
+layout and assistant shell derive responsive state from the same hook instead
+of maintaining separate `ResizeObserver` effects.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |

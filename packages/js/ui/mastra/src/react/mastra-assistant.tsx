@@ -6,6 +6,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
+import { useElementSize } from "@dbx-tools/ui/react";
 import { BotIcon, MessageCircleIcon, XIcon } from "lucide-react";
 import {
   createContext,
@@ -232,8 +233,9 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
     : undefined;
   const defaultSize = resizeOptions.defaultSize ?? (vertical ? 360 : 432);
   const [panelSize, setPanelSize] = useState(() => readStoredSize(sizeStorageKey) ?? defaultSize);
-  const [availableSize, setAvailableSize] = useState(0);
-  const [isNarrow, setIsNarrow] = useState(false);
+  const rootSize = useElementSize(rootRef);
+  const availableSize = vertical ? rootSize.height : rootSize.width;
+  const isNarrow = rootSize.width > 0 && rootSize.width < mobileBreakpoint;
   const resizeState = useRef<ResizeState>(null);
   const sizeConfigRef = useRef(sizeStorageKey);
   const skipSizePersistenceRef = useRef(false);
@@ -272,21 +274,6 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
     threadPlacement: chat.threadPlacement ?? "top",
     requestContext,
   });
-
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const bounds = entries[0]?.contentRect;
-      const width = bounds?.width ?? root.clientWidth;
-      const height = bounds?.height ?? root.clientHeight;
-      if (width <= 0 || height <= 0) return;
-      setAvailableSize(vertical ? height : width);
-      setIsNarrow(width < mobileBreakpoint);
-    });
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, [mobileBreakpoint, vertical]);
 
   useEffect(() => {
     if (!isNarrow || !isOpen) return;

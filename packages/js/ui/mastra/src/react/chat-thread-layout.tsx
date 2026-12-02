@@ -6,6 +6,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
+import { useElementSize } from "@dbx-tools/ui/react";
 import { PanelLeftIcon, PanelRightIcon } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { ThreadSidebar, type ThreadSidebarProps } from "./thread-sidebar.tsx";
@@ -14,23 +15,6 @@ import type { ChatViewProps } from "./types.ts";
 import { closeThreadTab, nextActiveThreadTab, syncThreadTabs } from "../support/thread-tabs.ts";
 
 const SIDE_PANEL_MIN_WIDTH_PX = 768;
-
-const useIsNarrow = (ref: React.RefObject<HTMLElement | null>): boolean => {
-  const [isNarrow, setIsNarrow] = useState(() =>
-    typeof window === "undefined" ? false : window.innerWidth < SIDE_PANEL_MIN_WIDTH_PX,
-  );
-  useEffect(() => {
-    const element = ref.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? element.clientWidth;
-      if (width > 0) setIsNarrow(width < SIDE_PANEL_MIN_WIDTH_PX);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return isNarrow;
-};
 
 type ChatThreadLayoutProps = {
   children: React.ReactNode;
@@ -111,7 +95,11 @@ export const ChatThreadLayout = ({
   onToggleSidebar,
 }: ChatThreadLayoutProps) => {
   const rootRef = useRef<HTMLDivElement>(null);
-  const isNarrow = useIsNarrow(rootRef);
+  const { width } = useElementSize(rootRef);
+  const isNarrow =
+    width > 0
+      ? width < SIDE_PANEL_MIN_WIDTH_PX
+      : typeof window !== "undefined" && window.innerWidth < SIDE_PANEL_MIN_WIDTH_PX;
   const showThreads = Boolean(threads && onSelectThread) && threadPlacement !== "disabled";
   const placement = threadPlacement === "auto" ? (isNarrow ? "top" : "left") : threadPlacement;
   const tabbedThreads = showThreads && placement === "top";
