@@ -28,7 +28,7 @@ Package contents:
   reload, and the final persisted history is refreshed when recovery completes.
 - Headless `useMastraChat()` driver for apps that want the same transport logic
   with custom layout.
-- Persistent `MastraAssistant` application shell with a floating launcher,
+- Persistent `MastraAssistant` application shell with a docked, resizable panel,
   dock/overlay modes, every edge, optional resizing, external controls, and
   route-stable chat state.
 - Controlled `ChatView` for hosts that own messages, streaming, model state, and
@@ -129,7 +129,6 @@ const AskAboutStore = ({ storeId }: { storeId: string }) => {
 export function App() {
   return (
     <MastraAssistant
-      mode="overlay"
       side="right"
       resizable={{ defaultSize: 480, minSize: 360, storageKey: "assistant-size" }}
       title="Workflow assistant"
@@ -142,7 +141,9 @@ export function App() {
 }
 ```
 
-`mode="dock"` reflows the child application. `mode="overlay"` overlaps it.
+The desktop default is `mode="dock"`, which reflows the child application and
+keeps its controls visible. Use `mode="overlay"` only when covering application
+content is intentional.
 `side` accepts `top`, `right`, `bottom`, or `left`. Set `resizable={false}` to
 lock size, `launcher={false}` when every launch comes from
 `useMastraAssistant()`, `header={false}` to place New, History, and Close beside

@@ -37,6 +37,20 @@ Canonical instructions for coding agents and contributors.
 
 `dbx-tools` provides companion packages for Databricks Apps, AppKit backends, Mastra agents, Genie workflows, Model Serving, Lakebase, approval-gated communication, and AppKit-oriented React UI.
 
+For everyday product UI work, load `product-ui-no-slop` with
+`reggie-product-ui-quality`. Put recurring actions, useful content, and current
+state ahead of static explanation. Preserve decision-critical information,
+accessible labels, and the existing design system.
+
+For in-app assistants on desktop, prefer a docked split layout that reflows and
+narrows the application pane instead of overlaying chat on top of application
+content. Provide an accessible draggable separator so the user can resize the
+two panes, with keyboard operation and sensible minimum widths. A launcher may
+open or close the dock, but the open assistant must not cover application
+controls or data. On narrow screens where a split is not usable, switch to a
+dedicated full-width assistant surface or an explicit drawer with unobscured
+navigation and close controls.
+
 For UI-only demo iteration, run `bun run demo -- -d` (`--watch-disable`) so AppKit's Vite middleware HMR updates the client without restarting the AppKit server, its sidecars, or its authenticated tunnel. Open the AppKit listen URL (default `http://127.0.0.1:8000`), not a separate client port. `dev:watch` watches the default workspace-package directories unless `--watch-include` globs are set, then drops `--watch-exclude` matches; `--watch-disable` / `-d` skips watching and runs the command once.
 
 Primary ownership:

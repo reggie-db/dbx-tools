@@ -422,7 +422,7 @@ const AssistantRouteContext = () => {
   const { pathname } = useLocation();
   const { setRequestContext } = useMastraAssistant();
   useEffect(() => {
-    setRequestContext({ route: pathname, surface: "floating-assistant" });
+    setRequestContext({ route: pathname, surface: "docked-assistant" });
   }, [pathname, setRequestContext]);
   return null;
 };
@@ -436,7 +436,6 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
   });
   return (
     <MastraAssistant
-      mode="overlay"
       side="right"
       resizable={{ defaultSize: 480, minSize: 360, storageKey: "demo-assistant-size" }}
       title="Workflow assistant"

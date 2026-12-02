@@ -186,7 +186,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
   children,
   chat = {},
   requestContext: requestContextProp,
-  mode = "overlay",
+  mode = "dock",
   side = "right",
   open: openProp,
   defaultOpen = false,
