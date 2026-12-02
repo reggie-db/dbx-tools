@@ -1066,6 +1066,7 @@
             "packages/js/node/core/test/project-utils.test.ts",
             "packages/js/node/databricks/test/databricks-fs.test.ts",
             "packages/js/node/databricks/test/databricks-path.test.ts",
+            "packages/js/node/databricks/test/fetch.test.ts",
             "packages/js/node/databricks/test/workspace-client.test.ts",
             "packages/js/node/email/test/brand.test.ts",
             "packages/js/node/email/test/config.test.ts",

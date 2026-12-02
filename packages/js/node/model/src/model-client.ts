@@ -13,6 +13,7 @@ import {
   type AuthClient,
   type DatabricksAuthDependencies,
 } from "@dbx-tools/auth";
+import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import type { CatalogModelRecord } from "@dbx-tools/dbx-model-catalog/browser";
 import { isRecord, urlBuilder } from "@dbx-tools/shared-core";
 import {
@@ -133,23 +134,11 @@ class AuthenticatedModelClient implements DatabricksModelClient {
   }
 
   async request(path: string, init: RequestInit = {}): Promise<unknown> {
-    const baseUrl = urlBuilder(this.host());
-    if (!baseUrl) throw new Error("Model client requires a valid Databricks workspace host");
-    const url = new URL(path, baseUrl).toString();
     const headers = new Headers(init.headers);
-    for (const [name, value] of Object.entries(await this.auth.headers())) {
-      headers.set(name, value);
-    }
     if (init.body !== undefined && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
-    let response = await this.fetcher(url, { ...init, headers });
-    if (response.status === 401) {
-      for (const [name, value] of Object.entries(await this.auth.headers({ refresh: true }))) {
-        headers.set(name, value);
-      }
-      response = await this.fetcher(url, { ...init, headers });
-    }
+    const response = await fetchWorkspace(this.auth, path, { ...init, headers }, this.fetcher);
     const text = await response.text();
     if (!response.ok) {
       throw new Error(

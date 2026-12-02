@@ -88,6 +88,12 @@ MLflow, OpenTelemetry, and standard Databricks environment contracts consumed by
 their owning libraries and deployment platforms. Routing them through `configUtils`
 would add the `DBX_TOOLS_` scope and change those external variable names.
 
+Items 3.14 and 3.15 are complete. `@dbx-tools/databricks` now owns authenticated
+workspace fetch, including relative host resolution, AppKit or `AuthClient`
+authentication, and one credential-refresh retry after canceling a rejected 401
+body. Workspace-client construction and refresh remain directly re-exported from
+their `@dbx-tools/appkit` owner without pass-through wrappers.
+
 ## Phase 4: New shared helpers where no owner exists
 
 Add each helper once, then migrate every listed copy in the same change.

@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { CacheManager, getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { closeCache, createCache, getOrSet } from "@dbx-tools/cache";
-import { refreshWorkspaceClientAuthentication } from "@dbx-tools/databricks";
+import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
 import {
@@ -726,29 +726,14 @@ async function invokeSmartRouter(
   signal: AbortSignal,
   timeoutMs: number,
 ): Promise<unknown> {
-  const host = (await client.config.getHost()).toString();
-  const url = new URL("/ai-gateway/routing/v1/routes:select", host);
   const headers = new Headers({ "content-type": "application/json" });
-  await client.config.authenticate(headers);
   const combinedSignal = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
-  let response = await fetch(url, {
+  const response = await fetchWorkspace(client, "/ai-gateway/routing/v1/routes:select", {
     method: "POST",
     headers,
     body: JSON.stringify(body),
     signal: combinedSignal,
   });
-  if (response.status === 401 && (await refreshWorkspaceClientAuthentication(client))) {
-    await response.body?.cancel();
-    headers.delete("authorization");
-    headers.delete("x-databricks-workspace-id");
-    await client.config.authenticate(headers);
-    response = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-      signal: combinedSignal,
-    });
-  }
   if (!response.ok) {
     const detail = (await response.text().catch(() => "")).trim().slice(0, 500);
     throw new SmartRouterError(

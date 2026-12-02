@@ -7,8 +7,11 @@
  */
 
 import type { WorkspaceClient as AppKitWorkspaceClient } from "@databricks/appkit";
-import { databricks as appkitDatabricks, tryGetExecutionContext } from "@dbx-tools/appkit";
-import type { DatabricksAuthOptions } from "@dbx-tools/auth";
+import {
+  createWorkspaceClient,
+  refreshWorkspaceClientAuthentication,
+  tryGetExecutionContext,
+} from "@dbx-tools/appkit";
 import {
   boundedRetryDelay,
   log,
@@ -21,6 +24,8 @@ import {
 } from "@dbx-tools/shared-core";
 
 const logger = log.logger("databricks/workspace-client");
+
+export { createWorkspaceClient, refreshWorkspaceClientAuthentication };
 
 /** Databricks workspace ids are a 10-20 digit run embedded in the host. */
 const WORKSPACE_ID_REGEX = /\d{10,20}/;
@@ -36,32 +41,6 @@ export interface WaitForWorkspaceAuthOptions {
 /** Legacy SDK client exposed by AppKit for APIs not yet on its facade. */
 export type WorkspaceClient = ReturnType<AppKitWorkspaceClient["toLegacyWorkspaceClient"]>;
 type Config = WorkspaceClient["config"];
-
-/**
- * Create an AppKit workspace client whose SDK credential visitor delegates to
- * `@dbx-tools/auth`.
- *
- * The auth package resolves the active profile, host, token lifecycle, and
- * unified-workspace header without requiring callers to mirror profile values
- * into environment variables. The SDK still owns workspace APIs and request
- * execution.
- */
-export async function createWorkspaceClient(
-  options: DatabricksAuthOptions = {},
-): Promise<AppKitWorkspaceClient> {
-  return appkitDatabricks.createWorkspaceClient(options);
-}
-
-/**
- * Refresh the dbx-tools credential lifecycle attached by
- * {@link createWorkspaceClient}. Returns `false` for externally supplied
- * AppKit clients whose credential owner is unknown.
- */
-export async function refreshWorkspaceClientAuthentication(
-  client: AppKitWorkspaceClient,
-): Promise<boolean> {
-  return appkitDatabricks.refreshWorkspaceClientAuthentication(client);
-}
 
 /** Resolve AppKit's facade or an existing legacy client to the legacy SDK surface. */
 export function toLegacyWorkspaceClient(

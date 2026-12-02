@@ -462,6 +462,7 @@ project.applyToProjects(root, { identifierName: "appkit-memory", tags: "node" },
     "@dbx-tools/auth@workspace:*",
     "@dbx-tools/cache@workspace:*",
     "@dbx-tools/core@workspace:*",
+    "@dbx-tools/databricks@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-graphiti@workspace:*",
     "semver@catalog:",
@@ -553,6 +554,7 @@ project.applyToProjects(root, { identifierName: "model", tags: "node" }, (p) => 
     "@dbx-tools/dbx-model-catalog@catalog:",
     "@dbx-tools/cache@workspace:*",
     "@dbx-tools/auth@workspace:*",
+    "@dbx-tools/databricks@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-model@workspace:*",
     "@dbx-tools/appkit@workspace:*",
@@ -592,6 +594,7 @@ project.applyToProjects(root, { identifierName: "lakebase", tags: "node" }, (p) 
   );
   p.addDeps(
     "@dbx-tools/auth@workspace:*",
+    "@dbx-tools/databricks@workspace:*",
     "@dbx-tools/shared-auth@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
     "zod@catalog:",

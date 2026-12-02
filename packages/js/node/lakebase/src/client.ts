@@ -15,8 +15,9 @@ import {
   createAuthClient,
   listProfiles,
 } from "@dbx-tools/auth";
+import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
-import { isRecord, log, tcpPortSchema, trimToUndefined, urlBuilder } from "@dbx-tools/shared-core";
+import { isRecord, log, tcpPortSchema, trimToUndefined } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 import type { ParsedAddress } from "./address.ts";
@@ -416,36 +417,19 @@ async function request(
   path: string,
   options: LakebaseRequestOptions = {},
 ): Promise<unknown> {
-  const baseUrl = urlBuilder(auth.host);
-  if (!baseUrl) throw new Error("Databricks Lakebase requests require a valid workspace host");
-  const url = new URL(path, baseUrl).toString();
-  let headers = await auth.headers();
-  let response = await send(url, headers, options);
-  if (response.status === 401) {
-    headers = await auth.headers({ refresh: true });
-    response = await send(url, headers, options);
-  }
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`Databricks Lakebase API ${path} returned HTTP ${response.status}: ${text}`);
-  }
-  return text ? JSON.parse(text) : undefined;
-}
-
-function send(
-  url: string,
-  authHeaders: Readonly<Record<string, string>>,
-  options: LakebaseRequestOptions,
-): Promise<Response> {
-  const headers = new Headers(authHeaders);
-  headers.set("accept", "application/json");
+  const headers = new Headers({ accept: "application/json" });
   if (options.body !== undefined) headers.set("content-type", "application/json");
-  return fetch(url, {
+  const response = await fetchWorkspace(auth, path, {
     method: options.body === undefined ? "GET" : "POST",
     headers,
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     signal: options.signal,
   });
+  const text = await response.text();
+  if (!response.ok) {
+    throw new Error(`Databricks Lakebase API ${path} returned HTTP ${response.status}: ${text}`);
+  }
+  return text ? JSON.parse(text) : undefined;
 }
 
 function timed<T>(value: T, ttlMs: number): Timed<T> {

@@ -6,6 +6,7 @@
 
 import type { WorkspaceClient } from "@databricks/appkit";
 import { toContext } from "@dbx-tools/appkit";
+import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import { errorContext } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
@@ -218,15 +219,12 @@ export class ManagedAgentMemoryClient {
       accept: "application/json",
       "content-type": "application/json",
     });
-    await this.client.config.authenticate(headers);
-    const response = await fetch(
-      new URL(
-        `/api/2.0/agents/${current.name
-          .split("/")
-          .map((part) => encodeURIComponent(part))
-          .join("/")}?update_mask=content,description`,
-        (await this.client.config.getHost()).toString(),
-      ),
+    const response = await fetchWorkspace(
+      this.client,
+      `/api/2.0/agents/${current.name
+        .split("/")
+        .map((part) => encodeURIComponent(part))
+        .join("/")}?update_mask=content,description`,
       {
         method: "PATCH",
         headers,

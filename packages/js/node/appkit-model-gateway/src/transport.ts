@@ -5,7 +5,7 @@
  */
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import { refreshWorkspaceClientAuthentication } from "@dbx-tools/databricks";
+import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import { repairServingResponse } from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";
 import { stripUnsupportedChatFields } from "@dbx-tools/shared-model";
@@ -100,32 +100,6 @@ export async function fetchDatabricks(request: DatabricksTransportRequest): Prom
     });
     throw error;
   }
-}
-
-/** Execute one authenticated workspace request and refresh a rejected credential once. */
-export async function fetchWorkspace(
-  client: WorkspaceClient,
-  input: string | URL,
-  init: RequestInit,
-  fetcher: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
-): Promise<Response> {
-  const headers = new Headers(init.headers);
-  headers.delete("authorization");
-  headers.delete("x-databricks-workspace-id");
-  await client.config.authenticate(headers);
-  let response = await fetcher(input, { ...init, headers });
-  if (response.status !== 401 || !(await refreshWorkspaceClientAuthentication(client))) {
-    return response;
-  }
-  logger.debug("retrying rejected workspace credential", {
-    path: new URL(input).pathname,
-  });
-  await response.body?.cancel();
-  headers.delete("authorization");
-  headers.delete("x-databricks-workspace-id");
-  await client.config.authenticate(headers);
-  response = await fetcher(input, { ...init, headers });
-  return response;
 }
 
 /** Remove client compatibility fields rejected by direct Databricks protocols. */

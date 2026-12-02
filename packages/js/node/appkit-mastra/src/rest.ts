@@ -11,6 +11,7 @@
  */
 
 import { type WorkspaceClientLike } from "@dbx-tools/appkit";
+import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import { parse } from "@dbx-tools/shared-core";
 
 /** Workspace client carried on an AppKit execution context. */
@@ -38,11 +39,8 @@ export async function databricksFetch(
   path: string,
   init: DatabricksFetchInit,
 ): Promise<Response> {
-  const host = (await client.config.getHost()).toString();
   const headers = new Headers({ "Content-Type": "application/json", ...init.headers });
-  await client.config.authenticate(headers);
-  const url = new URL(path, host).toString();
-  return fetch(url, {
+  return fetchWorkspace(client, path, {
     method: init.method,
     headers,
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
