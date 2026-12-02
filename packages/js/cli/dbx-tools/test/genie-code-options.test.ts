@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { GENIE_CODE_DEFAULTS, genieCodeHomeName, resolveGenieCodeOptions } from "../src/options.ts";
+import {
+  GENIE_CODE_DEFAULTS,
+  genieCodeHomeName,
+  resolveGenieCodeOptions,
+} from "../src/genie-code/options.ts";
 
 describe("Genie Code options", () => {
   it("defaults to the best tool-capable chat model on an ephemeral loopback listener", () => {

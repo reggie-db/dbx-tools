@@ -17,8 +17,8 @@ import {
   type GenieCodeBaseConfig,
   type GenieCodeConfig,
   type GenieCodeProviderOverlay,
-} from "@dbx-tools/shared-genie-code";
-import { genieCodeHomeName } from "@dbx-tools/shared-genie-code";
+} from "./contracts.ts";
+import { genieCodeHomeName } from "./options.ts";
 import { parse, stringify } from "smol-toml";
 
 /** Provider identifier written to the base and invocation overlay configurations. */

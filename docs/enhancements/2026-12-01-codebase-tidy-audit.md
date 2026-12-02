@@ -71,7 +71,7 @@ not add a new helper unless the row says so.
 | 3.9 | npm registry detection | `node/core/src/project-utils.ts:535` `npmRegistry()` | `projen/src/npm-release.ts:81,147` read `NPM_CONFIG_REGISTRY` directly. Keep one public-npm URL constant (`projen/src/release-context.ts:11` vs `bun-lockfile.ts:43`) |
 | 3.10 | Semver comparison | `semver` (already a core dependency) | `cli/dbx-tools/src/bootstrap.ts:55-59` (ignores prereleases); `projen/src/workspace-version.ts:33-52`; `node/core/src/bin.ts:214-221` |
 | 3.11 | Subprocess spawn | `@dbx-tools/core` `exec` | `tunnel/src/frp.ts:12,133`; `cli/service/src/_host.ts:1`, `_startup.ts:1`; `projen/tasks/python-sync.ts:6,158,168,287` |
-| 3.12 | Environment reads | `node/core` `configUtils` | `databricks-zerobus` `resolveVariable` (moot if 1.4 deletes it); `appkit-mastra/src/mlflow.ts` reads ~20 `process.env` keys. Check whether they are an intentional MLflow environment contract |
+| 3.12 | Environment reads | `node/core` `configUtils` | `databricks-zerobus` `resolveVariable`; `appkit-mastra/src/mlflow.ts` reads ~20 `process.env` keys. Check whether they are intentional external environment contracts |
 | 3.13 | Model catalogue cache and listing | `node/model/src/_cache.ts` `modelCatalogueCache`; `model-catalog.ts:102,129` | `model/src/model-client.ts:165,251-270` (module-level Map and TTL cache, raw REST listing). Also drop the `listProfiles` pass-through at `model-client.ts:332` (~30 LOC) |
 | 3.14 | Authenticated fetch with 401 refresh | `appkit-model-gateway/src/transport.ts:106-123` `fetchWorkspace` | `smart-router.ts:723-750`; `ai-decide.ts:522-548`; `lakebase/src/client.ts:420-423`; `model/src/model-client.ts:141-150`. The final owner should be `node/databricks` or `auth`; 8 more host+authenticate+fetch sites follow (`appkit-mastra/src/rest.ts:36-52`, `model.ts:246`, `appkit-memory/.../client.ts:221`, `model/src/invoke.ts:151`) (~85 LOC) |
 | 3.15 | Pass-through wrappers | `node/appkit/src/databricks.ts:33,57` | `node/databricks/src/workspace-client.ts:49-63`. Re-export or move them, without wrapping |
@@ -253,7 +253,7 @@ defaults, node core owns file discovery plus documentation-oriented JSON Schema
 and prompt serialization, and shared generator owns generator workflow wire
 contracts. The docs generator calls the node owner directly.
 
-## Phase 7: Package partitioning
+## Phase 7: Package partitioning (completed 2026-12-01)
 
 | Package | Size | Recommendation |
 | --- | --- | --- |
@@ -267,6 +267,39 @@ contracts. The docs generator calls the node owner directly.
 
 No merge for `model`/`model-protocol`: merging would pull the AI SDK into
 `model`'s 5 dependents. Mastra and Lakebox UI stay separate per AGENTS.md.
+
+Current-consumer verification changed one recommendation and completed one
+move. `shared/email-template` is not an 8-line package: its authored template is
+about 419 lines and owns React Email, React, shared branding, generated assets,
+and the universal server/browser presentation boundary. Merging it into the
+Zod-only `shared/email` package would pull that runtime into wire-contract and
+CLI consumers, so it remains separate. `shared/graphiti` also remains the
+browser-safe contract shared by AppKit memory, the CLI, and generated Python
+bindings.
+
+`shared/genie-code` had only one runtime consumer, the consolidated CLI. Its
+schemas, defaults, profile-home naming, and tests now live under
+`cli/dbx-tools/src/genie-code`, and the standalone package and workspace
+dependency were removed. The `dbx genie-code` subpath remains the public owner.
+
+`node/databricks` remains the composition owner for workspace identity, file
+paths/filesystems, cloud location, network resolution, and default workspace
+client selection. It directly re-exports AppKit-owned client construction and
+refresh without wrappers; moving the remaining workspace utilities into AppKit
+would invert the current dependency and mix general Node behavior into the
+AppKit lifecycle package.
+
+Search's Lakebase backend already accepts an AppKit-managed pool when present
+and reuses `@dbx-tools/postgres` startup-role configuration for standalone
+`pg.Pool` construction. Neither `postgres` nor `lakebase` currently owns a
+generic credential-refreshing pool factory that can replace that standalone
+lifecycle without adding a new abstraction, so no parallel helper was added.
+
+Projen's flat release, Python, and workspace files remain flat until a public
+folder-entrypoint contract is required; moving them only for visual grouping
+would add generated `index.<folder>.ts` entry points. The CLI's `brand/` remains
+CLI orchestration over appkit-generator and workspace APIs, while `genie-code/`
+now owns both its command and contracts.
 
 ## Phase 8: Documentation
 

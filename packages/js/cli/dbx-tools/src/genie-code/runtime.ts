@@ -13,17 +13,17 @@ import { resolveServicePackageBin } from "@dbx-tools/cli-service";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { log } from "@dbx-tools/shared-core";
-import {
-  resolveGenieCodeOptions,
-  type GenieCodeOptions,
-  type GenieCodeRunnerOptions,
-} from "@dbx-tools/shared-genie-code";
 import type { ModelClass } from "@dbx-tools/shared-model";
 import concurrently from "concurrently";
 import getPort from "get-port";
 
 import { writeGenieCodeConfig, type GenieCodeHome } from "./config.ts";
 import { installGenieCode } from "./install.ts";
+import {
+  resolveGenieCodeOptions,
+  type GenieCodeOptions,
+  type GenieCodeRunnerOptions,
+} from "./options.ts";
 import { RUNNER_OPTIONS_KEY } from "./runner.ts";
 
 const logger = log.logger("genie-code");

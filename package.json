@@ -166,7 +166,6 @@
     "packages/js/shared/fs",
     "packages/js/shared/generator",
     "packages/js/shared/genie",
-    "packages/js/shared/genie-code",
     "packages/js/shared/graphiti",
     "packages/js/shared/lakebox",
     "packages/js/shared/mastra",

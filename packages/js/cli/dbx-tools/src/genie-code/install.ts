@@ -7,7 +7,7 @@
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { type BinContext, ensure } from "@dbx-tools/core";
-import { GENIE_CODE_VERSION } from "@dbx-tools/shared-genie-code";
+import { GENIE_CODE_VERSION } from "./options.ts";
 
 interface GenieCodeAsset {
   target: string;

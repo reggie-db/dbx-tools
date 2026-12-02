@@ -883,27 +883,6 @@
     },
     {
       "files": [
-        "packages/js/shared/genie-code/**/*.{ts,tsx}"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@dbx-tools/shared-genie-code",
-                  "@dbx-tools/shared-genie-code/**"
-                ],
-                "message": "Use relative imports within this package."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "packages/js/shared/graphiti/**/*.{ts,tsx}"
       ],
       "rules": {

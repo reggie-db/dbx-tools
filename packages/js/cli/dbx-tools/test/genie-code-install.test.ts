@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { GENIE_CODE_VERSION } from "@dbx-tools/shared-genie-code";
-
 import { genieCodeAsset } from "../src/genie-code/install.ts";
+import { GENIE_CODE_VERSION } from "../src/genie-code/options.ts";
 
 describe("Genie Code release assets", () => {
   it("pins the exact release target and digest for each supported host", () => {

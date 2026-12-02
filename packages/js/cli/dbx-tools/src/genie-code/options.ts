@@ -1,5 +1,5 @@
 /**
- * Browser-safe configuration for the managed Genie Code CLI.
+ * Configuration for the managed Genie Code CLI.
  *
  * @module
  */

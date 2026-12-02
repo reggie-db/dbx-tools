@@ -389,15 +389,6 @@ packages/js/shared/genie/LICENSE
 packages/js/shared/genie/package.json
 packages/js/shared/genie/test/tsconfig.json
 packages/js/shared/genie/tsconfig.json
-packages/js/shared/genie-code/.gitattributes
-packages/js/shared/genie-code/.gitignore
-packages/js/shared/genie-code/.projen/deps.json
-packages/js/shared/genie-code/.projen/files.json
-packages/js/shared/genie-code/.projen/tasks.json
-packages/js/shared/genie-code/LICENSE
-packages/js/shared/genie-code/package.json
-packages/js/shared/genie-code/test/tsconfig.json
-packages/js/shared/genie-code/tsconfig.json
 packages/js/shared/graphiti/.gitattributes
 packages/js/shared/graphiti/.gitignore
 packages/js/shared/graphiti/.projen/deps.json
@@ -527,7 +518,6 @@ packages/js/shared/fs/index*.ts
 packages/js/shared/generator/index*.ts
 packages/js/shared/genie/index*.ts
 packages/js/shared/genie/src/dashboards.ts
-packages/js/shared/genie-code/index*.ts
 packages/js/shared/graphiti/index*.ts
 packages/js/shared/lakebox/index*.ts
 packages/js/shared/mastra/index*.ts

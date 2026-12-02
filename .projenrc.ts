@@ -1041,19 +1041,6 @@ project.applyToProjects(root, { identifierName: "shared-model-gateway", tags: "s
   );
 });
 
-project.applyToProjects(root, { identifierName: "shared-genie-code", tags: "shared" }, (p) => {
-  p.package.addField(
-    "description",
-    "Browser-safe managed Genie Code options and profile-scoped home contracts",
-  );
-  p.addDeps(
-    "@dbx-tools/shared-core@workspace:*",
-    "@dbx-tools/shared-model@workspace:*",
-    "@dbx-tools/shared-model-gateway@workspace:*",
-    "zod@catalog:",
-  );
-});
-
 project.applyToProjects(root, { identifierName: "shared-graphiti", tags: "shared" }, (p) => {
   p.package.addField(
     "description",
@@ -1218,7 +1205,6 @@ project.applyToProjects(root, { identifierName: "cli", tags: "cli" }, (p) => {
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-email@workspace:*",
     "@dbx-tools/shared-generator@workspace:*",
-    "@dbx-tools/shared-genie-code@workspace:*",
     "@dbx-tools/shared-graphiti@workspace:*",
     "@dbx-tools/shared-model-gateway@workspace:*",
     "@dbx-tools/tunnel@workspace:*",

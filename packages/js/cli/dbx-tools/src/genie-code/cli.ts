@@ -5,9 +5,9 @@
  */
 
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
-import { GenieCodeOptionsSchema, type GenieCodeOptions } from "@dbx-tools/shared-genie-code";
 import { Command } from "commander";
 
+import { GenieCodeOptionsSchema, type GenieCodeOptions } from "./options.ts";
 import { runGenieCode } from "./runtime.ts";
 
 /** Injectable managed Genie execution boundary for parser tests and embedding. */

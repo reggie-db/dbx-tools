@@ -6,7 +6,7 @@
 
 import { configUtils, spawn } from "@dbx-tools/core";
 import { log, poll } from "@dbx-tools/shared-core";
-import { GenieCodeRunnerOptionsSchema } from "@dbx-tools/shared-genie-code";
+import { GenieCodeRunnerOptionsSchema } from "./options.ts";
 
 /** Logical configuration key carrying serialized runner options. */
 export const RUNNER_OPTIONS_KEY = "GENIE_RUNNER_OPTIONS";
