@@ -463,27 +463,6 @@
     },
     {
       "files": [
-        "packages/js/node/databricks-zerobus/**/*.{ts,tsx}"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@dbx-tools/databricks-zerobus",
-                  "@dbx-tools/databricks-zerobus/**"
-                ],
-                "message": "Use relative imports within this package."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "packages/js/node/email/**/*.{ts,tsx}"
       ],
       "rules": {

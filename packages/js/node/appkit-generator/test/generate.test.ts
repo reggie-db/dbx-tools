@@ -74,6 +74,9 @@ describe("brand package generation", () => {
           truncated: false,
         };
       },
+      async fetchAssetPage(request) {
+        return this.fetch({ ...request, format: "html" });
+      },
       async fetchImage() {
         throw new Error("No mobile-store image was expected");
       },
@@ -128,6 +131,9 @@ describe("brand package generation", () => {
       },
       async fetch() {
         throw new Error("fetch should not run");
+      },
+      async fetchAssetPage() {
+        throw new Error("fetchAssetPage should not run");
       },
       async fetchImage() {
         throw new Error("fetchImage should not run");
@@ -202,6 +208,9 @@ describe("brand package generation", () => {
           content: request.format === "html" ? "<html></html>" : "Acme source",
           truncated: false,
         };
+      },
+      async fetchAssetPage(request) {
+        return this.fetch({ ...request, format: "html" });
       },
       async fetchImage(request) {
         fetchedImages.push(request.url);

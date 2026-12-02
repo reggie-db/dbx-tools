@@ -93,6 +93,7 @@ packages/demo/.databricks
 .astro/
 .home/
 .kanna/
+test-results/
 **/.logs/
 /branding/*/
 !/branding/assets/

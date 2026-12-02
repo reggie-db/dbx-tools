@@ -102,7 +102,7 @@ in process for 24 hours. Use this when constructing region-specific service URLs
 or routing workspace-adjacent traffic.
 
 Cloud detection is best-effort. It is intended for endpoint construction and
-developer diagnostics, not for security policy decisions.
+developer diagnostics, not for security policy decisions or as an ingest SDK.
 
 ## Resolve network details
 
@@ -124,5 +124,5 @@ short-lived reuse.
 - `cloud` - provider/region detection from public cloud IP ranges.
 - `net` - DNS A/AAAA resolution and outbound public-IP discovery.
 
-Zerobus endpoint construction builds on these helpers in
-[@dbx-tools/databricks-zerobus](../databricks-zerobus).
+Region-specific integrations can build endpoint discovery on these helpers
+without coupling cloud lookup to a particular SDK.

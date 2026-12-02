@@ -189,7 +189,6 @@
             "packages/js/node/cache/tsconfig.json",
             "packages/js/node/core/tsconfig.json",
             "packages/js/node/databricks/tsconfig.json",
-            "packages/js/node/databricks-zerobus/tsconfig.json",
             "packages/js/node/email/tsconfig.json",
             "packages/js/node/fs/tsconfig.json",
             "packages/js/node/genie/tsconfig.json",

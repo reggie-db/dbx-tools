@@ -2,7 +2,7 @@
 
 Date: 2026-12-01
 
-Status: Proposed
+Status: In progress
 
 ## Scope
 
@@ -28,7 +28,7 @@ Spot-verified before writing: the orphan `record_parsers.py`, tracked
 directories, `abortableSleep`, literal model-gateway and Mastra workflow
 routes, zero `databricks-zerobus` dependents, and the fixed bug still active.
 
-## Phase 1: Deletions and tracked cruft (low risk)
+## Phase 1: Deletions and tracked cruft (completed 2026-12-01)
 
 | # | Item | Evidence | Action |
 | --- | --- | --- | --- |

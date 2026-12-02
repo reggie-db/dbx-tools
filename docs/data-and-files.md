@@ -1,8 +1,7 @@
-# Work with Databricks files and ingestion
+# Work with Databricks files
 
-Choose native AppKit Files, a portable Databricks filesystem, or Zerobus based
-on whether the application serves files, gives an agent a workspace, or ingests
-records.
+Choose native AppKit Files or a portable Databricks filesystem based on whether
+the application serves files or gives an agent a workspace.
 
 ## Choose file access
 
@@ -42,35 +41,9 @@ for browser routes and UI components.
 Configure approvals through Mastra workspace-tool policy when file mutations
 require review.
 
-## Ingest records with Zerobus
-
-Use [`@dbx-tools/databricks-zerobus`](../packages/js/node/databricks-zerobus/README.md)
-to resolve the workspace, cloud region, Zerobus endpoint, and credentials:
-
-```ts
-import { zerobus } from "@dbx-tools/databricks-zerobus";
-
-const sdk = await zerobus.createSdk();
-const stream = await zerobus.createStream(sdk, "main.default.events");
-
-await stream.ingestRecord({
-  id: crypto.randomUUID(),
-  event_type: "clicked",
-  created_at: new Date().toISOString(),
-});
-```
-
-Use `ZEROBUS_DATABRICKS_CLIENT_ID` and
-`ZEROBUS_DATABRICKS_CLIENT_SECRET` when ingestion uses credentials that differ
-from the application's Databricks credentials.
-
-The package leaves record schemas, acknowledgements, and retry policy to the
-Zerobus SDK.
-
 ## Read the package guides
 
 - [`@dbx-tools/databricks`](../packages/js/node/databricks/README.md)
-- [`@dbx-tools/databricks-zerobus`](../packages/js/node/databricks-zerobus/README.md)
 - [`@dbx-tools/shared-fs`](../packages/js/shared/fs/README.md)
 - [`@dbx-tools/fs`](../packages/js/node/fs/README.md)
 - [`@dbx-tools/appkit-mastra`](../packages/js/node/appkit-mastra/README.md)

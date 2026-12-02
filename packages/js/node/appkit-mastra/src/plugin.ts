@@ -717,8 +717,8 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       method: "get",
       path: `${MASTRA_ROUTES.embed}/:type/:id`,
       handler: async (req, res) => {
-        const type = firstNonEmpty(req.params.type) ?? "";
-        const id = firstNonEmpty(req.params.id);
+        const type = req.params.type as string;
+        const id = req.params.id as string;
         const resolve = embedResolvers[type];
         if (!resolve) {
           this.logger.warn("embed:unsupported", {
@@ -729,17 +729,6 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
             path: req.path,
           });
           res.status(404).json({ error: `unsupported embed type: ${type}` });
-          return;
-        }
-        if (!id) {
-          this.logger.warn("embed:invalid", {
-            status: 400,
-            type,
-            method: req.method,
-            path: req.path,
-            error: "id is required",
-          });
-          res.status(400).json({ error: "id is required" });
           return;
         }
         // Bridge response close onto an AbortSignal so a client disconnect
@@ -855,7 +844,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     const { chat: chatSegment, messages, suggestions, threads } = MASTRA_ROUTES;
     /** Resolve the route's alias, answering 404 when no such space is configured. */
     const spaceFor = (req: express.Request, res: express.Response): GenieChatSpace | undefined => {
-      const alias = firstNonEmpty(req.params.alias) ?? "";
+      const alias = req.params.alias as string;
       const configured = resolveGenieSpaces(this.config, this.context)[alias];
       if (configured) {
         return {
@@ -930,7 +919,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       handler: async (req, res) => {
         const space = spaceFor(req, res);
         if (!space) return;
-        const threadId = firstNonEmpty(req.params.threadId) ?? "";
+        const threadId = req.params.threadId as string;
         const result = await this.asUser(req).genieConversationRead((client) =>
           listGenieThreadMessages({
             client,
@@ -968,9 +957,9 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
           downloadGenieVisualization(
             {
               space_id: space.spaceId,
-              conversation_id: firstNonEmpty(req.params.threadId) ?? "",
-              message_id: firstNonEmpty(req.params.messageId) ?? "",
-              attachment_id: firstNonEmpty(req.params.attachmentId) ?? "",
+              conversation_id: req.params.threadId as string,
+              message_id: req.params.messageId as string,
+              attachment_id: req.params.attachmentId as string,
             },
             { workspaceClient: client, context: signal },
           ),
@@ -997,7 +986,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       handler: async (req, res) => {
         const space = spaceFor(req, res);
         if (!space) return;
-        const threadId = firstNonEmpty(req.params.threadId) ?? "";
+        const threadId = req.params.threadId as string;
         const result = await this.asUser(req).genieConversationWrite((client) =>
           deleteGenieThread(client, space, threadId),
         );
@@ -1020,8 +1009,8 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       handler: async (req, res) => {
         const space = spaceFor(req, res);
         if (!space) return;
-        const threadId = firstNonEmpty(req.params.threadId) ?? "";
-        const messageId = firstNonEmpty(req.params.messageId) ?? "";
+        const threadId = req.params.threadId as string;
+        const messageId = req.params.messageId as string;
         const result = await this.asUser(req).genieConversationWrite((client) =>
           deleteGenieThreadMessage(client, space, threadId, messageId),
         );

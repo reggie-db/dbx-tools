@@ -208,15 +208,6 @@ packages/js/node/databricks/LICENSE
 packages/js/node/databricks/package.json
 packages/js/node/databricks/test/tsconfig.json
 packages/js/node/databricks/tsconfig.json
-packages/js/node/databricks-zerobus/.gitattributes
-packages/js/node/databricks-zerobus/.gitignore
-packages/js/node/databricks-zerobus/.projen/deps.json
-packages/js/node/databricks-zerobus/.projen/files.json
-packages/js/node/databricks-zerobus/.projen/tasks.json
-packages/js/node/databricks-zerobus/LICENSE
-packages/js/node/databricks-zerobus/package.json
-packages/js/node/databricks-zerobus/test/tsconfig.json
-packages/js/node/databricks-zerobus/tsconfig.json
 packages/js/node/email/.gitattributes
 packages/js/node/email/.gitignore
 packages/js/node/email/.projen/deps.json
@@ -506,7 +497,6 @@ packages/js/node/auth-gate/index*.ts
 packages/js/node/cache/index*.ts
 packages/js/node/core/index*.ts
 packages/js/node/databricks/index*.ts
-packages/js/node/databricks-zerobus/index*.ts
 packages/js/node/email/index*.ts
 packages/js/node/fs/index*.ts
 packages/js/node/genie/index*.ts

@@ -49,7 +49,7 @@ export interface BrandResearchClient {
   /** Fetch one cited page as text or HTML. */
   fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebFetchResult>;
   /** Fetch expanded markup for deterministic in-process asset discovery. */
-  fetchAssetPage?(request: WebAssetPageFetchRequest, signal?: AbortSignal): Promise<WebFetchResult>;
+  fetchAssetPage(request: WebAssetPageFetchRequest, signal?: AbortSignal): Promise<WebFetchResult>;
   /** Fetch one image for multimodal research and package export. */
   fetchImage(request: WebImageFetchRequest, signal?: AbortSignal): Promise<WebImageFetchResult>;
 }
@@ -99,17 +99,6 @@ export interface BrandResearchVisualImage {
 /** Mobile-store page plus downloaded visual references. */
 export interface BrandResearchVisualReference extends Omit<BrandVisualReference, "images"> {
   images: BrandResearchVisualImage[];
-}
-
-/** Use expanded asset markup when supplied, retaining compatibility with direct clients. */
-function fetchAssetPage(
-  client: BrandResearchClient,
-  request: WebAssetPageFetchRequest,
-  signal?: AbortSignal,
-): Promise<WebFetchResult> {
-  return client.fetchAssetPage
-    ? client.fetchAssetPage(request, signal)
-    : client.fetch({ ...request, format: "html" }, signal);
 }
 
 /** Build the focused, first-party search request for a brand. */
@@ -170,8 +159,7 @@ async function researchMobileStore(
       stage: "visuals",
       message: `Reading the ${platformName} listing`,
     });
-    const page = await fetchAssetPage(
-      client,
+    const page = await client.fetchAssetPage(
       { url: pageUrl, maxLength: ASSET_HTML_MAX_LENGTH },
       signal,
     );
@@ -391,8 +379,7 @@ export async function researchBrand(
         ),
       ),
     ),
-    fetchAssetPage(
-      client,
+    client.fetchAssetPage(
       {
         url: official.url,
         maxLength: ASSET_HTML_MAX_LENGTH,

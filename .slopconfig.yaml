@@ -72,6 +72,7 @@ ignore:
   - .astro/**
   - .home/**
   - .kanna/**
+  - test-results/**
   - "**/.logs/**"
   - branding/*/**
   - branding/brand-package.json

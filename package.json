@@ -146,7 +146,6 @@
     "packages/js/node/cache",
     "packages/js/node/core",
     "packages/js/node/databricks",
-    "packages/js/node/databricks-zerobus",
     "packages/js/node/email",
     "packages/js/node/fs",
     "packages/js/node/genie",

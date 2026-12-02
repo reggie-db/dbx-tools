@@ -15,7 +15,6 @@ RUNTIME_ABI_VERSION = 1
 MISSING = object()
 
 _LOCK = RLock()
-_PYTHONMONKEY: Any | None = None
 _RUNTIME: Any | None = None
 _BUNDLES: dict[str, RuntimeBundle] = {}
 
@@ -176,12 +175,7 @@ def load_bundle(
 
 
 def _load_pythonmonkey() -> Any:
-    global _PYTHONMONKEY
-    if _PYTHONMONKEY is None:
-        with _LOCK:
-            if _PYTHONMONKEY is None:
-                _PYTHONMONKEY = ensure_pythonmonkey()
-    return _PYTHONMONKEY
+    return ensure_pythonmonkey()
 
 
 def _snake_to_camel(name: str) -> str:
