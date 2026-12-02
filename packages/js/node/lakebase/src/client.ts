@@ -49,9 +49,6 @@ export const DatabaseCredentialSchema = z
   })
   .describe("Short-lived Lakebase PostgreSQL OAuth credential.");
 
-/** Lakebase OAuth credential returned by the Databricks Postgres API. */
-export type DatabaseCredential = z.infer<typeof DatabaseCredentialSchema>;
-
 export const ResolvedLakebaseSchema = z
   .object({
     host: z.string().describe("PostgreSQL endpoint hostname."),

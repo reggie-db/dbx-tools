@@ -14,7 +14,7 @@ import {
   provisionRemoteSkills,
   type LocalSkillMount,
   type RemoteSkillsMetadata,
-} from "../src/remote-skills.ts";
+} from "../src/_remote-skills.ts";
 
 function directoryRoot(mount: LocalSkillMount | undefined): string {
   assert.ok(mount && "root" in mount, "expected a directory-backed skill mount");

@@ -31,5 +31,5 @@ export { toDocumentArray } from "./src/query.ts";
 export { createSearchRuntime, setSearchReadBackend } from "./src/runtime.ts";
 export type { SearchRuntimeOptions, SearchRuntime } from "./src/runtime.ts";
 export { SEARCH_TOOL_DESCRIPTION, UNIVERSAL_SEARCH_TOOL_DESCRIPTION, ADD_DOCUMENTS_TOOL_DESCRIPTION, CREATE_INDEX_TOOL_DESCRIPTION, SYNC_INDEX_TOOL_DESCRIPTION } from "./src/schema.ts";
-export { searchTool, universalSearchTool, addDocumentsTool, createIndexTool, syncIndexTool } from "./src/tool.ts";
+export { searchTool, createIndexTool, syncIndexTool } from "./src/tool.ts";
 export type { SearchToolOptions } from "./src/tool.ts";

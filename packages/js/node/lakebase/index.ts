@@ -11,4 +11,4 @@ export * as client from "./src/client.ts";
 export { SSL_MODES, parseAddress, parseResourcePath, parseSslMode, requireAddress, connectionUrl } from "./src/address.ts";
 export type { SslMode, LakebaseConnectionInputs, ParsedAddress } from "./src/address.ts";
 export { DatabaseCredentialSchema, ResolvedLakebaseSchema, LakebaseClient, createLakebaseClient } from "./src/client.ts";
-export type { DatabaseCredential, ResolvedLakebase, LakebaseApiClient, LakebaseRequestOptions, LakebaseClientDependencies } from "./src/client.ts";
+export type { ResolvedLakebase, LakebaseApiClient, LakebaseRequestOptions, LakebaseClientDependencies } from "./src/client.ts";

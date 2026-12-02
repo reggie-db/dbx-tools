@@ -10,7 +10,7 @@ import { z } from "zod";
 
 const ACTIVE_RUN_MAX_AGE_MS = 24 * 60 * 60 * 1_000;
 
-export const StoredActiveRunSchema = z
+const StoredActiveRunSchema = z
   .object({
     threadId: z.string().min(1).describe("Mastra thread receiving the background turn."),
     runId: z.string().min(1).describe("Mastra background run identifier."),

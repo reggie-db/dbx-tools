@@ -35,7 +35,7 @@ import {
   recordActiveTraceTags,
   recordActiveTraceUser,
   stampGenieToolSpan,
-} from "../src/telemetry.ts";
+} from "../src/_telemetry.ts";
 import {
   MLFLOW_AGENT_TAG_ATTR,
   MLFLOW_GENIE_TAG_ATTR,

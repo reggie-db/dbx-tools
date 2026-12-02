@@ -359,7 +359,7 @@ effective policy is logged at boot.
 ## Render a React Email
 
 ```ts
-import { emailHtml, markdown } from "@dbx-tools/email";
+import { emailHtml } from "@dbx-tools/email";
 
 const html = await emailHtml.renderEmailHtml({
   subject: "Incident update",
@@ -371,7 +371,6 @@ const text = await emailHtml.renderEmailText({
   body: "## Status\nResolved.",
 });
 
-const fragment = await markdown.markdownToHtml("## Status\nResolved.");
 ```
 
 `renderEmailHtml()` and `renderEmailText()` render the same shared React Email
@@ -379,7 +378,6 @@ component tree into the two MIME alternatives used by SMTP. The universal
 components live in `@dbx-tools/shared-email-template`, so the browser preview
 and delivered message share typography, content styling, and brand behavior.
 `markdown.normalizeMarkdown()` normalizes Markdown without rendering it.
-`markdown.markdownToHtml()` renders through the shared React Email body.
 
 ## Brand the email
 

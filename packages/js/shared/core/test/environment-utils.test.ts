@@ -87,14 +87,8 @@ describe("isDatabricksAppEnv", () => {
   });
 
   it("detects the deployed source tree before resolved App env reaches process.env", () => {
-    assert.equal(
-      environmentUtils.isDatabricksAppEnv({}, environmentUtils.DATABRICKS_APP_SOURCE_ROOT),
-      true,
-    );
-    assert.equal(
-      environmentUtils.isDatabricksAppEnv({}, `${environmentUtils.DATABRICKS_APP_SOURCE_ROOT}/src`),
-      true,
-    );
+    assert.equal(environmentUtils.isDatabricksAppEnv({}, "/app/python/source_code"), true);
+    assert.equal(environmentUtils.isDatabricksAppEnv({}, "/app/python/source_code/src"), true);
   });
 
   it("does not treat tunnel transport or an ordinary local checkout as an App runtime", () => {

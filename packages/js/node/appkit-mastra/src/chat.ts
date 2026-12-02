@@ -35,7 +35,7 @@ import {
 import { requestMemoryScope, withRequestMemoryScope } from "./memory.ts";
 import { modelRoutePartData, modelUsagePartData } from "./model-usage.ts";
 import { titleModel, TITLE_INSTRUCTIONS } from "./summarize.ts";
-import { activeChatTracingOptions } from "./telemetry.ts";
+import { activeChatTracingOptions } from "./_telemetry.ts";
 
 const logger = log.logger("mastra/chat");
 

@@ -446,7 +446,7 @@ const inputRecord = (value: unknown): Record<string, unknown> | undefined =>
   isRecord(value) ? value : undefined;
 
 /** Detect the most useful syntax grammar for a code-like tool request. */
-export function detectToolSourceLanguage(
+function detectToolSourceLanguage(
   source: string,
   fallback: ToolInputPresentation["language"],
 ): ToolInputPresentation["language"] {

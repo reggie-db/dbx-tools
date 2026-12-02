@@ -323,8 +323,7 @@ default.
   / `ensureEndpoint`), plus provider-backed federated reads.
 - `plugin` - `SearchPlugin` and the `search()` factory (`ToolProvider`,
   routes, `clientConfig`, `exports`).
-- `tool` - the `searchTool()`, `universalSearchTool()`, `addDocumentsTool()`,
-  `createIndexTool()`, and `syncIndexTool()` Mastra factories.
+- `tool` - the `searchTool()`, `createIndexTool()`, and `syncIndexTool()` Mastra factories.
 - `index-tools` - `toCreateIndexOptions`, the shared mapping from the
   `create_index` wire request onto `SearchClient.createIndex` options (used by
   both the Mastra tool and the plugin route).

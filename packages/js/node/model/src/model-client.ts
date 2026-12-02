@@ -11,7 +11,6 @@
 import {
   createAuthClient,
   type AuthClient,
-  type DatabricksAuthDependencies,
 } from "@dbx-tools/auth";
 import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import type { CatalogModelRecord } from "@dbx-tools/dbx-model-catalog/browser";
@@ -265,22 +264,6 @@ export function createModelClientWithDatabricksClient(
   preferSystemModels = false,
 ): ModelClient {
   return new DefaultModelClient(client, validateCacheTtl(cacheTtlMs), preferSystemModels);
-}
-
-/** @internal Create a model client with injectable auth host capabilities. */
-export async function createModelClientWithDependencies(
-  options: ModelClientOptions,
-  dependencies: DatabricksAuthDependencies,
-): Promise<ModelClient> {
-  if (options.hydrateCatalog ?? true) await hydrateModelCatalog();
-  return new DefaultModelClient(
-    new AuthenticatedModelClient(
-      await createAuthClient(options.auth, dependencies),
-      dependencies.fetch ?? globalThis.fetch,
-    ),
-    validateCacheTtl(options.cacheTtlMs),
-    options.preferSystemModels ?? false,
-  );
 }
 
 function validateCacheTtl(value = DEFAULT_MODEL_CLIENT_CACHE_TTL_MS): number {

@@ -6,11 +6,8 @@
 import type {
   ModelQuery,
   RankedModel,
-  ResolvedModel,
   ResolvedModelSelection,
   ResolveModelInput,
-  ResolveModelOptions,
-  ServingEndpointSummary,
 } from "@dbx-tools/shared-model";
 import { ModelClass } from "@dbx-tools/shared-model";
 
@@ -21,9 +18,7 @@ import {
 } from "./model-catalog.ts";
 import {
   lookupModels,
-  rankModelId,
   resolveModel,
-  type ModelSelectionPolicyOptions,
 } from "./selection.ts";
 
 /** Intent plus catalogue cache controls passed to {@link selectModel}. */
@@ -36,18 +31,6 @@ export interface SelectModelInput extends ResolveModelInput {
 export interface SearchModelsInput extends ModelQuery {
   ttlMs?: number;
   cacheIdentity?: string;
-}
-
-/** Resolve against a potentially stale catalogue, refreshing once on a miss. */
-export async function rankModelIdLive(
-  load: (force: boolean) => Promise<readonly ServingEndpointSummary[]>,
-  search: string,
-  options: ResolveModelOptions = {},
-  policy: ModelSelectionPolicyOptions = {},
-): Promise<ResolvedModel> {
-  const resolved = rankModelId(await load(false), search, options, policy);
-  if (resolved.matched) return resolved;
-  return rankModelId(await load(true), search, options, policy);
 }
 
 /** List and rank a workspace model catalogue. */

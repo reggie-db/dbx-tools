@@ -7,7 +7,6 @@ export const PACKAGE_VERSION = "0.9.214";
 export * as config from "./src/config.ts";
 export * as defaults from "./src/defaults.ts";
 export * as emailHtml from "./src/email-html.ts";
-export * as markdown from "./src/markdown.ts";
 export * as outbox from "./src/outbox.ts";
 export * as plugin from "./src/plugin.ts";
 export * as sender from "./src/sender.ts";
@@ -19,7 +18,6 @@ export { SEND_TIMEOUT_MS, VERIFY_TIMEOUT_MS, VERIFY_ATTEMPTS, MAX_ATTACHMENT_BYT
 export type { EmailExecuteConfig, EmailExecutionSettings } from "./src/defaults.ts";
 export { renderEmailHtml, renderEmailText, renderEmail } from "./src/email-html.ts";
 export type { EmailHtmlOptions } from "./src/email-html.ts";
-export { markdownToHtml } from "./src/markdown.ts";
 export { writeOutboxEmail } from "./src/outbox.ts";
 export { EmailPlugin, email } from "./src/plugin.ts";
 export { deriveSenderAddress, parseAllowedSenders, isSenderAllowed, assertSenderAllowed, SYSTEM_SENDER_LOCAL_PART, systemSenderAddress, resolveSystemSenderAddress, resolveSenderAddress, listSenderOptions } from "./src/sender.ts";

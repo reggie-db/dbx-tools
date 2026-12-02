@@ -240,11 +240,6 @@ export function reasoningModelCatalogue(): ReasoningModelCatalogue {
   );
 }
 
-/** Return error-learned reasoning ladders from the shared model cache. */
-export function learnedReasoningCatalogue(): ReasoningModelCatalogue {
-  return metadataIndex().learnedReasoning;
-}
-
 /** Store supported levels learned from an upstream error. */
 export async function rememberReasoningLevels(
   model: string,

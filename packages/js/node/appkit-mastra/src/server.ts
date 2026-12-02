@@ -60,7 +60,7 @@ import {
   MASTRA_SMART_ROUTER_INPUT_KEY,
   resolveServingConfig,
 } from "./serving.ts";
-import { recordActiveTraceAuth, recordActiveTraceUser } from "./telemetry.ts";
+import { recordActiveTraceAuth, recordActiveTraceUser } from "./_telemetry.ts";
 /**
  * OpenTelemetry's sentinel for "no valid trace" - 32 zero hex chars.
  * `trace.getActiveSpan()` returns a non-recording span with this id

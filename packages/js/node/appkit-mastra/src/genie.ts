@@ -61,7 +61,7 @@ import { MASTRA_USER_KEY, resolveUserKey } from "./config.ts";
 import type { MastraPluginConfig, User } from "./config.ts";
 import { FOLLOW_UP_NATIVE_QUESTIONS_KEY } from "./follow-up-suggestions.ts";
 import { fetchStatementData } from "./statement.ts";
-import { recordActiveTraceAuth, stampGenieToolSpan } from "./telemetry.ts";
+import { recordActiveTraceAuth, stampGenieToolSpan } from "./_telemetry.ts";
 import { safeWriteProgress } from "./writer.ts";
 
 const logger = log.logger("mastra/genie");

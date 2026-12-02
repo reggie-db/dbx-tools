@@ -67,11 +67,6 @@ export function modelsForClass(cls: ModelClass): readonly string[] {
     .map((ranked) => ranked.endpoint.name);
 }
 
-/** Top static fallback model id for a chat class. */
-export function modelForClass(cls: ModelClass): string {
-  return modelsForClass(cls)[0]!;
-}
-
 /**
  * Priority-ordered fallback chain (ChatThinking -> ChatBalanced -> ChatFast)
  * over the small built-in list. The floor walked at resolve time when no agent

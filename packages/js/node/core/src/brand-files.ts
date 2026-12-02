@@ -10,7 +10,13 @@
  */
 import { readFile } from "node:fs/promises";
 import { dirname, extname, isAbsolute, resolve } from "node:path";
-import { defaultBrandContext, parseBrandContext, type BrandContext } from "@dbx-tools/shared-core";
+import {
+  BrandContextSchema,
+  defaultBrandContext,
+  parseBrandContext,
+  type BrandContext,
+} from "@dbx-tools/shared-core";
+import { z } from "zod";
 import { statSync } from "./file.ts";
 import { resolveProjectRoots } from "./project-utils.ts";
 
@@ -59,6 +65,21 @@ export async function loadBrandContextFile(path: string): Promise<BrandContext> 
 export async function loadBrandContext(cwd: string = process.cwd()): Promise<BrandContext> {
   const path = findBrandContextFile(cwd);
   return path ? loadBrandContextFile(path) : defaultBrandContext;
+}
+
+/** JSON Schema representation for docs and structured-output consumers. */
+export function brandContextJsonSchema(): Record<string, unknown> {
+  return z.toJSONSchema(BrandContextSchema) as Record<string, unknown>;
+}
+
+/** Stable prompt block for an LLM that needs the repository brand context. */
+export function brandContextPrompt(context: BrandContext = defaultBrandContext): string {
+  return [
+    `Use the following ${context.name} brand context for names, visual choices, and writing voice.`,
+    "Treat explicit task instructions as higher priority than this context.",
+    "",
+    JSON.stringify(context, null, 2),
+  ].join("\n");
 }
 
 /** Resolve a relative asset reference against the brand file that declared it. */

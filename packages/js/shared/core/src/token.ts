@@ -7,7 +7,8 @@
  * @module
  */
 
-import { forEachHeaderValue, type HeaderLike } from "./http.ts";
+import { forEachHeaderValue } from "./_headers.ts";
+import type { HeaderLike } from "./http.ts";
 import * as json from "./json.ts";
 import { isLevelEnabled, logger } from "./log.ts";
 

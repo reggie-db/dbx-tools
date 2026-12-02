@@ -15,7 +15,7 @@ import type { ThreadSummary } from "../react/types.ts";
  * time the thread list arrives. Sized to fill a typical strip without pushing
  * the active tab off-screen behind horizontal scroll.
  */
-export const THREAD_TAB_SEED_MAX = 5;
+const THREAD_TAB_SEED_MAX = 5;
 
 /** Controls one reconciliation pass for the top conversation tabs. */
 interface SyncThreadTabsOptions {

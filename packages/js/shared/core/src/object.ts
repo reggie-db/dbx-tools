@@ -78,7 +78,7 @@ type GroupPredicates<T> = Record<string, (value: T, index: number) => boolean>;
  * @returns `true` (narrowing `value` to {@link Collection}<`T`>) for a
  *   built-in array/set/map.
  */
-export function isCollection<T = unknown>(value: unknown): value is Collection<T> {
+function isCollection<T = unknown>(value: unknown): value is Collection<T> {
   return Array.isArray(value) || value instanceof Set || value instanceof Map;
 }
 
@@ -88,7 +88,7 @@ export function isCollection<T = unknown>(value: unknown): value is Collection<T
  *
  * @param collection - The array, set, or map to test.
  */
-export function isEmpty(
+function isEmpty(
   collection: Collection<unknown> | Record<string, unknown>,
   options?: { recursive?: boolean },
 ): boolean {
@@ -149,7 +149,7 @@ export function values<T>(source: Iterable<T> | ReadonlyMap<unknown, T>): Iterab
  * @returns `true` (narrowing `value` to {@link Container}<`T`>) for a non-string
  *   iterable.
  */
-export function isContainer<T = unknown>(value: unknown): value is Container<T> {
+function isContainer<T = unknown>(value: unknown): value is Container<T> {
   return (
     value != null &&
     typeof value !== "string" &&
@@ -417,15 +417,15 @@ export function find<T>(
  * Same semantics as `Array.prototype.findLast`, over a single {@link Container}.
  * Consumes the full source. A type guard narrows the return type.
  */
-export function findLast<T, S extends T>(
+function findLast<T, S extends T>(
   source: Source<T>,
   predicate: (value: T, index: number) => value is S,
 ): S | undefined;
-export function findLast<T>(
+function findLast<T>(
   source: Source<T>,
   predicate: (value: T, index: number) => boolean,
 ): T | undefined;
-export function findLast<T>(
+function findLast<T>(
   source: Source<T>,
   predicate: (value: T, index: number) => boolean,
 ): T | undefined {
@@ -457,7 +457,7 @@ export function findIndex<T>(
  * Same semantics as `Array.prototype.findLastIndex`, over a single
  * {@link Container}. Consumes the full source.
  */
-export function findLastIndex<T>(
+function findLastIndex<T>(
   source: Source<T>,
   predicate: (value: T, index: number) => boolean,
 ): number {

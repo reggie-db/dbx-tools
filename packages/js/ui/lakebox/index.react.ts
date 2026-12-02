@@ -10,7 +10,7 @@ export * as serviceUrl from "./src/react/service-url.ts";
 export { LakeboxClient, useLakeboxClient } from "./src/react/client.ts";
 export { LakeboxIndicator } from "./src/react/lakebox-indicator.tsx";
 export type { LakeboxIndicatorProps } from "./src/react/lakebox-indicator.tsx";
-export { LakeboxMetrics, formatBytes } from "./src/react/lakebox-metrics.tsx";
+export { LakeboxMetrics } from "./src/react/lakebox-metrics.tsx";
 export type { LakeboxMetricsProps } from "./src/react/lakebox-metrics.tsx";
 export { LakeboxPanel, StatusDot, statusLabel } from "./src/react/lakebox-panel.tsx";
 export type { LakeboxPanelProps } from "./src/react/lakebox-panel.tsx";

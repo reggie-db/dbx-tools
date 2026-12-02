@@ -42,7 +42,7 @@ export function errorMessage(value: unknown): string {
  * tree (see {@link errorNodes}). Used by {@link errorMessage} and
  * message predicates elsewhere.
  */
-export function* errorMessages(value: unknown): Generator<string, void, undefined> {
+function* errorMessages(value: unknown): Generator<string, void, undefined> {
   for (const node of errorNodes(value)) {
     if (typeof node === "object") {
       for (const key of ["message", "errorCode"]) {

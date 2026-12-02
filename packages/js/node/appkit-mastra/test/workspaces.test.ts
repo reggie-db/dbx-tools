@@ -34,7 +34,7 @@ import {
   requestWorkspaceClient,
   resolveDatabricksWorkspacePaths,
   type DatabricksWorkspacePathOptions,
-} from "../src/workspaces.ts";
+} from "../src/_workspaces.ts";
 
 before(async () => {
   await CacheManager.getInstance();

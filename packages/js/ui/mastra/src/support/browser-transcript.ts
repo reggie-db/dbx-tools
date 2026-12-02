@@ -12,7 +12,7 @@ import { z } from "zod";
 const DEFAULT_MAX_MESSAGES = 100;
 
 /** Client-observed lifecycle timestamps stored with one browser-held message. */
-export const BrowserMessageTimestampsSchema = z
+const BrowserMessageTimestampsSchema = z
   .object({
     createdAt: z.iso.datetime().describe("ISO-8601 time when the message turn started."),
     completedAt: z.iso

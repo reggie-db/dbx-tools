@@ -48,8 +48,8 @@ Use these utilities for:
   logging helpers that avoid Node-only dependencies.
 - Namespace exports that make utility call sites explicit without creating a
   grab-bag default import.
-- A Zod-backed `BrandContext` contract with dbx-tools defaults, JSON Schema
-  output, and prompt serialization for browser, library, and LLM consumers.
+- A Zod-backed `BrandContext` contract with dbx-tools defaults for browser and
+  library consumers.
 - Shared Zod option schemas for Databricks environment names, normalized URLs,
   TCP ports, listener addresses, and schema-driven parse/serialization.
 
@@ -66,15 +66,14 @@ workspace APIs. Node-only configuration and filesystem behavior lives in
 import { brandUtils } from "@dbx-tools/shared-core";
 
 const context = brandUtils.parseBrandContext({ name: "Acme Data" });
-const jsonSchema = brandUtils.brandContextJsonSchema();
-const instructions = brandUtils.brandContextPrompt(context);
 ```
 
 `BrandContextSchema` validates identity, theme-aware assets, colors,
 typography, links, audience, and voice. Required fields have dbx tools defaults;
 `tagline` remains absent unless the brand supplies it. Use
 [@dbx-tools/core](../../node/core)
-to discover and read YAML/JSON files, and
+to discover and read YAML/JSON files or produce documentation-oriented JSON
+Schema and prompt forms, and
 [@dbx-tools/ui/branding](../../ui/appkit) to apply the same context to a UI.
 
 ## Control asynchronous work
@@ -107,8 +106,8 @@ try {
 }
 ```
 
-`errorUtils.toError()`, `errorUtils.errorMessage()`, `errorUtils.errorMessages()`, and
-`errorUtils.errorNodes()` normalize unknown thrown values. `errorUtils.errorContext()`
+`errorUtils.toError()`, `errorUtils.errorMessage()`, and `errorUtils.errorNodes()`
+normalize unknown thrown values. `errorUtils.errorContext()`
 extracts HTTP-ish status/message detail from nested errors.
 
 ## Create hashes and IDs
@@ -318,11 +317,7 @@ must be re-read.
 
 ```ts
 const cookies = http.parseCookies(req);
-
-let bearer: string | undefined;
-http.forEachHeaderValue(req, "authorization", (value) => {
-  if (value.startsWith("Bearer ")) bearer = value.slice("Bearer ".length);
-});
+const claims = token.getAccessTokenPayload(req);
 ```
 
 `http.HeaderLike` works with Fetch `Request`, Express-ish requests, Node header

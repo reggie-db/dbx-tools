@@ -289,21 +289,6 @@ export function defaultReasoningLevels(model: string): ReasoningLevel[] {
 }
 
 /**
- * Prefer a documentation catalogue when provided, otherwise
- * {@link defaultReasoningLevels}.
- */
-export function reasoningLevelsFor(
-  model: string,
-  catalogue?: ReasoningModelCatalogue,
-): ReasoningLevel[] {
-  if (catalogue) {
-    const documented = documentedReasoningLevels(model, catalogue);
-    if (documented?.length) return documented;
-  }
-  return defaultReasoningLevels(model);
-}
-
-/**
  * Map a generic level onto the most common provider wire token.
  *
  * `extra-high` becomes `xhigh` because that is what Databricks / OpenAI error

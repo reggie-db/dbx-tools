@@ -135,18 +135,3 @@ export function parseBrandContext(input: unknown = {}): BrandContext {
 export const defaultBrandContext: BrandContext = parseBrandContext({
   tagline: "Practical tools for Databricks builders.",
 });
-
-/** JSON Schema representation suitable for structured-output and tool definitions. */
-export function brandContextJsonSchema(): Record<string, unknown> {
-  return z.toJSONSchema(BrandContextSchema) as Record<string, unknown>;
-}
-
-/** Stable prompt block for an LLM that needs to write or design in this brand. */
-export function brandContextPrompt(context: BrandContext = defaultBrandContext): string {
-  return [
-    `Use the following ${context.name} brand context for names, visual choices, and writing voice.`,
-    "Treat explicit task instructions as higher priority than this context.",
-    "",
-    JSON.stringify(context, null, 2),
-  ].join("\n");
-}

@@ -95,15 +95,6 @@ export function inheritsNativeWebSearch(name: string, documented: Iterable<strin
   return floor !== undefined && compareVersionTuples(version, floor) >= 0;
 }
 
-/**
- * Return whether an identity names a Databricks-hosted foundation model
- * (`databricks-*` endpoint or `system.ai.*` model service). Custom and
- * external endpoints use arbitrary names, so their digits are not versions.
- */
-export function isFoundationModelIdentity(name: string): boolean {
-  return /^(?:databricks-|system\.ai\.)/i.test(name.trim());
-}
-
 /** Normalize a served-entity identity to its AI Gateway model-service name. */
 export function modelServiceName(value: string | undefined): string | undefined {
   const normalized = value?.trim().replace(/^databricks\//, "");

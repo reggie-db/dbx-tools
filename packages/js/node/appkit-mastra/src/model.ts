@@ -66,7 +66,7 @@ import {
   type MastraModelRoute,
   resolveServingConfig,
 } from "./serving.ts";
-import { recordActiveTraceAuth, recordActiveTraceModel } from "./telemetry.ts";
+import { recordActiveTraceAuth, recordActiveTraceModel } from "./_telemetry.ts";
 
 type ModelClass = contracts.ModelClass;
 type ModelOptimization = contracts.ModelOptimization;

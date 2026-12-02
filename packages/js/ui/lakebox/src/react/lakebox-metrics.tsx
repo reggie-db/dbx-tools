@@ -142,7 +142,7 @@ function percent(used: number, total: number): number {
 }
 
 /** Formats a byte count with binary units. */
-export function formatBytes(bytes: number): string {
+function formatBytes(bytes: number): string {
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let value = Math.max(0, bytes);
   let unit = 0;

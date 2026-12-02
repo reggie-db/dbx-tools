@@ -74,7 +74,7 @@ export function colorizeDelta(content: React.ReactNode): React.ReactNode {
  * run through {@link colorizeDelta} so signed deltas keep their
  * green/red treatment.
  */
-export function renderDataCell(value: unknown): React.ReactNode {
+function renderDataCell(value: unknown): React.ReactNode {
   return colorizeDelta(value == null ? "" : String(value));
 }
 

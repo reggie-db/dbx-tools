@@ -1,6 +1,5 @@
 /**
- * The `search`, `universal_search`, and (opt-in) `add_documents`,
- * `create_index`, and `sync_index` Mastra tools.
+ * The `search`, `create_index`, and `sync_index` Mastra tools.
  *
  * App-integrated agents should consume the plugin's native toolkit so calls
  * retain that plugin's config and provider backend. These standalone factories
@@ -18,28 +17,21 @@
 import {
   createIndexRequestSchema,
   indexInfoSchema,
-  searchDocumentSchema,
   searchRequestSchema,
   searchResultSchema,
   syncIndexRequestSchema,
-  universalSearchRequestSchema,
-  upsertResultSchema,
-  type UpsertResult,
 } from "@dbx-tools/shared-search";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
-import { toSearchOptions, toUniversalSearchOptions } from "./_search-options.ts";
+import { toSearchOptions } from "./_search-options.ts";
 import type { SearchReadBackend } from "./client.ts";
 import type { SearchPluginConfig } from "./config.ts";
 import { toCreateIndexOptions } from "./index-options.ts";
-import { toDocumentArray } from "./query.ts";
 import { createSearchRuntime, type SearchRuntime } from "./runtime.ts";
 import {
-  ADD_DOCUMENTS_TOOL_DESCRIPTION,
   CREATE_INDEX_TOOL_DESCRIPTION,
   SEARCH_TOOL_DESCRIPTION,
   SYNC_INDEX_TOOL_DESCRIPTION,
-  UNIVERSAL_SEARCH_TOOL_DESCRIPTION,
 } from "./schema.ts";
 
 /** Options accepted by every standalone tool factory. */
@@ -93,48 +85,6 @@ export function searchTool(options: SearchToolOptions = {}) {
     execute: async (input, context) => {
       const request = searchRequestSchema.parse(input);
       return runtime.client.search(request.query, toSearchOptions(request, context?.abortSignal));
-    },
-  });
-}
-
-/** Build the `universal_search` tool (federated search across every index). */
-export function universalSearchTool(options: SearchToolOptions = {}) {
-  const runtime = toolRuntime(options);
-  return createTool({
-    id: options.id ?? "universal_search",
-    description: UNIVERSAL_SEARCH_TOOL_DESCRIPTION,
-    inputSchema: universalSearchRequestSchema,
-    outputSchema: searchResultSchema,
-    execute: async (input, context) => {
-      const request = universalSearchRequestSchema.parse(input);
-      return runtime.client.universalSearch(
-        request.query,
-        toUniversalSearchOptions(request, context?.abortSignal),
-      );
-    },
-  });
-}
-
-/**
- * Build the opt-in `add_documents` tool (write into a direct-access index).
- * Only install it when the plugin's write surface is enabled.
- */
-export function addDocumentsTool(options: SearchToolOptions = {}) {
-  const runtime = toolRuntime(options);
-  const inputSchema = searchDocumentSchema
-    .array()
-    .describe("Documents to add or update. Each must include the index primary key.");
-  return createTool({
-    id: options.id ?? "add_documents",
-    description: ADD_DOCUMENTS_TOOL_DESCRIPTION,
-    inputSchema: searchRequestSchema.pick({ index: true }).extend({ documents: inputSchema }),
-    outputSchema: upsertResultSchema,
-    execute: async (input, context): Promise<UpsertResult> => {
-      const { client, config } = runtime;
-      const record = input as { index?: string; documents: unknown };
-      const documents = toDocumentArray(record.documents);
-      const index = record.index ?? config.defaultIndex ?? "";
-      return client.addDocuments(index, documents, context?.abortSignal);
     },
   });
 }

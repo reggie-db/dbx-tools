@@ -2,7 +2,7 @@ import { MAX_TCP_PORT } from "./net.ts";
 import { toBoolean } from "./object.ts";
 
 /** Databricks Apps container working tree used when App env vars are not yet injected. */
-export const DATABRICKS_APP_SOURCE_ROOT = "/app/python/source_code";
+const DATABRICKS_APP_SOURCE_ROOT = "/app/python/source_code";
 
 function runtimeProcess():
   { env?: Record<string, string | undefined>; cwd?: () => string } | undefined {

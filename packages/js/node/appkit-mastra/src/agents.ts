@@ -84,7 +84,7 @@ import {
   bindDatabricksWorkspaceContext,
   databricksWorkspace,
   type DatabricksWorkspaceOptions,
-} from "./workspaces.ts";
+} from "./_workspaces.ts";
 
 const codeModeLogger = log.logger("mastra/code-mode");
 const ISOLATED_VM_PACKAGE = "@mastra/isolated-vm";

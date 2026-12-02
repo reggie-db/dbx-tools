@@ -29,7 +29,7 @@ import {
   resetUcTracePrefixCache,
   ucTracePrefixFromExperimentTags,
 } from "../src/mlflow.ts";
-import { AppMlflowTraceInfoSpanProcessor } from "../src/telemetry.ts";
+import { AppMlflowTraceInfoSpanProcessor } from "../src/_telemetry.ts";
 import { APPKIT_AGENT_TRACE_ROOT_ATTR } from "../src/trace-attributes.ts";
 
 const originalExperimentId = process.env.MLFLOW_EXPERIMENT_ID;

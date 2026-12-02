@@ -32,13 +32,4 @@ describe("brand context", () => {
     assert.equal(context.colors.background, "#FFFFFF");
     assert.equal(context.links.website, "https://example.com");
   });
-
-  it("exports schema and prompt forms for LLM consumers", () => {
-    const schema = brandUtils.brandContextJsonSchema();
-    const prompt = brandUtils.brandContextPrompt();
-
-    assert.equal(schema.type, "object");
-    assert.match(prompt, /dbx tools brand context/);
-    assert.match(prompt, /"schemaVersion": "1"/);
-  });
 });

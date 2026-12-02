@@ -275,7 +275,7 @@ function base32Alphabet(alphabet?: string): string {
  * toBase32(31);       // "z"
  * toBase32(0xdeadbe); // "6vmtw"
  */
-export function toBase32(
+function toBase32(
   value: number,
   alphabet?: string,
   disableAlphabetValidation?: boolean,

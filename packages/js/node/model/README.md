@@ -231,20 +231,6 @@ Fuzzy matching is intentionally a server concern because it depends on the live
 workspace catalogue and may re-list on misses. Disable it in callers that require
 exact endpoint ids.
 
-## Resolve against a catalogue that may be stale
-
-```ts
-const resolved = await resolve.rankModelIdLive((force) => loadCatalogue(force), "opus");
-```
-
-`rankModelIdLive()` matches the catalogue you already hold and, on a miss,
-reloads once with `force` before giving up, so a model deployed after your cache
-warmed still resolves without a restart. You supply the loader, so the caching
-policy stays yours: `listServingEndpoints` and its shared project cache, a plain
-field in a long-lived CLI, or a test double. `rankModelId()` is the pure form over
-a single snapshot. Unlike `serving.resolveModelId`, it breaks equal match scores
-by class and then version, so `"opus"` prefers `opus-5` over `opus-4-7`.
-
 ## Call an endpoint directly
 
 ```ts
@@ -338,7 +324,7 @@ import { classes, fallback } from "@dbx-tools/model";
 import { model } from "@dbx-tools/shared-model";
 
 const cls = classes.parseModelClass("chat-fast") ?? model.ModelClass.ChatFast;
-const modelId = fallback.modelForClass(cls);
+const modelId = fallback.modelsForClass(cls)[0];
 ```
 
 The fallback floor gives agents and local scripts a stable answer when a

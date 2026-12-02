@@ -201,7 +201,7 @@ split so new entry points are not created for exports that should be removed.
 | `shared/core/src/object.ts` | 1,468 | Move `toNumber`/`toDuration`/`toDate`/`toBoolean` into `coerce.ts` |
 | Long functions | 100-200 lines each | `auth-gate/src/auth.ts:75`; `model-protocol/src/gateway-encode.ts:54,245,368`; `auth/src/_profile-config.ts:382`; `model/src/_ranking.ts:40`; `genie/src/chat.ts:144` |
 
-## Phase 6: Shrink the public surface
+## Phase 6: Shrink the public surface (completed 2026-12-01)
 
 Removing exports is an API change. Lockstep releases with no compatibility
 shims (AGENTS.md) make it acceptable, but do it per package with focused tests.
@@ -226,6 +226,32 @@ shims (AGENTS.md) make it acceptable, but do it per package with focused tests.
 - Resolve brand-schema ownership. `shared/core/src/brand-utils.ts`,
   `shared/generator/src/brand.ts`, and `node/core/src/brand-files.ts` all handle
   brand context.
+
+The named dead package exports were removed. Private-module contracts such as
+`AutoConfigurePolicy`, Lakebox service snapshots, memory backend records, and
+web-search resolver types remain exported only between underscore-prefixed
+source modules; the barrel generator already excludes those modules, so they
+were not part of the published surface. Local UI and shared-core implementation
+helpers are now private, and the header iterator moved to a private shared-core
+module used by the public cookie and token APIs.
+
+`tieAbortSignal` remains public after current-code verification. AppKit SDK
+context adaptation and automatic database setup both consume its one-way
+controller mutation semantics across the package boundary; replacing it with
+`combineAbortSignals` would change controller identity and cancellation
+behavior. This is a corrected keep decision rather than an unaddressed export.
+
+Mastra telemetry, remote-skill provisioning, and workspace implementation files
+now sit behind narrow public facade modules. The published surface retains only
+documented chat-trace hooks, user-configurable skill source types, and the
+Databricks workspace constructor/configuration types. Test-only constants,
+parsers, provisioning records, request-context binders, and filesystem helpers
+remain available only through underscore-prefixed internal modules.
+
+Brand ownership is now explicit: shared-core owns the browser-safe schema and
+defaults, node core owns file discovery plus documentation-oriented JSON Schema
+and prompt serialization, and shared generator owns generator workflow wire
+contracts. The docs generator calls the node owner directly.
 
 ## Phase 7: Package partitioning
 
