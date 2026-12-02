@@ -11,6 +11,7 @@ import {
 } from "@databricks/appkit-ui/react";
 import {
   CopyButton,
+  HighlightedCodeBlock,
   createShikiPlugin,
   highlightToHtml,
   useHighlightedHtml,
@@ -380,7 +381,6 @@ async function _prettySql(sql: string): Promise<string> {
  */
 export const SqlBlock = ({ sql }: { sql: string }) => {
   const [formatted, setFormatted] = useState(sql);
-  const html = useHighlightedHtml(formatted, "sql");
   useEffect(() => {
     let active = true;
     setFormatted(sql);
@@ -397,13 +397,11 @@ export const SqlBlock = ({ sql }: { sql: string }) => {
         value={formatted}
         className="absolute right-1.5 top-1.5 z-10 bg-background/70 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
       />
-      <pre className="max-w-full overflow-x-auto rounded-md border border-border bg-background p-3 font-mono text-xs leading-tight sm:leading-relaxed">
-        {html === null ? (
-          <code>{formatted}</code>
-        ) : (
-          <code data-dbx-highlighted-code dangerouslySetInnerHTML={{ __html: html }} />
-        )}
-      </pre>
+      <HighlightedCodeBlock
+        source={formatted}
+        language="sql"
+        className="whitespace-pre rounded-md border border-border bg-background p-3 pr-10 leading-tight sm:leading-relaxed"
+      />
     </div>
   );
 };

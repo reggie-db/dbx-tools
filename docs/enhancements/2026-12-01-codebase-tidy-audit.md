@@ -172,6 +172,9 @@ Item 4.10 is complete. The shared email UI now exports the compact labeled field
 row used by its own preview, and Mastra approvals reuse that row plus the shared
 address formatter instead of maintaining a second email-field layout.
 
+Item 4.11 is complete. Mastra's formatted SQL surface now uses the shared
+`HighlightedCodeBlock`; Mastra retains only SQL formatting and its copy action.
+
 ## Phase 5: Split oversized modules (no LOC change, better navigation)
 
 | File | LOC | Split |
