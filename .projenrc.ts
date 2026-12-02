@@ -25,10 +25,10 @@ const SCOPE = "dbx-tools";
 const DOCS_BUILD_ROOT = ".docs-build";
 const PYTHON_ROOT = "packages/py";
 const GRAPHITI_UPSTREAM_RELEASE = {
-  version: "0.30.2",
-  tag: "v0.30.2",
-  tagCommit: "eaa4128681bc53487138a4bbc22d58336ebe70d2",
-  syncCommit: "ba4a9cb32495b6864160616f8dfa2b898f4a500c",
+  version: "0.32.1",
+  tag: "v0.32.1",
+  tagCommit: "b22ae9eb76e7caeb285396f1838c85ef1c35494e",
+  syncCommit: "b22ae9eb76e7caeb285396f1838c85ef1c35494e",
   mcpRequirement: ">=2,<3",
 } as const;
 
@@ -1364,13 +1364,13 @@ project.applyToProjects(root, { path: "packages/demo" }, (p) => {
 // ---------------------------------------------------------------------------
 // Python uv workspace
 // ---------------------------------------------------------------------------
-const PYTHONMONKEY_REQUIREMENT = "pythonmonkey==1.3.2";
+const PYTHONMONKEY_REQUIREMENT = "pythonmonkey==1.5.1";
 
 const pythonPackages: projectPy.PythonPackageOptions[] = [
   {
     directory: "node-runtime",
     description: "Shared PythonMonkey runtime and lazy Node.js bootstrap",
-    dependencies: ["databricks-sdk>=0.40,<1"],
+    dependencies: ["databricks-sdk>=0.171,<1"],
     nodeRuntime: true,
     scripts: {
       "dbx-tools-node-runtime": "dbx_tools.node_runtime.__main__:main",
@@ -1385,9 +1385,9 @@ const pythonPackages: projectPy.PythonPackageOptions[] = [
       `graphiti-core==${GRAPHITI_UPSTREAM_RELEASE.version}`,
       "httpx>=0.28,<1",
       `mcp${GRAPHITI_UPSTREAM_RELEASE.mcpRequirement}`,
-      "openai>=2.41,<3",
+      "openai>=2.41",
       "platformdirs>=4,<5",
-      "post-graph>=1.8,<2",
+      "post-graph>=1.16,<2",
       "pydantic-settings>=2,<3",
       "pyyaml>=6,<7",
       "typing-extensions>=4,<5",
@@ -1584,13 +1584,10 @@ new projectPy.DBXToolsPythonWorkspace(root, {
   root: PYTHON_ROOT,
   packages: pythonPackages,
   dependencies: ["dbx-tools-graphiti"],
-  devDependencies: [
-    PYTHONMONKEY_REQUIREMENT,
-    "tomli>=2,<3; python_version < '3.11'",
-  ],
-  requiresPython: ">=3.10,<4",
-  ruffTarget: "py310",
-  workflowPythonVersion: "3.10",
+  devDependencies: [PYTHONMONKEY_REQUIREMENT],
+  requiresPython: ">=3.11,<4",
+  ruffTarget: "py311",
+  workflowPythonVersion: "3.11",
   // This workspace uses two trusted corporate indexes. The first can lag the
   // local devpi index, so uv must consider the pinned version from both.
   indexStrategy: "unsafe-best-match",
@@ -1618,7 +1615,7 @@ new YamlFile(root, ".slopconfig.yaml", {
   obj: {
     version: "2.0",
     ignore: () => slopDetectorIgnorePatterns(root.outdir),
-    phantom_import_allowlist: ["dbx_tools", "pytest", "pythonmonkey", "starlette", "tomli"],
+    phantom_import_allowlist: ["dbx_tools", "pytest", "pythonmonkey", "starlette"],
     patterns: {
       disabled: ["function_clone_cluster"],
       god_function: {

@@ -227,6 +227,64 @@ class PGSagaNodeOperations(SagaNodeOperations):
             results = results[:limit]
         return results
 
+    async def get_previous_episode_uuid(
+        self,
+        executor: QueryExecutor,
+        saga_uuid: str,
+        current_episode_uuid: str,
+    ) -> str | None:
+        rows = await executor.client._fetch(
+            'SELECT episode.payload->>\'uuid\' AS uuid '
+            'FROM "saga_nodes" saga '
+            'JOIN "has_episode_edges" membership '
+            'ON membership.realm = saga.realm AND membership.from_id = saga.id '
+            'JOIN "episodic_nodes" episode '
+            'ON episode.realm = membership.realm AND episode.id = membership.to_id '
+            'WHERE saga.payload->>\'uuid\' = $1 '
+            'AND episode.payload->>\'uuid\' <> $2 '
+            'ORDER BY NULLIF(episode.payload->>\'valid_at\', \'\')::timestamptz DESC NULLS LAST, '
+            'NULLIF(episode.payload->>\'created_at\', \'\')::timestamptz DESC NULLS LAST '
+            'LIMIT 1',
+            saga_uuid,
+            current_episode_uuid,
+        )
+        return rows[0]['uuid'] if rows else None
+
+    async def get_episode_contents(
+        self,
+        executor: QueryExecutor,
+        saga_uuid: str,
+        since: object | None = None,
+        limit: int = 200,
+    ) -> list[tuple[str, object | None, object]]:
+        rows = await executor.client._fetch(
+            'SELECT episode.payload->>\'content\' AS content, '
+            'episode.payload->>\'valid_at\' AS valid_at, '
+            'episode.payload->>\'created_at\' AS created_at '
+            'FROM "saga_nodes" saga '
+            'JOIN "has_episode_edges" membership '
+            'ON membership.realm = saga.realm AND membership.from_id = saga.id '
+            'JOIN "episodic_nodes" episode '
+            'ON episode.realm = membership.realm AND episode.id = membership.to_id '
+            'WHERE saga.payload->>\'uuid\' = $1 '
+            'AND NULLIF(episode.payload->>\'created_at\', \'\') IS NOT NULL '
+            'AND ($2::timestamptz IS NULL '
+            'OR NULLIF(episode.payload->>\'created_at\', \'\')::timestamptz > $2) '
+            'ORDER BY NULLIF(episode.payload->>\'created_at\', \'\')::timestamptz ASC, '
+            'NULLIF(episode.payload->>\'valid_at\', \'\')::timestamptz ASC NULLS LAST '
+            'LIMIT $3',
+            saga_uuid,
+            since,
+            limit,
+        )
+        contents: list[tuple[str, object | None, object]] = []
+        for row in rows:
+            content = row['content']
+            created_at = parse_db_date(row['created_at'])
+            if content and created_at is not None:
+                contents.append((content, parse_db_date(row['valid_at']), created_at))
+        return contents
+
 
 def _vertex_to_saga_node(v: Vertex) -> SagaNode:
     """Convert a post-graph Vertex to a SagaNode."""

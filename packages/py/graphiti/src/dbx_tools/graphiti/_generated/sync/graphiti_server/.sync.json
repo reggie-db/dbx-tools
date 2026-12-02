@@ -1,5 +1,5 @@
 {
-  "optionsHash": "22b55eb5581e6e354085995330727c93a40af53eec8573865507109cdf2b6560",
-  "resolvedCommit": "ba4a9cb32495b6864160616f8dfa2b898f4a500c",
-  "source": "graph-service @ git+https://github.com/getzep/graphiti.git@ba4a9cb32495b6864160616f8dfa2b898f4a500c#subdirectory=server"
+  "optionsHash": "beec79dd00ea73f768c8d34ae5d53cd11c62c8d3b511327b75e122c22da2c446",
+  "resolvedCommit": "b22ae9eb76e7caeb285396f1838c85ef1c35494e",
+  "source": "graph-service @ git+https://github.com/getzep/graphiti.git@b22ae9eb76e7caeb285396f1838c85ef1c35494e#subdirectory=server"
 }

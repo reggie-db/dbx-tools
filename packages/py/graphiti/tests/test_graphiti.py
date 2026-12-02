@@ -28,6 +28,7 @@ from dbx_tools.graphiti.postgraph.operations.search_ops import (
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from graphiti_core.search.search_filters import SearchFilters
+from graphiti_core.utils.bulk_utils import missing_ingestion_interface_operations
 
 """Validate the wrapper-owned composition without re-testing upstream Graphiti."""
 
@@ -205,6 +206,7 @@ def test_postgraph_driver_defers_schema_initialization_to_graphiti_runtime() -> 
 
     assert not hasattr(driver, "_init_task")
     assert driver._client is None
+    assert missing_ingestion_interface_operations(driver) == []
 
 
 @pytest.mark.asyncio

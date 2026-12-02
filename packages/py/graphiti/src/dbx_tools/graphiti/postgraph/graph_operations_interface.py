@@ -30,6 +30,16 @@ class PostGraphOperationsInterface(GraphOperationsInterface):
     ) -> None:
         await driver.entity_node_ops.save_bulk(driver, nodes)
 
+    async def node_update_bulk(
+        self,
+        _cls: Any,
+        driver: Any,
+        transaction: Any,
+        nodes: list[Any],
+        batch_size: int = 100,
+    ) -> None:
+        await driver.entity_node_ops.update_bulk(driver, nodes, transaction, batch_size)
+
     async def node_delete_by_group_id(
         self,
         _cls: Any,
@@ -74,6 +84,32 @@ class PostGraphOperationsInterface(GraphOperationsInterface):
             group_ids,
             limit=limit,
             uuid_cursor=uuid_cursor,
+        )
+
+    async def node_get_by_names(
+        self,
+        _cls: Any,
+        driver: Any,
+        names: list[str],
+        group_ids: list[str],
+    ) -> list[Any]:
+        return await driver.entity_node_ops.get_by_names(driver, names, group_ids)
+
+    async def node_get_by_attribute_values(
+        self,
+        _cls: Any,
+        driver: Any,
+        group_id: str,
+        attributes: dict[str, Any],
+        node_labels: list[str] | None = None,
+        limit: int = 100,
+    ) -> list[Any]:
+        return await driver.entity_node_ops.get_by_attribute_values(
+            driver,
+            group_id,
+            attributes,
+            node_labels,
+            limit,
         )
 
     async def node_load_embeddings(self, node: Any, driver: Any) -> None:
@@ -312,6 +348,32 @@ class PostGraphOperationsInterface(GraphOperationsInterface):
             uuid_cursor=uuid_cursor,
         )
 
+    async def saga_get_previous_episode_uuid(
+        self,
+        driver: Any,
+        saga_uuid: str,
+        current_episode_uuid: str,
+    ) -> str | None:
+        return await driver.saga_node_ops.get_previous_episode_uuid(
+            driver,
+            saga_uuid,
+            current_episode_uuid,
+        )
+
+    async def saga_get_episode_contents(
+        self,
+        driver: Any,
+        saga_uuid: str,
+        since: Any | None = None,
+        limit: int = 200,
+    ) -> list[tuple[str, Any, Any]]:
+        return await driver.saga_node_ops.get_episode_contents(
+            driver,
+            saga_uuid,
+            since,
+            limit,
+        )
+
     # --- Entity Edge ---
 
     async def edge_save(self, edge: Any, driver: Any) -> None:
@@ -332,6 +394,16 @@ class PostGraphOperationsInterface(GraphOperationsInterface):
             driver,
             edges,
         )
+
+    async def edge_update_bulk(
+        self,
+        _cls: Any,
+        driver: Any,
+        transaction: Any,
+        edges: list[Any],
+        batch_size: int = 100,
+    ) -> None:
+        await driver.entity_edge_ops.update_bulk(driver, edges, transaction, batch_size)
 
     async def edge_delete_by_uuids(
         self,

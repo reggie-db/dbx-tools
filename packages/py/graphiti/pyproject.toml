@@ -5,18 +5,18 @@ name = "dbx-tools-graphiti"
 version = "0.9.214"
 description = "Unified Graphiti REST, MCP, model routing, and PostgreSQL graph runtime"
 readme = "README.md"
-requires-python = ">=3.10,<4"
+requires-python = ">=3.11,<4"
 license = "Apache-2.0"
 license-files = [ "LICENSE" ]
 dependencies = [
   "asyncpg>=0.30,<1",
   "fastapi>=0.115,<1",
-  "graphiti-core==0.30.2",
+  "graphiti-core==0.32.1",
   "httpx>=0.28,<1",
   "mcp>=2,<3",
-  "openai>=2.41,<3",
+  "openai>=2.41",
   "platformdirs>=4,<5",
-  "post-graph>=1.8,<2",
+  "post-graph>=1.16,<2",
   "pydantic-settings>=2,<3",
   "pyyaml>=6,<7",
   "typing-extensions>=4,<5",
@@ -28,7 +28,7 @@ dependencies = [
   Source = "https://github.com/reggie-db/dbx-tools/tree/main/packages/py/graphiti"
 
   [project.optional-dependencies]
-  dev = [ "embedded-postgres>=18.6.3,<19", "pythonmonkey==1.3.2" ]
+  dev = [ "embedded-postgres>=18.6.3,<19", "pythonmonkey==1.5.1" ]
 
 [build-system]
 requires = [ "uv_build>=0.11.28,<0.12.0" ]
@@ -67,12 +67,12 @@ modules = [ "bindings" ]
 
 [[tool.dbx_tools.sync]]
 name = "graphiti_server"
-source = "graph-service @ git+https://github.com/getzep/graphiti.git@ba4a9cb32495b6864160616f8dfa2b898f4a500c#subdirectory=server"
+source = "graph-service @ git+https://github.com/getzep/graphiti.git@b22ae9eb76e7caeb285396f1838c85ef1c35494e#subdirectory=server"
 include = [ "graph_service/**/*.py" ]
 
 [[tool.dbx_tools.sync]]
 name = "graphiti_mcp"
-source = "mcp-server @ git+https://github.com/getzep/graphiti.git@ba4a9cb32495b6864160616f8dfa2b898f4a500c#subdirectory=mcp_server/src"
+source = "mcp-server @ git+https://github.com/getzep/graphiti.git@b22ae9eb76e7caeb285396f1838c85ef1c35494e#subdirectory=mcp_server/src"
 include = [
   "graphiti_mcp_server.py",
   "config/**/*.py",

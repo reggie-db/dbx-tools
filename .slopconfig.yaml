@@ -90,7 +90,6 @@ phantom_import_allowlist:
   - pytest
   - pythonmonkey
   - starlette
-  - tomli
 patterns:
   disabled:
     - function_clone_cluster

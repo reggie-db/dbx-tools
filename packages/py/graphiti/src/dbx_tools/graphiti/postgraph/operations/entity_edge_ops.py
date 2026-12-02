@@ -86,6 +86,20 @@ class PGEntityEdgeOperations(EntityEdgeOperations):
         for edge in edges:
             await self.save(executor, edge)
 
+    async def update_bulk(
+        self,
+        executor: QueryExecutor,
+        edges: list[EntityEdge],
+        _tx: Transaction | None = None,
+        _batch_size: int = 100,
+    ) -> None:
+        normalized = [_as_obj(edge) for edge in edges]
+        existing = await self.get_by_uuids(executor, [edge.uuid for edge in normalized])
+        existing_uuids = {edge.uuid for edge in existing}
+        for edge in normalized:
+            if edge.uuid in existing_uuids:
+                await self.save(executor, edge)
+
     async def delete(
         self,
         executor: QueryExecutor,

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from tempfile import TemporaryDirectory
 from typing import Any
+from uuid import uuid4
 
 from dbx_tools.graphiti.database import _start_embedded_database
 from dbx_tools.graphiti.postgraph.driver import PostGraphDriver
@@ -33,6 +34,7 @@ async def _seed(home: str) -> tuple[str, str]:
             group_id="smoke",
             name_embedding=[1.0, 0.0, 0.0],
             summary="Databricks engineer",
+            attributes={"role": "engineer"},
         )
         company = EntityNode(
             name="Databricks",
@@ -46,12 +48,77 @@ async def _seed(home: str) -> tuple[str, str]:
             group_id="smoke",
             source_node_uuid=person.uuid,
             target_node_uuid=company.uuid,
-            created_at=datetime.now(timezone.utc),
+            created_at=datetime.now(UTC),
             name="WORKS_FOR",
             fact="Reggie Pierce works for Databricks",
             fact_embedding=[1.0, 1.0, 0.0],
         )
         await fact.save(driver)
+        interface = driver.graph_operations_interface
+        assert interface is not None
+        missing_node_uuid = str(uuid4())
+        await interface.node_update_bulk(
+            None,
+            driver,
+            None,
+            [
+                {
+                    "uuid": person.uuid,
+                    "name": person.name,
+                    "group_id": person.group_id,
+                    "summary": "Databricks architect",
+                    "created_at": person.created_at,
+                    "name_embedding": person.name_embedding,
+                    "labels": person.labels,
+                    "role": "architect",
+                },
+                {
+                    "uuid": missing_node_uuid,
+                    "name": "Missing",
+                    "group_id": "smoke",
+                    "summary": "Must not be created",
+                    "created_at": person.created_at,
+                    "name_embedding": person.name_embedding,
+                    "labels": ["Entity"],
+                },
+            ],
+        )
+        nodes = await EntityNode.get_by_uuids(driver, [person.uuid, missing_node_uuid])
+        assert len(nodes) == 1
+        assert nodes[0].summary == "Databricks architect"
+        assert nodes[0].attributes == {"role": "architect"}
+        assert [
+            node.uuid for node in await EntityNode.get_by_names(driver, [person.name], ["smoke"])
+        ] == [person.uuid]
+        assert [
+            node.uuid
+            for node in await EntityNode.get_by_attribute_values(
+                driver,
+                "smoke",
+                {"role": "architect"},
+                ["Entity"],
+            )
+        ] == [person.uuid]
+        missing_edge_uuid = str(uuid4())
+        await interface.edge_update_bulk(
+            None,
+            driver,
+            None,
+            [
+                {
+                    **fact.model_dump(),
+                    "fact": "Reggie Pierce architects Databricks systems",
+                },
+                {
+                    **fact.model_dump(),
+                    "uuid": missing_edge_uuid,
+                    "fact": "Must not be created",
+                },
+            ],
+        )
+        edges = await EntityEdge.get_by_uuids(driver, [fact.uuid, missing_edge_uuid])
+        assert len(edges) == 1
+        assert edges[0].fact == "Reggie Pierce architects Databricks systems"
         matches = await driver.search_interface.node_fulltext_search(
             driver,
             "Reggie Pierce",
@@ -72,7 +139,7 @@ async def _verify_restart(home: str, person_uuid: str, fact_uuid: str) -> None:
         person = await EntityNode.get_by_uuid(driver, person_uuid)
         fact = await EntityEdge.get_by_uuid(driver, fact_uuid)
         assert person.name == "Reggie Pierce"
-        assert fact.fact == "Reggie Pierce works for Databricks"
+        assert fact.fact == "Reggie Pierce architects Databricks systems"
         assert driver.build_fulltext_query("Reggie & Databricks") == "Reggie & Databricks"
     finally:
         await driver.close()

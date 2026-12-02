@@ -3,7 +3,7 @@
 [project]
 name = "dbx-tools-python-workspace"
 version = "0.9.214"
-requires-python = ">=3.10,<4"
+requires-python = ">=3.11,<4"
 dependencies = [ "dbx-tools-graphiti" ]
 
 [dependency-groups]
@@ -12,12 +12,11 @@ dev = [
   "pytest-asyncio>=1.1,<2",
   "pyyaml>=6.0,<7",
   "ruff>=0.12,<1",
-  "pythonmonkey==1.3.2",
-  "tomli>=2,<3; python_version < '3.11'"
+  "pythonmonkey==1.5.1"
 ]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 100
 exclude = [
   "packages/py/graphiti/src/dbx_tools/graphiti/postgraph",

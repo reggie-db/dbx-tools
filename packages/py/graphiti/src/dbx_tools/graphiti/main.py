@@ -6,7 +6,7 @@ import secrets
 import signal
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from inspect import Parameter, getdoc, signature
 from time import perf_counter
 from typing import Any, get_type_hints
@@ -551,7 +551,7 @@ async def _persist_episode(
         source_description=source_description,
         source=_episode_type(source),
         group_id=effective_group_id,
-        reference_time=reference_time or datetime.now(timezone.utc),
+        reference_time=reference_time or datetime.now(UTC),
         entity_types=service.entity_types,
         edge_types=service.edge_types,
         edge_type_map=service.edge_type_map,

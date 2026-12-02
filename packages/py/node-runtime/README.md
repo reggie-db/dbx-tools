@@ -13,7 +13,7 @@ Most users don't import this package directly. Packages with generated
 dbx-tools Node bindings depend on it and initialize it when the first binding
 loads.
 
-On first use, the runtime installs PythonMonkey 1.3.2 into the active Python
+On first use, the runtime installs PythonMonkey 1.5.1 into the active Python
 environment. It uses an available npm executable. If npm is unavailable, it
 installs `nodejs-wheel>=22.20,<23` and creates temporary Node and npm launchers
 from that wheel.
@@ -84,7 +84,7 @@ the same Python environment.
 
 ## Understand runtime limits
 
-- PythonMonkey must be version 1.3.2. Loading another PythonMonkey version in
+- PythonMonkey must be version 1.5.1. Loading another PythonMonkey version in
   the process raises an error.
 - First use can install Python packages into the active environment. Prewarm
   images or managed services that must not install packages during startup.

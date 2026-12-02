@@ -122,7 +122,7 @@ an exact pair.
 ## Requirements and boundaries
 
 - Use Bun for JavaScript and TypeScript package management, scripts, and tests.
-- The published Python packages require Python 3.10 or later and earlier than
+- The published Python packages require Python 3.11 or later and earlier than
   Python 4.
 - Workspace operations require an explicit Databricks profile or AppKit
   execution context.

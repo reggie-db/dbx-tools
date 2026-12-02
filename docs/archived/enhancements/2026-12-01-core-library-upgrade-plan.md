@@ -1,8 +1,19 @@
+---
+status: done
+created: 2026-12-01
+closed: 2026-12-02
+specs: [README.md, packages/py/node-runtime/README.md, AGENTS.md]
+decisions: []
+---
+
 # Core library upgrade and MCP serving plan
 
-Date: 2026-12-01
+## Outcome
 
-Status: In progress
+The JavaScript, TypeScript, and Python library upgrades are complete.
+Local implementations were removed where the installed owner now provides the
+required behavior. The retained integrations below cover behavior the installed
+owners do not provide.
 
 ## Scope
 
@@ -17,21 +28,15 @@ This plan covers four things:
 - Consolidating MCP onto one endpoint per app that serves agents, workflows,
   and plugin tools to every current MCP client.
 
-It assumes the whole [codebase tidy audit](../archived/enhancements/2026-12-01-codebase-tidy-audit.md)
+It assumes the whole [codebase tidy audit](2026-12-01-codebase-tidy-audit.md)
 is already done. Where an upgrade changes an audit item, the item is listed
 under "Audit interactions".
 
-The research was static. Six parallel reviews installed the latest versions
-into scratch directories under `/tmp/dbx-upgrade/`, then diffed their `.d.ts`
-files and dist JavaScript against the repository's `node_modules`. The reviews
-also read the shipped release notes (AppKit through `gh`; Mastra ships no
-changelogs) and type-checked the Mastra call sites against the new versions.
-No repository tests ran against the new versions. Every phase below must run
-the focused package tests and a demo boot before landing.
-
-The working tree changed during the research.
-`appkit-mastra/src/remote-skills.ts`, `workspaces.ts`, and `telemetry.ts` were
-split into `_*.ts` modules. Re-read line references before editing.
+The initial research installed the target versions into scratch directories,
+diffed their declarations and distributions against the repository's installed
+versions, read the available release notes, and type-checked affected call
+sites. Each implementation phase then ran its focused tests, workspace checks,
+and a demo boot before landing.
 
 ## Version targets
 
@@ -119,8 +124,8 @@ for the Projen upgrade in this phase; it is not a routine per-phase requirement.
   entrypoint.
 - Adopted AppKit beta `MlflowClient.post()` for assessment writes. Kept the
   standalone Genie agent-mode implementation because AppKit's stream is still
-  plugin-bound. Deferred the browser `connectSSE` substitution to the Lakebox
-  UI phase because it is independent of the AppKit server upgrade.
+  plugin-bound. Lakebox metrics retained `EventSourceParserStream`, the
+  directly declared spec-compliant SSE parser adopted by the tidy audit.
 
 Validation completed for Phase A: affected package tests, full workspace and
 demo compilation, a live demo boot through AppKit's port, version consistency,
@@ -193,6 +198,35 @@ demo boot on the AppKit port, version consistency, documentation links,
 lockfile policy, one owner-driven synthesis, and the phase-level AI-SLOP
 review.
 
+### Phase E complete
+
+- Upgraded Graphiti to 0.32.1 and synchronized its REST and MCP sources at the
+  release tag commit.
+- Upgraded PostGraph to 1.16.0, PythonMonkey to 1.5.1, and the Databricks Python
+  SDK floor to 0.171.0.
+- Raised the Python workspace, packages, Ruff target, and CI runtime to Python
+  3.11. Removed the Python 3.10-only `tomli` dependency.
+- Removed the OpenAI `<3` cap. The resolved environment uses OpenAI 3.60.0.
+- Implemented the Graphiti 0.32.1 PostGraph interface additions for entity-node
+  and entity-edge bulk updates, exact-name and attribute lookup, saga previous
+  episode lookup, and episode content timestamps.
+- Extended the embedded restart smoke test to verify that updates do not create
+  missing records and that name, attribute, and updated-value behavior persists
+  across restart.
+- Retained the PostGraph driver because Graphiti has no PostgreSQL driver.
+  Retained the synchronized REST and MCP sources because they are not published
+  on the configured package index. Retained the PythonMonkey runtime shims
+  because Python packages still consume the Node-owned capabilities through the
+  generated bindings.
+- Retained `nodejs-wheel <23` as an independent runtime compatibility policy;
+  it is not coupled to the Python 3.11 upgrade.
+
+Validation completed for Phase E: Graphiti tag verification and source-sync
+checks, Python lint, 64 Python tests, the embedded PostGraph restart smoke test,
+Python package builds, generated PythonMonkey bindings, workspace compilation,
+demo boot, version consistency, documentation source and link checks, lockfile
+policy, and the phase-level AI-SLOP review.
+
 ### Phase F complete
 
 - Replaced the per-plugin `MCPServer` registry with Mastra's built-in
@@ -226,6 +260,26 @@ MCP initialization and tool execution, version consistency, documentation
 source and link checks, lockfile policy, one owner-driven synthesis, and the
 phase-level AI-SLOP review. The AI-SLOP review passed; its reported hotspots
 were inherited Python files outside this phase.
+
+### Framework spike dispositions complete
+
+- Retained the AppKit Genie plugin for resource manifests, space configuration,
+  native routes, replay, PNG visualizations, and native streaming. Retained the
+  dbx-tools Mastra Genie layer for lazy statement data, chart planning, Mastra
+  writer events, common chat wire compatibility, Mastra memory, suggestions,
+  thread management, and UI data embedding. AppKit's toolkit exposes only
+  accumulated send-message events and conversation retrieval, so it does not
+  replace the Mastra integration.
+- Did not adopt Mastra `chatRoute({ resumable: true })`. Its resume identity is
+  the AI SDK chat id, discovery is process-local, and disconnect does not abort
+  the run. The current run-id implementation also owns abort, approvals,
+  continuation, reload recovery, follow-ups, titles, model events, usage, and
+  tracing.
+- Retained remote-skill staging and caching. Mastra's versioned skill sources
+  read published versions but do not own URL or AI Tools downloads, refresh and
+  deletion policy, staging, or the no-database path.
+- Retained React Table 8.x. Version 9 replaces `useReactTable` and requires a
+  separate UI migration without simplifying this upgrade.
 
 ## Phase A: AppKit 0.106
 
@@ -263,8 +317,8 @@ the ambient service-principal path. This also settles tidy audit item 3.15:
 | App-level `appkit.asUser(req)` returning `UserScopedApp`                                                               | `appkit-mastra/src/plugin.ts:320-340` user-scoped proxy                               | Remove the proxy                                                                                                                                                      | ~15              |
 | Dev OBO fallback warning (0.106 `request-scope`)                                                                       | `node/appkit/src/identity.ts:152-189` warn-dedupe patch on `Plugin.prototype.asUser`  | Delete the patch once callers use the app-level API. Keep `resolveIdentityMode`/`useServicePrincipal`, which cover the production no-token fallback that AppKit lacks | ~38              |
 | Beta `MlflowClient.post/postResult`                                                                                    | `appkit-mastra/src/mlflow.ts:817-915` `logFeedback` HTTP posting                      | Trim the posting only. Beta API, so pin carefully                                                                                                                     | ~30              |
-| Genie plugin with agents, reasoning, visualization, and `getAgentTools` (0.95)                                         | `appkit-mastra/src/genie.ts` (1,173), `genie-chat.ts` (604)                           | Spike first. Adopting it needs plugin registration and our tool wiring. Possibly several hundred LOC                                                                  | unknown          |
-| `connectSSE` in `@databricks/appkit-ui/js` (reconnect, `lastEventId`, POST body)                                       | `ui/lakebox/src/react/client.ts:117-135`                                              | Evaluate before tidy audit 4.2's `eventsource-parser` choice in browser code                                                                                          | ~20              |
+| Genie plugin with agents, reasoning, visualization, and `getAgentTools` (0.95)                                         | `appkit-mastra/src/genie.ts` (1,173), `genie-chat.ts` (604)                           | Retain both layers with the ownership split recorded above. AppKit does not provide the Mastra chat wire, lazy statement data, chart planning, memory, or thread behavior | 0                |
+| `connectSSE` in `@databricks/appkit-ui/js` (reconnect, `lastEventId`, POST body)                                       | `ui/lakebox/src/react/client.ts:117-135`                                              | Retain `EventSourceParserStream`; this one-way metrics stream needs neither POST nor replay state, and the parser is the shared SSE owner adopted by the tidy audit       | 0                |
 
 ### Keep ours
 
@@ -318,10 +372,10 @@ These are not covered, or AppKit's version is narrower:
 | Mastra capability                                                                         | Our code                                                                                                                                                                       | Action                                                                                                                                                                                     | Est. LOC removed  |
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
 | `chatRoute` `heartbeatMs` (ai-sdk 1.12)                                                   | `chat.ts:51-55,221-225` heartbeat timer                                                                                                                                        | Use the option, keeping our POST handler                                                                                                                                                   | ~10               |
-| `chatRoute` `resumable: true` and the `/chat/:agentId/:chatId/stream` reconnect           | `chat.ts:400-428` runs GET; `ui/mastra/src/support/active-runs.ts` (112); `mastra-client.ts:182-218` `#uiReconnect`                                                            | Spike. Native reconnect keys on chat id, but our background runs key on run id and carry follow-ups, titles, and tracing. Adopt only if run-id reconnect survives                          | 0-100             |
-| `VersionedSkillSource`, `CompositeVersionedSkillSource`, `SkillsPG` (core 1.86, pg 1.38)  | `appkit-mastra/src/_remote-skills.ts` cache, metadata, and TTL (`cachePolicy`, `readMetadata`, `writeMetadata`, `cachedAiToolsTree`, `memorySkillTree`, `removeDeletedSkills`) | Adopt the versioned store only when Lakebase storage is configured. Keep the no-database path, AI Tools, the skills CLI, and URL staging. Update the "startup-copied" wording in AGENTS.md | ~250, conditional |
+| `chatRoute` `resumable: true` and the `/chat/:agentId/:chatId/stream` reconnect           | `chat.ts:400-428` runs GET; `ui/mastra/src/support/active-runs.ts` (112); `mastra-client.ts:182-218` `#uiReconnect`                                                            | Retain the run-id implementation because native resume would lose abort, approval, recovery, follow-up, title, event, usage, and tracing behavior                                          | 0                 |
+| `VersionedSkillSource`, `CompositeVersionedSkillSource`, `SkillsPG` (core 1.86, pg 1.38)  | `appkit-mastra/src/_remote-skills.ts` cache, metadata, and TTL (`cachePolicy`, `readMetadata`, `writeMetadata`, `cachedAiToolsTree`, `memorySkillTree`, `removeDeletedSkills`) | Retain the cache and staging owner because Mastra reads published versions but does not download, refresh, delete, stage, or support the no-database path                                   | 0                 |
 | `asUserTurn`, `sealTurnMarkup`, `escapeTurnMarkup` (memory 1.41)                          | `genie-chat.ts:194-226` `recalledMemory`, which flattens recalled memory without escaping it                                                                                   | Adopt for speaker attribution and prompt-injection escaping. This adds lines but fixes a security gap                                                                                      | +10               |
-| Agent-level `requireToolApproval` (boolean or per-call function) and `markApprovalExempt` | per-tool `requireApproval` flags in workspaces and `records.delete`                                                                                                            | Evaluate one policy function against the per-tool flags. The existing tests pin current behavior                                                                                           | 0-30              |
+| Agent-level `requireToolApproval` (boolean or per-call function) and `markApprovalExempt` | per-tool `requireApproval` flags in workspaces and `records.delete`                                                                                                            | Retain both levels: the optional agent policy controls a run, while tool metadata remains authoritative for mixed read, write, and destructive tool sets                                  | 0                 |
 
 Keep these, because Mastra does not cover them:
 
@@ -404,7 +458,7 @@ produces.
 
 ## Phase E: Python libraries
 
-Nothing is removable yet:
+The upgrade is complete. These components remain:
 
 - The PostGraph driver (`packages/py/graphiti/.../postgraph`, ~5,000 LOC) stays.
   Graphiti PR 1777 closed unmerged, and upstream has no Postgres driver. The new
@@ -414,24 +468,16 @@ Nothing is removable yet:
   changed since our pin.
 - The node-runtime shims (~1,450 TS LOC) stay.
 
-Upgrade sequence, each step with tests:
+Graphiti 0.32.1 adds bulk and lookup methods and changes saga episode content to
+a 3-tuple. The PostGraph implementation now covers those methods. The
+`remove_communities` interface still accepts optional `group_ids`; only its
+upstream documentation changed.
 
-1. Upgrade `graphiti-core` to 0.32.1 and re-pin the upstream MCP source together.
-   Upstream MCP main requires >=0.32. The changes:
-   - `GraphOperationsInterface` gains bulk/get methods.
-   - `saga_get_episode_contents` returns a 3-tuple, and our driver does not
-     implement it.
-   - `delete_communities` loses `group_ids`.
-   - UUID lookups now check groups.
-2. `post-graph` 1.16. It requires Python 3.11, so raise the supported Python
-   floor in the same change or retain the current range with an explicit
-   disposition.
-3. `pythonmonkey` 1.5.1. Change both pins together: the graphiti dev extra and
-   `node-runtime/bootstrap.py:25`. 1.5 rebuilds SpiderMonkey with
-   SharedArrayBuffer.
-
-Decide the `openai <3` cap, which excludes the current 3.x release. Leave
-`nodejs-wheel <23` as a separate product decision.
+PostGraph 1.16 requires Python 3.11, so the workspace and both published Python
+packages now require Python 3.11. PythonMonkey 1.5.1 is pinned consistently in
+the Graphiti development extra, workspace development group, and runtime
+bootstrap. The OpenAI `<3` cap was removed, and the validated environment
+resolved OpenAI 3.60.0. `nodejs-wheel <23` remains a separate runtime policy.
 
 ## Phase F: MCP serving layer
 
@@ -506,8 +552,9 @@ Mastra's bundled docs describe it in
   apps. It needs an identity provider.
 
 This replaces our `MCPServer` construction, the aliases, and the URL rewrite.
-`@mastra/express` dispatches `mcp-http` routes generically, so it should mount
-the built-in route. Confirm that in the spike below; it was not verified.
+`@mastra/express` dispatches `mcp-http` routes generically and mounts the
+built-in route under the AppKit Express router, as verified by the Phase F
+transport tests.
 
 ### What we still own
 
@@ -564,8 +611,9 @@ Only the pieces Mastra cannot know about:
 - `@modelcontextprotocol/sdk` in `.projenrc.ts`. Declare the v2 SDK packages
   only if `@mastra/mcp` peers require them.
 
-Estimated net: about 150-200 LOC removed, plus about 80-120 LOC added for the
-auth provider and policy function.
+The phase removed the legacy transport and registration code. No duplicate MCP
+authentication provider was added because AppKit remains the host
+authentication owner.
 
 ### Client matrix
 
@@ -577,7 +625,7 @@ auth provider and policy function.
 | Local stdio clients                         | stdio                      | none                | Not added; no current consumer      |
 | 2024-11-05 HTTP+SSE                         | GET + POST                 | none                | Dropped; already broken             |
 
-### Spike before building
+### Transport verification
 
 Verified on Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30:
 
@@ -587,7 +635,7 @@ Verified on Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30:
 - the AppKit caller identity reaches a tool through `RequestContext`;
 - `include` and `exclude` hide write and approval-gated tools by default.
 
-### Open questions
+### Operational limits
 
 - **Session features for 2025 clients.** The endpoint is stateless, so
   sessions and `Last-Event-ID` resume are unavailable. Long agent calls
@@ -601,10 +649,10 @@ Verified on Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30:
 
 ## Audit interactions
 
-- **4.1 SSE writer:** stands, because AppKit's writer is internal. If Phase B
-  adopts `chatRoute`, the heartbeat moves to Mastra.
-- **4.2 SSE reader:** evaluate AppKit `connectSSE` for browser code. Node code
-  uses `eventsource-parser` 4, declared.
+- **4.1 SSE writer:** stands because AppKit's writer is internal. Mastra owns
+  the periodic chat heartbeat; dbx-tools retains its response-opening behavior.
+- **4.2 SSE reader:** complete with directly declared `eventsource-parser` 4 in
+  each true SSE consumer, including the Lakebox browser metrics stream.
 - **2.5 MCP aliases:** absorbed by Phase F, which deletes the aliases.
 - **3.10 semver:** narrowed. `Bun.semver` applies only to Bun-only Projen code.
 - **3.13 model listing:** use `servingEndpoints.list` from the owned SDK client.
@@ -614,10 +662,10 @@ Verified on Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30:
 - **Phase 7, `node/search` pool:** resolved by `createLakebasePool`.
 - **Phase 9, setup-node drift:** resolved by Projen `ActionRefs`.
 - **Evaluations list:** Lakebase credentials are answered by Phase A. Mastra
-  versioned skills are partly answered, conditional on PG. `useChartUITokens`
-  is answered with keep.
+  versioned skills remain a narrower published-version reader, so the existing
+  remote staging and cache stay. `useChartUITokens` is answered with keep.
 
-## Order
+## Completed order
 
 1. **Safety fixes:** gateway message validation lands before the AI SDK bump.
    Direct Genie and Mastra chat redaction, observer `detach`, and the built-in
@@ -635,11 +683,11 @@ Verified on Mastra 1.86, `@mastra/mcp` 2.11, and `@mastra/express` 1.5.30:
 5. **Phase D:** SDK method replacements on the owned client.
 6. **Phase F:** the built-in endpoint, AppKit identity propagation, exposure
    policy, legacy deletions, and MCP tests.
-7. **Spikes:** AppKit Genie plugin, Mastra resumable chat, versioned skills,
-   and react-table 9.
-8. **Phase E:** Python, starting with graphiti-core 0.32.1 together with the
-   MCP re-pin, then the Python 3.11/post-graph 1.16 decision, then
-   PythonMonkey 1.5.1.
+7. **Owner evaluations:** retained the split AppKit and Mastra Genie owners,
+   the run-id resumable chat implementation, remote-skill staging and caching,
+   and React Table 8.x for the reasons recorded above.
+8. **Phase E:** upgraded Graphiti, PostGraph, PythonMonkey, the Databricks
+   Python SDK floor, the Python runtime baseline, and OpenAI compatibility.
 
 Acceptance for each step:
 

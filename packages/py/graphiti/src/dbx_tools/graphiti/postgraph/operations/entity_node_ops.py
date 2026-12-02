@@ -16,6 +16,12 @@ logger = logging.getLogger(__name__)
 
 TABLE = 'entity_nodes'
 
+_NODE_COLS = (
+    'realm, id, space, fqid, payload, created_at, updated_at, '
+    'uuid::text AS uuid_text, '
+    "to_jsonb(t)->>'embedding' AS embedding_text"
+)
+
 
 class PGEntityNodeOperations(EntityNodeOperations):
     async def save(
@@ -67,6 +73,20 @@ class PGEntityNodeOperations(EntityNodeOperations):
         """
         for node in nodes:
             await self.save(executor, _as_entity_node(node))
+
+    async def update_bulk(
+        self,
+        executor: QueryExecutor,
+        nodes: list[Any],
+        _tx: Transaction | None = None,
+        _batch_size: int = 100,
+    ) -> None:
+        normalized = [_as_entity_node(node) for node in nodes]
+        existing = await self.get_by_uuids(executor, [node.uuid for node in normalized])
+        existing_uuids = {node.uuid for node in existing}
+        for node in normalized:
+            if node.uuid in existing_uuids:
+                await self.save(executor, node)
 
     async def delete(
         self,
@@ -217,12 +237,7 @@ class PGEntityNodeOperations(EntityNodeOperations):
         client = executor.client
         # Cross-realm lookup via payload UUID
         rows = await client._fetch(
-            'SELECT realm, id, space, fqid, payload, '
-            'created_at, updated_at, '
-            'uuid::text AS uuid_text, '
-            "to_jsonb(t)->>'embedding' AS embedding_text "
-            f'FROM "{TABLE}" t '
-            'WHERE payload @> $1::jsonb',
+            f'SELECT {_NODE_COLS} FROM "{TABLE}" t WHERE payload @> $1::jsonb',
             json.dumps({'uuid': uuid}),
         )
         if not rows:
@@ -240,15 +255,52 @@ class PGEntityNodeOperations(EntityNodeOperations):
         placeholders = ' OR '.join(f'payload @> ${i + 1}::jsonb' for i in range(len(uuids)))
         uuid_json_list = [json.dumps({'uuid': u}) for u in uuids]
         rows = await client._fetch(
-            'SELECT realm, id, space, fqid, payload, '
-            'created_at, updated_at, '
-            'uuid::text AS uuid_text, '
-            "to_jsonb(t)->>'embedding' AS embedding_text "
-            f'FROM "{TABLE}" t '
-            f'WHERE {placeholders}',
+            f'SELECT {_NODE_COLS} FROM "{TABLE}" t WHERE {placeholders}',
             *uuid_json_list,
         )
         return [_row_to_entity_node(dict(r)) for r in rows]
+
+    async def get_by_names(
+        self,
+        executor: QueryExecutor,
+        names: list[str],
+        group_ids: list[str],
+    ) -> list[EntityNode]:
+        unique_names = sorted({name for name in names if name})
+        unique_group_ids = sorted({group_id for group_id in group_ids if group_id})
+        if not unique_names or not unique_group_ids:
+            return []
+        rows = await executor.client._fetch(
+            f'SELECT {_NODE_COLS} FROM "{TABLE}" t '
+            'WHERE realm = ANY($1) AND payload->>\'name\' = ANY($2)',
+            unique_group_ids,
+            unique_names,
+        )
+        return [_row_to_entity_node(dict(row)) for row in rows]
+
+    async def get_by_attribute_values(
+        self,
+        executor: QueryExecutor,
+        group_id: str,
+        attributes: dict[str, Any],
+        node_labels: list[str] | None = None,
+        limit: int = 100,
+    ) -> list[EntityNode]:
+        if not attributes:
+            return []
+        labels = sorted(set(node_labels or []))
+        rows = await executor.client._fetch(
+            f'SELECT {_NODE_COLS} FROM "{TABLE}" t '
+            'WHERE realm = $1 '
+            'AND payload->\'attributes\' @> $2::jsonb '
+            'AND ($3::jsonb = \'[]\'::jsonb OR payload->\'labels\' @> $3::jsonb) '
+            'ORDER BY id DESC LIMIT $4',
+            group_id,
+            json.dumps(attributes),
+            json.dumps(labels),
+            limit,
+        )
+        return [_row_to_entity_node(dict(row)) for row in rows]
 
     async def get_by_group_ids(
         self,
@@ -288,12 +340,7 @@ class PGEntityNodeOperations(EntityNodeOperations):
     ) -> None:
         client = executor.client
         rows = await client._fetch(
-            'SELECT realm, id, space, fqid, payload, '
-            'created_at, updated_at, '
-            'uuid::text AS uuid_text, '
-            "to_jsonb(t)->>'embedding' AS embedding_text "
-            f'FROM "{TABLE}" t '
-            'WHERE payload @> $1::jsonb',
+            f'SELECT {_NODE_COLS} FROM "{TABLE}" t WHERE payload @> $1::jsonb',
             json.dumps({'uuid': node.uuid}),
         )
         if not rows:
