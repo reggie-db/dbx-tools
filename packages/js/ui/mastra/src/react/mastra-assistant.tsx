@@ -25,6 +25,8 @@ import { useMastraChat, type UseMastraChatOptions } from "./mastra-chat.tsx";
 import { ThreadActions } from "./thread-tabs.tsx";
 import type { MastraRequestContextInput } from "../support/request-context.ts";
 
+export { GenieLauncherIcon };
+
 /** Outer assistant placement behavior. */
 export type MastraAssistantMode = "dock" | "overlay";
 /** Edge from which the assistant opens. */
@@ -253,7 +255,13 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
     },
     [setOpen],
   );
-  const close = useCallback(() => setOpen(false), [setOpen]);
+  const close = useCallback(() => {
+    const activeElement = document.activeElement;
+    if (activeElement instanceof HTMLElement && panelRef.current?.contains(activeElement)) {
+      activeElement.blur();
+    }
+    setOpen(false);
+  }, [setOpen]);
   const toggle = useCallback(() => setOpen(!requestedOpen), [requestedOpen, setOpen]);
 
   const controller = useMemo<MastraAssistantController<TValues>>(

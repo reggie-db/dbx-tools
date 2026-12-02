@@ -10,10 +10,19 @@ describe("Genie launcher icon", () => {
     const html = renderToStaticMarkup(createElement(GenieLauncherIcon));
 
     assert.match(html, /data-mastra-assistant-genie-glyph/);
-    assert.match(html, /viewBox="0 0 16 16"/);
+    assert.match(html, /data-mastra-assistant-genie-lamp/);
+    assert.match(html, /viewBox="0 0 512 512"/);
     assert.match(html, /fill="currentColor"/);
     assert.match(html, /aria-hidden="true"/);
     assert.doesNotMatch(html, /<text|Genie|Assistant/);
+    assert.doesNotMatch(html, /M6\.25 8c0 1\.415/);
+  });
+
+  it("accepts host sizing while retaining current-color theming", () => {
+    const html = renderToStaticMarkup(createElement(GenieLauncherIcon, { className: "size-4" }));
+
+    assert.match(html, /class="size-4"/);
+    assert.match(html, /fill="currentColor"/);
   });
 
   it("uses the glyph as the accessible icon-only launcher default", () => {

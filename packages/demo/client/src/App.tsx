@@ -7,6 +7,11 @@ import { MastraAssistant, useMastraAssistant } from "@dbx-tools/ui-mastra/react"
 import { CircleHelpIcon, LoaderCircleIcon, LogOutIcon, PanelRightCloseIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import {
+  ChatPreferencesProvider,
+  ChatSettingsMenu,
+  useChatPreferences,
+} from "./chat-preferences.tsx";
 import { useVisualViewportFrame } from "./use-visual-viewport-frame.ts";
 
 const Brand = lazy(() => import("@/pages/Brand"));
@@ -429,49 +434,65 @@ const AssistantRouteContext = () => {
 
 const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
   const { pathname } = useLocation();
+  const { layout, genieOnly, genieVisualization, genieAvailable } = useChatPreferences();
   const route = routes.find((candidate) => candidate.path === pathname) ?? routes[0]!;
   const [guideOpen, updateGuideOpen] = useStoredState(GUIDE_STORAGE_KEY, true, {
     parse: parseGuideOpen,
     serialize: serializeGuideOpen,
   });
+  const directGenie = genieOnly && genieAvailable;
+  const content = (
+    <div className="flex h-full flex-col">
+      {layout === "sidebar" ? <AssistantRouteContext /> : null}
+      <header className="demo-header shrink-0">
+        <Nav routes={routes} guideOpen={guideOpen} onShowGuide={() => updateGuideOpen(true)} />
+        <Separator />
+      </header>
+      <main className="flex min-h-0 flex-1">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                Loading page...
+              </div>
+            }
+          >
+            <Routes>
+              <Route path="/" element={<Navigate to="/chat" replace />} />
+              {routes.map((route) => (
+                <Route key={route.path} path={route.path} element={route.element} />
+              ))}
+              <Route path="*" element={<Navigate to="/chat" replace />} />
+            </Routes>
+          </Suspense>
+        </section>
+        <DemoGuide route={route} open={guideOpen} onHide={() => updateGuideOpen(false)} />
+      </main>
+    </div>
+  );
+
+  if (layout === "page") return content;
+
   return (
     <MastraAssistant
       side="right"
+      defaultOpen
       resizable={{ defaultSize: 480, minSize: 360, storageKey: "demo-assistant-size" }}
-      title="Workflow assistant"
+      title={directGenie ? "Genie" : "Workflow assistant"}
       description="Persistent across every demo route"
       icon={<BrandIcon className="size-4" />}
-      launcher={false}
-      chat={{ showModelPicker: true, enableExport: true, threadPlacement: "top" }}
+      launcher={{ label: "Open chat" }}
+      historyLeadingActions={<ChatSettingsMenu />}
+      chat={{
+        ...(directGenie
+          ? { genieSpace: "default", genieVisualization }
+          : { agentId: "support", showModelPicker: true }),
+        enableExport: true,
+        threadPlacement: "top",
+      }}
       className="h-full"
     >
-      <div className="flex h-full flex-col">
-        <AssistantRouteContext />
-        <header className="demo-header shrink-0">
-          <Nav routes={routes} guideOpen={guideOpen} onShowGuide={() => updateGuideOpen(true)} />
-          <Separator />
-        </header>
-        <main className="flex min-h-0 flex-1">
-          <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <Suspense
-              fallback={
-                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                  Loading page...
-                </div>
-              }
-            >
-              <Routes>
-                <Route path="/" element={<Navigate to="/chat" replace />} />
-                {routes.map((route) => (
-                  <Route key={route.path} path={route.path} element={route.element} />
-                ))}
-                <Route path="*" element={<Navigate to="/chat" replace />} />
-              </Routes>
-            </Suspense>
-          </section>
-          <DemoGuide route={route} open={guideOpen} onHide={() => updateGuideOpen(false)} />
-        </main>
-      </div>
+      {content}
     </MastraAssistant>
   );
 };
@@ -595,7 +616,9 @@ const App = () => {
     <div ref={frameRef} className="demo-shell">
       <BrandProvider context={brandContext} applyToDocument>
         <BrowserRouter>
-          <AppShell routes={routes} />
+          <ChatPreferencesProvider>
+            <AppShell routes={routes} />
+          </ChatPreferencesProvider>
         </BrowserRouter>
       </BrandProvider>
     </div>
