@@ -17,6 +17,7 @@ import { parseProjectGhRemote, type ProjectGhAccount } from "@dbx-tools/core";
 import { parseReleaseTagAnnotation } from "../src/release-options.ts";
 import {
   refreshReleaseTagFromRemote,
+  prepareReleaseBranch,
   resolveSuccessfulReleaseTag,
   runRelease,
   watchReleaseGithubActions,
@@ -58,6 +59,22 @@ function fixture(): { remote: string; root: string } {
 }
 
 describe("direct release tags", () => {
+  it("fast-forwards a release branch that another worktree has checked out", () => {
+    const { remote, root } = fixture();
+    const feature = join(root, "..", "feature");
+    git(root, "worktree", "add", "-b", "feature", feature);
+    writeFileSync(join(feature, "change.txt"), "change\n");
+    git(feature, "add", ".");
+    git(feature, "commit", "-m", "feature change");
+    const head = git(feature, "rev-parse", "HEAD");
+
+    prepareReleaseBranch({ branch: "main", remote: "origin", root: feature });
+
+    assert.equal(git(remote, "rev-parse", "refs/heads/main"), head);
+    assert.equal(git(feature, "branch", "--show-current"), "feature");
+    assert.equal(git(root, "branch", "--show-current"), "main");
+  });
+
   it("recognizes GitHub HTTPS, SSH, and configured SSH aliases", () => {
     assert.equal(
       parseProjectGhRemote("https://github.example.com/example/dbx-tools.git")?.repository,

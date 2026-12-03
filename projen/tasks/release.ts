@@ -1,6 +1,6 @@
 #!/usr/bin/env -S bun
 /** Run the configured release transaction. */
-import { rmSync } from "node:fs";
+import { rmSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serializeArgs } from "@dbx-tools/cli-args";
@@ -371,7 +371,7 @@ function pushAnnotatedReleaseTag(options: {
   }
 }
 
-function prepareReleaseBranch(options: {
+export function prepareReleaseBranch(options: {
   readonly branch: string;
   readonly remote: string;
   readonly root: string;
@@ -428,9 +428,43 @@ function prepareReleaseBranch(options: {
   } else {
     runTaskCommand(root, "git", ["branch", branch, `${remote}/${branch}`]);
   }
+  if (branchCheckedOutElsewhere(root, branch)) {
+    // Git refuses to switch to a branch another worktree has checked out. The
+    // ancestry checks above prove HEAD fast-forwards it, and later release
+    // steps push HEAD explicitly, so continue on the source branch. The other
+    // worktree's local branch catches up on its next pull.
+    logger.info("release branch is checked out in another worktree; releasing from HEAD", {
+      branch,
+      sourceBranch,
+    });
+    runTaskCommand(root, "git", ["push", remote, `HEAD:${branch}`]);
+    return;
+  }
   runTaskCommand(root, "git", ["switch", branch]);
   runTaskCommand(root, "git", ["merge", "--ff-only", sourceBranch]);
   runTaskCommand(root, "git", ["push", remote, `HEAD:${branch}`]);
+}
+
+/** Whether `branch` is checked out by a worktree other than the one at `root`. */
+function branchCheckedOutElsewhere(root: string, branch: string): boolean {
+  const current = captureTaskCommand(root, "git", ["rev-parse", "--show-toplevel"], {
+    check: true,
+  });
+  const listing = captureTaskCommand(root, "git", ["worktree", "list", "--porcelain"], {
+    check: true,
+  });
+  let worktree: string | undefined;
+  for (const line of listing.split("\n")) {
+    if (line.startsWith("worktree ")) worktree = line.slice("worktree ".length);
+    if (
+      line === `branch refs/heads/${branch}` &&
+      worktree &&
+      realpathSync(worktree) !== realpathSync(current)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function runRelease(
