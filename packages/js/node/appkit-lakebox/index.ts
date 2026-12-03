@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-lakebox";
-export const PACKAGE_VERSION = "0.11.6";
+export const PACKAGE_VERSION = "0.11.7";
 export * as config from "./src/config.ts";
 export * as desktop from "./src/desktop.ts";
 export * as metrics from "./src/metrics.ts";
