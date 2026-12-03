@@ -67,6 +67,8 @@ ignore:
   - .npmrc
   - packages/demo/.databricks
   - .release/**
+  - .claude/worktrees/**
+  - .claude/settings.local.json
   - .codex/**
   - .docs-build/**
   - .astro/**

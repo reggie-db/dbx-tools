@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
@@ -101,7 +109,7 @@ describe("direct release tags", () => {
     }
   });
 
-  it("watches the matching GitHub Actions run without cancelling it", async () => {
+  it("prints the matching run URL by default and watches it only when requested", async () => {
     const root = mkdtempSync(join(tmpdir(), "release-watch-"));
     const executable = join(root, "gh");
     const calls = join(root, "calls");
@@ -123,23 +131,8 @@ describe("direct release tags", () => {
         '    url: "https://github.com/example/repo/actions/runs/42",',
         "  }]));",
         "}",
-        'if (args[0] === "run" && args[1] === "view" && args.includes("--json")) {',
-        "  console.log(JSON.stringify({",
-        '    status: "completed",',
-        '    conclusion: process.env.TEST_CONCLUSION || "success",',
-        "    jobs: [{",
-        "      databaseId: 84,",
-        '      name: "build-release",',
-        '      status: "completed",',
-        '      conclusion: "success",',
-        "      steps: [{",
-        "        number: 1,",
-        '        name: "Checkout release source",',
-        '        status: "completed",',
-        '        conclusion: "success",',
-        "      }],",
-        "    }],",
-        "  }));",
+        'if (args[0] === "run" && args[1] === "watch" && process.env.TEST_CONCLUSION === "failure") {',
+        "  process.exitCode = 1;",
         "}",
         "",
       ].join("\n"),
@@ -165,18 +158,31 @@ describe("direct release tags", () => {
         head,
         root,
         tag,
+        watch: false,
         pollIntervalMs: 1,
         startTimeoutMs: 100,
       });
       const invocations = readFileSync(calls, "utf8");
       assert.match(invocations, /run list .*--workflow release\.yml/);
-      assert.match(invocations, /run view 42 .*--json status,conclusion,jobs/);
-      assert.doesNotMatch(invocations, /run watch|annotations/);
+      assert.doesNotMatch(invocations, /run watch|run view|annotations/);
       assert.doesNotMatch(invocations, /--log(?:-failed)?/);
       assert.doesNotMatch(invocations, /\bcancel\b/);
 
       writeFileSync(calls, "");
       await watchReleaseGithubActions({
+        account,
+        head,
+        root,
+        tag,
+        watch: true,
+        pollIntervalMs: 1,
+        startTimeoutMs: 100,
+      });
+      assert.match(readFileSync(calls, "utf8"), /run watch 42 .*--exit-status/);
+
+      writeFileSync(calls, "");
+      await assert.rejects(() =>
+        watchReleaseGithubActions({
         account: {
           ...account,
           env: { ...account.env, TEST_CONCLUSION: "failure" },
@@ -184,9 +190,12 @@ describe("direct release tags", () => {
         head,
         root,
         tag,
+        watch: true,
         pollIntervalMs: 1,
         startTimeoutMs: 100,
-      });
+        }),
+      );
+      assert.match(readFileSync(calls, "utf8"), /run watch 42 .*--exit-status/);
       assert.match(readFileSync(calls, "utf8"), /run view 42 .*--log-failed/);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -431,8 +440,9 @@ describe("direct release tags", () => {
           remote: { host: "github.com", repository: "example/repo" },
           root,
         }),
-        githubActionsWatcher: async () => {
+        githubActionsWatcher: async ({ watch }) => {
           assert.deepEqual(JSON.parse(readFileSync(join(root, "demo-deployed"), "utf8")), []);
+          assert.equal(watch, false);
           watched = true;
         },
       });
@@ -443,7 +453,7 @@ describe("direct release tags", () => {
     }
   });
 
-  it("runs the ESLint fixer before validation and writes notes afterward", async () => {
+  it("runs each validation task once without invoking the ESLint fixer", async () => {
     const { root } = fixture();
     try {
       writeFileSync(
@@ -456,7 +466,7 @@ describe("direct release tags", () => {
               bump: "node bump.mjs",
               "version:check": "true",
               "eslint:fix": "touch lint-fixed",
-              validate: "test -f lint-fixed && touch validated",
+              eslint: 'test -f notes-started && printf "eslint\\n" >> validation-runs',
             },
           },
           null,
@@ -469,16 +479,17 @@ describe("direct release tags", () => {
         prefix: "v",
         remote: "origin",
         localPublish: false,
-        validationTasks: ["validate"],
+        validationTasks: ["eslint"],
         writeReleaseNotes: ({ root: notesRoot, version }) => {
-          assert.equal(readFileSync(join(notesRoot, "validated"), "utf8"), "");
+          writeFileSync(join(notesRoot, "notes-started"), "");
           const destination = join(notesRoot, "docs", "releases", `v${version}.md`);
           mkdirSync(join(notesRoot, "docs", "releases"), { recursive: true });
           writeFileSync(destination, `# Release ${version}\n`);
           return destination;
         },
       });
-      assert.equal(readFileSync(join(root, "lint-fixed"), "utf8"), "");
+      assert.equal(existsSync(join(root, "lint-fixed")), false);
+      assert.equal(readFileSync(join(root, "validation-runs"), "utf8"), "eslint\n");
     } finally {
       rmSync(join(root, ".."), { recursive: true, force: true });
     }
@@ -530,6 +541,7 @@ describe("direct release tags", () => {
           root,
         }),
         resolveSuccessfulReleaseTag: () => "v1.0.0",
+        githubActionsWatcher: async ({ watch }) => assert.equal(watch, false),
         writeReleaseNotes: ({ root: notesRoot, version, instructions, successfulTag }) => {
           releaseNotesInstructions = instructions;
           releaseNotesSuccessfulTag = successfulTag;

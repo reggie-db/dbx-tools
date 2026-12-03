@@ -1,14 +1,14 @@
 #!/usr/bin/env -S bun
 /** Run the configured release transaction. */
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { serializeArgs } from "@dbx-tools/cli-args";
 import {
   projectUtils,
-  readJsonFileSync,
   type ProjectGhAccount,
   resolveProjectGhAccount,
 } from "@dbx-tools/core";
-import { log, toError, parse, sleep } from "@dbx-tools/shared-core";
+import { log, parse, sleep } from "@dbx-tools/shared-core";
 import type { Command } from "commander";
 import { z } from "zod";
 import { parsedTaskOptions, runTaskMain, taskCommand } from "./cli.ts";
@@ -43,39 +43,13 @@ const GithubReleaseRunSchema = z
   })
   .passthrough();
 
-const GithubReleaseStepSchema = z
-  .object({
-    name: z.string(),
-    number: z.number().int(),
-    status: z.string(),
-    conclusion: z.string().nullable().optional(),
-  })
-  .passthrough();
-
-const GithubReleaseJobSchema = z
-  .object({
-    databaseId: z.number().int().positive(),
-    name: z.string(),
-    status: z.string(),
-    conclusion: z.string().nullable().optional(),
-    steps: z.array(GithubReleaseStepSchema),
-  })
-  .passthrough();
-
-const GithubReleaseRunViewSchema = z
-  .object({
-    status: z.string(),
-    conclusion: z.string().nullable().optional(),
-    jobs: z.array(GithubReleaseJobSchema),
-  })
-  .passthrough();
-
 /** Inputs required to locate and watch one tag-triggered release workflow. */
 export interface WatchReleaseGithubActionsOptions {
   readonly account: ProjectGhAccount;
   readonly head: string;
   readonly root: string;
   readonly tag: string;
+  readonly watch?: boolean;
   readonly pollIntervalMs?: number;
   readonly startTimeoutMs?: number;
 }
@@ -97,65 +71,38 @@ export type SuccessfulReleaseTagResolver = (
   options: ResolveSuccessfulReleaseTagOptions,
 ) => string | undefined;
 
+type ReleaseNotesWriter = (
+  options: Parameters<typeof writeReleaseNotes>[0],
+) => string | Promise<string>;
+
+function startReleaseNotesProcess(
+  options: Pick<
+    Parameters<typeof writeReleaseNotes>[0],
+    "instructions" | "prefix" | "root" | "successfulTag" | "version"
+  >,
+): Promise<void> {
+  const args = serializeArgs(options);
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      fileURLToPath(new URL("./release-notes.ts", import.meta.url)),
+      ...args,
+    ],
+    {
+      cwd: options.root,
+      stdout: "inherit",
+      stderr: "inherit",
+    },
+  );
+  return child.exited.then((code) => {
+    if (code !== 0) throw new Error(`release-note generation failed with exit code ${code}`);
+  });
+}
+
 function githubRepository(account: ProjectGhAccount): string {
   return account.host === "github.com"
     ? account.remote.repository
     : `${account.host}/${account.remote.repository}`;
-}
-
-interface GithubProgressEntry {
-  readonly conclusion?: string | null;
-  readonly key: string;
-  readonly label: string;
-  readonly status: string;
-}
-
-function githubProgressEntries(
-  run: z.infer<typeof GithubReleaseRunViewSchema>,
-): GithubProgressEntry[] {
-  return [
-    {
-      key: "run",
-      label: "release",
-      status: run.status,
-      conclusion: run.conclusion,
-    },
-    ...run.jobs.flatMap((job) => [
-      {
-        key: `job:${job.databaseId}`,
-        label: job.name,
-        status: job.status,
-        conclusion: job.conclusion,
-      },
-      ...job.steps.map((step) => ({
-        key: `job:${job.databaseId}:step:${step.number}`,
-        label: `${job.name} / ${step.name}`,
-        status: step.status,
-        conclusion: step.conclusion,
-      })),
-    ]),
-  ];
-}
-
-function githubProgressMarker(entry: GithubProgressEntry): string {
-  if (entry.status === "completed") {
-    if (entry.conclusion === "success") return "[done]";
-    if (entry.conclusion === "skipped") return "[skip]";
-    return "[fail]";
-  }
-  return entry.status === "in_progress" ? "[run]" : "[wait]";
-}
-
-function reportGithubProgress(
-  run: z.infer<typeof GithubReleaseRunViewSchema>,
-  previous: Map<string, string>,
-): void {
-  for (const entry of githubProgressEntries(run)) {
-    const state = `${entry.status}:${entry.conclusion ?? ""}`;
-    if (previous.get(entry.key) === state) continue;
-    previous.set(entry.key, state);
-    logger.info(`${githubProgressMarker(entry)} ${entry.label}`);
-  }
 }
 
 /** Find the newest release tag whose GitHub Actions release workflow succeeded. */
@@ -218,14 +165,14 @@ export function shouldWatchReleaseGithubActions(
   options: Pick<ReleaseSelectionOptions, "publish"> & { readonly watchGithubActions?: boolean },
   selection: ReturnType<typeof releaseStepSelection>,
 ): boolean {
-  if (options.watchGithubActions === false) return false;
+  if (options.watchGithubActions !== true) return false;
   if (options.publish === "local" && !selection.npm && !selection.pypi && !selection.docs) {
     return false;
   }
   return Object.values(selection).some(Boolean);
 }
 
-/** Wait for a tag-triggered workflow, show live progress, then print its logs. */
+/** Print a tag-triggered workflow URL and optionally wait for it through GitHub CLI. */
 export async function watchReleaseGithubActions(
   options: WatchReleaseGithubActionsOptions,
 ): Promise<void> {
@@ -234,6 +181,7 @@ export async function watchReleaseGithubActions(
     head,
     root,
     tag,
+    watch = true,
     pollIntervalMs = GITHUB_ACTIONS_POLL_INTERVAL_MS,
     startTimeoutMs = GITHUB_ACTIONS_START_TIMEOUT_MS,
   } = options;
@@ -277,62 +225,29 @@ export async function watchReleaseGithubActions(
     return;
   }
 
-  logger.info("watching GitHub Actions release", {
+  logger.info(watch ? "watching GitHub Actions release" : "GitHub Actions release started", {
     repository: account.remote.repository,
     runId: run.databaseId,
     status: run.status,
     url: run.url,
   });
+  if (!watch) return;
   try {
-    const progress = new Map<string, string>();
-    let completed = false;
-    let conclusion: string | null | undefined;
-    while (!completed) {
-      const output = captureTaskCommand(
-        root,
-        "gh",
-        [
-          "run",
-          "view",
-          String(run.databaseId),
-          "--repo",
-          repository,
-          "--json",
-          "status,conclusion,jobs",
-        ],
-        { check: true, env: account.env, stderr: "inherit" },
-      );
-      const parsed = GithubReleaseRunViewSchema.safeParse(parse(output));
-      if (!parsed.success) throw new Error("GitHub returned invalid release progress metadata");
-      reportGithubProgress(parsed.data, progress);
-      completed = parsed.data.status === "completed";
-      conclusion = parsed.data.conclusion;
-      if (!completed) await sleep(pollIntervalMs);
-    }
-    if (conclusion !== "success" && conclusion !== "skipped") {
-      runTaskCommand(
-        root,
-        "gh",
-        ["run", "view", String(run.databaseId), "--repo", repository, "--log-failed"],
-        // gh pipes TTY log output through its pager; release logs must stream inline.
-        { env: { ...account.env, GH_PAGER: "cat" } },
-      );
-    }
+    runTaskCommand(
+      root,
+      "gh",
+      ["run", "watch", String(run.databaseId), "--repo", repository, "--exit-status"],
+      { env: { ...account.env, GH_PAGER: "cat" } },
+    );
   } catch (error) {
-    logger.warn("GitHub Actions release watch stopped; the remote run was not cancelled", {
-      error: toError(error),
-      runId: run.databaseId,
-      url: run.url,
-    });
+    runTaskCommand(
+      root,
+      "gh",
+      ["run", "view", String(run.databaseId), "--repo", repository, "--log-failed"],
+      { env: { ...account.env, GH_PAGER: "cat" }, check: false },
+    );
+    throw error;
   }
-}
-
-/** Whether the root manifest exposes one repository-owned script. */
-function hasPackageScript(root: string, name: string): boolean {
-  const manifest = readJsonFileSync(join(root, "package.json")) as {
-    scripts?: Record<string, string>;
-  };
-  return Boolean(manifest.scripts?.[name]);
 }
 
 function gitHead(root: string, ref: string): string | undefined {
@@ -546,7 +461,7 @@ export async function runRelease(
     readonly releaseNotesText?: string;
     /** Path to complete release notes supplied instead of invoking Genie. */
     readonly releaseNotesFile?: string;
-    readonly writeReleaseNotes?: typeof writeReleaseNotes;
+    readonly writeReleaseNotes?: ReleaseNotesWriter;
     /** After local release actions, wait for and stream the matching GitHub Actions run. */
     readonly watchGithubActions?: boolean;
     readonly githubActionsWatcher?: ReleaseGithubActionsWatcher;
@@ -589,10 +504,6 @@ export async function runRelease(
       env: { ...process.env, ...RELEASE_INSTALL_ENV },
     });
   }
-  if (localValidation && hasPackageScript(root, "eslint:fix")) {
-    runTaskCommand(root, "bun", ["run", "eslint:fix"]);
-  }
-
   prepareReleaseBranch({ branch, remote, root });
 
   runTaskCommand(root, "git", ["fetch", remote, branch, "--tags"]);
@@ -615,12 +526,14 @@ export async function runRelease(
   }
 
   runTaskCommand(root, "bun", ["run", "version:check"]);
-  for (const task of localValidation ? (options.validationTasks ?? []) : []) {
-    runTaskCommand(root, "bun", ["run", task]);
-  }
-  if ((options.releaseNotes ?? true) && (options.bump ?? true)) {
+  const shouldWriteReleaseNotes = (options.releaseNotes ?? true) && (options.bump ?? true);
+  const suppliedReleaseNotes =
+    options.releaseNotesText !== undefined || options.releaseNotesFile !== undefined;
+  let releaseNotesOptions: Parameters<typeof writeReleaseNotes>[0] | undefined;
+  let releaseNotesGeneration: Promise<unknown> | undefined;
+  if (shouldWriteReleaseNotes) {
     let successfulTag: string | undefined;
-    if (options.releaseNotesText === undefined && options.releaseNotesFile === undefined) {
+    if (!suppliedReleaseNotes) {
       const account = getGithubAccount();
       if (account) {
         successfulTag = (options.resolveSuccessfulReleaseTag ?? resolveSuccessfulReleaseTag)({
@@ -634,7 +547,7 @@ export async function runRelease(
         });
       }
     }
-    (options.writeReleaseNotes ?? writeReleaseNotes)({
+    releaseNotesOptions = {
       prefix,
       root,
       successfulTag,
@@ -642,7 +555,22 @@ export async function runRelease(
       content: options.releaseNotesText,
       file: options.releaseNotesFile,
       instructions: options.releaseNotesInstructions,
-    });
+    };
+    if (!suppliedReleaseNotes) {
+      releaseNotesGeneration = options.writeReleaseNotes
+        ? Promise.resolve(options.writeReleaseNotes(releaseNotesOptions))
+        : startReleaseNotesProcess(releaseNotesOptions);
+    }
+  }
+  for (const task of localValidation ? (options.validationTasks ?? []) : []) {
+    runTaskCommand(root, "bun", ["run", task]);
+  }
+  if (releaseNotesOptions) {
+    if (suppliedReleaseNotes) {
+      await (options.writeReleaseNotes ?? writeReleaseNotes)(releaseNotesOptions);
+    } else {
+      await releaseNotesGeneration;
+    }
   }
   const status = captureTaskCommand(
     root,
@@ -714,7 +642,10 @@ export async function runRelease(
     ]);
   }
 
-  if (shouldWatchReleaseGithubActions(options, selection)) {
+  const hasRemoteReleaseWork =
+    Object.values(selection).some(Boolean) &&
+    !(options.publish === "local" && !selection.npm && !selection.pypi && !selection.docs);
+  if (hasRemoteReleaseWork) {
     const account = getGithubAccount();
     if (account) {
       await (options.githubActionsWatcher ?? watchReleaseGithubActions)({
@@ -722,9 +653,10 @@ export async function runRelease(
         head,
         root,
         tag,
+        watch: shouldWatchReleaseGithubActions(options, selection),
       });
     } else {
-      logger.info("skipping GitHub Actions release watch: no authenticated account", {
+      logger.info("GitHub Actions release URL is unavailable: no authenticated account", {
         remote,
         tag,
       });
@@ -771,8 +703,8 @@ export const ReleaseOptionsSchema = z.object({
     .describe("Repeat release validation tasks in the tag-triggered GitHub Actions workflow"),
   watchGithubActions: z
     .boolean()
-    .default(true)
-    .describe("Wait for and log the tag-triggered GitHub Actions release"),
+    .default(false)
+    .describe("Wait for the tag-triggered GitHub Actions release to complete"),
   releaseNotes: z
     .boolean()
     .default(true)

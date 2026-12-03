@@ -120,8 +120,9 @@ describe("workspace version synthesis", () => {
     }
   });
 
-  it("runs synthesis twice so cross-package generators converge", () => {
+  it("synthesizes once and leaves a following synthesis with no additional diff", () => {
     const outdir = mkdtempSync(join(tmpdir(), "workspace-bump-synth-"));
+    const countPath = join(outdir, "..", `${outdir.split("/").at(-1)}-synth-count`);
     try {
       writeWorkspaceVersion(outdir, "1.2.3");
       writeFileSync(join(outdir, "package.json"), '{"name":"fixture","private":true}\n');
@@ -129,9 +130,10 @@ describe("workspace version synthesis", () => {
         join(outdir, ".projenrc.ts"),
         [
           'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
-          'const path = "synth-count";',
-          'const count = existsSync(path) ? Number(readFileSync(path, "utf8")) : 0;',
-          "writeFileSync(path, String(count + 1));",
+          'const countPath = process.env.SYNTH_COUNT_PATH!;',
+          'const count = existsSync(countPath) ? Number(readFileSync(countPath, "utf8")) : 0;',
+          'writeFileSync(countPath, String(count + 1));',
+          'writeFileSync("generated.txt", readFileSync("VERSION", "utf8"));',
           "",
         ].join("\n"),
       );
@@ -139,13 +141,22 @@ describe("workspace version synthesis", () => {
       execFileSync(
         process.execPath,
         [join(import.meta.dirname, "..", "tasks", "bump.ts"), "--level", "patch"],
-        { cwd: outdir, stdio: "pipe" },
+        { cwd: outdir, env: { ...process.env, SYNTH_COUNT_PATH: countPath }, stdio: "pipe" },
       );
 
       assert.equal(readFileSync(join(outdir, "VERSION"), "utf8"), "1.2.4\n");
-      assert.equal(readFileSync(join(outdir, "synth-count"), "utf8"), "2");
+      assert.equal(readFileSync(countPath, "utf8"), "1");
+      const before = readFileSync(join(outdir, "generated.txt"), "utf8");
+      execFileSync(process.execPath, [join(outdir, ".projenrc.ts")], {
+        cwd: outdir,
+        env: { ...process.env, SYNTH_COUNT_PATH: countPath },
+        stdio: "pipe",
+      });
+      const after = readFileSync(join(outdir, "generated.txt"), "utf8");
+      assert.equal(after, before);
     } finally {
       rmSync(outdir, { recursive: true, force: true });
+      rmSync(countPath, { force: true });
     }
   });
 });

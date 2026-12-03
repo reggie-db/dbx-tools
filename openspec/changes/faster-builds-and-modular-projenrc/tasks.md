@@ -2,17 +2,17 @@
 
 ## 1. Baseline and safety
 
-- [ ] 1.1 Record baseline timings in `timings.md` for `bunx projen`, `pre-compile`, `compile` (cold and warm), each ESLint root, `py:lint`, `test:unit`, `test:integration`, and `py:test`, plus peak RSS. Use `/usr/bin/time -l` in a clean worktree. Also record the current ESLint error list and the union of unit-test failures across three runs. Verify by checking that `timings.md` contains every row.
-- [ ] 1.2 Scope stale-binding cleanup in `projen/src/python-node-bindings.ts` to recorded Python package module directories, and remove the repository walk (D7). Add a test with a fixture tree containing `.claude/worktrees/x/.../_generated/node` that must survive synthesis and `python-node-bindings`. Verify that test plus `bun test projen/test` for bindings.
-- [ ] 1.3 Add `.claude/worktrees/` and `.claude/settings.local.json` through `project.gitignore` (D8). Verify that `git status` no longer lists `.claude/worktrees`, and that the generated `.prettierignore` and `.slopconfig.yaml` contain the entries.
+- [x] 1.1 Record baseline timings in `timings.md` for `bunx projen`, `pre-compile`, `compile` (cold and warm), each ESLint root, `py:lint`, `test:unit`, `test:integration`, and `py:test`, plus peak RSS. Use `/usr/bin/time -l` in a clean worktree. Also record the current ESLint error list and the union of unit-test failures across three runs. Verify by checking that `timings.md` contains every row.
+- [x] 1.2 Scope stale-binding cleanup in `projen/src/python-node-bindings.ts` to recorded Python package module directories, and remove the repository walk (D7). Add a test with a fixture tree containing `.claude/worktrees/x/.../_generated/node` that must survive synthesis and `python-node-bindings`. Verify that test plus `bun test projen/test` for bindings.
+- [x] 1.3 Add `.claude/worktrees/` and `.claude/settings.local.json` through `project.gitignore` (D8). Verify that `git status` no longer lists `.claude/worktrees`, and that the generated `.prettierignore` and `.slopconfig.yaml` contain the entries.
 
 ## 2. Release quick wins (no `.projenrc.ts` edits)
 
-- [ ] 2.1 Change `watchGithubActions` to default to false, and print the tag-triggered run URL after push. Replace the 2-second poll loop with `gh run watch --exit-status` when watching (D10). Verify with updated `release-command` tests covering both the default and the watched path, and with `release --help` output.
-- [ ] 2.2 Remove the `eslint:fix` step from release validation. Verify with a release-command test asserting that the validation step list contains a single ESLint run and no fix pass.
-- [ ] 2.3 Start release-note generation concurrently with validation, await it before committing, and skip it when `--release-notes-text` or `--release-notes-file` is given. Verify with release-notes tests covering the supplied-notes and generated-notes paths.
-- [ ] 2.4 Make `bump` synthesize once (`projen/tasks/bump.ts:46-47`). If a second pass proves necessary, fix the `VERSION` load-order cause instead. Verify with a test that runs `bump` in a fixture and asserts that a following synthesis produces no diff.
-- [ ] 2.5 Update the Releases section of `AGENTS.md` and the release reference in `projen/README.md` for the non-blocking default and the watch flag. Verify with `bun run docs:link-check` and by regenerating `release --help` docs.
+- [x] 2.1 Change `watchGithubActions` to default to false, and print the tag-triggered run URL after push. Replace the 2-second poll loop with `gh run watch --exit-status` when watching (D10). Verify with updated `release-command` tests covering both the default and the watched path, and with `release --help` output.
+- [x] 2.2 Remove the `eslint:fix` step from release validation. Verify with a release-command test asserting that the validation step list contains a single ESLint run and no fix pass.
+- [x] 2.3 Start release-note generation concurrently with validation, await it before committing, and skip it when `--release-notes-text` or `--release-notes-file` is given. Verify with release-notes tests covering the supplied-notes and generated-notes paths.
+- [x] 2.4 Make `bump` synthesize once (`projen/tasks/bump.ts:46-47`). If a second pass proves necessary, fix the `VERSION` load-order cause instead. Verify with a test that runs `bump` in a fixture and asserts that a following synthesis produces no diff.
+- [x] 2.5 Update the Releases section of `AGENTS.md` and the release reference in `projen/README.md` for the non-blocking default and the watch flag. Verify with `bun run docs:link-check` and by regenerating `release --help` docs.
 
 ## 3. Modular `projenrc/` (pure refactor)
 

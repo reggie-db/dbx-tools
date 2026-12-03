@@ -66,6 +66,126 @@ describe("serving request sanitize", () => {
     assert.equal(rewriteServingBody(body), body);
   });
 
+  it("removes unsupported metadata recursively from Gemini tool schemas", () => {
+    const body = JSON.stringify({
+      model: "databricks-gemini-3-8-flash",
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "write_file",
+            description: "Write a file",
+            parameters: {
+              $schema: "https://json-schema.org/draft/2020-12/schema",
+              type: "object",
+              appkitTool: true,
+              properties: {
+                path: { type: "string", readOnly: true },
+                options: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      overwrite: { type: "boolean", "x-optional": true },
+                    },
+                  },
+                },
+              },
+              required: ["path"],
+              additionalProperties: false,
+            },
+          },
+        },
+      ],
+    });
+
+    assert.deepEqual(JSON.parse(rewriteServingBody(body)), {
+      model: "databricks-gemini-3-8-flash",
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "write_file",
+            description: "Write a file",
+            parameters: {
+              type: "object",
+              properties: {
+                path: { type: "string" },
+                options: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: { overwrite: { type: "boolean" } },
+                  },
+                },
+              },
+              required: ["path"],
+              additionalProperties: false,
+            },
+          },
+        },
+      ],
+    });
+  });
+
+  it("does not remove Gemini-incompatible schema metadata for other model families", () => {
+    const body = JSON.stringify({
+      model: "databricks-gpt-6-astra",
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "write_file",
+            parameters: {
+              $schema: "https://json-schema.org/draft/2020-12/schema",
+              type: "object",
+              properties: { path: { type: "string", readOnly: true } },
+            },
+          },
+        },
+      ],
+    });
+
+    assert.equal(rewriteServingBody(body), body);
+  });
+
+  it("uses the configured Gemini model when the request body omits its model", async () => {
+    let received: Request | undefined;
+    const wrapped = createDatabricksServingFetch(
+      async (input, init) => {
+        received = new Request(input, init);
+        return Response.json({});
+      },
+      "https://example.com/",
+      "databricks-gemini-3-8-flash",
+    );
+
+    await wrapped(
+      new Request("https://example.com/serving-endpoints/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({
+          tools: [
+            {
+              type: "function",
+              function: {
+                name: "write_file",
+                parameters: {
+                  $schema: "https://json-schema.org/draft/2020-12/schema",
+                  type: "object",
+                },
+              },
+            },
+          ],
+        }),
+      }),
+    );
+
+    assert.ok(received);
+    const rewritten = JSON.parse(await received.text());
+    assert.equal(rewritten.tools[0].function.parameters.$schema, undefined);
+    assert.equal(rewritten.tools[0].function.parameters.type, "object");
+  });
+
   it("rewrites a Request-owned body and drops stale byte headers", async () => {
     const request = new Request("https://example.com/serving-endpoints/chat/completions", {
       method: "POST",

@@ -162,7 +162,7 @@ export function createDatabricksServingFetch(
   modelId?: string,
 ): typeof globalThis.fetch {
   return (async (input, init) => {
-    const rewritten = await rewriteServingRequest(input, init);
+    const rewritten = await rewriteServingRequest(input, init, modelId);
     const routed = routeServingChatRequest(rewritten, host, modelId);
     const response = await fetcher(routed.input, routed.init);
     return repairServingResponse(response);

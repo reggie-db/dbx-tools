@@ -37,6 +37,8 @@
 **/*-lock.yaml
 **/*-lock.yml
 **/*.lock
+.claude/worktrees/
+.claude/settings.local.json
 .eslintrc.json
 .gitattributes
 .github/pull_request_template.md

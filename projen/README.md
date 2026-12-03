@@ -591,11 +591,12 @@ Pass `--no-bump` only to release an existing synchronized local bump. The tag
 workflow verifies that the tag points at the exact `origin/main` commit. A newer
 tag cancels the previous release run, including leftover publish, wait, and docs
 jobs. The local task completes local publication and demo deployment first, then
-waits for this workflow by default. It prints the initial job and step state, then only
-append-only status changes, without annotations. Successful runs omit full logs;
-unsuccessful runs print failed-step logs only. Local-only releases and
-repositories without a resolved authenticated GitHub account skip the watcher.
-Stopping the local watcher does not cancel the remote run.
+prints the tag-triggered workflow URL and returns without waiting for remote jobs.
+Pass `--watch-github-actions` to block through `gh run watch --exit-status`; a
+failed remote run then fails the local command and prints failed-step logs.
+Local-only releases and repositories without a resolved authenticated GitHub
+account cannot print or watch the run. Stopping an opt-in local watcher does not
+cancel the remote run.
 
 One `build-release` job installs workspace dependencies, optionally repeats
 validation, packs the npm archives, builds all Python distributions, and builds
@@ -635,24 +636,24 @@ fallback, and deploys it. When auth selects a profile, the deploy passes that
 resolved profile explicitly to every bundle command. The deployment selection
 and profile are not recorded in the annotated tag.
 
-After bump and configured validation, release writes
+After bump, release starts generating
 `docs/releases/vX.Y.Z.md` with `dbx genie exec -C "$PWD" --sandbox read-only
---ephemeral -o`. It first finds the newest tag whose GitHub Actions release
+--ephemeral -o` concurrently with configured validation. It first finds the
+newest tag whose GitHub Actions release
 workflow succeeded, then asks Genie for cumulative notes from that deployed
 baseline through HEAD. Newer failed-release tags and their notes remain source
 material instead of shortening the delta to a retry-only workflow fix. The
 standard prompt cannot run validation commands. Failures fall back to a short
 git-log summary from the same successful baseline. Notes are committed with the
-version bump, not stored in the annotated tag, and are omitted for an existing
-committed bump.
+version bump only after validation succeeds, not stored in the annotated tag,
+and are omitted for an existing committed bump. Supplied notes skip generation.
 
 Automatic installation retains Projen's manifest-based install trigger; the
 other install modes force installation or reuse the current dependency tree.
-Local release validation runs by default: it runs `eslint:fix` before branch
-preparation and bump, then runs the selected fail-closed tasks. The tag-triggered
-workflow does not repeat those tasks unless `--ci-validation` is passed. CI
-rebuilds selected release artifacts instead of checking generated-source
-fingerprints.
+Local release validation runs by default and executes each selected fail-closed
+task once without a mutation pass. The tag-triggered workflow does not repeat
+those tasks unless `--ci-validation` is passed. CI rebuilds selected release
+artifacts instead of checking generated-source fingerprints.
 
 Scopes select artifacts, not the normal commit and tag-push transaction.
 The annotated tag records CI step selections, so publishing a selected scope does
@@ -814,8 +815,8 @@ release [options]
 | `--no-validation`                      | Disable run release validation tasks locally before publishing                                                                                                    |
 | `-c, --ci-validation`                  | Repeat release validation tasks in the tag-triggered GitHub Actions workflow (default: false, env: PROJEN_RELEASE_CI_VALIDATION)                                  |
 | `--no-ci-validation`                   | Disable repeat release validation tasks in the tag-triggered github actions workflow                                                                              |
-| `-w, --watch-github-actions`           | Wait for and log the tag-triggered GitHub Actions release (default: true, env: PROJEN_RELEASE_WATCH_GITHUB_ACTIONS)                                               |
-| `--no-watch-github-actions`            | Disable wait for and log the tag-triggered github actions release                                                                                                 |
+| `-w, --watch-github-actions`           | Wait for the tag-triggered GitHub Actions release to complete (default: false, env: PROJEN_RELEASE_WATCH_GITHUB_ACTIONS)                                          |
+| `--no-watch-github-actions`            | Disable wait for the tag-triggered github actions release to complete                                                                                             |
 | `--release-notes`                      | Generate and commit release notes for a new version bump (default: true, env: PROJEN_RELEASE_RELEASE_NOTES)                                                       |
 | `--no-release-notes`                   | Disable generate and commit release notes for a new version bump                                                                                                  |
 | `--release-notes-text <value>`         | Write supplied release-note Markdown without invoking Genie (env: PROJEN_RELEASE_RELEASE_NOTES_TEXT)                                                              |

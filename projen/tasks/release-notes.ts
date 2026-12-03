@@ -10,8 +10,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { log } from "@dbx-tools/shared-core";
+import { z } from "zod";
 
 import { captureTaskCommand, tryTaskCommand } from "../src/_task-command.ts";
+import { runTaskMain } from "./cli.ts";
 
 const logger = log.logger("projen:release-notes");
 
@@ -140,3 +142,20 @@ function readNotes(path: string): string {
     return "";
   }
 }
+
+const ReleaseNotesTaskOptionsSchema = z.object({
+  prefix: z.string().describe("Release tag prefix"),
+  root: z.string().trim().min(1).describe("Repository root"),
+  successfulTag: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("Latest tag whose release workflow completed successfully"),
+  version: z.string().trim().min(1).describe("Release version"),
+  instructions: z.string().optional().describe("Additional release-note instructions"),
+});
+
+await runTaskMain(import.meta, ReleaseNotesTaskOptionsSchema, (options) => {
+  writeReleaseNotes(options);
+});

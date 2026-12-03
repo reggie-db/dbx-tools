@@ -89,6 +89,8 @@ packages/demo/.databricks
 .release/
 !/.github/workflows/release.yml
 !/.github/workflows/docs.yml
+.claude/worktrees/
+.claude/settings.local.json
 .codex/
 .docs-build/
 .astro/

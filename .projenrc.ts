@@ -312,6 +312,8 @@ root.addTask("shared-core:usage", {
 // generated files and silently void every `!` negation projen emits for them.
 // Whole directories, since nothing inside any of them is ever committed.
 root.gitignore.addPatterns(
+  ".claude/worktrees/",
+  ".claude/settings.local.json",
   ".codex/",
   ".docs-build/",
   ".astro/",
@@ -320,6 +322,8 @@ root.gitignore.addPatterns(
   "test-results/",
   "**/.logs/",
 );
+root.prettier?.addIgnorePattern(".claude/worktrees/");
+root.prettier?.addIgnorePattern(".claude/settings.local.json");
 
 // Generated brand packages and design experiments stay local.
 root.gitignore.addPatterns(

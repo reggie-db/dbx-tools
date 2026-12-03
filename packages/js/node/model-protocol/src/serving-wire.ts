@@ -34,11 +34,20 @@ const REASONING_PART_TYPES: ReadonlySet<string> = new Set([
   "redacted_thinking",
 ]);
 
+const GEMINI_UNSUPPORTED_SCHEMA_FIELDS: ReadonlySet<string> = new Set([
+  "$schema",
+  "x-optional",
+  "readOnly",
+  "appkitTool",
+]);
+
 /** Sanitize a serialized Chat Completions request when provider quirks require it. */
-export function rewriteServingBody(body: string): string {
+export function rewriteServingBody(body: string, configuredModelId?: string): string {
   const parsed = parseRecord(body);
   if (!parsed) return body;
   let changed = stripUnsupportedChatFields(parsed).length > 0;
+  const model = trimToNull(parsed.model) ?? trimToNull(configuredModelId);
+  if (model && isGeminiModel(model)) changed = sanitizeGeminiToolSchemas(parsed) || changed;
   if (Array.isArray(parsed.messages)) {
     const messages = parsed.messages as ServingChatMessage[];
     const stripped = stripReasoningFromServingMessages(messages);
@@ -52,10 +61,11 @@ export function rewriteServingBody(body: string): string {
 export async function rewriteServingRequest(
   input: Parameters<typeof fetch>[0],
   init?: Parameters<typeof fetch>[1],
+  configuredModelId?: string,
 ): Promise<RewrittenServingRequest> {
   const request = new Request(input, init);
   const body = await request.clone().text();
-  const rewritten = rewriteServingBody(body);
+  const rewritten = rewriteServingBody(body, configuredModelId);
   if (rewritten === body) return { input, init, body };
   const headers = new Headers(request.headers);
   headers.delete("content-length");
@@ -65,6 +75,44 @@ export async function rewriteServingRequest(
     init: undefined,
     body: rewritten,
   };
+}
+
+function isGeminiModel(model: string): boolean {
+  return /(?:^|[./_-])gemini(?:[./_-]|$)/i.test(model);
+}
+
+function sanitizeGeminiToolSchemas(request: Record<string, unknown>): boolean {
+  if (!Array.isArray(request.tools)) return false;
+  let changed = false;
+  for (const tool of request.tools) {
+    if (!tool || typeof tool !== "object" || Array.isArray(tool)) continue;
+    const definition = (tool as Record<string, unknown>).function;
+    if (!definition || typeof definition !== "object" || Array.isArray(definition)) continue;
+    const parameters = (definition as Record<string, unknown>).parameters;
+    if (!parameters || typeof parameters !== "object") continue;
+    changed = stripSchemaFields(parameters) || changed;
+  }
+  return changed;
+}
+
+function stripSchemaFields(value: object): boolean {
+  let changed = false;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (item && typeof item === "object") changed = stripSchemaFields(item) || changed;
+    }
+    return changed;
+  }
+  const record = value as Record<string, unknown>;
+  for (const [key, child] of Object.entries(record)) {
+    if (GEMINI_UNSUPPORTED_SCHEMA_FIELDS.has(key)) {
+      delete record[key];
+      changed = true;
+      continue;
+    }
+    if (child && typeof child === "object") changed = stripSchemaFields(child) || changed;
+  }
+  return changed;
 }
 
 /** Remove provider reasoning blocks that cannot be replayed safely. */

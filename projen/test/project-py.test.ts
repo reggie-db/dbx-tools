@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -454,9 +455,17 @@ describe("DBXToolsPythonWorkspace", () => {
         ({ packageOptions }) => packageOptions.directory === "auth",
       );
       assert.deepEqual(authPackage?.packageOptions.internalDependencies, ["node-runtime"]);
+      const agentOwnedBinding = join(
+        bindingsOutdir,
+        ".claude/worktrees/x/python/packages/auth/src/fixture/auth/_generated/node/keep.py",
+      );
+      mkdirSync(resolve(agentOwnedBinding, ".."), { recursive: true });
+      writeFileSync(agentOwnedBinding, "keep = True\n");
 
       project.synth();
+      assert.equal(existsSync(agentOwnedBinding), true);
       generatePythonNodeBindings(bindingsOutdir);
+      assert.equal(existsSync(agentOwnedBinding), true);
 
       const packagePyproject = join(bindingsOutdir, "python/packages/auth/pyproject.toml");
       const pyproject = parse(readFileSync(packagePyproject, "utf8")) as {
@@ -560,12 +569,19 @@ describe("DBXToolsPythonWorkspace", () => {
           .filter((task) => task?.startsWith("python-node-")),
         ["python-node-runtime:check", "python-node-bindings:check"],
       );
-      rmSync(packagePyproject);
+      chmodSync(packagePyproject, 0o644);
+      writeFileSync(
+        packagePyproject,
+        ["[tool.uv.build-backend]", 'module-name = "fixture.auth"', 'module-root = "src"', ""].join(
+          "\n",
+        ),
+      );
       generatePythonNodeBindings(bindingsOutdir);
       assert.equal(
         existsSync(join(bindingsOutdir, "python/packages/auth/src/fixture/auth/_generated/node")),
         false,
       );
+      assert.equal(existsSync(agentOwnedBinding), true);
     } finally {
       rmSync(bindingsOutdir, { recursive: true, force: true });
     }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -17,19 +17,34 @@ afterEach(() => {
 });
 
 describe("generatePythonNodeBindings", () => {
-  it("fails check mode when an unconfigured generated directory remains", () => {
+  it("cleans only stale bindings beneath recorded Python package modules", () => {
     const root = mkdtempSync(join(tmpdir(), "python-node-binding-check-"));
     temporaryDirectories.push(root);
-    const stale = join(root, "python/pkg/src/fixture/_generated/node");
+    const packageDirectory = join(root, "python/pkg");
+    mkdirSync(packageDirectory, { recursive: true });
+    writeFileSync(
+      join(packageDirectory, "pyproject.toml"),
+      ["[tool.uv.build-backend]", 'module-name = "fixture"', 'module-root = "src"', ""].join("\n"),
+    );
+    const stale = join(packageDirectory, "src/fixture/_generated/node");
     mkdirSync(stale, { recursive: true });
     writeFileSync(join(stale, "stale.py"), "stale = True\n");
+    const agentOwned = join(root, ".claude/worktrees/x/python/pkg/src/fixture/_generated/node");
+    mkdirSync(agentOwned, { recursive: true });
+    writeFileSync(join(agentOwned, "keep.py"), "keep = True\n");
 
     assert.throws(
       () => generatePythonNodeBindings(root, { check: true }),
-      /Generated Node binding directories are stale/,
+      (error: Error) => {
+        assert.match(error.message, /Generated Node binding directories are stale/);
+        assert.match(error.message, /python\/pkg\/src\/fixture\/_generated\/node/);
+        assert.doesNotMatch(error.message, /\.claude/);
+        return true;
+      },
     );
     generatePythonNodeBindings(root);
-    assert.throws(() => writeFileSync(join(stale, "still-present"), ""), /ENOENT/);
+    assert.equal(existsSync(stale), false);
+    assert.equal(existsSync(join(agentOwned, "keep.py")), true);
   });
 });
 

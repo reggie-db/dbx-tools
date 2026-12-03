@@ -105,9 +105,10 @@ export function generatePythonNodeBindings(
       directories.add(relative(projectRoot, join(config.moduleDirectory, "_generated", "node")));
     }
   }
-  const stale = existingBindingDirectories(projectRoot).filter(
-    (directory) => !directories.has(directory),
-  );
+  const stale = existingBindingDirectories(
+    projectRoot,
+    pythonPackageModuleDirectories(projectRoot),
+  ).filter((directory) => !directories.has(directory));
   if (stale.length > 0 && options.check) {
     throw new Error(
       `Generated Node binding directories are stale:\n${stale.map((directory) => `  ${directory}`).join("\n")}`,
@@ -344,31 +345,47 @@ export function pythonNodeBindingProjects(projectRoot: string): string[] {
   ].sort();
 }
 
-function existingBindingDirectories(projectRoot: string): string[] {
+function pythonPackageModuleDirectories(projectRoot: string): string[] {
   const directories = new Set<string>();
-  const ignored = new Set([
-    ".git",
-    ".mypy_cache",
-    ".pytest_cache",
-    ".ruff_cache",
-    ".venv",
-    "__pycache__",
-    "dist",
-    "node_modules",
-  ]);
-  const visit = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (!entry.isDirectory() || ignored.has(entry.name)) continue;
-      const path = join(directory, entry.name);
-      if (entry.name === "node" && basename(directory) === "_generated") {
-        directories.add(relative(projectRoot, path));
-        continue;
-      }
-      visit(path);
+  for (const file of findFilesSync("**/pyproject.toml", { cwd: projectRoot })) {
+    const manifest = parse(readFileSync(resolve(projectRoot, file), "utf8")) as {
+      tool?: {
+        uv?: {
+          "build-backend"?: {
+            "module-name"?: unknown;
+            "module-root"?: unknown;
+          };
+        };
+      };
+    };
+    const backend = manifest.tool?.uv?.["build-backend"];
+    if (
+      typeof backend?.["module-name"] !== "string" ||
+      typeof backend["module-root"] !== "string"
+    ) {
+      continue;
     }
-  };
-  visit(projectRoot);
+    directories.add(
+      resolve(
+        projectRoot,
+        dirname(file),
+        backend["module-root"],
+        ...backend["module-name"].split("."),
+      ),
+    );
+  }
   return [...directories].sort();
+}
+
+function existingBindingDirectories(
+  projectRoot: string,
+  moduleDirectories: readonly string[],
+): string[] {
+  return moduleDirectories
+    .map((directory) => join(directory, "_generated", "node"))
+    .filter(existsSync)
+    .map((directory) => relative(projectRoot, directory))
+    .sort();
 }
 
 /** Resolve one Python package's Node binding configurations and conventional outputs. */

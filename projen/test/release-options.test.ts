@@ -42,8 +42,8 @@ describe("per-run release selection", () => {
     assert.equal(options.localPublish, true);
     assert.equal(options.demoDeploy, undefined);
     assert.equal(options.releaseNotes, true);
-    assert.equal(options.watchGithubActions, true);
-    assert.equal(shouldWatchReleaseGithubActions(options, releaseStepSelection(options)), true);
+    assert.equal(options.watchGithubActions, false);
+    assert.equal(shouldWatchReleaseGithubActions(options, releaseStepSelection(options)), false);
     assert.equal(releaseTagAnnotation("v1.2.3", releaseStepSelection(options)), "v1.2.3");
     assert.equal(releasePublishesLocally(options.publish), true);
   });
@@ -97,14 +97,19 @@ describe("per-run release selection", () => {
     });
   });
 
-  it("can disable GitHub Actions watching and skips local-only releases", async () => {
-    const disabled = await flags(["--no-watch-github-actions"]);
-    assert.equal(disabled.watchGithubActions, false);
-    assert.equal(shouldWatchReleaseGithubActions(disabled, releaseStepSelection(disabled)), false);
+  it("can enable GitHub Actions watching and skips local-only releases", async () => {
+    const enabled = await flags(["--watch-github-actions"]);
+    assert.equal(enabled.watchGithubActions, true);
+    assert.equal(shouldWatchReleaseGithubActions(enabled, releaseStepSelection(enabled)), true);
 
-    const local = await flags(["--publish", "local"]);
+    const local = await flags(["--publish", "local", "--watch-github-actions"]);
     assert.equal(shouldWatchReleaseGithubActions(local, releaseStepSelection(local)), false);
-    const localWithDocs = await flags(["--publish", "local", "--docs"]);
+    const localWithDocs = await flags([
+      "--publish",
+      "local",
+      "--docs",
+      "--watch-github-actions",
+    ]);
     assert.equal(
       shouldWatchReleaseGithubActions(localWithDocs, releaseStepSelection(localWithDocs)),
       true,

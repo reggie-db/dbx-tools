@@ -41,10 +41,7 @@ export const main = await runTaskMain(import.meta, BumpOptionsSchema, (options) 
   if (options.synth) {
     const env = { ...process.env };
     delete env.PROJEN_DISABLE_POST;
-    const synth = (): void =>
-      runTaskCommand(root, process.execPath, [join(root, ".projenrc.ts")], { env });
-    synth();
-    synth();
+    runTaskCommand(root, process.execPath, [join(root, ".projenrc.ts")], { env });
   }
   logger.success(`workspace version synchronized at ${next.version}`);
 });
