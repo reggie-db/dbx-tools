@@ -191,6 +191,7 @@ resources:
             metrics_table: ${var.telemetry_schema}.${var.telemetry_table_prefix}_otel_metrics
       user_api_scopes:
         - ai-gateway
+        - ai-functions
         - model-serving
         - sql
         - genie
