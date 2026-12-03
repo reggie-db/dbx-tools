@@ -5,13 +5,9 @@
  */
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import {
-  modelCatalogPolicyRecordFor,
-  modelCatalog,
-  policy,
-  selection,
-  type ListServingEndpointsOptions,
-} from "@dbx-tools/model";
+import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
+import type { ModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
+import { modelCatalogPolicyRecordFor, modelCatalog, policy, selection } from "@dbx-tools/model";
 import { log } from "@dbx-tools/shared-core";
 import {
   ModelClass,
@@ -36,6 +32,7 @@ export interface ModelRegistry {
   search(query: string): Promise<ModelTarget[]>;
   resolve(model?: string, options?: ModelRegistryResolveOptions): Promise<ModelTarget | undefined>;
   refresh(): Promise<void>;
+  close?(): Promise<void>;
 }
 
 /** Configuration for {@link DatabricksModelRegistry}. */
@@ -45,14 +42,12 @@ export interface ModelRegistryOptions {
   readonly preferSystemModels?: boolean;
   /** Discover models with this client instead of the AppKit execution context. */
   readonly client?: WorkspaceClient;
-  /** Trusted credential identity used to isolate cached catalogues for an injected client. */
-  readonly cacheIdentity?: string;
 }
 
 interface RegistryContext {
   readonly client: WorkspaceClient;
   readonly host: string;
-  readonly identity?: string;
+  readonly catalogKey: string;
 }
 
 /** Model registry backed by the active AppKit execution context. */
@@ -61,24 +56,20 @@ export class DatabricksModelRegistry implements ModelRegistry {
   private readonly overrides: readonly ModelCapabilityOverride[];
   private readonly preferSystemModels: boolean;
   private readonly client: WorkspaceClient | undefined;
-  private readonly cacheIdentity: string | undefined;
+  private readonly catalogs = new Map<string, Promise<ModelCatalogClient>>();
 
   constructor(options: ModelRegistryOptions = {}) {
     this.ttlMs = positiveTtl(options.ttlMs);
     this.overrides = options.overrides ?? [];
     this.preferSystemModels = options.preferSystemModels ?? false;
     this.client = options.client;
-    this.cacheIdentity = options.cacheIdentity;
   }
 
   async list(): Promise<ModelTarget[]> {
     const context = await this.context();
     logger.debug("loading catalogue", { host: context.host, ttlMs: this.ttlMs });
-    const endpoints = await modelCatalog.listServingEndpoints(
-      context.client,
-      context.host,
-      catalogueOptions(context, this.ttlMs),
-    );
+    const catalog = await this.catalog(context);
+    const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
     const targets = endpoints.map((endpoint) => this.target(endpoint));
     logger.debug("loaded catalogue", {
       endpointCount: endpoints.length,
@@ -172,16 +163,28 @@ export class DatabricksModelRegistry implements ModelRegistry {
 
   async refresh(): Promise<void> {
     const context = await this.context();
-    logger.debug("clearing catalogue", { host: context.host });
-    if (context.identity) {
-      await modelCatalog.clearServingEndpointsCache(context.host, context.identity);
-    }
-    await modelCatalog.listServingEndpoints(
-      context.client,
-      context.host,
-      catalogueOptions(context, this.ttlMs),
-    );
+    logger.debug("refreshing catalogue", { host: context.host });
+    const catalog = await this.catalog(context);
+    await catalog.refreshWorkspace();
     logger.debug("refreshed catalogue", { host: context.host });
+  }
+
+  async close(): Promise<void> {
+    const catalogs = [...this.catalogs.values()];
+    this.catalogs.clear();
+    await Promise.all(catalogs.map(async (catalog) => (await catalog).close()));
+  }
+
+  private catalog(context: RegistryContext): Promise<ModelCatalogClient> {
+    let catalog = this.catalogs.get(context.catalogKey);
+    if (!catalog) {
+      catalog = createModelCatalogClient(undefined, {
+        modelServingClient: modelCatalog.modelServingClientOption(context.client, context.host),
+        workspaceCache: { refreshAfterMs: this.ttlMs },
+      });
+      this.catalogs.set(context.catalogKey, catalog);
+    }
+    return catalog;
   }
 
   private target(endpoint: ServingEndpointSummary): ModelTarget {
@@ -247,18 +250,11 @@ export class DatabricksModelRegistry implements ModelRegistry {
       return {
         client: this.client,
         host,
-        ...(this.cacheIdentity ? { identity: this.cacheIdentity } : {}),
+        catalogKey: "injected",
       };
     }
     return registryContext();
   }
-}
-
-function catalogueOptions(context: RegistryContext, ttlMs: number): ListServingEndpointsOptions {
-  return {
-    ttlMs,
-    ...(context.identity ? { cacheIdentity: context.identity } : {}),
-  };
 }
 
 async function registryContext(): Promise<RegistryContext> {
@@ -267,7 +263,7 @@ async function registryContext(): Promise<RegistryContext> {
   return {
     client: context.client,
     host,
-    identity: "userId" in context ? context.userId : context.serviceUserId,
+    catalogKey: `execution:${"userId" in context ? context.userId : context.serviceUserId}`,
   };
 }
 

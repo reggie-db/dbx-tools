@@ -1,19 +1,19 @@
 # @dbx-tools/model
 
 Resolve a loose model request such as `"claude sonnet"` or `"chat-fast"` to a
-concrete Databricks Model Serving endpoint in the active workspace. The client lists
-`/serving-endpoints`, caches and enriches the
-catalogue, classifies endpoints by capability, fuzzy-matches names, and falls
-back to a small static floor when the live catalogue is unavailable.
+concrete Databricks Model Serving endpoint in the active workspace.
+`@dbx-tools/dbx-model-catalog` owns public catalog loading, workspace endpoint
+listing, exact matching, provenance, and principal-scoped caching. This package
+adds model classes, fuzzy ranking, routing policy, and optional embedding probes.
 
 ## Quick start
 
 ```ts
 import { createModelClient } from "@dbx-tools/model";
 
-const models = await createModelClient();
-const selected = await models.resolveModel({ explicit: "sonnet" });
-console.log(selected.modelId);
+await using models = await createModelClient();
+const route = await models.route({ explicit: "sonnet" });
+console.log(route.modelId);
 ```
 
 By default, non-exact requests route to workspace serving endpoints such as
@@ -21,7 +21,7 @@ By default, non-exact requests route to workspace serving endpoints such as
 `system.ai.*` AI Gateway service instead:
 
 ```ts
-const models = await createModelClient({ preferSystemModels: true });
+await using models = await createModelClient({ preferSystemModels: true });
 const route = await models.route({ explicit: "gpt-5-6-sol", protocol: "responses" });
 // route.modelId === "system.ai.gpt-5-6-sol"
 ```
@@ -34,8 +34,8 @@ Browser-safe request/result schemas and endpoint classification types live in
 
 The package:
 
-- Lists Databricks Model Serving endpoints through the SDK and normalizes them
-  into a stable summary shape augmented with the matching direct catalog record.
+- Projects catalog-owned effective endpoints into a stable dbx-tools summary
+  augmented with the matching direct catalog record.
 - Classifies endpoints into chat-thinking, chat-balanced, chat-fast, and
   embedding classes using Foundation Model API scores and family heuristics.
 - Resolves loose user input such as `"sonnet"` or `"chat fast"` to a concrete
@@ -47,16 +47,14 @@ The package:
 - Supports structured-output filtering and quality, speed, or cost optimization;
   speed-sensitive selection prefers non-reasoning endpoints before comparing
   live profile speed scores.
-- Caches enriched catalogues per workspace host through AppKit cache utilities,
-  and re-lists once on a resolve miss so a newly deployed model still resolves.
+- Uses the catalog-owned workspace cache, including workspace/principal
+  isolation, refresh coalescing, persistence, and stale-on-error behavior.
 - Builds the invocations URL and mints per-request auth headers for callers that
   issue their own OpenAI-shaped HTTP requests.
 - Returns direct `@dbx-tools/dbx-model-catalog` records for lifecycle,
   documented capabilities, modalities, reasoning, latency, rankings, rate
-  limits, and pricing. The catalog supplies its generated contracts, bundled
-  offline snapshot, and public refresh client. Live workspace discovery in this
-  package remains the source of truth for endpoint availability and runtime
-  capabilities.
+  limits, and pricing. The catalog client is the source of truth for endpoint
+  availability, public enrichment, and runtime capabilities.
 - Provides a small static fallback floor for local tools and degraded workspace
   access.
 
@@ -85,14 +83,13 @@ endpoint:
 ```ts
 import { createModelClient } from "@dbx-tools/model";
 
-const models = await createModelClient({
+await using models = await createModelClient({
   auth: { profile: "DEFAULT" },
   cacheTtlMs: 60_000,
 });
 
-const selected = await models.resolveModel({ explicit: "gpt" });
 const route = await models.route({
-  explicit: selected.modelId,
+  explicit: "gpt",
   protocol: "responses",
 });
 
@@ -104,10 +101,10 @@ const response = await fetch(route.url, {
 ```
 
 `createModelClient()` is the portable auth-backed facade used by Node clients.
-It lists and normalizes endpoints, caches one
-catalogue per host, workspace ID, and principal, refreshes once after an
-unmatched fuzzy request, resolves routes, returns complete authentication
-headers, and returns the matching direct catalog record. Its
+It owns one asynchronous catalog client, refreshes once after an unmatched
+fuzzy request, resolves routes, returns complete authentication headers, and
+returns the matching direct catalog record. Close it explicitly or use
+`await using` so in-flight catalog refreshes are drained. Its
 portable `@dbx-tools/model/python` entrypoint excludes the AppKit catalogue
 wrapper while reusing the same pure ranking and policy implementation.
 
@@ -115,12 +112,16 @@ wrapper while reusing the same pure ranking and policy implementation.
 
 ```ts
 import { createWorkspaceClient } from "@databricks/appkit";
-import { resolve } from "@dbx-tools/model";
+import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
+import { modelCatalog, resolve } from "@dbx-tools/model";
 
 const client = createWorkspaceClient();
-const host = String(await client.config.getHost());
+const host = await client.getHost();
+await using catalog = await createModelCatalogClient(undefined, {
+  modelServingClient: modelCatalog.modelServingClientOption(client, host),
+});
 
-const selected = await resolve.selectModel(client, host, {
+const selected = await resolve.selectModel(catalog, {
   explicit: "claude sonnet",
 });
 
@@ -145,7 +146,7 @@ so operators can tell whether a request used the intended model policy.
 ```ts
 import { resolve } from "@dbx-tools/model";
 
-const ranked = await resolve.searchModels(client, host, {
+const ranked = await resolve.searchModels(catalog, {
   search: "opus",
   modelClass: "chat-thinking",
   requiresTools: true,
@@ -163,7 +164,7 @@ Filter before ranking when a caller needs a specific runtime shape. For example,
 select the best 1,024-dimensional embedding endpoint:
 
 ```ts
-const [embedding] = await resolve.searchModels(client, host, {
+const [embedding] = await resolve.searchModels(catalog, {
   modelClass: "embedding",
   dimension: 1024,
   limit: 1,
@@ -179,14 +180,18 @@ for complete tool-call support.
 ## Work with a held catalogue
 
 When you already have endpoint summaries, use the pure resolver functions from
-`resolve` and `modelCatalog` without another workspace call:
+`selection` and `modelCatalog` without another workspace call:
 
 ```ts
-import { modelCatalog, resolve } from "@dbx-tools/model";
+import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
+import { modelCatalog, selection } from "@dbx-tools/model";
 
-const endpoints = await modelCatalog.listServingEndpoints(client, host);
-const ranked = resolve.lookupModels(endpoints, { search: "sonnet", limit: 3 });
-const picked = resolve.resolveModel(endpoints, {
+await using catalog = await createModelCatalogClient(undefined, {
+  modelServingClient: modelCatalog.modelServingClientOption(client, host),
+});
+const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
+const ranked = selection.lookupModels(endpoints, { search: "sonnet", limit: 3 });
+const picked = selection.resolveModel(endpoints, {
   explicit: "claude sonnet",
   modelClass: "chat-balanced",
   requiresTools: true,
@@ -197,34 +202,35 @@ The class acts as a ceiling. `chat-balanced` may fall back to `chat-fast`, but
 does not escalate to `chat-thinking`. Embedding endpoints are considered only
 when the requested class is `embedding`.
 
-## List and cache serving endpoints
+## Own the catalog lifecycle
 
 ```ts
+import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { modelCatalog } from "@dbx-tools/model";
 
-const endpoints = await modelCatalog.listServingEndpoints(client, host, {
-  ttlMs: 5 * 60_000,
+await using catalog = await createModelCatalogClient(undefined, {
+  modelServingClient: modelCatalog.modelServingClientOption(client, host),
+  workspaceCache: { refreshAfterMs: 5 * 60_000 },
 });
-
-const raw = await modelCatalog.listServingEndpointsUncached(client);
-await modelCatalog.clearServingEndpointsCache(host);
+const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
+await catalog.refreshWorkspace();
+await catalog.evictWorkspace();
 ```
 
-`listServingEndpoints()` uses the shared memory-first model project cache, enriches
-endpoints with classification and embedding dimensions, and isolates entries by
-workspace host and trusted credential identity. If a refresh fails, it can return
-the last known-good value retained on disk. `listServingEndpointsUncached()` is
-useful for scripts that only need the SDK response and do not want a cache
-dependency.
+The catalog client owns endpoint normalization, exact public matching,
+workspace/principal cache identity, persistence, refresh, stale fallback, and
+eviction. `loadServingEndpointSummaries()` only projects the effective catalog
+into dbx-tools selection summaries. Pass the workspace client as its second
+argument and enable `measureEmbeddingDimensions` only when dimensions are needed.
 
 ## Fuzzy resolve endpoint names
 
 ```ts
-const matches = serving.searchServingEndpoints("claude sonnet", endpoints, {
+const matches = modelCatalog.searchServingEndpoints("claude sonnet", endpoints, {
   threshold: 0.35,
 });
 
-const endpointName = serving.resolveModelId("sonnet", endpoints);
+const endpointName = modelCatalog.resolveModelId("sonnet", endpoints);
 ```
 
 Fuzzy matching is intentionally a server concern because it depends on the live
@@ -272,14 +278,14 @@ import {
   modelRateLimitsFor,
 } from "@dbx-tools/model";
 
-const record = modelCatalogRecordFor("databricks-gpt-5-4");
-const limits = modelRateLimitsFor("gpt-5.4");
-const latency = modelLatencyFor("databricks-gpt-6-luna");
-const rankings = modelRankingsFor("databricks-gpt-6-sol");
+const endpoint = endpoints[0];
+const record = modelCatalogRecordFor(endpoint);
+const limits = modelRateLimitsFor(endpoint);
+const latency = modelLatencyFor(endpoint);
+const rankings = modelRankingsFor(endpoint);
 const estimate = estimateModelTokenPrice(
-  "databricks-gpt-5-4",
+  endpoint,
   { inputTokens: 1_000_000, outputTokens: 500_000 },
-  { condition: "short-context", usdPerDbu: 0.07 },
 );
 
 record?.capabilities.responses;
@@ -290,16 +296,11 @@ rankings?.[0]?.rank;
 limits?.itpm;
 ```
 
-The package loads the bundled `@dbx-tools/dbx-model-catalog` snapshot
-synchronously. `refreshModelCatalog()` downloads the current catalog and search
-index from their public publication URLs. Neither path uses Databricks
-credentials, workspace APIs, customer data, Python, Pyfig, or Pynect. Runtime
-calls normalize endpoint, display, foundation-model, and provider identities
-into memoized catalog indexes. `modelCatalogRecordFor()` returns the generated
-catalog contract without translating it into a dbx-tools-owned shape. Field
-helpers return the same nested catalog values. `modelCatalogPolicyRecordFor()`
-may use a prior same-family record only for local newer-version routing policy;
-it does not change the direct lookup result.
+Catalog records arrive asynchronously from the consumer-owned catalog client or
+on an enriched endpoint summary. `modelCatalogRecordFor()` returns that record
+without translating it into a dbx-tools-owned shape, and the field helpers read
+the same nested catalog values. Tests that require deterministic catalog data
+use committed schema-v16 fixture files rather than an npm-bundled snapshot.
 
 `latency.score` is the catalog's normalized response time in milliseconds, so
 lower values are faster. `rankings` preserves each published source ranking,
@@ -335,12 +336,12 @@ policy decisions. Use fallbacks only when live resolution is unavailable.
 
 - `resolve` - high-level `selectModel`, TypeScript-ranked search, and
   catalogue-held resolver functions.
-- `serving` - Databricks serving-endpoint listing, cache management, fuzzy
-  search, and endpoint-id resolution.
+- `modelCatalog` - catalog transport adaptation, effective-summary projection,
+  optional embedding probes, fuzzy search, and endpoint-id resolution.
 - `invoke` - serving-path constants, URL construction, and per-request auth
   headers for calling an endpoint over raw HTTP.
-- `metadata` - direct public catalog lookup, catalog refresh, local
-  newer-version policy, and locally learned reasoning ladders.
+- `metadata` - direct record helpers, local newer-version policy, token-price
+  estimation, and locally learned reasoning ladders.
 - `modelClient` - portable authentication-aware discovery, selection, routing,
   profile, and catalog facade.
 - `classes` - model-class parsing, ordering, and class-ceiling helpers.

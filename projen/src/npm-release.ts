@@ -1,7 +1,15 @@
 /** Side-effect-free npm release identity and public registry helpers. */
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { npmRegistry, spawn, spawnSync, temporaryDirectorySync } from "@dbx-tools/core";
 import { combineAbortSignals, log, poll, toError } from "@dbx-tools/shared-core";
 import {
@@ -283,6 +291,45 @@ export function readNpmArchiveIdentity(path: string): NpmReleaseIdentity {
     repository: manifest.repository,
     version: manifest.version,
   };
+}
+
+/** Verify that every relative ESM dependency in a packed archive exists beside its importer. */
+export function verifyNpmArchiveRelativeImports(path: string): void {
+  const temp = temporaryDirectorySync("projen-npm-imports-");
+  try {
+    spawnSync("tar", ["-xzf", path, "-C", temp], {
+      cwd: process.cwd(),
+      stdout: "ignore",
+      stderr: "capture",
+      stdin: "ignore",
+      check: true,
+    });
+    const packageRoot = join(temp, "package");
+    const transpiler = new Bun.Transpiler({ loader: "js" });
+    const visit = (directory: string): void => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const entryPath = join(directory, entry.name);
+        if (entry.isDirectory()) {
+          visit(entryPath);
+          continue;
+        }
+        if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
+        const imports = transpiler.scan(readFileSync(entryPath, "utf8"));
+        for (const imported of imports.imports) {
+          if (!imported.path.startsWith(".")) continue;
+          const target = resolve(dirname(entryPath), imported.path.split(/[?#]/, 1)[0]!);
+          if (!existsSync(target)) {
+            throw new Error(
+              `Packed npm module ${relative(packageRoot, entryPath)} imports missing ${imported.path}`,
+            );
+          }
+        }
+      }
+    };
+    visit(packageRoot);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 }
 
 /** Hash paths, executable bits, symlink targets, and bytes while ignoring tar metadata. */

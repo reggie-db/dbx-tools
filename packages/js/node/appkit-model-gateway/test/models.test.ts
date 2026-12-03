@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { modelCatalogRecordFor } from "@dbx-tools/model";
 import { ModelClass } from "@dbx-tools/shared-model";
 import type { ModelCapabilities, ModelTarget } from "@dbx-tools/shared-model-gateway";
+// eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import { codexModelSlug, gatewayModelTokenLimits, listModelsPayload } from "../src/models.ts";
 
@@ -169,7 +170,7 @@ describe("model gateway catalogue", () => {
 
   it("publishes documented catalog limits and omits undocumented ones", () => {
     const catalog = catalogTarget("databricks-gpt-5-4");
-    const limits = modelCatalogRecordFor("databricks-gpt-5-4")?.limits;
+    const limits = catalog.endpoint?.catalog?.limits;
     assert.ok(limits?.context);
     assert.ok(limits.input);
     assert.ok(limits.output);
@@ -195,7 +196,7 @@ describe("model gateway catalogue", () => {
   it("does not derive an input limit when the catalog publishes only context and output", () => {
     const grok = catalogTarget("databricks-grok-4-7");
     const limits = gatewayModelTokenLimits(grok);
-    const documented = modelCatalogRecordFor("databricks-grok-4-7")?.limits;
+    const documented = grok.endpoint?.catalog?.limits;
 
     assert.equal(limits.contextWindow, documented?.context);
     assert.equal(limits.output, documented?.output);
@@ -258,8 +259,9 @@ describe("model gateway catalogue", () => {
   });
 
   it("omits deprecated models from both catalogue shapes", () => {
-    const catalog = modelCatalogRecordFor("databricks-gemini-3-6-flash");
-    assert.ok(catalog);
+    const catalog = fixtureCatalogRecord("databricks-gemini-3-6-flash", {
+      status: "deprecated",
+    });
     assert.equal(catalog.status, "deprecated");
     const deprecated = {
       ...target("gpt"),
@@ -342,8 +344,11 @@ function unnamed(displayName: string): ModelTarget {
 }
 
 function catalogTarget(id: string): ModelTarget {
-  const catalog = modelCatalogRecordFor(id);
-  assert.ok(catalog);
+  const catalog = fixtureCatalogRecord(id, {
+    ...(id === "databricks-gpt-5-4"
+      ? { limits: { context: 128_000, input: 120_000, output: 8_000 } }
+      : {}),
+  });
   return {
     ...target("gpt"),
     id,

@@ -11,6 +11,7 @@
  * @module
  */
 
+import type { CatalogModelRecord } from "@dbx-tools/dbx-model-catalog/browser";
 import { DEFAULT_MODEL_CACHE_TTL_MS, DEFAULT_FUZZY_THRESHOLD } from "@dbx-tools/model";
 import { firstNonEmpty } from "@dbx-tools/shared-core";
 import {
@@ -53,6 +54,8 @@ export interface MastraModelRoute {
   model: string;
   /** Policy branch that selected the concrete endpoint. */
   selection: "smart-router" | "ai-decide" | ResolvedModelSelection["source"];
+  /** Catalog record resolved during asynchronous workspace discovery. */
+  catalog?: CatalogModelRecord;
   /** Full Smart Router decision when the virtual model selected the endpoint. */
   smartRouter?: SmartRouterObservation;
   /** Full ai_decide decision when that virtual model selected the endpoint. */

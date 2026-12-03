@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bundledModelCatalogIndex } from "@dbx-tools/dbx-model-catalog/snapshot";
+import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
+import { parseModelCatalog } from "@dbx-tools/dbx-model-catalog/browser";
 import { type ServingEndpointSummary, ModelClass } from "@dbx-tools/shared-model";
 
 import { classifyByFamily } from "../src/classify.ts";
 import { FALLBACK_MODEL_IDS, modelsForClass } from "../src/fallback.ts";
 import {
-  clearServingEndpointsCache,
-  listServingEndpoints,
-  listServingEndpointsUncached,
+  modelServingClientOption,
   resolveModelId,
   searchServingEndpoints,
   type WorkspaceClientLike,
@@ -46,6 +45,14 @@ const HAIKU_5 = "databricks-claude-haiku-4-5";
 const HAIKU_3 = "databricks-claude-haiku-4-3";
 const GTE = "databricks-gte-large-en";
 const BGE = "databricks-bge-large-en";
+const FIXTURE = parseModelCatalog(
+  await Bun.file(new URL("./fixtures/model-catalog/catalog.json", import.meta.url)).json(),
+);
+const FIXTURE_RECORD = {
+  ...FIXTURE.models["databricks-gpt-test"]!,
+  id: "databricks-gpt-test",
+};
+const CATALOG_SOURCE = new URL("./fixtures/model-catalog/catalog.json", import.meta.url);
 
 /** opus (ChatThinking) / sonnet (ChatBalanced) / haiku (ChatFast) - one per band. */
 const TIERED = [chat(OPUS_8), chat(SONNET), chat(HAIKU_5)];
@@ -119,10 +126,7 @@ describe("searchServingEndpoints / resolveModelId", () => {
   });
 
   it("keeps later point releases selectable when an earlier release is retired", () => {
-    const retired = bundledModelCatalogIndex.records.find(
-      (record) => record.status === "deprecated" || record.status === "retired",
-    );
-    assert.ok(retired);
+    const retired = { ...FIXTURE_RECORD, status: "retired" as const };
     assert.deepEqual(lookupModels([{ ...chat(retired.id), catalog: retired }]), []);
     assert.deepEqual(
       resolveModel([chat("databricks-claude-sonnet-4"), chat("databricks-claude-sonnet-4-5")], {
@@ -134,350 +138,6 @@ describe("searchServingEndpoints / resolveModelId", () => {
 
   it("returns [] for an empty catalogue", () => {
     assert.deepEqual(searchServingEndpoints("opus", []), []);
-  });
-});
-
-describe("listServingEndpointsUncached model policy", () => {
-  it("lists endpoints through the modular Model Serving SDK", async () => {
-    let calls = 0;
-    const client = {
-      modelServing: {
-        async listInferenceEndpoints() {
-          calls += 1;
-          return { endpoints: [{ name: "databricks-gpt-5-4", task: CHAT_TASK }] };
-        },
-      },
-      fetch: {},
-    } as unknown as WorkspaceClientLike;
-
-    assert.deepEqual(
-      (await listServingEndpointsUncached(client)).map(({ name }) => name),
-      ["databricks-gpt-5-4"],
-    );
-    assert.equal(calls, 1);
-  });
-
-  it("derives foundation versus custom source from served-entity metadata", async () => {
-    const client = {
-      servingEndpoints: {
-        async *list() {
-          yield {
-            name: "john-doe-databricks-chat",
-            task: CHAT_TASK,
-            config: { served_entities: [{ entity_name: "catalog.schema.custom_model" }] },
-          };
-          yield {
-            name: "company-friendly-name",
-            task: CHAT_TASK,
-            config: {
-              served_entities: [
-                {
-                  entity_name: "system.ai.gpt-5-4",
-                  foundation_model: { name: "system.ai.gpt-5-4" },
-                },
-              ],
-            },
-          };
-        },
-      },
-    } as unknown as WorkspaceClientLike;
-
-    const endpoints = await listServingEndpointsUncached(client);
-    assert.deepEqual(
-      endpoints.map(({ name, modelSource }) => ({ name, modelSource })),
-      [
-        { name: "john-doe-databricks-chat", modelSource: "custom" },
-        { name: "company-friendly-name", modelSource: "foundation" },
-      ],
-    );
-  });
-
-  it("normalizes modular SDK camel-case serving metadata", async () => {
-    const client = {
-      modelServing: {
-        async listInferenceEndpoints() {
-          return {
-            endpoints: [
-              {
-                name: "company-friendly-name",
-                task: CHAT_TASK,
-                state: { ready: "READY", configUpdate: "NOT_UPDATING" },
-                config: {
-                  servedEntities: [
-                    {
-                      entityName: "system.ai.gpt-5-4",
-                      foundationModel: {
-                        name: "system.ai.gpt-5-4",
-                        displayName: "GPT 5.4",
-                      },
-                    },
-                  ],
-                },
-              },
-            ],
-          };
-        },
-      },
-      fetch: {},
-    } as unknown as WorkspaceClientLike;
-
-    const [endpoint] = await listServingEndpointsUncached(client);
-
-    assert.equal(endpoint?.modelSource, "foundation");
-    assert.equal(endpoint?.modelServiceName, "system.ai.gpt-5-4");
-    assert.equal(endpoint?.displayName, "GPT 5.4");
-    assert.equal(endpoint?.state, "READY");
-  });
-
-  it("exposes TypeScript-derived family, reasoning, and tool metadata", async () => {
-    const client = {
-      servingEndpoints: {
-        async *list() {
-          yield { name: "databricks-gpt-5-3-codex", task: CHAT_TASK };
-          yield {
-            name: "databricks-grok-4-7",
-            task: CHAT_TASK,
-            capabilities: { function_calling: true },
-            config: {
-              served_entities: [
-                {
-                  entity_name: "system.ai.databricks-grok-4-7",
-                  foundation_model: {
-                    name: "system.ai.databricks-grok-4-7",
-                    display_name: "Grok 4.7",
-                    description: "xAI reasoning model",
-                    model_class: "grok",
-                  },
-                },
-              ],
-            },
-          };
-          yield { name: "databricks-gemini-3-5-flash", task: CHAT_TASK };
-          yield {
-            name: "databricks-gemini-2-5-pro",
-            task: CHAT_TASK,
-            tags: [{ key: "display_name", value: "Gemini Pro" }],
-            config: {
-              served_entities: [
-                {
-                  entity_name: "databricks-gemini-2-5-pro",
-                  foundation_model: {
-                    name: "system.ai.gemini-2-5-pro",
-                    ai_gateway_model_profile: { quality: 5, speed: 3, cost: 2 },
-                  },
-                },
-              ],
-            },
-          };
-        },
-      },
-    } as unknown as WorkspaceClientLike;
-
-    const endpoints = await listServingEndpointsUncached(client);
-    assert.deepEqual(
-      endpoints.map(({ name, family, reasoningEfforts, supportsTools }) => ({
-        name,
-        family,
-        reasoningEfforts,
-        supportsTools,
-      })),
-      [
-        {
-          name: "databricks-gpt-5-3-codex",
-          family: "gpt",
-          reasoningEfforts: ["none", "low", "medium", "high", "xhigh"],
-          supportsTools: true,
-        },
-        {
-          name: "databricks-grok-4-7",
-          family: "grok",
-          reasoningEfforts: ["low", "medium", "high", "xhigh"],
-          supportsTools: true,
-        },
-        {
-          name: "databricks-gemini-3-5-flash",
-          family: "gemini",
-          reasoningEfforts: ["minimal", "low", "medium", "high"],
-          supportsTools: true,
-        },
-        {
-          name: "databricks-gemini-2-5-pro",
-          family: "gemini",
-          reasoningEfforts: ["minimal", "low", "medium", "high"],
-          supportsTools: false,
-        },
-      ],
-    );
-    assert.equal(endpoints[1]?.name, "databricks-grok-4-7");
-    assert.equal(endpoints[1]?.catalog?.id, "databricks-grok-4-7");
-    assert.equal(endpoints[1]?.supportsStructuredOutput, true);
-    assert.deepEqual(endpoints[1]?.reasoningEfforts, ["low", "medium", "high", "xhigh"]);
-    assert.equal(endpoints[3]?.name, "databricks-gemini-2-5-pro");
-    assert.equal(endpoints[3]?.catalog?.id, "databricks-gemini-2-5-pro");
-    assert.equal(endpoints[3]?.catalog?.status, "retired");
-    assert.equal(endpoints[3]?.class, ModelClass.ChatThinking);
-  });
-});
-
-describe("listServingEndpoints embedding enrichment", () => {
-  it("uses an AppKit modular client as its own authenticated invocation transport", async () => {
-    const originalFetch = globalThis.fetch;
-    const requests: Request[] = [];
-    globalThis.fetch = (async (input, init) => {
-      requests.push(new Request(input, init));
-      return Response.json({ data: [{ embedding: [1, 2, 3, 4] }] });
-    }) as typeof globalThis.fetch;
-
-    try {
-      const client = {
-        modelServing: {
-          async listInferenceEndpoints() {
-            return {
-              endpoints: [
-                {
-                  name: GTE,
-                  task: EMBEDDING_TASK,
-                  config: {
-                    servedEntities: [
-                      {
-                        entityName: `system.ai.${GTE}`,
-                        foundationModel: { name: `system.ai.${GTE}` },
-                      },
-                    ],
-                  },
-                },
-              ],
-            };
-          },
-        },
-        getHost() {
-          return "https://appkit.example.com";
-        },
-        authenticate(headers: Headers) {
-          headers.set("authorization", "Bearer test");
-        },
-      } satisfies WorkspaceClientLike;
-
-      const endpoints = await listServingEndpoints(client, "https://appkit.example.com");
-
-      assert.equal(endpoints[0]?.dimension, 4);
-      assert.equal(endpoints[0]?.modelSource, "foundation");
-      assert.equal(
-        requests[0]?.url,
-        `https://appkit.example.com/serving-endpoints/${GTE}/invocations`,
-      );
-      assert.equal(requests[0]?.headers.get("authorization"), "Bearer test");
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-  });
-
-  it("keeps a failed modular embedding probe best-effort", async () => {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () => {
-      throw new Error("embedding endpoint unavailable");
-    }) as typeof globalThis.fetch;
-
-    try {
-      const client = {
-        modelServing: {
-          async listInferenceEndpoints() {
-            return { endpoints: [{ name: GTE, task: EMBEDDING_TASK }] };
-          },
-        },
-        getHost() {
-          return "https://appkit.example.com";
-        },
-        authenticate() {},
-      } satisfies WorkspaceClientLike;
-
-      const endpoints = await listServingEndpoints(client, "https://appkit.example.com");
-
-      assert.equal(endpoints[0]?.name, GTE);
-      assert.equal(endpoints[0]?.dimension, undefined);
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-  });
-});
-
-describe("listServingEndpoints cache identity", () => {
-  function catalogue(name: string, calls: { value: number }): WorkspaceClientLike {
-    return {
-      servingEndpoints: {
-        async *list() {
-          calls.value += 1;
-          yield { name, task: CHAT_TASK };
-        },
-      },
-    } as WorkspaceClientLike;
-  }
-
-  it("isolates principals, coalesces one identity, and bypasses when identity is unknown", async () => {
-    const host = `https://identity-${Date.now()}.example.com`;
-    const callsA = { value: 0 };
-    const callsB = { value: 0 };
-    const clientA = catalogue("principal-a-private", callsA);
-    const clientB = catalogue("principal-b-private", callsB);
-
-    const firstA = await listServingEndpoints(clientA, host, { cacheIdentity: "principal-a" });
-    const secondA = await listServingEndpoints(clientA, host, { cacheIdentity: "principal-a" });
-    const firstB = await listServingEndpoints(clientB, host, { cacheIdentity: "principal-b" });
-
-    assert.deepEqual(
-      firstA.map((endpoint) => endpoint.name),
-      ["principal-a-private"],
-    );
-    assert.deepEqual(
-      secondA.map((endpoint) => endpoint.name),
-      ["principal-a-private"],
-    );
-    assert.deepEqual(
-      firstB.map((endpoint) => endpoint.name),
-      ["principal-b-private"],
-    );
-    assert.equal(callsA.value, 1);
-    assert.equal(callsB.value, 1);
-
-    await listServingEndpoints(clientA, host);
-    await listServingEndpoints(clientA, host);
-    assert.equal(callsA.value, 3);
-
-    await clearServingEndpointsCache(host, "principal-a");
-    await listServingEndpoints(clientA, host, { cacheIdentity: "principal-a" });
-    await listServingEndpoints(clientB, host, { cacheIdentity: "principal-b" });
-    assert.equal(callsA.value, 4);
-    assert.equal(callsB.value, 1);
-  });
-
-  it("keeps chat-only catalogues separate from embedding-dimension enrichment", async () => {
-    let queries = 0;
-    const client = {
-      servingEndpoints: {
-        async *list() {
-          yield { name: GTE, task: EMBEDDING_TASK };
-          yield { name: HAIKU_5, task: CHAT_TASK };
-        },
-        async query() {
-          queries += 1;
-          return { data: [{ embedding: [1, 2, 3] }] };
-        },
-      },
-    };
-    const host = "https://chat-only.example.com";
-    await clearServingEndpointsCache(host, "principal-a");
-
-    const chatOnly = await listServingEndpoints(client, host, {
-      cacheIdentity: "principal-a",
-      measureEmbeddingDimensions: false,
-    });
-    const enriched = await listServingEndpoints(client, host, {
-      cacheIdentity: "principal-a",
-    });
-
-    assert.equal(chatOnly.find((endpoint) => endpoint.name === GTE)?.dimension, undefined);
-    assert.equal(enriched.find((endpoint) => endpoint.name === GTE)?.dimension, 3);
-    assert.equal(queries, 1);
   });
 });
 
@@ -986,10 +646,14 @@ describe("selectModel", () => {
         },
       },
     } as WorkspaceClientLike;
+    await using catalog = await createModelCatalogClient(CATALOG_SOURCE, {
+      modelServingClient: modelServingClientOption(client, "https://tools.example.com"),
+      workspaceCache: { persistent: false },
+    });
 
     await assert.rejects(
       () =>
-        selectModel(client, `https://tools-${Date.now()}.example.com`, {
+        selectModel(catalog, {
           explicit: "custom-no-tools",
           fuzzy: false,
           requiresTools: true,

@@ -1,8 +1,9 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
-import { modelCatalogRecordFor } from "@dbx-tools/model";
 import { ModelClass, type ServingEndpointSummary } from "@dbx-tools/shared-model";
+// eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import type { ProbeStore } from "../src/_probe-cache.ts";
 import { AiDecideRouterService } from "../src/ai-decide.ts";
@@ -74,7 +75,7 @@ describe("AiDecideRouterService", () => {
     assert.equal(state.candidates.length, 1);
     const benchmarks = state.candidates.find(({ id }) => id === "databricks-gpt-5-4-mini")
       ?.benchmarks as Record<string, number | null>;
-    const catalog = modelCatalogRecordFor("databricks-gpt-5-4-mini");
+    const catalog = endpoints[0]?.catalog;
     assert.ok(catalog);
     const ranked = [...catalog.rankings].sort((left, right) => left.rank - right.rank)[0];
     const preferenceRating = catalog.rankings.find((ranking) => ranking.metric === "rating");
@@ -340,5 +341,6 @@ function endpoint(
     supportsTools: true,
     supportsStructuredOutput: true,
     reasoningEfforts: modelClass === ModelClass.ChatThinking ? ["high"] : [],
+    catalog: fixtureCatalogRecord(name),
   };
 }

@@ -136,16 +136,18 @@ describe("ModelClient", () => {
     });
   });
 
-  it("fails fast on invalid responses and cache TTLs", async () => {
+  it("validates cache TTLs and degrades invalid workspace responses safely", async () => {
     assert.throws(() =>
       createModelClientWithDatabricksClient(
         fakeClient(async () => ({})),
         0,
       ),
     );
-    await assert.rejects(
-      createModelClientWithDatabricksClient(fakeClient(async () => ({}), "invalid")).listModels(),
-      /missing an endpoints array/,
+    assert.deepEqual(
+      await createModelClientWithDatabricksClient(
+        fakeClient(async () => ({}), "invalid"),
+      ).listModels(),
+      [],
     );
   });
 });

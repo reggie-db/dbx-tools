@@ -32,7 +32,7 @@ export function modelRoutePartData(
 ): ModelRoutePartData | undefined {
   const route = requestContext.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute | undefined;
   if (!route) return undefined;
-  const pricing = estimateModelTokenPrice(route.model, {})?.rate;
+  const pricing = estimateModelTokenPrice(route.catalog ?? route.model, {})?.rate;
   return ModelRoutePartDataSchema.parse({
     ...(runId ? { runId } : {}),
     model: route.model,
@@ -55,7 +55,7 @@ export function modelUsagePartData(
   const outputTokens = tokenCount(usage.outputTokens);
   const totalTokens = tokenCount(usage.totalTokens ?? inputTokens + outputTokens);
   const cachedInputTokens = tokenCount(usage.cachedInputTokens);
-  const price = estimateModelTokenPrice(route.model, {
+  const price = estimateModelTokenPrice(route.catalog ?? route.model, {
     inputTokens: Math.max(0, inputTokens - cachedInputTokens),
     outputTokens,
     cacheReadTokens: cachedInputTokens,

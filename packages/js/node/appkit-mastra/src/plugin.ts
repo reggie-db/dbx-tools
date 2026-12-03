@@ -64,6 +64,7 @@ import {
   responseAbortSignal,
   useServicePrincipal,
 } from "@dbx-tools/appkit";
+import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { downloadGenieVisualization, sendGenieMessageFeedback } from "@dbx-tools/genie";
 import { modelCatalog } from "@dbx-tools/model";
 import {
@@ -117,12 +118,7 @@ import {
 } from "./agents.ts";
 import { fetchChart } from "./chart.ts";
 import { agentChatRoutes } from "./chat.ts";
-import {
-  attributedUserId,
-  executionContextUserId,
-  MASTRA_CONFIG_SCHEMA,
-  type MastraPluginConfig,
-} from "./config.ts";
+import { attributedUserId, MASTRA_CONFIG_SCHEMA, type MastraPluginConfig } from "./config.ts";
 import {
   chartFetchDefaults,
   feedbackWriteDefaults,
@@ -154,7 +150,7 @@ import {
   mlflowExperimentViewerUrl,
   mlflowUcTracePrefix,
 } from "./mlflow.ts";
-import { resolveDefaultModelId, withModelRouterEndpoints } from "./model.ts";
+import { closeModelCatalogs, resolveDefaultModelId, withModelRouterEndpoints } from "./model.ts";
 import { buildObservability, configureOtelPropagation } from "./observability.ts";
 import {
   attachRoutePatchMiddleware,
@@ -332,9 +328,9 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       await this.mastra?.shutdown();
     } finally {
       try {
-        await flushDirectMlflowTracing();
+        await Promise.all([closeModelCatalogs(), flushDirectMlflowTracing()]);
       } catch (err) {
-        this.logger.warn("error flushing direct MLflow traces", {
+        this.logger.warn("error closing Mastra resources", {
           error: toError(err),
         });
       }
@@ -417,14 +413,15 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
        * there is no status code to hand back on this surface.
        */
       listModels: (): Promise<ServingEndpointSummary[]> => this.listModels(),
-      /**
-       * Force-evict cached endpoint listings via AppKit's
-       * `CacheManager`. Useful in tests or right after an admin
-       * deploys a new endpoint and doesn't want to wait for the TTL.
-       * Returns the underlying `CacheManager.delete`/`clear` promise.
-       */
-      clearModelsCache: (host?: string): Promise<void> =>
-        modelCatalog.clearServingEndpointsCache(host),
+      /** Evict the active workspace and principal's catalog-owned overlay. */
+      clearModelsCache: async (): Promise<void> => {
+        const context = getExecutionContext();
+        const host = await context.client.getHost();
+        await using catalog = await createModelCatalogClient(undefined, {
+          modelServingClient: modelCatalog.modelServingClientOption(context.client, host),
+        });
+        await catalog.evictWorkspace();
+      },
     };
   }
 
@@ -1390,14 +1387,14 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     return this.execute(async () => {
       const context = getExecutionContext();
       const client = context.client;
-      const cacheIdentity = executionContextUserId(context);
       const host = await client.getHost();
       const serving = resolveServingConfig(this.config);
-      const endpoints = await modelCatalog.listServingEndpoints(client, host, {
-        ttlMs: serving.ttlMs,
-        cacheIdentity,
+      await using catalog = await createModelCatalogClient(undefined, {
+        modelServingClient: modelCatalog.modelServingClientOption(client, host),
+        workspaceCache: { refreshAfterMs: serving.ttlMs },
       });
-      return withModelRouterEndpoints(endpoints, client);
+      const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
+      return await withModelRouterEndpoints(endpoints, client);
     }, modelCatalogueDefaults);
   }
 

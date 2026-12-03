@@ -1,6 +1,11 @@
 {
   "dependencies": [
     {
+      "name": "@chanx-js/client",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/appkit",
       "version": "workspace:*",
       "type": "build"
@@ -103,6 +108,11 @@
     {
       "name": "projen",
       "version": "^0.105.14",
+      "type": "build"
+    },
+    {
+      "name": "pynect",
+      "version": "catalog:",
       "type": "build"
     },
     {

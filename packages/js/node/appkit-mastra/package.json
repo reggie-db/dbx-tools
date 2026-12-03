@@ -52,6 +52,7 @@
     "@dbx-tools/cache": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/databricks": "workspace:*",
+    "@dbx-tools/dbx-model-catalog": "catalog:",
     "@dbx-tools/fs": "workspace:*",
     "@dbx-tools/genie": "workspace:*",
     "@dbx-tools/model": "workspace:*",

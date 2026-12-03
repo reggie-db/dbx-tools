@@ -47,16 +47,16 @@
  * error rather than something publication repairs. Local lockfiles are ignored
  * because configured registries can leak into them.
  */
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { relativePathWithin, temporaryDirectorySync } from "@dbx-tools/core";
+import { relativePathWithin, root, temporaryDirectorySync } from "@dbx-tools/core";
 import { isRecord, log, mapConcurrent, sequence } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { runTaskMain, taskCommand, taskOptions, taskPositionals, taskRoot } from "./cli.ts";
 import { publishNpmArchives } from "./publish-npm.ts";
 import { runTaskCommand } from "../src/_task-command.ts";
 import { applyPublishConfig, packNpmPackage } from "../src/npm-packaging.ts";
-import { readNpmArchiveIdentity } from "../src/npm-release.ts";
+import { readNpmArchiveIdentity, verifyNpmArchiveRelativeImports } from "../src/npm-release.ts";
 import { recordedPackages, type RecordedPackage } from "../src/packages.ts";
 
 const logger = log.logger("projen:publish");
@@ -81,10 +81,28 @@ export function compiledPublishTargetExists(dir: string, target: string): boolea
   return existsSync(resolve(dir, staticRoot));
 }
 
-/** Remove prior compiled output so stale files cannot enter a release archive. */
+function compiledBuildInfoFile(directory: string): string | undefined {
+  const tsconfig = resolve(directory, "tsconfig.json");
+  if (!existsSync(tsconfig)) return undefined;
+  const parsed = JSON.parse(readFileSync(tsconfig, "utf8").replace(/^\s*\/\/.*$/gm, "")) as {
+    compilerOptions?: { tsBuildInfoFile?: unknown };
+  };
+  const configured = parsed.compilerOptions?.tsBuildInfoFile;
+  if (typeof configured !== "string" || configured.trim().length === 0) return undefined;
+  const buildInfo = resolve(directory, configured);
+  const workspaceRoot = root(directory) ?? directory;
+  if (!relativePathWithin(workspaceRoot, buildInfo)) {
+    throw new Error(`TypeScript build info must stay inside the workspace: ${buildInfo}`);
+  }
+  return buildInfo;
+}
+
+/** Remove prior compiled output and incremental state so the rebuild emits every file. */
 export function clearCompiledPublishOutput(directories: readonly string[]): void {
   for (const directory of directories) {
     rmSync(resolve(directory, COMPILED_PUBLISH_PREFIX), { recursive: true, force: true });
+    const buildInfo = compiledBuildInfoFile(directory);
+    if (buildInfo) rmSync(buildInfo, { force: true });
   }
 }
 
@@ -236,6 +254,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
               `Packed npm access ${String(local.access)} does not match ${String(access)} for ${name}`,
             );
           }
+          verifyNpmArchiveRelativeImports(archive);
           const destination = join(archiveDirectory, archive.split(/[\\/]/).at(-1)!);
           if (existsSync(destination)) {
             throw new Error(`Duplicate npm archive name: ${destination}`);

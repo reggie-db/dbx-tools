@@ -1,31 +1,25 @@
 /**
- * Live Databricks Model Serving catalogue access.
+ * dbx-tools model policy over the catalog-owned workspace-effective catalog.
  *
- * Lists the workspace's `/serving-endpoints` and, when the caller supplies a
- * trusted credential identity, caches the result per host and identity with a
- * TTL via `@dbx-tools/cache`. Concurrent callers in the same scope share
- * one in-flight promise. Surfaces each endpoint as a stable
- * {@link ServingEndpointSummary} - including the Foundation Model API
- * `quality` / `speed` / `cost` profile when present, the classified
- * {@link ModelClass}, and (for embedding endpoints) the measured vector
- * `dimension` - and snaps loose, human-typed names to real endpoint ids
- * through the TypeScript model ranker so tokens like `"claude sonnet"` resolve to
- * `databricks-claude-sonnet-4-6`.
- *
- * The class stamp and embedding dimension are computed once per cache load:
- * every embedding endpoint is "pinged" in parallel and the resulting vector
- * length recorded, so the cost is paid on a cache miss, not per read. The ping
- * is best-effort - a failure logs at debug and leaves `dimension` unset rather
- * than failing the whole listing.
+ * `@dbx-tools/dbx-model-catalog` owns endpoint listing, normalization, exact
+ * public matching, provenance, refresh, persistence, stale fallback, and
+ * eviction. This module converts its effective records into dbx-tools wire
+ * summaries, adds local class and routing policy, and optionally probes
+ * embedding dimensions.
  *
  * @module
  */
 
-import { createHash } from "node:crypto";
-import { deleteCachedValue, getOrSet } from "@dbx-tools/cache";
 import { fetchWorkspace, type WorkspaceFetchClient } from "@dbx-tools/databricks/fetch";
+import {
+  type CatalogModelRecord,
+  type EffectiveModelCatalog,
+  type ModelCatalogClient,
+  type ModelServingClientOption,
+} from "@dbx-tools/dbx-model-catalog";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import {
+  ReasoningEffortSchema,
   type ResolvedModel,
   type ResolveModelOptions,
   type ScoredEndpoint,
@@ -33,8 +27,8 @@ import {
   ModelClass,
 } from "@dbx-tools/shared-model";
 
-import { modelCatalogueCache } from "./_cache.ts";
-import { classifyEndpointClasses, normalizeEndpoints, rankEndpoints } from "./_ranking.ts";
+import { classifyEndpointClasses, rankEndpoints } from "./_ranking.ts";
+import { modelServiceNames } from "./policy.ts";
 
 const logger = log.logger("model/serving");
 
@@ -47,7 +41,10 @@ export interface LegacyModelServingClient {
 }
 
 interface ModelServingApi {
-  readonly listInferenceEndpoints: (request: Record<string, never>) => Promise<unknown>;
+  readonly listInferenceEndpoints: (request: { readonly pageToken?: string }) => Promise<{
+    readonly endpoints?: readonly object[];
+    readonly nextPageToken?: string;
+  }>;
 }
 
 /** Modular Model Serving SDK paired with or hosted by an authenticated invocation transport. */
@@ -64,120 +61,96 @@ export type ModularModelServingClient =
 export type WorkspaceClientLike =
   WorkspaceFetchClient | LegacyModelServingClient | ModularModelServingClient;
 
-/** Default TTL for the in-memory endpoint cache. Matches the Databricks SDK's session lifetime budget. */
+/** Default refresh interval for the catalog-owned workspace overlay. */
 export const DEFAULT_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 
 /** Default fuzzy distance threshold below which a match is accepted. */
 export const DEFAULT_FUZZY_THRESHOLD = 0.4;
 
-/** Cache key parts under which endpoint listings are stored. */
-const CACHE_KEY_NAMESPACE = "serving-endpoints-v3";
-const catalogueCache = modelCatalogueCache;
-
-/** Options for {@link listServingEndpoints}. */
-export interface ListServingEndpointsOptions {
-  /**
-   * Override the default cache TTL for this call, in milliseconds.
-   */
-  ttlMs?: number;
-  /**
-   * Trusted identity of the credential used by `client`.
-   *
-   * The value is hashed before it enters the cache key and is never logged.
-   * Omit it when the caller cannot prove the credential identity; that call
-   * bypasses shared caching so one principal can never read another's
-   * catalogue.
-   */
-  cacheIdentity?: string;
-  /** Measure embedding vector dimensions during this catalogue load. Defaults to true. */
+/** Options for reading summaries from a consumer-owned catalog client. */
+export interface LoadServingEndpointSummariesOptions {
+  /** Measure embedding vector dimensions after catalog discovery. */
   measureEmbeddingDimensions?: boolean;
-}
-
-/** Hash an opaque credential identity before handing it to the shared cache. */
-function cacheUserKey(identity: string): string {
-  return `model-${createHash("sha256").update(identity).digest("hex")}`;
+  /** Force the catalog-owned workspace overlay to refresh before reading it. */
+  refresh?: boolean;
 }
 
 /**
- * List Model Serving endpoints for the workspace owning `client`, routed
- * through the shared memory-first cache, including per-entry TTL, in-flight
- * request coalescing, bounded process memory, and portable persistence.
+ * Read and adapt a consumer-owned effective catalog.
  *
- * Returns plain {@link ServingEndpointSummary} objects (a stable subset of the
- * SDK type) so cache hits never expose stale SDK internals.
- *
- * @param host - Workspace host used as the cache key. Pass the value resolved
- *   from `client.config.getHost()` so multi-host apps share one entry per
- *   workspace.
- * @param options.ttlMs - Override the default TTL just for this call.
+ * This helper does not construct, cache, evict, or close the catalog client.
+ * Those lifecycle operations remain with `@dbx-tools/dbx-model-catalog` and
+ * the consumer that owns the workspace authentication boundary.
  */
-export async function listServingEndpoints(
-  client: WorkspaceClientLike,
-  host: string,
-  options: ListServingEndpointsOptions = {},
+export async function loadServingEndpointSummaries(
+  catalog: ModelCatalogClient,
+  workspaceClient?: WorkspaceClientLike,
+  options: LoadServingEndpointSummariesOptions = {},
 ): Promise<ServingEndpointSummary[]> {
-  const measureDimensions = options.measureEmbeddingDimensions !== false;
-  if (!options.cacheIdentity) return fetchEndpoints(client, measureDimensions);
-  return (await getOrSet(
-    catalogueCache,
-    catalogueCacheKey(host, options.cacheIdentity, measureDimensions),
-    () => fetchEndpoints(client, measureDimensions),
-    {
-      ttl: options.ttlMs ?? DEFAULT_MODEL_CACHE_TTL_MS,
-      returnCachedOnError: true,
-      cachedOnErrorTtl: "7d",
-      throwErrors: true,
-    },
-  ))!;
+  if (options.refresh) await catalog.refreshWorkspace();
+  const summaries = servingEndpointSummaries(await catalog.effectiveCatalog());
+  return options.measureEmbeddingDimensions && workspaceClient
+    ? enrichEmbeddingDimensions(workspaceClient, summaries)
+    : summaries;
 }
 
-/**
- * List the workspace's serving endpoints as minimal
- * {@link ServingEndpointSummary} objects straight from the SDK: no caching, and
- * none of the cache-load enrichment ({@link listServingEndpoints} adds the
- * {@link ModelClass} stamp and the embedding-dimension probe). Use this for a
- * one-shot, dependency-light listing - e.g. a CLI that only needs names/tasks
- * for fuzzy resolution and doesn't want shared cache persistence or the
- * per-embedding ping cost. Prefer {@link listServingEndpoints} for the cached,
- * enriched view.
- */
-export async function listServingEndpointsUncached(
-  client: WorkspaceClientLike,
-): Promise<ServingEndpointSummary[]> {
-  if ("modelServing" in client) {
-    const response = await client.modelServing.listInferenceEndpoints({});
-    const endpoints =
-      isRecord(response) && Array.isArray(response.endpoints) ? response.endpoints : [];
-    return normalizeEndpoints(endpoints);
-  }
-  if ("servingEndpoints" in client) {
-    const endpoints: unknown[] = [];
-    for await (const endpoint of client.servingEndpoints.list()) endpoints.push(endpoint);
-    return normalizeEndpoints(endpoints);
-  }
-  const response = await fetchWorkspace(client, "/api/2.0/serving-endpoints");
-  const body: unknown = await response.json();
-  const endpoints = isRecord(body) && Array.isArray(body.endpoints) ? body.endpoints : [];
-  return normalizeEndpoints(endpoints);
-}
-
-async function fetchEndpoints(
-  client: WorkspaceClientLike,
-  measureDimensions: boolean,
-): Promise<ServingEndpointSummary[]> {
-  const startedAt = Date.now();
-  const classified = stampModelClasses(await listServingEndpointsUncached(client));
-  const out = measureDimensions ? await measureEmbeddingDimensions(client, classified) : classified;
-  logger.debug("listed", { count: out.length, elapsedMs: Date.now() - startedAt });
-  return out;
-}
-
-/**
- * Stamp each summary's {@link ServingEndpointSummary.class} from the relative
- * classification of the whole set. Endpoints the classifier doesn't recognize
- * (custom, unscored, non-LLM) are left without a class.
- */
-function stampModelClasses(summaries: readonly ServingEndpointSummary[]): ServingEndpointSummary[] {
+/** Convert catalog-owned effective endpoints into dbx-tools selection summaries. */
+export function servingEndpointSummaries(
+  effective: EffectiveModelCatalog,
+): ServingEndpointSummary[] {
+  const summaries = Object.values(effective.endpoints).flatMap((endpoint) => {
+    const model = effective.catalog.models[endpoint.name];
+    if (!model) return [];
+    const catalog: CatalogModelRecord = { ...model, id: endpoint.name };
+    const identities = endpoint.identities.map(({ value }) => value);
+    const modelServiceName =
+      endpoint.identities.find(({ kind }) => kind === "model_service")?.value ??
+      endpoint.identities.find(
+        ({ kind }) => kind === "foundation_model" || kind === "served_entity",
+      )?.value;
+    const reasoning = catalog.capabilities.reasoning;
+    const reasoningEfforts =
+      reasoning?.supported === true
+        ? (reasoning.effort ?? []).flatMap((value) => {
+            const parsed = ReasoningEffortSchema.safeParse(value);
+            return parsed.success ? [parsed.data] : [];
+          })
+        : [];
+    const defaultReasoningEffort = ReasoningEffortSchema.safeParse(
+      reasoning?.supported === true ? reasoning.default_effort : undefined,
+    );
+    const summary: ServingEndpointSummary = {
+      name: endpoint.name,
+      displayName: catalog.name,
+      ...(endpoint.family ? { family: endpoint.family } : {}),
+      ...(endpoint.task ? { task: endpoint.task } : {}),
+      ...(endpoint.state ? { state: endpoint.state } : {}),
+      ...(catalog.description ? { description: catalog.description } : {}),
+      ...(catalog.capabilities.tools == null ? {} : { supportsTools: catalog.capabilities.tools }),
+      ...(catalog.capabilities.structured_output == null
+        ? {}
+        : { supportsStructuredOutput: catalog.capabilities.structured_output }),
+      ...(endpoint.profile
+        ? {
+            profile: Object.fromEntries(
+              Object.entries(endpoint.profile).filter(([, value]) => value != null),
+            ),
+          }
+        : {}),
+      modelSource: endpoint.source === "foundation" ? "foundation" : "custom",
+      serviceNames: Object.assign(
+        {},
+        ...[endpoint.name, ...identities, ...catalog.aliases].map(modelServiceNames),
+      ),
+      ...(modelServiceName ? { modelServiceName } : {}),
+      ...(reasoningEfforts.length ? { reasoningEfforts } : {}),
+      ...(defaultReasoningEffort.success
+        ? { defaultReasoningEffort: defaultReasoningEffort.data }
+        : {}),
+      catalog,
+    };
+    return [summary];
+  });
   const classOf = classifyEndpointClasses(summaries);
   return summaries.map((summary) => {
     const cls = classOf.get(summary.name);
@@ -187,12 +160,11 @@ function stampModelClasses(summaries: readonly ServingEndpointSummary[]): Servin
 
 /**
  * Measure the embedding vector dimension of every {@link ModelClass.Embedding}
- * endpoint by pinging it once, all in parallel. Runs only on a cache miss (it's
- * called from {@link fetchEndpoints}), so the probe cost is amortized across the
- * cached TTL window. Per-endpoint failures are swallowed (logged at warn) so one
+ * endpoint by pinging it once, all in parallel. Per-endpoint failures are
+ * swallowed (logged at warn) so one
  * unreachable embedding model never fails the listing.
  */
-async function measureEmbeddingDimensions(
+export async function enrichEmbeddingDimensions(
   client: WorkspaceClientLike,
   summaries: readonly ServingEndpointSummary[],
 ): Promise<ServingEndpointSummary[]> {
@@ -260,35 +232,45 @@ async function pingEmbeddingDimensionWithFetch(
   return undefined;
 }
 
-/**
- * Force-evict cached endpoint listings. A host and identity delete only that
- * principal's workspace entry. Omitting either value clears this catalogue.
- */
-export async function clearServingEndpointsCache(
-  host?: string,
-  cacheIdentity?: string,
-): Promise<void> {
-  if (host && cacheIdentity) {
-    await Promise.all([
-      deleteCachedValue(catalogueCache, catalogueCacheKey(host, cacheIdentity, true)),
-      deleteCachedValue(catalogueCache, catalogueCacheKey(host, cacheIdentity, false)),
-    ]);
-  } else {
-    await catalogueCache.clear();
-  }
-}
-
-function catalogueCacheKey(
+/** Adapt a supported dbx-tools workspace client to the catalog-owned connection option. */
+export function modelServingClientOption(
+  client: WorkspaceClientLike,
   host: string,
-  cacheIdentity: string,
-  measureDimensions: boolean,
-): string {
-  return JSON.stringify([
-    CACHE_KEY_NAMESPACE,
-    host,
-    cacheUserKey(cacheIdentity),
-    measureDimensions ? "dimensions" : "chat-only",
-  ]);
+): ModelServingClientOption {
+  if ("config" in client && "apiClient" in client) return client;
+  if ("modelServing" in client) {
+    const transport = "fetch" in client ? client.fetch : client;
+    if ("getHost" in transport && "authenticate" in transport) {
+      return async () => {
+        const headers = new Headers();
+        await transport.authenticate(headers);
+        return { host: String(await transport.getHost()), headers };
+      };
+    }
+    if ("host" in transport && "headers" in transport) {
+      return async () => ({ host: transport.host, headers: await transport.headers() });
+    }
+    return client.modelServing;
+  }
+  if ("servingEndpoints" in client) {
+    return {
+      listInferenceEndpoints: async () => {
+        const endpoints: object[] = [];
+        for await (const endpoint of client.servingEndpoints.list()) {
+          if (typeof endpoint === "object" && endpoint !== null) endpoints.push(endpoint);
+        }
+        return { endpoints };
+      },
+    };
+  }
+  if ("getHost" in client && "authenticate" in client) {
+    return async () => {
+      const headers = new Headers();
+      await client.authenticate(headers);
+      return { host: String(await client.getHost()), headers };
+    };
+  }
+  return async () => ({ host: client.host || host, headers: await client.headers() });
 }
 
 /**

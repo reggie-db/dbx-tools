@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { ModelClass, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { RequestContext } from "@mastra/core/request-context";
@@ -21,6 +21,22 @@ import {
   MASTRA_SMART_ROUTER_INPUT_KEY,
   type MastraModelRoute,
 } from "../src/serving.ts";
+
+const MODEL_CATALOG_PATH = new URL(
+  "../../model/test/fixtures/model-catalog/catalog.json",
+  import.meta.url,
+).pathname;
+let previousModelCatalogPath: string | undefined;
+
+before(() => {
+  previousModelCatalogPath = process.env.DBX_MODEL_CATALOG_PATH;
+  process.env.DBX_MODEL_CATALOG_PATH = MODEL_CATALOG_PATH;
+});
+
+after(() => {
+  if (previousModelCatalogPath === undefined) delete process.env.DBX_MODEL_CATALOG_PATH;
+  else process.env.DBX_MODEL_CATALOG_PATH = previousModelCatalogPath;
+});
 
 describe("Mastra serving API selection", () => {
   it("reads the ai_decide strategy header", () => {

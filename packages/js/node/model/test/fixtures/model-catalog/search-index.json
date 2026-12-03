@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "catalog_schema_version": 16,
+  "updated_at": "2026-12-03T00:00:00Z",
+  "weights": {
+    "relevance": 1,
+    "leaderboard": 0,
+    "benchmark": 0,
+    "version": 0,
+    "freshness": 0,
+    "lifecycle": 0
+  },
+  "documents": [
+    {
+      "id": "databricks-gpt-test",
+      "exact_identities": ["databricks gpt test", "system ai gpt test", "openai gpt test"],
+      "identities": ["databricks gpt test", "system ai gpt test", "openai gpt test", "gpt"],
+      "keywords": "databricks gpt test openai chat tools",
+      "description": "deterministic chat fixture",
+      "tokens": ["chat", "databricks", "gpt", "openai", "test", "tools"],
+      "family": "gpt",
+      "version": [],
+      "quality_score": 0,
+      "scores": {
+        "leaderboard": 0,
+        "benchmark": 0,
+        "version": 0,
+        "freshness": 0,
+        "lifecycle": 0
+      }
+    }
+  ]
+}

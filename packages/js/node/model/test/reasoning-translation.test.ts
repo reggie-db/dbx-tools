@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { parseModelCatalog } from "@dbx-tools/dbx-model-catalog/browser";
 
 import {
   learnReasoningLevelsFromError,
@@ -16,6 +17,14 @@ import {
   ReasoningLevel,
   remapReasoning,
 } from "../src/reasoning-translation.ts";
+
+const FIXTURE = parseModelCatalog(
+  await Bun.file(new URL("./fixtures/model-catalog/catalog.json", import.meta.url)).json(),
+);
+const FIXTURE_RECORD = {
+  ...FIXTURE.models["databricks-gpt-test"]!,
+  id: "databricks-gpt-test",
+};
 
 describe("parseReasoning", () => {
   it("maps exact, alias, and fuzzy effort labels onto the generic ladder", () => {
@@ -74,12 +83,13 @@ describe("parseReasoningLevels", () => {
 
 describe("committed reasoning catalogue", () => {
   it("uses catalog ladders and falls back to family defaults", () => {
-    assert.ok(Object.keys(reasoningModelCatalogue()).length > 0);
-    assert.deepEqual(modelReasoningLevelsFor("databricks-grok-4-6"), [
+    assert.deepEqual(reasoningModelCatalogue([FIXTURE_RECORD]), {
+      "databricks-gpt-test": [ReasoningLevel.Low, ReasoningLevel.Medium, ReasoningLevel.High],
+    });
+    assert.deepEqual(modelReasoningLevelsFor(FIXTURE_RECORD), [
       ReasoningLevel.Low,
       ReasoningLevel.Medium,
       ReasoningLevel.High,
-      ReasoningLevel.ExtraHigh,
     ]);
     assert.deepEqual(
       modelReasoningLevelsFor("system.ai.grok-4-7"),
@@ -199,20 +209,15 @@ describe("adaptRequestReasoningEffort", () => {
 });
 
 describe("learnReasoningLevelsFromError", () => {
-  it("prefers modelparams.dev levels over an error-derived ladder", async () => {
+  it("prefers an explicit catalog record over an error-derived ladder", async () => {
     const body = {
       error: {
         message: "Unsupported reasoning_effort. Supported values are: 'low' and 'high'.",
       },
     };
-    const learned = await learnReasoningLevelsFromError("databricks-grok-4-7", body);
-    assert.deepEqual(learned, [
-      ReasoningLevel.Low,
-      ReasoningLevel.Medium,
-      ReasoningLevel.High,
-      ReasoningLevel.ExtraHigh,
-    ]);
-    assert.deepEqual(modelReasoningLevelsFor("databricks-grok-4-7"), learned);
+    const learned = await learnReasoningLevelsFromError(FIXTURE_RECORD, body);
+    assert.deepEqual(learned, [ReasoningLevel.Low, ReasoningLevel.Medium, ReasoningLevel.High]);
+    assert.deepEqual(modelReasoningLevelsFor(FIXTURE_RECORD), learned);
   });
 
   it("parses a nested BAD_REQUEST body for an unpublished custom model", async () => {

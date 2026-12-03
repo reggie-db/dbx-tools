@@ -590,21 +590,21 @@ aggregation while running them sequentially. VS Code starts the continuous sync
 task on folder open. Outside VS Code, run `bun run sync -- --watch` for the same
 behavior or `bun run sync` for one synthesis. Work from the root:
 
-| Task                      | What it does                                         |
-| ------------------------- | ---------------------------------------------------- |
+| Task                      | What it does                                          |
+| ------------------------- | ----------------------------------------------------- |
 | `bun run build`           | synth, compile, and all validation lanes concurrently |
-| `bun run compile`         | one incremental workspace `tsc --build`              |
+| `bun run compile`         | one incremental workspace `tsc --build`               |
 | `bun run test`            | run all non-compile validation lanes concurrently     |
 | `bun run test:unit`       | run Bun and Vitest unit groups with serial quarantine |
 | `bun run format:check`    | check maintained files without rewriting them         |
-| `bun run sync`            | run one complete Projen synthesis                    |
-| `bun run sync -- --watch` | focused generation; synthesize when required         |
-| `bun run barrels`         | regenerate the read-only `index.ts` barrels          |
-| `bun run workspace:graph` | write package dependency and reverse-dependency data |
-| `bun run ui:bundle-sizes` | report focused auth, email, and search bundle sizes  |
-| `bun run bump`            | increment `VERSION` and regenerate version surfaces  |
-| `bun run version:check`   | verify every generated version against `VERSION`     |
-| `bun run release`         | run the configured release transaction               |
+| `bun run sync`            | run one complete Projen synthesis                     |
+| `bun run sync -- --watch` | focused generation; synthesize when required          |
+| `bun run barrels`         | regenerate the read-only `index.ts` barrels           |
+| `bun run workspace:graph` | write package dependency and reverse-dependency data  |
+| `bun run ui:bundle-sizes` | report focused auth, email, and search bundle sizes   |
+| `bun run bump`            | increment `VERSION` and regenerate version surfaces   |
+| `bun run version:check`   | verify every generated version against `VERSION`      |
+| `bun run release`         | run the configured release transaction                |
 
 Run `bun run release` from any branch. Pending changes are committed and
 the current branch is pushed first. A non-`main` branch then fast-forwards

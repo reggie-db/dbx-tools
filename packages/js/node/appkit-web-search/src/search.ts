@@ -28,6 +28,7 @@ import {
   getExecutionContext,
 } from "@databricks/appkit";
 import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
+import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { invoke, policy, selection, modelCatalog } from "@dbx-tools/model";
 import { log, isRecord, trimToEmpty } from "@dbx-tools/shared-core";
 import {
@@ -52,7 +53,6 @@ type WorkspaceClientLike = modelCatalog.WorkspaceClientLike & invoke.Authenticat
 type ProgressWriter = NonNullable<AgentToolExecutionContext["writeProgress"]>;
 const logger = log.logger("web-search/search");
 const { lookupModels } = selection;
-const { listServingEndpoints } = modelCatalog;
 
 /**
  * How deep the grounding-metadata walk descends. Gemini nests its sources a
@@ -74,8 +74,6 @@ const RATE_LIMITED_STATUS = 429;
 export interface WebSearchContext {
   client: WorkspaceClientLike;
   host: string;
-  /** Trusted identity of the credential carried by `client`. */
-  cacheIdentity?: string;
 }
 
 /** Model-selection fields used to rank one web-search endpoint. */
@@ -93,8 +91,7 @@ export type WebSearchModelSelectionOptions = Pick<
 export async function resolveWebSearchContext(): Promise<WebSearchContext> {
   const ctx = getExecutionContext();
   const host = await ctx.client.getHost();
-  const cacheIdentity = "userId" in ctx ? ctx.userId : ctx.serviceUserId;
-  return { client: ctx.client, host, cacheIdentity };
+  return { client: ctx.client, host };
 }
 
 /**
@@ -102,8 +99,8 @@ export async function resolveWebSearchContext(): Promise<WebSearchContext> {
  * we never return an endpoint id that isn't actually deployed (the "endpoint
  * does not exist" failure a hardcoded fallback id would cause). Reuses
  * `@dbx-tools/model`'s existing catalogue + ranker rather than a custom
- * lookup: {@link listServingEndpoints} lists the endpoints (cached), and we
- * restrict the candidate set through model-owned capability metadata before
+ * lookup: the catalog client lists the effective endpoints, and we restrict
+ * the candidate set through model-owned capability metadata before
  * {@link lookupModels} ranks within it.
  *
  * The highest-ranked Gemini model wins. Without Gemini, a GPT request matching
@@ -116,9 +113,11 @@ async function resolveWebSearchModel(
   requested: string | undefined,
 ): Promise<ServingEndpointSummary | null> {
   const { config } = runtime;
-  const endpoints = await listServingEndpoints(ctx.client, ctx.host, {
-    ...(ctx.cacheIdentity ? { cacheIdentity: ctx.cacheIdentity } : {}),
+  await using catalog = await createModelCatalogClient(undefined, {
+    modelServingClient: modelCatalog.modelServingClientOption(ctx.client, ctx.host),
+    workspaceCache: { refreshAfterMs: modelCatalog.DEFAULT_MODEL_CACHE_TTL_MS },
   });
+  const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
   return selectWebSearchEndpoint(endpoints, requested, config, activeFamilyCooldowns(runtime));
 }
 

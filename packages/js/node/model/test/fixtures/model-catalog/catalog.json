@@ -1,0 +1,55 @@
+{
+  "schema_version": 16,
+  "updated_at": "2026-12-03T00:00:00Z",
+  "models": {
+    "databricks-gpt-test": {
+      "name": "GPT Test",
+      "description": "Deterministic chat fixture.",
+      "aliases": ["system.ai.gpt-test", "openai/gpt-test"],
+      "type": "chat",
+      "family": "gpt",
+      "publisher": "OpenAI",
+      "status": "active",
+      "modalities": {
+        "input": ["text"],
+        "output": ["text"]
+      },
+      "capabilities": {
+        "tools": true,
+        "structured_output": true,
+        "temperature": false,
+        "responses": true,
+        "apply_patch": false,
+        "web_search": false,
+        "reasoning": {
+          "supported": true,
+          "effort": ["low", "medium", "high"],
+          "default_effort": "medium"
+        }
+      },
+      "limits": {
+        "context": 128000,
+        "output": 8192
+      },
+      "tasks": ["chat"],
+      "use_cases": ["chat"],
+      "availability": {},
+      "price": {},
+      "average_price": {
+        "DBU": {
+          "unit": "per_million_tokens",
+          "rates": {
+            "input": 2,
+            "output": 4,
+            "short_context_input": 2,
+            "short_context_output": 4
+          }
+        }
+      },
+      "sources": {},
+      "notices": [],
+      "rankings": [],
+      "benchmarks": []
+    }
+  }
+}

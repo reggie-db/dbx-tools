@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { policy } from "@dbx-tools/model";
+// eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 import { assertFetchUrlAllowed } from "../src/_fetch-url.ts";
 import {
   assertUrlAllowed,
@@ -111,7 +113,15 @@ describe("web-search provider detection", () => {
     assert.equal(webSearchProviderForFamily(policy.ModelFamily.Llama), null);
     assert.equal(supportsWebSearch("databricks-claude-sonnet-4-6"), false);
     assert.equal(supportsWebSearch("databricks-gpt-oss-120b"), false);
-    assert.equal(supportsWebSearch("databricks-gpt-5"), true);
+    assert.equal(
+      supportsWebSearch({
+        name: "databricks-gpt-5",
+        catalog: fixtureCatalogRecord("databricks-gpt-5", {
+          capabilities: { ...fixtureCatalogRecord("base").capabilities, web_search: true },
+        }),
+      }),
+      true,
+    );
   });
 
   it("uses the built-in request fragment per provider", () => {
@@ -151,7 +161,17 @@ describe("web-search model selection", () => {
     "databricks-gpt-5-6-sol",
     "databricks-gpt-6-1-sol",
     "databricks-gpt-oss-120b",
-  ].map((name) => ({ name, task: "llm/v1/chat" }));
+  ].map((name) => ({
+    name,
+    task: "llm/v1/chat" as const,
+    catalog: fixtureCatalogRecord(name, {
+      family: name.includes("gemini") ? "gemini" : "gpt",
+      capabilities: {
+        ...fixtureCatalogRecord("base").capabilities,
+        web_search: !name.includes("gpt-oss"),
+      },
+    }),
+  }));
 
   it("always prefers the highest-ranked Gemini model", () => {
     assert.equal(

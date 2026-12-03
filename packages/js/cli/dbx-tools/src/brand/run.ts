@@ -60,7 +60,6 @@ export async function exportBrandFromPrompt(
             {
               client: workspaceClient,
               host,
-              ...(options.profile ? { cacheIdentity: `profile:${options.profile}` } : {}),
             },
             signal,
             async (event) => {

@@ -27,6 +27,7 @@ import {
   toContext,
   type WorkspaceClient,
 } from "@dbx-tools/databricks";
+import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { invoke, selection, modelCatalog } from "@dbx-tools/model";
 import { log, parseRecord, poll, trimToEmpty, trimToNull } from "@dbx-tools/shared-core";
 import { ModelClass } from "@dbx-tools/shared-model";
@@ -428,7 +429,11 @@ export class SearchClient {
     signal?.throwIfAborted();
     const client = defaultAppKitWorkspaceClient();
     const host = await client.getHost();
-    const endpoints = await modelCatalog.listServingEndpoints(client, host);
+    await using catalog = await createModelCatalogClient(undefined, {
+      modelServingClient: modelCatalog.modelServingClientOption(client, host),
+      workspaceCache: { refreshAfterMs: modelCatalog.DEFAULT_MODEL_CACHE_TTL_MS },
+    });
+    const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
     signal?.throwIfAborted();
     const { modelId } = selection.resolveModel(endpoints, {
       ...(explicit ? { explicit } : { modelClass: ModelClass.Embedding }),

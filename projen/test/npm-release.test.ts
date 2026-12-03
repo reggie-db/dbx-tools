@@ -21,6 +21,7 @@ import {
   publishedNpmRelease,
   publishNpmArchive,
   readNpmArchiveIdentity,
+  verifyNpmArchiveRelativeImports,
   type NpmReleaseIdentity,
 } from "../src/npm-release.ts";
 import { materializeWorkspaceManifest } from "../src/workspace-manifest.ts";
@@ -118,6 +119,20 @@ describe("npm release recovery", () => {
         repository: "https://github.com/example/fixture",
       }),
       true,
+    );
+  });
+
+  it("rejects a packed module with a missing relative import", () => {
+    const brokenRoot = join(outdir, "broken");
+    mkdirSync(join(brokenRoot, "package/lib"), { recursive: true });
+    writeFileSync(join(brokenRoot, "package/package.json"), '{"name":"fixture","version":"1.0.0"}');
+    writeFileSync(join(brokenRoot, "package/lib/index.js"), 'export * from "./missing.js";\n');
+    const brokenArchive = join(outdir, "broken.tgz");
+    const packed = spawnSync("tar", ["-czf", brokenArchive, "-C", brokenRoot, "package"]);
+    assert.equal(packed.status, 0);
+    assert.throws(
+      () => verifyNpmArchiveRelativeImports(brokenArchive),
+      /lib\/index\.js imports missing \.\/missing\.js/,
     );
   });
 

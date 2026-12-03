@@ -8,20 +8,13 @@
  *
  * @module
  */
-import { connectModelCatalog } from "@dbx-tools/dbx-model-catalog";
+import type { ModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import type {
   CatalogModelRecord,
   Latency,
   Price,
-  Rankings,
-  Rankings1,
   RateLimits,
 } from "@dbx-tools/dbx-model-catalog/browser";
-import {
-  bundledModelCatalogIndex,
-  createModelCatalogIndex,
-  type ModelCatalogIndex,
-} from "@dbx-tools/dbx-model-catalog/snapshot";
 import {
   ReasoningEffortSchema,
   type ReasoningEffort,
@@ -46,15 +39,12 @@ import {
   uniqueReasoningLevels,
 } from "./reasoning-translation.ts";
 
-type CatalogSnapshot = Readonly<{
-  catalog: Parameters<typeof createModelCatalogIndex>[0];
-  searchIndex: Parameters<typeof createModelCatalogIndex>[1];
-}>;
-
 interface MetadataIndex {
-  readonly catalog: ModelCatalogIndex;
   readonly learnedReasoning: ReasoningModelCatalogue;
 }
+
+/** Catalog-resolved input accepted by pure metadata policy helpers. */
+export type CatalogMetadataInput = string | ServingEndpointSummary | CatalogModelRecord;
 
 /** Token counts used to estimate one Databricks model invocation. */
 export interface ModelTokenUsage {
@@ -81,27 +71,6 @@ export interface ModelTokenPriceEstimate {
   }>;
 }
 
-const catalogCache = createMetadataCache<CatalogSnapshot>({
-  key: "public-model-catalog-v16",
-  fallback: {
-    catalog: bundledModelCatalogIndex.catalog,
-    searchIndex: bundledModelCatalogIndex.searchIndex,
-  },
-  load: async () => {
-    const session = await connectModelCatalog();
-    try {
-      const [catalog, searchIndex] = await Promise.all([
-        session.client.catalog(),
-        session.client.searchIndex(),
-      ]);
-      return { catalog, searchIndex };
-    } finally {
-      await session.close();
-    }
-  },
-  merge: ({ fresh, previous, fallback }) => fresh ?? previous ?? fallback,
-});
-
 const learnedReasoningCache = createMetadataCache<
   Readonly<Record<string, readonly ReasoningLevel[]>>
 >({
@@ -111,100 +80,75 @@ const learnedReasoningCache = createMetadataCache<
 });
 
 let liveIndex: MetadataIndex | undefined;
-let refreshInflight: Promise<MetadataIndex> | undefined;
 
 function metadataIndex(): MetadataIndex {
   return (
     liveIndex ?? {
-      catalog: bundledModelCatalogIndex,
       learnedReasoning: {},
     }
   );
 }
 
-/** Download the current catalog and hydrate locally learned reasoning levels. */
-export async function refreshModelCatalog(): Promise<ModelCatalogIndex> {
-  if (!refreshInflight) {
-    refreshInflight = (async () => {
-      const [{ catalog, searchIndex }, learnedReasoning] = await Promise.all([
-        catalogCache.get(),
-        learnedReasoningCache.get(),
-      ]);
-      liveIndex = {
-        catalog: createModelCatalogIndex(catalog, searchIndex),
-        learnedReasoning: freezeLearnedCatalogue(learnedReasoning),
-      };
-      return liveIndex;
-    })().finally(() => {
-      refreshInflight = undefined;
-    });
+/** Resolve a catalog record through the asynchronous catalog owner. */
+export async function loadModelCatalogRecord(
+  client: ModelCatalogClient,
+  model: CatalogMetadataInput,
+): Promise<CatalogModelRecord | undefined> {
+  if (isCatalogRecord(model)) return model;
+  if (typeof model !== "string" && model.catalog) return model.catalog;
+  for (const identity of modelIdentities(model)) {
+    const record = await client.get(identity);
+    if (record) return record;
   }
-  return (await refreshInflight).catalog;
-}
-
-/** Load persisted catalog and reasoning state without requiring a network refresh. */
-export async function hydrateModelCatalog(): Promise<ModelCatalogIndex> {
-  const [catalogSnapshot, learnedReasoning] = await Promise.all([
-    catalogCache.peek().catch(() => undefined),
-    learnedReasoningCache.peek().catch(() => undefined),
-  ]);
-  liveIndex = {
-    catalog: catalogSnapshot
-      ? createModelCatalogIndex(catalogSnapshot.catalog, catalogSnapshot.searchIndex)
-      : bundledModelCatalogIndex,
-    learnedReasoning: freezeLearnedCatalogue(learnedReasoning ?? {}),
-  };
-  return liveIndex.catalog;
+  return undefined;
 }
 
 /** Resolve the direct catalog record for a model identity or live endpoint. */
-export function modelCatalogRecordFor(
-  model: string | ServingEndpointSummary,
-): CatalogModelRecord | undefined {
+export function modelCatalogRecordFor(model: CatalogMetadataInput): CatalogModelRecord | undefined {
+  if (isCatalogRecord(model)) return model;
   if (typeof model !== "string" && model.catalog) return model.catalog;
-  return metadataIndex().catalog.matchAny(modelIdentities(model))?.record;
+  return undefined;
 }
 
 /** Resolve the catalog record used for local model-selection policy. */
 export function modelCatalogPolicyRecordFor(
-  model: string | ServingEndpointSummary,
+  model: CatalogMetadataInput,
+  records: readonly CatalogModelRecord[] = [],
 ): CatalogModelRecord | undefined {
   const exact = modelCatalogRecordFor(model);
   if (exact) return exact;
   for (const identity of modelIdentities(model)) {
-    const inherited = inheritedCatalogRecord(identity, metadataIndex().catalog.records);
+    const inherited = inheritedCatalogRecord(identity, records);
     if (inherited) return inherited;
   }
   return undefined;
 }
 
 /** Resolve catalog-owned pay-per-token limits. */
-export function modelRateLimitsFor(model: string | ServingEndpointSummary): RateLimits | undefined {
+export function modelRateLimitsFor(model: CatalogMetadataInput): RateLimits | undefined {
   return modelCatalogPolicyRecordFor(model)?.rate_limits ?? undefined;
 }
 
 /** Resolve catalog-owned latency measurements. */
-export function modelLatencyFor(model: string | ServingEndpointSummary): Latency | undefined {
+export function modelLatencyFor(model: CatalogMetadataInput): Latency | undefined {
   return modelCatalogPolicyRecordFor(model)?.latency ?? undefined;
 }
 
 /** Resolve catalog-owned competitive rankings. */
 export function modelRankingsFor(
-  model: string | ServingEndpointSummary,
-): readonly (Rankings | Rankings1)[] | undefined {
+  model: CatalogMetadataInput,
+): CatalogModelRecord["rankings"] | undefined {
   return modelCatalogPolicyRecordFor(model)?.rankings;
 }
 
 /** Resolve explicit catalog temperature support, or undefined when unpublished. */
-export function modelTemperatureSupportFor(
-  model: string | ServingEndpointSummary,
-): boolean | undefined {
+export function modelTemperatureSupportFor(model: CatalogMetadataInput): boolean | undefined {
   return modelCatalogPolicyRecordFor(model)?.capabilities.temperature ?? undefined;
 }
 
 /** Estimate invocation price from catalog-owned Databricks token rates. */
 export function estimateModelTokenPrice(
-  model: string | ServingEndpointSummary,
+  model: CatalogMetadataInput,
   usage: ModelTokenUsage,
   options: EstimateModelTokenPriceOptions = {},
 ): ModelTokenPriceEstimate | undefined {
@@ -218,7 +162,7 @@ export function estimateModelTokenPrice(
   if (dbu === undefined) return undefined;
   const usd = usdRate ? priceForCounts(usdRate, counts) : undefined;
   return {
-    model: typeof model === "string" ? model : (model.modelServiceName ?? model.name),
+    model: modelPrimaryIdentity(model),
     catalog,
     rate: dbuRate,
     price: {
@@ -229,10 +173,12 @@ export function estimateModelTokenPrice(
 }
 
 /** Return published catalog reasoning ladders keyed by stable model id. */
-export function reasoningModelCatalogue(): ReasoningModelCatalogue {
+export function reasoningModelCatalogue(
+  records: readonly CatalogModelRecord[] = [],
+): ReasoningModelCatalogue {
   return Object.freeze(
     Object.fromEntries(
-      metadataIndex().catalog.records.flatMap((record) => {
+      records.flatMap((record) => {
         const levels = catalogReasoningLevels(record);
         return levels?.length ? [[record.id, Object.freeze(levels)]] : [];
       }),
@@ -262,53 +208,44 @@ export async function rememberReasoningLevels(
 
 /** Parse and store a reasoning ladder only when the catalog does not publish one. */
 export async function learnReasoningLevelsFromError(
-  model: string,
+  model: CatalogMetadataInput,
   body: unknown,
 ): Promise<ReasoningLevel[]> {
   const published = catalogReasoningLevels(modelCatalogPolicyRecordFor(model));
   if (published?.length) return published;
-  return rememberReasoningLevels(model, parseReasoningLevels(body));
+  return rememberReasoningLevels(modelPrimaryIdentity(model), parseReasoningLevels(body));
 }
 
 /** Resolve catalog, learned, then family-default reasoning levels. */
-export function modelReasoningLevelsFor(model: string | ServingEndpointSummary): ReasoningLevel[] {
+export function modelReasoningLevelsFor(model: CatalogMetadataInput): ReasoningLevel[] {
   const published = catalogReasoningLevels(modelCatalogPolicyRecordFor(model));
   if (published?.length) return published;
   for (const identity of modelIdentities(model)) {
     const learned = documentedReasoningLevels(identity, metadataIndex().learnedReasoning);
     if (learned?.length) return learned;
   }
-  const primary = typeof model === "string" ? model : (model.modelServiceName ?? model.name);
-  return defaultReasoningLevels(primary);
+  return defaultReasoningLevels(modelPrimaryIdentity(model));
 }
 
 /** Resolve exact catalog efforts, then learned and family fallback efforts. */
-export function modelReasoningEffortsFor(
-  model: string | ServingEndpointSummary,
-): ReasoningEffort[] {
+export function modelReasoningEffortsFor(model: CatalogMetadataInput): ReasoningEffort[] {
   const published = catalogReasoningEfforts(modelCatalogPolicyRecordFor(model));
   if (published?.length) return published;
   for (const identity of modelIdentities(model)) {
     const learned = documentedReasoningLevels(identity, metadataIndex().learnedReasoning);
     if (learned?.length) return unique(learned.map(reasoningEffort));
   }
-  const primary = typeof model === "string" ? model : (model.modelServiceName ?? model.name);
-  return unique(fallbackReasoningEfforts(primary));
+  return unique(fallbackReasoningEfforts(modelPrimaryIdentity(model)));
 }
 
 /** Resolve the concrete documented default effort, or undefined when omission is the default. */
 export function modelDefaultReasoningEffortFor(
-  model: string | ServingEndpointSummary,
+  model: CatalogMetadataInput,
 ): ReasoningEffort | undefined {
   const reasoning = modelCatalogPolicyRecordFor(model)?.capabilities.reasoning;
   if (!reasoning?.supported || reasoning.default_effort == null) return undefined;
   const parsed = ReasoningEffortSchema.safeParse(reasoning.default_effort);
   return parsed.success ? parsed.data : undefined;
-}
-
-/** Return the active catalog publication timestamp. */
-export function modelCatalogUpdatedAt(): string {
-  return metadataIndex().catalog.catalog.updated_at;
 }
 
 function catalogReasoningLevels(
@@ -353,14 +290,25 @@ function freezeLearnedCatalogue(
   );
 }
 
-function modelIdentities(model: string | ServingEndpointSummary): string[] {
+function modelIdentities(model: CatalogMetadataInput): string[] {
   if (typeof model === "string") return [model];
+  if (isCatalogRecord(model)) return [model.id, model.name, ...model.aliases];
   return [
     model.name,
     model.displayName,
     model.modelServiceName,
     ...Object.values(model.serviceNames ?? {}),
   ].filter((value): value is string => Boolean(value));
+}
+
+function modelPrimaryIdentity(model: CatalogMetadataInput): string {
+  if (typeof model === "string") return model;
+  if (isCatalogRecord(model)) return model.id;
+  return model.modelServiceName ?? model.name;
+}
+
+function isCatalogRecord(model: CatalogMetadataInput): model is CatalogModelRecord {
+  return typeof model !== "string" && "id" in model && "capabilities" in model;
 }
 
 function inheritedCatalogRecord(

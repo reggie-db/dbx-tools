@@ -10,8 +10,14 @@ let outdir: string;
 before(() => {
   outdir = mkdtempSync(join(tmpdir(), "publish-target-"));
   mkdirSync(join(outdir, "lib/src/nested/deeper"), { recursive: true });
+  mkdirSync(join(outdir, ".tmp"), { recursive: true });
   writeFileSync(join(outdir, "lib/index.js"), "");
   writeFileSync(join(outdir, "lib/src/nested/deeper/index.js"), "");
+  writeFileSync(join(outdir, ".tmp/project.tsbuildinfo"), "{}");
+  writeFileSync(
+    join(outdir, "tsconfig.json"),
+    '// generated\n{ "compilerOptions": { "tsBuildInfoFile": ".tmp/project.tsbuildinfo" } }\n',
+  );
 });
 
 after(() => {
@@ -34,5 +40,6 @@ describe("compiled publish target validation", () => {
 
     assert.equal(compiledPublishTargetExists(outdir, "./lib/index.js"), false);
     assert.equal(compiledPublishTargetExists(outdir, "./lib/src/*/index.js"), false);
+    assert.equal(compiledPublishTargetExists(outdir, "./.tmp/project.tsbuildinfo"), false);
   });
 });

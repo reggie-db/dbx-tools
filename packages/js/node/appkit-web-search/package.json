@@ -29,6 +29,7 @@
     "@databricks/appkit": "catalog:",
     "@dbx-tools/appkit": "workspace:*",
     "@dbx-tools/core": "workspace:*",
+    "@dbx-tools/dbx-model-catalog": "catalog:",
     "@dbx-tools/model": "workspace:*",
     "@dbx-tools/path": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",

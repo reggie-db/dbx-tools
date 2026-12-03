@@ -24,10 +24,9 @@ describe("DatabricksModelRegistry system-model preference", () => {
 });
 
 describe("DatabricksModelRegistry catalogue caching", () => {
-  it("reuses an injected client catalogue when given a trusted cache identity", async () => {
+  it("reuses the catalog-owned workspace cache for an injected client", async () => {
     const calls = { value: 0 };
     const registry = new DatabricksModelRegistry({
-      cacheIdentity: "profile:test",
       client: workspaceClient(calls, `https://cache-${Date.now()}.example.com`),
     });
 

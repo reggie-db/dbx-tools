@@ -69,6 +69,9 @@ const root = new projectJs.DBXToolsNodeProject({
   // Ordinary package source edits are handled by the focused sync watcher.
   syncResynthPaths: ["branding/brand.yaml", "branding/assets", "projen/src"],
   devDeps: [
+    // The catalog's optional WebSocket peers are build inputs when its Node
+    // client is bundled into the generated PythonMonkey model runtime.
+    "@chanx-js/client@catalog:",
     "@dbx-tools/appkit@workspace:*",
     "@dbx-tools/auth@workspace:*",
     "@dbx-tools/cli-args@workspace:*",
@@ -78,6 +81,7 @@ const root = new projectJs.DBXToolsNodeProject({
     "@dbx-tools/projen@workspace:*",
     "commander@catalog:",
     "marked@catalog:",
+    "pynect@catalog:",
     "whatwg-url@14.2.0",
     "yaml@catalog:",
     // The shared brand namespace is Zod-backed and loads during synthesis.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { modelCatalogRecordFor } from "@dbx-tools/model";
+import { estimateModelTokenPrice } from "@dbx-tools/model";
 import { logger } from "@dbx-tools/shared-core";
 import {
   MODEL_ROUTE_PART_TYPE,
@@ -14,6 +14,8 @@ import {
   RequestContext,
 } from "@mastra/core/request-context";
 import type { ChunkType } from "@mastra/core/stream";
+// eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import { buildAgents } from "../src/agents.ts";
 import {
@@ -29,7 +31,8 @@ import {
 import { withRequestMemoryScope, type MemoryBuilder } from "../src/memory.ts";
 import { MASTRA_MODEL_ROUTE_KEY } from "../src/serving.ts";
 
-const GPT_5_4_PRICE = modelCatalogRecordFor("databricks-gpt-5-4")?.average_price.DBU;
+const GPT_5_4_CATALOG = fixtureCatalogRecord("databricks-gpt-5-4");
+const GPT_5_4_PRICE = GPT_5_4_CATALOG.average_price.DBU;
 assert.ok(GPT_5_4_PRICE);
 
 async function transformResponseChunks(chunks: ChunkType[]): Promise<ChunkType[]> {
@@ -50,6 +53,7 @@ describe("background chat routes", () => {
     requestContext.set(MASTRA_MODEL_ROUTE_KEY, {
       model: "databricks-gpt-5-4",
       selection: "smart-router",
+      catalog: GPT_5_4_CATALOG,
     });
     const finalStep = {
       type: "step-finish",
@@ -72,6 +76,11 @@ describe("background chat routes", () => {
       .pipeThrough(buildModelUsageTransform(requestContext, "run-1")());
     const transformed: ChunkType[] = [];
     for await (const chunk of stream) transformed.push(chunk);
+    const expectedCost = estimateModelTokenPrice(GPT_5_4_CATALOG, {
+      inputTokens: 400,
+      outputTokens: 100,
+      cacheReadTokens: 0,
+    })?.price.dbu;
 
     assert.deepEqual(transformed[0], {
       type: MODEL_ROUTE_PART_TYPE,
@@ -91,8 +100,7 @@ describe("background chat routes", () => {
         selection: "smart-router",
         pricing: GPT_5_4_PRICE,
         usage: { inputTokens: 400, outputTokens: 100, totalTokens: 500 },
-        estimatedCostDbu: 0.0357142,
-        estimatedCostUsd: 0.0025,
+        estimatedCostDbu: expectedCost,
       },
     });
   });
@@ -102,6 +110,7 @@ describe("background chat routes", () => {
     requestContext.set(MASTRA_MODEL_ROUTE_KEY, {
       model: "databricks-gpt-5-4",
       selection: "explicit",
+      catalog: GPT_5_4_CATALOG,
     });
     const toolStep = {
       type: "step-finish",

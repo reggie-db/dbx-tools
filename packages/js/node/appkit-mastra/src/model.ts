@@ -36,13 +36,8 @@ import {
   SmartRouterService,
   smartRouterCandidates,
 } from "@dbx-tools/appkit-model-gateway";
-import {
-  classes,
-  endpointCapabilities,
-  listServingEndpoints,
-  policy,
-  selection,
-} from "@dbx-tools/model";
+import { createModelCatalogClient, type ModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
+import { classes, endpointCapabilities, modelCatalog, policy, selection } from "@dbx-tools/model";
 import {
   createDatabricksLanguageModel,
   type DatabricksLanguageModel,
@@ -82,6 +77,9 @@ const smartRouter = new SmartRouterService();
 const aiDecideRouter = new AiDecideRouterService();
 const MASTRA_SMART_ROUTER_RESOLUTION_KEY = "mastra__smart_router_resolution";
 const MASTRA_AI_DECIDE_RESOLUTION_KEY = "mastra__ai_decide_resolution";
+const modelCatalogs = new Map<string, Promise<ModelCatalogClient>>();
+const workspaceClientIds = new WeakMap<object, string>();
+let nextWorkspaceClientId = 0;
 
 interface SmartRouterModelResolution {
   readonly modelId: string;
@@ -151,7 +149,7 @@ export interface BuildModelOverrides {
 interface ResolvedModelWorkspaceClient {
   client: WorkspaceClient;
   auth: "obo" | "service-principal";
-  cacheIdentity?: string;
+  catalogIdentity: string;
 }
 
 function hasUsableWorkspaceClient(value: unknown): value is ExecutionContextLike {
@@ -183,13 +181,51 @@ function resolveModelWorkspaceContext(
     return {
       client: executionContext.client,
       auth: "isUserContext" in executionContext ? "obo" : "service-principal",
-      cacheIdentity: executionContextUserId(executionContext),
+      catalogIdentity: executionContextUserId(executionContext),
     };
   }
   return {
     client: createWorkspaceClient(createNativeWorkspaceClient()),
     auth: "service-principal",
+    catalogIdentity: "default-service-principal",
   };
+}
+
+function workspaceClientIdentity(client: WorkspaceClient): string {
+  const object = client as object;
+  let identity = workspaceClientIds.get(object);
+  if (!identity) {
+    nextWorkspaceClientId += 1;
+    identity = `workspace-client-${nextWorkspaceClientId}`;
+    workspaceClientIds.set(object, identity);
+  }
+  return identity;
+}
+
+function modelCatalogClient(
+  client: WorkspaceClient,
+  host: URL | string,
+  identity: string,
+  refreshAfterMs: number,
+): Promise<ModelCatalogClient> {
+  const key = `${host.toString()}\u0000${identity}`;
+  let catalog = modelCatalogs.get(key);
+  if (!catalog) {
+    catalog = createModelCatalogClient(undefined, {
+      modelServingClient: modelCatalog.modelServingClientOption(client, host.toString()),
+      workspaceCache: { refreshAfterMs },
+    });
+    modelCatalogs.set(key, catalog);
+    void catalog.catch(() => modelCatalogs.delete(key));
+  }
+  return catalog;
+}
+
+/** Close every catalog client owned by Mastra model selection. */
+export async function closeModelCatalogs(): Promise<void> {
+  const catalogs = [...modelCatalogs.values()];
+  modelCatalogs.clear();
+  await Promise.all(catalogs.map(async (catalog) => (await catalog).close()));
 }
 
 /** Resolve the workspace client used for model discovery and inference. */
@@ -201,7 +237,6 @@ function selectionInput(
   config: MastraPluginConfig,
   requested: string | undefined,
   defaultClass: ModelClass | undefined,
-  cacheIdentity: string | undefined,
   serving = resolveServingConfig(config),
   optimization?: Pick<BuildModelOverrides, "optimizeFor" | "requiresStructuredOutput">,
 ) {
@@ -219,8 +254,6 @@ function selectionInput(
       : {}),
     fallbacks: serving.fallbacks.slice(),
     liveOnly: requested === undefined,
-    ttlMs: serving.ttlMs,
-    ...(cacheIdentity !== undefined ? { cacheIdentity } : {}),
   };
 }
 
@@ -242,7 +275,7 @@ export function resolveDefaultModelId(
   const requested = overrides.modelId ?? process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
   return selection.resolveModel(
     endpoints,
-    selectionInput(config, requested, overrides.modelClass, undefined, undefined, overrides),
+    selectionInput(config, requested, overrides.modelClass, undefined, overrides),
   ).modelId;
 }
 
@@ -269,9 +302,13 @@ export async function buildModel(
   // `MastraServer`. Non-HTTP callers fall back to the ambient execution
   // context when no request context was supplied.
   const resolved = overrides.workspaceClient
-    ? { client: overrides.workspaceClient, auth: "service-principal" as const }
+    ? {
+        client: overrides.workspaceClient,
+        auth: "service-principal" as const,
+        catalogIdentity: workspaceClientIdentity(overrides.workspaceClient),
+      }
     : resolveModelWorkspaceContext(context);
-  const { client, auth, cacheIdentity } = resolved;
+  const { client, auth, catalogIdentity } = resolved;
   recordActiveTraceAuth(auth);
   const host = await client.getHost();
   const headers = new Headers();
@@ -309,11 +346,12 @@ export async function buildModel(
   let route: MastraModelRoute | undefined;
   let endpointsPromise: Promise<ServingEndpointSummary[]> | undefined;
   const loadEndpoints = () => {
-    endpointsPromise ??= listServingEndpoints(client, host, {
-      ttlMs: serving.ttlMs,
-      ...(cacheIdentity !== undefined ? { cacheIdentity } : {}),
-      measureEmbeddingDimensions: overrides.modelClass === contracts.ModelClass.Embedding,
-    });
+    endpointsPromise ??= (async () => {
+      const catalog = await modelCatalogClient(client, host, catalogIdentity, serving.ttlMs);
+      return modelCatalog.loadServingEndpointSummaries(catalog, client, {
+        measureEmbeddingDimensions: overrides.modelClass === contracts.ModelClass.Embedding,
+      });
+    })();
     return endpointsPromise;
   };
   if (aiDecideRequested && overrides.modelClass === undefined && smartRouterInput !== undefined) {
@@ -396,14 +434,7 @@ export async function buildModel(
         }
         const fallback = selection.resolveModel(
           endpoints,
-          selectionInput(
-            config,
-            requested,
-            overrides.modelClass,
-            cacheIdentity,
-            serving,
-            overrides,
-          ),
+          selectionInput(config, requested, overrides.modelClass, serving, overrides),
         );
         return { modelId: fallback.modelId, source: fallback.source };
       })();
@@ -421,7 +452,7 @@ export async function buildModel(
     const endpoints = await loadEndpoints();
     const resolved = selection.resolveModel(
       endpoints,
-      selectionInput(config, requested, overrides.modelClass, cacheIdentity, serving, overrides),
+      selectionInput(config, requested, overrides.modelClass, serving, overrides),
     );
     modelId = resolved.modelId;
     source = resolved.source;
@@ -443,6 +474,8 @@ export async function buildModel(
       selection: source,
     };
   }
+  const catalog = (await loadEndpoints()).find((endpoint) => endpoint.name === modelId)?.catalog;
+  if (catalog) route = { ...route, catalog };
   context.set(MASTRA_RESOLVED_MODEL_KEY, modelId);
   context.set(MASTRA_MODEL_ROUTE_KEY, route);
   recordActiveTraceModel(modelId);

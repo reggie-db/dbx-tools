@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bundledModelCatalogIndex } from "@dbx-tools/dbx-model-catalog/snapshot";
+import { parseModelCatalog } from "@dbx-tools/dbx-model-catalog/browser";
 
 import {
   ClientProtocolSchema,
@@ -40,9 +40,15 @@ const CAPABILITIES = {
   applyPatch: true,
 };
 
-const CATALOG_RECORD = bundledModelCatalogIndex.records.find(
-  (record) => record.id === "databricks-gpt-5-4",
+const FIXTURE_CATALOG = parseModelCatalog(
+  await Bun.file(
+    new URL("../../../node/model/test/fixtures/model-catalog/catalog.json", import.meta.url),
+  ).json(),
 );
+const CATALOG_RECORD = {
+  ...FIXTURE_CATALOG.models["databricks-gpt-test"]!,
+  id: "databricks-gpt-test",
+};
 
 describe("shared model-gateway schemas", () => {
   it("reuses route-option validation while preserving additive selection fields", () => {

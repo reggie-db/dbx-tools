@@ -1,4 +1,3 @@
-import { isRecord, trimToUndefined } from "@dbx-tools/shared-core";
 import {
   ModelClass as ModelClassValues,
   type ModelClass as ModelClassType,
@@ -6,23 +5,10 @@ import {
   type RankedModel,
   type ServingEndpointSummary,
 } from "@dbx-tools/shared-model";
-import { toModelDisplayName } from "@dbx-tools/shared-model";
 import Fuse from "fuse.js";
-
 import { classesAtOrBelow, CHAT_CLASS_ORDER, MODEL_CLASS_ORDER } from "./classes.ts";
-import {
-  classifyEndpoints,
-  endpointCapabilities,
-  supportsToolsByFamily,
-  versionTuple,
-} from "./classify.ts";
-import {
-  modelDefaultReasoningEffortFor,
-  modelCatalogPolicyRecordFor,
-  modelCatalogRecordFor,
-  modelReasoningEffortsFor,
-} from "./metadata.ts";
-import { isOpenWeightsGpt, modelFamily, modelServiceNames } from "./policy.ts";
+import { classifyEndpoints, endpointCapabilities, versionTuple } from "./classify.ts";
+import { isOpenWeightsGpt, modelFamily } from "./policy.ts";
 
 type ModelClass = ModelClassType;
 const ModelClass = ModelClassValues;
@@ -230,82 +216,6 @@ export function classifyEndpointClasses(
   return result;
 }
 
-/** Normalize serialized SDK endpoint records without native bindings. */
-export function normalizeEndpoints(endpoints: readonly unknown[]): ServingEndpointSummary[] {
-  const summaries = endpoints.flatMap((value) => {
-    const endpoint = record(value);
-    const name = trimToUndefined(endpoint.name);
-    if (!name) return [];
-    const entities = endpointEntities(endpoint);
-    const identities = [
-      name,
-      ...entities.flatMap((entity) =>
-        [
-          entityName(entity),
-          trimToUndefined(foundationModel(entity).name),
-          trimToUndefined(externalModel(entity).name),
-        ].filter((identity): identity is string => Boolean(identity)),
-      ),
-    ];
-    const modelServiceName = entities
-      .map((entity) => trimToUndefined(foundationModel(entity).name) ?? entityName(entity))
-      .find(Boolean);
-    const foundationModels = entities.map(foundationModel);
-    const modelSource = foundationModels.some((model) => Object.keys(model).length > 0)
-      ? "foundation"
-      : "custom";
-    const family =
-      foundationModels.map((model) => trimToUndefined(model.model_class)).find(Boolean) ??
-      identities.map(modelFamily).find(Boolean);
-    const catalog = identities.map(modelCatalogRecordFor).find(Boolean);
-    const reasoningEfforts =
-      identities
-        .map(modelReasoningEffortsFor)
-        .sort((left, right) => right.length - left.length)[0] ?? [];
-    const defaultReasoningEffort = identities
-      .map(modelDefaultReasoningEffortFor)
-      .find((effort) => effort !== undefined);
-    const profile = entities.map(modelProfile).find(Boolean);
-    const capabilitiesRecord = record(endpoint.capabilities);
-    const foundationDescription = foundationModels
-      .map((model) => trimToUndefined(model.description))
-      .find(Boolean);
-    const description = trimToUndefined(endpoint.description) ?? foundationDescription;
-    const summary: ServingEndpointSummary = {
-      name,
-      displayName: toModelDisplayName(name, providedDisplayName(endpoint, entities)),
-      ...(family ? { family } : {}),
-      ...(trimToUndefined(endpoint.task) ? { task: trimToUndefined(endpoint.task) } : {}),
-      ...(trimToUndefined(record(endpoint.state).ready)
-        ? { state: trimToUndefined(record(endpoint.state).ready) }
-        : {}),
-      ...(description ? { description } : {}),
-      supportsTools:
-        booleanValue(capabilitiesRecord.function_calling) ??
-        booleanValue(capabilitiesRecord.functionCalling) ??
-        catalog?.capabilities.tools ??
-        identities.some(supportsToolsByFamily),
-      supportsStructuredOutput: identities.some(
-        (identity) =>
-          modelCatalogPolicyRecordFor(identity)?.capabilities.structured_output === true,
-      ),
-      ...(profile ? { profile } : {}),
-      modelSource,
-      serviceNames: Object.assign({}, ...identities.map(modelServiceNames)),
-      ...(modelServiceName ? { modelServiceName } : {}),
-      ...(reasoningEfforts.length ? { reasoningEfforts } : {}),
-      ...(defaultReasoningEffort ? { defaultReasoningEffort } : {}),
-      ...(catalog ? { catalog } : {}),
-    };
-    return [summary];
-  });
-  const classes = classifyEndpointClasses(summaries);
-  return summaries.map((summary) => {
-    const modelClass = classes.get(summary.name);
-    return modelClass ? { ...summary, class: modelClass } : summary;
-  });
-}
-
 function isDeprecated(endpoint: ServingEndpointSummary): boolean {
   return endpoint.catalog?.status === "deprecated" || endpoint.catalog?.status === "retired";
 }
@@ -362,75 +272,4 @@ function searchableValues(endpoint: ServingEndpointSummary): string[] {
     endpoint.modelServiceName,
     ...Object.values(endpoint.serviceNames ?? {}),
   ].filter((value): value is string => Boolean(value));
-}
-
-function modelProfile(entity: Record<string, unknown>) {
-  const foundation = foundationModel(entity);
-  const source = record(foundation.ai_gateway_model_profile ?? foundation.aiGatewayModelProfile);
-  const quality = finiteNumber(source.quality);
-  const speed = finiteNumber(source.speed);
-  const cost = finiteNumber(source.cost);
-  if (quality === undefined && speed === undefined && cost === undefined) return undefined;
-  return {
-    ...(quality !== undefined ? { quality } : {}),
-    ...(speed !== undefined ? { speed } : {}),
-    ...(cost !== undefined ? { cost } : {}),
-  };
-}
-
-function providedDisplayName(
-  endpoint: Record<string, unknown>,
-  entities: readonly Record<string, unknown>[],
-): string | undefined {
-  for (const tag of arrayValue(endpoint.tags).map(record)) {
-    if (!["display_name", "displayName", "name"].includes(String(tag.key))) continue;
-    const value = trimToUndefined(tag.value);
-    if (value) return value;
-  }
-  return (
-    entities
-      .map((entity) => {
-        const foundation = foundationModel(entity);
-        return trimToUndefined(foundation.display_name) ?? trimToUndefined(foundation.displayName);
-      })
-      .find(Boolean) ??
-    entities.map((entity) => trimToUndefined(externalModel(entity).name)).find(Boolean)
-  );
-}
-
-function endpointEntities(endpoint: Record<string, unknown>): Record<string, unknown>[] {
-  const config = record(endpoint.config);
-  for (const key of ["served_entities", "servedEntities", "served_models", "servedModels"]) {
-    const entities = arrayValue(config[key]);
-    if (entities.length > 0) return entities.map(record);
-  }
-  return [];
-}
-
-function entityName(entity: Record<string, unknown>): string | undefined {
-  return trimToUndefined(entity.entity_name) ?? trimToUndefined(entity.entityName);
-}
-
-function foundationModel(entity: Record<string, unknown>): Record<string, unknown> {
-  return record(entity.foundation_model ?? entity.foundationModel);
-}
-
-function externalModel(entity: Record<string, unknown>): Record<string, unknown> {
-  return record(entity.external_model ?? entity.externalModel);
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return isRecord(value) ? value : {};
-}
-
-function arrayValue(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function finiteNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function booleanValue(value: unknown): boolean | undefined {
-  return typeof value === "boolean" ? value : undefined;
 }

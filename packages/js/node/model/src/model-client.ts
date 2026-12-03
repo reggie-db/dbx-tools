@@ -10,7 +10,11 @@
  */
 import { ModelServingClient } from "@databricks/sdk-modelserving/v1";
 import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
-import type { CatalogModelRecord } from "@dbx-tools/dbx-model-catalog/browser";
+import {
+  createModelCatalogClient,
+  type CatalogModelRecord,
+  type ModelCatalogClient,
+} from "@dbx-tools/dbx-model-catalog";
 import { urlBuilder } from "@dbx-tools/shared-core";
 import {
   ModelClass,
@@ -27,11 +31,10 @@ import {
   invocationsUrl,
   responsesUpstreamUrl,
 } from "./invoke.ts";
-import { hydrateModelCatalog, modelCatalogRecordFor } from "./metadata.ts";
 import {
-  clearServingEndpointsCache,
   DEFAULT_MODEL_CACHE_TTL_MS,
-  listServingEndpoints,
+  loadServingEndpointSummaries,
+  modelServingClientOption,
   type WorkspaceClientLike,
 } from "./model-catalog.ts";
 import { modelServingApi, prefersSystemModelService, systemModelService } from "./policy.ts";
@@ -52,8 +55,6 @@ export interface ModelClientOptions {
   auth?: ModelAuthOptions;
   /** In-memory endpoint catalogue TTL in milliseconds. */
   cacheTtlMs?: number;
-  /** Hydrate the public catalog cache before constructing the client. */
-  hydrateCatalog?: boolean;
   /** Prefer `system.ai.*` services over serving endpoints for non-exact model selection. */
   preferSystemModels?: boolean;
 }
@@ -95,11 +96,13 @@ export interface ModelRoute {
 }
 
 /** Stable model facade shared by Node and generated language bindings. */
-export interface ModelClient {
+export interface ModelClient extends AsyncDisposable {
   listModels(refresh?: boolean): Promise<ServingEndpointSummary[]>;
   searchModels(query?: ModelQuery, refresh?: boolean): Promise<RankedModel[]>;
   route(input?: ModelRouteInput): Promise<ModelRoute>;
-  catalog(model: string | ServingEndpointSummary): CatalogModelRecord | undefined;
+  catalog(model: string | ServingEndpointSummary): Promise<CatalogModelRecord | undefined>;
+  evictCatalog(options?: { all?: boolean }): Promise<void>;
+  close(): Promise<void>;
   status(): ModelClientStatus;
 }
 
@@ -152,6 +155,7 @@ class AuthenticatedModelClient implements DatabricksModelClient {
 
 class DefaultModelClient implements ModelClient {
   private readonly workspaceClient: Promise<WorkspaceClientLike>;
+  private readonly catalogClient: Promise<ModelCatalogClient>;
 
   constructor(
     private readonly client: DatabricksModelClient,
@@ -159,6 +163,12 @@ class DefaultModelClient implements ModelClient {
     private readonly preferSystemModels: boolean,
   ) {
     this.workspaceClient = client.workspace();
+    this.catalogClient = this.workspaceClient.then((workspace) =>
+      createModelCatalogClient(undefined, {
+        modelServingClient: modelServingClientOption(workspace, client.host()),
+        workspaceCache: { refreshAfterMs: cacheTtlMs },
+      }),
+    );
   }
 
   async listModels(refresh = false): Promise<ServingEndpointSummary[]> {
@@ -207,7 +217,7 @@ class DefaultModelClient implements ModelClient {
       ? aiGatewayCodexResponsesUrl(host)
       : routeUrl(host, resolved.modelId, protocol);
     const headers = await this.client.auth.headers({ login });
-    const catalog = modelCatalogRecordFor(endpoint ?? resolved.modelId);
+    const catalog = endpoint?.catalog ?? (await this.catalog(resolved.modelId));
     return {
       modelId: system ? service : resolved.modelId,
       ...(endpoint ? { endpoint: cloneEndpoint(endpoint) } : {}),
@@ -221,8 +231,32 @@ class DefaultModelClient implements ModelClient {
     };
   }
 
-  catalog(model: string | ServingEndpointSummary): CatalogModelRecord | undefined {
-    return modelCatalogRecordFor(model);
+  async catalog(model: string | ServingEndpointSummary): Promise<CatalogModelRecord | undefined> {
+    if (typeof model !== "string" && model.catalog) return model.catalog;
+    const catalog = await this.catalogClient;
+    const identities =
+      typeof model === "string"
+        ? [model]
+        : [model.name, model.modelServiceName, ...Object.values(model.serviceNames ?? {})].filter(
+            (identity): identity is string => Boolean(identity),
+          );
+    for (const identity of identities) {
+      const record = await catalog.get(identity);
+      if (record) return record;
+    }
+    return undefined;
+  }
+
+  async evictCatalog(options?: { all?: boolean }): Promise<void> {
+    await (await this.catalogClient).evictWorkspace(options);
+  }
+
+  async close(): Promise<void> {
+    await (await this.catalogClient).close();
+  }
+
+  async [Symbol.asyncDispose](): Promise<void> {
+    await this.close();
   }
 
   status(): ModelClientStatus {
@@ -237,13 +271,9 @@ class DefaultModelClient implements ModelClient {
   }
 
   private async catalogue(refresh: boolean): Promise<readonly ServingEndpointSummary[]> {
-    const host = this.client.host();
-    const identity = catalogueIdentity(this.client);
-    if (refresh) await clearServingEndpointsCache(host, identity);
-    return listServingEndpoints(await this.workspaceClient, host, {
-      cacheIdentity: identity,
+    return loadServingEndpointSummaries(await this.catalogClient, await this.workspaceClient, {
       measureEmbeddingDimensions: true,
-      ttlMs: this.cacheTtlMs,
+      refresh,
     });
   }
 }
@@ -251,7 +281,6 @@ class DefaultModelClient implements ModelClient {
 /** Create an authentication-aware Databricks model client. */
 export async function createModelClient(options: ModelClientOptions = {}): Promise<ModelClient> {
   const cacheTtlMs = validateCacheTtl(options.cacheTtlMs);
-  if (options.hydrateCatalog ?? true) await hydrateModelCatalog();
   return new DefaultModelClient(
     new AuthenticatedModelClient(await createAuthClient(options.auth)),
     cacheTtlMs,
@@ -273,10 +302,6 @@ function validateCacheTtl(value = DEFAULT_MODEL_CLIENT_CACHE_TTL_MS): number {
     throw new Error("Model client cacheTtlMs must be a positive finite number");
   }
   return value;
-}
-
-function catalogueIdentity(client: DatabricksModelClient): string {
-  return [client.workspaceId() ?? "", client.principal()].join("\u0000");
 }
 
 function inferProtocol(

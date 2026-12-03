@@ -52,10 +52,10 @@ const STATEMENT_CACHE_TTL_SEC = 5 * 60;
  */
 export const modelCatalogueDefaults: ExecuteSettings = {
   default: {
-    // Cache disabled here because `listServingEndpoints` already memoizes the
-    // catalogue in the shared model cache, keyed by workspace host and trusted
-    // credential identity with `config.modelCacheTtlMs`. A second interceptor
-    // cache would duplicate it once per user.
+    // Cache disabled here because the catalog-owned workspace overlay already
+    // caches by workspace and authenticated principal using
+    // `config.modelCacheTtlMs`. A second interceptor cache would duplicate it
+    // once per user.
     cache: { enabled: false },
     // Retry enabled: listing endpoints is an idempotent GET, and the listing
     // is on the chat UI's load path, so a transient 5xx should not blank the

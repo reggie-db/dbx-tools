@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bundledModelCatalogIndex } from "@dbx-tools/dbx-model-catalog/snapshot";
+import { parseModelCatalog } from "@dbx-tools/dbx-model-catalog/browser";
 
 import {
   EndpointCapabilitiesSchema,
@@ -13,13 +13,18 @@ import {
 } from "../src/contracts.ts";
 
 describe("browser-safe model schemas", () => {
-  it("validates endpoint capabilities and direct catalog augmentation", () => {
+  it("validates endpoint capabilities and direct catalog augmentation", async () => {
     assert.deepEqual(
       EndpointCapabilitiesSchema.parse({ chat: true, embedding: false, tools: true }),
       { chat: true, embedding: false, tools: true },
     );
-    const catalog = bundledModelCatalogIndex.records[0];
-    assert.ok(catalog);
+    const fixture = parseModelCatalog(
+      await Bun.file(
+        new URL("../../../node/model/test/fixtures/model-catalog/catalog.json", import.meta.url),
+      ).json(),
+    );
+    const model = fixture.models["databricks-gpt-test"]!;
+    const catalog = { ...model, id: "databricks-gpt-test" };
     assert.deepEqual(
       ServingEndpointSummarySchema.parse({ name: "workspace-endpoint", catalog }).catalog,
       catalog,

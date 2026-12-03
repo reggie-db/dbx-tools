@@ -4,9 +4,9 @@
  * @module
  */
 
-import { modelTemperatureSupportFor, refreshModelCatalog } from "@dbx-tools/model";
+import { modelTemperatureSupportFor } from "@dbx-tools/model";
 import { gatewayDecode } from "@dbx-tools/model-protocol";
-import { log, toError } from "@dbx-tools/shared-core";
+import { log } from "@dbx-tools/shared-core";
 import {
   ModelClass,
   ModelClassSchema,
@@ -115,18 +115,8 @@ export class ModelGateway {
   private readonly preferSystemModels: boolean;
   private readonly profileFallback?: ProfileFallback;
   private readonly primaryProfile?: ModelGatewayProfile;
-  private readonly catalogReady: Promise<void>;
 
   constructor(options: ModelGatewayOptions = {}, registry?: ModelRegistry) {
-    this.catalogReady = registry
-      ? Promise.resolve()
-      : refreshModelCatalog()
-          .then(() => undefined)
-          .catch((error) => {
-            logger.warn("could not refresh public model catalog; using cached metadata", {
-              error: toError(error),
-            });
-          });
     this.primaryProfile = options.profiles?.[0];
     this.profileFallback =
       options.profiles && options.profiles.length > 1
@@ -141,9 +131,6 @@ export class ModelGateway {
       ...(this.primaryProfile
         ? {
             client: this.primaryProfile.client,
-            ...(this.primaryProfile.profile
-              ? { cacheIdentity: `profile:${this.primaryProfile.profile}` }
-              : {}),
           }
         : {}),
     };
@@ -183,7 +170,6 @@ export class ModelGateway {
     modelSource: ModelSource | "all" = "foundation",
     includeCatalog = false,
   ): Promise<ModelListResponse> {
-    await this.catalogReady;
     logger.debug("listing models", { codex, search });
     const query = search?.trim();
     const smartRouterSearch =
@@ -243,7 +229,6 @@ export class ModelGateway {
     headers: Headers,
     signal: AbortSignal,
   ): Promise<Response> {
-    await this.catalogReady;
     const sanitizedBody = sanitizeInferenceBody(body);
     const normalized = gatewayDecode.deduplicateGatewayRequest(protocol, sanitizedBody);
     const requestBody = normalized.body;
@@ -394,7 +379,7 @@ export class ModelGateway {
   /** Refresh the active principal's model catalogue. */
   refresh(): Promise<void> {
     logger.debug("refreshing model catalogue");
-    return Promise.all([refreshModelCatalog(), this.registry.refresh()]).then(() => undefined);
+    return this.registry.refresh();
   }
 
   private async forward(
