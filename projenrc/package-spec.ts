@@ -1,8 +1,7 @@
 /** Typed workspace package declarations and their shared application logic. */
 
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { project, projectJs } from "@dbx-tools/projen";
+import { project, projectJs, readPackageManifest } from "@dbx-tools/projen";
 
 /** Declarative package configuration shared by routine workspace members. */
 export interface PackageSpec {
@@ -65,10 +64,9 @@ export function applyPackageSpecs(
     [...projects].map(([identifier, child]) => [identifier, child.package.packageName] as const),
   );
   for (const directory of root.extraWorkspaceMembers) {
-    const manifest = JSON.parse(
-      readFileSync(join(root.outdir, directory, "package.json"), "utf8"),
-    ) as { name?: string };
-    const identifier = manifest.name ? projectJs.PackageIdentifier.parse(manifest.name) : undefined;
+    const name = readPackageManifest(join(root.outdir, directory))?.name;
+    const identifier =
+      typeof name === "string" ? projectJs.PackageIdentifier.parse(name) : undefined;
     if (identifier) packages.set(identifier.name, identifier.packageName);
   }
   for (const spec of specs) {

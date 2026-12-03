@@ -158,24 +158,22 @@ discovered value.
 
 ## Manage request size
 
-The model catalogue publishes each model's documented context, input, and
-output token limits. Codex entries set `context_window` and set
-`truncation_policy.limit` below the hard input limit to reserve space for fixed
-instructions, tool schemas, and protocol overhead. This allows the client to
-compact its own transcript before sending the request. Standard OpenAI entries
-expose `context_window`, `max_input_tokens`, and `max_output_tokens` as gateway
-extensions.
+The model catalogue publishes only the context, input, and output token limits
+that the model catalog documents; a limit the catalog does not document is
+omitted rather than estimated. Standard OpenAI entries expose them as
+`context_window`, `max_input_tokens`, and `max_output_tokens`. Codex entries set
+`context_window` (or `null`) and set `auto_compact_token_limit` to the
+documented input limit, so Codex compacts its transcript before Databricks
+would reject the request. Codex entries use Codex's own per-tool-output
+`truncation_policy` and list only the input modalities Codex accepts.
 
-The gateway does not summarize conversations or truncate tool results. Before
-routing, it removes only exact duplicate Responses items with the same stable
-item or call identity and exact duplicate tool definitions. Items with no
-stable identity and items whose payloads differ remain unchanged.
-
-Requests estimated above the selected model's input limit fail before the
-Databricks call with the OpenAI-compatible `context_length_exceeded` code. The
-client remains responsible for compaction and retry. Successful chat responses
-and context-limit errors include request token, limit, normalization, and
-duplicate-count headers under `x-dbx-tools-request-*`.
+The gateway does not summarize conversations, truncate tool results, or reject
+requests based on its own size estimates; Databricks reports any request that
+exceeds a model's limit. Before routing, the gateway removes only exact
+duplicate Responses items with the same stable item or call identity and exact
+duplicate tool definitions. Items with no stable identity and items whose
+payloads differ remain unchanged. Successful chat responses include
+normalization and duplicate-count headers under `x-dbx-tools-request-*`.
 
 ## Configure Codex
 

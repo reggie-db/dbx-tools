@@ -231,14 +231,15 @@ describe("AppKit workspace authentication", () => {
         authorization: "Bearer native-token",
         workspaceId: "1234567890123456",
       });
+      // The two concurrent calls per client draw tokens 2 and 3 in scheduler order.
       assertHeaders(requests, "/api/2.0/concurrent-first", {
         origin: "https://profile.example.com",
-        authorization: "Bearer first-token-2",
+        authorization: /^Bearer first-token-[23]$/,
         workspaceId: "1234567890123456",
       });
       assertHeaders(requests, "/api/2.0/concurrent-second", {
         origin: "https://second.example.com",
-        authorization: "Bearer second-token-2",
+        authorization: /^Bearer second-token-[23]$/,
         workspaceId: "2222222222222222",
       });
       assertHeaders(requests, "/api/2.2/jobs/run-now", {
@@ -253,12 +254,12 @@ describe("AppKit workspace authentication", () => {
       });
       assertHeaders(requests, "/api/2.0/serving-endpoints", {
         origin: "https://profile.example.com",
-        authorization: "Bearer first-token-3",
+        authorization: /^Bearer first-token-[23]$/,
         workspaceId: "1234567890123456",
       });
       assertHeaders(requests, "/api/2.0/serving-endpoints", {
         origin: "https://second.example.com",
-        authorization: "Bearer second-token-3",
+        authorization: /^Bearer second-token-[23]$/,
         workspaceId: "2222222222222222",
       });
       assertHeaders(requests, "/api/2.0/obo", {
@@ -317,14 +318,17 @@ function authClient(host: string, workspaceId: string, nextToken: () => string):
 function assertHeaders(
   requests: readonly RecordedRequest[],
   path: string,
-  expected: { origin: string; authorization: string; workspaceId: string },
+  expected: { origin: string; authorization: string | RegExp; workspaceId: string },
 ): void {
   const matching = requests.find(({ request }) => {
     const url = new URL(request.url);
+    const authorization = request.headers.get("authorization") ?? "";
     return (
       url.pathname === path &&
       url.origin === expected.origin &&
-      request.headers.get("authorization") === expected.authorization
+      (typeof expected.authorization === "string"
+        ? authorization === expected.authorization
+        : expected.authorization.test(authorization))
     );
   });
   assert.ok(

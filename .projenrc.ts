@@ -1,6 +1,6 @@
 /** Root Projen entry point; repository-specific configuration lives under `projenrc/`. */
 import { projectJs } from "@dbx-tools/projen";
-import { CATALOG, configureCatalog, PNPM_OVERRIDES } from "./projenrc/catalog.ts";
+import { ALLOW_BUILDS, CATALOG, PNPM_OVERRIDES } from "./projenrc/catalog.ts";
 import { configureLint } from "./projenrc/lint.ts";
 import { applyPackageSpecs, type PackageSpec } from "./projenrc/package-spec.ts";
 import { configurePython } from "./projenrc/python.ts";
@@ -30,8 +30,6 @@ const root = new projectJs.DBXToolsNodeProject({
       resolved = { ...defaults, name: `@${SCOPE}/cli` };
     } else if (pkg.memberPath === "packages/js/ui/appkit") {
       resolved = { ...defaults, name: `@${SCOPE}/ui` };
-    } else if (pkg.memberPath === "packages/demo") {
-      resolved = { ...defaults, name: `@${SCOPE}/demo`, publishable: false };
     }
     const identifier = projectJs.PackageIdentifier.parse(resolved.name)?.name;
     const spec = PACKAGE_SPECS.find(
@@ -40,6 +38,7 @@ const root = new projectJs.DBXToolsNodeProject({
     return { ...resolved, ...(spec?.vitestFiles ? { vitestFiles: spec.vitestFiles } : {}) };
   },
   catalog: CATALOG,
+  allowBuilds: ALLOW_BUILDS,
   pnpmOptions: {
     workspaceYamlOptions: {
       overrides: PNPM_OVERRIDES,
@@ -87,7 +86,6 @@ const root = new projectJs.DBXToolsNodeProject({
 });
 
 root.rootTsconfig?.config?.addInclude("projenrc/**/*.ts");
-configureCatalog(root);
 applyPackageSpecs(root, PACKAGE_SPECS);
 configureTasks(root);
 configureLint(root);

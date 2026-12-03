@@ -1,7 +1,7 @@
 /** Canonical branding generation and repository ignore configuration. */
 
-import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
+import { bunExecutable, spawnSync } from "@dbx-tools/core";
 import type { projectJs } from "@dbx-tools/projen";
 import { Component } from "projen";
 
@@ -9,9 +9,11 @@ import { Component } from "projen";
 class BrandPackageAssets extends Component {
   /** Refresh package-local brand copies after generated manifests are available. */
   public override postSynthesize(): void {
-    execFileSync("bun", [resolve(this.project.outdir, "branding/generate-package-assets.mjs")], {
-      stdio: "inherit",
-    });
+    spawnSync(
+      bunExecutable(),
+      [resolve(this.project.outdir, "branding/generate-package-assets.mjs")],
+      { check: true },
+    );
   }
 }
 

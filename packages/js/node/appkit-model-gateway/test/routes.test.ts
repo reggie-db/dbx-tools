@@ -4,7 +4,7 @@ import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 import type express from "express";
 
-import { type ModelGateway, ModelGatewayContextLimitError } from "../src/gateway.ts";
+import { type ModelGateway, ModelGatewayError } from "../src/gateway.ts";
 import { sendHealth, sendInference, sendModels } from "../src/routes.ts";
 
 describe("model gateway Express lifecycle", () => {
@@ -117,14 +117,11 @@ describe("model gateway Express lifecycle", () => {
     assert.equal(Buffer.concat(chunks).toString(), bytes);
   });
 
-  it("returns a client-recognizable context limit error with request metrics", async () => {
+  it("returns a gateway error's protocol code and headers", async () => {
     const gateway = {
       async inference(): Promise<Response> {
-        throw new ModelGatewayContextLimitError("databricks-gpt-test", {
-          duplicateItems: 2,
-          duplicateTools: 1,
-          estimatedInputTokens: 120_000,
-          inputLimitTokens: 112_000,
+        throw new ModelGatewayError(400, "Unsupported request", "unsupported_request", {
+          "x-dbx-tools-request-normalization": "deduplicated",
         });
       },
     } as unknown as ModelGateway;
@@ -144,11 +141,9 @@ describe("model gateway Express lifecycle", () => {
       error: { code: string; type: string };
     };
     assert.equal(response.statusCode, 400);
-    assert.equal(body.error.code, "context_length_exceeded");
+    assert.equal(body.error.code, "unsupported_request");
     assert.equal(body.error.type, "invalid_request_error");
     assert.equal(response.headerValue("x-dbx-tools-request-normalization"), "deduplicated");
-    assert.equal(response.headerValue("x-dbx-tools-request-input-tokens"), "120000");
-    assert.equal(response.headerValue("x-dbx-tools-request-input-limit"), "112000");
   });
 });
 

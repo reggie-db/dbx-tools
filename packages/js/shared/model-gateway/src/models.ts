@@ -53,7 +53,7 @@ export const OpenAIModelSchema = z.object({
     .int()
     .positive()
     .optional()
-    .describe("Maximum request input tokens accepted by the gateway."),
+    .describe("Documented maximum input tokens for the model."),
   max_output_tokens: z
     .number()
     .int()
@@ -121,6 +121,14 @@ export const CodexModelSchema = z.object({
   apply_patch_tool_type: z.string().nullable(),
   truncation_policy: CodexTruncationPolicySchema,
   context_window: z.number().int().positive().nullable(),
+  auto_compact_token_limit: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe(
+      "Transcript token count at which Codex compacts: the model's documented input limit, omitted when undocumented.",
+    ),
   experimental_supported_tools: z.array(z.unknown()),
   input_modalities: z.array(z.string()),
   web_search_tool_type: z.string(),

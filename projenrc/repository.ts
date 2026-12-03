@@ -17,8 +17,6 @@ export function configureRepository(root: projectJs.DBXToolsNodeProject): void {
     "test-results/",
     "**/.logs/",
   );
-  root.prettier?.addIgnorePattern(".claude/worktrees/");
-  root.prettier?.addIgnorePattern(".claude/settings.local.json");
   configureBranding(root);
 
   new SlopConfig(root, {

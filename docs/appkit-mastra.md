@@ -822,12 +822,13 @@ space conversation-list endpoint is used only to discover conversations marked
 `GENIE_CONVERSATION_TYPE_AGENT`. The GA delete endpoints provide the management
 operations that the Agent API does not expose.
 
-Agent Mode receives Genie's visualization tool. When Genie emits a
-visualization attachment, the answer contains a
-`[visualization:<statement_id>]` marker and the client renders the result with
-AppKit UI's native Genie Chart/Table component. This path does not use a
-supervisor or Model Serving chart planner. Queries Genie does not mark for
-visualization remain sortable data tables.
+Agent Mode receives Genie's visualization tool. When Genie places a
+visualization in its final answer, the answer contains a
+`[visualization:<statement_id>]` marker at that position and the client renders
+the result with AppKit UI's native Genie Chart/Table component. This path does
+not use a supervisor or Model Serving chart planner. Query results that Genie
+does not place in its answer are not appended as tables or charts; the query,
+its SQL, and its progress stay in the Genie activity details.
 
 To display the chart Genie rendered rather than infer a chart locally, select
 the image renderer from the host UI:

@@ -288,12 +288,12 @@ saves completed direct turns without replacing Genie's conversation ownership.
 
 Turns and history require the Genie Agent API and never fall back to classic
 Genie message polling. The sidebar filters the Genie conversation listing to
-Agent Mode conversations. Genie decides whether a query should be visualized.
-Visualization attachments render through AppKit UI's native
-`GenieQueryVisualization`, with Chart and Table tabs, unless image mode is
-selected. This does not invoke a supervisor or the Mastra Model Serving chart
-planner. Queries without a
-visualization attachment render through the existing sortable data table.
+Agent Mode conversations. Genie decides whether a query result appears in the
+answer. Visualizations that Genie places in its answer render at that position
+through AppKit UI's native `GenieQueryVisualization`, with Chart and Table tabs,
+unless image mode is selected. This does not invoke a supervisor or the Mastra
+Model Serving chart planner. Query results that Genie does not place are not
+appended as tables; they remain in the Genie activity details.
 
 Direct mode requires the signed-in user's Databricks OBO context. It supports
 new/select/delete conversations, history, suggestions, thoughts, exports, and

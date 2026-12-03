@@ -6,7 +6,7 @@ import { github } from "projen";
 import { DOCS_BUILD_ROOT } from "./constants.ts";
 
 /** Documentation build and deployment steps for tag releases. */
-export const RELEASE_DOCS = {
+export const RELEASE_DOCS: release.ReleaseDocsOptions = {
   siteUrl: "https://docs.dbx.tools",
   base: "/",
   manualDeploy: true,
@@ -28,7 +28,7 @@ export const RELEASE_DOCS = {
     { name: "Check generated links", run: `bun run --cwd ${DOCS_BUILD_ROOT}/site check-links` },
   ],
   artifactPath: `${DOCS_BUILD_ROOT}/dist`,
-} as const;
+};
 
 /** Local tasks that must pass before the release commit and tag are created. */
 export const RELEASE_VALIDATION_TASKS = ["test"] as const;

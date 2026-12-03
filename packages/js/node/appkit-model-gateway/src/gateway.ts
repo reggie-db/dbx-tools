@@ -20,7 +20,6 @@ import type {
   GatewayRoute,
   ModelCapabilityOverride,
   ModelListResponse,
-  ModelTarget,
   SmartRouterObservation,
   SmartRouterMode,
 } from "@dbx-tools/shared-model-gateway";
@@ -44,8 +43,7 @@ import {
 } from "@dbx-tools/shared-model-gateway";
 
 import { AiDecideRouterService } from "./ai-decide.ts";
-import { countModelTokens } from "./model-context.ts";
-import { gatewayModelTokenLimits, listModelsPayload } from "./models.ts";
+import { listModelsPayload } from "./models.ts";
 import { ProfileFallback, type ModelGatewayProfile } from "./profile-fallback.ts";
 import { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./reasoning-adapt.ts";
 import {
@@ -66,16 +64,12 @@ const logger = log.logger("appkit/model-gateway");
 const DATABRICKS_TEMPERATURE_MIN = 0;
 const DATABRICKS_TEMPERATURE_MAX = 2;
 const REQUEST_NORMALIZATION_HEADER = "x-dbx-tools-request-normalization";
-const REQUEST_INPUT_TOKENS_HEADER = "x-dbx-tools-request-input-tokens";
-const REQUEST_INPUT_LIMIT_HEADER = "x-dbx-tools-request-input-limit";
 const REQUEST_DUPLICATE_ITEMS_HEADER = "x-dbx-tools-request-duplicate-items";
 const REQUEST_DUPLICATE_TOOLS_HEADER = "x-dbx-tools-request-duplicate-tools";
 
 interface GatewayRequestStats {
   readonly duplicateItems: number;
   readonly duplicateTools: number;
-  readonly estimatedInputTokens: number;
-  readonly inputLimitTokens: number;
 }
 
 /** Model gateway runtime configuration. */
@@ -107,19 +101,6 @@ export class ModelGatewayError extends Error {
   ) {
     super(message);
     this.name = "ModelGatewayError";
-  }
-}
-
-/** OpenAI-compatible error raised before forwarding a known oversized request. */
-export class ModelGatewayContextLimitError extends ModelGatewayError {
-  constructor(model: string, stats: GatewayRequestStats) {
-    super(
-      400,
-      `Estimated input for ${model} is ${stats.estimatedInputTokens} tokens, exceeding the ${stats.inputLimitTokens}-token input limit`,
-      "context_length_exceeded",
-      requestStatsHeaders(stats),
-    );
-    this.name = "ModelGatewayContextLimitError";
   }
 }
 
@@ -362,18 +343,14 @@ export class ModelGateway {
       smartRouter?.body ?? requestBody,
     );
     const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
-    const requestStats =
+    const requestStats: GatewayRequestStats | undefined =
       protocol === "openai-embeddings"
         ? undefined
-        : analyzeGatewayRequest(target, adapted.body, normalized);
-    if (requestStats && requestStats.estimatedInputTokens > requestStats.inputLimitTokens) {
-      throw new ModelGatewayContextLimitError(target.id, requestStats);
-    }
+        : { duplicateItems: normalized.duplicateItems, duplicateTools: normalized.duplicateTools };
     if (requestStats && (requestStats.duplicateItems > 0 || requestStats.duplicateTools > 0)) {
       logger.debug("normalized request", {
         duplicateItems: requestStats.duplicateItems,
         duplicateTools: requestStats.duplicateTools,
-        estimatedInputTokens: requestStats.estimatedInputTokens,
         model: target.id,
       });
     }
@@ -449,29 +426,10 @@ export class ModelGateway {
   }
 }
 
-function analyzeGatewayRequest(
-  target: ModelTarget,
-  body: Readonly<Record<string, unknown>>,
-  normalized: Pick<
-    ReturnType<typeof gatewayDecode.deduplicateGatewayRequest>,
-    "duplicateItems" | "duplicateTools"
-  >,
-): GatewayRequestStats {
-  const limits = gatewayModelTokenLimits(target);
-  return {
-    duplicateItems: normalized.duplicateItems,
-    duplicateTools: normalized.duplicateTools,
-    estimatedInputTokens: countModelTokens(JSON.stringify(body) ?? ""),
-    inputLimitTokens: limits.input,
-  };
-}
-
 function requestStatsHeaders(stats: GatewayRequestStats): Readonly<Record<string, string>> {
   return {
     [REQUEST_NORMALIZATION_HEADER]:
       stats.duplicateItems > 0 || stats.duplicateTools > 0 ? "deduplicated" : "unchanged",
-    [REQUEST_INPUT_TOKENS_HEADER]: String(stats.estimatedInputTokens),
-    [REQUEST_INPUT_LIMIT_HEADER]: String(stats.inputLimitTokens),
     [REQUEST_DUPLICATE_ITEMS_HEADER]: String(stats.duplicateItems),
     [REQUEST_DUPLICATE_TOOLS_HEADER]: String(stats.duplicateTools),
   };

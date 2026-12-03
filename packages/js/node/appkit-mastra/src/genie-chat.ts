@@ -67,11 +67,12 @@ export interface GenieChatSpace {
 /**
  * Compose the visible answer for one terminal Genie message. Agent Mode puts an
  * empty `output_text` part with `metadata.viz.attachment_id` wherever a native
- * visualization belongs, so those placeholders become AppKit visualization
- * markers in the same prose position. Query outputs without an inline
- * placeholder are appended after the narrative as data or visualization embeds.
- * Agent Mode's Markdown copy of a query result is dropped because either embed
- * renders the same rows.
+ * visualization belongs, so those placeholders become visualization markers in
+ * the same prose position. Only explicit placements become visible content:
+ * queries, statements, and descriptions that Genie did not place stay in the
+ * activity presentation and are never appended. Agent Mode's Markdown copy of a
+ * query result is execution output, not final narrative, and is skipped. A
+ * placement that cannot be resolved is omitted without a fallback table.
  */
 export function genieAnswerText(message: GenieMessage, space?: GenieChatSpace): string {
   const attachments = message.attachments ?? [];
@@ -110,37 +111,17 @@ export function genieAnswerText(message: GenieMessage, space?: GenieChatSpace): 
   }
 
   const sections: string[] = [];
-  const inlineStatements = new Set<string>();
   for (const attachment of attachments) {
     if (!attachment.text) continue;
     if (isQueryOutputText(attachment.text.metadata)) continue;
     const visualizationId = visualizationAttachmentId(attachment.text.metadata);
     if (visualizationId) {
-      const queryId = queriesByVisualization.get(visualizationId);
-      const statementId = queryId ? statementsByQuery.get(queryId) : undefined;
       const marker = visualizationMarkers.get(visualizationId);
-      if (statementId && marker) {
-        sections.push(marker);
-        inlineStatements.add(statementId);
-      }
+      if (marker) sections.push(marker);
       continue;
     }
     const text = attachment.text.content?.trim();
     if (text) sections.push(text);
-  }
-
-  for (const attachment of attachments) {
-    const statementId = attachment.query?.statement_id;
-    if (!statementId || inlineStatements.has(statementId)) continue;
-    const description = attachment.query?.description?.trim();
-    if (description) sections.push(description);
-    const visualizationId = [...queriesByVisualization].find(
-      ([, queryId]) => queryId === attachment.attachment_id,
-    )?.[0];
-    sections.push(
-      (visualizationId ? visualizationMarkers.get(visualizationId) : undefined) ??
-        formatMarker("data", statementId),
-    );
   }
   if (sections.length === 0 && message.error?.error) sections.push(message.error.error);
   return sections.join("\n\n");

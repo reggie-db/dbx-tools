@@ -167,7 +167,7 @@ describe("model gateway catalogue", () => {
     assert.equal(codexWithCatalog.models[0]?.catalog?.id, "databricks-gpt-5-4");
   });
 
-  it("publishes catalog context limits and conservative fallbacks", () => {
+  it("publishes documented catalog limits and omits undocumented ones", () => {
     const catalog = catalogTarget("databricks-gpt-5-4");
     const limits = modelCatalogRecordFor("databricks-gpt-5-4")?.limits;
     assert.ok(limits?.context);
@@ -180,28 +180,34 @@ describe("model gateway catalogue", () => {
     assert.equal(standard?.max_input_tokens, limits.input);
     assert.equal(standard?.max_output_tokens, limits.output);
     assert.equal(codex?.context_window, limits.context);
-    assert.equal(
-      codex?.truncation_policy.limit,
-      limits.input - Math.min(8_000, Math.floor(limits.input / 8)),
-    );
+    assert.equal(codex?.auto_compact_token_limit, limits.input);
+    assert.deepEqual(codex?.truncation_policy, { mode: "tokens", limit: 10_000 });
 
-    const fallbackStandard = listModelsPayload([target("gpt")], false).data[0];
-    const fallbackCodex = listModelsPayload([target("gpt")], true).models[0];
-    assert.equal(fallbackStandard?.context_window, 128_000);
-    assert.equal(fallbackStandard?.max_input_tokens, 112_000);
-    assert.equal(fallbackStandard?.max_output_tokens, 16_000);
-    assert.equal(fallbackCodex?.context_window, 128_000);
-    assert.equal(fallbackCodex?.truncation_policy.limit, 104_000);
+    const undocumentedStandard = listModelsPayload([target("gpt")], false).data[0];
+    const undocumentedCodex = listModelsPayload([target("gpt")], true).models[0];
+    assert.equal(undocumentedStandard?.context_window, undefined);
+    assert.equal(undocumentedStandard?.max_input_tokens, undefined);
+    assert.equal(undocumentedStandard?.max_output_tokens, undefined);
+    assert.equal(undocumentedCodex?.context_window, null);
+    assert.equal(undocumentedCodex && "auto_compact_token_limit" in undocumentedCodex, false);
   });
 
-  it("does not collapse input to one token when only context and output are published", () => {
+  it("does not derive an input limit when the catalog publishes only context and output", () => {
     const grok = catalogTarget("databricks-grok-4-7");
     const limits = gatewayModelTokenLimits(grok);
+    const documented = modelCatalogRecordFor("databricks-grok-4-7")?.limits;
 
-    assert.equal(limits.contextWindow, 500_000);
-    assert.equal(limits.input, 484_000);
-    assert.equal(limits.output, 499_999);
-    assert.equal(limits.clientTruncation, 476_000);
+    assert.equal(limits.contextWindow, documented?.context);
+    assert.equal(limits.output, documented?.output);
+    assert.equal(limits.input, undefined);
+  });
+
+  it("publishes only Codex-supported input modalities", () => {
+    const codex = listModelsPayload([catalogTarget("databricks-gpt-5-4")], true).models[0];
+    assert.ok(codex);
+    assert.ok(
+      codex.input_modalities.every((modality) => ["text", "image", "audio"].includes(modality)),
+    );
   });
 
   it("sorts OpenAI models as major-provider families, other chat, then embeddings", () => {

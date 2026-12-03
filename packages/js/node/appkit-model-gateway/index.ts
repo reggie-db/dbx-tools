@@ -19,7 +19,7 @@ export * as translation from "./src/translation.ts";
 export * as transport from "./src/transport.ts";
 export { AiDecideRouterService, AiDecideRouterError } from "./src/ai-decide.ts";
 export type { AiDecideSelectionOptions, AiDecideSelection } from "./src/ai-decide.ts";
-export { ModelGatewayError, ModelGatewayContextLimitError, ModelGateway, sanitizeInferenceBody, adaptInferenceTemperature, gatewayModelSelection } from "./src/gateway.ts";
+export { ModelGatewayError, ModelGateway, sanitizeInferenceBody, adaptInferenceTemperature, gatewayModelSelection } from "./src/gateway.ts";
 export type { ModelGatewayOptions } from "./src/gateway.ts";
 export { normalizeModelContext, countModelTokens } from "./src/model-context.ts";
 export type { ModelContextEvent, NormalizeModelContextOptions, NormalizedModelContext } from "./src/model-context.ts";

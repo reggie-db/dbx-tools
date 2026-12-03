@@ -84,7 +84,7 @@ describe("genieAnswerText", () => {
     });
   });
 
-  test("appends unplaced original images and leaves unvisualized queries as data", () => {
+  test("does not append unplaced visualizations or queries in image mode", () => {
     const statementId = "01f1d46a-94ed-1d92-932d-f8b2d193bbef";
     const answer = genieAnswerText(
       genieMessage({
@@ -97,28 +97,44 @@ describe("genieAnswerText", () => {
       }),
       { ...SPACE, visualization: "image" },
     );
-    expect(parseMarkers(answer).map((marker) => marker.type)).toEqual([
-      GENIE_VISUALIZATION_MARKER,
-      "data",
-    ]);
-    expect(answer.endsWith("[data:stmt-2]")).toBe(true);
+    expect(answer).toBe("Answer.");
   });
 
-  test("does not silently replot a malformed original image reference", () => {
+  test("omits an unresolvable image placement without a fallback table", () => {
     const answer = genieAnswerText(
       genieMessage({
         conversation_id: "",
         attachments: [
           { attachment_id: "q1", query: { statement_id: "stmt-1" } },
           { attachment_id: "v1", viz: { query_attachment_id: "q1" } },
+          { text: { content: "Before." } },
+          { text: { content: "", metadata: { viz: { attachment_id: "v1" } } } },
+          { text: { content: "After." } },
         ],
       }),
       { ...SPACE, visualization: "image" },
     );
-    expect(answer).toBe("[data:stmt-1]");
+    expect(answer).toBe("Before.\n\nAfter.");
   });
 
-  test("joins text attachments and embeds polled statements", () => {
+  test("omits a placement whose query has no statement", () => {
+    const answer = genieAnswerText(
+      genieMessage({
+        attachments: [
+          { attachment_id: "q1", query: { query: "SELECT 1" } },
+          { attachment_id: "v1", viz: { query_attachment_id: "q1" } },
+          { text: { content: "Before." } },
+          { text: { content: "", metadata: { viz: { attachment_id: "v1" } } } },
+          { text: { content: "", metadata: { viz: { attachment_id: "missing" } } } },
+          { text: { content: "After." } },
+        ],
+      }),
+    );
+    expect(answer).toBe("Before.\n\nAfter.");
+    expect(parseMarkers(answer)).toHaveLength(0);
+  });
+
+  test("keeps a narrative-only answer free of query descriptions and tables", () => {
     const text = genieAnswerText(
       genieMessage({
         attachments: [
@@ -127,10 +143,24 @@ describe("genieAnswerText", () => {
         ],
       }),
     );
-    expect(text).toBe("Revenue by region.\n\nQ3 totals\n\n[data:stmt-9]");
+    expect(text).toBe("Revenue by region.");
   });
 
-  test("embeds a native visualization for a visualized query and drops its Markdown copy", () => {
+  test("does not append multiple unplaced query results", () => {
+    const text = genieAnswerText(
+      genieMessage({
+        attachments: [
+          { attachment_id: "q1", query: { query: "SELECT 1", statement_id: "stmt-1" } },
+          { attachment_id: "q2", query: { query: "SELECT 2", statement_id: "stmt-2" } },
+          { attachment_id: "viz1", viz: { title: "Trend", query_attachment_id: "q1" } },
+          { text: { content: "Sales dipped, then recovered." } },
+        ],
+      }),
+    );
+    expect(text).toBe("Sales dipped, then recovered.");
+  });
+
+  test("skips the query-output Markdown artifact and keeps the summary", () => {
     const text = genieAnswerText(
       genieMessage({
         attachments: [
@@ -139,13 +169,24 @@ describe("genieAnswerText", () => {
             attachment_id: "out1",
             text: { content: "| a |\n| --- |\n| 1 |", metadata: { statement_id: "stmt-1" } },
           },
-          { attachment_id: "q2", query: { query: "SELECT 2", statement_id: "stmt-2" } },
-          { attachment_id: "viz1", viz: { title: "Trend", query_attachment_id: "q1" } },
-          { text: { content: "Sales dipped, then recovered." } },
+          { text: { content: "One row matched." } },
         ],
       }),
     );
-    expect(text).toBe("Sales dipped, then recovered.\n\n[visualization:stmt-1]\n\n[data:stmt-2]");
+    expect(text).toBe("One row matched.");
+  });
+
+  test("preserves a Markdown table authored in the final narrative", () => {
+    const table = "| store | sales |\n| --- | --- |\n| 7 | 120 |";
+    const text = genieAnswerText(
+      genieMessage({
+        attachments: [
+          { attachment_id: "q1", query: { query: "SELECT 1", statement_id: "stmt-1" } },
+          { text: { content: `Top stores:\n\n${table}` } },
+        ],
+      }),
+    );
+    expect(text).toBe(`Top stores:\n\n${table}`);
   });
 
   test("keeps native visualization placeholders in the answer's prose order", () => {
@@ -197,6 +238,38 @@ describe("genieMessageToUiMessages", () => {
       text: "Store 7 leads.",
       state: "done",
     });
+  });
+
+  test("projects the same marker-free answer live and from history", () => {
+    const message = genieMessage({
+      attachments: [
+        { attachment_id: "q1", query: { query: "SELECT 1", statement_id: "stmt-1" } },
+        { text: { content: "Store 7 leads." } },
+      ],
+    });
+    const live = genieAnswerText(message, SPACE);
+    const [, assistant] = genieMessageToUiMessages(message, SPACE);
+    expect(live).toBe("Store 7 leads.");
+    expect(assistant?.parts.at(-1)).toEqual({ type: "text", text: live, state: "done" });
+    const tool = assistant?.parts[0] as { output: { message: GenieMessage } };
+    expect(tool.output.message.attachments?.[0]?.query?.statement_id).toBe("stmt-1");
+    expect(assistant?.parts.some((part) => part.type === GENIE_PROGRESS_PART_TYPE)).toBe(true);
+  });
+
+  test("reloads an explicitly visualized answer in the same order", () => {
+    const message = genieMessage({
+      attachments: [
+        { attachment_id: "q1", query: { statement_id: "stmt-1" } },
+        { attachment_id: "v1", viz: { query_attachment_id: "q1" } },
+        { text: { content: "Before." } },
+        { text: { content: "", metadata: { viz: { attachment_id: "v1" } } } },
+        { text: { content: "After." } },
+      ],
+    });
+    const live = genieAnswerText(message, SPACE);
+    expect(live).toBe("Before.\n\n[visualization:stmt-1]\n\nAfter.");
+    const [, assistant] = genieMessageToUiMessages(message, SPACE);
+    expect(assistant?.parts.at(-1)).toEqual({ type: "text", text: live, state: "done" });
   });
 
   test("marks a failed Genie message as a tool error", () => {
@@ -499,7 +572,7 @@ describe("Genie conversation APIs", () => {
     expect(messages[0]?.parts).toEqual([{ type: "text", text: "Plot sales" }]);
     expect(messages[1]?.parts.at(-1)).toEqual({
       type: "text",
-      text: "Sales recovered.\n\n[visualization:stmt-1]",
+      text: "Sales recovered.",
       state: "done",
     });
   });

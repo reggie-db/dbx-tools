@@ -12,7 +12,6 @@ import {
   ModelFamily,
   modelFamily,
   modelFamilyRank,
-  modelCatalogPolicyRecordFor,
   modelCatalogRecordFor,
   versionTuple,
 } from "@dbx-tools/model";
@@ -33,9 +32,14 @@ const CODEX_BASE_INSTRUCTIONS =
 const CODEX_SMART_ROUTER_PRIORITY = 9_000;
 const CODEX_AI_DECIDE_PRIORITY = 9_001;
 const CODEX_MODEL_PRIORITY_BASE = 10_000;
-const FALLBACK_CONTEXT_WINDOW_TOKENS = 128_000;
-const FALLBACK_OUTPUT_TOKENS = 16_000;
-const CLIENT_INPUT_OVERHEAD_TOKENS = 8_000;
+/**
+ * Codex's own per-tool-output truncation, used unchanged. Every model in the
+ * catalog bundled with Codex declares this policy, and Codex's catalog schema
+ * requires the field.
+ */
+const CODEX_TOOL_OUTPUT_TRUNCATION = { mode: "tokens", limit: 10_000 } as const;
+/** Input modalities Codex's catalog schema accepts; other catalog values are omitted. */
+const CODEX_INPUT_MODALITIES: ReadonlySet<string> = new Set(["text", "image", "audio"]);
 const CODEX_FAMILY_ORDER = [
   ModelFamily.Gpt,
   ...Object.values(ModelFamily).filter((family) => family !== ModelFamily.Gpt),
@@ -51,32 +55,28 @@ const REASONING_DESCRIPTIONS: Readonly<Record<string, string>> = {
   max: "Use the largest available reasoning budget",
 };
 
-/** Effective context limits published to clients and enforced before forwarding. */
+/** Documented catalog token limits. A field is absent when the catalog does not publish it. */
 export interface GatewayModelTokenLimits {
-  readonly contextWindow: number;
-  readonly input: number;
-  readonly output: number;
-  readonly clientTruncation: number;
+  readonly contextWindow?: number;
+  readonly input?: number;
+  readonly output?: number;
 }
 
-/** Resolve catalog limits with a conservative fallback for custom and virtual models. */
+/**
+ * Return only the token limits the model's exact `@dbx-tools/dbx-model-catalog`
+ * record publishes. Limits are never borrowed from another catalog version,
+ * defaulted, or derived.
+ */
 export function gatewayModelTokenLimits(target: ModelTarget): GatewayModelTokenLimits {
-  const limits = modelCatalogPolicyRecordFor(target.endpoint ?? target.id)?.limits;
-  const contextWindow = positiveTokenLimit(limits?.context) ?? FALLBACK_CONTEXT_WINDOW_TOKENS;
-  const output = Math.min(
-    positiveTokenLimit(limits?.output) ?? FALLBACK_OUTPUT_TOKENS,
-    Math.max(1, contextWindow - 1),
-  );
-  const fallbackInput = Math.max(
-    1,
-    contextWindow - Math.min(FALLBACK_OUTPUT_TOKENS, Math.max(1, contextWindow - 1)),
-  );
-  const input = Math.min(positiveTokenLimit(limits?.input) ?? fallbackInput, contextWindow);
-  const clientTruncation = Math.max(
-    1,
-    input - Math.min(CLIENT_INPUT_OVERHEAD_TOKENS, Math.floor(input / 8)),
-  );
-  return { contextWindow, input, output, clientTruncation };
+  const limits = modelCatalogRecordFor(target.endpoint ?? target.id)?.limits;
+  const contextWindow = positiveTokenLimit(limits?.context);
+  const input = positiveTokenLimit(limits?.input);
+  const output = positiveTokenLimit(limits?.output);
+  return {
+    ...(contextWindow !== undefined ? { contextWindow } : {}),
+    ...(input !== undefined ? { input } : {}),
+    ...(output !== undefined ? { output } : {}),
+  };
 }
 
 /** Build the combined OpenAI and optional Codex model catalogue. */
@@ -170,9 +170,9 @@ function openAiModel(target: ModelTarget, includeCatalog: boolean): OpenAIModel 
     name: target.displayName,
     model_source: target.endpoint?.modelSource ?? "custom",
     task: target.endpoint?.task,
-    context_window: limits.contextWindow,
-    max_input_tokens: limits.input,
-    max_output_tokens: limits.output,
+    ...(limits.contextWindow !== undefined ? { context_window: limits.contextWindow } : {}),
+    ...(limits.input !== undefined ? { max_input_tokens: limits.input } : {}),
+    ...(limits.output !== undefined ? { max_output_tokens: limits.output } : {}),
     reasoning_efforts: target.reasoningEfforts,
     ...(target.defaultReasoningEffort
       ? { default_reasoning_effort: target.defaultReasoningEffort }
@@ -314,14 +314,23 @@ function codexModel(
     support_verbosity: false,
     default_verbosity: null,
     apply_patch_tool_type: target.capabilities.customTools ? "freeform" : null,
-    truncation_policy: { mode: "tokens", limit: limits.clientTruncation },
-    context_window: limits.contextWindow,
+    truncation_policy: CODEX_TOOL_OUTPUT_TRUNCATION,
+    context_window: limits.contextWindow ?? null,
+    // Codex compacts once its transcript reaches this count. The documented
+    // input limit is the point past which Databricks rejects the request.
+    ...(limits.input !== undefined ? { auto_compact_token_limit: limits.input } : {}),
     experimental_supported_tools: [],
-    input_modalities: target.endpoint?.catalog?.modalities.input ?? ["text"],
+    input_modalities: codexInputModalities(target),
     web_search_tool_type: "text",
     supports_search_tool: target.capabilities.webSearch,
     supports_image_detail_original: false,
   };
+}
+
+function codexInputModalities(target: ModelTarget): string[] {
+  const modalities = target.endpoint?.catalog?.modalities.input;
+  if (!modalities) return ["text"];
+  return modalities.filter((modality) => CODEX_INPUT_MODALITIES.has(modality));
 }
 
 function positiveTokenLimit(value: number | null | undefined): number | undefined {

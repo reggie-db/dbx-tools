@@ -1,9 +1,9 @@
 /** Workspace dependency catalog, pnpm overrides, and approved native builds. */
 
-import { projectJs } from "@dbx-tools/projen";
+import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
 
 /** Shared dependency versions exposed through the workspace catalog. */
-export const CATALOG = {
+export const CATALOG: Catalog = {
   "@dbx-tools/dbx-model-catalog": "^0.1.9",
   "@databricks/sdk-modelserving": "0.53.0",
   "@types/json-schema": "^7",
@@ -69,15 +69,15 @@ export const CATALOG = {
   shiki: "^3.0.0",
   "sql-formatter": "^15.6.9",
   systray2: "^2.1.4",
-} satisfies Record<string, string>;
+};
 
 /** pnpm dependency overrides required for one compatible runtime graph. */
-export const PNPM_OVERRIDES = {
+export const PNPM_OVERRIDES: Readonly<Record<string, string>> = {
   "@opentelemetry/api": "1.9.1",
   "@ai-sdk/provider": "4.0.39",
-} satisfies Record<string, string>;
+};
 
-/** Apply approved install-script builds that cannot remain disabled. */
-export function configureCatalog(project: projectJs.DBXToolsNodeProject): void {
-  project.pnpmWorkspace.allowBuild("isolated-vm");
-}
+/** Install-script builds that cannot remain disabled, merged over the engine defaults. */
+export const ALLOW_BUILDS: AllowBuilds = {
+  "isolated-vm": true,
+};

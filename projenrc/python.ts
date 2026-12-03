@@ -95,9 +95,7 @@ export function configurePython(root: projectJs.DBXToolsNodeProject): void {
     devDependencies: [PYTHONMONKEY_REQUIREMENT],
     requiresPython: ">=3.11,<4",
     ruffTarget: "py311",
-    workflowPythonVersion: "3.11",
     indexStrategy: "unsafe-best-match",
-    lintPaths: ["packages/py"],
     ruffExcludes: ["packages/py/graphiti/src/dbx_tools/graphiti/postgraph"],
     release: true,
   });

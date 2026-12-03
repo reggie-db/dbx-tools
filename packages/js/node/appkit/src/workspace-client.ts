@@ -403,8 +403,9 @@ function isCallSurface(value: unknown): value is object {
   while (owner && owner !== Object.prototype) {
     for (const property of Reflect.ownKeys(owner)) {
       if (property === "constructor") continue;
-      if (typeof Reflect.getOwnPropertyDescriptor(owner, property)?.value === "function")
+      if (typeof Reflect.getOwnPropertyDescriptor(owner, property)?.value === "function") {
         return true;
+      }
     }
     owner = Reflect.getPrototypeOf(owner);
   }

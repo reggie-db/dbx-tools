@@ -29,6 +29,7 @@ describe("server-less AppKit gate", () => {
         async getHost() {
           return "https://workspace.example";
         },
+        async authenticate() {},
         currentUser: {
           async me() {
             return { id: "test-user" };
