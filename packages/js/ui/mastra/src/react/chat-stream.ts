@@ -69,9 +69,15 @@ export const chatStatusForChunk = (chunk: UIMessageChunk): ChatStatus | undefine
   return undefined;
 };
 
+/** Whether this chunk is the earliest authoritative end of the visible answer. */
+export const isTurnCompletionChunk = (chunk: UIMessageChunk): boolean =>
+  (chunk as { type?: string }).type === RESPONSE_COMPLETE_PART_TYPE ||
+  chunk.type === "finish" ||
+  chunk.type === "abort";
+
 class StreamAborted extends Error {}
 
-/** Stop reading a background run once the AI SDK has delivered its terminal chunk. */
+/** Stop reading once the AI SDK has delivered its real terminal chunk. */
 export function closeOnTerminalChunk(
   stream: ReadableStream<UIMessageChunk>,
   onTerminal?: () => void,
@@ -91,17 +97,7 @@ export function closeOnTerminalChunk(
           }
           onChunk?.(value);
           controller.enqueue(value);
-          const responseComplete =
-            (value as { type?: string }).type === RESPONSE_COMPLETE_PART_TYPE;
-          if (responseComplete) {
-            controller.enqueue({ type: "finish", finishReason: "stop" });
-          }
-          if (
-            value.type === "finish" ||
-            value.type === "abort" ||
-            value.type === "error" ||
-            responseComplete
-          ) {
+          if (value.type === "finish" || value.type === "abort" || value.type === "error") {
             onTerminal?.();
             controller.close();
             await reader.cancel("terminal AI SDK chunk received").catch(() => undefined);
@@ -167,6 +163,7 @@ export function useChatStream({
       runIdRef: { current: string | null },
       signal: AbortSignal,
       turnStartedAt: string,
+      onVisibleComplete?: () => void,
     ) => {
       const recordTraceId = (traceId: string | undefined): void => {
         if (!traceId) return;
@@ -189,10 +186,38 @@ export function useChatStream({
 
       try {
         let terminalReceived = false;
+        let completedAt: string | undefined;
+        let completionNotified = false;
         let threadTitle: string | undefined;
         const existing = getSession(threadId).messages.find(
           (message) => message.id === assistantId,
         );
+        const markTurnComplete = (): void => {
+          if (completedAt) return;
+          completedAt = new Date().toISOString();
+          const messages = getSession(threadId).messages;
+          const assistant = messages.find((message) => message.id === assistantId);
+          if (!assistant) return;
+          writeMessages(
+            threadId,
+            upsertAssistant(
+              messages,
+              withBrowserMessageTimestamps(assistant, {
+                createdAt: turnStartedAt,
+                completedAt,
+              }),
+            ),
+          );
+        };
+        const notifyVisibleComplete = (): void => {
+          if (completionNotified || !completedAt) return;
+          const assistant = getSession(threadId).messages.find(
+            (message) => message.id === assistantId,
+          );
+          if (!assistant) return;
+          completionNotified = true;
+          onVisibleComplete?.();
+        };
         for await (const message of readUIMessageStream({
           ...(existing ? { message: existing } : {}),
           stream: closeOnTerminalChunk(
@@ -207,6 +232,7 @@ export function useChatStream({
               const modelUsage = readModelUsagePart(chunk);
               if (modelUsage) onModelUsage?.(modelUsage);
               threadTitle = readThreadTitlePart(chunk) ?? threadTitle;
+              if (isTurnCompletionChunk(chunk)) markTurnComplete();
               const status = chatStatusForChunk(chunk);
               if (!status) return;
               updateSession(threadId, (current) => ({
@@ -222,10 +248,11 @@ export function useChatStream({
             message.id === assistantId ? message : { ...message, id: assistantId },
             {
               createdAt: turnStartedAt,
-              ...(terminalReceived ? { completedAt: new Date().toISOString() } : {}),
+              ...(completedAt ? { completedAt } : {}),
             },
           );
           writeMessages(threadId, upsertAssistant(getSession(threadId).messages, assistant));
+          notifyVisibleComplete();
           updateSession(threadId, (current) => ({
             ...current,
             runId: runIdRef.current,
@@ -233,10 +260,10 @@ export function useChatStream({
           }));
         }
         if (terminalReceived) {
-          const completedAt = new Date().toISOString();
+          markTurnComplete();
           const messages = getSession(threadId).messages;
           const assistant = messages.find((message) => message.id === assistantId);
-          if (assistant) {
+          if (assistant && completedAt) {
             writeMessages(
               threadId,
               upsertAssistant(
@@ -248,6 +275,7 @@ export function useChatStream({
               ),
             );
           }
+          notifyVisibleComplete();
         }
         return threadTitle;
       } catch (error) {

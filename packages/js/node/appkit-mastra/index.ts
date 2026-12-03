@@ -42,7 +42,7 @@ export * as validation from "./src/validation.ts";
 export * as workspaces from "./src/workspaces.ts";
 export * from "./src/workspaces.ts";
 export * as writer from "./src/writer.ts";
-export { tool, createAgent, FALLBACK_AGENT_ID, DEFAULT_AGENT_MAX_STEPS, DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS, CODE_MODE_ROUTING_INSTRUCTIONS, DEFAULT_STYLE_INSTRUCTIONS, buildAgents, approvalGatedToolIds } from "./src/agents.ts";
+export { tool, createAgent, FALLBACK_AGENT_ID, DEFAULT_AGENT_MAX_STEPS, backgroundTurnsAvailable, DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS, CODE_MODE_ROUTING_INSTRUCTIONS, DEFAULT_STYLE_INSTRUCTIONS, buildAgents, approvalGatedToolIds } from "./src/agents.ts";
 export type { MastraTools, AppKitToolOptions, ToolkitOptions, MastraPluginToolkitProvider, MastraPlugins, MastraToolsFn, MastraAgentWorkspaceResolver, MastraAgentDefinition, AnyMastraAgentDefinition, MastraStorageConfigOverride, MastraMemoryConfigOverride, AgentDefaultModel, BuiltAgents, MastraOutputProcessorFactory } from "./src/agents.ts";
 export { chartPlanSchema, chartPlannerRequestSchema, chartToolOutputSchema, prepareChart, fetchChart, planToEchartsOption, buildRenderDataTool } from "./src/chart.ts";
 export type { ChartPlannerRequest, ChartToolOutput, PrepareChartOptions, FetchChartOptions } from "./src/chart.ts";

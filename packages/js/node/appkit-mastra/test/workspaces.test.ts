@@ -31,7 +31,7 @@ import {
   resolveDatabricksWorkspacePaths,
   type DatabricksWorkspacePathOptions,
 } from "../src/_workspaces.ts";
-import { buildAgents } from "../src/agents.ts";
+import { backgroundTurnsAvailable, buildAgents } from "../src/agents.ts";
 import {
   DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_USER_EMAIL_KEY,
@@ -360,6 +360,34 @@ describe("databricksWorkspace skill source identity", () => {
     } finally {
       await api.close();
     }
+  });
+
+  it("resolves independent workspace paths concurrently", async () => {
+    let activeResolvers = 0;
+    let maximumActiveResolvers = 0;
+    const path = (name: string) => async () => {
+      activeResolvers += 1;
+      maximumActiveResolvers = Math.max(maximumActiveResolvers, activeResolvers);
+      await Promise.resolve();
+      activeResolvers -= 1;
+      return `/tmp/${name}`;
+    };
+    const workspace = databricksWorkspace({
+      assistantPaths: false,
+      sandbox: false,
+      paths: [path("first"), path("second")],
+    });
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_USER_KEY, { id: "concurrency-test" });
+
+    const filesystem = await workspace.resolveFilesystem({ requestContext });
+    assert.ok(filesystem);
+
+    assert.equal(maximumActiveResolvers, 2);
+    assert.deepEqual(
+      (await filesystem.readdir("/tmp")).map(({ name }) => name),
+      ["first", "second"],
+    );
   });
 
   it("preserves Mastra's native duplicate-skill error", async () => {
@@ -852,7 +880,7 @@ describe("databricksWorkspace skill source identity", () => {
 });
 
 describe("agent workspace selection", () => {
-  it("uses local durable agents by default with an explicit opt-out", async () => {
+  it("uses durable agents by default with an explicit opt-out", async () => {
     const durable = await buildAgents({
       config: { agents: { analyst: { instructions: "Answer directly." } } },
       context: undefined,
@@ -869,10 +897,27 @@ describe("agent workspace selection", () => {
 
     assert.equal(isDurableAgent(durable.agents.analyst), true);
     assert.equal(isDurableAgent(attached.agents.analyst), false);
+    assert.equal(backgroundTurnsAvailable(durable.agents), true);
+    assert.equal(backgroundTurnsAvailable(attached.agents), false);
   });
 
-  it("allows one agent to opt out of durable background turns", async () => {
-    const built = await buildAgents({
+  it("registers plain agents when background turns are disabled", async () => {
+    const storageOff = await buildAgents({
+      config: {
+        storage: false,
+        backgroundTurns: false,
+        agents: { analyst: { instructions: "Answer directly." } },
+      },
+      context: undefined,
+      log: logger("test/agents"),
+    });
+
+    assert.equal(isDurableAgent(storageOff.agents.analyst), false);
+    assert.equal(backgroundTurnsAvailable(storageOff.agents), false);
+  });
+
+  it("reports background turns only when every agent is durable", async () => {
+    const mixed = await buildAgents({
       config: {
         agents: {
           durable: { instructions: "Answer directly." },
@@ -883,8 +928,10 @@ describe("agent workspace selection", () => {
       log: logger("test/agents"),
     });
 
-    assert.equal(isDurableAgent(built.agents.durable), true);
-    assert.equal(isDurableAgent(built.agents.attached), false);
+    assert.equal(isDurableAgent(mixed.agents.durable), true);
+    assert.equal(isDurableAgent(mixed.agents.attached), false);
+    assert.equal(backgroundTurnsAvailable(mixed.agents), false);
+    assert.equal(backgroundTurnsAvailable({}), false);
   });
 
   it("tells agents to batch independent tool calls", async () => {

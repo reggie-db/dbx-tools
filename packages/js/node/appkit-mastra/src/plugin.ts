@@ -108,6 +108,7 @@ import { provisionRemoteSkills } from "./_remote-skills.ts";
 import { attachChatTurnTelemetry, registerAppMlflowTraceInfoProcessor } from "./_telemetry.ts";
 import { inlineSkillsFromLocalMounts } from "./_workspaces.ts";
 import {
+  backgroundTurnsAvailable,
   buildAgents,
   FALLBACK_AGENT_ID,
   type BuiltAgents,
@@ -449,7 +450,9 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       defaultAgent: this.built?.defaultAgentId ?? FALLBACK_AGENT_ID,
       agents: Object.keys(this.built?.agents ?? {}),
       feedbackModes: this.feedbackModes(),
-      backgroundTurns: this.config.backgroundTurns !== false,
+      // Reflect the agents actually registered so the browser never reconnects
+      // to a run owned by a plain agent.
+      backgroundTurns: backgroundTurnsAvailable(this.built?.agents ?? {}),
       followUpSuggestions: followUps?.mode ?? "none",
       followUpSuggestionLimit: followUps?.limit ?? 3,
       // In `service-principal` mode the chat works for any caller who can open
@@ -1531,7 +1534,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       agents: Object.keys(this.built.agents),
       workflows: Object.keys(this.workflows),
       defaultAgent: this.built.defaultAgentId,
-      backgroundTurns: this.config.backgroundTurns !== false,
+      backgroundTurns: backgroundTurnsAvailable(this.built.agents),
       apiAccess: this.config.apiAccess ?? "scoped",
       mcp: this.mcp ? `${this.basePath}${this.mcp.path}` : "off",
       lakebase: memoryPool !== undefined,

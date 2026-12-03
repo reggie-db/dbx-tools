@@ -164,6 +164,7 @@ const SEARCH_DOCUMENTS = [
 ];
 const mastraStorage = boolean(undefined, "MASTRA_STORAGE", ENV_ONLY) ?? true;
 const mastraMemory = boolean(undefined, "MASTRA_MEMORY", ENV_ONLY) ?? false;
+const mastraBackgroundTurns = boolean(undefined, "MASTRA_BACKGROUND_TURNS", ENV_ONLY) ?? true;
 const databricksMemoryEnabled = boolean(undefined, "MANAGED_MEMORY", {
   sources: "env",
 });
@@ -441,6 +442,7 @@ await createApp({
     mastra({
       storage: mastraStorage,
       memory: mastraMemory,
+      backgroundTurns: mastraBackgroundTurns,
       codeMode: "auto",
       // Agent Mode feedback goes directly to Genie. If Agent Mode is disabled,
       // auto falls back to the deployed MLflow experiment and OTLP sidecar.

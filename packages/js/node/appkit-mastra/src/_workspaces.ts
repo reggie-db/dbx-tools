@@ -67,6 +67,7 @@ import {
 } from "@mastra/core/workspace";
 import { stringify as stringifyYaml } from "yaml";
 
+import { withMastraSpan } from "./_telemetry.ts";
 import {
   DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_USER_EMAIL_KEY,
@@ -188,6 +189,13 @@ interface WorkspaceMountContribution {
   skillPaths?: string[];
   /** Shared aliases visible to every composite resolved for this request. */
   skillAliases?: SkillAliasRegistry;
+}
+
+interface ResolvedWorkspacePathMount {
+  mount: string;
+  filesystem: WorkspaceFilesystem;
+  writable: boolean;
+  skillPaths: string[];
 }
 
 /** Internal filesystem contribution resolver. */
@@ -531,62 +539,92 @@ async function resolveWorkspacePathMounts(
   cacheConfig: DatabricksWorkspaceCache | undefined,
   fallbackToTmp: boolean,
 ): Promise<WorkspaceMountContribution> {
-  const mounts: Record<string, WorkspaceFilesystem> = {};
-  const skillPaths: string[] = [];
-  let hasWritableMount = false;
-  const requestContext = context.requestContext;
+  return withMastraSpan(
+    "mastra.workspace.resolve_paths",
+    { "appkit.mastra.workspace.path_count": paths.length },
+    async () => {
+      const mounts: Record<string, WorkspaceFilesystem> = {};
+      const skillPaths: string[] = [];
+      let hasWritableMount = false;
+      const requestContext = context.requestContext;
 
-  const canMountDatabricks = Boolean(requestContext && shouldMountSkillFolders(requestContext));
-  const scoped = canMountDatabricks ? await resolveFilesCacheScope(context) : undefined;
-  const client = scoped?.client;
-  const fileSystemCache =
-    filesCache && scoped ? await filesCache.forScope(scoped.scope) : undefined;
+      const canMountDatabricks = Boolean(requestContext && shouldMountSkillFolders(requestContext));
+      const scoped = canMountDatabricks ? await resolveFilesCacheScope(context) : undefined;
+      const client = scoped?.client;
+      const fileSystemCache =
+        filesCache && scoped ? await filesCache.forScope(scoped.scope) : undefined;
 
-  for (const [index, path] of paths.entries()) {
-    const configured = await resolveDatabricksWorkspacePath(path, context);
-    if (!configured) continue;
-    if (isWithinRoot(SCRATCH_MOUNT, configured.path)) {
-      const mount = configured.mount ?? configured.path;
-      mounts[mount] = userTempFilesystem(context, configured.path);
-      hasWritableMount = true;
-      skillPaths.push(...(configured.skills ?? []).map((path) => mountedSkillPath(mount, path)));
-      continue;
-    }
-    if (!canMountDatabricks) {
-      logger.debug("workspace-path:skipped", {
-        path: configured.path,
-        reason: !requestContext ? "no-request-context" : "missing-workspace-scope",
+      const resolvedPaths = await Promise.all(
+        paths.map((path, index) =>
+          withMastraSpan(
+            "mastra.workspace.resolve_path",
+            { "appkit.mastra.workspace.path_index": index },
+            async (): Promise<ResolvedWorkspacePathMount | undefined> => {
+              const configured = await resolveDatabricksWorkspacePath(path, context);
+              if (!configured) return undefined;
+              if (isWithinRoot(SCRATCH_MOUNT, configured.path)) {
+                const mount = configured.mount ?? configured.path;
+                return {
+                  mount,
+                  filesystem: userTempFilesystem(context, configured.path),
+                  writable: true,
+                  skillPaths: (configured.skills ?? []).map((path) =>
+                    mountedSkillPath(mount, path),
+                  ),
+                };
+              }
+              if (!canMountDatabricks) {
+                logger.debug("workspace-path:skipped", {
+                  path: configured.path,
+                  reason: !requestContext ? "no-request-context" : "missing-workspace-scope",
+                });
+                return undefined;
+              }
+              const resolved = await resolveSkillFolderFilesystem(
+                configured,
+                context,
+                cacheConfig,
+                { client, fileSystemCache },
+              );
+              if (!resolved) return undefined;
+              const mount = configured.mount ?? resolved.root;
+              if (!mount) {
+                logger.debug("workspace-path:skipped", { index, reason: "missing-mount" });
+                return undefined;
+              }
+              return {
+                mount,
+                filesystem: resolved.filesystem,
+                writable: resolved.writable,
+                skillPaths: (configured.skills ?? []).map((path) => mountedSkillPath(mount, path)),
+              };
+            },
+          ),
+        ),
+      );
+
+      for (const resolved of resolvedPaths) {
+        if (!resolved) continue;
+        mounts[resolved.mount] = resolved.filesystem;
+        hasWritableMount ||= resolved.writable;
+        skillPaths.push(...resolved.skillPaths);
+      }
+
+      if (fallbackToTmp && !hasWritableMount) {
+        mounts[SCRATCH_MOUNT] = userTempFilesystem(context, SCRATCH_MOUNT);
+      }
+
+      logger.debug("workspace-paths:mounted", {
+        mountKeys: Object.keys(mounts),
+        skillPaths,
       });
-      continue;
-    }
-    const resolved = await resolveSkillFolderFilesystem(configured, context, cacheConfig, {
-      client,
-      fileSystemCache,
-    });
-    if (!resolved) continue;
-    const mount = configured.mount ?? resolved.root;
-    if (!mount) {
-      logger.debug("workspace-path:skipped", { index, reason: "missing-mount" });
-      continue;
-    }
-    mounts[mount] = resolved.filesystem;
-    hasWritableMount ||= resolved.writable;
-    skillPaths.push(...(configured.skills ?? []).map((path) => mountedSkillPath(mount, path)));
-  }
 
-  if (fallbackToTmp && !hasWritableMount) {
-    mounts[SCRATCH_MOUNT] = userTempFilesystem(context, SCRATCH_MOUNT);
-  }
-
-  logger.debug("workspace-paths:mounted", {
-    mountKeys: Object.keys(mounts),
-    skillPaths,
-  });
-
-  return {
-    mounts,
-    skillPaths,
-  };
+      return {
+        mounts,
+        skillPaths,
+      };
+    },
+  );
 }
 
 interface ResolvedDatabricksWorkspacePath {

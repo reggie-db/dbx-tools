@@ -48,6 +48,7 @@ import {
   SpanKind,
   SpanStatusCode,
   trace,
+  type Attributes,
   type Context,
   type Span,
 } from "@opentelemetry/api";
@@ -86,6 +87,26 @@ const RESPONSE_BODY_LIMIT = TRACE_IO_LIMIT * 4;
 
 /** Tracer scope used only when AppKit did not create a recording HTTP span. */
 const CHAT_TURN_TRACER = "@dbx-tools/appkit-mastra";
+
+/** Run one async AppKit Mastra operation as a child of the active trace. */
+export async function withMastraSpan<T>(
+  name: string,
+  attributes: Attributes,
+  operation: () => Promise<T>,
+): Promise<T> {
+  return trace.getTracer(CHAT_TURN_TRACER).startActiveSpan(name, { attributes }, async (span) => {
+    try {
+      return await operation();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      span.recordException(error instanceof Error ? error : message);
+      span.setStatus({ code: SpanStatusCode.ERROR, message });
+      throw error;
+    } finally {
+      span.end();
+    }
+  });
+}
 
 /**
  * Mount-relative Mastra agent invoke paths that carry a chat turn body

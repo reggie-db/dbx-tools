@@ -227,7 +227,9 @@ export interface FollowUpSuggestionsConfig {
 export interface MastraPluginConfig extends BasePluginConfig {
   /**
    * Run turns through Mastra's local durable agent so execution continues after
-   * a browser disconnect and can be observed again by run id. Defaults to `true`.
+   * a browser disconnect and can be observed again by run id. Mastra uses an
+   * in-memory replay cache when no shared cache is configured; instance storage
+   * adds restart and cross-process recovery. Defaults to `true`.
    */
   backgroundTurns?: boolean;
   /** Request and include model reasoning parts for supported models. Defaults to true. */
@@ -685,7 +687,7 @@ export const MASTRA_CONFIG_SCHEMA: ConfigSchema = {
     backgroundTurns: {
       type: "boolean",
       description:
-        "Run turns through Mastra local durable execution so they continue after browser disconnects and remain reconnectable by run id. Defaults to true.",
+        "Run turns through Mastra local durable execution so they continue after browser disconnects and remain reconnectable by run id. Instance storage adds restart and cross-process recovery. Defaults to true.",
     },
     sendReasoning: {
       type: "boolean",

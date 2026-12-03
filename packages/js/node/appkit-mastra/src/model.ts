@@ -58,7 +58,7 @@ import {
 } from "@dbx-tools/shared-model-gateway";
 import { RequestContext } from "@mastra/core/request-context";
 
-import { recordActiveTraceAuth, recordActiveTraceModel } from "./_telemetry.ts";
+import { recordActiveTraceAuth, recordActiveTraceModel, withMastraSpan } from "./_telemetry.ts";
 import {
   executionContextUserId,
   MASTRA_USER_KEY,
@@ -321,11 +321,14 @@ export async function buildModel(
       Promise<SmartRouterModelResolution> | undefined;
     if (!pending) {
       pending = (async () => {
-        const selected = await aiDecideRouter.select(
-          smartRouterInput,
-          await loadEndpoints(),
-          client,
-          { strategy: context.get(MASTRA_AI_DECIDE_STRATEGY_KEY) },
+        const endpoints = await loadEndpoints();
+        const selected = await withMastraSpan(
+          "mastra.model.ai_decide.select",
+          { "appkit.mastra.model.candidate_count": endpoints.length },
+          () =>
+            aiDecideRouter.select(smartRouterInput, endpoints, client, {
+              strategy: context.get(MASTRA_AI_DECIDE_STRATEGY_KEY),
+            }),
         );
         return {
           modelId: selected.endpoint.name,
@@ -366,7 +369,11 @@ export async function buildModel(
         // so it can fall back to the configured model policy when unavailable.
         const enabled = smartRouterRequested || (await smartRouter.isEnabled(candidates, client));
         if (enabled) {
-          const selected = await smartRouter.select(smartRouterInput, candidates, { client });
+          const selected = await withMastraSpan(
+            "mastra.model.smart_router.select",
+            { "appkit.mastra.model.candidate_count": candidates.length },
+            () => smartRouter.select(smartRouterInput, candidates, { client }),
+          );
           const observation = SmartRouterObservationSchema.parse({
             selectedModel: selected.value.name,
             routeModel: selected.routeModel,

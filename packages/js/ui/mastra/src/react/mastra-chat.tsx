@@ -51,13 +51,13 @@ import {
   type MastraMemoryThread,
   type MastraStreamResponse,
 } from "../support/mastra-client.ts";
+import { messageTextFromParts } from "../support/message-text.ts";
 import {
   defaultReasoningEffort,
   modelStorageKey,
   readStoredModel,
   storeSelectedModel,
 } from "../support/model-selection.ts";
-import { messageTextFromParts } from "../support/message-text.ts";
 import {
   snapshotRequestContext,
   type MastraRequestContextSource,
@@ -776,10 +776,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   });
   const generateFollowUps = useCallback(
     async (threadId: string, assistantId: string, userMessage: UIMessage) => {
-      if (
-        genieSpace ||
-        (followUpSuggestions !== "auto" && followUpSuggestions !== "generated")
-      ) {
+      if (genieSpace || (followUpSuggestions !== "auto" && followUpSuggestions !== "generated")) {
         return;
       }
       const assistant = getSession(threadId).messages.find(
@@ -811,9 +808,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         writeMessages(
           threadId,
           messages.map((message) =>
-            message.id === assistantId
-              ? { ...message, parts: [...message.parts, part] }
-              : message,
+            message.id === assistantId ? { ...message, parts: [...message.parts, part] } : message,
           ),
         );
       } catch (error) {
@@ -849,11 +844,20 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       let sessionThreadId = threadId;
       let openedStream: MastraStreamResponse | undefined;
       let streamedTitle: string | undefined;
+      let followUpsStarted = false;
       const adoptAssignedThreadId = () => {
         const assigned = openedStream?.threadId?.();
         if (!assigned || assigned === sessionThreadId) return;
         adoptThreadId(sessionThreadId, assigned);
         sessionThreadId = assigned;
+      };
+      const startFollowUps = () => {
+        if (followUpsStarted) return;
+        adoptAssignedThreadId();
+        const userMessage = lastUserMessage(getSession(sessionThreadId).messages);
+        if (!userMessage) return;
+        followUpsStarted = true;
+        void generateFollowUps(sessionThreadId, assistantId, userMessage);
       };
       try {
         try {
@@ -865,6 +869,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             runIdRef,
             controller.signal,
             turnStartedAt,
+            startFollowUps,
           );
           adoptAssignedThreadId();
         } catch (initialError) {
@@ -903,6 +908,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
               runIdRef,
               controller.signal,
               turnStartedAt,
+              startFollowUps,
             );
           } catch (reconnectError) {
             writeMessages(threadId, messagesBeforeReplay);
@@ -940,8 +946,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           if (completedRunId) removeStoredActiveRun(activeRunsKey, completedRunId);
           // Turn finished on its own: start the oldest queued steer, if any.
           drainQueueRef.current(sessionThreadId);
-          const userMessage = lastUserMessage(getSession(sessionThreadId).messages);
-          if (userMessage) void generateFollowUps(sessionThreadId, assistantId, userMessage);
         }
       } catch (caught) {
         // A failed turn may still have created its server-side thread.

@@ -44,7 +44,7 @@ import type {
   ToolsInput,
 } from "@mastra/core/agent";
 import { Agent } from "@mastra/core/agent";
-import { createDurableAgent } from "@mastra/core/agent/durable";
+import { createDurableAgent, isDurableAgent } from "@mastra/core/agent/durable";
 import { SkillSearchProcessor, ToolCallFilter, ToolSearchProcessor } from "@mastra/core/processors";
 import type { OutputProcessor } from "@mastra/core/processors";
 import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
@@ -526,6 +526,16 @@ const DURABLE_CONSTRUCTOR_MODEL = {
     throw new Error("Deferred durable constructor model must not execute");
   },
 } as never;
+
+/**
+ * Whether the chat client may rely on background-turn reconnect and abort.
+ * True only when every registered agent is durable, so a client never
+ * reconnects to a run that a plain agent cannot serve. No agents means false.
+ */
+export function backgroundTurnsAvailable(agents: Readonly<Record<string, unknown>>): boolean {
+  const values = Object.values(agents);
+  return values.length > 0 && values.every((agent) => isDurableAgent(agent));
+}
 
 /**
  * `DurableAgent` delegates model resolution to the wrapped agent at execution
@@ -1052,10 +1062,11 @@ export async function buildAgents(opts: {
         }),
       ],
     });
+    const backgroundSetting = def.backgroundTurns ?? config.backgroundTurns;
     agents[id] =
-      (def.backgroundTurns ?? config.backgroundTurns) === false
-        ? agent
-        : createBackgroundAgent(agent, config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS);
+      backgroundSetting !== false
+        ? createBackgroundAgent(agent, config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS)
+        : agent;
     // Surface the effective default model per agent so operators can
     // see at a glance which endpoint each agent points at without
     // having to fire a request and inspect a trace. The value is the

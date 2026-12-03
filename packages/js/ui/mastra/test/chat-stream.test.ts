@@ -12,6 +12,7 @@ import type { UIMessageChunk } from "ai";
 import {
   closeOnTerminalChunk,
   chatStatusForChunk,
+  isTurnCompletionChunk,
   readMlflowTracePart,
   readModelRoutePart,
   readModelUsagePart,
@@ -118,8 +119,7 @@ describe("chat stream completion", () => {
     assert.equal(terminal, true);
   });
 
-  it("closes when the final model response is complete without waiting for post-turn work", async () => {
-    let cancelled = false;
+  it("keeps reading after response completion until the real finish", async () => {
     const responseComplete = {
       type: RESPONSE_COMPLETE_PART_TYPE,
       data: null,
@@ -129,9 +129,11 @@ describe("chat stream completion", () => {
       start(controller) {
         controller.enqueue({ type: "finish-step" });
         controller.enqueue(responseComplete);
-      },
-      cancel() {
-        cancelled = true;
+        controller.enqueue({
+          type: THREAD_TITLE_PART_TYPE,
+          data: { title: "Thread title" },
+        } as UIMessageChunk);
+        controller.enqueue({ type: "finish", finishReason: "stop" });
       },
     });
 
@@ -141,9 +143,9 @@ describe("chat stream completion", () => {
     assert.deepEqual(chunks, [
       { type: "finish-step" },
       responseComplete,
+      { type: THREAD_TITLE_PART_TYPE, data: { title: "Thread title" } },
       { type: "finish", finishReason: "stop" },
     ]);
-    assert.equal(cancelled, true);
   });
 
   it("enters finishing only for the response-complete marker", () => {
@@ -161,6 +163,20 @@ describe("chat stream completion", () => {
   it("keeps finishing through the terminal chunk until synchronized state applies", () => {
     assert.equal(chatStatusForChunk({ type: "finish", finishReason: "stop" }), "finishing");
     assert.equal(chatStatusForChunk({ type: "abort", reason: "interrupted" }), "finishing");
+  });
+
+  it("counts response completion or terminal end as the visible turn completion", () => {
+    assert.equal(
+      isTurnCompletionChunk({
+        type: RESPONSE_COMPLETE_PART_TYPE,
+        data: null,
+        transient: true,
+      } as UIMessageChunk),
+      true,
+    );
+    assert.equal(isTurnCompletionChunk({ type: "finish", finishReason: "stop" }), true);
+    assert.equal(isTurnCompletionChunk({ type: "abort", reason: "interrupted" }), true);
+    assert.equal(isTurnCompletionChunk({ type: "finish-step" }), false);
   });
 
   it("treats a streamed error as terminal and releases the upstream reader", async () => {
