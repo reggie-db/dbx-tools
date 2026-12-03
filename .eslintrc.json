@@ -21,8 +21,7 @@
     }
   },
   "extends": [
-    "plugin:import/typescript",
-    "plugin:prettier/recommended"
+    "plugin:import/typescript"
   ],
   "settings": {
     "import/parsers": {

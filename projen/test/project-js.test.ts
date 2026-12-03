@@ -83,4 +83,37 @@ describe("workspace package imports", () => {
       },
     ]);
   });
+
+  it("uses a content cache without delegating formatting to ESLint", () => {
+    process.env.PROJEN_DISABLE_POST = "1";
+    const directory = mkdtempSync(join(tmpdir(), "dbx-tools-project-js-eslint-cache-"));
+    temporaryDirectories.push(directory);
+    const root = new DBXToolsNodeProject({
+      name: "eslint-cache-fixture",
+      scope: "fixture",
+      outdir: directory,
+      defaultTagMixins: false,
+    });
+    root.synth();
+
+    const tasks = JSON.parse(readFileSync(join(directory, ".projen/tasks.json"), "utf8")) as {
+      tasks: Record<string, { steps?: Array<{ execArgs?: string[] }> }>;
+    };
+    const eslintArgs = tasks.tasks.eslint?.steps?.[0]?.execArgs ?? [];
+    assert.deepEqual(eslintArgs.slice(0, 8), [
+      "eslint",
+      "--ext",
+      ".ts,.tsx",
+      "--cache",
+      "--cache-strategy",
+      "content",
+      "--cache-location",
+      ".tmp/eslint/",
+    ]);
+    assert.equal(eslintArgs.at(-1), "packages");
+    const config = JSON.parse(
+      readFileSync(join(directory, ".eslintrc.json"), "utf8").replace(/^\s*\/\/.*$/gm, ""),
+    ) as { extends?: string[] };
+    assert.equal(config.extends?.includes("plugin:prettier/recommended"), false);
+  });
 });

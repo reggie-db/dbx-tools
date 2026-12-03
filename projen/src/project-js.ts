@@ -704,7 +704,10 @@ export type DBXToolsTypeScriptProjectOptions = Partial<
     keyof ReleaseProjectOptions | "release" | "releaseToNpm"
   >
 > &
-  DBXToolsJavaScriptProjectOptions;
+  DBXToolsJavaScriptProjectOptions & {
+    /** Test files run by Vitest and excluded from the package's Bun test command. */
+    readonly vitestFiles?: readonly string[];
+  };
 
 /**
  * A monorepo root. Scans `packageRoots` and appends a
@@ -913,7 +916,16 @@ export class DBXToolsTypeScriptProject
     // `bun test` intercepts `node:test` (the suites keep using node:test) and
     // runs it with bun's own fast runner. The native no-tests option is portable
     // across Windows and Unix and lets packages without tests remain a no-op.
-    this.testTask.exec(`bun test ${this.testdir} --pass-with-no-tests`);
+    if (options.vitestFiles?.length) {
+      this.testTask.reset(
+        `bun test ${this.testdir} --pass-with-no-tests ${options.vitestFiles
+          .map((file) => `--path-ignore-patterns=${file}`)
+          .join(" ")}`,
+      );
+      this.testTask.exec(`bunx vitest run ${options.vitestFiles.join(" ")}`);
+    } else {
+      this.testTask.exec(`bun test ${this.testdir} --pass-with-no-tests`);
+    }
     initProject(this, options);
   }
 
@@ -1477,13 +1489,20 @@ function initProject(
     ],
     fileExtensions: [".ts", ".tsx"],
     projectService: true,
-    prettier: Boolean(project.prettier),
+    prettier: false,
     tsconfigPath:
       project instanceof typescript.TypeScriptProject
         ? (project.tsconfig?.fileName ?? "./tsconfig.json")
         : "./tsconfig.json",
-    commandOptions: { fix: false },
+    commandOptions: {
+      fix: false,
+      extraArgs: ["--cache", "--cache-strategy", "content", "--cache-location", ".tmp/eslint/"],
+    },
   });
+  const eslintExtends = eslint.config.extends as () => string[];
+  eslint.config.extends = (): string[] =>
+    eslintExtends().filter((entry) => entry !== "plugin:prettier/recommended");
+  if (eslint.config.plugins instanceof Set) eslint.config.plugins.delete("prettier");
   eslint.allowDefaultProjectFiles(".projenrc.ts");
   project.addTask("eslint:fix", {
     description: "Fix ESLint issues across the codebase",

@@ -214,6 +214,7 @@
             "packages/js/shared/model/tsconfig.json",
             "packages/js/shared/model-gateway/tsconfig.json",
             "packages/js/shared/search/tsconfig.json",
+            "packages/js/ui/appkit/tsconfig.json",
             "packages/js/ui/lakebox/tsconfig.json",
             "packages/js/ui/mastra/tsconfig.json"
           ]
@@ -296,30 +297,6 @@
             "run",
             "pre-compile"
           ],
-          "cwd": "packages/js/ui/appkit"
-        },
-        {
-          "execArgs": [
-            "bun",
-            "run",
-            "compile"
-          ],
-          "cwd": "packages/js/ui/appkit"
-        },
-        {
-          "execArgs": [
-            "bun",
-            "run",
-            "post-compile"
-          ],
-          "cwd": "packages/js/ui/appkit"
-        },
-        {
-          "execArgs": [
-            "bun",
-            "run",
-            "pre-compile"
-          ],
           "cwd": "projen"
         },
         {
@@ -337,24 +314,6 @@
             "post-compile"
           ],
           "cwd": "projen"
-        }
-      ]
-    },
-    "dbx": {
-      "name": "dbx",
-      "steps": [
-        {
-          "exec": "bun packages/js/cli/dbx-tools/bin/dbx-tools.ts",
-          "receiveArgs": true
-        }
-      ]
-    },
-    "dbx-tools": {
-      "name": "dbx-tools",
-      "steps": [
-        {
-          "exec": "bun packages/js/cli/dbx-tools/bin/dbx-tools.ts",
-          "receiveArgs": true
         }
       ]
     },
@@ -499,15 +458,23 @@
       },
       "steps": [
         {
-          "exec": "eslint --ext .ts,.tsx --no-error-on-unmatched-pattern packages/js/shared packages/js/cli",
-          "receiveArgs": true
-        },
-        {
-          "exec": "eslint --ext .ts,.tsx --no-error-on-unmatched-pattern packages/js/node",
-          "receiveArgs": true
-        },
-        {
-          "exec": "eslint --ext .ts,.tsx --no-error-on-unmatched-pattern packages/js/ui packages/demo projen",
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js",
+            "projen",
+            "packages/demo",
+            ".projenrc.ts",
+            "projenrc"
+          ],
           "receiveArgs": true
         }
       ]
@@ -525,7 +492,17 @@
       "name": "format",
       "steps": [
         {
-          "exec": "prettier . --write",
+          "exec": "prettier .projenrc.ts projenrc projen packages scripts branding docs .github .vscode *.json *.md --write",
+          "receiveArgs": true
+        }
+      ]
+    },
+    "format:check": {
+      "name": "format:check",
+      "description": "Check formatting across repository source roots",
+      "steps": [
+        {
+          "exec": "prettier .projenrc.ts projenrc projen packages scripts branding docs .github .vscode *.json *.md --check",
           "receiveArgs": true
         }
       ]
@@ -583,7 +560,7 @@
       "description": "Verify the Graphiti sync commit matches its release tag",
       "steps": [
         {
-          "exec": "bun -e 'const expected = \"b22ae9eb76e7caeb285396f1838c85ef1c35494e\"; const result = Bun.spawnSync([\"git\", \"ls-remote\", \"https://github.com/getzep/graphiti.git\", \"refs/tags/v0.32.1\"]); if (result.exitCode !== 0) throw new Error(result.stderr.toString()); const actual = result.stdout.toString().trim().split(/\\s+/)[0]; if (actual !== expected) throw new Error(`Graphiti tag resolved to ${actual}, expected ${expected}`);'"
+          "exec": "bun projen/tasks/graphiti-verify-tag.ts v0.32.1 b22ae9eb76e7caeb285396f1838c85ef1c35494e"
         }
       ]
     },
@@ -781,16 +758,6 @@
       "steps": [
         {
           "exec": "bun projen/tasks/shared-core-usage.ts"
-        }
-      ]
-    },
-    "slop:review": {
-      "name": "slop:review",
-      "description": "Review repository code while honoring generated gitignore exclusions",
-      "steps": [
-        {
-          "exec": "slop-detector review . --format json --config .slopconfig.yaml",
-          "receiveArgs": true
         }
       ]
     },
@@ -1127,22 +1094,27 @@
             "projen/test/module-exports.test.ts",
             "projen/test/optional-peer.test.ts",
             "projen/test/package-metadata.test.ts",
+            "projen/test/package-spec.test.ts",
             "projen/test/packages.test.ts",
             "projen/test/pnpm-workspace.test.ts",
             "projen/test/project-js.test.ts",
             "projen/test/python-node-bindings-generator.test.ts",
             "projen/test/python-node-bindings.test.ts",
             "projen/test/python-registry.test.ts",
+            "projen/test/repository-policy.test.ts",
             "projen/test/shared-boundary.test.ts",
             "projen/test/shared-core-usage.test.ts",
+            "projen/test/slop-config.test.ts",
             "projen/test/sync.test.ts",
             "projen/test/task-cli.test.ts",
             "projen/test/task-command.test.ts",
             "projen/test/tasks.test.ts",
+            "projen/test/templates.test.ts",
             "projen/test/test-workspace.test.ts",
             "projen/test/tsconfig-jsx.test.ts",
             "projen/test/ui-peer.test.ts",
             "projen/test/verify-publications.test.ts",
+            "projen/test/vitest-files.test.ts",
             "projen/test/vscode.test.ts",
             "projen/test/workspace-manifest.test.ts",
             "projen/test/workspace-vendor.test.ts",

@@ -16,22 +16,22 @@
 
 ## 3. Modular `projenrc/` (pure refactor)
 
-- [ ] 3.1 Create `projenrc/constants.ts` and `projenrc/catalog.ts`, moving constants, catalog, pnpm overrides, and `allowBuild` with module JSDoc (D11). Verify that `bunx projen` followed by `git diff --exit-code` is clean.
-- [ ] 3.2 Add the `PackageSpec` type and `applyPackageSpecs()` in `projenrc/package-spec.ts`, failing on unknown workspace identifiers. Verify with a unit test for the unknown-identifier error.
-- [ ] 3.3 Move the shared, node, and cli/ui/demo package blocks into `projenrc/packages/*.ts` as `PackageSpec` data, with closures only for appkit, appkit-model-gateway, tunnel, ui, and cli. Verify that synthesis produces zero diff.
-- [ ] 3.4 Move the Python packages, Graphiti patch table (as typed `{ find, replace }`), Python tasks, release docs steps, docs tasks, dev commands, and branding into their modules. Move the inline `graphiti:sync:verify-tag` script to `projen/tasks/graphiti-verify-tag.ts`. Verify that synthesis produces zero diff.
-- [ ] 3.5 Add `projenrc/**/*.ts` to the root tsconfig include through the root tsconfig API, so the type-check and ESLint lanes cover the modules. Verify that a deliberate type error in a module fails `compile`, then revert it.
-- [ ] 3.6 Remove stale and duplicated comments, unify section banners, add JSDoc to every exported declaration and non-obvious constant, and reduce `.projenrc.ts` to construction, ordered `configureX(root)` calls, and `synth()`. Verify that synthesis produces zero diff and that `.projenrc.ts` is under about 150 lines.
-- [ ] 3.7 Document the `projenrc/` layout in `projen/README.md`, and add a one-line pointer in `AGENTS.md` Tooling. Verify with `bun run docs:link-check`.
+- [x] 3.1 Create `projenrc/constants.ts` and `projenrc/catalog.ts`, moving constants, catalog, pnpm overrides, and `allowBuild` with module JSDoc (D11). Verify that `bunx projen` followed by `git diff --exit-code` is clean.
+- [x] 3.2 Add the `PackageSpec` type and `applyPackageSpecs()` in `projenrc/package-spec.ts`, failing on unknown workspace identifiers. Verify with a unit test for the unknown-identifier error.
+- [x] 3.3 Move the shared, node, and cli/ui/demo package blocks into `projenrc/packages/*.ts` as `PackageSpec` data, with closures only for appkit, appkit-model-gateway, tunnel, ui, and cli. Verify that synthesis produces zero diff.
+- [x] 3.4 Move the Python packages, Graphiti patch table (as typed `{ find, replace }`), Python tasks, release docs steps, docs tasks, dev commands, and branding into their modules. Move the inline `graphiti:sync:verify-tag` script to `projen/tasks/graphiti-verify-tag.ts`. Verify that synthesis produces zero diff.
+- [x] 3.5 Add `projenrc/**/*.ts` to the root tsconfig include through the root tsconfig API, so the type-check and ESLint lanes cover the modules. Verify that a deliberate type error in a module fails `compile`, then revert it.
+- [x] 3.6 Remove stale and duplicated comments, unify section banners, add JSDoc to every exported declaration and non-obvious constant, and reduce `.projenrc.ts` to construction, ordered `configureX(root)` calls, and `synth()`. Verify that synthesis produces zero diff and that `.projenrc.ts` is under about 150 lines.
+- [x] 3.7 Document the `projenrc/` layout in `projen/README.md`, and add a one-line pointer in `AGENTS.md` Tooling. Verify with `bun run docs:link-check`.
 
 ## 4. Generator ownership
 
-- [ ] 4.1 Add an AI-SLOP Detector config component to `@dbx-tools/projen` that mirrors the in-memory gitignore, and configure the repository overrides from `projenrc/`. Verify that the generated `.slopconfig.yaml` is unchanged apart from the new worktree entries, and that a generator unit test passes.
-- [ ] 4.2 Add a `vitestFiles` option to the TypeScript project that derives both the `vitest run` list and the `bun test --path-ignore-patterns` list, and replace the five hand-paired blocks. Verify that `.projen/tasks.json` is unchanged and a generator test passes.
-- [ ] 4.3 Replace `pythonBlock` with a generator-owned indentation helper. Verify that synthesis produces zero diff.
-- [ ] 4.4 Remove the duplicate `addTask` for `dbx`, `dbx-tools`, and `slop:review`, keeping the direct scripts (D9). Verify with a repository policy test asserting that no task name equals a directly set script name.
-- [ ] 4.5 Make branding assets Projen-owned or write-on-diff, and remove the ui/appkit pre-compile duplicate (D6). Verify that a no-op synthesis leaves the branding asset mtimes unchanged.
-- [ ] 4.6 Drop the `EditableVsCodeSettings` merge, and stop the folder-open task from running a full synthesis (D9). Verify that `.vscode/settings.json` is fully generated and the folder-open task no longer invokes synthesis.
+- [x] 4.1 Add an AI-SLOP Detector config component to `@dbx-tools/projen` that mirrors the in-memory gitignore, and configure the repository overrides from `projenrc/`. Verify that the generated `.slopconfig.yaml` is unchanged apart from the new worktree entries, and that a generator unit test passes.
+- [x] 4.2 Add a `vitestFiles` option to the TypeScript project that derives both the `vitest run` list and the `bun test --path-ignore-patterns` list, and replace the five hand-paired blocks. Verify that `.projen/tasks.json` is unchanged and a generator test passes.
+- [x] 4.3 Replace `pythonBlock` with a generator-owned indentation helper. Verify that synthesis produces zero diff.
+- [x] 4.4 Remove the duplicate `addTask` for `dbx`, `dbx-tools`, and `slop:review`, keeping the direct scripts (D9). Verify with a repository policy test asserting that no task name equals a directly set script name.
+- [x] 4.5 Make branding assets Projen-owned or write-on-diff, and remove the ui/appkit pre-compile duplicate (D6). Verify that a no-op synthesis leaves the branding asset mtimes unchanged.
+- [x] 4.6 Drop the `EditableVsCodeSettings` merge, and stop the folder-open task from running a full synthesis (D9). Verify that `.vscode/settings.json` is fully generated and the folder-open task no longer invokes synthesis.
 
 ## 5. Lint and format
 

@@ -293,6 +293,25 @@ tags use `git ls-remote` to detect upstream movement. Run the generated
 `<package>:python-sync:check` task in validation, or pass `--force` to refresh a
 pinned source intentionally.
 
+## Organize the root configuration
+
+Keep `.projenrc.ts` as the single synthesis entry point. It constructs the root,
+calls the concern-specific configuration functions in order, and calls
+`root.synth()`. Put repository-specific configuration under `projenrc/`:
+
+- `constants.ts` and `catalog.ts` own shared literals and dependency policy.
+- `package-spec.ts` applies the typed package records in `packages/`.
+- `python.ts` and `python-graphiti-patches.ts` own the uv workspace and synced
+  Graphiti source patches.
+- `release.ts`, `tasks.ts`, and `lint.ts` own root task configuration.
+- `branding.ts` and `repository.ts` own generated assets, ignores, and scanner
+  configuration.
+
+Every module begins with an ownership JSDoc block. Exported declarations are
+documented, and `projenrc/**/*.ts` is included in the root TypeScript and ESLint
+lanes. Keep generic behavior in `@dbx-tools/projen`; these modules should only
+describe this repository.
+
 ## Customize packages with mixins
 
 ```ts

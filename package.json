@@ -16,8 +16,6 @@
     "clean": "projen clean",
     "clobber": "projen clobber",
     "compile": "projen compile",
-    "dbx": "bun packages/js/cli/dbx-tools/bin/dbx-tools.ts",
-    "dbx-tools": "bun packages/js/cli/dbx-tools/bin/dbx-tools.ts",
     "default": "projen default",
     "demo": "projen demo",
     "demo:deploy": "projen demo:deploy",
@@ -32,6 +30,7 @@
     "eslint": "projen eslint",
     "eslint:fix": "projen eslint:fix",
     "format": "projen format",
+    "format:check": "projen format:check",
     "graphiti:python-sync": "projen graphiti:python-sync",
     "graphiti:python-sync:check": "projen graphiti:python-sync:check",
     "graphiti:smoke:embedded": "projen graphiti:smoke:embedded",
@@ -52,7 +51,6 @@
     "python-node-runtime:check": "projen python-node-runtime:check",
     "release": "projen release",
     "shared-core:usage": "projen shared-core:usage",
-    "slop:review": "slop-detector review . --format json --config .slopconfig.yaml",
     "start": "projen start",
     "sync": "projen sync",
     "test": "projen test",
@@ -65,7 +63,10 @@
     "version:check": "projen version:check",
     "workspace:graph": "projen workspace:graph",
     "projen": "projen",
-    "postinstall": "bun node_modules/@dbx-tools/projen/tasks/bun-lockfile.ts"
+    "postinstall": "bun node_modules/@dbx-tools/projen/tasks/bun-lockfile.ts",
+    "dbx-tools": "bun packages/js/cli/dbx-tools/bin/dbx-tools.ts",
+    "dbx": "bun packages/js/cli/dbx-tools/bin/dbx-tools.ts",
+    "slop:review": "slop-detector review . --format json --config .slopconfig.yaml"
   },
   "devDependencies": {
     "@dbx-tools/appkit": "workspace:*",

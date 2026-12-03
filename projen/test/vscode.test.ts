@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -43,7 +43,7 @@ describe("VS Code settings", () => {
         label: "sync",
         detail: "focused sync watch - update generated sources and resynthesize when required",
         type: "shell",
-        command: "bun run sync -- --watch",
+        command: "bun run sync -- --watch --no-initial-synthesis",
         isBackground: true,
         problemMatcher: [],
         runOptions: { runOn: "folderOpen" },
@@ -56,25 +56,26 @@ describe("VS Code settings", () => {
     );
   });
 
-  it("emits writable settings", () => {
+  it("fully generates read-only settings", () => {
     const outdir = mkdtempSync(join(tmpdir(), "dbx-tools-vscode-"));
     temporaryDirectories.push(outdir);
     const root = project(outdir);
 
-    assert.equal(root.vscode?.settings.file.readonly, false);
+    assert.equal(root.vscode?.settings.file.readonly, true);
     root.synth();
 
     if (process.platform !== "win32") {
-      assert.notEqual(statSync(join(outdir, ".vscode/settings.json")).mode & 0o200, 0);
+      assert.equal(statSync(join(outdir, ".vscode/settings.json")).mode & 0o200, 0);
     }
   });
 
-  it("applies existing JSON-with-comments values as native Projen overrides", () => {
+  it("replaces local settings edits from the generated definition", () => {
     const outdir = mkdtempSync(join(tmpdir(), "dbx-tools-vscode-"));
     temporaryDirectories.push(outdir);
     project(outdir).synth();
 
     const settingsPath = join(outdir, ".vscode/settings.json");
+    chmodSync(settingsPath, 0o644);
     writeFileSync(
       settingsPath,
       `{
@@ -88,21 +89,8 @@ describe("VS Code settings", () => {
     project(outdir).synth();
 
     const settings = JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
-    assert.equal(settings["editor.formatOnSave"], false);
-    assert.equal(settings["files.trimTrailingWhitespace"], true);
+    assert.equal(settings["editor.formatOnSave"], true);
+    assert.equal(settings["files.trimTrailingWhitespace"], undefined);
     assert.equal(settings["typescript.tsdk"], "node_modules/typescript/lib");
-  });
-
-  it("fails before replacing invalid existing settings", () => {
-    const outdir = mkdtempSync(join(tmpdir(), "dbx-tools-vscode-"));
-    temporaryDirectories.push(outdir);
-    project(outdir).synth();
-
-    const settingsPath = join(outdir, ".vscode/settings.json");
-    const invalid = '{ "editor.formatOnSave": }\n';
-    writeFileSync(settingsPath, invalid);
-
-    assert.throws(() => project(outdir).synth(), /Cannot preserve VS Code settings/);
-    assert.equal(readFileSync(settingsPath, "utf8"), invalid);
   });
 });

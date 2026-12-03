@@ -1,5 +1,7 @@
 #!/usr/bin/env -S bun
 /** Run the configured release transaction. */
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serializeArgs } from "@dbx-tools/cli-args";
 import { projectUtils, type ProjectGhAccount, resolveProjectGhAccount } from "@dbx-tools/core";
@@ -557,6 +559,9 @@ export async function runRelease(
         ? Promise.resolve(options.writeReleaseNotes(releaseNotesOptions))
         : startReleaseNotesProcess(releaseNotesOptions);
     }
+  }
+  if (localValidation && (options.validationTasks?.length ?? 0) > 0) {
+    rmSync(join(root, ".tmp", "eslint"), { recursive: true, force: true });
   }
   for (const task of localValidation ? (options.validationTasks ?? []) : []) {
     runTaskCommand(root, "bun", ["run", task]);

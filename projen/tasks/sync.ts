@@ -32,6 +32,10 @@ const FATAL_WATCH_ERROR_CODES = new Set(["EMFILE", "ENFILE", "ENOSPC"]);
 export const SyncOptionsSchema = z
   .object({
     watch: z.boolean().default(false).describe("Keep generated source current after synthesis"),
+    initialSynthesis: z
+      .boolean()
+      .default(true)
+      .describe("Run a full synthesis before starting the watcher"),
   })
   .describe("Synchronize generated project and source files");
 
@@ -340,20 +344,22 @@ async function watch(root: string): Promise<void> {
 export const main = await runTaskMain(
   import.meta,
   SyncOptionsSchema,
-  async ({ watch: continuous }) => {
+  async ({ watch: continuous, initialSynthesis }) => {
     const root = resolveRepoRoot();
     if (!continuous) {
       synthesize(root);
       return;
     }
-    logger.start("initial synthesis");
-    try {
-      synthesize(root);
-      logger.success("initial synthesis complete");
-    } catch (error) {
-      logger.error("initial synthesis failed; starting the watcher for corrective edits", {
-        error: toError(error),
-      });
+    if (initialSynthesis) {
+      logger.start("initial synthesis");
+      try {
+        synthesize(root);
+        logger.success("initial synthesis complete");
+      } catch (error) {
+        logger.error("initial synthesis failed; starting the watcher for corrective edits", {
+          error: toError(error),
+        });
+      }
     }
     await watch(root);
   },

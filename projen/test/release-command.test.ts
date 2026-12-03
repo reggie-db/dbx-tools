@@ -466,13 +466,16 @@ describe("direct release tags", () => {
               bump: "node bump.mjs",
               "version:check": "true",
               "eslint:fix": "touch lint-fixed",
-              eslint: 'test -f notes-started && printf "eslint\\n" >> validation-runs',
+              eslint:
+                'test -f notes-started && test ! -d .tmp/eslint && printf "eslint\\n" >> validation-runs',
             },
           },
           null,
           2,
         )}\n`,
       );
+      mkdirSync(join(root, ".tmp", "eslint"), { recursive: true });
+      writeFileSync(join(root, ".tmp", "eslint", "cache"), "stale\n");
       await runRelease({
         root,
         branch: "main",
