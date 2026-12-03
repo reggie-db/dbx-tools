@@ -61,6 +61,8 @@ const project = new typescript.TypeScriptProject({
       // which the compiler only accepts with this on.
       noEmit: true,
       allowImportingTsExtensions: true,
+      incremental: true,
+      tsBuildInfoFile: "../.tmp/tsbuildinfo/projen.tsbuildinfo",
     },
     include: ["index.ts", "src/**/*.ts", "tasks/**/*.ts"],
   },

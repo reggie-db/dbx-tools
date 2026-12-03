@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, describe, it } from "node:test";
+import { afterAll, describe, it } from "bun:test";
 import {
   emailMessageSchema,
   type EmailAttachment,
@@ -26,9 +26,11 @@ import {
 // The runtime is a process-wide singleton built from the environment on first
 // use, so the outbox mode has to be in place before any test sends.
 const OUTBOX_DIR = mkdtempSync(join(tmpdir(), "email-outbox-"));
+for (const key of ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"]) delete process.env[key];
 process.env.EMAIL_OUTBOX_MODE = "1";
 process.env.EMAIL_OUTBOX_DIR = OUTBOX_DIR;
 process.env.EMAIL_ALLOWED_SENDERS = "*@example.com";
+resetEmailRuntime();
 
 const FROM = "alerts@example.com";
 
@@ -41,10 +43,10 @@ function attachment(filename: string, bytes: number): EmailAttachment {
   return { filename, content: "x".repeat(bytes) };
 }
 
-after(() => resetEmailRuntime());
+afterAll(() => resetEmailRuntime());
 
-describe("send validation", () => {
-  it("rejects model-controlled attachment paths and URLs", () => {
+describe.serial("send validation", () => {
+  it.serial("rejects model-controlled attachment paths and URLs", () => {
     assert.throws(() =>
       emailMessageSchema.parse(
         message({
@@ -54,18 +56,18 @@ describe("send validation", () => {
     );
   });
 
-  it("rejects a message with no recipient", async () => {
+  it.serial("rejects a message with no recipient", async () => {
     await assert.rejects(() => sendEmail(message({ to: [] }), FROM), /Missing required field: to/);
   });
 
-  it("rejects a body over the character cap", async () => {
+  it.serial("rejects a body over the character cap", async () => {
     await assert.rejects(
       () => sendEmail(message({ body: "x".repeat(MAX_BODY_CHARS + 1) }), FROM),
       /Invalid value for body/,
     );
   });
 
-  it("rejects a single attachment over the per-file byte cap", async () => {
+  it.serial("rejects a single attachment over the per-file byte cap", async () => {
     const attachments = [attachment("big.bin", MAX_ATTACHMENT_BYTES + 1)];
     await assert.rejects(
       () => sendEmail(message({ attachments }), FROM),
@@ -73,7 +75,7 @@ describe("send validation", () => {
     );
   });
 
-  it("rejects attachments that together exceed the total byte cap", async () => {
+  it.serial("rejects attachments that together exceed the total byte cap", async () => {
     const each = Math.ceil(MAX_ATTACHMENTS_TOTAL_BYTES / 3);
     const attachments = ["a", "b", "c"].map((name) => attachment(`${name}.bin`, each));
     await assert.rejects(
@@ -82,24 +84,24 @@ describe("send validation", () => {
     );
   });
 
-  it("rejects more attachments than the count cap", async () => {
+  it.serial("rejects more attachments than the count cap", async () => {
     const attachments = Array.from({ length: MAX_ATTACHMENT_COUNT + 1 }, (_, index) =>
       attachment(`f${index}.txt`, 1),
     );
     await assert.rejects(() => sendEmail(message({ attachments }), FROM), /at most \d+ files/);
   });
 
-  it("refuses a sender the effective allow-list does not permit", async () => {
+  it.serial("refuses a sender the effective allow-list does not permit", async () => {
     await assert.rejects(() => sendEmail(message(), "evil@attacker.com"), /Invalid value for from/);
   });
 
-  it("rejects a send that was already aborted", async () => {
+  it.serial("rejects a send that was already aborted", async () => {
     await assert.rejects(() => sendEmail(message(), FROM, AbortSignal.abort()));
   });
 });
 
-describe("outbox send", () => {
-  it("writes a rendered HTML preview under the sender folder", async () => {
+describe.serial("outbox send", () => {
+  it.serial("writes a rendered HTML preview under the sender folder", async () => {
     const result = await sendEmail(
       message({ cc: ["team@example.com"], body: "## Status\nResolved." }),
       FROM,
@@ -113,7 +115,7 @@ describe("outbox send", () => {
     assert.match(html, /team@example\.com/);
   });
 
-  it("uses caller-supplied heading and preheader presentation", async () => {
+  it.serial("uses caller-supplied heading and preheader presentation", async () => {
     const result = await sendEmail(message(), FROM, undefined, {
       heading: "Verification code",
       preview: "Your verification code is: 123456",
@@ -124,7 +126,7 @@ describe("outbox send", () => {
     assert.doesNotMatch(html, />Subject\s*<\/h1>/);
   });
 
-  it("measures a base64 attachment by its decoded size, not its text length", async () => {
+  it.serial("measures a base64 attachment by its decoded size, not its text length", async () => {
     // Four characters carry three decoded bytes, so the text is longer than
     // what the cap counts.
     const attachments = [
@@ -142,7 +144,7 @@ describe("outbox send", () => {
  * contract - the generated fallback is a rendering of the HTML and cannot hold
  * that layout.
  */
-describe("caller-supplied plain-text alternative", () => {
+describe.serial("caller-supplied plain-text alternative", () => {
   interface CapturedEmail {
     text: string;
     html: string;
@@ -193,7 +195,7 @@ describe("caller-supplied plain-text alternative", () => {
     }
   }
 
-  it("sends the supplied text verbatim while keeping the branded HTML", async () => {
+  it.serial("sends the supplied text verbatim while keeping the branded HTML", async () => {
     const supplied = "Your verification code is: 123456\nExpires in 10 minutes.";
     const { text, html } = await captureSend({ text: supplied });
     assert.equal(text, supplied, "the caller owns the text part exactly");
@@ -204,7 +206,7 @@ describe("caller-supplied plain-text alternative", () => {
     assert.match(html, /<h2[^>]*>\s*123456/);
   });
 
-  it("renders the caller-supplied heading and preheader", async () => {
+  it.serial("renders the caller-supplied heading and preheader", async () => {
     const { attachments, html } = await captureSend({
       heading: "Verification code",
       preview: "Your verification code is: 123456",
@@ -219,7 +221,7 @@ describe("caller-supplied plain-text alternative", () => {
     );
   });
 
-  it("converts a remote SVG to an embedded PNG", async () => {
+  it.serial("converts a remote SVG to an embedded PNG", async () => {
     const savedFetch = globalThis.fetch;
     let requestedUrl: string | undefined;
     globalThis.fetch = (async (input) => {
@@ -253,7 +255,7 @@ describe("caller-supplied plain-text alternative", () => {
     }
   });
 
-  it("falls back to the generated text part when none is supplied", async () => {
+  it.serial("falls back to the generated text part when none is supplied", async () => {
     const { text } = await captureSend();
     assert.match(text, /123456/);
     // The generated part is a rendering of the HTML, so the heading's margin

@@ -2,7 +2,7 @@
 import { projectJs } from "@dbx-tools/projen";
 import { CATALOG, configureCatalog, PNPM_OVERRIDES } from "./projenrc/catalog.ts";
 import { configureLint } from "./projenrc/lint.ts";
-import { applyPackageSpecs } from "./projenrc/package-spec.ts";
+import { applyPackageSpecs, type PackageSpec } from "./projenrc/package-spec.ts";
 import { configurePython } from "./projenrc/python.ts";
 import { RELEASE_DOCS, RELEASE_VALIDATION_TASKS } from "./projenrc/release.ts";
 import { configureRepository } from "./projenrc/repository.ts";
@@ -12,7 +12,7 @@ import { NODE_PACKAGE_SPECS } from "./projenrc/packages/node.ts";
 import { SHARED_PACKAGE_SPECS } from "./projenrc/packages/shared.ts";
 import { PYTHON_ROOT, SCOPE } from "./projenrc/constants.ts";
 
-const PACKAGE_SPECS = [
+const PACKAGE_SPECS: readonly PackageSpec[] = [
   ...SHARED_PACKAGE_SPECS,
   ...NODE_PACKAGE_SPECS,
   ...CLI_UI_PACKAGE_SPECS,
@@ -52,6 +52,18 @@ const root = new projectJs.DBXToolsNodeProject({
   releaseDocs: RELEASE_DOCS,
   releasePythonRoot: PYTHON_ROOT,
   releaseValidationTasks: [...RELEASE_VALIDATION_TASKS],
+  serialTestFiles: [
+    "packages/js/node/email/test/transport.test.ts",
+    "packages/js/node/appkit-memory/test/mastra.test.ts",
+    "packages/js/node/appkit-mastra/test/remote-skills.test.ts",
+    "packages/js/node/appkit-model-gateway/test/smart-router.test.ts",
+    "packages/js/node/core/test/exec.test.ts",
+    "packages/js/node/core/test/file-lock.test.ts",
+    "packages/js/node/lakebox/test/_ssh.test.ts",
+    "projen/test/external-project.test.ts",
+    "projen/test/package-metadata.test.ts",
+    "projen/test/python-node-bindings-generator.test.ts",
+  ],
   // The generator synthesizes itself, so it joins as an external workspace member.
   extraWorkspaceMembers: ["projen"],
   // Changes to generator ownership and shared branding need a full synthesis.

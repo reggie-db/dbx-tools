@@ -104,6 +104,11 @@ export function isModuleFile(file: string): boolean {
   return true;
 }
 
+/** A public source module: module file without private underscore path segments. */
+export function isPublicModuleFile(file: string): boolean {
+  return isModuleFile(file) && !/(^|[/\\])_/.test(file);
+}
+
 /**
  * Return the package directory implied by a module beneath `rootDir`'s first
  * `src/` segment. Returns `undefined` for non-modules, paths outside the root,

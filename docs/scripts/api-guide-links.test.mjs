@@ -22,12 +22,16 @@ describe("generated API guide links", () => {
   it("discovers TypeScript symbol pages and drops ambiguous names", () => {
     const directory = fixture();
     writeFileSync(join(directory, "class-widget.md"), '---\ntitle: "Class: Widget"\n---\n');
-    writeFileSync(join(directory, "function-create.md"), '---\ntitle: "Function: createWidget()"\n---\n');
+    writeFileSync(
+      join(directory, "function-create.md"),
+      '---\ntitle: "Function: createWidget()"\n---\n',
+    );
     writeFileSync(join(directory, "other-widget.md"), '---\ntitle: "Interface: Widget"\n---\n');
 
-    assert.deepEqual([...apiSymbolLinks(directory, "widget", "/docs")], [
-      ["createWidget", "/docs/api/widget/function-create/"],
-    ]);
+    assert.deepEqual(
+      [...apiSymbolLinks(directory, "widget", "/docs")],
+      [["createWidget", "/docs/api/widget/function-create/"]],
+    );
   });
 
   it("discovers Python public exports as anchors on the package page", () => {
@@ -46,10 +50,13 @@ describe("generated API guide links", () => {
       ].join("\n"),
     );
 
-    assert.deepEqual([...apiSymbolLinks(directory, "py-widget")], [
-      ["Widget", "/api/py-widget/#widget"],
-      ["create_widget", "/api/py-widget/#create_widget"],
-    ]);
+    assert.deepEqual(
+      [...apiSymbolLinks(directory, "py-widget")],
+      [
+        ["Widget", "/api/py-widget/#widget"],
+        ["create_widget", "/api/py-widget/#create_widget"],
+      ],
+    );
   });
 
   it("links one occurrence per section and skips code fences and existing links", () => {

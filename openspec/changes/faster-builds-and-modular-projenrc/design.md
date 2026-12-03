@@ -108,6 +108,24 @@ seconds of CLI start-up.
   The publish and packed-consumer tests read task definitions and source, but
   each lane is verified during implementation.
 
+The implementation check removed every workspace `lib/`, `dist/`, and
+`*.tsbuildinfo` output before running each lane alone. Every lane reached its
+normal result without recreating compile output. Writes are disjoint:
+
+- ESLint writes only `.tmp/eslint/`.
+- `format:check`, runtime freshness, binding freshness,
+  `graphiti:python-sync:check`, and `docs:check-source` are read-only.
+- `py` writes uv/pytest caches, while `test:unit` writes the Bun timing file and
+  package-local Vitest caches.
+- Integration fixtures temporarily rewrite package manifests only inside their
+  isolated fixture transactions and restore them before completion.
+- `docs:check-readmes` owns `.docs-build/`; no other concurrent lane reads it.
+
+The generated `test` command uses `bun run --parallel --no-exit-on-error`, and
+`build` adds `compile` to the same group. Setting
+`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` selects Bun's sequential runner without
+changing the lane list or failure aggregation.
+
 ### D2. One native ESLint invocation with a content cache
 
 1. Delete the `eslintTask.reset()` block.
@@ -148,6 +166,18 @@ The `test:changed` evaluation keeps `test-workspace.ts` as the entry point,
 because it also routes Vitest packages and Python. The Bun-test file selection
 inside it is compared against `bun test --changed` on three sample diffs. If
 the two agree, the custom selection logic is replaced with Bun's native flag.
+
+The three comparisons did not agree, so the custom selector remains:
+
+| Changed path | Dependency-aware selection | Bun `--changed` selection |
+| --- | --- | --- |
+| `packages/js/shared/fs/src/base-fs.ts` | 177 tests in `shared-fs` and its reverse dependencies | `cache.test.ts`, `error.test.ts`, `memory-fs.test.ts`, `root.test.ts` |
+| `packages/js/shared/fs/test/root.test.ts` | The same 177 dependency-aware tests | `root.test.ts` only |
+| `AGENTS.md` | All 356 workspace tests | No tests |
+
+Bun follows source import reachability. The workspace selector intentionally
+adds reverse package dependencies and falls back to the complete suite for
+root-owned configuration, so native selection would narrow coverage.
 
 ### D4. Python lint stops re-syncing
 

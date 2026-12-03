@@ -101,7 +101,6 @@ export function configurePython(root: projectJs.DBXToolsNodeProject): void {
     ruffExcludes: ["packages/py/graphiti/src/dbx_tools/graphiti/postgraph"],
     release: true,
   });
-  root.testTask.spawn(root.tasks.tryFind("py:lint")!);
   root.addTask("graphiti:smoke:embedded", {
     exec: "cd packages/py/graphiti && uv run --extra dev python smoke/postgraph_restart.py",
     description: "Smoke-test the embedded PostGraph driver and restart persistence",

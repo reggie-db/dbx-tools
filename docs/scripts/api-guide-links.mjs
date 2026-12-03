@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const SYMBOL_TITLE = /^(?:Class|Enumeration|Function|Interface|Type Alias|Variable):\s+(.+?)(?:\(\))?$/;
+const SYMBOL_TITLE =
+  /^(?:Class|Enumeration|Function|Interface|Type Alias|Variable):\s+(.+?)(?:\(\))?$/;
 const PUBLIC_EXPORT_ROW = /^\| `([A-Za-z_$][\w$]*)` \|/gm;
 
 function read(file) {
@@ -43,11 +44,7 @@ export function apiSymbolLinks(apiDirectory, packageSlug, base = "") {
     if (page === "index") {
       for (const match of markdown.matchAll(PUBLIC_EXPORT_ROW)) {
         const symbol = match[1];
-        addUnique(
-          links,
-          symbol,
-          route(base, packageSlug, page, `#${symbol.toLowerCase()}`),
-        );
+        addUnique(links, symbol, route(base, packageSlug, page, `#${symbol.toLowerCase()}`));
       }
     }
   }

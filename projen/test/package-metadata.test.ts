@@ -27,6 +27,8 @@ function fixture(description?: string) {
 describe("published package metadata", () => {
   it("generates descriptions and Apache licenses", () => {
     const { outdir, project } = fixture("Fixture package");
+    const previousDisablePost = process.env.PROJEN_DISABLE_POST;
+    process.env.PROJEN_DISABLE_POST = "1";
     try {
       project.synth();
       const manifest = JSON.parse(
@@ -42,6 +44,8 @@ describe("published package metadata", () => {
       assert.equal(existsSync(join(outdir, "LICENSE")), true);
       assert.equal(existsSync(join(outdir, "packages/demo/LICENSE")), true);
     } finally {
+      if (previousDisablePost === undefined) delete process.env.PROJEN_DISABLE_POST;
+      else process.env.PROJEN_DISABLE_POST = previousDisablePost;
       rmSync(outdir, { recursive: true, force: true });
     }
   });

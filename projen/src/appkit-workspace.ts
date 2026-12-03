@@ -9,6 +9,7 @@ import { Component, type Task, TextFile, javascript, typescript } from "projen";
 import { BunBuildFile, BunfigFile } from "./bun-app.ts";
 import { BUN_VERSION } from "./bun-workflow.ts";
 import { headerLines } from "./generated.ts";
+import { tsBuildInfoFile } from "./tsconfig.ts";
 
 /** AppKit workspace discovery and validation mode. */
 export type AppKitWorkspaceMode = "auto" | boolean;
@@ -184,9 +185,8 @@ function configureApplication(
   new AppYaml(project);
   if (bundle !== false) new DatabricksBundleFile(project, bundle);
 
-  project.compileTask.reset("tsc -p tsconfig.server.json --noEmit");
-  project.compileTask.exec("tsc -p tsconfig.client.json --noEmit");
-  project.compileTask.exec("bun build.ts");
+  project.compileTask.reset("tsc --build");
+  project.postCompileTask.exec("bun build.ts");
 }
 
 function configureTypeScript(project: javascript.NodeProject): void {
@@ -221,6 +221,8 @@ function configureTypeScript(project: javascript.NodeProject): void {
       jsx: javascript.TypeScriptJsxMode.REACT_JSX,
       baseUrl: "./client",
       paths: { "@/*": ["./src/*"] },
+      incremental: true,
+      tsBuildInfoFile: tsBuildInfoFile(project, "client"),
     },
     include: ["client/src", "client/vite.config.override.ts", "shared/**/*.ts"],
     exclude: ["node_modules"],
@@ -238,6 +240,8 @@ function configureTypeScript(project: javascript.NodeProject): void {
       allowImportingTsExtensions: true,
       noEmit: true,
       rootDir: ".",
+      incremental: true,
+      tsBuildInfoFile: tsBuildInfoFile(project, "server"),
     },
     include: ["server/**/*.ts", "shared/**/*.ts"],
     exclude: ["node_modules", "client"],

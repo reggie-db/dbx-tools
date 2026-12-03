@@ -43,6 +43,7 @@
  * part of synth's post-synthesize pass (see `GeneratedSource` in `project.ts`);
  * SDK `.d.ts` inputs change rarely, so there's no separate task or watcher.
  */
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
@@ -58,6 +59,7 @@ import {
 } from "./packages.ts";
 
 const logger = log.logger("projen:codegen");
+const CODEGEN_GENERATOR_VERSION = "1";
 
 /** Do-not-edit banner stamped on every generated codegen module. */
 const HEADER = header({
@@ -280,6 +282,37 @@ function isGeneratedModule(srcDir: string, file: string): boolean {
   }
 }
 
+function codegenFingerprint(sourcePath: string): string {
+  return createHash("sha256")
+    .update(`generator=${CODEGEN_GENERATOR_VERSION}\0`)
+    .update(readFileSync(sourcePath))
+    .digest("hex");
+}
+
+function generatedFingerprint(path: string): string | undefined {
+  if (!existsSync(path)) return undefined;
+  return /^\/\/ Codegen fingerprint: ([a-f0-9]{64})$/m.exec(readFileSync(path, "utf8"))?.[1];
+}
+
+function packageNeedsGeneration(projectRoot: string, dir: string, inputs: string[]): boolean {
+  const parsed = inputs.map(parseInputArg);
+  const srcDir = resolve(dir, "src");
+  const emitted = new Set(parsed.map((input) => `${input.name}.ts`));
+  if (
+    existsSync(srcDir) &&
+    readdirSync(srcDir).some((file) => !emitted.has(file) && isGeneratedModule(srcDir, file))
+  ) {
+    return true;
+  }
+  return parsed.some((input) => {
+    const sourcePath = resolveInputSource(input.source, dir, projectRoot);
+    if (!existsSync(sourcePath)) throw new Error(`codegen input not found: ${input.source}`);
+    return (
+      generatedFingerprint(resolve(srcDir, `${input.name}.ts`)) !== codegenFingerprint(sourcePath)
+    );
+  });
+}
+
 /**
  * Regenerate the codegen `src/` modules for one consumer package. The
  * package's `package.json` is read-only - the `inputs` list comes out, nothing
@@ -315,6 +348,9 @@ function generatePackage(
     }
     const destination = `${destinationPackage}/src/${input.name}.ts`;
     const source = sourceLabel(input.source);
+    const fingerprint = codegenFingerprint(sourcePath);
+    const outPath = resolve(srcDir, `${input.name}.ts`);
+    if (generatedFingerprint(outPath) === fingerprint) continue;
 
     const sourceText = preprocess(stripImports(tsRuntime, sourcePath));
     const { getZodSchemasFile, getInferredTypes, errors } = generate({
@@ -332,11 +368,19 @@ function generatePackage(
     const importPath = `./${input.name}.js`;
     const schemas = getZodSchemasFile(importPath);
     const inferred = inlineInferredTypes(getInferredTypes(importPath));
-    const content = HEADER + "\n" + schemas.trimEnd() + "\n\n" + inferred + "\n";
-    const outPath = resolve(srcDir, `${input.name}.ts`);
-    makeWritable(outPath);
-    writeFileSync(outPath, content);
-    makeReadonly(outPath);
+    const content =
+      HEADER +
+      `\n// Codegen fingerprint: ${fingerprint}\n` +
+      schemas.trimEnd() +
+      "\n\n" +
+      inferred +
+      "\n";
+    const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : undefined;
+    if (current !== content) {
+      makeWritable(outPath);
+      writeFileSync(outPath, content);
+      makeReadonly(outPath);
+    }
     logger.success(
       `generated ${destination} from ${source}` +
         (errors.length ? ` (${errors.length} warning(s))` : ""),
@@ -372,12 +416,20 @@ export function generateCodegen(
     return [];
   }
 
+  const changed = targets.filter((target) =>
+    packageNeedsGeneration(projectRoot, target.dir, target.inputs),
+  );
+  if (changed.length === 0) {
+    logger.debug("codegen inputs are unchanged");
+    return [];
+  }
+
   const require = createRequire(import.meta.url);
   const tsRuntime = lazyRequire<typeof ts>(require, "typescript", "codegen");
   const { generate } = lazyRequire<typeof import("ts-to-zod")>(require, "ts-to-zod", "codegen");
 
   const written: string[] = [];
-  for (const target of targets) {
+  for (const target of changed) {
     written.push(generatePackage(tsRuntime, generate, projectRoot, target.dir, target.inputs));
   }
   return written;

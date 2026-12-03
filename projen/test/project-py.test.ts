@@ -247,17 +247,19 @@ describe("DBXToolsPythonWorkspace", () => {
     assert.match(workflowStep(validation.jobs.build!, "Setup Python").uses ?? "", /setup-python@/);
     assert.equal(workflowStep(validation.jobs.build!, "Setup uv").uses, "astral-sh/setup-uv@v7");
     const release = readWorkflow(outdir);
-    assert.equal(release.jobs["build-python"], undefined);
+    const validationJob = release.jobs["validate-release"]!;
     const publishCore = release.jobs["publish-pypi-core"]!;
     assert.match(publishCore.if ?? "", /always\(\) && !cancelled\(\)/);
     assert.match(release.jobs["publish-pypi-app"]?.if ?? "", /always\(\) && !cancelled\(\)/);
-    assert.equal(publishCore.needs, "build-release");
+    assert.equal(publishCore.needs, "build-python");
     assert.equal(publishCore.env?.BUN_VERSION, undefined);
-    const build = release.jobs["build-release"]!;
-    assert.match(workflowStep(build, "Setup Python").uses ?? "", /^actions\/setup-python@/);
-    assert.deepEqual(workflowStep(build, "Setup Python").with, { "python-version": "3.13" });
-    assert.equal(workflowStep(build, "Setup uv").uses, "astral-sh/setup-uv@v7");
-    assert.equal(workflowStep(build, "Setup uv").with, undefined);
+    const build = release.jobs["build-python"]!;
+    for (const job of [validationJob, build, release.jobs["build-docs"]!]) {
+      assert.match(workflowStep(job, "Setup Python").uses ?? "", /^actions\/setup-python@/);
+      assert.deepEqual(workflowStep(job, "Setup Python").with, { "python-version": "3.13" });
+      assert.equal(workflowStep(job, "Setup uv").uses, "astral-sh/setup-uv@v7");
+      assert.equal(workflowStep(job, "Setup uv").with, undefined);
+    }
     const docs = readWorkflow(outdir, "docs");
     const docsBuild = docs.jobs["build-docs"]!;
     assert.deepEqual(workflowStep(docsBuild, "Setup Python").with, {
@@ -282,7 +284,7 @@ describe("DBXToolsPythonWorkspace", () => {
     });
     for (const job of Object.values(release.jobs)) {
       if (!job.environment || job.environment.name === "github-pages") continue;
-      assert.equal(job.steps.length, 2);
+      assert.equal(job.steps.length, 3);
       assert.match(job.steps[0]?.uses ?? "", /^actions\/download-artifact@/);
       assert.equal(job.steps[1]?.uses, "pypa/gh-action-pypi-publish@release/v1");
     }
@@ -301,17 +303,11 @@ describe("DBXToolsPythonWorkspace", () => {
       url: "https://pypi.org/project/fixture-app/",
     });
     assert.deepEqual(release.jobs["publish-pypi-app"]?.needs, [
-      "build-release",
+      "build-python",
       "publish-pypi-core",
     ]);
     const availability = release.jobs["verify-publications"]!;
-    assert.deepEqual(availability.needs, [
-      "build-release",
-      "publish-node",
-      "publish-pypi-core",
-      "publish-pypi-app",
-      "deploy-docs",
-    ]);
+    assert.deepEqual(availability.needs, ["publish-node", "publish-pypi-core", "publish-pypi-app"]);
     assert.deepEqual(workflowStep(availability, "Download Python distributions").with, {
       pattern: "release-python-*",
       path: ".release/python",
@@ -322,9 +318,8 @@ describe("DBXToolsPythonWorkspace", () => {
         "--pypi-directory .release/python",
       ),
     );
-    assert.equal(release.jobs["build-docs"], undefined);
     assert.deepEqual(release.jobs["deploy-docs"]?.needs, [
-      "build-release",
+      "build-docs",
       "publish-node",
       "publish-pypi-core",
       "publish-pypi-app",
@@ -560,15 +555,11 @@ describe("DBXToolsPythonWorkspace", () => {
       assert.ok(project.tasks.tryFind("python-node-runtime:check"));
       assert.equal(project.tasks.tryFind("python-node-runtime:watch"), undefined);
       assert.deepEqual(project.preCompileTask.steps.map(({ spawn }) => spawn).filter(Boolean), [
-        "python-node-runtime",
         "python-node-bindings",
       ]);
-      assert.deepEqual(
-        project.testTask.steps
-          .map(({ spawn }) => spawn)
-          .filter((task) => task?.startsWith("python-node-")),
-        ["python-node-runtime:check", "python-node-bindings:check"],
-      );
+      const validationCommand = project.testTask.steps.find(({ exec }) => exec)?.exec ?? "";
+      assert.match(validationCommand, /python-node-runtime:check/);
+      assert.match(validationCommand, /python-node-bindings:check/);
       chmodSync(packagePyproject, 0o644);
       writeFileSync(
         packagePyproject,
@@ -616,13 +607,10 @@ describe("optional Python release stages", () => {
         group: "release",
         "cancel-in-progress": true,
       });
-      assert.equal(workflow.jobs["build-python"], undefined);
+      assert.ok(workflow.jobs["build-python"]);
       assert.ok(workflow.jobs["publish-pypi-core"]);
       assert.equal(workflow.jobs["publish-node"], undefined);
-      assert.deepEqual(workflow.jobs["verify-publications"]?.needs, [
-        "build-release",
-        "publish-pypi-core",
-      ]);
+      assert.equal(workflow.jobs["verify-publications"]?.needs, "publish-pypi-core");
       assert.equal("repository_dispatch" in workflow.on, false);
       assert.equal("workflow_run" in workflow.on, false);
     } finally {

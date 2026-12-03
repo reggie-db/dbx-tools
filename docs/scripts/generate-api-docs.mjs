@@ -92,13 +92,10 @@ function normalizeTypedocLinks(markdown) {
       /(\]\()\/api\/(workspace|accounts)(\/[^)]*)(\))/g,
       "$1https://docs.databricks.com/api/$2$3$4",
     )
-    .replace(
-      /(\]\()([^)]+?)(\.md)(#[^)]+)?(\))/g,
-      (match, open, target, _md, hash = "", close) => {
-        if (/^(https?:|mailto:|#|\/)/.test(target)) return match;
-        return `${open}${target}${hash}${close}`;
-      },
-    );
+    .replace(/(\]\()([^)]+?)(\.md)(#[^)]+)?(\))/g, (match, open, target, _md, hash = "", close) => {
+      if (/^(https?:|mailto:|#|\/)/.test(target)) return match;
+      return `${open}${target}${hash}${close}`;
+    });
 }
 
 /**

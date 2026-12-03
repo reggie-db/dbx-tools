@@ -3,10 +3,7 @@
 /** Deploy the demo through the Projen-owned AppKit deployment task. */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import {
-  applyLakebaseProvisionTargets,
-  resolveLakebaseProvisionTargets,
-} from "@dbx-tools/appkit";
+import { applyLakebaseProvisionTargets, resolveLakebaseProvisionTargets } from "@dbx-tools/appkit";
 import { agentStorageSchemaName } from "@dbx-tools/appkit-mastra";
 import { createAuthClient } from "@dbx-tools/auth";
 import { parseArgv } from "@dbx-tools/cli-args";
@@ -40,9 +37,7 @@ const AppResponseSchema = z.object({
   service_principal_client_id: z.string().uuid(),
 });
 
-export const DEMO_AGENT_STORAGE_SCHEMAS = Object.values(DEMO_AGENT_IDS).map(
-  agentStorageSchemaName,
-);
+export const DEMO_AGENT_STORAGE_SCHEMAS = Object.values(DEMO_AGENT_IDS).map(agentStorageSchemaName);
 
 export const DemoDeployOptionsSchema = z.object({
   profile: z
@@ -101,10 +96,7 @@ async function runOutput(command: string[], cwd: string): Promise<string> {
   return result.stdout;
 }
 
-async function appServicePrincipalClientId(
-  appName: string,
-  selection: string[],
-): Promise<string> {
+async function appServicePrincipalClientId(appName: string, selection: string[]): Promise<string> {
   return AppResponseSchema.parse(
     JSON.parse(
       await runOutput(

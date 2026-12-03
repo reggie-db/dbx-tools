@@ -28,6 +28,10 @@ const require = createRequire(import.meta.url);
 
 /** oxc's `parseSync`, loaded lazily so importing this module stays cheap. */
 let parseSyncFn: typeof OxcParseSync | undefined;
+const statementCache = new Map<
+  string,
+  { readonly source: string; readonly body: readonly ModuleStatement[] }
+>();
 function parseSync(filename: string, source: string): ReturnType<typeof OxcParseSync> {
   parseSyncFn ??= (require("oxc-parser") as typeof import("oxc-parser")).parseSync;
   return parseSyncFn(filename, source);
@@ -50,7 +54,11 @@ export function moduleStatements(file: string): readonly ModuleStatement[] {
     return [];
   }
   try {
-    return parseSync(file, source).program.body;
+    const cached = statementCache.get(file);
+    if (cached?.source === source) return cached.body;
+    const body = parseSync(file, source).program.body;
+    statementCache.set(file, { source, body });
+    return body;
   } catch {
     return [];
   }
@@ -188,8 +196,7 @@ function collectPublicFunctions(
 ): Map<string, ResolvedFunctionExport> {
   if (visiting.has(file)) return new Map();
   visiting.add(file);
-  const source = readFileSync(file, "utf8");
-  const body = parseSync(file, source).program.body;
+  const body = moduleStatements(file);
   const functions = new Map<string, ResolvedFunctionExport>();
   const localFunctions = new Map<string, FunctionNode>();
 

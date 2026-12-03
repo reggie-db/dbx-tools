@@ -100,7 +100,7 @@ describe("workspace package imports", () => {
       tasks: Record<string, { steps?: Array<{ execArgs?: string[] }> }>;
     };
     const eslintArgs = tasks.tasks.eslint?.steps?.[0]?.execArgs ?? [];
-    assert.deepEqual(eslintArgs.slice(0, 8), [
+    assert.deepEqual(eslintArgs.slice(0, 10), [
       "eslint",
       "--ext",
       ".ts,.tsx",
@@ -109,6 +109,8 @@ describe("workspace package imports", () => {
       "content",
       "--cache-location",
       ".tmp/eslint/",
+      "--ignore-pattern",
+      "!/.projenrc.ts",
     ]);
     assert.equal(eslintArgs.at(-1), "packages");
     const config = JSON.parse(

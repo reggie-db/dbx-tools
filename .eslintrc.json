@@ -13,12 +13,7 @@
   "parserOptions": {
     "ecmaVersion": 2018,
     "sourceType": "module",
-    "projectService": {
-      "allowDefaultProject": [
-        ".projenrc.ts"
-      ],
-      "defaultProject": "./tsconfig.json"
-    }
+    "projectService": true
   },
   "extends": [
     "plugin:import/typescript"

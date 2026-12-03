@@ -16,17 +16,7 @@ import { parseRecord, tokenizeWithOptions, capitalize, pluralize } from "@dbx-to
 import isIdentifier from "is-identifier";
 import { header, isGenerated, makeReadonly, makeWritable, type HeaderOpts } from "./generated.ts";
 import { moduleExports, moduleStatements, type ModuleExport } from "./module-exports.ts";
-import { isModuleFile, toPosix, recordedPackages, resolveRepoRoot } from "./packages.ts";
-
-/** Whether a source-relative module is private, test-only, declared, or an index. */
-function isExcluded(relPath: string): boolean {
-  return (
-    /(^|\/)_/.test(relPath) ||
-    /\.(test|spec)\./.test(relPath) ||
-    /\.d\.ts$/.test(relPath) ||
-    /(^|\/)index\.(?:tsx?|jsx?|mts|cts)$/.test(relPath)
-  );
-}
+import { isPublicModuleFile, toPosix, recordedPackages, resolveRepoRoot } from "./packages.ts";
 
 /** Module file extension, for stripping to an extensionless module path. */
 const MODULE_EXT_RE = /\.(tsx?|jsx?|mts|cts)$/;
@@ -332,8 +322,7 @@ function generateForPackage(pkgDir: string): number {
     0,
   );
   const sourceFiles = discoveredFiles
-    .filter((file) => isModuleFile(file))
-    .filter((file) => !isExcluded(file))
+    .filter((file) => isPublicModuleFile(file))
     .filter((file) => hasExport(join(srcDir, file)));
   const directories = new Set<string>();
   for (const file of sourceFiles) {

@@ -142,7 +142,7 @@ describe("external project roots", () => {
     };
     assert.match(tsconfig, /src\/\*\*\/\*\.ts/);
     assert.equal(existsSync(join(outdir, "test/.projenrc.ts")), false);
-    assert.match(readFileSync(join(outdir, ".eslintrc.json"), "utf8"), /tsconfig\.build\.json/);
+    assert.match(readFileSync(join(outdir, ".eslintrc.json"), "utf8"), /"projectService": true/);
     assert.deepEqual(manifest.workspaces, []);
     assert.equal(existsSync(join(outdir, "pnpm-workspace.yaml")), true);
     assert.equal(tasks.tasks.release, undefined);

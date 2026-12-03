@@ -485,6 +485,9 @@ packages/py/graphiti/.projen/tasks.json
 packages/py/graphiti/LICENSE
 packages/py/graphiti/pyproject.toml
 **/src/generated/**
+**/src/**/generated/**
+**/_generated/**
+**/node_runtime/runtime.js
 packages/demo/index*.ts
 packages/js/cli/args/index*.ts
 packages/js/cli/dbx-tools/index*.ts

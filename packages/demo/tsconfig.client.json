@@ -23,6 +23,8 @@
         "./src/*"
       ]
     },
+    "incremental": true,
+    "tsBuildInfoFile": "../../.tmp/tsbuildinfo/packages-demo-client.tsbuildinfo",
     "useDefineForClassFields": true,
     "noUncheckedSideEffectImports": true
   },

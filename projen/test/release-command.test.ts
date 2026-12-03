@@ -183,16 +183,16 @@ describe("direct release tags", () => {
       writeFileSync(calls, "");
       await assert.rejects(() =>
         watchReleaseGithubActions({
-        account: {
-          ...account,
-          env: { ...account.env, TEST_CONCLUSION: "failure" },
-        },
-        head,
-        root,
-        tag,
-        watch: true,
-        pollIntervalMs: 1,
-        startTimeoutMs: 100,
+          account: {
+            ...account,
+            env: { ...account.env, TEST_CONCLUSION: "failure" },
+          },
+          head,
+          root,
+          tag,
+          watch: true,
+          pollIntervalMs: 1,
+          startTimeoutMs: 100,
         }),
       );
       assert.match(readFileSync(calls, "utf8"), /run watch 42 .*--exit-status/);

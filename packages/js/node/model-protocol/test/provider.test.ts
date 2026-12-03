@@ -309,8 +309,7 @@ describe("Databricks AI SDK provider", () => {
     for await (const part of raw.stream) rawParts.push(part);
     assert.ok(
       rawParts.some(
-        (part) =>
-          part.type === "tool-input-delta" && part.id === "call_1" && part.delta === "{}",
+        (part) => part.type === "tool-input-delta" && part.id === "call_1" && part.delta === "{}",
       ),
     );
     const rawCall = rawParts.find((part) => part.type === "tool-call");
@@ -334,8 +333,7 @@ describe("Databricks AI SDK provider", () => {
 
     assert.ok(
       parts.some(
-        (part) =>
-          part.type === "tool-input-delta" && part.id === "call_1" && part.delta === "{}",
+        (part) => part.type === "tool-input-delta" && part.id === "call_1" && part.delta === "{}",
       ),
     );
     const call = parts.find((part) => part.type === "tool-call");

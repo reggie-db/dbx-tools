@@ -5,21 +5,21 @@ import { javascript } from "projen";
 
 const FORMAT_PATHS = [
   ".projenrc.ts",
-  "projenrc",
-  "projen",
-  "packages",
-  "scripts",
-  "branding",
-  "docs",
-  ".github",
-  ".vscode",
-  "*.json",
-  "*.md",
+  '"projenrc/**/*.ts"',
+  '"projen/{src,tasks,test}/**/*.ts"',
+  '"packages/**/{src,test,bin,client,server,shared}/**/*.{ts,tsx,js,mjs,cjs,json,css,html}"',
+  '"packages/**/package.json"',
+  '"scripts/**/*.{ts,js,mjs,json}"',
+  '"branding/**/*.{js,mjs,json,yaml,yml}"',
+  '"docs/scripts/**/*.{js,mjs,json}"',
+  '"docs/*.json"',
+  "package.json",
 ] as const;
 
 /** Configure repository lint and format checks over explicit source roots. */
 export function configureLint(root: projectJs.DBXToolsNodeProject): void {
   const eslint = javascript.Eslint.of(root)!;
+  eslint.eslintTask.env("NODE_OPTIONS", "--max-old-space-size=8192");
   eslint.addLintPattern(".projenrc.ts");
   eslint.addLintPattern("projenrc");
 

@@ -43,7 +43,6 @@ export class PythonNodeRuntime extends Component {
       description: "Verify the shared PythonMonkey Node runtime is current",
       execArgs: [...this.buildCommand, "--check"],
     });
-    project.preCompileTask.spawn(this.buildTask);
     project.testTask.spawn(this.checkTask);
   }
 

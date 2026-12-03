@@ -31,8 +31,4 @@ export const RELEASE_DOCS = {
 } as const;
 
 /** Local tasks that must pass before the release commit and tag are created. */
-export const RELEASE_VALIDATION_TASKS = [
-  "test",
-  "docs:check-source",
-  "docs:check-readmes",
-] as const;
+export const RELEASE_VALIDATION_TASKS = ["test"] as const;

@@ -54,7 +54,6 @@ describe("Python Node task components", () => {
     ]);
     assert.deepEqual(project.preCompileTask.steps.map(({ spawn }) => spawn).filter(Boolean), [
       bindings.buildTask.name,
-      runtime.buildTask.name,
     ]);
     assert.deepEqual(project.testTask.steps.map(({ spawn }) => spawn).filter(Boolean), [
       bindings.checkTask.name,

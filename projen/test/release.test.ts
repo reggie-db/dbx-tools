@@ -76,7 +76,7 @@ describe("unified release workflow", () => {
     }
     assert.deepEqual(release.permissions, { contents: "read" });
 
-    const verifyJob = release.jobs["build-release"]!;
+    const verifyJob = release.jobs["validate-release"]!;
     assert.deepEqual(verifyJob.permissions, { contents: "read" });
     assert.equal(verifyJob.env?.ONNXRUNTIME_NODE_INSTALL, "skip");
     assert.equal(step(verifyJob, "Checkout release source").with?.["fetch-depth"], 0);
@@ -96,21 +96,16 @@ describe("unified release workflow", () => {
       names.indexOf("Install CLI documentation parser") <
         names.indexOf("Validate docs:check-readmes"),
     );
-    assert.ok(step(verifyJob, "Build npm archives").run?.includes("--output .release/npm"));
-    assert.ok(step(verifyJob, "Build npm archives").run?.includes("bun run compile"));
-    assert.ok(step(verifyJob, "Build npm archives").run?.includes("--skip-compile"));
+    const npmBuild = release.jobs["build-npm"]!;
+    assert.equal(npmBuild.needs, "validate-release");
+    assert.equal(step(npmBuild, "Cache Bun installs").uses, "actions/cache@v4");
+    assert.ok(step(npmBuild, "Build npm archives").run?.includes("--output .release/npm"));
+    assert.ok(step(npmBuild, "Build npm archives").run?.includes("bun run compile"));
+    assert.ok(step(npmBuild, "Build npm archives").run?.includes("--skip-compile"));
     assert.ok(
-      step(verifyJob, "Build npm archives").run?.includes("--outfile=.release/npm/publish-npm.mjs"),
+      step(npmBuild, "Build npm archives").run?.includes("--outfile=.release/npm/publish-npm.mjs"),
     );
-    assert.equal(step(verifyJob, "Upload npm archives").with?.name, "release-npm");
-    assert.ok(
-      step(verifyJob, "Build publication verifier").run?.includes("tasks/verify-publications.ts"),
-    );
-    assert.deepEqual(step(verifyJob, "Upload publication verifier").with, {
-      name: "release-publication-verifier",
-      path: ".release/verifier/verify-publications.mjs",
-      "if-no-files-found": "error",
-    });
+    assert.equal(step(npmBuild, "Upload npm archives").with?.name, "release-npm");
     assert.equal(
       verifyJob.steps.some((candidate) => candidate.name === "Setup uv"),
       false,
@@ -122,11 +117,15 @@ describe("unified release workflow", () => {
       verifyJob.steps.some((candidate) => candidate.name === "Build and upload release artifacts"),
       false,
     );
+    assert.deepEqual(
+      ["build-npm", "build-python", "build-docs"].map((name) => release.jobs[name]?.needs),
+      ["validate-release", "validate-release", "validate-release"],
+    );
   });
 
   it("publishes npm through the shared authenticated driver", () => {
     const job = release.jobs["publish-node"]!;
-    assert.ok(job.if?.includes("outputs.npm == 'true'"));
+    assert.ok(job.if?.includes("needs['build-npm'].result == 'success'"));
     assert.deepEqual(job.permissions, { contents: "read", "id-token": "write" });
     assert.equal(job.env?.BUN_VERSION, undefined);
     assert.deepEqual(step(job, "Setup Bun").with, { "bun-version": BUN_VERSION });
@@ -136,7 +135,7 @@ describe("unified release workflow", () => {
       "package-manager-cache": false,
     });
     assert.equal(step(job, "Install npm CLI").run, "npm install --global npm@11.4.2");
-    assert.equal(job.needs, "build-release");
+    assert.equal(job.needs, "build-npm");
     for (const name of ["Install dependencies", "Checkout release commit"]) {
       assert.equal(
         job.steps.some((candidate) => candidate.name === name),
@@ -163,10 +162,7 @@ describe("unified release workflow", () => {
     assert.equal(publish.env?.NPM_BOOTSTRAP, undefined);
     assert.equal(publish.env?.DRY_RUN, undefined);
     assert.ok(publish.run?.includes(".release/npm/publish-npm.mjs --directory .release/npm"));
-    assert.equal(
-      publish.env?.RELEASE_VERSION,
-      "${{ needs.build-release.outputs.release_version }}",
-    );
+    assert.equal(publish.env?.RELEASE_VERSION, "${{ needs['build-npm'].outputs.release_version }}");
     assert.doesNotMatch(publish.run ?? "", /release-automation|ACCEPT_STAGED/);
 
     const availability = release.jobs["verify-publications"]!;
@@ -174,12 +170,9 @@ describe("unified release workflow", () => {
       availability["timeout-minutes"],
       Math.ceil(PUBLICATION_WAIT_TIMEOUT_SECONDS / 60) + 5,
     );
-    assert.deepEqual(availability.needs, ["build-release", "publish-node", "deploy-docs"]);
+    assert.deepEqual(availability.needs, "publish-node");
     assert.doesNotMatch(availability.if ?? "", /deploy-docs/);
-    assert.deepEqual(step(availability, "Download publication verifier").with, {
-      name: "release-publication-verifier",
-      path: ".release/verifier",
-    });
+    assert.equal(step(availability, "Checkout release source").with?.ref, "${{ github.ref_name }}");
     assert.deepEqual(step(availability, "Download npm archives").with, {
       name: "release-npm",
       path: ".release/npm",
@@ -192,9 +185,9 @@ describe("unified release workflow", () => {
   });
 
   it("builds and selectively deploys docs in the same workflow", () => {
-    const build = release.jobs["build-release"]!;
-    assert.equal(build.if, undefined);
-    assert.equal(build.needs, undefined);
+    const build = release.jobs["build-docs"]!;
+    assert.match(build.if ?? "", /outputs\.docs == 'true'/);
+    assert.equal(build.needs, "validate-release");
     assert.deepEqual(build.permissions, { contents: "read" });
     assert.equal(build.env?.DOCS_SITE_URL, "https://docs.example.com");
     assert.equal(build.env?.DOCS_BASE, "/fixture/");
@@ -211,9 +204,7 @@ describe("unified release workflow", () => {
     });
 
     const deploy = release.jobs["deploy-docs"]!;
-    assert.deepEqual(deploy.needs, ["build-release", "publish-node"]);
-    assert.equal(release.jobs["build-docs"], undefined);
-    assert.ok(deploy.if?.includes("outputs.docs == 'true'"));
+    assert.deepEqual(deploy.needs, ["build-docs", "publish-node"]);
     assert.ok(deploy.if?.includes("needs['publish-node'].result == 'success'"));
     assert.doesNotMatch(deploy.if ?? "", /verify-publications/);
     assert.deepEqual(deploy.environment, {
@@ -266,7 +257,7 @@ describe("unified release workflow", () => {
       assert.equal(step(build, "Checkout documentation source").with?.ref, "main");
       assert.equal(step(build, "Install dependencies").run, "bun install --frozen-lockfile");
 
-      const releaseBuild = releaseWorkflow.jobs["build-release"]!;
+      const releaseBuild = releaseWorkflow.jobs["build-docs"]!;
       for (const name of ["Prepare docs", "Build docs", "Upload Pages artifact"]) {
         const manualStep = step(build, name);
         const releaseStep = step(releaseBuild, name);
@@ -376,7 +367,9 @@ describe("optional Node release stage", () => {
       });
       project.synth();
       const workflow = readWorkflow(disabledOutdir, "release");
-      assert.ok(workflow.jobs["build-release"]);
+      assert.ok(workflow.jobs["validate-release"]);
+      assert.ok(workflow.jobs["build-python"]);
+      assert.equal(workflow.jobs["build-npm"], undefined);
       assert.equal(workflow.jobs["publish-node"], undefined);
       assert.equal(workflow.jobs["verify-publications"], undefined);
       assert.equal(workflow.jobs["build-docs"], undefined);
@@ -451,12 +444,11 @@ describe("optional Node release stage", () => {
       project.synth();
 
       const workflow = readWorkflow(fixedOutdir);
-      assert.ok(workflow.jobs["build-release"]);
-      assert.equal(workflow.jobs["publish-node"]?.needs, "build-release");
-      assert.equal(workflow.jobs["build-docs"], undefined);
-      assert.equal(workflow.jobs["build-release"]?.env?.DOCS_SITE_URL, "https://docs.example.com");
-      assert.equal(workflow.jobs["build-release"]?.env?.DOCS_BASE, "/");
-      assert.deepEqual(workflow.jobs["deploy-docs"]?.needs, ["build-release", "publish-node"]);
+      assert.ok(workflow.jobs["validate-release"]);
+      assert.equal(workflow.jobs["publish-node"]?.needs, "build-npm");
+      assert.equal(workflow.jobs["build-docs"]?.env?.DOCS_SITE_URL, "https://docs.example.com");
+      assert.equal(workflow.jobs["build-docs"]?.env?.DOCS_BASE, "/");
+      assert.deepEqual(workflow.jobs["deploy-docs"]?.needs, ["build-docs", "publish-node"]);
       assert.equal("release-please" in workflow.jobs, false);
       assert.equal("release-plan" in workflow.jobs, false);
       assert.equal("publish-github-release" in workflow.jobs, false);

@@ -23,6 +23,13 @@ jobs:
         with:
           fetch-depth: 0
           ref: main
+      - name: Cache Bun installs
+        id: cache_bun_installs
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
       - name: Setup bun
         id: setup_bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6

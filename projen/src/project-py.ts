@@ -19,10 +19,12 @@ import {
   PythonNodeRuntime,
 } from "./python-node-runtime.ts";
 import {
+  DOCS_BUILD_JOB,
+  PYTHON_BUILD_JOB,
+  RELEASE_VALIDATION_JOB,
   refreshPublicationVerification,
   refreshReleaseDocsDependencies,
   releaseCondition,
-  releaseBuildSteps,
   releaseTagPattern,
   tryDocsWorkflow,
   tryReleaseWorkflow,
@@ -596,10 +598,17 @@ export class DBXToolsPythonWorkspace extends Component {
     test.spawn(sync);
     test.exec("uv run --no-sync pytest");
     const lint = project.addTask("py:lint", {
-      exec: `uv run ruff check ${lintPaths.join(" ")}`,
+      exec: `uv run --no-sync ruff check ${lintPaths.join(" ")}`,
       description: "Lint Python workspace packages",
     });
-    lint.exec(`uv run ruff format --check ${lintPaths.join(" ")}`);
+    lint.exec(`uv run --no-sync ruff format --check ${lintPaths.join(" ")}`);
+    const lane = project.addTask("py", {
+      description: "Synchronize, lint, format-check, and test the Python workspace",
+    });
+    lane.spawn(sync);
+    lane.exec(`uv run --no-sync ruff check ${lintPaths.join(" ")}`);
+    lane.exec(`uv run --no-sync ruff format --check ${lintPaths.join(" ")}`);
+    lane.exec("uv run --no-sync pytest");
     project.addTask("py:format", {
       exec: `uv run ruff format ${lintPaths.join(" ")}`,
       description: "Format Python workspace packages",
@@ -637,13 +646,26 @@ export class DBXToolsPythonWorkspace extends Component {
     if (!workflow) {
       throw new Error("Python release requires the root dbx-tools release mode");
     }
-    const configuredBuild = workflow.getJob("build-release") as Job | undefined;
-    if (!configuredBuild) throw new Error("Python release requires the shared release build job");
-    const build = withPythonBuildSetup(
-      configuredBuild,
-      this.workflowPythonVersion,
-      RELEASE_SETUP_CONDITION,
+    const configuredValidation = workflow.getJob(RELEASE_VALIDATION_JOB) as Job | undefined;
+    if (!configuredValidation) throw new Error("Python release requires release validation");
+    workflow.updateJob(
+      RELEASE_VALIDATION_JOB,
+      withPythonBuildSetup(
+        configuredValidation,
+        this.workflowPythonVersion,
+        RELEASE_SETUP_CONDITION,
+      ),
     );
+    const configuredBuild = workflow.getJob(PYTHON_BUILD_JOB) as Job | undefined;
+    if (!configuredBuild) throw new Error("Python release requires the Python build job");
+    const build = withPythonBuildSetup(configuredBuild, this.workflowPythonVersion);
+    const configuredReleaseDocs = workflow.getJob(DOCS_BUILD_JOB) as Job | undefined;
+    if (configuredReleaseDocs) {
+      workflow.updateJob(
+        DOCS_BUILD_JOB,
+        withPythonBuildSetup(configuredReleaseDocs, this.workflowPythonVersion),
+      );
+    }
     const docsWorkflow = tryDocsWorkflow(project);
     const configuredDocsBuild = docsWorkflow?.getJob("build-docs") as Job | undefined;
     if (docsWorkflow && configuredDocsBuild) {
@@ -675,9 +697,9 @@ export class DBXToolsPythonWorkspace extends Component {
         },
       })),
     ];
-    workflow.updateJob("build-release", {
+    workflow.updateJob(PYTHON_BUILD_JOB, {
       ...build,
-      steps: [...build.steps, ...releaseBuildSteps("pypi", pythonSteps)],
+      steps: [...build.steps, ...pythonSteps],
     });
     for (const publication of allPublications) {
       const dependencyJobs = (publication.dependencies ?? []).map(
@@ -685,11 +707,10 @@ export class DBXToolsPythonWorkspace extends Component {
       );
       workflow.addJob(`publish-pypi-${publication.directory}`, {
         if: releaseCondition([
-          "needs.build-release.result == 'success'",
-          "needs.build-release.outputs.pypi == 'true'",
+          `needs['${PYTHON_BUILD_JOB}'].result == 'success'`,
           ...dependencyJobs.map((job) => `needs['${job}'].result == 'success'`),
         ]),
-        needs: ["build-release", ...dependencyJobs],
+        needs: [PYTHON_BUILD_JOB, ...dependencyJobs],
         environment: {
           name: publication.environment,
           url:
@@ -699,6 +720,9 @@ export class DBXToolsPythonWorkspace extends Component {
         runsOn: ["ubuntu-latest"],
         permissions: { idToken: JobPermission.WRITE },
         timeoutMinutes: 10,
+        outputs: {
+          release_version: { stepId: "release", outputName: "release_version" },
+        },
         steps: [
           {
             name: `Download ${publication.distribution} distributions`,
@@ -714,6 +738,15 @@ export class DBXToolsPythonWorkspace extends Component {
             with: {
               "packages-dir": `dist/${publication.directory}`,
             },
+          },
+          {
+            name: "Expose release version",
+            id: "release",
+            shell: "bash",
+            env: {
+              RELEASE_VERSION: `\${{ needs['${PYTHON_BUILD_JOB}'].outputs.release_version }}`,
+            },
+            run: 'echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"',
           },
         ],
       });

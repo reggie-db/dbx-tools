@@ -20,7 +20,16 @@ import {
   dedent,
 } from "@dbx-tools/shared-core";
 import { type IConstruct } from "constructs";
-import { Component, LogLevel, Project, type Task, TextFile, javascript, typescript } from "projen";
+import {
+  Component,
+  LogLevel,
+  Project,
+  TaskShell,
+  type Task,
+  TextFile,
+  javascript,
+  typescript,
+} from "projen";
 import { JobPermission, type JobStep } from "projen/lib/github/workflows-model";
 import type { ReleaseProjectOptions } from "projen/lib/release";
 import {
@@ -42,6 +51,7 @@ import * as mixin from "./mixin.ts";
 import {
   DEFAULT_PACKAGE_ROOTS,
   DiscoveredPackage,
+  isPublicModuleFile,
   projectName,
   readPackageManifest,
   scanPackages,
@@ -54,7 +64,11 @@ import { applyCompiledPublish } from "./publish.ts";
 import { generatePythonNodeBindings } from "./python-node-bindings.ts";
 import { DBXToolsRelease, type ReleaseDocsOptions } from "./release.ts";
 import { AGNOSTIC_COMPILER_OPTIONS, PACKAGE_TAG_MIXINS, type PackageTag } from "./tags.ts";
-import { DBXToolsRootTsconfig, type DBXToolsRootTsconfigOptions } from "./tsconfig.ts";
+import {
+  DBXToolsRootTsconfig,
+  tsBuildInfoFile,
+  type DBXToolsRootTsconfigOptions,
+} from "./tsconfig.ts";
 import { configureVsCode } from "./vscode.ts";
 import { isIntegrationTest, workspaceGraph, workspaceTestFiles } from "./workspace-validation.ts";
 import { readWorkspaceVersion, syncWorkspaceManifestVersion } from "./workspace-version.ts";
@@ -71,6 +85,8 @@ export interface DBXToolsJavaScriptProject extends DBXToolsProject, javascript.N
   readonly scope: string;
   /** Branch that the repository's tag release must match. */
   readonly releaseBranch: string;
+  /** Root-relative unit-test files that must not share Bun's parallel worker pool. */
+  readonly serialTestFiles: readonly string[];
 
   /**
    * The `pnpm-workspace.yaml` catalog / member / build-allowance state - only a
@@ -307,14 +323,7 @@ export function srcFolderExports(
 
   const discovered = [...findFilesSync("**/*", { cwd: srcDir })].map(toPosix);
   const modules = new Set([
-    ...discovered.filter(
-      (file) =>
-        /\.(?:ts|tsx)$/.test(file) &&
-        !file.endsWith(".d.ts") &&
-        !/(^|\/)_/.test(file) &&
-        !/\.(?:test|spec)\./.test(file) &&
-        !/(^|\/)index\.(?:ts|tsx)$/.test(file),
-    ),
+    ...discovered.filter((file) => /\.(?:ts|tsx)$/.test(file) && isPublicModuleFile(file)),
     ...additionalModules
       .map((file) => toPosix(file).replace(/^src\//, ""))
       .filter((file) => /\.(?:ts|tsx)$/.test(file) && !/(^|\/)_/.test(file)),
@@ -670,6 +679,8 @@ export type DBXToolsJavaScriptProjectOptions = CommonProjectOptions &
     readonly releasePythonRoot?: string;
     /** Repository task names run during local release preparation before publication. */
     readonly releaseValidationTasks?: readonly string[];
+    /** Root-relative unit-test files run serially after the parallel-safe Bun group. */
+    readonly serialTestFiles?: readonly string[];
     /** Release build prerequisites installed before repository validation tasks. */
     readonly releaseSetupSteps?: readonly JobStep[];
     /** Repository-specific synthesis commands run before release source verification. */
@@ -726,6 +737,7 @@ export class DBXToolsNodeProject
   readonly extraWorkspaceMembers: readonly string[];
   readonly releaseBranch: string;
   readonly rootInstallOnly: boolean;
+  readonly serialTestFiles: readonly string[];
 
   constructor(options: DBXToolsJavaScriptProjectOptions = {}) {
     validateReleaseOptions(options);
@@ -756,6 +768,7 @@ export class DBXToolsNodeProject
     this.extraWorkspaceMembers = options.extraWorkspaceMembers ?? [];
     this.releaseBranch = options.defaultReleaseBranch ?? "main";
     this.rootInstallOnly = options.rootInstallOnly !== false;
+    this.serialTestFiles = options.serialTestFiles ?? [];
     this.dbxToolsConfig = new DBXToolsConfig(this, options);
     initProject(this, options);
   }
@@ -856,6 +869,9 @@ export class DBXToolsTypeScriptProject
   readonly extraWorkspaceMembers: readonly string[];
   readonly releaseBranch: string;
   readonly rootInstallOnly: boolean;
+  readonly serialTestFiles: readonly string[];
+  /** Test files owned by Vitest rather than Bun's native test runner. */
+  readonly vitestFiles: readonly string[];
 
   constructor(options: DBXToolsTypeScriptProjectOptions) {
     validateReleaseOptions(options);
@@ -887,15 +903,22 @@ export class DBXToolsTypeScriptProject
           ...SHARED_COMPILER_OPTIONS,
           ...AGNOSTIC_COMPILER_OPTIONS,
           ...options.tsconfig?.compilerOptions,
+          incremental: options.tsconfig?.compilerOptions?.incremental ?? true,
         },
       },
     });
+    this.tsconfig?.file.addOverride(
+      "compilerOptions.tsBuildInfoFile",
+      options.tsconfig?.compilerOptions?.tsBuildInfoFile ?? tsBuildInfoFile(this),
+    );
     this.pnpmWorkspace = pnpmWorkspace;
     pnpmWorkspace?.attachWorkspaceFile(this);
     this.scope = scope;
     this.extraWorkspaceMembers = options.extraWorkspaceMembers ?? [];
     this.releaseBranch = options.defaultReleaseBranch ?? "main";
     this.rootInstallOnly = options.rootInstallOnly !== false;
+    this.serialTestFiles = options.serialTestFiles ?? [];
+    this.vitestFiles = options.vitestFiles ?? [];
     // Pairs with `jsx` in SHARED_COMPILER_OPTIONS: projen's default `include` is
     // `src/**/*.ts` only, which silently omits a `.tsx` file from the program
     // instead of failing, so authoring a React component would otherwise need
@@ -1012,10 +1035,15 @@ class WorkspaceValidationTasks extends Component {
   private readonly testUnit?: Task;
   private readonly testIntegration?: Task;
   private readonly testAll?: Task;
+  private readonly buildAll?: Task;
 
   public constructor(project: DBXToolsNodeProject | DBXToolsTypeScriptProject) {
     super(project);
     if (project.parent) return;
+    project.tasks.removeTask("build");
+    this.buildAll = project.addTask("build", {
+      description: "Full release build with concurrent validation lanes",
+    });
     project.addTask("workspace:graph", {
       description: "Write the workspace dependency and reverse-dependency graph",
       execArgs: taskCommand("test-workspace.ts", "graph"),
@@ -1044,48 +1072,102 @@ class WorkspaceValidationTasks extends Component {
   public override preSynthesize(): void {
     if (this.configured) return;
     this.configured = true;
-    if (!this.testUnit || !this.testIntegration || !this.testAll) return;
+    if (!this.testUnit || !this.testIntegration || !this.testAll || !this.buildAll) return;
     const project = this.project as DBXToolsNodeProject | DBXToolsTypeScriptProject;
     if (project.subprojects.length === 0 && project.extraWorkspaceMembers.length === 0) {
       return;
     }
     const root = resolve(project.outdir);
     const typescriptConfigs = ["tsconfig.json"];
-    const customProjects: Array<{ readonly directory: string; readonly project: Project }> = [];
+    const lifecycleProjects: Array<{ readonly directory: string; readonly project: Project }> = [];
+    const vitestGroups: Array<{ readonly directory: string; readonly files: readonly string[] }> =
+      [];
     for (const subproject of project.subprojects) {
       if (!(subproject instanceof javascript.NodeProject)) continue;
       const directory = toPosix(relative(root, subproject.outdir));
-      if (plainTypeScriptCompile(subproject)) {
+      if (
+        subproject instanceof typescript.TypeScriptProject ||
+        existsSync(resolve(subproject.outdir, "tsconfig.json"))
+      ) {
         typescriptConfigs.push(`${directory}/tsconfig.json`);
-      } else {
-        customProjects.push({ directory, project: subproject });
       }
-    }
-    project.compileTask.execArgs(["bunx", "tsc", "--build", ...typescriptConfigs]);
-    for (const custom of customProjects) {
-      for (const task of ["pre-compile", "compile", "post-compile"]) {
-        project.compileTask.execArgs(["bun", "run", task], { cwd: custom.directory });
+      lifecycleProjects.push({ directory, project: subproject });
+      if (subproject instanceof DBXToolsTypeScriptProject && subproject.vitestFiles.length > 0) {
+        vitestGroups.push({ directory, files: subproject.vitestFiles });
       }
     }
     for (const directory of project.extraWorkspaceMembers) {
-      const scripts = readPackageManifest(resolve(root, directory))?.scripts;
-      if (!isRecord(scripts)) continue;
-      for (const task of ["pre-compile", "compile", "post-compile"]) {
-        if (typeof scripts[task] === "string") {
-          project.compileTask.execArgs(["bun", "run", task], { cwd: directory });
-        }
+      if (existsSync(resolve(root, directory, "tsconfig.json"))) {
+        typescriptConfigs.push(`${directory}/tsconfig.json`);
       }
     }
-
+    project.compileTask.reset();
+    project.compileTask.execArgs(["bunx", "tsc", "--build", ...typescriptConfigs]);
+    for (const lifecycle of lifecycleProjects) {
+      if (taskHasLifecycle(lifecycle.project.preCompileTask)) {
+        project.preCompileTask.execArgs(["bun", "run", "pre-compile"], {
+          cwd: lifecycle.directory,
+        });
+      }
+      if (taskHasLifecycle(lifecycle.project.postCompileTask)) {
+        project.postCompileTask.execArgs(["bun", "run", "post-compile"], {
+          cwd: lifecycle.directory,
+        });
+      }
+    }
     const graph = workspaceGraph(root);
     const tests = workspaceTestFiles(root, graph);
+    const vitestPaths = new Set(
+      vitestGroups.flatMap(({ directory, files }) =>
+        files.map((file) => toPosix(join(directory, file))),
+      ),
+    );
     const unit = tests
       .filter((path) => !isIntegrationTest(path))
       .map((path) => toPosix(relative(root, path)));
     const integration = tests
       .filter(isIntegrationTest)
       .map((path) => toPosix(relative(root, path)));
-    if (unit.length > 0) this.testUnit.execArgs(["bun", "test", ...unit]);
+    const serialUnit = new Set(project.serialTestFiles);
+    const unknownSerial = [...serialUnit].filter((path) => !unit.includes(path));
+    if (unknownSerial.length > 0) {
+      throw new Error(
+        `Serial unit tests are not in the workspace test graph: ${unknownSerial.join(", ")}`,
+      );
+    }
+    const unitRunners: string[] = [];
+    if (unit.length > 0) {
+      const parallelFiles = unit
+        .filter((path) => !vitestPaths.has(path))
+        .filter((path) => !serialUnit.has(path))
+        .map((path) => JSON.stringify(path))
+        .join(" ");
+      const serialFiles = [...serialUnit].map((path) => JSON.stringify(path)).join(" ");
+      const bunTask = project.addTask("test:unit:bun", {
+        description: "Run parallel-safe Bun tests followed by serial-only files",
+      });
+      const parallelCommand = `[ -z "\${CI:-}" ] && timing_args='--timings .tmp/bun-test-timings.json --update-timings' || timing_args=''; parallel_status=0; bun test --parallel $timing_args ${parallelFiles} || parallel_status=$?`;
+      const serialCommand = serialFiles
+        ? `serial_status=0; bun test ${serialFiles} || serial_status=$?`
+        : "serial_status=0";
+      bunTask.exec(
+        `${parallelCommand}; ${serialCommand}; [ "$parallel_status" -eq 0 ] && [ "$serial_status" -eq 0 ]`,
+        {
+          shell: TaskShell.sh(),
+        },
+      );
+      unitRunners.push(bunTask.name);
+    }
+    for (const [index, { directory, files }] of vitestGroups.entries()) {
+      const task = project.addTask(`test:unit:vitest:${index + 1}`, {
+        description: `Run Vitest-owned unit tests in ${directory}`,
+      });
+      task.execArgs(["bunx", "vitest", "run", ...files], { cwd: directory });
+      unitRunners.push(task.name);
+    }
+    if (unitRunners.length > 0) {
+      this.testUnit.exec(validationCommand(unitRunners), { shell: TaskShell.sh() });
+    }
     if (integration.length > 0) {
       this.testIntegration.execArgs(["bun", "test", ...integration]);
     }
@@ -1093,8 +1175,31 @@ class WorkspaceValidationTasks extends Component {
     this.testAll.spawn(this.testIntegration);
     const pythonTests = project.tasks.tryFind("py:test");
     if (pythonTests) this.testAll.spawn(pythonTests);
-    project.testTask.spawn(this.testAll);
+    const lanes = [
+      "eslint",
+      "format:check",
+      "python-node-runtime:check",
+      "python-node-bindings:check",
+      "graphiti:python-sync:check",
+      "py",
+      "test:unit",
+      "test:integration",
+      "docs:check-source",
+      "docs:check-readmes",
+    ].filter((task) => project.tasks.tryFind(task));
+    project.testTask.reset();
+    project.testTask.exec(validationCommand(lanes), { shell: TaskShell.sh() });
+    if (project.defaultTask) this.buildAll.spawn(project.defaultTask);
+    this.buildAll.spawn(project.preCompileTask);
+    this.buildAll.exec(validationCommand(["compile", ...lanes]), { shell: TaskShell.sh() });
+    this.buildAll.spawn(project.postCompileTask);
+    this.buildAll.spawn(project.packageTask);
   }
+}
+
+function validationCommand(tasks: readonly string[]): string {
+  const names = tasks.join(" ");
+  return `if [ "\${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}" = "1" ]; then bun run --sequential --no-exit-on-error ${names}; else bun run --parallel --no-exit-on-error ${names}; fi`;
 }
 
 function taskHasRuntimeOptions(task: Task): boolean {
@@ -1103,20 +1208,6 @@ function taskHasRuntimeOptions(task: Task): boolean {
 
 function taskHasLifecycle(task: Task): boolean {
   return taskHasRuntimeOptions(task) || task.steps.length > 0;
-}
-
-function plainTypeScriptCompile(project: Project): boolean {
-  const compile = project.compileTask;
-  const [step] = compile.steps;
-  return (
-    !taskHasRuntimeOptions(compile) &&
-    compile.steps.length === 1 &&
-    step?.execArgs?.length === 2 &&
-    step.execArgs[0] === "tsc" &&
-    step.execArgs[1] === "--build" &&
-    !taskHasLifecycle(project.preCompileTask) &&
-    !taskHasLifecycle(project.postCompileTask)
-  );
 }
 
 /**
@@ -1213,6 +1304,9 @@ class PrettierIgnoreGenerated extends Component {
     const prettier = javascript.Prettier.of(this.project);
     if (!prettier) return;
     prettier.addIgnorePattern("**/src/generated/**");
+    prettier.addIgnorePattern("**/src/**/generated/**");
+    prettier.addIgnorePattern("**/_generated/**");
+    prettier.addIgnorePattern("**/node_runtime/runtime.js");
     const rootAbs = resolve(this.project.outdir);
     for (const sub of this.project.subprojects) {
       if (!(sub instanceof DBXToolsTypeScriptProject)) continue;
@@ -1496,14 +1590,21 @@ function initProject(
         : "./tsconfig.json",
     commandOptions: {
       fix: false,
-      extraArgs: ["--cache", "--cache-strategy", "content", "--cache-location", ".tmp/eslint/"],
+      extraArgs: [
+        "--cache",
+        "--cache-strategy",
+        "content",
+        "--cache-location",
+        ".tmp/eslint/",
+        "--ignore-pattern",
+        "!/.projenrc.ts",
+      ],
     },
   });
   const eslintExtends = eslint.config.extends as () => string[];
   eslint.config.extends = (): string[] =>
     eslintExtends().filter((entry) => entry !== "plugin:prettier/recommended");
   if (eslint.config.plugins instanceof Set) eslint.config.plugins.delete("prettier");
-  eslint.allowDefaultProjectFiles(".projenrc.ts");
   project.addTask("eslint:fix", {
     description: "Fix ESLint issues across the codebase",
     exec: "bun run eslint -- --fix",

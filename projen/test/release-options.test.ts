@@ -7,7 +7,7 @@ import {
   releaseTagAnnotation,
   type ReleaseSelectionOptions,
 } from "../src/release-options.ts";
-import { releaseBuildSteps } from "../src/release.ts";
+import { releaseValidationSteps } from "../src/release.ts";
 import { createReleaseCommand, shouldWatchReleaseGithubActions } from "../tasks/release.ts";
 
 async function flags(args: string[]): Promise<
@@ -104,12 +104,7 @@ describe("per-run release selection", () => {
 
     const local = await flags(["--publish", "local", "--watch-github-actions"]);
     assert.equal(shouldWatchReleaseGithubActions(local, releaseStepSelection(local)), false);
-    const localWithDocs = await flags([
-      "--publish",
-      "local",
-      "--docs",
-      "--watch-github-actions",
-    ]);
+    const localWithDocs = await flags(["--publish", "local", "--docs", "--watch-github-actions"]);
     assert.equal(
       shouldWatchReleaseGithubActions(localWithDocs, releaseStepSelection(localWithDocs)),
       true,
@@ -178,7 +173,7 @@ describe("per-run release selection", () => {
   });
 
   it("preserves native step conditions while applying the selected artifact scope", () => {
-    const steps = releaseBuildSteps("docs", [
+    const steps = releaseValidationSteps("docs", [
       { name: "Build docs", run: "bun build-docs", if: "${{ env.BUILD_DOCS != 'false' }}" },
     ]);
     assert.equal(

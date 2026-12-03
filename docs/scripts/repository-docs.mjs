@@ -124,9 +124,7 @@ export function proseParagraphs(markdown) {
 /** Structural quality issues that make a package README unsuitable as a docs page. */
 export function packageReadmeIssues(markdown) {
   const issues = [];
-  const firstCodeLine = markdown
-    .split(/\r?\n/)
-    .findIndex((line) => /^```[a-z0-9-]*$/i.test(line));
+  const firstCodeLine = markdown.split(/\r?\n/).findIndex((line) => /^```[a-z0-9-]*$/i.test(line));
   if (!markdown.startsWith("# ")) issues.push("start with one H1 title");
   if (summaryText(markdown).length < 40) {
     issues.push("open with a useful summary of at least 40 characters");

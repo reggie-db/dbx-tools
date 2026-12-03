@@ -1,8 +1,8 @@
 /** Typed workspace package declarations and their shared application logic. */
 
-import { project, projectJs } from "@dbx-tools/projen";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { project, projectJs } from "@dbx-tools/projen";
 
 /** Declarative package configuration shared by routine workspace members. */
 export interface PackageSpec {

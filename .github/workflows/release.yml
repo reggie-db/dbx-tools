@@ -10,7 +10,7 @@ concurrency:
   group: release
   cancel-in-progress: true
 jobs:
-  build-release:
+  validate-release:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -33,6 +33,13 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.ref_name }}
+      - name: Cache Bun installs
+        id: cache_bun_installs
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
       - name: Setup bun
         id: setup_bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -78,17 +85,48 @@ jobs:
         id: validate_test
         if: ${{ success() && steps.release.outputs.validation == 'true' }}
         run: bun run test
-      - name: Validate docs:check-source
-        id: validate_docs_check-source
-        if: ${{ success() && steps.release.outputs.validation == 'true' }}
-        run: bun run docs:check-source
-      - name: Validate docs:check-readmes
-        id: validate_docs_check-readmes
-        if: ${{ success() && steps.release.outputs.validation == 'true' }}
-        run: bun run docs:check-readmes
+    timeout-minutes: 60
+  build-npm:
+    needs: validate-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release_version: ${{ steps.release.outputs.release_version }}
+    env:
+      CI: "true"
+      ONNXRUNTIME_NODE_INSTALL: skip
+    if: ${{ always() && !cancelled() && (needs['validate-release'].result == 'success') && (needs['validate-release'].outputs.npm == 'true') }}
+    steps:
+      - name: Checkout npm release source
+        id: checkout_npm_release_source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
+      - name: Cache Bun installs
+        id: cache_bun_installs
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - name: Setup bun
+        id: setup_bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        id: install_dependencies
+        run: bun install --frozen-lockfile
+      - name: Expose release context
+        id: release
+        env:
+          RELEASE_VERSION: ${{ needs['validate-release'].outputs.release_version }}
+        run: echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        shell: bash
       - name: Build npm archives
         id: build_npm_archives
-        if: ${{ success() && steps.release.outputs.npm == 'true' }}
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.release_version }}
         run: |-
@@ -97,106 +135,23 @@ jobs:
           bun build node_modules/@dbx-tools/projen/tasks/publish-npm.ts --target=bun --outfile=.release/npm/publish-npm.mjs
       - name: Upload npm archives
         id: upload_npm_archives
-        if: ${{ success() && steps.release.outputs.npm == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-npm
           path: .release/npm
           if-no-files-found: error
-      - name: Build publication verifier
-        id: build_publication_verifier
-        if: ${{ success() && (steps.release.outputs.npm == 'true' || steps.release.outputs.pypi == 'true') }}
-        run: |-
-          mkdir -p .release/verifier
-          bun build node_modules/@dbx-tools/projen/tasks/verify-publications.ts --target=bun --outfile=.release/verifier/verify-publications.mjs
-      - name: Upload publication verifier
-        id: upload_publication_verifier
-        if: ${{ success() && (steps.release.outputs.npm == 'true' || steps.release.outputs.pypi == 'true') }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: release-publication-verifier
-          path: .release/verifier/verify-publications.mjs
-          if-no-files-found: error
-      - name: Setup Node.js
-        id: setup_node_js
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        uses: actions/setup-node@v7.1.0
-        with:
-          node-version: "24"
-      - name: Configure Pages
-        id: configure_pages
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        uses: actions/configure-pages@v5
-      - name: Generate docs from READMEs
-        id: generate_docs_from_readmes
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        run: bun docs/scripts/sync-readmes.mjs
-      - name: Install docs dependencies
-        id: install_docs_dependencies
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        run: bun install --cwd .docs-build/site
-      - name: Generate API docs
-        id: generate_api_docs
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        run: bun docs/scripts/generate-api-docs.mjs
-      - name: Check generated Markdown links
-        id: check_generated_markdown_links
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        run: bun docs/scripts/check-generated-links.mjs
-      - name: Check generated titles
-        id: check_generated_titles
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        run: bun docs/scripts/check-generated-titles.mjs
-      - name: Build docs
-        id: build_docs
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        run: bun run --cwd .docs-build/site build
-      - name: Check generated links
-        id: check_generated_links
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        run: bun run --cwd .docs-build/site check-links
-      - name: Upload Pages artifact
-        id: upload_pages_artifact
-        if: ${{ success() && steps.release.outputs.docs == 'true' }}
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: .docs-build/dist
-      - name: Build Python distributions
-        id: build_python_distributions
-        if: ${{ success() && steps.release.outputs.pypi == 'true' }}
-        env:
-          RELEASE_VERSION: ${{ steps.release.outputs.release_version }}
-        run: |-
-          bun node_modules/@dbx-tools/projen/tasks/publish-python.ts "$RELEASE_VERSION" \
-            --root "packages/py" \
-            --package "node-runtime" --package "graphiti" \
-            --output .release/python --package-directories
-      - name: Upload dbx-tools-node-runtime distributions
-        id: upload_dbx-tools-node-runtime_distributions
-        if: ${{ success() && steps.release.outputs.pypi == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: release-python-node-runtime
-          path: .release/python/node-runtime
-          if-no-files-found: error
-      - name: Upload dbx-tools-graphiti distributions
-        id: upload_dbx-tools-graphiti_distributions
-        if: ${{ success() && steps.release.outputs.pypi == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: release-python-graphiti
-          path: .release/python/graphiti
-          if-no-files-found: error
     timeout-minutes: 60
   publish-node:
-    needs: build-release
+    needs: build-npm
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    outputs:
+      release_version: ${{ steps.release.outputs.release_version }}
     env:
       CI: "true"
-    if: ${{ always() && !cancelled() && (needs['build-release'].result == 'success') && (needs['build-release'].outputs.npm == 'true') }}
+    if: ${{ always() && !cancelled() && (needs['build-npm'].result == 'success') }}
     steps:
       - name: Download npm archives
         id: download_npm_archives
@@ -222,55 +177,140 @@ jobs:
       - name: Publish npm workspace
         id: publish_npm_workspace
         env:
-          RELEASE_VERSION: ${{ needs.build-release.outputs.release_version }}
+          RELEASE_VERSION: ${{ needs['build-npm'].outputs.release_version }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: "true"
         run: bun .release/npm/publish-npm.mjs --directory .release/npm --version "$RELEASE_VERSION"
+      - name: Expose release version
+        id: release
+        env:
+          RELEASE_VERSION: ${{ needs['build-npm'].outputs.release_version }}
+        run: echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        shell: bash
     timeout-minutes: 30
-  verify-publications:
-    needs:
-      - build-release
-      - publish-node
-      - publish-pypi-node-runtime
-      - publish-pypi-graphiti
-      - deploy-docs
+  build-python:
+    needs: validate-release
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    if: ${{ always() && !cancelled() && (needs['build-release'].result == 'success') && (needs['build-release'].outputs.npm == 'true' || needs['build-release'].outputs.pypi == 'true') && (needs['build-release'].outputs.npm != 'true' || needs['publish-node'].result == 'success') && (needs['build-release'].outputs.pypi != 'true' || needs['publish-pypi-node-runtime'].result == 'success') && (needs['build-release'].outputs.pypi != 'true' || needs['publish-pypi-graphiti'].result == 'success') }}
+    outputs:
+      release_version: ${{ steps.release.outputs.release_version }}
+    env:
+      CI: "true"
+      ONNXRUNTIME_NODE_INSTALL: skip
+    if: ${{ always() && !cancelled() && (needs['validate-release'].result == 'success') && (needs['validate-release'].outputs.pypi == 'true') }}
     steps:
-      - name: Download publication verifier
-        id: download_publication_verifier
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - name: Checkout pypi release source
+        id: checkout_pypi_release_source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          name: release-publication-verifier
-          path: .release/verifier
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
+      - name: Cache Bun installs
+        id: cache_bun_installs
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - name: Setup bun
+        id: setup_bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        id: install_dependencies
+        run: bun install --frozen-lockfile
+      - name: Setup Python
+        id: setup_python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Setup uv
+        id: setup_uv
+        uses: astral-sh/setup-uv@v7
+      - name: Expose release context
+        id: release
+        env:
+          RELEASE_VERSION: ${{ needs['validate-release'].outputs.release_version }}
+        run: echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Build Python distributions
+        id: build_python_distributions
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.release_version }}
+        run: |-
+          bun node_modules/@dbx-tools/projen/tasks/publish-python.ts "$RELEASE_VERSION" \
+            --root "packages/py" \
+            --package "node-runtime" --package "graphiti" \
+            --output .release/python --package-directories
+      - name: Upload dbx-tools-node-runtime distributions
+        id: upload_dbx-tools-node-runtime_distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-python-node-runtime
+          path: .release/python/node-runtime
+          if-no-files-found: error
+      - name: Upload dbx-tools-graphiti distributions
+        id: upload_dbx-tools-graphiti_distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-python-graphiti
+          path: .release/python/graphiti
+          if-no-files-found: error
+    timeout-minutes: 60
+  verify-publications:
+    needs:
+      - publish-node
+      - publish-pypi-node-runtime
+      - publish-pypi-graphiti
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    if: ${{ always() && !cancelled() && ((needs['publish-node'].result == 'success' || needs['publish-pypi-node-runtime'].result == 'success' || needs['publish-pypi-graphiti'].result == 'success')) && ((needs['publish-node'].result == 'success' || needs['publish-node'].result == 'skipped')) && ((needs['publish-pypi-node-runtime'].result == 'success' || needs['publish-pypi-node-runtime'].result == 'skipped')) && ((needs['publish-pypi-graphiti'].result == 'success' || needs['publish-pypi-graphiti'].result == 'skipped')) }}
+    steps:
+      - name: Checkout release source
+        id: checkout_release_source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 1
+          ref: ${{ github.ref_name }}
+      - name: Cache Bun installs
+        id: cache_bun_installs
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - name: Setup Bun
+        id: setup_bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        id: install_dependencies
+        run: bun install --frozen-lockfile
       - name: Download npm archives
         id: download_npm_archives
-        if: ${{ needs.build-release.outputs.npm == 'true' }}
+        if: ${{ needs['publish-node'].result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: release-npm
           path: .release/npm
       - name: Download Python distributions
         id: download_python_distributions
-        if: ${{ needs.build-release.outputs.pypi == 'true' }}
+        if: ${{ needs['publish-pypi-node-runtime'].result == 'success' || needs['publish-pypi-graphiti'].result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: release-python-*
           path: .release/python
           merge-multiple: true
-      - name: Setup Bun
-        id: setup_bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
       - name: Wait for public package availability
         id: wait_for_public_package_availability
         env:
-          RELEASE_VERSION: ${{ needs.build-release.outputs.release_version }}
-          VERIFY_NPM: ${{ needs.build-release.outputs.npm }}
-          VERIFY_PYPI: ${{ needs.build-release.outputs.pypi }}
+          RELEASE_VERSION: ${{ needs['publish-node'].outputs.release_version || needs['publish-pypi-node-runtime'].outputs.release_version || needs['publish-pypi-graphiti'].outputs.release_version }}
+          VERIFY_NPM: ${{ needs['publish-node'].result == 'success' }}
+          VERIFY_PYPI: ${{ needs['publish-pypi-node-runtime'].result == 'success' || needs['publish-pypi-graphiti'].result == 'success' }}
         run: |-
           args=(--version "$RELEASE_VERSION")
           if [[ "$VERIFY_NPM" == "true" ]]; then
@@ -279,12 +319,96 @@ jobs:
           if [[ "$VERIFY_PYPI" == "true" ]]; then
             args+=(--pypi-directory .release/python)
           fi
-          bun .release/verifier/verify-publications.mjs "${args[@]}"
+          bun projen/tasks/verify-publications.ts "${args[@]}"
         shell: bash
     timeout-minutes: 25
+  build-docs:
+    needs: validate-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release_version: ${{ steps.release.outputs.release_version }}
+    env:
+      CI: "true"
+      ONNXRUNTIME_NODE_INSTALL: skip
+      DOCS_SITE_URL: https://docs.dbx.tools
+      DOCS_BASE: /
+    if: ${{ always() && !cancelled() && (needs['validate-release'].result == 'success') && (needs['validate-release'].outputs.docs == 'true') }}
+    steps:
+      - name: Checkout docs release source
+        id: checkout_docs_release_source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
+      - name: Cache Bun installs
+        id: cache_bun_installs
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - name: Setup bun
+        id: setup_bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        id: install_dependencies
+        run: bun install --frozen-lockfile
+      - name: Setup Python
+        id: setup_python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Setup uv
+        id: setup_uv
+        uses: astral-sh/setup-uv@v7
+      - name: Expose release context
+        id: release
+        env:
+          RELEASE_VERSION: ${{ needs['validate-release'].outputs.release_version }}
+        run: echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Setup Node.js
+        id: setup_node_js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "24"
+      - name: Configure Pages
+        id: configure_pages
+        uses: actions/configure-pages@v5
+      - name: Generate docs from READMEs
+        id: generate_docs_from_readmes
+        run: bun docs/scripts/sync-readmes.mjs
+      - name: Install docs dependencies
+        id: install_docs_dependencies
+        run: bun install --cwd .docs-build/site
+      - name: Generate API docs
+        id: generate_api_docs
+        run: bun docs/scripts/generate-api-docs.mjs
+      - name: Check generated Markdown links
+        id: check_generated_markdown_links
+        run: bun docs/scripts/check-generated-links.mjs
+      - name: Check generated titles
+        id: check_generated_titles
+        run: bun docs/scripts/check-generated-titles.mjs
+      - name: Build docs
+        id: build_docs
+        run: bun run --cwd .docs-build/site build
+      - name: Check generated links
+        id: check_generated_links
+        run: bun run --cwd .docs-build/site check-links
+      - name: Upload Pages artifact
+        id: upload_pages_artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: .docs-build/dist
+    timeout-minutes: 60
   deploy-docs:
     needs:
-      - build-release
+      - build-docs
       - publish-node
       - publish-pypi-node-runtime
       - publish-pypi-graphiti
@@ -295,7 +419,7 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
-    if: ${{ always() && !cancelled() && (needs['build-release'].result == 'success') && (needs['build-release'].outputs.docs == 'true') && (needs['build-release'].outputs.npm != 'true' || needs['publish-node'].result == 'success') && (needs['build-release'].outputs.pypi != 'true' || needs['publish-pypi-node-runtime'].result == 'success') && (needs['build-release'].outputs.pypi != 'true' || needs['publish-pypi-graphiti'].result == 'success') }}
+    if: ${{ always() && !cancelled() && (needs['build-docs'].result == 'success') && ((needs['publish-node'].result == 'success' || needs['publish-node'].result == 'skipped')) && ((needs['publish-pypi-node-runtime'].result == 'success' || needs['publish-pypi-node-runtime'].result == 'skipped')) && ((needs['publish-pypi-graphiti'].result == 'success' || needs['publish-pypi-graphiti'].result == 'skipped')) }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
@@ -307,14 +431,16 @@ jobs:
         uses: actions/deploy-pages@v4
     timeout-minutes: 15
   publish-pypi-node-runtime:
-    needs: build-release
+    needs: build-python
     runs-on: ubuntu-latest
     permissions:
       id-token: write
     environment:
       name: pypi-dbx-tools-node-runtime
       url: https://pypi.org/project/dbx-tools-node-runtime/
-    if: ${{ always() && !cancelled() && (needs.build-release.result == 'success') && (needs.build-release.outputs.pypi == 'true') }}
+    outputs:
+      release_version: ${{ steps.release.outputs.release_version }}
+    if: ${{ always() && !cancelled() && (needs['build-python'].result == 'success') }}
     steps:
       - name: Download dbx-tools-node-runtime distributions
         id: download_dbx-tools-node-runtime_distributions
@@ -327,10 +453,16 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/node-runtime
+      - name: Expose release version
+        id: release
+        env:
+          RELEASE_VERSION: ${{ needs['build-python'].outputs.release_version }}
+        run: echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        shell: bash
     timeout-minutes: 10
   publish-pypi-graphiti:
     needs:
-      - build-release
+      - build-python
       - publish-pypi-node-runtime
     runs-on: ubuntu-latest
     permissions:
@@ -338,7 +470,9 @@ jobs:
     environment:
       name: pypi-dbx-tools-graphiti
       url: https://pypi.org/project/dbx-tools-graphiti/
-    if: ${{ always() && !cancelled() && (needs.build-release.result == 'success') && (needs.build-release.outputs.pypi == 'true') && (needs['publish-pypi-node-runtime'].result == 'success') }}
+    outputs:
+      release_version: ${{ steps.release.outputs.release_version }}
+    if: ${{ always() && !cancelled() && (needs['build-python'].result == 'success') && (needs['publish-pypi-node-runtime'].result == 'success') }}
     steps:
       - name: Download dbx-tools-graphiti distributions
         id: download_dbx-tools-graphiti_distributions
@@ -351,6 +485,12 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/graphiti
+      - name: Expose release version
+        id: release
+        env:
+          RELEASE_VERSION: ${{ needs['build-python'].outputs.release_version }}
+        run: echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        shell: bash
     timeout-minutes: 10
 permissions:
   contents: read

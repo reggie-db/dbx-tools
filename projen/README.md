@@ -216,10 +216,9 @@ The workspace creates one repository-wide binding lifecycle:
 - `python-node-bindings:check` verifies generated files and fails on stale
   `_generated/node` directories.
 
-The build lifecycle runs generation during `pre-compile`, and the test lifecycle
-runs the freshness check. Full synthesis also regenerates every binding and
-reconciles stale `_generated/node` trees with the current `pyproject.toml`
-files.
+Full synthesis regenerates every binding and reconciles stale
+`_generated/node` trees with the current `pyproject.toml` files. Build and test
+run the non-mutating freshness check; compilation does not regenerate bindings.
 
 When a runtime owner is configured, the workspace also creates one shared
 runtime lifecycle:
@@ -227,9 +226,10 @@ runtime lifecycle:
 - `python-node-runtime` runs the package-owned `build-runtime.ts`.
 - `python-node-runtime:check` verifies the committed `runtime.js`.
 
-The runtime builds during Projen post-synthesis and before compilation, then its
-freshness check runs during tests. The focused `bun run sync -- --watch` process
-also rebuilds it directly when `build-runtime.ts` or `shims/` changes.
+The runtime builds during Projen post-synthesis. Compilation does not rebuild
+it; the test lane verifies both the input fingerprint and generated bundle
+content. The focused `bun run sync -- --watch` process also rebuilds it directly
+when `build-runtime.ts` or `shims/` changes.
 Built-in shims can make ordinary Node imports work under PythonMonkey.
 `functionOverrides` replaces named exports only in the generated runtime, so the
 Node package does not gain Python callbacks or alternate source files. A
@@ -414,8 +414,8 @@ remove that nearest-config behavior. The runtime tag mixins already centralize
 the environment differences without replacing the package configs.
 
 Compilation preserves TypeScript's incremental cache. The root compile task
-passes the package configs to batched `tsc --build` processes, and each config
-retains its own `tsconfig.tsbuildinfo`. Synthesis also retains Projen's native
+passes every package config to one `tsc --build`, and each config writes its
+state under `.tmp/tsbuildinfo/`. Synthesis also retains Projen's native
 change detection: unchanged generated files are not rewritten, and dependency
 installation runs only when the generated root manifest changes or
 `node_modules` is absent. Repository discovery is process-cached so every child
@@ -580,18 +580,23 @@ bootstrap a folder that has no `.projenrc.ts` or toolchain yet.
 
 ## Run tasks from the root
 
-Every repo-wide task lives on the root. `compile` batches package tsconfigs in
-up to four `tsc --build` processes and runs package-owned compile lifecycles
-alongside them. `test` runs generated unit and integration paths plus package
-lifecycles. VS Code starts the continuous sync task on folder open. Outside VS
-Code, run `bun run sync -- --watch` for the same behavior or `bun run sync` for
-one synthesis. Work from the root:
+Every repo-wide task lives on the root. `compile` runs package pre-compile
+lifecycles, one incremental `tsc --build`, and package post-compile lifecycles.
+`test` runs lint, formatting, generated-artifact freshness, Python, unit,
+integration, and documentation checks concurrently with complete failure
+reporting. `build` adds `compile` to that parallel group. Set
+`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` to keep the same lanes and failure
+aggregation while running them sequentially. VS Code starts the continuous sync
+task on folder open. Outside VS Code, run `bun run sync -- --watch` for the same
+behavior or `bun run sync` for one synthesis. Work from the root:
 
 | Task                      | What it does                                         |
 | ------------------------- | ---------------------------------------------------- |
-| `bun run build`           | synth + workspace compile and tests                  |
-| `bun run compile`         | Batched `tsc --build` plus custom member compiles    |
-| `bun run test`            | `eslint` once, then each member's tests              |
+| `bun run build`           | synth, compile, and all validation lanes concurrently |
+| `bun run compile`         | one incremental workspace `tsc --build`              |
+| `bun run test`            | run all non-compile validation lanes concurrently     |
+| `bun run test:unit`       | run Bun and Vitest unit groups with serial quarantine |
+| `bun run format:check`    | check maintained files without rewriting them         |
 | `bun run sync`            | run one complete Projen synthesis                    |
 | `bun run sync -- --watch` | focused generation; synthesize when required         |
 | `bun run barrels`         | regenerate the read-only `index.ts` barrels          |
@@ -617,21 +622,24 @@ Local-only releases and repositories without a resolved authenticated GitHub
 account cannot print or watch the run. Stopping an opt-in local watcher does not
 cancel the remote run.
 
-One `build-release` job installs workspace dependencies, optionally repeats
-validation, packs the npm archives, builds all Python distributions, and builds
-the documentation site. Install validation prerequisites through `releaseSetupSteps`.
-`releaseDocs.prepareSteps` runs after validation.
+`validate-release` verifies the tag context and optionally repeats validation.
+After it succeeds, `build-npm`, `build-python`, and `build-docs` run
+concurrently and upload separate artifacts. Each job has the Bun install cache;
+Python and documentation setup stays attached only to jobs that need it.
+Install validation prerequisites through `releaseSetupSteps`.
+`releaseDocs.prepareSteps` runs in the documentation build job.
 
-Publication jobs download the resulting artifacts rather than rebuilding the
+Publication jobs download the matching artifact rather than rebuilding the
 workspace. Each Python package retains its own publishing environment and waits
 for its package dependencies to publish. The npm job uses the bundled archive
 publisher without a checkout or workspace install. If npm reports that a version
 is already staged, that publisher waits for the public artifact instead of
-publishing the version again. After all selected public publishers finish, one
-verifier downloads the complete release artifact set and
-polls only unresolved packages concurrently. It validates npm tarball contents
-and PyPI distribution hashes before Pages deploys the already built site. Local
-npm and Python registry publication remains available through the direct local
+publishing the version again. After all selected public publishers finish, the
+publication verifier becomes eligible immediately; it depends only on the npm
+and PyPI publisher jobs, downloads their artifacts, and polls only unresolved
+packages concurrently. Documentation deployment waits for its build artifact
+and the selected publishers, but not for publication verification. Local npm
+and Python registry publication remains available through the direct local
 publication tooling and does not wait for registry propagation. Those local
 publishers run concurrently; a failure or release termination stops every live
 publisher before the command returns.

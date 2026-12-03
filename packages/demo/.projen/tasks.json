@@ -48,13 +48,7 @@
       "description": "Only compile",
       "steps": [
         {
-          "exec": "tsc -p tsconfig.server.json --noEmit"
-        },
-        {
-          "exec": "tsc -p tsconfig.client.json --noEmit"
-        },
-        {
-          "exec": "bun build.ts"
+          "exec": "tsc --build"
         }
       ]
     },
@@ -113,7 +107,12 @@
     },
     "post-compile": {
       "name": "post-compile",
-      "description": "Runs after successful compilation"
+      "description": "Runs after successful compilation",
+      "steps": [
+        {
+          "exec": "bun build.ts"
+        }
+      ]
     },
     "pre-compile": {
       "name": "pre-compile",

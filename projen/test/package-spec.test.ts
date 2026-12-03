@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { it } from "node:test";
 
 import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-js.ts";
-import { applyPackageSpecs } from "../../projenrc/package-spec.ts";
 
-it("rejects an unknown workspace dependency before applying package specs", () => {
+it("rejects an unknown workspace dependency before applying package specs", async () => {
+  const { applyPackageSpecs } = await import(
+    new URL("../../projenrc/package-spec.ts", import.meta.url).href
+  );
   process.env.PROJEN_DISABLE_POST = "1";
   const outdir = mkdtempSync(join(tmpdir(), "package-spec-"));
   try {

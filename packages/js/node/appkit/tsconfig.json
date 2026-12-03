@@ -33,7 +33,9 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "incremental": true,
+    "tsBuildInfoFile": "../../../../.tmp/tsbuildinfo/packages-js-node-appkit-project.tsbuildinfo"
   },
   "include": [
     "src/**/*.ts",

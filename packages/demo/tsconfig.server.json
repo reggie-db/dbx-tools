@@ -11,7 +11,9 @@
     ],
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "rootDir": "."
+    "rootDir": ".",
+    "incremental": true,
+    "tsBuildInfoFile": "../../.tmp/tsbuildinfo/packages-demo-server.tsbuildinfo"
   },
   "include": [
     "server/**/*.ts",

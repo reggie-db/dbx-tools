@@ -14,6 +14,7 @@ interface TaskStep {
   cwd?: string;
   condition?: string;
   receiveArgs?: boolean;
+  shell?: string | string[];
 }
 
 interface TaskManifest {
@@ -72,9 +73,26 @@ describe("workspace validation tasks", () => {
       tasks.root.tasks.compile.steps?.map((step) => step.execArgs),
       [["bunx", "tsc", "--build", "tsconfig.json", "packages/member/tsconfig.json"]],
     );
-    assert.deepEqual(
-      tasks.root.tasks.test.steps?.map((step) => step.exec ?? `spawn:${step.spawn}`),
-      ["spawn:eslint", "spawn:test:all"],
+    const testCommand = tasks.root.tasks.test.steps?.[0]?.exec ?? "";
+    assert.deepEqual(tasks.root.tasks.test.steps?.[0]?.shell, ["sh", "-c"]);
+    assert.match(
+      testCommand,
+      /bun run --parallel --no-exit-on-error eslint test:unit test:integration/,
+    );
+    assert.match(
+      testCommand,
+      /DBX_TOOLS_SEQUENTIAL_VALIDATION.*bun run --sequential --no-exit-on-error/,
+    );
+    const buildSteps = tasks.root.tasks.build.steps ?? [];
+    assert.deepEqual(buildSteps.map((step) => step.spawn).filter(Boolean), [
+      "default",
+      "pre-compile",
+      "post-compile",
+      "package",
+    ]);
+    assert.match(
+      buildSteps.find((step) => step.exec)?.exec ?? "",
+      /bun run --parallel --no-exit-on-error compile eslint test:unit test:integration/,
     );
   });
 
@@ -95,11 +113,14 @@ describe("workspace validation tasks", () => {
       tasks.root.tasks["test:all"]?.steps?.map((step) => step.spawn),
       ["test:unit", "test:integration", "py:test"],
     );
-    assert.deepEqual(tasks.root.tasks["test:unit"]?.steps?.[0]?.execArgs, [
-      "bun",
-      "test",
-      "test/root.test.ts",
-    ]);
+    const unitCommand = tasks.root.tasks["test:unit"]?.steps?.[0]?.exec ?? "";
+    assert.deepEqual(tasks.root.tasks["test:unit"]?.steps?.[0]?.shell, ["sh", "-c"]);
+    assert.match(unitCommand, /bun run --parallel --no-exit-on-error test:unit:bun/);
+    const bunUnitCommand = tasks.root.tasks["test:unit:bun"]?.steps?.[0]?.exec ?? "";
+    assert.deepEqual(tasks.root.tasks["test:unit:bun"]?.steps?.[0]?.shell, ["sh", "-c"]);
+    assert.match(bunUnitCommand, /bun test --parallel .*"test\/root\.test\.ts"/);
+    assert.match(bunUnitCommand, /--timings \.tmp\/bun-test-timings\.json --update-timings/);
+    assert.match(bunUnitCommand, /\[ -z "\$\{CI:-\}" \]/);
     assert.deepEqual(tasks.root.tasks["test:integration"]?.steps?.[0]?.execArgs, [
       "bun",
       "test",

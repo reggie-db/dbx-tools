@@ -78,11 +78,13 @@ function expandWildcardTarget(packageDir, subpath, target, context) {
     const match = pattern.exec(relativeFile);
     if (!match) return [];
     const replacement = match[1];
-    return [{
-      subpath: subpath.replace("*", replacement),
-      target: relativeFile,
-      file,
-    }];
+    return [
+      {
+        subpath: subpath.replace("*", replacement),
+        target: relativeFile,
+        file,
+      },
+    ];
   });
 }
 
@@ -117,9 +119,10 @@ export function resolvePackageTypeScriptExports(packageJson) {
       TYPESCRIPT_EXPORT.test(target),
     );
     if (subpath.includes("*")) {
-      const expanded = codeTargets
-        .map((target) => expandWildcardTarget(packageDir, subpath, target, context))
-        .find((matches) => matches.length > 0) ?? [];
+      const expanded =
+        codeTargets
+          .map((target) => expandWildcardTarget(packageDir, subpath, target, context))
+          .find((matches) => matches.length > 0) ?? [];
       for (const selected of expanded) {
         if (explicitSubpaths.has(selected.subpath)) continue;
         entries.push({

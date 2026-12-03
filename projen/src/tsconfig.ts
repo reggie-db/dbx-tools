@@ -1,7 +1,18 @@
 /**
  * Root `tsconfig.base.json` and `tsconfig.json` for the projenrc program.
  */
+import { relative, resolve } from "node:path";
 import { Component, type Project, javascript, typescript } from "projen";
+
+/** Repository-local incremental TypeScript state for one project/config name. */
+export function tsBuildInfoFile(project: Project, name = "project"): string {
+  const projectPath = relative(project.root.outdir, project.outdir).replaceAll("\\", "/");
+  const identifier = [projectPath || "root", name].filter(Boolean).join("-").replaceAll("/", "-");
+  return relative(
+    project.outdir,
+    resolve(project.root.outdir, ".tmp", "tsbuildinfo", `${identifier}.tsbuildinfo`),
+  ).replaceAll("\\", "/");
+}
 
 /** Consumer overrides for the repository-root TypeScript program. */
 export interface DBXToolsRootTsconfigOptions {
@@ -33,6 +44,8 @@ const BASE_COMPILER_OPTIONS: javascript.TypeScriptCompilerOptions = {
   noUncheckedIndexedAccess: true,
   noImplicitOverride: true,
   noFallthroughCasesInSwitch: true,
+  incremental: true,
+  tsBuildInfoFile: ".tmp/tsbuildinfo/root.tsbuildinfo",
 };
 
 /**

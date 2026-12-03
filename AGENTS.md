@@ -124,6 +124,9 @@ Local Phoenix is the preferred way to understand Mastra chat events, span timing
 ## Validation
 
 - Start with focused tests for changed packages, then broaden to relevant workspace tests and builds.
+- `bun run test` runs ESLint, `format:check`, generated-artifact freshness, Python, unit, integration, and documentation lanes concurrently and reports every failing lane. `bun run build` adds the incremental TypeScript compile lane to the same group. Set `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` to run the identical lanes sequentially when local memory or CPU contention requires it.
+- Use `bun run format:check` for the non-mutating formatter gate. ESLint owns TypeScript rules but does not run Prettier rules; `bun run format` is the explicit mutating task.
+- Generated package tsconfigs keep incremental state under `.tmp/tsbuildinfo/`. Remove that directory, workspace `lib/`, and workspace `dist/` only when a deliberately cold compile measurement is required.
 - Do not make correctness tests depend on elapsed time or raised timeouts. Timing budgets belong only in explicit smoke or performance tests; CI and workflow execution may be slow.
 - Never guess or invent documentation routes, filenames, or heading anchors. Link only to a generated target that exists, and run `bun run docs:link-check` after changing README or documentation links. It validates generated Markdown routes and heading fragments without building the Astro site; keep the built-HTML link check as the final release backstop.
 - Run one owner-driven `bunx projen` synthesis after changing generated configuration. Repeat synthesis only for a Projen or generator upgrade, a substantial generator-ownership change, or when investigating suspected nondeterminism.

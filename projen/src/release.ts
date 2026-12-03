@@ -20,7 +20,6 @@ import {
   PUBLIC_NPM_REGISTRY_URL,
   PUBLICATION_WAIT_TIMEOUT_SECONDS,
   RELEASE_INSTALL_ENV,
-  RELEASE_VERSION,
   RELEASE_WORKFLOW_FILE,
 } from "./release-context.ts";
 import type { ReleaseStepSelection } from "./release-options.ts";
@@ -28,8 +27,15 @@ import type { ReleaseStepSelection } from "./release-options.ts";
 /** Node.js version used by release build and documentation jobs. */
 export const NODE_VERSION = "24";
 const NPM_VERSION = "11.4.2";
-const PUBLICATION_VERIFIER_ARTIFACT = "release-publication-verifier";
 const PUBLICATION_VERIFIER_JOB = "verify-publications";
+/** Job that verifies the tagged source and runs optional release validation. */
+export const RELEASE_VALIDATION_JOB = "validate-release";
+/** Job that builds the npm publication artifacts. */
+export const NPM_BUILD_JOB = "build-npm";
+/** Job that builds the Python publication artifacts. */
+export const PYTHON_BUILD_JOB = "build-python";
+/** Job that builds the documentation artifact. */
+export const DOCS_BUILD_JOB = "build-docs";
 const releaseTagPrefixes = new WeakMap<DBXToolsJavaScriptProject, string>();
 const releaseWorkflows = new WeakMap<DBXToolsJavaScriptProject, GithubWorkflow>();
 const docsWorkflows = new WeakMap<DBXToolsJavaScriptProject, GithubWorkflow>();
@@ -87,8 +93,8 @@ export function releaseCondition(prerequisites: readonly string[] = []): string 
   return `\${{ always() && !cancelled() && ${prerequisites.map((condition) => `(${condition})`).join(" && ")} }}`;
 }
 
-/** Gate shared-build steps using the same per-run flag, preserving their existing conditions. */
-export function releaseBuildSteps(
+/** Gate validation steps using the per-run selection emitted by release context verification. */
+export function releaseValidationSteps(
   flag: keyof ReleaseStepSelection,
   steps: readonly JobStep[],
 ): JobStep[] {
@@ -96,6 +102,19 @@ export function releaseBuildSteps(
     ...step,
     if: `\${{ success() && steps.release.outputs.${flag} == 'true'${step.if ? ` && (${step.if.replace(/^\s*\$\{\{\s*|\s*\}\}\s*$/g, "")})` : ""} }}`,
   }));
+}
+
+/** Cache Bun's immutable package downloads between release jobs. */
+function bunInstallCacheStep(): JobStep {
+  return {
+    name: "Cache Bun installs",
+    uses: "actions/cache@v4",
+    with: {
+      path: "~/.bun/install/cache",
+      key: "${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}",
+      "restore-keys": "${{ runner.os }}-bun-",
+    },
+  };
 }
 
 /** Artifact-only publication runtime and npm authentication; no workspace installation. */
@@ -184,10 +203,9 @@ function publicationRegistryJobs(workflow: GithubWorkflow): string[] {
 }
 
 function publisherPrerequisites(registryJobs: readonly string[]): string[] {
-  return registryJobs.map((name) => {
-    const output = name === "publish-node" ? "npm" : "pypi";
-    return `needs['build-release'].outputs.${output} != 'true' || needs['${name}'].result == 'success'`;
-  });
+  return registryJobs.map(
+    (name) => `(needs['${name}'].result == 'success' || needs['${name}'].result == 'skipped')`,
+  );
 }
 
 /**
@@ -201,10 +219,9 @@ function refreshReleaseOrdering(workflow: GithubWorkflow): void {
   if (docs) {
     workflow.updateJob(DOCS_JOB, {
       ...docs,
-      needs: ["build-release", ...registryJobs],
+      needs: [DOCS_BUILD_JOB, ...registryJobs],
       if: releaseCondition([
-        "needs['build-release'].result == 'success'",
-        "needs['build-release'].outputs.docs == 'true'",
+        `needs['${DOCS_BUILD_JOB}'].result == 'success'`,
         ...publisherPrerequisites(registryJobs),
       ]),
     });
@@ -213,7 +230,7 @@ function refreshReleaseOrdering(workflow: GithubWorkflow): void {
   if (verifier) {
     workflow.updateJob(PUBLICATION_VERIFIER_JOB, {
       ...verifier,
-      needs: ["build-release", ...registryJobs, ...(docs ? [DOCS_JOB] : [])],
+      needs: [...registryJobs],
     });
   }
 }
@@ -233,33 +250,39 @@ export function refreshPublicationVerification(project: DBXToolsJavaScriptProjec
   const registryJobs = publicationRegistryJobs(workflow);
   if (registryJobs.length === 0) return;
   const hasNpm = registryJobs.includes("publish-node");
-  const hasPypi = registryJobs.some((name) => name.startsWith("publish-pypi-"));
-  const selected = [
-    ...(hasNpm ? ["needs['build-release'].outputs.npm == 'true'"] : []),
-    ...(hasPypi ? ["needs['build-release'].outputs.pypi == 'true'"] : []),
-  ].join(" || ");
+  const pypiJobs = registryJobs.filter((name) => name.startsWith("publish-pypi-"));
+  const hasPypi = pypiJobs.length > 0;
+  const selected = registryJobs.map((name) => `needs['${name}'].result == 'success'`).join(" || ");
   const prerequisites = publisherPrerequisites(registryJobs);
+  const releaseVersion = `\${{ ${registryJobs
+    .map((name) => `needs['${name}'].outputs.release_version`)
+    .join(" || ")} }}`;
+  const pypiSucceeded = pypiJobs.map((name) => `needs['${name}'].result == 'success'`).join(" || ");
   const job: Job = {
-    if: releaseCondition([
-      "needs['build-release'].result == 'success'",
-      selected,
-      ...prerequisites,
-    ]),
-    needs: ["build-release", ...registryJobs],
+    if: releaseCondition([`(${selected})`, ...prerequisites]),
+    needs: [...registryJobs],
     runsOn: ["ubuntu-latest"],
     permissions: { contents: JobPermission.READ },
     timeoutMinutes: Math.ceil(PUBLICATION_WAIT_TIMEOUT_SECONDS / 60) + 5,
     steps: [
       {
-        name: "Download publication verifier",
-        uses: github.ActionRefs.ACTIONS_DOWNLOAD_ARTIFACT,
-        with: { name: PUBLICATION_VERIFIER_ARTIFACT, path: ".release/verifier" },
+        ...github.WorkflowSteps.checkout({
+          name: "Checkout release source",
+          with: { ref: "${{ github.ref_name }}", fetchDepth: 1 },
+        }),
       },
+      bunInstallCacheStep(),
+      {
+        name: "Setup Bun",
+        uses: github.ActionRefs.OVEN_SH_SETUP_BUN,
+        with: { "bun-version": BUN_VERSION },
+      },
+      { name: "Install dependencies", run: "bun install --frozen-lockfile" },
       ...(hasNpm
         ? [
             {
               name: "Download npm archives",
-              if: "${{ needs.build-release.outputs.npm == 'true' }}",
+              if: "${{ needs['publish-node'].result == 'success' }}",
               uses: github.ActionRefs.ACTIONS_DOWNLOAD_ARTIFACT,
               with: { name: "release-npm", path: ".release/npm" },
             },
@@ -269,7 +292,7 @@ export function refreshPublicationVerification(project: DBXToolsJavaScriptProjec
         ? [
             {
               name: "Download Python distributions",
-              if: "${{ needs.build-release.outputs.pypi == 'true' }}",
+              if: `\${{ ${pypiSucceeded} }}`,
               uses: github.ActionRefs.ACTIONS_DOWNLOAD_ARTIFACT,
               with: {
                 pattern: "release-python-*",
@@ -280,17 +303,12 @@ export function refreshPublicationVerification(project: DBXToolsJavaScriptProjec
           ]
         : []),
       {
-        name: "Setup Bun",
-        uses: github.ActionRefs.OVEN_SH_SETUP_BUN,
-        with: { "bun-version": BUN_VERSION },
-      },
-      {
         name: "Wait for public package availability",
         shell: "bash",
         env: {
-          RELEASE_VERSION,
-          VERIFY_NPM: hasNpm ? "${{ needs.build-release.outputs.npm }}" : "false",
-          VERIFY_PYPI: hasPypi ? "${{ needs.build-release.outputs.pypi }}" : "false",
+          RELEASE_VERSION: releaseVersion,
+          VERIFY_NPM: hasNpm ? "${{ needs['publish-node'].result == 'success' }}" : "false",
+          VERIFY_PYPI: hasPypi ? `\${{ ${pypiSucceeded} }}` : "false",
         },
         // prettier-ignore
         run: dedent(
@@ -303,7 +321,7 @@ export function refreshPublicationVerification(project: DBXToolsJavaScriptProjec
             if [[ "$VERIFY_PYPI" == "true" ]]; then
               args+=(--pypi-directory .release/python)
             fi
-            bun .release/verifier/verify-publications.mjs "\${args[@]}"
+            bun projen/tasks/verify-publications.ts "\${args[@]}"
           `
           // ============================================================================
         ),
@@ -318,7 +336,21 @@ export function refreshPublicationVerification(project: DBXToolsJavaScriptProjec
   refreshReleaseOrdering(workflow);
 }
 
-function releaseBuildJob(
+function releaseCheckoutSteps(project: DBXToolsJavaScriptProject, name: string): JobStep[] {
+  return [
+    github.WorkflowSteps.checkout({
+      name,
+      with: {
+        ref: "${{ github.ref_name }}",
+        fetchDepth: 0,
+      },
+    }),
+    bunInstallCacheStep(),
+    ...project.renderWorkflowSetup({ mutable: false }),
+  ];
+}
+
+function releaseValidationJob(
   project: DBXToolsJavaScriptProject,
   tagPrefix: string,
   releaseBranch: string,
@@ -342,14 +374,7 @@ function releaseBuildJob(
       docs: { stepId: "release", outputName: "docs" },
     },
     steps: [
-      github.WorkflowSteps.checkout({
-        name: "Checkout release source",
-        with: {
-          ref: "${{ github.ref_name }}",
-          fetchDepth: 0,
-        },
-      }),
-      ...project.renderWorkflowSetup({ mutable: false }),
+      ...releaseCheckoutSteps(project, "Checkout release source"),
       {
         name: "Verify release context",
         id: "release",
@@ -381,65 +406,90 @@ function releaseBuildJob(
       },
       { name: "Verify workspace versions", run: "bun run version:check" },
       ...(options.setupSteps ?? []),
-      ...releaseBuildSteps(
+      ...releaseValidationSteps(
         "validation",
         (options.validationTasks ?? []).map((task) => ({
           name: `Validate ${task}`,
           run: `bun run ${task}`,
         })),
       ),
-      ...(options.nodeRelease === false
-        ? []
-        : releaseBuildSteps("npm", [
-            {
-              name: "Build npm archives",
-              env: { RELEASE_VERSION: "${{ steps.release.outputs.release_version }}" },
-              run: [
-                "bun run compile",
-                'bun node_modules/@dbx-tools/projen/tasks/publish.ts "$RELEASE_VERSION" --skip-compile --output .release/npm',
-                "bun build node_modules/@dbx-tools/projen/tasks/publish-npm.ts --target=bun --outfile=.release/npm/publish-npm.mjs",
-              ].join("\n"),
-            },
-            {
-              name: "Upload npm archives",
-              uses: github.ActionRefs.ACTIONS_UPLOAD_ARTIFACT,
-              with: { name: "release-npm", path: ".release/npm", "if-no-files-found": "error" },
-            },
-          ])),
-      {
-        name: "Build publication verifier",
-        if: "${{ success() && (steps.release.outputs.npm == 'true' || steps.release.outputs.pypi == 'true') }}",
-        run: [
-          "mkdir -p .release/verifier",
-          "bun build node_modules/@dbx-tools/projen/tasks/verify-publications.ts --target=bun --outfile=.release/verifier/verify-publications.mjs",
-        ].join("\n"),
-      },
-      {
-        name: "Upload publication verifier",
-        if: "${{ success() && (steps.release.outputs.npm == 'true' || steps.release.outputs.pypi == 'true') }}",
-        uses: github.ActionRefs.ACTIONS_UPLOAD_ARTIFACT,
-        with: {
-          name: PUBLICATION_VERIFIER_ARTIFACT,
-          path: ".release/verifier/verify-publications.mjs",
-          "if-no-files-found": "error",
-        },
-      },
-      ...(options.docs ? releaseBuildSteps("docs", docsBuildSteps(options.docs)) : []),
     ],
   };
 }
 
-function nodePublishJob(): Job {
+function releaseArtifactBuildJob(
+  project: DBXToolsJavaScriptProject,
+  flag: "npm" | "pypi" | "docs",
+  steps: readonly JobStep[],
+  options: {
+    readonly env?: Readonly<Record<string, string>>;
+    readonly setupSteps?: readonly JobStep[];
+  } = {},
+): Job {
   return {
     if: releaseCondition([
-      "needs['build-release'].result == 'success'",
-      "needs['build-release'].outputs.npm == 'true'",
+      `needs['${RELEASE_VALIDATION_JOB}'].result == 'success'`,
+      `needs['${RELEASE_VALIDATION_JOB}'].outputs.${flag} == 'true'`,
     ]),
-    needs: ["build-release"],
+    needs: [RELEASE_VALIDATION_JOB],
+    runsOn: ["ubuntu-latest"],
+    permissions: { contents: JobPermission.READ },
+    timeoutMinutes: 60,
+    env: {
+      CI: "true",
+      ...RELEASE_INSTALL_ENV,
+      ...options.env,
+    },
+    outputs: {
+      release_version: { stepId: "release", outputName: "release_version" },
+    },
+    steps: [
+      ...releaseCheckoutSteps(project, `Checkout ${flag} release source`),
+      ...(options.setupSteps ?? []),
+      {
+        name: "Expose release context",
+        id: "release",
+        shell: "bash",
+        env: {
+          RELEASE_VERSION: `\${{ needs['${RELEASE_VALIDATION_JOB}'].outputs.release_version }}`,
+        },
+        run: 'echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"',
+      },
+      ...steps,
+    ],
+  };
+}
+
+function npmBuildSteps(): JobStep[] {
+  return [
+    {
+      name: "Build npm archives",
+      env: { RELEASE_VERSION: "${{ steps.release.outputs.release_version }}" },
+      run: [
+        "bun run compile",
+        'bun node_modules/@dbx-tools/projen/tasks/publish.ts "$RELEASE_VERSION" --skip-compile --output .release/npm',
+        "bun build node_modules/@dbx-tools/projen/tasks/publish-npm.ts --target=bun --outfile=.release/npm/publish-npm.mjs",
+      ].join("\n"),
+    },
+    {
+      name: "Upload npm archives",
+      uses: github.ActionRefs.ACTIONS_UPLOAD_ARTIFACT,
+      with: { name: "release-npm", path: ".release/npm", "if-no-files-found": "error" },
+    },
+  ];
+}
+
+function nodePublishJob(): Job {
+  return {
+    if: releaseCondition([`needs['${NPM_BUILD_JOB}'].result == 'success'`]),
+    needs: [NPM_BUILD_JOB],
     runsOn: ["ubuntu-latest"],
     permissions: { contents: JobPermission.READ, idToken: JobPermission.WRITE },
     timeoutMinutes: 30,
     env: { CI: "true" },
+    outputs: {
+      release_version: { stepId: "release", outputName: "release_version" },
+    },
     steps: [
       {
         name: "Download npm archives",
@@ -450,27 +500,27 @@ function nodePublishJob(): Job {
       {
         name: "Publish npm workspace",
         env: {
-          RELEASE_VERSION,
+          RELEASE_VERSION: `\${{ needs['${NPM_BUILD_JOB}'].outputs.release_version }}`,
           NODE_AUTH_TOKEN: "${{ secrets.NPM_TOKEN }}",
           NPM_CONFIG_PROVENANCE: "true",
         },
         run: 'bun .release/npm/publish-npm.mjs --directory .release/npm --version "$RELEASE_VERSION"',
+      },
+      {
+        name: "Expose release version",
+        id: "release",
+        shell: "bash",
+        env: {
+          RELEASE_VERSION: `\${{ needs['${NPM_BUILD_JOB}'].outputs.release_version }}`,
+        },
+        run: 'echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"',
       },
     ],
   };
 }
 
 function addDocsJobs(workflow: GithubWorkflow): void {
-  workflow.addJob(
-    DOCS_JOB,
-    docsDeployJob(
-      ["build-release"],
-      releaseCondition([
-        "needs['build-release'].result == 'success'",
-        "needs['build-release'].outputs.docs == 'true'",
-      ]),
-    ),
-  );
+  workflow.addJob(DOCS_JOB, docsDeployJob([DOCS_BUILD_JOB]));
   refreshReleaseOrdering(workflow);
 }
 
@@ -506,6 +556,7 @@ function addManualDocsWorkflow(
         name: "Checkout documentation source",
         with: { ref: releaseBranch, fetchDepth: 0 },
       }),
+      bunInstallCacheStep(),
       ...project.renderWorkflowSetup({ mutable: false }),
       ...setupSteps,
       ...docsBuildSteps(docs),
@@ -566,12 +617,27 @@ export class DBXToolsRelease extends Component {
       push: { tags: [`${tagPrefix}*`] },
     });
     workflow.file?.addOverride("permissions.contents", "read");
-    workflow.addJob("build-release", releaseBuildJob(project, tagPrefix, releaseBranch, options));
+    workflow.addJob(
+      RELEASE_VALIDATION_JOB,
+      releaseValidationJob(project, tagPrefix, releaseBranch, options),
+    );
     if (options.nodeRelease !== false) {
+      workflow.addJob(NPM_BUILD_JOB, releaseArtifactBuildJob(project, "npm", npmBuildSteps()));
       workflow.addJob("publish-node", nodePublishJob());
     }
+    workflow.addJob(
+      PYTHON_BUILD_JOB,
+      releaseArtifactBuildJob(project, "pypi", [], { setupSteps: options.setupSteps }),
+    );
     refreshPublicationVerification(project);
     if (options.docs) {
+      workflow.addJob(
+        DOCS_BUILD_JOB,
+        releaseArtifactBuildJob(project, "docs", docsBuildSteps(options.docs), {
+          env: docsEnvironment(options.docs),
+          setupSteps: options.setupSteps,
+        }),
+      );
       addDocsJobs(workflow);
       if (options.docs.manualDeploy) {
         addManualDocsWorkflow(project, releaseBranch, options.docs, options.setupSteps ?? []);

@@ -130,9 +130,9 @@ describe("workspace version synthesis", () => {
         join(outdir, ".projenrc.ts"),
         [
           'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
-          'const countPath = process.env.SYNTH_COUNT_PATH!;',
+          "const countPath = process.env.SYNTH_COUNT_PATH!;",
           'const count = existsSync(countPath) ? Number(readFileSync(countPath, "utf8")) : 0;',
-          'writeFileSync(countPath, String(count + 1));',
+          "writeFileSync(countPath, String(count + 1));",
           'writeFileSync("generated.txt", readFileSync("VERSION", "utf8"));',
           "",
         ].join("\n"),

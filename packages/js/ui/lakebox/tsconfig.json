@@ -34,6 +34,8 @@
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,
     "jsx": "react-jsx",
+    "incremental": true,
+    "tsBuildInfoFile": "../../../../.tmp/tsbuildinfo/packages-js-ui-lakebox-project.tsbuildinfo",
     "noEmit": true
   },
   "include": [
