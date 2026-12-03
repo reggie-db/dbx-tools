@@ -1,6 +1,5 @@
 #!/usr/bin/env -S bun
 /** Run the configured release transaction. */
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serializeArgs } from "@dbx-tools/cli-args";
 import {
@@ -8,14 +7,19 @@ import {
   type ProjectGhAccount,
   resolveProjectGhAccount,
 } from "@dbx-tools/core";
-import { log, parse, sleep } from "@dbx-tools/shared-core";
+import { log, parse, sleep, toError } from "@dbx-tools/shared-core";
 import type { Command } from "commander";
 import { z } from "zod";
 import { parsedTaskOptions, runTaskMain, taskCommand } from "./cli.ts";
 import { publishLocalRelease } from "./local-publish.ts";
 import { writeReleaseNotes } from "./release-notes.ts";
 import { assertReleaseVersion } from "./release-version.ts";
-import { captureTaskCommand, runTaskCommand, taskCommandSucceeds } from "../src/_task-command.ts";
+import {
+  captureTaskCommand,
+  runTaskCommand,
+  taskCommandSucceeds,
+  tryTaskCommand,
+} from "../src/_task-command.ts";
 import { RELEASE_INSTALL_ENV, RELEASE_WORKFLOW_FILE } from "../src/release-context.ts";
 import {
   RELEASE_INSTALL_MODES,
@@ -240,11 +244,11 @@ export async function watchReleaseGithubActions(
       { env: { ...account.env, GH_PAGER: "cat" } },
     );
   } catch (error) {
-    runTaskCommand(
+    tryTaskCommand(
       root,
       "gh",
       ["run", "view", String(run.databaseId), "--repo", repository, "--log-failed"],
-      { env: { ...account.env, GH_PAGER: "cat" }, check: false },
+      { env: { ...account.env, GH_PAGER: "cat" } },
     );
     throw error;
   }
