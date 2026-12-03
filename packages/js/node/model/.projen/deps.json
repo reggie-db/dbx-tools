@@ -11,6 +11,11 @@
       "type": "build"
     },
     {
+      "name": "@chanx-js/client",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@databricks/appkit",
       "version": "catalog:",
       "type": "runtime"
@@ -57,6 +62,11 @@
     },
     {
       "name": "fuse.js",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "pynect",
       "version": "catalog:",
       "type": "runtime"
     }
