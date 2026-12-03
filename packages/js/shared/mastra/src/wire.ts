@@ -84,13 +84,52 @@ const CatalogPriceWireSchema = CatalogPriceSchema as unknown as z.ZodType<Price>
  *   - `backgroundTurns`: whether turns use Mastra evented durable execution
  *     and can be observed after the initiating HTTP stream disconnects.
  *     Defaults to `false` for compatibility with older servers.
- *   - `followUpSuggestions`: post-turn source policy. Defaults to `"none"`.
+ *   - `followUpSources`: which post-turn suggestion sources are enabled, as
+ *     booleans. AppKit redacts any client-config string that matches a
+ *     server environment value, and a mode string such as `"auto"` collides
+ *     with ordinary settings like `MASTRA_GENIE_IDENTITY=auto`, so the policy
+ *     crosses the wire as flags and {@link followUpSuggestionMode} rebuilds it.
  *   - `followUpSuggestionLimit`: maximum rendered post-turn questions.
  */
 /** Post-turn follow-up sources enabled for a browser client. */
 export const FollowUpSuggestionModeSchema = z.enum(["none", "genie", "generated", "auto"]);
 /** Post-turn follow-up sources enabled for a browser client. */
 export type FollowUpSuggestionMode = z.infer<typeof FollowUpSuggestionModeSchema>;
+
+/** Post-turn suggestion sources published to the browser as redaction-proof flags. */
+export const FollowUpSuggestionSourcesSchema = z
+  .object({
+    genie: z.boolean().default(false).describe("Whether Genie-native follow-up questions render."),
+    generated: z
+      .boolean()
+      .default(false)
+      .describe("Whether the client requests model-generated follow-up questions."),
+  })
+  .describe("Post-turn suggestion sources enabled for the client.");
+/** Post-turn suggestion sources published to the browser. */
+export type FollowUpSuggestionSources = z.input<typeof FollowUpSuggestionSourcesSchema>;
+
+/** Flags that publish one follow-up suggestion mode. */
+export function followUpSuggestionSources(
+  mode: FollowUpSuggestionMode,
+): Required<FollowUpSuggestionSources> {
+  return {
+    genie: mode === "genie" || mode === "auto",
+    generated: mode === "generated" || mode === "auto",
+  };
+}
+
+/** Rebuild the follow-up suggestion mode from its published flags. */
+export function followUpSuggestionMode(
+  sources: FollowUpSuggestionSources | undefined,
+): FollowUpSuggestionMode {
+  const genie = sources?.genie ?? false;
+  const generated = sources?.generated ?? false;
+  if (genie && generated) return "auto";
+  if (generated) return "generated";
+  if (genie) return "genie";
+  return "none";
+}
 
 export const MastraClientConfigSchema = z
   .object({
@@ -108,9 +147,10 @@ export const MastraClientConfigSchema = z
       .boolean()
       .default(false)
       .describe("Whether agent turns continue through durable background execution."),
-    followUpSuggestions: FollowUpSuggestionModeSchema.default("none").describe(
-      "Post-turn suggestion sources available to the client.",
-    ),
+    followUpSources: FollowUpSuggestionSourcesSchema.default({
+      genie: false,
+      generated: false,
+    }).describe("Post-turn suggestion sources available to the client."),
     followUpSuggestionLimit: z
       .number()
       .int()

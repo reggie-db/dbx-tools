@@ -56,6 +56,7 @@ import type { Workspace } from "@mastra/core/workspace";
 import { createSkillTools, createWorkspaceTools } from "@mastra/core/workspace";
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 
+import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
 import {
   bindDatabricksWorkspaceContext,
   databricksWorkspace,
@@ -1053,8 +1054,10 @@ export async function buildAgents(opts: {
         ...(toolSearchProcessor ? [toolSearchProcessor] : []),
         ...workspaceSkillInputProcessors(workspace, config),
       ],
+      maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
       outputProcessors: [
         toolErrorLoggingProcessor(log),
+        emptyAnswerRetryProcessor(log),
         ...(followUpProcessor ? [followUpProcessor] : []),
         ...outputProcessorFactories.flatMap((factory) => {
           const processor = factory(id);

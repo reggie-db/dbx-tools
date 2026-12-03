@@ -4,7 +4,7 @@
  * turn's span waterfall from a local Phoenix instance.
  *
  * Usage:
- *   bun scripts/chat-trace-probe.ts [--prompt "print hello"] [--turns 2]
+ *   bun scripts/chat-trace-probe.ts [--prompt "print hello"]... [--turns 2]
  *     [--agent support] [--app http://127.0.0.1:8000]
  *     [--phoenix http://127.0.0.1:6006] [--project default]
  *     [--min-ms 50] [--trace <traceId>] [--server-follow-ups]
@@ -15,6 +15,17 @@
  * while `terminalFinish` reports the real `finish`. The probe reads through
  * `[DONE]` so post-turn work stays visible.
  *
+ * Repeat `--prompt` to send a different message on each turn, in order; the
+ * turn count then defaults to the number of prompts. A turn that has not ended
+ * within `--turn-timeout` seconds is aborted and reported with its last chunks,
+ * so a hung stream shows where it stopped. Repeat `--header "Name: value"` to
+ * add request headers, such as a bearer token for a deployed app.
+ *
+ * `--reconnect-after <chunk-type>` drops the chat stream on the first chunk of
+ * that type in each turn, then re-attaches through the durable run-observe
+ * route exactly as the chat UI does after a disconnect. The timeline marks the
+ * switch with `<reconnected>`.
+ *
  * The demo must export OTLP to Phoenix (`OTEL_EXPORTER_OTLP_ENDPOINT`).
  * `--trace` skips sending and prints an existing trace.
  */
@@ -23,8 +34,11 @@ import { parseArgs } from "node:util";
 
 const { values: args } = parseArgs({
   options: {
-    prompt: { type: "string", default: "print hello" },
-    turns: { type: "string", default: "2" },
+    prompt: { type: "string", multiple: true, default: ["print hello"] },
+    turns: { type: "string" },
+    "turn-timeout": { type: "string", default: "180" },
+    header: { type: "string", multiple: true, default: [] },
+    "reconnect-after": { type: "string" },
     agent: { type: "string", default: "support" },
     app: { type: "string", default: "http://127.0.0.1:8000" },
     phoenix: { type: "string", default: "http://127.0.0.1:6006" },
@@ -50,6 +64,8 @@ interface PhoenixSpan {
 /** One streamed chat turn measured from the client side. */
 interface TurnResult {
   turn: number;
+  prompt: string;
+  timedOut: boolean;
   traceId: string | null;
   totalMs: number;
   firstByteMs: number;
@@ -66,18 +82,43 @@ interface TurnResult {
 }
 
 const minMs = Number(args["min-ms"]);
+const prompts = args.prompt;
+const turnTimeoutMs = Number(args["turn-timeout"]) * 1000;
+
+/** Extra request headers parsed from repeated `--header "Name: value"` flags. */
+const extraHeaders = Object.fromEntries(
+  args.header.map((header) => {
+    const separator = header.indexOf(":");
+    if (separator <= 0) throw new Error(`--header must look like "Name: value": ${header}`);
+    return [header.slice(0, separator).trim(), header.slice(separator + 1).trim()];
+  }),
+);
+
+/** Prompt sent on a one-based turn, cycling through the supplied prompts. */
+const promptForTurn = (turn: number): string => prompts[(turn - 1) % prompts.length]!;
 
 async function sendTurn(turn: number, threadId: string): Promise<TurnResult> {
+  const prompt = promptForTurn(turn);
   const started = performance.now();
+  const timeout = AbortSignal.timeout(turnTimeoutMs);
+  const runId = crypto.randomUUID();
+  const chatHeaders = {
+    ...extraHeaders,
+    "content-type": "application/json",
+    "x-mastra-thread-id": threadId,
+  };
+  const initial = new AbortController();
   const response = await fetch(`${args.app}/api/mastra/chat/${args.agent}`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-mastra-thread-id": threadId },
+    signal: AbortSignal.any([timeout, initial.signal]),
+    headers: chatHeaders,
     body: JSON.stringify({
+      runId,
       messages: [
         {
           id: `probe-${turn}-${Date.now()}`,
           role: "user",
-          parts: [{ type: "text", text: args.prompt }],
+          parts: [{ type: "text", text: prompt }],
         },
       ],
       ...(args["server-follow-ups"] ? {} : { generateFollowUpSuggestions: false }),
@@ -88,6 +129,8 @@ async function sendTurn(turn: number, threadId: string): Promise<TurnResult> {
   }
   const result: TurnResult = {
     turn,
+    prompt,
+    timedOut: false,
     traceId: null,
     totalMs: 0,
     firstByteMs: 0,
@@ -113,14 +156,14 @@ async function sendTurn(turn: number, threadId: string): Promise<TurnResult> {
       try {
         const suggestionResponse = await fetch(`${args.app}/api/mastra/suggestions/generate`, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { ...extraHeaders, "content-type": "application/json" },
           body: JSON.stringify({
             context: {
-              "User message": args.prompt,
+              "User message": prompt,
               "Assistant answer": assistantText,
             },
             maxSuggestions: 3,
-            existingSuggestions: [args.prompt],
+            existingSuggestions: [prompt],
           }),
         });
         if (!suggestionResponse.ok) {
@@ -135,62 +178,106 @@ async function sendTurn(turn: number, threadId: string): Promise<TurnResult> {
       }
     })();
   };
-  for await (const bytes of response.body) {
-    const now = performance.now() - started;
-    if (!sawByte) {
-      result.firstByteMs = now;
-      sawByte = true;
-    }
-    buffer += decoder.decode(bytes, { stream: true });
-    let index: number;
-    while ((index = buffer.indexOf("\n\n")) >= 0) {
-      const frame = buffer.slice(0, index);
-      buffer = buffer.slice(index + 2);
-      const data = frame
-        .split("\n")
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(5).trim())
-        .join("");
-      if (!data) continue;
-      if (data === "[DONE]") {
-        result.chunkTimeline.push(`${now.toFixed(0).padStart(6)}ms [DONE]`);
-        continue;
+  let reconnected = false;
+  try {
+    await readFrames(response.body);
+    if (reconnected) {
+      const observed = await fetch(`${args.app}/api/mastra/chat/${args.agent}/runs/${runId}`, {
+        signal: timeout,
+        headers: chatHeaders,
+      });
+      result.chunkTimeline.push(
+        `${(performance.now() - started).toFixed(0).padStart(6)}ms <reconnected HTTP ${observed.status}>`,
+      );
+      if (!observed.ok || !observed.body) {
+        throw new Error(`turn ${turn}: observe HTTP ${observed.status} ${await observed.text()}`);
       }
-      try {
-        const chunk = JSON.parse(data) as {
-          type?: string;
-          delta?: string;
-          data?: { traceId?: string };
-        };
-        const type = chunk.type ?? "?";
-        result.chunkTypes.set(type, (result.chunkTypes.get(type) ?? 0) + 1);
-        if (type === "text-delta") {
-          if (result.firstTextMs === null) result.firstTextMs = now;
-          if (typeof chunk.delta === "string") assistantText += chunk.delta;
-        }
-        if (
-          (type === "data-response-complete" || type === "finish" || type === "abort") &&
-          result.visibleDoneMs === null
-        ) {
-          result.visibleDoneMs = now;
-          startClientSuggestions(now);
-        }
-        if (type === "finish" && result.terminalFinishMs === null) {
-          result.terminalFinishMs = now;
-        }
-        if (type === "data-mlflow-trace" && chunk.data?.traceId)
-          result.traceId = chunk.data.traceId.replace(/^tr-/, "");
-        const last = result.chunkTimeline.at(-1);
-        if (!last?.endsWith(` ${type}`)) {
-          result.chunkTimeline.push(`${now.toFixed(0).padStart(6)}ms ${type}`);
-        }
-      } catch {
-        result.chunkTimeline.push(`${now.toFixed(0).padStart(6)}ms <unparsed>`);
-      }
+      buffer = "";
+      await readFrames(observed.body);
     }
+  } catch (error) {
+    if (!timeout.aborted) throw error;
+    result.timedOut = true;
+    result.chunkTimeline.push(
+      `${(performance.now() - started).toFixed(0).padStart(6)}ms <timed out after ${turnTimeoutMs}ms>`,
+    );
   }
   result.totalMs = performance.now() - started;
   return result;
+
+  async function readFrames(body: ReadableStream<Uint8Array>): Promise<void> {
+    const reader = body.getReader();
+    while (true) {
+      let next: ReadableStreamReadResult<Uint8Array>;
+      try {
+        next = await reader.read();
+      } catch (error) {
+        if (reconnected && initial.signal.aborted && !timeout.aborted) return;
+        throw error;
+      }
+      if (next.done) return;
+      const bytes = next.value;
+      const now = performance.now() - started;
+      if (!sawByte) {
+        result.firstByteMs = now;
+        sawByte = true;
+      }
+      buffer += decoder.decode(bytes, { stream: true });
+      let index: number;
+      while ((index = buffer.indexOf("\n\n")) >= 0) {
+        const frame = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        const data = frame
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim())
+          .join("");
+        if (!data) continue;
+        if (data === "[DONE]") {
+          result.chunkTimeline.push(`${now.toFixed(0).padStart(6)}ms [DONE]`);
+          continue;
+        }
+        try {
+          const chunk = JSON.parse(data) as {
+            type?: string;
+            delta?: string;
+            data?: { traceId?: string };
+          };
+          const type = chunk.type ?? "?";
+          result.chunkTypes.set(type, (result.chunkTypes.get(type) ?? 0) + 1);
+          if (type === "text-delta") {
+            if (result.firstTextMs === null) result.firstTextMs = now;
+            if (typeof chunk.delta === "string") assistantText += chunk.delta;
+          }
+          if (
+            (type === "data-response-complete" || type === "finish" || type === "abort") &&
+            result.visibleDoneMs === null
+          ) {
+            result.visibleDoneMs = now;
+            startClientSuggestions(now);
+          }
+          if (type === "finish" && result.terminalFinishMs === null) {
+            result.terminalFinishMs = now;
+          }
+          if (type === "data-mlflow-trace" && chunk.data?.traceId)
+            result.traceId = chunk.data.traceId.replace(/^tr-/, "");
+          const last = result.chunkTimeline.at(-1);
+          if (!last?.endsWith(` ${type}`)) {
+            result.chunkTimeline.push(`${now.toFixed(0).padStart(6)}ms ${type}`);
+          }
+          if (!reconnected && type === args["reconnect-after"]) {
+            reconnected = true;
+            result.chunkTimeline.push(`${now.toFixed(0).padStart(6)}ms <disconnecting>`);
+            initial.abort();
+            await reader.cancel().catch(() => undefined);
+            return;
+          }
+        } catch {
+          result.chunkTimeline.push(`${now.toFixed(0).padStart(6)}ms <unparsed>`);
+        }
+      }
+    }
+  }
 }
 
 async function fetchSpans(sinceIso: string): Promise<PhoenixSpan[]> {
@@ -251,17 +338,20 @@ async function main(): Promise<void> {
   }
   const threadId = args.thread ?? `probe-${Date.now()}`;
   const results: TurnResult[] = [];
-  for (let turn = 1; turn <= Number(args.turns); turn++) {
-    results.push(await sendTurn(turn, threadId));
+  const turns = Number(args.turns ?? Math.max(2, prompts.length));
+  for (let turn = 1; turn <= turns; turn++) {
+    const result = await sendTurn(turn, threadId);
+    results.push(result);
+    if (result.timedOut) break;
   }
   await Promise.all(results.map((result) => result.suggestionSettled));
   // Give the batch span processor time to flush to Phoenix.
   await Bun.sleep(6_000);
   const spans = await fetchSpans(since);
-  console.log(`thread ${threadId} prompt ${JSON.stringify(args.prompt)}`);
+  console.log(`thread ${threadId}`);
   for (const result of results) {
     console.log(
-      `\n== turn ${result.turn} total ${result.totalMs.toFixed(0)}ms firstByte ${result.firstByteMs.toFixed(0)}ms firstText ${result.firstTextMs?.toFixed(0) ?? "-"}ms visibleDone ${result.visibleDoneMs?.toFixed(0) ?? "-"}ms terminalFinish ${result.terminalFinishMs?.toFixed(0) ?? "-"}ms trace ${result.traceId ?? "?"}`,
+      `\n== turn ${result.turn}${result.timedOut ? " TIMED OUT" : ""} prompt ${JSON.stringify(result.prompt)} total ${result.totalMs.toFixed(0)}ms firstByte ${result.firstByteMs.toFixed(0)}ms firstText ${result.firstTextMs?.toFixed(0) ?? "-"}ms visibleDone ${result.visibleDoneMs?.toFixed(0) ?? "-"}ms terminalFinish ${result.terminalFinishMs?.toFixed(0) ?? "-"}ms trace ${result.traceId ?? "?"}`,
     );
     console.log(
       `  suggestions start ${result.suggestionStartedMs?.toFixed(0) ?? "-"}ms finish ${result.suggestionFinishedMs?.toFixed(0) ?? "-"}ms count ${result.suggestionCount ?? "-"}${result.suggestionError ? ` error ${JSON.stringify(result.suggestionError)}` : ""}`,

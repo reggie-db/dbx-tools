@@ -24,6 +24,7 @@ import {
   StatementDataSchema,
   type GenieVisualizationEmbed,
   agentChatRoutePath,
+  followUpSuggestionMode,
   genieVisualizationImagePath,
 } from "@dbx-tools/shared-mastra";
 import type { ModelSource, ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
@@ -129,7 +130,7 @@ export class MastraPluginClient extends MastraClient {
     this.feedbackModes = config.feedbackModes ?? [];
     this.chatAlwaysAvailable = config.chatAlwaysAvailable ?? false;
     this.backgroundTurns = config.backgroundTurns ?? false;
-    this.followUpSuggestions = config.followUpSuggestions ?? "none";
+    this.followUpSuggestions = followUpSuggestionMode(config.followUpSources);
     this.followUpSuggestionLimit = config.followUpSuggestionLimit ?? 3;
   }
 

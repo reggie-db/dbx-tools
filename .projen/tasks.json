@@ -965,6 +965,7 @@
             "packages/js/node/appkit-mastra/test/chat.test.ts",
             "packages/js/node/appkit-mastra/test/config.test.ts",
             "packages/js/node/appkit-mastra/test/embed-route.test.ts",
+            "packages/js/node/appkit-mastra/test/empty-answer-retry.test.ts",
             "packages/js/node/appkit-mastra/test/eval.test.ts",
             "packages/js/node/appkit-mastra/test/feedback-mode.test.ts",
             "packages/js/node/appkit-mastra/test/filesystems.test.ts",

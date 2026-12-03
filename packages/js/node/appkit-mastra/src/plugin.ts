@@ -86,6 +86,7 @@ import {
   type GenieFeedbackRequest,
   MASTRA_ROUTES,
   MastraClientConfigSchema,
+  followUpSuggestionSources,
   genieRoutePath,
   GenieChatRequestSchema,
   GenieVisualizationModeSchema,
@@ -453,7 +454,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       // Reflect the agents actually registered so the browser never reconnects
       // to a run owned by a plain agent.
       backgroundTurns: backgroundTurnsAvailable(this.built?.agents ?? {}),
-      followUpSuggestions: followUps?.mode ?? "none",
+      followUpSources: followUpSuggestionSources(followUps?.mode ?? "none"),
       followUpSuggestionLimit: followUps?.limit ?? 3,
       // In `service-principal` mode the chat works for any caller who can open
       // the app, so a UI that hides chat behind an OBO-token probe should show

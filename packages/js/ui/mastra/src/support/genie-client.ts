@@ -51,10 +51,7 @@ export class GenieChatClient extends MastraPluginClient {
     this.alias = alias;
     this.visualizationMode = visualization;
     this.feedbackModes = config.feedbackModes?.includes("genie") ? ["genie"] : [];
-    this.followUpSuggestions =
-      config.followUpSuggestions === "genie" || config.followUpSuggestions === "auto"
-        ? "genie"
-        : "none";
+    this.followUpSuggestions = config.followUpSources?.genie ? "genie" : "none";
   }
 
   #url(...parts: string[]): string {
