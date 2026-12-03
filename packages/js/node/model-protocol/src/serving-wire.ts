@@ -352,9 +352,7 @@ export function repairResponsesResponseStream(
       completed_at: Math.floor(Date.now() / 1000),
       error: null,
       incomplete_details: null,
-      output: [...output.entries()]
-        .sort(([left], [right]) => left - right)
-        .map(([, item]) => item),
+      output: [...output.entries()].sort(([left], [right]) => left - right).map(([, item]) => item),
     };
     return {
       type: "response.completed",
@@ -381,9 +379,7 @@ export function repairResponsesResponseStream(
     completionTimer = undefined;
   };
 
-  const scheduleCompletion = (
-    controller: TransformStreamDefaultController<Uint8Array>,
-  ): void => {
+  const scheduleCompletion = (controller: TransformStreamDefaultController<Uint8Array>): void => {
     clearCompletionTimer();
     if (!completionEvent()) return;
     completionTimer = setTimeout(() => {

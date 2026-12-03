@@ -9,10 +9,7 @@ import { createOpenResponses } from "@ai-sdk/open-responses";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { invoke } from "@dbx-tools/model";
 import { parseRecord, trimToNull } from "@dbx-tools/shared-core";
-import {
-  type LanguageModelMiddleware,
-  wrapLanguageModel,
-} from "ai";
+import { type LanguageModelMiddleware, wrapLanguageModel } from "ai";
 import {
   repairAnthropicResponseStream,
   rewriteServingRequest,
@@ -88,11 +85,10 @@ const emptyToolInputMiddleware: LanguageModelMiddleware = {
   specificationVersion: "v4",
   async wrapStream({ doStream }) {
     const result = await doStream();
-    type StreamPart = Awaited<ReturnType<typeof doStream>>["stream"] extends ReadableStream<
-      infer Part
-    >
-      ? Part
-      : never;
+    type StreamPart =
+      Awaited<ReturnType<typeof doStream>>["stream"] extends ReadableStream<infer Part>
+        ? Part
+        : never;
     const input = new Map<string, boolean>();
     return {
       ...result,

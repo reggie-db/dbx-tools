@@ -2,11 +2,7 @@
 /** Run the configured release transaction. */
 import { fileURLToPath } from "node:url";
 import { serializeArgs } from "@dbx-tools/cli-args";
-import {
-  projectUtils,
-  type ProjectGhAccount,
-  resolveProjectGhAccount,
-} from "@dbx-tools/core";
+import { projectUtils, type ProjectGhAccount, resolveProjectGhAccount } from "@dbx-tools/core";
 import { log, parse, sleep, toError } from "@dbx-tools/shared-core";
 import type { Command } from "commander";
 import { z } from "zod";
@@ -87,11 +83,7 @@ function startReleaseNotesProcess(
 ): Promise<void> {
   const args = serializeArgs(options);
   const child = Bun.spawn(
-    [
-      process.execPath,
-      fileURLToPath(new URL("./release-notes.ts", import.meta.url)),
-      ...args,
-    ],
+    [process.execPath, fileURLToPath(new URL("./release-notes.ts", import.meta.url)), ...args],
     {
       cwd: options.root,
       stdout: "inherit",
