@@ -41,6 +41,14 @@ const GEMINI_UNSUPPORTED_SCHEMA_FIELDS: ReadonlySet<string> = new Set([
   "appkitTool",
 ]);
 
+const JSON_SCHEMA_MAP_FIELDS: ReadonlySet<string> = new Set([
+  "$defs",
+  "definitions",
+  "dependentSchemas",
+  "patternProperties",
+  "properties",
+]);
+
 /** Sanitize a serialized Chat Completions request when provider quirks require it. */
 export function rewriteServingBody(body: string, configuredModelId?: string): string {
   const parsed = parseRecord(body);
@@ -95,7 +103,7 @@ function sanitizeGeminiToolSchemas(request: Record<string, unknown>): boolean {
   return changed;
 }
 
-function stripSchemaFields(value: object): boolean {
+function stripSchemaFields(value: object, preserveKeys = false): boolean {
   let changed = false;
   if (Array.isArray(value)) {
     for (const item of value) {
@@ -105,12 +113,15 @@ function stripSchemaFields(value: object): boolean {
   }
   const record = value as Record<string, unknown>;
   for (const [key, child] of Object.entries(record)) {
-    if (GEMINI_UNSUPPORTED_SCHEMA_FIELDS.has(key)) {
+    if (!preserveKeys && GEMINI_UNSUPPORTED_SCHEMA_FIELDS.has(key)) {
       delete record[key];
       changed = true;
       continue;
     }
-    if (child && typeof child === "object") changed = stripSchemaFields(child) || changed;
+    if (child && typeof child === "object") {
+      changed =
+        stripSchemaFields(child, preserveKeys ? false : JSON_SCHEMA_MAP_FIELDS.has(key)) || changed;
+    }
   }
   return changed;
 }

@@ -128,6 +128,48 @@ describe("serving request sanitize", () => {
     });
   });
 
+  it("preserves property names that match unsupported Gemini schema metadata", () => {
+    const body = JSON.stringify({
+      model: "databricks-gemini-3-8-flash",
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "mount_volume",
+            parameters: {
+              type: "object",
+              properties: {
+                readOnly: { type: "boolean", readOnly: true },
+                appkitTool: { type: "string", appkitTool: true },
+              },
+              required: ["readOnly", "appkitTool"],
+            },
+          },
+        },
+      ],
+    });
+
+    assert.deepEqual(JSON.parse(rewriteServingBody(body)), {
+      model: "databricks-gemini-3-8-flash",
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "mount_volume",
+            parameters: {
+              type: "object",
+              properties: {
+                readOnly: { type: "boolean" },
+                appkitTool: { type: "string" },
+              },
+              required: ["readOnly", "appkitTool"],
+            },
+          },
+        },
+      ],
+    });
+  });
+
   it("does not remove Gemini-incompatible schema metadata for other model families", () => {
     const body = JSON.stringify({
       model: "databricks-gpt-6-astra",
