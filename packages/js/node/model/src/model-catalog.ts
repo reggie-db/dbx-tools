@@ -10,12 +10,13 @@
  * @module
  */
 
-import { fetchWorkspace, type WorkspaceFetchClient } from "@dbx-tools/databricks/fetch";
+import { fetchWorkspace, type WorkspaceFetchClient } from "@dbx-tools/auth/fetch";
 import {
   type CatalogModelRecord,
   type EffectiveModelCatalog,
   type ModelCatalogClient,
   type ModelServingClientOption,
+  type WorkspaceClientLike as CatalogWorkspaceClient,
 } from "@dbx-tools/dbx-model-catalog";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import {
@@ -59,7 +60,10 @@ export type ModularModelServingClient =
 
 /** Authenticated workspace surface required for catalogue discovery. */
 export type WorkspaceClientLike =
-  WorkspaceFetchClient | LegacyModelServingClient | ModularModelServingClient;
+  | CatalogWorkspaceClient
+  | WorkspaceFetchClient
+  | LegacyModelServingClient
+  | ModularModelServingClient;
 
 /** Default refresh interval for the catalog-owned workspace overlay. */
 export const DEFAULT_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -237,7 +241,7 @@ export function modelServingClientOption(
   client: WorkspaceClientLike,
   host: string,
 ): ModelServingClientOption {
-  if ("config" in client && "apiClient" in client) return client;
+  if (isCatalogWorkspaceClient(client)) return client;
   if ("modelServing" in client) {
     const transport = "fetch" in client ? client.fetch : client;
     if ("getHost" in transport && "authenticate" in transport) {
@@ -263,6 +267,13 @@ export function modelServingClientOption(
       },
     };
   }
+  if ("config" in client) {
+    return async () => {
+      const headers = new Headers();
+      await client.config.authenticate(headers);
+      return { host: String(await client.config.getHost()), headers };
+    };
+  }
   if ("getHost" in client && "authenticate" in client) {
     return async () => {
       const headers = new Headers();
@@ -271,6 +282,11 @@ export function modelServingClientOption(
     };
   }
   return async () => ({ host: client.host || host, headers: await client.headers() });
+}
+
+/** Whether a client is a full SDK `WorkspaceClient` that the catalog can use directly. */
+function isCatalogWorkspaceClient(client: WorkspaceClientLike): client is CatalogWorkspaceClient {
+  return "config" in client && "apiClient" in client;
 }
 
 /**

@@ -4,8 +4,20 @@
  * @module
  */
 
-import type { WorkspaceClient } from "@databricks/sdk-experimental";
-import { DEFAULT_ACCESS_TOKEN_HEADER, type AuthClient, WORKSPACE_ID_HEADER } from "@dbx-tools/auth";
+import type { AuthClient } from "../client.ts";
+import { DEFAULT_ACCESS_TOKEN_HEADER, WORKSPACE_ID_HEADER } from "../config.ts";
+
+/**
+ * The part of a Databricks SDK `WorkspaceClient` that {@link fetchWorkspace}
+ * uses: its config resolves the host and applies credentials. Declared here so
+ * `@dbx-tools/auth` does not depend on the SDK.
+ */
+export interface WorkspaceConfigClient {
+  readonly config: {
+    getHost(): string | URL | Promise<string | URL>;
+    authenticate(headers: Headers): void | Promise<void>;
+  };
+}
 
 /** Public host and authentication surface used by AppKit's modular client. */
 export interface WorkspaceHttpClient {
@@ -14,7 +26,7 @@ export interface WorkspaceHttpClient {
 }
 
 /** Authentication sources supported by {@link fetchWorkspace}. */
-export type WorkspaceFetchClient = WorkspaceClient | WorkspaceHttpClient | AuthClient;
+export type WorkspaceFetchClient = WorkspaceConfigClient | WorkspaceHttpClient | AuthClient;
 
 /** How {@link fetchWorkspace} treats credentials the caller already set. */
 export const WORKSPACE_HEADER_POLICIES = ["replace", "preserve"] as const;
@@ -119,7 +131,7 @@ async function workspaceUrl(client: WorkspaceFetchClient, input: string | URL): 
 }
 
 async function workspaceHost(client: WorkspaceFetchClient): Promise<string> {
-  if (isWorkspaceClient(client)) return (await client.config.getHost()).toString();
+  if (isWorkspaceClient(client)) return String(await client.config.getHost());
   if (isWorkspaceHttpClient(client)) return String(await client.getHost());
   return client.host;
 }
@@ -149,7 +161,7 @@ async function authenticate(
   return true;
 }
 
-function isWorkspaceClient(client: WorkspaceFetchClient): client is WorkspaceClient {
+function isWorkspaceClient(client: WorkspaceFetchClient): client is WorkspaceConfigClient {
   return "config" in client;
 }
 

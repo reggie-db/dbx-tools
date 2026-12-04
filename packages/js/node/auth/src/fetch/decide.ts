@@ -9,7 +9,7 @@
 
 import { log, toError } from "@dbx-tools/shared-core";
 
-import type { HeaderPolicy, ResolvedAuthProxyOptions, Route } from "./config.ts";
+import type { HeaderPolicy, ResolvedDatabricksFetchOptions, Route } from "./options.ts";
 import {
   classifyUpstream,
   matchProfile,
@@ -18,7 +18,7 @@ import {
   type Upstream,
 } from "./upstream.ts";
 
-const logger = log.logger("auth-proxy:decide");
+const logger = log.logger("auth:fetch:decide");
 const LOCALHOST_SUFFIX = ".localhost";
 
 /** How a request was routed. */
@@ -60,7 +60,7 @@ export type Decision = CredentialedDecision | UncredentialedDecision | RejectDec
 
 /** Inputs shared by every decision. */
 export interface DecideContext {
-  readonly options: ResolvedAuthProxyOptions;
+  readonly options: ResolvedDatabricksFetchOptions;
   readonly profiles: ProfileSource;
 }
 

@@ -10,40 +10,40 @@
 
 import { log } from "@dbx-tools/shared-core";
 
-import type { AuthProxyOptions } from "./config.ts";
 import { decideTarget, type Decision } from "./decide.ts";
 import { forwardRequest } from "./forward.ts";
+import type { DatabricksFetchOptions } from "./options.ts";
 import {
-  type AuthProxyDependencies,
-  type AuthProxyRuntime,
-  createAuthProxyRuntime,
+  type DatabricksFetchDependencies,
+  type DatabricksFetchRuntime,
+  createDatabricksFetchRuntime,
 } from "./runtime.ts";
 
-const logger = log.logger("auth-proxy:fetch");
+const logger = log.logger("auth:fetch:fetch");
 const MAX_REDIRECTS = 20;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /** Error raised when a target cannot receive credentials. */
-export class AuthProxyRejectedError extends Error {
+export class DatabricksFetchRejectedError extends Error {
   constructor(
     readonly status: number,
     message: string,
   ) {
     super(message);
-    this.name = "AuthProxyRejectedError";
+    this.name = "DatabricksFetchRejectedError";
   }
 }
 
 /** Create a `fetch` that adds Databricks credentials for resolved upstreams. */
-export function createAuthFetch(
-  options: AuthProxyOptions | AuthProxyRuntime = {},
-  dependencies: AuthProxyDependencies = {},
+export function createDatabricksFetch(
+  options: DatabricksFetchOptions | DatabricksFetchRuntime = {},
+  dependencies: DatabricksFetchDependencies = {},
 ): typeof globalThis.fetch {
   const {
     options: resolved,
     decide: context,
     forward,
-  } = createAuthProxyRuntime(options, dependencies);
+  } = createDatabricksFetchRuntime(options, dependencies);
   const fetcher = dependencies.fetcher ?? globalThis.fetch.bind(globalThis);
   return (async (input: string | URL | Request, init: RequestInit = {}) => {
     const request = input instanceof Request ? input : undefined;
@@ -55,7 +55,7 @@ export function createAuthFetch(
     for (let hop = 0; ; hop += 1) {
       const decision: Decision = decideTarget(url, context);
       if (decision.action === "reject") {
-        if (hop === 0) throw new AuthProxyRejectedError(decision.status, decision.reason);
+        if (hop === 0) throw new DatabricksFetchRejectedError(decision.status, decision.reason);
         headers.delete("authorization");
       }
       const requestInit: RequestInit = {

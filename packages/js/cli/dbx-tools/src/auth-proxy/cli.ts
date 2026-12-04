@@ -14,15 +14,15 @@ import { resolve } from "node:path";
 import {
   type AuthProxyCliOptions,
   AuthProxyCliOptionsSchema,
-  type AuthProxyOptions,
-  AuthProxyOptionsSchema,
-  createAuthProxyRuntime,
+  type DatabricksFetchOptions,
+  DatabricksFetchOptionsSchema,
+  createDatabricksFetchRuntime,
   decideTarget,
-  resolveAuthProxyOptions,
-  startAuthProxyServer,
+  resolveDatabricksFetchOptions,
   verifyUpstreams,
   type VerificationResult,
-} from "@dbx-tools/auth-proxy";
+} from "@dbx-tools/auth/fetch";
+import { startAuthProxyServer } from "@dbx-tools/auth/server";
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,
@@ -41,7 +41,7 @@ import { databricksServiceAuthCommand } from "../service-auth.ts";
 /** Injectable boundaries for CLI tests and embedding. */
 export interface AuthProxyCliDependencies {
   /** Start the proxy and resolve when it stops. */
-  start(options: AuthProxyOptions): Promise<void>;
+  start(options: DatabricksFetchOptions): Promise<void>;
   /** Read the `--config` file. */
   readConfig?(path: string): Promise<string>;
   /** Service CLI boundary. */
@@ -117,7 +117,7 @@ export function authProxyServiceDefinition(
 async function authProxyOptions(
   command: Command,
   dependencies: AuthProxyCliDependencies,
-): Promise<AuthProxyOptions & { readonly bearerTokenFile?: string }> {
+): Promise<DatabricksFetchOptions & { readonly bearerTokenFile?: string }> {
   const parsed: AuthProxyCliOptions = parseArgs(command, AuthProxyCliOptionsSchema);
   const explicit = explicitOptions(command, parsed);
   const base = parsed.config
@@ -130,7 +130,7 @@ async function authProxyOptions(
   if (parsed.bearerTokenFile) {
     merged.bearerToken = await loadOrCreateBearerTokenFile(parsed.bearerTokenFile);
   }
-  const validated = AuthProxyOptionsSchema.safeParse(merged);
+  const validated = DatabricksFetchOptionsSchema.safeParse(merged);
   if (!validated.success) {
     const issue = validated.error.issues[0];
     throw new Error(
@@ -138,7 +138,7 @@ async function authProxyOptions(
     );
   }
   return {
-    ...(merged as AuthProxyOptions),
+    ...(merged as DatabricksFetchOptions),
     ...(parsed.bearerTokenFile ? { bearerTokenFile: parsed.bearerTokenFile } : {}),
   };
 }
@@ -174,11 +174,11 @@ async function readConfigFile(
 }
 
 /** Start the proxy, print its routes, and stay up until SIGINT or SIGTERM. */
-export async function runAuthProxy(options: AuthProxyOptions): Promise<void> {
-  const { bearerTokenFile: _file, ...runtimeOptions } = options as AuthProxyOptions & {
+export async function runAuthProxy(options: DatabricksFetchOptions): Promise<void> {
+  const { bearerTokenFile: _file, ...runtimeOptions } = options as DatabricksFetchOptions & {
     bearerTokenFile?: string;
   };
-  const runtime = createAuthProxyRuntime(runtimeOptions);
+  const runtime = createDatabricksFetchRuntime(runtimeOptions);
   const verified = runtime.options.verify ? await verifyUpstreams(runtime) : [];
   const server = await startAuthProxyServer(runtime);
   const lines = [`auth-proxy listening on ${server.url}`];
@@ -201,7 +201,7 @@ export async function runAuthProxy(options: AuthProxyOptions): Promise<void> {
   });
 }
 
-function staticUpstreams(options: ReturnType<typeof resolveAuthProxyOptions>): string[] {
+function staticUpstreams(options: ReturnType<typeof resolveDatabricksFetchOptions>): string[] {
   const upstreams = options.upstream ? [options.upstream] : [];
   for (const route of options.routes) if (route.upstream) upstreams.push(route.upstream);
   return [...new Set(upstreams)];

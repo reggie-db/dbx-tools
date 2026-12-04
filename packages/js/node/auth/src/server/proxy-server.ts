@@ -1,7 +1,7 @@
 /**
  * Standalone auth-proxy server.
  *
- * HTTP requests run through the same handler that {@link createAuthProxyHandler}
+ * HTTP requests run through the same handler that {@link createDatabricksFetchHandler}
  * returns. WebSocket upgrades are relayed by `http-proxy-3` with headers that
  * come from the same credential policy, so both paths treat a request alike.
  *
@@ -14,18 +14,18 @@ import { log, toError } from "@dbx-tools/shared-core";
 import { getRequest, setResponse } from "better-call/node";
 import ProxyModule from "http-proxy-3";
 
-import type { AuthProxyOptions } from "./config.ts";
-import { decide } from "./decide.ts";
-import { credentialedHeaders, upstreamRequestHeaders } from "./forward.ts";
-import { createAuthProxyHandler } from "./handler.ts";
-import { listenerAccess } from "./listener.ts";
+import { decide } from "../fetch/decide.ts";
+import { credentialedHeaders, upstreamRequestHeaders } from "../fetch/forward.ts";
+import { createDatabricksFetchHandler } from "../fetch/handler.ts";
+import { listenerAccess } from "../fetch/listener.ts";
+import type { DatabricksFetchOptions } from "../fetch/options.ts";
 import {
-  type AuthProxyDependencies,
-  type AuthProxyRuntime,
-  createAuthProxyRuntime,
-} from "./runtime.ts";
+  type DatabricksFetchDependencies,
+  type DatabricksFetchRuntime,
+  createDatabricksFetchRuntime,
+} from "../fetch/runtime.ts";
 
-const logger = log.logger("auth-proxy:server");
+const logger = log.logger("auth:server");
 const UPGRADE_HEADERS = ["connection", "upgrade"];
 
 /** A running auth-proxy server. */
@@ -40,15 +40,15 @@ export interface AuthProxyServer {
 
 /** Start listening with the configured routes and credentials. */
 export async function startAuthProxyServer(
-  options: AuthProxyOptions | AuthProxyRuntime = {},
-  dependencies: AuthProxyDependencies = {},
+  options: DatabricksFetchOptions | DatabricksFetchRuntime = {},
+  dependencies: DatabricksFetchDependencies = {},
 ): Promise<AuthProxyServer> {
-  const runtime = createAuthProxyRuntime(options, dependencies);
+  const runtime = createDatabricksFetchRuntime(options, dependencies);
   const { listen } = runtime.options;
   if (listen.scheme !== "tcp") {
     throw new Error("The auth proxy listens on TCP addresses only.");
   }
-  const handler = createAuthProxyHandler(runtime);
+  const handler = createDatabricksFetchHandler(runtime);
   const admitted = listenerAccess({
     allowLoopback: runtime.options.allowLoopback,
     bearerToken: runtime.options.bearerToken,

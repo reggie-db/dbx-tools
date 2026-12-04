@@ -394,27 +394,6 @@
     },
     {
       "files": [
-        "packages/js/node/auth-proxy/**/*.{ts,tsx}"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@dbx-tools/auth-proxy",
-                  "@dbx-tools/auth-proxy/**"
-                ],
-                "message": "Use relative imports within this package."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "packages/js/node/cache/**/*.{ts,tsx}"
       ],
       "rules": {

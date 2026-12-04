@@ -6,20 +6,20 @@
 
 import { log } from "@dbx-tools/shared-core";
 
-import {
-  type AuthProxyOptions,
-  resolveAuthProxyOptions,
-  type ResolvedAuthProxyOptions,
-} from "./config.ts";
 import { createCredentialPool, type CredentialPool } from "./credentials.ts";
 import type { DecideContext } from "./decide.ts";
 import type { ForwardContext } from "./forward.ts";
+import {
+  type DatabricksFetchOptions,
+  resolveDatabricksFetchOptions,
+  type ResolvedDatabricksFetchOptions,
+} from "./options.ts";
 import { profileSource, type ProfileSource } from "./upstream.ts";
 
-const logger = log.logger("auth-proxy:runtime");
+const logger = log.logger("auth:fetch:runtime");
 
 /** Injectable collaborators for the fetch, handler, and server surfaces. */
-export interface AuthProxyDependencies {
+export interface DatabricksFetchDependencies {
   /** Per-profile credential cache. */
   readonly credentials?: CredentialPool;
   /** Configured profiles. Defaults to the Databricks config file through `@dbx-tools/auth`. */
@@ -29,19 +29,19 @@ export interface AuthProxyDependencies {
 }
 
 /** Resolved options plus the decision and forwarding contexts built from them. */
-export interface AuthProxyRuntime {
-  readonly options: ResolvedAuthProxyOptions;
+export interface DatabricksFetchRuntime {
+  readonly options: ResolvedDatabricksFetchOptions;
   readonly decide: DecideContext;
   readonly forward: ForwardContext;
 }
 
 /** Resolve options once and build the contexts every surface shares. */
-export function createAuthProxyRuntime(
-  options: AuthProxyOptions | AuthProxyRuntime = {},
-  dependencies: AuthProxyDependencies = {},
-): AuthProxyRuntime {
-  if (isAuthProxyRuntime(options)) return options;
-  const resolved = resolveAuthProxyOptions(options);
+export function createDatabricksFetchRuntime(
+  options: DatabricksFetchOptions | DatabricksFetchRuntime = {},
+  dependencies: DatabricksFetchDependencies = {},
+): DatabricksFetchRuntime {
+  if (isDatabricksFetchRuntime(options)) return options;
+  const resolved = resolveDatabricksFetchOptions(options);
   logger.debug("resolved auth-proxy options", {
     listen: resolved.listen,
     profile: resolved.profile,
@@ -79,8 +79,8 @@ export function createAuthProxyRuntime(
 }
 
 /** Whether a value is an already-built runtime. */
-export function isAuthProxyRuntime(
-  value: AuthProxyOptions | AuthProxyRuntime,
-): value is AuthProxyRuntime {
+export function isDatabricksFetchRuntime(
+  value: DatabricksFetchOptions | DatabricksFetchRuntime,
+): value is DatabricksFetchRuntime {
   return "decide" in value && "forward" in value;
 }

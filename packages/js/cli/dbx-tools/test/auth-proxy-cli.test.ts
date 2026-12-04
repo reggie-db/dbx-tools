@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { AuthProxyOptions } from "@dbx-tools/auth-proxy";
+import type { DatabricksFetchOptions } from "@dbx-tools/auth/fetch";
 
 import { authProxyServiceDefinition, buildProgram } from "../src/auth-proxy/cli.ts";
 
 const APP = "https://ai-transformation-queue-7474644928866155.aws.databricksapps.com";
 
-async function run(args: string[], files: Record<string, string> = {}): Promise<AuthProxyOptions> {
-  let started: AuthProxyOptions | undefined;
+async function run(
+  args: string[],
+  files: Record<string, string> = {},
+): Promise<DatabricksFetchOptions> {
+  let started: DatabricksFetchOptions | undefined;
   const program = buildProgram("dbx auth-proxy", {
     async start(options) {
       started = options;

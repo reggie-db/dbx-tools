@@ -10,16 +10,16 @@
 
 import { log, workspaceObjectUrl } from "@dbx-tools/shared-core";
 
-import type { AuthProxyOptions } from "./config.ts";
 import { decideTarget } from "./decide.ts";
 import { forwardRequest } from "./forward.ts";
+import type { DatabricksFetchOptions } from "./options.ts";
 import {
-  type AuthProxyDependencies,
-  type AuthProxyRuntime,
-  createAuthProxyRuntime,
+  type DatabricksFetchDependencies,
+  type DatabricksFetchRuntime,
+  createDatabricksFetchRuntime,
 } from "./runtime.ts";
 
-const logger = log.logger("auth-proxy:verify");
+const logger = log.logger("auth:fetch:verify");
 const WORKSPACE_IDENTITY_PATH = "/api/2.0/preview/scim/v2/Me";
 
 /** Outcome of verifying one static upstream. */
@@ -41,7 +41,7 @@ export interface VerificationResult {
 }
 
 /** Error raised when at least one static upstream rejects its credential. */
-export class AuthProxyVerificationError extends Error {
+export class UpstreamVerificationError extends Error {
   constructor(readonly results: readonly VerificationResult[]) {
     super(
       results
@@ -52,20 +52,20 @@ export class AuthProxyVerificationError extends Error {
         )
         .join("\n"),
     );
-    this.name = "AuthProxyVerificationError";
+    this.name = "UpstreamVerificationError";
   }
 }
 
 /** Verify every static upstream and throw when any rejects its credential. */
 export async function verifyUpstreams(
-  options: AuthProxyOptions | AuthProxyRuntime = {},
-  dependencies: AuthProxyDependencies = {},
+  options: DatabricksFetchOptions | DatabricksFetchRuntime = {},
+  dependencies: DatabricksFetchDependencies = {},
 ): Promise<readonly VerificationResult[]> {
-  const runtime = createAuthProxyRuntime(options, dependencies);
+  const runtime = createDatabricksFetchRuntime(options, dependencies);
   const targets = staticTargets(runtime);
   const results = await Promise.all(targets.map((target) => verifyOne(runtime, target)));
   for (const result of results) logger.debug("verified upstream", { ...result });
-  if (results.some((result) => !result.ok)) throw new AuthProxyVerificationError(results);
+  if (results.some((result) => !result.ok)) throw new UpstreamVerificationError(results);
   return results;
 }
 
@@ -74,7 +74,7 @@ interface StaticTarget {
   readonly verifyPath?: string | undefined;
 }
 
-function staticTargets(runtime: AuthProxyRuntime): StaticTarget[] {
+function staticTargets(runtime: DatabricksFetchRuntime): StaticTarget[] {
   const { options } = runtime;
   const targets: StaticTarget[] = options.upstream ? [{ upstream: options.upstream }] : [];
   for (const route of options.routes) {
@@ -90,7 +90,7 @@ function staticTargets(runtime: AuthProxyRuntime): StaticTarget[] {
 }
 
 async function verifyOne(
-  runtime: AuthProxyRuntime,
+  runtime: DatabricksFetchRuntime,
   target: StaticTarget,
 ): Promise<VerificationResult> {
   const origin = new URL(target.upstream).origin;
@@ -133,7 +133,7 @@ async function verifyOne(
 }
 
 function appOverviewLink(
-  runtime: AuthProxyRuntime,
+  runtime: DatabricksFetchRuntime,
   appName: string,
   workspaceId: string,
 ): string | undefined {

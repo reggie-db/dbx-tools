@@ -9,15 +9,15 @@
  * @module
  */
 
-import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
 import { log } from "@dbx-tools/shared-core";
 
-import type { HostOverride } from "./config.ts";
 import type { CredentialPool } from "./credentials.ts";
 import type { CredentialedDecision, UncredentialedDecision } from "./decide.ts";
+import type { HostOverride } from "./options.ts";
 import { classifyUpstream } from "./upstream.ts";
+import { fetchWorkspace } from "./workspace.ts";
 
-const logger = log.logger("auth-proxy:forward");
+const logger = log.logger("auth:fetch:forward");
 
 /** Request headers that describe one hop and never travel upstream. */
 const HOP_BY_HOP_REQUEST = [

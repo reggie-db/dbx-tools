@@ -34,7 +34,6 @@ export const CLI_UI_PACKAGE_SPECS = [
       "appkit-web-search",
       "auth",
       "auth-gate",
-      "auth-proxy",
       "cli-args",
       "cli-service",
       "core",
@@ -54,6 +53,7 @@ export const CLI_UI_PACKAGE_SPECS = [
     catalogDeps: [
       "@clack/prompts",
       "@databricks/appkit",
+      "better-call",
       "concurrently",
       "http-proxy-3",
       "pg",

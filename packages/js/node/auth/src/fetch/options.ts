@@ -9,7 +9,6 @@
  * @module
  */
 
-import { WORKSPACE_HEADER_POLICIES } from "@dbx-tools/databricks/fetch";
 import {
   DatabricksAddressKindSchema,
   DatabricksOptionsSchema,
@@ -17,6 +16,7 @@ import {
   listenAddressSchema,
 } from "@dbx-tools/shared-core";
 import { z } from "zod";
+import { WORKSPACE_HEADER_POLICIES } from "./workspace.ts";
 
 /** Default local listener for the proxy. */
 export const AUTH_PROXY_DEFAULT_PORT = 8787;
@@ -194,7 +194,7 @@ const requireBearerOffLoopback = <
   isLoopbackHost(`http://${options.listen.host}`) ||
   Boolean(options.bearerToken);
 
-export const AuthProxyOptionsSchema = z
+export const DatabricksFetchOptionsSchema = z
   .object(AuthProxyShape)
   .strict()
   .refine(requireBearerOffLoopback, {
@@ -225,17 +225,19 @@ export type HeaderPolicy = z.infer<typeof HeaderPolicySchema>;
 export type RouteMatch = z.output<typeof RouteMatchSchema>;
 export type Route = z.output<typeof RouteSchema>;
 export type HostOverride = z.output<typeof HostOverrideSchema>;
-export type AuthProxyOptions = z.input<typeof AuthProxyOptionsSchema>;
+export type DatabricksFetchOptions = z.input<typeof DatabricksFetchOptionsSchema>;
 /** Validated auth-proxy options with every default applied. */
-export type ResolvedAuthProxyOptions = z.output<typeof AuthProxyOptionsSchema> & {
+export type ResolvedDatabricksFetchOptions = z.output<typeof DatabricksFetchOptionsSchema> & {
   /** Effective path-host mode after applying the default. */
   readonly pathHost: boolean;
 };
 export type AuthProxyCliOptions = z.output<typeof AuthProxyCliOptionsSchema>;
 
 /** Validate options and apply defaults, including the path-host default. */
-export function resolveAuthProxyOptions(options: AuthProxyOptions = {}): ResolvedAuthProxyOptions {
-  const parsed = AuthProxyOptionsSchema.parse(options);
+export function resolveDatabricksFetchOptions(
+  options: DatabricksFetchOptions = {},
+): ResolvedDatabricksFetchOptions {
+  const parsed = DatabricksFetchOptionsSchema.parse(options);
   return {
     ...parsed,
     pathHost: parsed.pathHost ?? (!parsed.upstream && parsed.routes.length === 0),

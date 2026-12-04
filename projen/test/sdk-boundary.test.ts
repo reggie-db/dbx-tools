@@ -12,7 +12,6 @@ import { findFiles } from "@dbx-tools/path";
 const ROOT = resolve(import.meta.dirname, "../..");
 const ALLOWED = new Set([
   "packages/js/node/databricks/src/context.ts",
-  "packages/js/node/databricks/src/fetch/workspace.ts",
   "packages/js/node/databricks/src/workspace-client.ts",
   "packages/js/node/search/src/client.ts",
 ]);

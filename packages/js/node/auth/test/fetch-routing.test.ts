@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { AITR_APP, AWS_WORKSPACE, AZURE_WORKSPACE, PROFILES } from "./helpers.ts";
+import { AITR_APP, AWS_WORKSPACE, AZURE_WORKSPACE, PROFILES } from "./fetch-helpers.ts";
+import { createCredentialPool } from "../src/fetch/credentials.ts";
+import { decide, type Decision } from "../src/fetch/decide.ts";
 import {
-  AuthProxyOptionsSchema,
+  DatabricksFetchOptionsSchema,
   IDENTITY_STRIP_HEADERS,
-  resolveAuthProxyOptions,
+  resolveDatabricksFetchOptions,
   RouteSchema,
-} from "../src/config.ts";
-import { createCredentialPool } from "../src/credentials.ts";
-import { decide, type Decision } from "../src/decide.ts";
-import { classifyUpstream, matchProfile, ProfileMatchError } from "../src/upstream.ts";
+} from "../src/fetch/options.ts";
+import { classifyUpstream, matchProfile, ProfileMatchError } from "../src/fetch/upstream.ts";
 
-const context = (options: Parameters<typeof resolveAuthProxyOptions>[0] = {}) => ({
-  options: resolveAuthProxyOptions(options),
+const context = (options: Parameters<typeof resolveDatabricksFetchOptions>[0] = {}) => ({
+  options: resolveDatabricksFetchOptions(options),
   profiles: () => PROFILES,
 });
 
@@ -24,7 +24,7 @@ function forward(decision: Decision) {
 
 describe("config", () => {
   it("defaults to loopback, preserve, and path-host without static routing", () => {
-    const options = resolveAuthProxyOptions();
+    const options = resolveDatabricksFetchOptions();
     assert.equal(options.listen.host, "127.0.0.1");
     assert.equal(options.listen.port, 8787);
     assert.equal(options.policy, "preserve");
@@ -34,29 +34,32 @@ describe("config", () => {
   });
 
   it("turns path-host off when a static upstream or routes exist", () => {
-    assert.equal(resolveAuthProxyOptions({ upstream: AITR_APP }).pathHost, false);
+    assert.equal(resolveDatabricksFetchOptions({ upstream: AITR_APP }).pathHost, false);
     assert.equal(
-      resolveAuthProxyOptions({ routes: [{ fallback: "http://127.0.0.1:1" }] }).pathHost,
+      resolveDatabricksFetchOptions({ routes: [{ fallback: "http://127.0.0.1:1" }] }).pathHost,
       false,
     );
-    assert.equal(resolveAuthProxyOptions({ upstream: AITR_APP, pathHost: true }).pathHost, true);
+    assert.equal(
+      resolveDatabricksFetchOptions({ upstream: AITR_APP, pathHost: true }).pathHost,
+      true,
+    );
   });
 
   it("expands the identity strip preset", () => {
-    const options = resolveAuthProxyOptions({ strip: ["identity", "X-Extra"] });
+    const options = resolveDatabricksFetchOptions({ strip: ["identity", "X-Extra"] });
     assert.deepEqual(options.strip, [...IDENTITY_STRIP_HEADERS, "x-extra"]);
-    assert.deepEqual(resolveAuthProxyOptions({ strip: "cookie, x-a" as never }).strip, [
+    assert.deepEqual(resolveDatabricksFetchOptions({ strip: "cookie, x-a" as never }).strip, [
       "cookie",
       "x-a",
     ]);
   });
 
   it("requires a bearer token off loopback", () => {
-    const result = AuthProxyOptionsSchema.safeParse({ listen: "0.0.0.0:8787" });
+    const result = DatabricksFetchOptionsSchema.safeParse({ listen: "0.0.0.0:8787" });
     assert.equal(result.success, false);
     assert.deepEqual(result.error?.issues[0]?.path, ["bearerToken"]);
     assert.equal(
-      AuthProxyOptionsSchema.safeParse({ listen: "0.0.0.0:8787", bearerToken: "t" }).success,
+      DatabricksFetchOptionsSchema.safeParse({ listen: "0.0.0.0:8787", bearerToken: "t" }).success,
       true,
     );
   });

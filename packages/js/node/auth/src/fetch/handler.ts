@@ -7,14 +7,14 @@
  * @module
  */
 
-import type { AuthProxyOptions } from "./config.ts";
 import { decide } from "./decide.ts";
 import { clientResponse, forwardRequest } from "./forward.ts";
 import { listenerAccess } from "./listener.ts";
+import type { DatabricksFetchOptions } from "./options.ts";
 import {
-  type AuthProxyDependencies,
-  type AuthProxyRuntime,
-  createAuthProxyRuntime,
+  type DatabricksFetchDependencies,
+  type DatabricksFetchRuntime,
+  createDatabricksFetchRuntime,
 } from "./runtime.ts";
 
 /** Facts about the connection a request arrived on. */
@@ -24,18 +24,21 @@ export interface ConnectionInfo {
 }
 
 /** A request handler that forwards with Databricks credentials. */
-export type AuthProxyHandler = (request: Request, connection?: ConnectionInfo) => Promise<Response>;
+export type DatabricksFetchHandler = (
+  request: Request,
+  connection?: ConnectionInfo,
+) => Promise<Response>;
 
 /** Create the auth-proxy request handler. */
-export function createAuthProxyHandler(
-  options: AuthProxyOptions | AuthProxyRuntime = {},
-  dependencies: AuthProxyDependencies = {},
-): AuthProxyHandler {
+export function createDatabricksFetchHandler(
+  options: DatabricksFetchOptions | DatabricksFetchRuntime = {},
+  dependencies: DatabricksFetchDependencies = {},
+): DatabricksFetchHandler {
   const {
     options: resolved,
     decide: context,
     forward,
-  } = createAuthProxyRuntime(options, dependencies);
+  } = createDatabricksFetchRuntime(options, dependencies);
   const admitted = listenerAccess({
     allowLoopback: resolved.allowLoopback,
     bearerToken: resolved.bearerToken,

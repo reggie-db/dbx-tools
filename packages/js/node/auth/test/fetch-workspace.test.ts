@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { WorkspaceClient } from "@databricks/appkit";
-import type { AuthClient, TokenOptions } from "@dbx-tools/auth";
+import type { AuthClient, TokenOptions } from "../src/client.ts";
+import type { WorkspaceConfigClient } from "../src/fetch/workspace.ts";
 
 import { fetchWorkspace } from "../src/fetch/workspace.ts";
 
@@ -88,7 +88,7 @@ describe("fetchWorkspace", () => {
         getHost: async () => new URL("https://workspace.example.com"),
         authenticate: async (headers: Headers) => headers.set("authorization", "Bearer appkit"),
       },
-    } as unknown as WorkspaceClient;
+    } as unknown as WorkspaceConfigClient;
 
     const response = await fetchWorkspace(
       client,

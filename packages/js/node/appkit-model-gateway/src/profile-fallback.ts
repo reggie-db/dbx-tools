@@ -5,7 +5,7 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { createAuthFetch } from "@dbx-tools/auth-proxy";
+import { createDatabricksFetch } from "@dbx-tools/auth/fetch";
 import { isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
 
 const logger = log.logger("appkit/model-gateway/profile-fallback");
@@ -144,7 +144,7 @@ export class ProfileFallback {
     const existing = this.profileFetches.get(profile);
     if (existing) return existing;
     const name = profile.profile ?? "default";
-    const created = createAuthFetch(
+    const created = createDatabricksFetch(
       { upstream: new URL(profile.workspace).origin, profile: name, policy: "replace" },
       {
         credentials: { client: async () => profile.client },

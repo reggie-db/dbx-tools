@@ -15,7 +15,7 @@ import {
   createAuthClient,
   listProfiles,
 } from "@dbx-tools/auth";
-import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
+import { fetchWorkspace } from "@dbx-tools/auth/fetch";
 import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
 import { isRecord, log, tcpPortSchema, trimToUndefined } from "@dbx-tools/shared-core";
 import { z } from "zod";

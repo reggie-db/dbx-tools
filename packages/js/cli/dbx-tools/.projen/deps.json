@@ -66,11 +66,6 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/auth-proxy",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
       "name": "@dbx-tools/auth",
       "version": "workspace:*",
       "type": "runtime"
@@ -143,6 +138,11 @@
     {
       "name": "@dbx-tools/tunnel",
       "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
+      "name": "better-call",
+      "version": "catalog:",
       "type": "runtime"
     },
     {

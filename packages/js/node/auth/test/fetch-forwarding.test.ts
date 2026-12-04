@@ -7,22 +7,25 @@ import {
   dependencies,
   fakeCredentials,
   recordingFetch,
-} from "./helpers.ts";
-import { decide } from "../src/decide.ts";
-import { AuthProxyRejectedError, createAuthFetch } from "../src/fetch.ts";
-import { credentialedHeaders } from "../src/forward.ts";
-import { createAuthProxyHandler } from "../src/handler.ts";
-import { createAuthProxyRuntime } from "../src/runtime.ts";
-import { startAuthProxyServer } from "../src/server.ts";
-import { AuthProxyVerificationError, verifyUpstreams } from "../src/verify.ts";
+} from "./fetch-helpers.ts";
+import {
+  DatabricksFetchRejectedError,
+  createDatabricksFetch,
+} from "../src/fetch/databricks-fetch.ts";
+import { decide } from "../src/fetch/decide.ts";
+import { credentialedHeaders } from "../src/fetch/forward.ts";
+import { createDatabricksFetchHandler } from "../src/fetch/handler.ts";
+import { createDatabricksFetchRuntime } from "../src/fetch/runtime.ts";
+import { UpstreamVerificationError, verifyUpstreams } from "../src/fetch/verify.ts";
+import { startAuthProxyServer } from "../src/server/proxy-server.ts";
 
 const AWS_HOST = new URL(AWS_WORKSPACE).host;
 const APP_HOST = new URL(AITR_APP).host;
 
-describe("createAuthFetch", () => {
+describe("createDatabricksFetch", () => {
   it("injects the matched profile's credential", async () => {
     const { fetcher, seen } = recordingFetch();
-    const authFetch = createAuthFetch({}, dependencies(fetcher));
+    const authFetch = createDatabricksFetch({}, dependencies(fetcher));
     const response = await authFetch(`${AWS_WORKSPACE}/api/2.0/clusters/list`);
     assert.equal(await response.text(), "ok");
     assert.equal(seen[0]?.headers.get("authorization"), "Bearer aws-1");
@@ -31,7 +34,7 @@ describe("createAuthFetch", () => {
   it("preserves a caller token without minting or retrying", async () => {
     const credentials = fakeCredentials();
     const { fetcher, seen } = recordingFetch(() => new Response(null, { status: 401 }));
-    const authFetch = createAuthFetch({}, dependencies(fetcher, credentials));
+    const authFetch = createDatabricksFetch({}, dependencies(fetcher, credentials));
     const response = await authFetch(`${AWS_WORKSPACE}/api`, {
       headers: { authorization: "Bearer caller" },
     });
@@ -43,7 +46,7 @@ describe("createAuthFetch", () => {
 
   it("replaces the caller token under the replace policy", async () => {
     const { fetcher, seen } = recordingFetch();
-    const authFetch = createAuthFetch({ policy: "replace" }, dependencies(fetcher));
+    const authFetch = createDatabricksFetch({ policy: "replace" }, dependencies(fetcher));
     await authFetch(`${AWS_WORKSPACE}/api`, { headers: { authorization: "Bearer caller" } });
     assert.equal(seen[0]?.headers.get("authorization"), "Bearer aws-1");
   });
@@ -52,7 +55,7 @@ describe("createAuthFetch", () => {
     const { fetcher, seen } = recordingFetch((_request, index) =>
       index === 0 ? new Response(null, { status: 401 }) : new Response("ok"),
     );
-    const authFetch = createAuthFetch({}, dependencies(fetcher));
+    const authFetch = createDatabricksFetch({}, dependencies(fetcher));
     const response = await authFetch(`${AWS_WORKSPACE}/api`);
     assert.equal(response.status, 200);
     assert.deepEqual(
@@ -70,7 +73,7 @@ describe("createAuthFetch", () => {
           })
         : new Response("idp"),
     );
-    const authFetch = createAuthFetch({}, dependencies(fetcher));
+    const authFetch = createDatabricksFetch({}, dependencies(fetcher));
     const response = await authFetch(`${AWS_WORKSPACE}/login`);
     assert.equal(await response.text(), "idp");
     assert.equal(seen[1]?.url, "https://login.microsoftonline.com/authorize");
@@ -79,14 +82,14 @@ describe("createAuthFetch", () => {
 
   it("refuses to send credentials to a foreign host", async () => {
     const { fetcher, seen } = recordingFetch();
-    const authFetch = createAuthFetch({}, dependencies(fetcher));
-    await assert.rejects(authFetch("https://example.com/"), AuthProxyRejectedError);
+    const authFetch = createDatabricksFetch({}, dependencies(fetcher));
+    await assert.rejects(authFetch("https://example.com/"), DatabricksFetchRejectedError);
     assert.equal(seen.length, 0);
   });
 
   it("resolves relative URLs against the static upstream", async () => {
     const { fetcher, seen } = recordingFetch();
-    const authFetch = createAuthFetch(
+    const authFetch = createDatabricksFetch(
       { upstream: AITR_APP, profile: "FEVM-AI-TRANSFORMATION" },
       dependencies(fetcher),
     );
@@ -96,10 +99,10 @@ describe("createAuthFetch", () => {
   });
 });
 
-describe("createAuthProxyHandler", () => {
+describe("createDatabricksFetchHandler", () => {
   it("forwards path-host requests with credentials and the body", async () => {
     const { fetcher, seen } = recordingFetch();
-    const handler = createAuthProxyHandler({}, dependencies(fetcher));
+    const handler = createDatabricksFetchHandler({}, dependencies(fetcher));
     const response = await handler(
       new Request(`http://127.0.0.1:3333/${AWS_HOST}/serving-endpoints/chat/completions?x=1`, {
         method: "POST",
@@ -126,7 +129,7 @@ describe("createAuthProxyHandler", () => {
       const { fetcher } = recordingFetch(
         () => new Response(null, { status: 302, headers: { location: location! } }),
       );
-      const handler = createAuthProxyHandler({}, dependencies(fetcher));
+      const handler = createDatabricksFetchHandler({}, dependencies(fetcher));
       const response = await handler(new Request(`http://127.0.0.1:3333/${AWS_HOST}/start`), {
         remoteAddress: "127.0.0.1",
       });
@@ -141,7 +144,7 @@ describe("createAuthProxyHandler", () => {
           headers: { "content-encoding": "gzip", "content-length": "99", "x-keep": "1" },
         }),
     );
-    const handler = createAuthProxyHandler({}, dependencies(fetcher));
+    const handler = createDatabricksFetchHandler({}, dependencies(fetcher));
     const response = await handler(new Request(`http://127.0.0.1:3333/${AWS_HOST}/x`), {
       remoteAddress: "127.0.0.1",
     });
@@ -162,7 +165,7 @@ describe("createAuthProxyHandler", () => {
     const { fetcher } = recordingFetch(
       () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
     );
-    const handler = createAuthProxyHandler({}, dependencies(fetcher));
+    const handler = createDatabricksFetchHandler({}, dependencies(fetcher));
     const response = await handler(new Request(`http://127.0.0.1:3333/${AWS_HOST}/stream`), {
       remoteAddress: "127.0.0.1",
     });
@@ -184,7 +187,7 @@ describe("createAuthProxyHandler", () => {
       return new Response("ok");
     }) as typeof globalThis.fetch;
     const controller = new AbortController();
-    const handler = createAuthProxyHandler({}, dependencies(fetcher));
+    const handler = createDatabricksFetchHandler({}, dependencies(fetcher));
     await handler(
       new Request(`http://127.0.0.1:3333/${AWS_HOST}/x`, { signal: controller.signal }),
       { remoteAddress: "127.0.0.1" },
@@ -195,7 +198,7 @@ describe("createAuthProxyHandler", () => {
 
   it("requires the bearer token off loopback and never forwards it", async () => {
     const { fetcher, seen } = recordingFetch();
-    const handler = createAuthProxyHandler(
+    const handler = createDatabricksFetchHandler(
       { listen: "0.0.0.0:3333", bearerToken: "proxy-secret" },
       dependencies(fetcher),
     );
@@ -216,7 +219,7 @@ describe("createAuthProxyHandler", () => {
 
   it("strips identity headers on replace routes and sends fallbacks no credentials", async () => {
     const { fetcher, seen } = recordingFetch();
-    const handler = createAuthProxyHandler(
+    const handler = createDatabricksFetchHandler(
       {
         profile: "FEVM-AI-TRANSFORMATION",
         routes: [
@@ -255,7 +258,7 @@ describe("app sign-in redirects", () => {
   it("refreshes once, then answers 403 instead of the sign-in redirect", async () => {
     const credentials = fakeCredentials();
     const { fetcher, seen } = recordingFetch(signIn);
-    const handler = createAuthProxyHandler({}, dependencies(fetcher, credentials));
+    const handler = createDatabricksFetchHandler({}, dependencies(fetcher, credentials));
     const response = await handler(new Request(`http://127.0.0.1:3333/${APP_HOST}/retail`), {
       remoteAddress: "127.0.0.1",
     });
@@ -275,7 +278,7 @@ describe("app sign-in redirects", () => {
     const { fetcher } = recordingFetch((_request, index) =>
       index === 0 ? signIn() : new Response("ok"),
     );
-    const response = await createAuthFetch({}, dependencies(fetcher))(`${AITR_APP}/retail`);
+    const response = await createDatabricksFetch({}, dependencies(fetcher))(`${AITR_APP}/retail`);
     assert.equal(await response.text(), "ok");
   });
 
@@ -283,7 +286,7 @@ describe("app sign-in redirects", () => {
     const { fetcher } = recordingFetch(
       () => new Response(null, { status: 302, headers: { location: "/home" } }),
     );
-    const handler = createAuthProxyHandler({}, dependencies(fetcher));
+    const handler = createDatabricksFetchHandler({}, dependencies(fetcher));
     const response = await handler(new Request(`http://127.0.0.1:3333/${APP_HOST}/`), {
       remoteAddress: "127.0.0.1",
     });
@@ -296,8 +299,8 @@ describe("surface parity", () => {
   it("sends the same upstream URL and injected headers from fetch and handler", async () => {
     const viaFetch = recordingFetch();
     const viaHandler = recordingFetch();
-    await createAuthFetch({}, dependencies(viaFetch.fetcher))(`${AITR_APP}/api/whoami?x=1`);
-    await createAuthProxyHandler({}, dependencies(viaHandler.fetcher))(
+    await createDatabricksFetch({}, dependencies(viaFetch.fetcher))(`${AITR_APP}/api/whoami?x=1`);
+    await createDatabricksFetchHandler({}, dependencies(viaHandler.fetcher))(
       new Request(`http://127.0.0.1:3333/${APP_HOST}/api/whoami?x=1`),
       { remoteAddress: "127.0.0.1" },
     );
@@ -360,7 +363,7 @@ describe("startAuthProxyServer", () => {
 
 describe("credentialedHeaders", () => {
   it("applies the HTTP credential policy to upgrade headers", async () => {
-    const runtime = createAuthProxyRuntime({}, dependencies(recordingFetch().fetcher));
+    const runtime = createDatabricksFetchRuntime({}, dependencies(recordingFetch().fetcher));
     const decision = decide(new URL(`http://127.0.0.1:3333/${APP_HOST}/ws`), runtime.decide);
     assert.ok(decision.action === "forward" && decision.credentialed);
     const headers = await credentialedHeaders(
@@ -389,7 +392,7 @@ describe("verifyUpstreams", () => {
     await assert.rejects(
       verifyUpstreams({ upstream: AITR_APP }, dependencies(fetcher)),
       (error) =>
-        error instanceof AuthProxyVerificationError &&
+        error instanceof UpstreamVerificationError &&
         error.message.includes(new URL(AITR_APP).origin) &&
         error.message.includes("FEVM-AI-TRANSFORMATION") &&
         error.message.includes("OAuth"),
@@ -403,7 +406,7 @@ describe("verifyUpstreams", () => {
         { routes: [{ upstream: AWS_WORKSPACE, verifyPath: "/api/health" }] },
         dependencies(fetcher),
       ),
-      (error) => error instanceof AuthProxyVerificationError && error.message.includes("HTTP 403"),
+      (error) => error instanceof UpstreamVerificationError && error.message.includes("HTTP 403"),
     );
     assert.equal(seen[0]?.url, `${AWS_WORKSPACE}/api/health`);
   });
@@ -423,7 +426,7 @@ describe("log redaction", () => {
     process.env.LOG_LEVEL = "debug";
     try {
       const { fetcher } = recordingFetch();
-      const handler = createAuthProxyHandler({}, dependencies(fetcher));
+      const handler = createDatabricksFetchHandler({}, dependencies(fetcher));
       await handler(new Request(`http://127.0.0.1:3333/${AWS_HOST}/x`), {
         remoteAddress: "127.0.0.1",
       });
