@@ -57,6 +57,7 @@ import { createSkillTools, createWorkspaceTools } from "@mastra/core/workspace";
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
+import { withMastraSpan } from "./_telemetry.ts";
 import {
   bindDatabricksWorkspaceContext,
   databricksWorkspace,
@@ -654,6 +655,7 @@ function appendDefaultInstructions(
  * and style guidance while preserving Mastra's native generic inference.
  */
 function composeInstructions<TRequestContext extends Record<string, unknown> | unknown>(
+  agentId: string,
   agentInstructions: AgentConfig<string, ToolsInput, undefined, TRequestContext>["instructions"],
   style: string | null,
   resolveCodeMode?: CodeModeResolver<TRequestContext>,
@@ -675,13 +677,24 @@ function composeInstructions<TRequestContext extends Record<string, unknown> | u
       TRequestContext
     >["instructions"];
   }
-  return (async (args) => {
-    const [instructions, codeMode] = await Promise.all([
-      typeof agentInstructions === "function" ? agentInstructions(args) : agentInstructions,
-      resolveCodeMode?.(args),
-    ]);
-    return append(instructions, codeMode?.instructions);
-  }) as AgentConfig<string, ToolsInput, undefined, TRequestContext>["instructions"];
+  return ((args) =>
+    withMastraSpan(
+      "mastra.agent.resolve_instructions",
+      { "appkit.mastra.agent.id": agentId },
+      async () => {
+        const [instructions, codeMode] = await Promise.all([
+          typeof agentInstructions === "function"
+            ? withMastraSpan(
+                "mastra.agent.resolve_user_instructions",
+                { "appkit.mastra.agent.id": agentId },
+                async () => agentInstructions(args),
+              )
+            : agentInstructions,
+          resolveCodeMode?.(args),
+        ]);
+        return append(instructions, codeMode?.instructions);
+      },
+    )) as AgentConfig<string, ToolsInput, undefined, TRequestContext>["instructions"];
 }
 
 /** Append one system instruction block while preserving Mastra's accepted shapes. */
@@ -828,13 +841,18 @@ type CodeModeResolver<TRequestContext extends Record<string, unknown> | unknown 
 
 /** Build request-scoped native Code Mode over all executable context tools. */
 async function buildCodeMode<TRequestContext extends Record<string, unknown> | unknown>(
+  agentId: string,
   config: ResolvedCodeModeConfig,
   tools: MastraTools,
   workspace: Workspace | undefined,
   requestContext: RequestContext<TRequestContext>,
 ): Promise<ReturnType<typeof createCodeMode> | undefined> {
   const workspaceTools = workspace
-    ? await createWorkspaceTools(workspace, { requestContext, workspace })
+    ? await withMastraSpan(
+        "mastra.agent.resolve_workspace_tools",
+        { "appkit.mastra.agent.id": agentId },
+        async () => createWorkspaceTools(workspace, { requestContext, workspace }),
+      )
     : {};
   const contextTools = { ...tools, ...workspaceTools };
   const executableTools = Object.fromEntries(
@@ -864,12 +882,18 @@ async function buildCodeMode<TRequestContext extends Record<string, unknown> | u
 
 /** Resolve Code Mode lazily so workspace and dynamic tool policy follow each request. */
 function codeModeResolver<TRequestContext extends Record<string, unknown> | unknown>(
+  agentId: string,
   config: ResolvedCodeModeConfig | undefined,
   tools: MastraTools,
   workspace: Workspace | undefined,
 ): CodeModeResolver<TRequestContext> | undefined {
   if (!config) return undefined;
-  return ({ requestContext }) => buildCodeMode(config, tools, workspace, requestContext);
+  return ({ requestContext }) =>
+    withMastraSpan(
+      "mastra.agent.resolve_code_mode",
+      { "appkit.mastra.agent.id": agentId },
+      async () => buildCodeMode(agentId, config, tools, workspace, requestContext),
+    );
 }
 
 /**
@@ -1006,7 +1030,7 @@ export async function buildAgents(opts: {
     const memory = memoryBuilder?.forAgent(id, def);
     const agentCodeModeConfig =
       def.codeMode === undefined ? codeModeConfig : await resolveCodeModeConfig(def.codeMode);
-    const resolveCodeMode = codeModeResolver(agentCodeModeConfig, tools, workspace);
+    const resolveCodeMode = codeModeResolver(id, agentCodeModeConfig, tools, workspace);
     const toolSearchProcessor = resolveCodeMode
       ? new ToolSearchProcessor({
           tools: {},
@@ -1023,7 +1047,7 @@ export async function buildAgents(opts: {
       // metadata. Fall back to a generated one when the definition
       // omits it.
       description: def.description?.trim() || defaultAgentDescription(def.name ?? id),
-      instructions: composeInstructions(def.instructions, style, resolveCodeMode),
+      instructions: composeInstructions(id, def.instructions, style, resolveCodeMode),
       ...(def.requestContextSchema ? { requestContextSchema: def.requestContextSchema } : {}),
       model: resolveModel(config, def.model),
       defaultOptions: ({ requestContext }) => {
@@ -1038,10 +1062,15 @@ export async function buildAgents(opts: {
         return withRequestMemoryScope(options, memory ? requestContext : undefined);
       },
       tools: resolveCodeMode
-        ? async (args) => {
-            const codeMode = await resolveCodeMode(args);
-            return codeMode ? { ...tools, [codeMode.tool.id]: codeMode.tool } : tools;
-          }
+        ? (args) =>
+            withMastraSpan(
+              "mastra.agent.resolve_tools",
+              { "appkit.mastra.agent.id": id },
+              async () => {
+                const codeMode = await resolveCodeMode(args);
+                return codeMode ? { ...tools, [codeMode.tool.id]: codeMode.tool } : tools;
+              },
+            )
         : tools,
       ...(memory ? { memory } : {}),
       ...(workspace ? { workspace } : {}),

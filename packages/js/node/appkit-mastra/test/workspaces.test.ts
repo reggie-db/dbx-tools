@@ -270,10 +270,15 @@ describe("databricksWorkspace skill source identity", () => {
     await assert.rejects(() => scoped.readFile("/tmp/note.txt", { encoding: "utf8" }));
   });
 
-  it("skips inaccessible organization and personal roots on first load", async () => {
-    const api = await startWorkspaceApi(() =>
-      Response.json({ error_code: "PERMISSION_DENIED", message: "forbidden" }, { status: 403 }),
-    );
+  it("defers inaccessible root verification until the first remote read", async () => {
+    let requestCount = 0;
+    const api = await startWorkspaceApi(() => {
+      requestCount += 1;
+      return Response.json(
+        { error_code: "PERMISSION_DENIED", message: "forbidden" },
+        { status: 403 },
+      );
+    });
     try {
       const workspace = databricksWorkspace({ sandbox: false });
       const requestContext = new RequestContext();
@@ -286,11 +291,14 @@ describe("databricksWorkspace skill source identity", () => {
 
       const filesystem = await workspace.resolveFilesystem({ requestContext });
       assert.ok(filesystem);
-
+      assert.equal(requestCount, 0);
       assert.deepEqual(
         (await filesystem.readdir("/")).map(({ name }) => name),
-        [],
+        ["Workspace"],
       );
+      assert.equal(requestCount, 0);
+      await assert.rejects(() => filesystem.readdir("/Workspace/.assistant"));
+      assert.equal(requestCount, 1);
       await filesystem.destroy?.();
     } finally {
       await api.close();

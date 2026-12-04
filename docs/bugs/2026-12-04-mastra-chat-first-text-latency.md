@@ -62,14 +62,14 @@ bun scripts/chat-trace-probe.ts \
 
 Final paired verification:
 
-| Measurement | Cold turn | Warm turn |
-| --- | ---: | ---: |
-| SSE first byte | 0.778 s | 0.211 s |
-| Model route emitted | 5.387 s | 2.409 s |
-| Skill Search Processor | 38.197 s | 1.267 s |
-| Serving request to first model chunk | 3.129 s | 2.092 s |
-| First browser text | 49.726 s | 10.203 s |
-| Visible response complete | 55.807 s | 13.853 s |
+| Measurement                          | Cold turn | Warm turn |
+| ------------------------------------ | --------: | --------: |
+| SSE first byte                       |   0.778 s |   0.211 s |
+| Model route emitted                  |   5.387 s |   2.409 s |
+| Skill Search Processor               |  38.197 s |   1.267 s |
+| Serving request to first model chunk |   3.129 s |   2.092 s |
+| First browser text                   |  49.726 s |  10.203 s |
+| Visible response complete            |  55.807 s |  13.853 s |
 
 The warm model-selection spans show that the model is not downloaded or rebuilt
 on every turn:
@@ -83,6 +83,47 @@ produces its first model chunk 2.092 seconds later. The remaining pre-serving
 time is Mastra request and agent preparation, including workspace resolution,
 message history, prompt and tool assembly, and the 1.267-second cached skill
 search. It is separate from the fixed per-turn 38-second catalog rebuild.
+
+## Follow-up timing
+
+The Databricks skill mount adapter also performed an eager
+`filesystem.exists(".")` after initialization. That call was owned by
+`@dbx-tools/appkit-mastra`, not Mastra, and triggered the adapter's raw
+`fs.stat(".")` authorization probe even when Mastra could satisfy the turn from
+its retained skill index.
+
+Mount verification is now lazy and memoized. Resolving the synthetic mount tree
+performs no remote request. The first actual remote `exists`, `readFile`,
+`readdir`, or `stat` awaits one shared root probe; if the cached skill index is
+sufficient, the probe is never called. A focused inaccessible-root test confirms
+zero requests while resolving and listing the synthetic tree, followed by one
+request on the first remote read.
+
+This removes unnecessary storage latency from warm indexed turns, but it was not
+the remaining multi-second block. In a warm durable trace, model preparation
+began at 5.585 seconds and the first `agent_step` began at 9.391 seconds, leaving
+an approximately 3.806-second gap. The newly instrumented instruction, Code
+Mode, workspace-tool, and tool-resolution spans consumed only 0 to 2
+milliseconds.
+
+With `MASTRA_BACKGROUND_TURNS=false`, the comparable gap fell to approximately
+1.403 seconds. The roughly 2.4-second difference is in Mastra's durable-run
+setup and persistence path before the first agent step: initial input
+persistence, durable memory authorization, restartable workflow state, input
+message flushing, and durable workflow creation. Remote Lakebase/Postgres
+latency is therefore the leading explanation for most of the remaining block;
+it is not skill indexing, mount verification, instruction resolution, or model
+catalog loading.
+
+The per-turn request context does not construct a Postgres connection or bypass
+pooling. `MastraPlugin.buildAgentAndServer()` creates one plugin-owned `pg.Pool`
+at startup, and `MemoryBuilder` gives that same pool to the per-agent stores and
+the Mastra-instance durable store, which are also constructed once. Each turn
+only overlays its thread and resource identifiers onto the already-built
+`Memory`. Mastra's `PostgresStore` recognizes the caller-provided pool and does
+not create or close another one. This rules out pool construction per turn, but
+not multiple sequential remote storage round trips or a new physical connection
+after the pool has been idle long enough to retire its previous connection.
 
 ## Root cause
 

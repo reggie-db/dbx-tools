@@ -1087,9 +1087,9 @@ function shouldMountSkillFolders(requestContext: RequestContext): boolean {
 }
 
 /**
- * Wrap a {@link DatabricksFileSystem} as a Mastra filesystem. Missing or
- * inaccessible roots return `undefined` so other accessible roots remain
- * usable.
+ * Wrap a {@link DatabricksFileSystem} as a Mastra filesystem. Remote root
+ * access is verified lazily on the first read so retained workspace sources do
+ * not perform an authorization round trip when Mastra can use a warm index.
  */
 async function databricksFilesystem(
   client: WorkspaceClient,
@@ -1117,9 +1117,7 @@ async function databricksFilesystem(
   const filesystem = filesystems(source, { ...adapterOptions, readOnly });
   try {
     await filesystem.init();
-    if (await filesystem.exists(".")) {
-      return { filesystem };
-    }
+    return { filesystem };
   } catch (err) {
     logger.debug("databricks-mount:skipped", {
       root,
