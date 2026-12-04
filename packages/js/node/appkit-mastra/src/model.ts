@@ -312,10 +312,8 @@ export async function buildModel(
   recordActiveTraceAuth(auth);
   const host = await withMastraSpan("mastra.model.workspace_host", {}, () => client.getHost());
   const headers = new Headers();
-  await withMastraSpan(
-    "mastra.model.authenticate",
-    { "appkit.mastra.model.auth": auth },
-    () => client.authenticate(headers),
+  await withMastraSpan("mastra.model.authenticate", { "appkit.mastra.model.auth": auth }, () =>
+    client.authenticate(headers),
   );
   const logger = log.logger(config);
   const serving = resolveServingConfig(config);

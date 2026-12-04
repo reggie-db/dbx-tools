@@ -21,7 +21,8 @@ export function writeAppFixture(root: string): void {
     "packages/app/shared/contract.ts": 'export const label = "contract";\n',
     "packages/app/shared/appkit-types/serving.d.ts": "export {};\n",
     "packages/app/client/src/App.tsx": "export const App = () => null;\n",
-    "packages/app/client/vite.config.ts": 'import { plugin } from "../shared/vite-plugin.ts";\nexport default { plugins: [plugin] };\n',
+    "packages/app/client/vite.config.ts":
+      'import { plugin } from "../shared/vite-plugin.ts";\nexport default { plugins: [plugin] };\n',
     "packages/app/shared/vite-plugin.ts": "export const plugin = {};\n",
     "packages/app/databricks.yml": "bundle: {}\n",
     "packages/lib/package.json": '{"name":"@fixture/lib","main":"src/index.ts"}\n',

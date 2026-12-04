@@ -25,6 +25,7 @@ export const IngestStateSchema = z.object({
   count: z.number().int().describe("Number of documents in that set."),
   ingestedAt: z.string().describe("ISO-8601 time the write completed."),
 });
+/** Last successful ingest for one index, as validated by {@link IngestStateSchema}. */
 export type IngestState = z.infer<typeof IngestStateSchema>;
 
 /** Where ingest reads and records state; the default is a JSON file per index. */

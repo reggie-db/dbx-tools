@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/projen";
-export const PACKAGE_VERSION = "0.11.20";
+export const PACKAGE_VERSION = "0.11.21";
 export * as appkitWorkspace from "./src/appkit-workspace.ts";
 export * as barrels from "./src/barrels.ts";
 export * as bunApp from "./src/bun-app.ts";
@@ -60,9 +60,9 @@ export { listGeneratedFiles, listNodeModulesDirs, removePaths } from "./src/clea
 export { codegenModulePaths, generateCodegen } from "./src/codegen.ts";
 export { DBXToolsConfigDataSchema, DBXToolsConfig } from "./src/dbx-tools-config.ts";
 export type { DBXToolsConfigOptions, DBXToolsConfigData } from "./src/dbx-tools-config.ts";
-export { DEV_LOOP_STATE_DIR_ENV, DEV_LOOP_HMR_PORT_ENV, DEV_LOOP_STATE_FILE, DEV_LOOP_APPLY_FILE, DEV_LOOP_EVENT, DEV_LOOP_APPLY_ROUTE, DEV_LOOP_PHASES, parseDevLoopState } from "./src/dev-loop.ts";
+export { DEV_LOOP_STATE_DIR_ENV, DEV_LOOP_HMR_PORT_ENV, DEV_LOOP_STATE_FILE, DEV_LOOP_APPLY_FILE, DEV_LOOP_EVENT, DEV_LOOP_REQUEST_EVENT, DEV_LOOP_APPLY_ROUTE, DEV_LOOP_PHASES, parseDevLoopState } from "./src/dev-loop.ts";
 export type { DevLoopPhase, DevLoopState } from "./src/dev-loop.ts";
-export { commandEntryFile, serverModuleGraph, classifyDevWatchChange } from "./src/dev-watch-graph.ts";
+export { RUNTIME_LOADED_FILES, commandEntryFile, serverModuleGraph, classifyDevWatchChange } from "./src/dev-watch-graph.ts";
 export type { DevWatchChangeKind, ServerModuleGraph } from "./src/dev-watch-graph.ts";
 export { portFree, freePort, waitForPortFree } from "./src/dev-watch-ports.ts";
 export { DEV_WATCH_TASK, DEV_WATCH_SCRIPT, DEV_RESTART_DEBOUNCE_MS, DEV_RESTART_KEY, DEV_PAUSE_KEY, DEV_WATCH_GENERATED_IGNORES, DEV_APP_PORT_ENV, DEV_APP_PORT_DEFAULT, DEV_HMR_PORT_DEFAULT, DEV_PORT_SCAN_SPAN, DEV_PORT_RELEASE_TIMEOUT_MS } from "./src/dev-watch.ts";

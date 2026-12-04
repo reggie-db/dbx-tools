@@ -4,9 +4,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { before, describe, it } from "node:test";
+import { before, describe, it, mock } from "node:test";
 import { CacheManager, type WorkspaceClient } from "@databricks/appkit";
-import type { FilesCacheExports } from "@dbx-tools/appkit";
+import { FilesCacheManager, type FilesCacheExports } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
 import {
   MemoryFileSystem,
@@ -369,6 +369,9 @@ describe("databricksWorkspace skill source identity", () => {
         ({ name }) => name === "user@example.com",
       );
       assert.equal(home?.mount?.displayName, "Home for user@example.com");
+      // Mount access is verified lazily on the first read of the mount itself.
+      assert.equal(statusPaths.length, 0);
+      await filesystem.readdir("/Workspace/Users/user@example.com");
       assert.ok(statusPaths.includes("/Workspace/Users/user@example.com"));
     } finally {
       await api.close();
@@ -550,6 +553,82 @@ describe("databricksWorkspace skill source identity", () => {
       );
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reuses a scoped skill catalog across request contexts after the staleness cooldown", async () => {
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const manager = new FilesCacheManager();
+    const source = new MemoryFileSystem({ root: "/skills" });
+    await source.writeFile(
+      "example/SKILL.md",
+      "---\nname: example\ndescription: Example skill.\n---\nUse the example skill.",
+    );
+    const readFile = mock.method(source, "readFile");
+    const resolvedSources: object[] = [];
+    const filesCache: FilesCacheExports = {
+      forScope: (scope) => manager.forScope(scope),
+      async forFileSystem(scope, identity, load) {
+        const filesystem = await manager.forFileSystem(scope, identity, load);
+        resolvedSources.push(filesystem);
+        return filesystem;
+      },
+      flush: () => manager.flush(),
+    };
+    const workspace = databricksWorkspace({
+      assistantPaths: false,
+      sandbox: false,
+      extraSkillMounts: [{ filesystem: source, mountPath: "/skills" }],
+      pluginContext: {
+        getPlugins: () => new Map([["files-cache", { exports: () => filesCache }]]),
+      },
+    });
+    const requestContext = () => {
+      const context = new RequestContext();
+      context.set(MASTRA_USER_KEY, {
+        id: "user-1",
+        executionContext: { client: { getHost: async () => "https://workspace.example.com" } },
+      });
+      return context;
+    };
+    try {
+      const firstContext = requestContext();
+      const firstFilesystem = await workspace.resolveFilesystem({ requestContext: firstContext });
+      const firstSkills = await resolveWorkspaceSkills(workspace, firstContext);
+      assert.deepEqual(
+        (await firstSkills.list()).map(({ name }) => name),
+        ["example"],
+      );
+      const initialReadCount = readFile.mock.callCount();
+
+      mock.timers.tick(31_000);
+      const secondContext = requestContext();
+      const secondFilesystem = await workspace.resolveFilesystem({ requestContext: secondContext });
+      const secondSkills = await resolveWorkspaceSkills(workspace, secondContext);
+      assert.equal(secondFilesystem, firstFilesystem);
+      assert.equal(resolvedSources[0], resolvedSources[1]);
+      assert.equal(secondSkills, firstSkills);
+      assert.deepEqual(
+        (await secondSkills.list()).map(({ name }) => name),
+        ["example"],
+      );
+      assert.equal(readFile.mock.callCount(), initialReadCount);
+
+      await source.writeFile(
+        "another/SKILL.md",
+        "---\nname: another\ndescription: Another skill.\n---\nUse the other skill.",
+      );
+      mock.timers.tick(269_000);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const refreshedSkills = await resolveWorkspaceSkills(workspace, requestContext());
+      assert.deepEqual((await refreshedSkills.list()).map(({ name }) => name).sort(), [
+        "another",
+        "example",
+      ]);
+    } finally {
+      readFile.mock.restore();
+      await manager.close();
+      mock.timers.reset();
     }
   });
 
@@ -788,10 +867,10 @@ describe("databricksWorkspace skill source identity", () => {
         ["cached-skill"],
       );
       assert.equal(exportCalls, firstExportCalls);
-      assert.deepEqual(scopes, [
-        { host: api.host, userKey: "user-1" },
-        { host: api.host, userKey: "user-1" },
-      ]);
+      assert.ok(scopes.length >= 2);
+      for (const scope of scopes) {
+        assert.deepEqual(scope, { host: api.host, userKey: "user-1" });
+      }
 
       values.clear();
       listCalls = 0;

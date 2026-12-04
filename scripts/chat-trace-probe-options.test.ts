@@ -17,7 +17,10 @@ describe("chat trace probe request context", () => {
 
   it("merges repeated objects in command-line order", () => {
     assert.deepEqual(
-      parseRequestContext(['{"page":"unknown","nested":{"one":1}}', '{"route":"/","page":"estate"}']),
+      parseRequestContext([
+        '{"page":"unknown","nested":{"one":1}}',
+        '{"route":"/","page":"estate"}',
+      ]),
       {
         page: "estate",
         route: "/",
@@ -32,10 +35,7 @@ describe("chat trace probe request context", () => {
 
   it("rejects non-object JSON", () => {
     for (const value of ["null", "[]", '"text"', "1", "true"]) {
-      assert.throws(
-        () => parseRequestContext([value]),
-        /--request-context must be a JSON object/,
-      );
+      assert.throws(() => parseRequestContext([value]), /--request-context must be a JSON object/);
     }
   });
 });
