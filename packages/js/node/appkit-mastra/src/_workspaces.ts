@@ -348,11 +348,26 @@ export function databricksWorkspaceConfig(
       }
       const context = { requestContext };
       const contribution = await resolveContribution(context);
-      return resolveDistinctSkillPaths(
-        await resolveFilesystem(context),
-        contribution.skillPaths ?? [],
-        excludedSkillNames,
+      const filesystem = await resolveFilesystem(context);
+      const skillPaths = contribution.skillPaths ?? [];
+      if (!retainFilesystemSource || !mountFilesCache) {
+        return resolveDistinctSkillPaths(filesystem, skillPaths, excludedSkillNames);
+      }
+      const scoped = await resolveFilesCacheScope(context);
+      if (!scoped) return resolveDistinctSkillPaths(filesystem, skillPaths, excludedSkillNames);
+      const cache = await mountFilesCache.forScope(scoped.scope);
+      // Paths cannot contain NUL; keep the process-local catalog in the existing string cache.
+      const paths = await cache.read(
+        `skill-paths:${filesystemSourceKey}`,
+        async () =>
+          (await resolveDistinctSkillPaths(filesystem, skillPaths, excludedSkillNames)).join("\0"),
+        {
+          ttlMs: SKILL_FILESYSTEM_TTL_MS,
+          refreshAfterWriteMs: SKILL_FILESYSTEM_REFRESH_AFTER_MS,
+          activeWindowMs: SKILL_FILESYSTEM_ACTIVE_WINDOW_MS,
+        },
       );
+      return paths ? paths.split("\0") : [];
     });
   const checkSkillFileMtime = options.checkSkillFileMtime ?? false;
   const bm25 = options.bm25 ?? true;

@@ -465,9 +465,12 @@ await createApp({
 
 The cache is isolated by user and mount path. It stores `exists`, `readdir`, and
 `stat` results for mounted Databricks paths and caches `readFile` only under
-skill paths. Skill-path reads expire after fifteen minutes. A cache hit after five
-minutes starts a nonblocking refresh; a scheduled refresh also runs every five
-minutes while the user scope has been active within the last ten minutes.
+skill paths. The validated skill directory list is cached in the same user
+scope, so new requests reuse Mastra's catalog without scanning every skill.
+Skill-path reads and the directory list expire after fifteen minutes. A cache
+hit after five minutes starts a nonblocking refresh; a scheduled refresh also
+runs every five minutes while the user scope has been active within the last ten
+minutes.
 The timer stops when the scope goes idle or AppKit shuts down. Other cached
 metadata keeps the files cache's one-minute default. Set `cache: false` to
 disable it or provide filters with optional `ttlMs`, `refreshAfterWriteMs`, and

@@ -180,3 +180,25 @@ workspace skills, not an SSE regression and not specific to the 0.11 release.
 - Final cold/warm live probe completed both turns with continuous SSE, a
   retained warm skill catalog, and no uncached-workspace warning during normal
   AppKit setup.
+
+## Later cross-request regression
+
+A later Lakespan trace (`4b28a16b994e2d7be2ca3ec4098bf3bd`) spent 26.663
+seconds in `Skill Search Processor` after the mount-resolution span completed in
+about one millisecond. Two other turns spent 27.992 and 27.984 seconds there.
+Mastra's installed `ResolvedSourceWorkspaceSkills` keys its catalog by the
+resolved filesystem object's identity. A focused two-request test confirmed
+that `files-cache` returned the same filesystem and Mastra returned the same
+scoped catalog after 31 seconds. It also reproduced the missed work: the
+`@dbx-tools/appkit-mastra` skill-path resolver reread each skill file on the
+second request before Mastra could reuse that catalog. This adapter selects
+paths for identifier normalization, configured name exclusions, and precedence;
+Mastra itself owns skill discovery, validation, and indexing.
+
+The resolver now stores its validated skill path list in the existing user-scoped
+files cache. A request reuses that list immediately; the existing five-minute
+background timer refreshes it while the scope is active. The regression test
+checks retained identity, no second-request skill file read, and discovery of a
+new skill after the scheduled refresh. Live Lakespan timing has not yet been
+rechecked because its local HTTP endpoint returned 403 to an unauthenticated
+probe.
