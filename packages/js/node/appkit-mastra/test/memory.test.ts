@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { describe, it } from "node:test";
 import { PostgresStore } from "@mastra/pg";
-import { context, trace } from "@opentelemetry/api";
-import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
-import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
-import type { PoolConfig } from "pg";
 
 import type { AnyMastraAgentDefinition } from "../src/agents.ts";
 import type { MastraPluginConfig } from "../src/config.ts";
@@ -24,26 +19,6 @@ type MemoryThreadConfig = {
     generateTitle?: unknown;
   };
 };
-
-class TestPoolClient extends EventEmitter {
-  _ending = false;
-  _queryable = true;
-
-  connect(callback: (error: Error | null, client?: TestPoolClient) => void): void {
-    setImmediate(() => callback(null, this));
-  }
-
-  end(callback?: () => void): Promise<void> {
-    this._ending = true;
-    this.emit("end");
-    callback?.();
-    return Promise.resolve();
-  }
-
-  ref(): void {}
-
-  unref(): void {}
-}
 
 function failingStore(
   id: string,
@@ -178,50 +153,6 @@ describe("durable storage pool ownership", () => {
       assert.equal(state.ended, false);
     } finally {
       await pool.end();
-    }
-  });
-
-  it("traces physical connection reuse, acquisition, checkout, and removal", async () => {
-    trace.disable();
-    context.disable();
-    const exporter = new InMemorySpanExporter();
-    const provider = new NodeTracerProvider({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
-    });
-    provider.register();
-    const pool = createMastraLakebasePool({
-      Client: TestPoolClient as unknown as PoolConfig["Client"],
-      idleTimeoutMillis: 0,
-      max: 1,
-    });
-
-    try {
-      const first = await pool.connect();
-      first.release();
-      const second = await pool.connect();
-      second.release();
-      await pool.end();
-      await provider.forceFlush();
-
-      const spans = exporter.getFinishedSpans();
-      const openSpans = spans.filter((span) => span.name === "mastra.pg.connection.open");
-      const acquireSpans = spans.filter((span) => span.name === "mastra.pg.pool.acquire");
-      const checkoutSpans = spans.filter((span) => span.name === "mastra.pg.pool.checkout");
-      const removeSpans = spans.filter((span) => span.name === "mastra.pg.connection.remove");
-
-      assert.equal(openSpans.length, 1);
-      assert.equal(acquireSpans.length, 2);
-      assert.equal(checkoutSpans.length, 2);
-      assert.equal(removeSpans.length, 1);
-      assert.equal(acquireSpans[0]?.attributes["appkit.mastra.pg.connection.opened"], true);
-      assert.equal(acquireSpans[1]?.attributes["appkit.mastra.pg.connection.opened"], false);
-      assert.equal(acquireSpans[1]?.attributes["appkit.mastra.pg.pool.idle_count.before"], 1);
-      assert.equal(checkoutSpans[1]?.attributes["appkit.mastra.pg.pool.idle_count.after"], 1);
-    } finally {
-      if (!pool.ended) await pool.end();
-      await provider.shutdown();
-      trace.disable();
-      context.disable();
     }
   });
 });

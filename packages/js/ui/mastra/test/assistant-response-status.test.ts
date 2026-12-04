@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createElement } from "react";
+import { createElement, createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
@@ -8,7 +8,10 @@ import {
   shouldShowAssistantResponseStatus,
 } from "../src/react/_assistant-response-status.tsx";
 import { AssistantBubble } from "../src/react/bubbles.tsx";
-import { latestVisibleAssistantIndexInTurn } from "../src/react/chat-transcript.tsx";
+import {
+  ChatTranscript,
+  latestVisibleAssistantIndexInTurn,
+} from "../src/react/chat-transcript.tsx";
 
 describe("AssistantResponseSpinner", () => {
   it("renders a compact accessible spinner without visible status text", () => {
@@ -139,6 +142,55 @@ describe("AssistantResponseSpinner", () => {
     ];
 
     assert.equal(latestVisibleAssistantIndexInTurn(messages, {}), 1);
+  });
+
+  it("keeps the waiting spinner in place when stream start adds an empty assistant", () => {
+    const user = {
+      id: "user-1",
+      role: "user" as const,
+      parts: [{ type: "text" as const, text: "Hi" }],
+    };
+    const props: Parameters<typeof ChatTranscript>[0] = {
+      controller: {
+        scrollRef: createRef<HTMLDivElement>(),
+        contentRef: createRef<HTMLDivElement>(),
+        isAtBottom: true,
+        handleScroll: () => undefined,
+        scrollToBottomNow: () => undefined,
+        resumeFollow: () => undefined,
+      },
+      messages: [user],
+      status: "streaming",
+      error: null,
+      suggestions: [],
+      emptyState: false,
+      followUpQuestions: [],
+      showSelectedModel: false,
+      metrics: undefined,
+      onSelectSuggestion: () => undefined,
+      toolEventsByMessage: {},
+      regenerate: undefined,
+      isLoadingMore: false,
+      isLoadingHistory: false,
+      onResolveToolApproval: undefined,
+      pendingApprovalsByMessage: {},
+      onExportMessage: undefined,
+      feedbackByMessage: {},
+      feedbackModes: [],
+      onFeedback: undefined,
+      mlflowExperimentUrl: undefined,
+      mlflowTracePrefix: undefined,
+    };
+    const before = renderToStaticMarkup(createElement(ChatTranscript, props));
+    const after = renderToStaticMarkup(
+      createElement(ChatTranscript, {
+        ...props,
+        messages: [...props.messages, { id: "assistant-1", role: "assistant", parts: [] }],
+      }),
+    );
+
+    assert.match(before, /Response in progress/);
+    assert.equal(after, before);
   });
 
   it("parses adjacent text parts as one Markdown document", () => {

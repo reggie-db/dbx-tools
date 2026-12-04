@@ -199,6 +199,52 @@ The resolver now stores its validated skill path list in the existing user-scope
 files cache. A request reuses that list immediately; the existing five-minute
 background timer refreshes it while the scope is active. The regression test
 checks retained identity, no second-request skill file read, and discovery of a
-new skill after the scheduled refresh. Live Lakespan timing has not yet been
-rechecked because its local HTTP endpoint returned 403 to an unauthenticated
-probe.
+new skill after the scheduled refresh. The initial local probe's 403 came from
+the machine's loopback proxy; bypassing it with `NO_PROXY=127.0.0.1,localhost`
+allowed direct timing against the running Lakespan server.
+
+That server was still running the older linked package code. A cold request
+returned its first byte in 0.147 seconds but its first text at 30.903 seconds;
+`Skill Search Processor` occupied 25.378 seconds before the model call. A
+second request on the same thread returned its first byte in 0.169 seconds and
+first text at 5.075 seconds. Its trace had no `Skill Search Processor` span;
+the retained catalog served the warm turn. Its Databricks Claude call began at
+3.450 seconds and lasted 1.843 seconds. Its model-chunk span began at 4.922
+seconds, 0.153 seconds before the first SSE text delta reached the direct
+client. The old `tool-error-logger` span still appeared in both turns,
+confirming the server had not loaded the pending source cleanup.
+
+## Pool and tool-error trace cleanup
+
+Phoenix trace `98bc93fc6c7ad08dd25b4c982f158ef7` contained 68
+`mastra.pg.pool.acquire` and 68 `mastra.pg.pool.checkout` spans. Acquisition
+took at most 0.54 milliseconds; the checkout spans measured how long callers
+held connections, including remote database work, rather than time spent
+tracing. They exposed no pool errors. The temporary `pg.Pool` tracing subclass
+was removed after that diagnosis; the plugin still creates one native pool with
+`allowExitOnIdle` enabled.
+
+This was a warm turn: `Skill Search Processor` took 15 milliseconds. The Claude
+endpoint call started 3.213 seconds after the server turn began and ended at
+5.027 seconds. Mastra's model-chunk span began at 4.823 seconds. The turn span
+ended at 8.350 seconds; some database checkout spans continued afterward. The
+trace recorded 20 checkout spans before the endpoint call and 44 after it, but
+does not identify their SQL operations or the browser's first received text.
+
+The same trace showed `processor_run tool-error-logger` lasting 7.56 seconds
+alongside a 7.56-second model generation. Mastra opens that output-processor
+span on the first stream part and closes it on `finish`, so its elapsed time is
+not logging time. Tool failures are now logged through Mastra's native `onChunk`
+callback instead of an output processor invoked for every stream part.
+
+Claude uses Databricks Chat Completions in this agent. The request repair runs
+before the model call; the response repair forwards complete SSE lines as they
+arrive. The Anthropic Messages stream repair is not on this path. Mastra's
+AI SDK adapter and the shared chat UI consume text deltas incrementally. In the
+earlier paired browser check, the warm serving request's first model chunk was
+at 9.915 seconds and browser text appeared at 10.203 seconds, a 0.288-second
+gap. The ten-second wait in that run was therefore server work before the model
+chunk, not browser buffering. That browser check was a different turn. Trace
+`98bc93fc6c7ad08dd25b4c982f158ef7` does not contain a browser receive or
+first-paint timestamp, so it cannot establish where the reported ten-second
+browser wait fell after the model chunk.

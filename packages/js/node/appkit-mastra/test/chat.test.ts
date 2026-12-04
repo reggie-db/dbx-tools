@@ -407,6 +407,37 @@ describe("background chat routes", () => {
     );
   });
 
+  it("logs tool errors through Mastra's chunk callback without an output processor", async () => {
+    const errors: unknown[][] = [];
+    const log = logger("test/chat");
+    log.error = (...args) => errors.push(args);
+    const built = await buildAgents({
+      config: { agents: { analyst: { instructions: "Answer directly." } } },
+      context: undefined,
+      log,
+    });
+    const agent = built.agents.analyst;
+    const options = await agent.getDefaultOptions();
+    const error = new Error("tool failed");
+
+    await options.onChunk?.({
+      type: "tool-error",
+      runId: "run-1",
+      from: "AGENT",
+      payload: { toolName: "failing_tool", toolCallId: "call-1", error },
+    } as ChunkType<undefined>);
+
+    assert.deepEqual(errors, [
+      ["tool execution failed", { toolName: "failing_tool", toolCallId: "call-1", error }],
+    ]);
+    assert.equal(
+      (await agent.listOutputProcessors()).some(
+        (processor) => processor.id === "tool-error-logger",
+      ),
+      false,
+    );
+  });
+
   it("rejects orphaned persisted runs even when their snapshot still says running", async () => {
     const built = await buildAgents({
       config: { agents: { analyst: { instructions: "Answer directly." } } },

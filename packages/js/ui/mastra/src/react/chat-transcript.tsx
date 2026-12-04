@@ -367,6 +367,13 @@ export const ChatTranscript = ({
               {messages.map((message, index) => {
                 const isLast = index === activeAssistantIndex;
                 if (message.role === "assistant") {
+                  // Stream start can add an assistant with no visible parts.
+                  // Rendering its empty row would push the waiting spinner down.
+                  if (
+                    !assistantMessageHasVisibleContent(message, toolEventsByMessage[message.id])
+                  ) {
+                    return null;
+                  }
                   const selectedActivity =
                     showSelectedModel || metrics !== undefined
                       ? selectedModelActivity(message)

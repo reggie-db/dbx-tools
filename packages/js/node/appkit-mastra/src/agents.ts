@@ -1055,6 +1055,14 @@ export async function buildAgents(opts: {
           maxSteps: config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS,
           onFinish: (event, context) =>
             emitModelUsagePart(requestContext, event.totalUsage, context?.writer, event.runId),
+          onChunk: (part) => {
+            if (part.type !== "tool-error") return;
+            log.error("tool execution failed", {
+              toolName: part.payload.toolName,
+              toolCallId: part.payload.toolCallId,
+              error: toError(part.payload.error),
+            });
+          },
           ...(def.requireToolApproval !== undefined
             ? { requireToolApproval: def.requireToolApproval }
             : {}),
@@ -1081,7 +1089,6 @@ export async function buildAgents(opts: {
       ],
       maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
       outputProcessors: [
-        toolErrorLoggingProcessor(log),
         emptyAnswerRetryProcessor(log),
         ...(followUpProcessor ? [followUpProcessor] : []),
         ...outputProcessorFactories.flatMap((factory) => {
@@ -1123,24 +1130,6 @@ export async function buildAgents(opts: {
 
   log.info("agents ready", { ids, defaultAgentId });
   return { agents, defaultAgentId, defaultModels, ambientTools };
-}
-
-/** Log failed tool calls without changing the chunks returned to the client. */
-function toolErrorLoggingProcessor(logger: Logger): OutputProcessor {
-  return {
-    id: "tool-error-logger",
-    async processOutputStream({ part }) {
-      if (part.type === "tool-error") {
-        const error = toError(part.payload.error);
-        logger.error("tool execution failed", {
-          toolName: part.payload.toolName,
-          toolCallId: part.payload.toolCallId,
-          error,
-        });
-      }
-      return part;
-    },
-  };
 }
 
 function workspaceSkillInputProcessors(
