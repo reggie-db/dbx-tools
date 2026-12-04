@@ -125,6 +125,21 @@ not create or close another one. This rules out pool construction per turn, but
 not multiple sequential remote storage round trips or a new physical connection
 after the pool has been idle long enough to retire its previous connection.
 
+Explicit pool lifecycle spans confirmed the distinction. The cold probe opened
+two physical connections; their acquisitions took 874 and 648 milliseconds. The
+warm turn opened no physical connections and reused those same two connection
+IDs. All 71 warm acquisitions completed within the trace's one-millisecond
+resolution, so neither pool construction nor pool contention explains the warm
+delay.
+
+The warm `model_generation` span began at 3.246 seconds and its first
+`agent_step` began at 7.186 seconds, a 3.940-second gap. Seventeen Postgres
+checkout spans covered 3.924 seconds of that interval. Their individual hold
+times ranged from 93 to 848 milliseconds, including 705, 567, and 848
+millisecond calls. The remaining unaccounted time was 16 milliseconds. The
+multi-second block is therefore sequential remote storage work on already-pooled
+connections, not a new pool or connection per turn.
+
 ## Root cause
 
 Mastra retains resolver-backed skills by the resolved filesystem object's
@@ -150,6 +165,9 @@ workspace skills, not an SSE regression and not specific to the 0.11 release.
 4. Add model host, authentication, and catalog spans so model-selection latency
    is distinguishable from processor and serving latency.
 5. Add repeatable `--request-context` parsing to the chat trace probe.
+6. Trace physical Postgres connection opens/removals/errors, pool acquisition,
+   checkout hold time, connection reuse, and pool counts without recording SQL
+   parameters or credentials.
 
 ## Verification
 
@@ -157,6 +175,8 @@ workspace skills, not an SSE regression and not specific to the 0.11 release.
 - Focused AppKit files-cache and Mastra workspace tests: 48 passed.
 - `@dbx-tools/appkit` and `@dbx-tools/appkit-mastra` TypeScript compilation
   passed.
+- Focused Mastra memory tests: 6 passed, including physical connection reuse and
+  OTel lifecycle span coverage.
 - Final cold/warm live probe completed both turns with continuous SSE, a
   retained warm skill catalog, and no uncached-workspace warning during normal
   AppKit setup.

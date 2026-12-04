@@ -33,6 +33,8 @@
  * @module
  */
 
+import { errorMonitor, type EventEmitter } from "node:events";
+
 import { handleOwnershipMigrationError } from "@dbx-tools/appkit";
 import { log, id } from "@dbx-tools/shared-core";
 import type { AgentMemoryOption } from "@mastra/core/agent";
@@ -44,13 +46,229 @@ import {
 import { fastembed } from "@mastra/fastembed";
 import { Memory } from "@mastra/memory";
 import { PgVector, PostgresStore } from "@mastra/pg";
-import { Pool, type PoolConfig } from "pg";
+import {
+  context,
+  SpanStatusCode,
+  trace,
+  type Attributes,
+  type Context,
+  type Span,
+} from "@opentelemetry/api";
+import { Pool, type PoolClient, type PoolConfig } from "pg";
 
 import type { AnyMastraAgentDefinition, MastraMemoryConfigOverride } from "./agents.ts";
 import type { MastraPluginConfig } from "./config.ts";
 import { agentStorageSchemaName } from "./storage-schema.ts";
 
 const logger = log.logger("mastra/memory");
+const POSTGRES_POOL_NAME = "mastra-lakebase";
+
+function getPostgresTracer() {
+  return trace.getTracer("@dbx-tools/appkit-mastra/postgres");
+}
+
+type PoolConnectCallback = (
+  error: Error | undefined,
+  client: PoolClient | undefined,
+  release: (error?: Error | boolean) => void,
+) => void;
+
+/** Add the current pool counts to a Postgres lifecycle span. */
+function poolCountAttributes(pool: Pool, phase: "before" | "after"): Attributes {
+  return {
+    [`appkit.mastra.pg.pool.total_count.${phase}`]: pool.totalCount,
+    [`appkit.mastra.pg.pool.idle_count.${phase}`]: pool.idleCount,
+    [`appkit.mastra.pg.pool.waiting_count.${phase}`]: pool.waitingCount,
+    [`appkit.mastra.pg.pool.expired_count.${phase}`]: pool.expiredCount,
+  };
+}
+
+/** Record a Postgres pool lifecycle event without consuming EventEmitter errors. */
+function recordPoolEvent(
+  name: string,
+  pool: Pool,
+  connectionId: number | undefined,
+  error?: Error,
+): void {
+  const span = getPostgresTracer().startSpan(name, {
+    attributes: {
+      "db.system.name": "postgresql",
+      "appkit.mastra.pg.pool.name": POSTGRES_POOL_NAME,
+      ...poolCountAttributes(pool, "after"),
+      ...(connectionId === undefined ? {} : { "appkit.mastra.pg.connection.id": connectionId }),
+    },
+  });
+  if (error) finishSpanWithError(span, error);
+  else span.end();
+}
+
+/** Mark and close a failed Postgres lifecycle span. */
+function finishSpanWithError(span: Span, error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error);
+  span.recordException(error instanceof Error ? error : message);
+  span.setStatus({ code: SpanStatusCode.ERROR, message });
+  span.end();
+}
+
+/**
+ * A `pg.Pool` that exposes connection acquisition and checkout time in OTel.
+ *
+ * The standard pg instrumentation records SQL operations, but it does not show
+ * whether a slow operation waited for the pool, opened a new physical
+ * connection, or held a checked-out client. This wrapper retains pg's native
+ * pooling behavior while adding those missing lifecycle spans.
+ */
+class TracedPostgresPool extends Pool {
+  private nextConnectionId = 1;
+  private readonly connectionIds = new WeakMap<PoolClient, number>();
+  private readonly newConnections = new WeakSet<PoolClient>();
+
+  constructor(config: PoolConfig) {
+    super(config);
+    this.on("connect", (client) => {
+      const connectionId = this.connectionId(client);
+      this.newConnections.add(client);
+      recordPoolEvent("mastra.pg.connection.open", this, connectionId);
+    });
+    this.on("remove", (client) => {
+      recordPoolEvent("mastra.pg.connection.remove", this, this.connectionIds.get(client));
+    });
+    (this as EventEmitter).on(errorMonitor, (error: Error, client?: PoolClient) => {
+      recordPoolEvent(
+        "mastra.pg.connection.error",
+        this,
+        client ? this.connectionIds.get(client) : undefined,
+        error,
+      );
+    });
+  }
+
+  override connect(): Promise<PoolClient>;
+  override connect(callback: PoolConnectCallback): void;
+  override connect(callback?: PoolConnectCallback): Promise<PoolClient> | void {
+    const parentContext = context.active();
+    const span = getPostgresTracer().startSpan(
+      "mastra.pg.pool.acquire",
+      {
+        attributes: {
+          "db.system.name": "postgresql",
+          "appkit.mastra.pg.pool.name": POSTGRES_POOL_NAME,
+          "appkit.mastra.pg.pool.max": this.options.max,
+          ...poolCountAttributes(this, "before"),
+        },
+      },
+      parentContext,
+    );
+    const spanContext = trace.setSpan(parentContext, span);
+
+    if (callback) {
+      context.with(spanContext, () => {
+        super.connect((error, client, release) => {
+          this.finishAcquire(span, parentContext, error, client, release, callback);
+        });
+      });
+      return;
+    }
+
+    return new Promise<PoolClient>((resolve, reject) => {
+      context.with(spanContext, () => {
+        super.connect((error, client, release) => {
+          this.finishAcquire(span, parentContext, error, client, release, (resultError, result) => {
+            if (resultError || !result)
+              reject(resultError ?? new Error("Postgres pool returned no client"));
+            else resolve(result);
+          });
+        });
+      });
+    });
+  }
+
+  private finishAcquire(
+    span: Span,
+    parentContext: Context,
+    error: Error | undefined,
+    client: PoolClient | undefined,
+    release: (error?: Error | boolean) => void,
+    callback: PoolConnectCallback,
+  ): void {
+    span.setAttributes(poolCountAttributes(this, "after"));
+    if (error || !client) {
+      const failure = error ?? new Error("Postgres pool returned no client");
+      finishSpanWithError(span, failure);
+      callback(failure, undefined, release);
+      return;
+    }
+
+    const connectionId = this.connectionId(client);
+    const openedConnection = this.newConnections.delete(client);
+    span.setAttributes({
+      "appkit.mastra.pg.connection.id": connectionId,
+      "appkit.mastra.pg.connection.opened": openedConnection,
+    });
+    span.end();
+
+    const tracedRelease = this.tracedRelease(
+      client,
+      release,
+      parentContext,
+      connectionId,
+      openedConnection,
+    );
+    client.release = tracedRelease;
+    callback(undefined, client, tracedRelease);
+  }
+
+  private tracedRelease(
+    client: PoolClient,
+    release: (error?: Error | boolean) => void,
+    parentContext: Context,
+    connectionId: number,
+    openedConnection: boolean,
+  ): (error?: Error | boolean) => void {
+    const span = getPostgresTracer().startSpan(
+      "mastra.pg.pool.checkout",
+      {
+        attributes: {
+          "db.system.name": "postgresql",
+          "appkit.mastra.pg.pool.name": POSTGRES_POOL_NAME,
+          "appkit.mastra.pg.connection.id": connectionId,
+          "appkit.mastra.pg.connection.opened": openedConnection,
+          ...poolCountAttributes(this, "before"),
+        },
+      },
+      parentContext,
+    );
+    let completed = false;
+
+    return (error?: Error | boolean) => {
+      try {
+        release(error);
+      } catch (releaseError) {
+        if (!completed) {
+          completed = true;
+          span.setAttributes(poolCountAttributes(this, "after"));
+          finishSpanWithError(span, releaseError);
+        }
+        throw releaseError;
+      }
+      if (completed) return;
+      completed = true;
+      span.setAttributes(poolCountAttributes(this, "after"));
+      if (error instanceof Error) finishSpanWithError(span, error);
+      else span.end();
+      client.release = release;
+    };
+  }
+
+  private connectionId(client: PoolClient): number {
+    const existing = this.connectionIds.get(client);
+    if (existing !== undefined) return existing;
+    const connectionId = this.nextConnectionId;
+    this.nextConnectionId += 1;
+    this.connectionIds.set(client, connectionId);
+    return connectionId;
+  }
+}
 
 /** Resolve the trusted Mastra memory scope stamped by AppKit middleware. */
 export function requestMemoryScope(
@@ -191,7 +409,7 @@ export function createMemoryBuilder(
  * draining after its bounded shutdown window.
  */
 export function createMastraLakebasePool(config: PoolConfig): Pool {
-  return new Pool({
+  return new TracedPostgresPool({
     ...config,
     allowExitOnIdle: true,
   });
