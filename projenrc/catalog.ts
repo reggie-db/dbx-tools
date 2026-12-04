@@ -5,7 +5,7 @@ import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
 /** Shared dependency versions exposed through the workspace catalog. */
 export const CATALOG: Catalog = {
   "@chanx-js/client": "2.3.2",
-  "@dbx-tools/dbx-model-catalog": "^0.3.0",
+  "@dbx-tools/dbx-model-catalog": "^0.3.2",
   "@databricks/sdk-modelserving": "0.53.0",
   "@types/json-schema": "^7",
   "@types/pg": "^8",

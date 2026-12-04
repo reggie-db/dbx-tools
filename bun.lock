@@ -1060,7 +1060,7 @@
     "@databricks/appkit-ui": "0.106.0",
     "@databricks/sdk-experimental": "0.18.1",
     "@databricks/sdk-modelserving": "0.53.0",
-    "@dbx-tools/dbx-model-catalog": "^0.3.0",
+    "@dbx-tools/dbx-model-catalog": "^0.3.2",
     "@huggingface/hub": "2.17.5",
     "@mastra/ai-sdk": "1.12.1",
     "@mastra/client-js": "1.62.0",
@@ -1360,7 +1360,7 @@
 
     "@dbx-tools/databricks-zerobus": ["@dbx-tools/databricks-zerobus@workspace:packages/js/node/databricks-zerobus"],
 
-    "@dbx-tools/dbx-model-catalog": ["@dbx-tools/dbx-model-catalog@0.3.0", "", { "dependencies": { "env-paths": "^4.0.0", "keyv-file": "5.3.5", "zod": "^4.6.7" }, "peerDependencies": { "@chanx-js/client": "2.3.2", "pynect": "1.0.0" }, "optionalPeers": ["@chanx-js/client", "pynect"], "bin": { "dbx-model-catalog": "dist/cli.js" } }, "sha512-84SKDOMK2y0djj3WMTJq1l8hAKVBaQ6P4QARNin1ycJCMsvbNa4CDdo35u/ln0brstxkhrbSS09DHSW5aDvy8g=="],
+    "@dbx-tools/dbx-model-catalog": ["@dbx-tools/dbx-model-catalog@0.3.2", "", { "dependencies": { "env-paths": "^4.0.0", "keyv-file": "5.3.5", "zod": "^4.6.7" }, "peerDependencies": { "@chanx-js/client": "2.3.2", "pynect": "1.0.0" }, "optionalPeers": ["@chanx-js/client", "pynect"], "bin": { "dbx-model-catalog": "dist/cli.js" } }, "sha512-VEtd9bz1jhh50f/RT8IDPDpfOuhPNBPA2Lpp/n1dtYi7QD4aetMI0jGUP1WUTSz3GygbnJAzd5+G069Zh3v/kg=="],
 
     "@dbx-tools/demo": ["@dbx-tools/demo@workspace:packages/demo"],
 
