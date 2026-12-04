@@ -4,8 +4,8 @@
  *
  * How traces flow:
  *
- * 1. `@databricks/appkit` boots a global `NodeSDK` in
- *    `TelemetryManager.initialize()` (during `createApp`) when
+ * 1. `@databricks/appkit` registers a global tracer provider through its
+ *    `TelemetryManager` (during `createApp`) when
  *    `OTEL_EXPORTER_OTLP_ENDPOINT` is set in the process env.
  * 2. Every AppKit plugin span (e.g. the `agents` plugin's
  *    `executeStream`) is created via the global OTel tracer
@@ -27,7 +27,7 @@
  * by AppKit's `TelemetryManager`. Set those once and both AppKit and
  * Mastra spans end up at the same backend.
  *
- * When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset the bridge is not
+ * When both OTLP endpoint variables are unset the bridge is not
  * registered at all (unless `observability: true` forces it on), so
  * Mastra does not emit `[OtelBridge] No OTEL span found` warnings.
  *
@@ -43,6 +43,7 @@
  * @module
  */
 
+import { configuredOtlpEndpoints } from "@dbx-tools/appkit";
 import { projectUtils } from "@dbx-tools/core";
 import { log } from "@dbx-tools/shared-core";
 import { Observability } from "@mastra/observability";
@@ -67,8 +68,7 @@ export interface BuildObservabilityOptions {
    * {@link MastraPluginConfig.observability}:
    *
    * - `undefined` (auto): on only when `OTEL_EXPORTER_OTLP_ENDPOINT` or
-   *   `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set (same signal AppKit's
-   *   `TelemetryManager` uses to register a real tracer). When unset,
+   *   `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set. When unset,
    *   skip the bridge entirely so Mastra does not emit
    *   `[OtelBridge] No OTEL span found` warnings on the noop tracer.
    * - `true`: force on even without an OTLP endpoint.
@@ -97,11 +97,9 @@ export interface BuildObservabilityOptions {
   tracerProvider?: TracerProvider;
 }
 
-/** True when AppKit's global OTel pipeline is configured to export traces. */
+/** True when a standard OTLP endpoint is configured for Mastra tracing. */
 export function isOtlpTracingConfigured(): boolean {
-  return Boolean(
-    process.env.OTEL_EXPORTER_OTLP_ENDPOINT || process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
-  );
+  return configuredOtlpEndpoints().configured;
 }
 
 /**
@@ -133,9 +131,11 @@ export function configureOtelPropagation(): boolean {
 export async function buildObservability(
   options?: BuildObservabilityOptions,
 ): Promise<Observability | undefined> {
-  const otelBase = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
-  const otelTracesOverride = process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
-  const otlpConfigured = isOtlpTracingConfigured();
+  const {
+    base: otelBase,
+    traces: otelTracesOverride,
+    configured: otlpConfigured,
+  } = configuredOtlpEndpoints();
   const appMlflowTraceInfo =
     options?.enabled === false ? false : await initializeAppMlflowTraceInfo();
   const directMlflowConfigured =

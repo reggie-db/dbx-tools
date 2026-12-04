@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ThreadSummary } from "../src/react/types.ts";
-import { closeThreadTab, nextActiveThreadTab, syncThreadTabs } from "../src/support/thread-tabs.ts";
+import {
+  closeThreadTab,
+  closeThreadTabsToSide,
+  nextActiveThreadTab,
+  syncThreadTabs,
+} from "../src/support/thread-tabs.ts";
 
 const thread = (id: string): ThreadSummary => ({ id, title: id });
 
@@ -48,6 +53,19 @@ describe("closeThreadTab", () => {
 
   it("ignores an unknown id", () => {
     assert.deepEqual(closeThreadTab(["a"], "zzz"), ["a"]);
+  });
+});
+
+describe("closeThreadTabsToSide", () => {
+  it("keeps the selected tab and closes only tabs to the chosen side", () => {
+    const open = ["a", "b", "c", "d"];
+    assert.deepEqual(closeThreadTabsToSide(open, "c", "left"), ["c", "d"]);
+    assert.deepEqual(closeThreadTabsToSide(open, "b", "right"), ["a", "b"]);
+  });
+
+  it("leaves the strip unchanged when the tab is missing", () => {
+    const open = ["a", "b"];
+    assert.equal(closeThreadTabsToSide(open, "missing", "left"), open);
   });
 });
 

@@ -56,6 +56,17 @@ export function closeThreadTab(openIds: string[], id: string): string[] {
   return openIds.filter((tab) => tab !== id);
 }
 
+/** Close the tabs on one side of `id`, keeping that tab and the opposite side. */
+export function closeThreadTabsToSide(
+  openIds: string[],
+  id: string,
+  side: "left" | "right",
+): string[] {
+  const index = openIds.indexOf(id);
+  if (index === -1) return openIds;
+  return side === "left" ? openIds.slice(index) : openIds.slice(0, index + 1);
+}
+
 /**
  * Which tab to activate after closing `id`: the one to its right, else its
  * left neighbour, else `undefined` when it was the only tab open (the caller

@@ -1,11 +1,12 @@
 import {
   Button,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
   Popover,
   PopoverContent,
   PopoverTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
 } from "@databricks/appkit-ui/react";
 import { IconTooltipButton } from "@dbx-tools/ui/react";
@@ -38,6 +39,8 @@ export interface ThreadTabsProps extends Omit<ThreadSidebarProps, "onHide" | "si
    * affordance hidden when omitted.
    */
   onCloseTab?: (threadId: string) => void;
+  /** Close open tabs to one side of this tab without deleting conversations. */
+  onCloseTabsToSide?: (threadId: string, side: "left" | "right") => void;
   /** Host actions appended after New and History. */
   actions?: ReactNode;
   /** Render New/History/actions in this row. Defaults to true. */
@@ -138,6 +141,7 @@ export const ThreadActions = ({
 export const ThreadTabs = ({
   openThreadIds,
   onCloseTab,
+  onCloseTabsToSide,
   actions,
   showActions = true,
   newIcon,
@@ -176,11 +180,29 @@ export const ThreadTabs = ({
     >
       <div className="mx-auto flex w-full max-w-4xl items-center gap-1 px-2 py-1 md:px-4">
         <div ref={tabStripRef} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-          {openThreadIds.map((id) => {
+          {openThreadIds.map((id, index) => {
             const thread = threads.find((t) => t.id === id) ?? { id };
             const isActive = id === activeThreadId;
             const isStreaming = streamingThreadIds.includes(id);
             const title = threadTitle(thread);
+            const closeButton = onCloseTab && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onCloseTab(id)}
+                aria-label="Close tab"
+                className={cn(
+                  "mr-1 size-[24px] shrink-0",
+                  // The active tab always shows its close button; the rest
+                  // reveal one on hover / keyboard focus.
+                  !isActive &&
+                    "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+                )}
+              >
+                <XIcon className="size-3" />
+              </Button>
+            );
             return (
               <div
                 key={id}
@@ -191,41 +213,40 @@ export const ThreadTabs = ({
                   isActive && "border-border bg-accent text-accent-foreground",
                 )}
               >
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={() => onSelect(id)}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 px-2 py-1 text-left"
-                      aria-current={isActive ? "page" : undefined}
-                    >
-                      {isStreaming && (
-                        <Loader2Icon
-                          aria-label="Streaming"
-                          className="size-3 shrink-0 animate-spin text-primary"
-                        />
-                      )}
-                      <span className="truncate">{title}</span>
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>{title}</TooltipContent>
-                </Tooltip>
-                {onCloseTab && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => onCloseTab(id)}
-                    aria-label="Close tab"
-                    className={cn(
-                      "mr-1 size-[24px] shrink-0",
-                      // The active tab always shows its close button; the rest
-                      // reveal one on hover / keyboard focus.
-                      !isActive && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
-                    )}
-                  >
-                    <XIcon className="size-3" />
-                  </Button>
+                <button
+                  type="button"
+                  onClick={() => onSelect(id)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 px-2 py-1 text-left"
+                  aria-current={isActive ? "page" : undefined}
+                >
+                  {isStreaming && (
+                    <Loader2Icon
+                      aria-label="Streaming"
+                      className="size-3 shrink-0 animate-spin text-primary"
+                    />
+                  )}
+                  <span className="truncate">{title}</span>
+                </button>
+                {onCloseTabsToSide && closeButton ? (
+                  <ContextMenu>
+                    <ContextMenuTrigger asChild>{closeButton}</ContextMenuTrigger>
+                    <ContextMenuContent>
+                      <ContextMenuItem
+                        disabled={index === 0}
+                        onSelect={() => onCloseTabsToSide(id, "left")}
+                      >
+                        Close tabs to the left
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={index === openThreadIds.length - 1}
+                        onSelect={() => onCloseTabsToSide(id, "right")}
+                      >
+                        Close tabs to the right
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                ) : (
+                  closeButton
                 )}
               </div>
             );

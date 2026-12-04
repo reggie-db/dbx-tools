@@ -57,6 +57,7 @@ import {
   type LakebaseProvisionTarget,
 } from "./provision.ts";
 import {
+  applyConfiguredOtlpEndpoints,
   bindNativeTelemetryProvider,
   configureNativeHttpTelemetry,
   stampHttpTraceUser,
@@ -347,6 +348,7 @@ export async function createApp<T extends AppKitPlugins>(
   logger.debug("createApp: autoConfigure returned", {
     lakebase: lakebase ? redactLakebaseConnection(lakebase) : undefined,
   });
+  applyConfiguredOtlpEndpoints({ bundleProfile: process.env.DATABRICKS_CONFIG_PROFILE });
 
   const appConfig = { ...config };
   delete appConfig.autoConfigure;

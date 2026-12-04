@@ -178,9 +178,23 @@ export function resolveFileSystemPath(filesystem: FileSystem, inputPath: string)
 /** Values returned by filesystem operations that may be cached. */
 export type CacheValue = boolean | string | Uint8Array | FileEntry[] | FileStat;
 
+/** Per-read freshness policy supplied by a filesystem cache decorator. */
+export interface FileSystemCacheReadOptions {
+  /** Hard expiration in milliseconds. */
+  ttlMs?: number;
+  /** Age after which a hit returns immediately and starts a background refresh. */
+  refreshAfterWriteMs?: number;
+  /** Keep scheduled refreshes only while this cache scope was used within this window. */
+  activeWindowMs?: number;
+}
+
 /** Cache owner used by {@link cache}; implementations may be in-memory or persistent. */
 export interface FileSystemCache {
-  read<T extends CacheValue>(key: string, load: () => T | Promise<T>): T | Promise<T>;
+  read<T extends CacheValue>(
+    key: string,
+    load: () => T | Promise<T>,
+    options?: FileSystemCacheReadOptions,
+  ): T | Promise<T>;
   invalidate(key: string): void | Promise<void>;
   keys():
     Iterable<string> | AsyncIterable<string> | Promise<Iterable<string> | AsyncIterable<string>>;
@@ -201,6 +215,11 @@ export interface FileSystemCacheOptions {
    * `true` to cache the read and `false` to delegate directly to the source.
    */
   filter?: (operation: CacheableFileSystemOperation, path: string) => boolean;
+  /** Optional freshness policy for a cacheable operation and normalized path. */
+  readOptions?: (
+    operation: CacheableFileSystemOperation,
+    path: string,
+  ) => FileSystemCacheReadOptions | undefined;
   /** Additional namespace included in every generated cache key. */
   namespace?: string;
 }
@@ -297,10 +316,13 @@ export function cache<TFileSystem extends FileSystem>(
             );
           }
           const key = cacheKey(property as CacheableFileSystemOperation, normalized, args.slice(1));
-          return storage.read(key, () =>
-            Promise.resolve(
-              (delegated as (...input: unknown[]) => CacheValue | Promise<CacheValue>)(...args),
-            ),
+          return storage.read(
+            key,
+            () =>
+              Promise.resolve(
+                (delegated as (...input: unknown[]) => CacheValue | Promise<CacheValue>)(...args),
+              ),
+            options.readOptions?.(property as CacheableFileSystemOperation, normalized),
           );
         };
       } else if (typeof property === "string" && property in MUTATING_FILESYSTEM_OPERATIONS) {

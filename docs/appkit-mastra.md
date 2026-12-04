@@ -435,9 +435,10 @@ export const workspace = new Workspace({
 Mastra discovers skills from explicit `skills` paths, including the paths
 declared under the default Assistant paths and read-only `localSkillMounts`.
 Those paths use the skill-search processor. Set `workspaceSkills: false` to
-disable workspace-file skill discovery on auto-created workspaces, or pass
-`{ topK, minScore, ttlMs }` to tune its process-cached, asynchronously refreshed
-index.
+disable workspace-file skill discovery on auto-created workspaces. Pass
+`{ topK, minScore }` to tune search results; `ttlMs` controls how long a loaded
+skill remains in a conversation's thread state. Mastra checks its skill index
+for changes in the background when a request uses it.
 
 Local mounts are also passed as native agent-level skills and indexed
 once during app startup, so the standard `skill`, `skill_search`, and
@@ -464,7 +465,13 @@ await createApp({
 
 The cache is isolated by user and mount path. It stores `exists`, `readdir`, and
 `stat` results for mounted Databricks paths and caches `readFile` only under
-skill paths. Set `cache: false` to disable it or provide filters:
+skill paths. Skill-path reads expire after fifteen minutes. A cache hit after five
+minutes starts a nonblocking refresh; a scheduled refresh also runs every five
+minutes while the user scope has been active within the last ten minutes.
+The timer stops when the scope goes idle or AppKit shuts down. Other cached
+metadata keeps the files cache's one-minute default. Set `cache: false` to
+disable it or provide filters with optional `ttlMs`, `refreshAfterWriteMs`, and
+`activeWindowMs` settings:
 
 ```ts
 const workspace = workspaces.databricksWorkspace({
@@ -1319,15 +1326,23 @@ Every value can also be set through plugin config, which wins. These are the
 fallbacks, so a deployment that already follows AppKit's Databricks env naming
 needs no extra wiring.
 
-| Variable                                                            | Effect                                                                                                                                             |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABRICKS_SERVING_ENDPOINT_NAME`                                  | Optional model override used when neither the agent nor `defaultModel` names one. Omit for live highest-rank selection.                            |
-| `DATABRICKS_GENIE_SPACE_ID`                                         | Genie space registered under the `default` alias.                                                                                                  |
-| `MASTRA_GENIE_IDENTITY`                                             | `user` (default, OBO), `service-principal`, or `auto` for the agents' Databricks calls.                                                            |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Presence of either turns Mastra tracing on when `observability` is unset. On Apps, the telemetry sidecar injects these.                            |
-| `OTEL_PROPAGATORS`                                                  | Set to `none` on Databricks Apps. The plugin disables extraction and injection before serving requests while retaining local async span parenting. |
-| `MLFLOW_EXPERIMENT_ID`, `MLFLOW_EXPERIMENT_NAME`                    | Makes MLflow available to automatic or explicit MLflow feedback mode. Assessments read the experiment's UC trace destination tag.                  |
-| `MLFLOW_UC_TRACE_PREFIX`                                            | Optional override for the UC table prefix. Omit to use the experiment tag.                                                                         |
+OTLP endpoints and the MLflow experiment use `configUtils`'s normal source
+order: process environment, local `.env`, bundle, then App YAML, with the
+standard `DBX_TOOLS_` scope checked before each bare key. Use
+`@dbx-tools/appkit`'s `createApp` when these OTLP values come from a config
+source; it writes the resolved standard endpoint variables before AppKit starts
+its native exporter. Native AppKit `createApp` still requires those values in
+the process environment before startup.
+
+| Variable                                                            | Effect                                                                                                                                                                         |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABRICKS_SERVING_ENDPOINT_NAME`                                  | Optional model override used when neither the agent nor `defaultModel` names one. Omit for live highest-rank selection.                                                        |
+| `DATABRICKS_GENIE_SPACE_ID`                                         | Genie space registered under the `default` alias.                                                                                                                              |
+| `MASTRA_GENIE_IDENTITY`                                             | `user` (default, OBO), `service-principal`, or `auto` for the agents' Databricks calls.                                                                                        |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Presence of either turns Mastra tracing on when `observability` is unset. AppKit's native OTLP exporter requires the base endpoint; on Apps, the telemetry sidecar injects it. |
+| `OTEL_PROPAGATORS`                                                  | Set to `none` on Databricks Apps. The plugin disables extraction and injection before serving requests while retaining local async span parenting.                             |
+| `MLFLOW_EXPERIMENT_ID`, `MLFLOW_EXPERIMENT_NAME`                    | Makes MLflow available to automatic or explicit MLflow feedback mode. Assessments read the experiment's UC trace destination tag.                                              |
+| `MLFLOW_UC_TRACE_PREFIX`                                            | Optional override for the UC table prefix. Omit to use the experiment tag.                                                                                                     |
 
 ## Configuration reference
 

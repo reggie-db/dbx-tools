@@ -1,17 +1,28 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { cache, type CacheValue, type FileSystemCache } from "../src/fs.ts";
+import {
+  cache,
+  type CacheValue,
+  type FileSystemCache,
+  type FileSystemCacheReadOptions,
+} from "../src/fs.ts";
 import { MemoryFileSystem } from "../src/memory-fs.ts";
 
 class TestCache implements FileSystemCache {
   readonly invalidations: string[] = [];
   readonly loads: string[] = [];
+  readonly readPolicies: Array<FileSystemCacheReadOptions | undefined> = [];
   private readonly values = new Map<string, CacheValue>();
 
   constructor(private readonly asyncKeys = false) {}
 
-  read<T extends CacheValue>(key: string, load: () => T | Promise<T>): T | Promise<T> {
+  read<T extends CacheValue>(
+    key: string,
+    load: () => T | Promise<T>,
+    options?: FileSystemCacheReadOptions,
+  ): T | Promise<T> {
+    this.readPolicies.push(options);
     if (this.values.has(key)) return this.values.get(key) as T;
     this.loads.push(key);
     const value = load();
@@ -42,6 +53,20 @@ class TestCache implements FileSystemCache {
 }
 
 describe("cache()", () => {
+  it("passes a path-specific freshness policy to the cache owner", async () => {
+    const source = new MemoryFileSystem({ root: "/cached" });
+    await source.writeFile("skills/example/SKILL.md", "skill one");
+    const storage = new TestCache();
+    const filesystem = cache(source, storage, {
+      operations: ["readFile"],
+      readOptions: (_operation, path) =>
+        path.includes("/skills/") ? { ttlMs: 300_000, refreshAfterWriteMs: 240_000 } : undefined,
+    });
+
+    await filesystem.readFile("skills/example/SKILL.md", { encoding: "utf8" });
+    assert.deepEqual(storage.readPolicies, [{ ttlMs: 300_000, refreshAfterWriteMs: 240_000 }]);
+  });
+
   it("caches exists, readdir, and stat by default", async () => {
     const source = new MemoryFileSystem({ root: "/cached" });
     await source.writeFile("note.txt", "one");

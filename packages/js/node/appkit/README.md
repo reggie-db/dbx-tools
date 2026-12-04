@@ -14,8 +14,9 @@ await appkit.createApp({
 });
 ```
 
-The wrapper resolves enabled configuration before AppKit initializes plugins,
-then preserves AppKit's typed plugin export map.
+The wrapper resolves enabled configuration and OTLP endpoints before AppKit
+initializes telemetry and plugins, then preserves AppKit's typed plugin export
+map.
 
 ## Choose native AppKit or this package
 

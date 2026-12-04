@@ -16,6 +16,7 @@
 
 import { getExecutionContext, type BasePluginConfig, type ConfigSchema } from "@databricks/appkit";
 import { type ExecutionContextLike, type IdentityMode, IDENTITY_MODES } from "@dbx-tools/appkit";
+import { configUtils, type ConfigOptions } from "@dbx-tools/core";
 import type { BrandContext } from "@dbx-tools/shared-core";
 import {
   type FeedbackModeOption,
@@ -37,6 +38,16 @@ import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 import type { AnyMastraAgentDefinition, MastraTools } from "./agents.ts";
 import type { GenieSpacesConfig } from "./genie.ts";
 import type { LocalSkillMount, RemoteSkillsOption } from "./remote-skills.ts";
+
+/** MLflow experiment resolved through the shared configuration sources. */
+export function configuredMlflowExperiment(options?: ConfigOptions): {
+  id?: string;
+  name?: string;
+} {
+  const id = configUtils.text("MLFLOW_EXPERIMENT_ID", options);
+  const name = configUtils.text("MLFLOW_EXPERIMENT_NAME", options);
+  return { ...(id ? { id } : {}), ...(name ? { name } : {}) };
+}
 
 /**
  * `RequestContext` key under which {@link MastraServer} stores the

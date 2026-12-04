@@ -8,7 +8,12 @@ import { before, describe, it } from "node:test";
 import { CacheManager, type WorkspaceClient } from "@databricks/appkit";
 import type { FilesCacheExports } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
-import { MemoryFileSystem, type CacheValue, type FileSystemCache } from "@dbx-tools/shared-fs";
+import {
+  MemoryFileSystem,
+  type CacheValue,
+  type FileSystemCache,
+  type FileSystemCacheReadOptions,
+} from "@dbx-tools/shared-fs";
 import { isDurableAgent } from "@mastra/core/agent/durable";
 import { RequestContext } from "@mastra/core/request-context";
 import { createSkill } from "@mastra/core/skills";
@@ -667,8 +672,10 @@ describe("databricksWorkspace skill source identity", () => {
     const appkitClient = api.client;
     try {
       const values = new Map<string, CacheValue>();
+      const readPolicies: Array<{ key: string; options?: FileSystemCacheReadOptions }> = [];
       const filesystemCache: FileSystemCache = {
-        async read(key, load) {
+        async read(key, load, options) {
+          readPolicies.push({ key, options });
           if (values.has(key)) return values.get(key) as never;
           const value = await load();
           values.set(key, value);
@@ -749,6 +756,15 @@ describe("databricksWorkspace skill source identity", () => {
         encoding: "utf8",
       });
       assert.equal(exportCalls, skillReadCalls + 1);
+      assert.ok(
+        readPolicies.some(
+          ({ key, options }) =>
+            key.endsWith("_/Workspace/.assistant/skills/cached-skill/SKILL.md") &&
+            options?.ttlMs === 900_000 &&
+            options.refreshAfterWriteMs === 300_000 &&
+            options.activeWindowMs === 600_000,
+        ),
+      );
       const nextRequestContext = new RequestContext();
       nextRequestContext.set(DATABRICKS_OAUTH_SCOPES_KEY, ["workspace.workspace"]);
       nextRequestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");

@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { configUtils, type ConfigOptions } from "@dbx-tools/core";
 import { trimToNull, USER_EMAIL_HEADER, USER_ID_HEADER } from "@dbx-tools/shared-core";
 import {
   trace,
@@ -14,6 +15,37 @@ import {
   type TracerProvider,
 } from "@opentelemetry/api";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace-base";
+
+/** OTLP endpoints resolved through the shared configuration sources. */
+export function configuredOtlpEndpoints(options?: ConfigOptions): {
+  base?: string;
+  traces?: string;
+  configured: boolean;
+  hasNonblankEndpoint: boolean;
+} {
+  const resolvedBase = configUtils.text("OTEL_EXPORTER_OTLP_ENDPOINT", options);
+  const resolvedTraces = configUtils.text("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", options);
+  const rawBase = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  const rawTraces = process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
+  // Preserve the exact process value when it already won resolution. AppKit
+  // and Mastra historically treat even a whitespace-only value as present;
+  // MLflow requires a nonblank endpoint.
+  const base = rawBase?.trim() === resolvedBase ? rawBase : (resolvedBase ?? rawBase);
+  const traces = rawTraces?.trim() === resolvedTraces ? rawTraces : (resolvedTraces ?? rawTraces);
+  return {
+    ...(base !== undefined ? { base } : {}),
+    ...(traces !== undefined ? { traces } : {}),
+    configured: Boolean(base || traces),
+    hasNonblankEndpoint: Boolean(resolvedBase || resolvedTraces),
+  };
+}
+
+/** Give AppKit's env-only exporter the same OTLP values used by Mastra. */
+export function applyConfiguredOtlpEndpoints(options?: ConfigOptions): void {
+  const { base, traces } = configuredOtlpEndpoints(options);
+  if (base !== undefined) process.env.OTEL_EXPORTER_OTLP_ENDPOINT = base;
+  if (traces !== undefined) process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT = traces;
+}
 
 type IncomingRequestFilter = (request: IncomingMessage) => boolean;
 type OutgoingRequestFilter = (request: unknown) => boolean;

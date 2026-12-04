@@ -5,7 +5,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { ThreadSidebar, type ThreadSidebarProps } from "./thread-sidebar.tsx";
 import { ThreadTabs } from "./thread-tabs.tsx";
 import type { ChatViewProps } from "./types.ts";
-import { closeThreadTab, nextActiveThreadTab, syncThreadTabs } from "../support/thread-tabs.ts";
+import {
+  closeThreadTab,
+  closeThreadTabsToSide,
+  nextActiveThreadTab,
+  syncThreadTabs,
+} from "../support/thread-tabs.ts";
 
 const SIDE_PANEL_MIN_WIDTH_PX = 768;
 
@@ -164,6 +169,12 @@ export const ChatThreadLayout = ({
     else onNewThread?.();
   };
 
+  const closeTabsToSide = (threadId: string, side: "left" | "right") => {
+    const remaining = closeThreadTabsToSide(openTabIds, threadId, side);
+    setOpenTabIds(remaining);
+    if (activeThreadId && !remaining.includes(activeThreadId)) onSelectThread?.(threadId);
+  };
+
   return (
     <TooltipProvider delayDuration={200}>
       <div
@@ -196,6 +207,7 @@ export const ChatThreadLayout = ({
               {...threadTabListProps}
               openThreadIds={openTabIds}
               onCloseTab={closeTab}
+              onCloseTabsToSide={closeTabsToSide}
               actions={threadBarActions}
               showActions={showThreadBarActions}
               newIcon={threadNewIcon}

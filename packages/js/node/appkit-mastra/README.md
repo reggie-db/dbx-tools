@@ -6,7 +6,8 @@ authentication, streaming routes, memory, Genie tools, and model selection.
 ## Quick start
 
 ```ts
-import { createApp, server } from "@databricks/appkit";
+import { server } from "@databricks/appkit";
+import { createApp } from "@dbx-tools/appkit";
 import { agents, mastra } from "@dbx-tools/appkit-mastra";
 
 const analyst = agents.createAgent({

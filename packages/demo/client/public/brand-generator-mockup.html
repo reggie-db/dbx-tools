@@ -1,0 +1,1064 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Brand generator</title>
+    <style>
+      body {
+        margin: 0;
+        padding: clamp(16px, 3vw, 40px);
+        background: #f3f1ed;
+      }
+      .brand-generator {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 1180px;
+        margin: 0 auto;
+        overflow: hidden;
+        border: 1px solid #e4e2dd;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: 0 10px 32px #1b31390d;
+        color-scheme: light;
+        font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+        --ink: #1b3139;
+        --muted: #618794;
+        --line: #e4e2dd;
+        --paper: #ffffff;
+        --wash: #f9f7f4;
+        --action: #116c52;
+        --focus: #00a972;
+        --brand-primary: #203d42;
+        --brand-accent: #b8e3cf;
+        --brand-surface: #f1f6f2;
+        container: brand-generator / inline-size;
+      }
+
+      @scope (.brand-generator) {
+        * {
+          box-sizing: border-box;
+        }
+        :scope {
+          color: var(--ink);
+        }
+        button,
+        input,
+        textarea {
+          font: inherit;
+        }
+        button {
+          cursor: pointer;
+        }
+        button:disabled {
+          cursor: not-allowed;
+        }
+        :focus-visible {
+          outline: 3px solid var(--focus);
+          outline-offset: 3px;
+        }
+        [hidden] {
+          display: none !important;
+        }
+        .component-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          min-height: 70px;
+          padding: 16px 26px;
+          border-bottom: 1px solid var(--line);
+        }
+        .component-header h2 {
+          margin: 0;
+          font-size: 19px;
+          font-weight: 750;
+          letter-spacing: -0.035em;
+        }
+        .component-header p {
+          margin: 3px 0 0;
+          color: var(--muted);
+          font-size: 12px;
+        }
+        .component-body {
+          padding: 26px;
+        }
+        .layout {
+          display: grid;
+          grid-template-columns: minmax(290px, 340px) minmax(0, 1fr);
+          gap: 30px;
+          align-items: start;
+        }
+        .controls {
+          min-width: 0;
+        }
+        .form {
+          display: grid;
+          gap: 17px;
+        }
+        .field {
+          display: grid;
+          gap: 7px;
+        }
+        .field label {
+          font-size: 13px;
+          font-weight: 700;
+        }
+        .field small {
+          color: var(--muted);
+          font-size: 12px;
+          font-weight: 400;
+        }
+        .field input,
+        .field textarea {
+          width: 100%;
+          border: 1px solid #cbd6d5;
+          border-radius: 9px;
+          background: #fff;
+          color: var(--ink);
+          padding: 11px 12px;
+          font-size: 14px;
+          line-height: 1.45;
+        }
+        .field textarea {
+          resize: vertical;
+          min-height: 104px;
+        }
+        .field input::placeholder,
+        .field textarea::placeholder {
+          color: #81949a;
+        }
+        .form-actions {
+          display: flex;
+          gap: 9px;
+        }
+        .primary,
+        .secondary {
+          min-height: 43px;
+          border-radius: 9px;
+          padding: 0 17px;
+          font-size: 14px;
+          font-weight: 700;
+        }
+        .primary {
+          border: 1px solid var(--ink);
+          background: var(--ink);
+          color: #fff;
+        }
+        .primary:hover:not(:disabled) {
+          background: #31505a;
+        }
+        .primary:disabled {
+          opacity: 0.72;
+        }
+        .secondary {
+          border: 1px solid var(--line);
+          background: var(--paper);
+          color: var(--ink);
+        }
+        .secondary:hover {
+          background: var(--wash);
+        }
+        .request-summary {
+          padding: 17px;
+          border: 1px solid var(--line);
+          border-radius: 11px;
+          background: var(--wash);
+        }
+        .request-summary-label {
+          margin: 0 0 5px;
+          color: var(--muted);
+          font-size: 12px;
+        }
+        .request-summary strong {
+          display: block;
+          overflow-wrap: anywhere;
+          font-size: 20px;
+          letter-spacing: -0.035em;
+        }
+        .request-summary dl {
+          display: grid;
+          gap: 11px;
+          margin: 17px 0;
+        }
+        .request-summary dt {
+          color: var(--muted);
+          font-size: 11px;
+        }
+        .request-summary dd {
+          margin: 3px 0 0;
+          overflow-wrap: anywhere;
+          font-size: 13px;
+          line-height: 1.4;
+        }
+        .activity {
+          margin-top: 28px;
+          padding-top: 22px;
+          border-top: 1px solid var(--line);
+        }
+        .section-title {
+          margin: 0;
+          font-size: 15px;
+          font-weight: 750;
+          letter-spacing: -0.02em;
+        }
+        .activity-status {
+          min-height: 36px;
+          margin: 9px 0 4px;
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.4;
+        }
+        .activity-status[data-tone="error"] {
+          color: #aa3434;
+        }
+        .steps {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+        }
+        .step {
+          display: grid;
+          grid-template-columns: 18px minmax(0, 1fr);
+          gap: 10px;
+          padding: 8px 0;
+          color: #829196;
+          font-size: 13px;
+        }
+        .step-dot {
+          width: 17px;
+          height: 17px;
+          margin-top: 1px;
+          border: 1.5px solid #c8d1cf;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          font-size: 11px;
+          line-height: 1;
+        }
+        .step[data-state="active"] {
+          color: var(--ink);
+          font-weight: 700;
+        }
+        .step[data-state="active"] .step-dot {
+          border: 3px solid #b8e9d8;
+          background: var(--action);
+          box-shadow: inset 0 0 0 2px #fff;
+        }
+        .step[data-state="complete"] {
+          color: var(--ink);
+        }
+        .step[data-state="complete"] .step-dot {
+          border-color: var(--action);
+          background: var(--action);
+          color: #fff;
+        }
+        .step[data-state="complete"] .step-dot::after {
+          content: "";
+          width: 5px;
+          height: 8px;
+          border-right: 2px solid #fff;
+          border-bottom: 2px solid #fff;
+          transform: rotate(45deg) translate(-1px, -1px);
+        }
+        .step-detail {
+          display: block;
+          margin-top: 3px;
+          color: var(--muted);
+          font-size: 12px;
+          font-weight: 400;
+        }
+        .result {
+          min-width: 0;
+        }
+        .result-topline {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          margin: 0 0 13px;
+        }
+        .result-topline p {
+          margin: 0;
+          color: var(--muted);
+          font-size: 12px;
+        }
+        .result-topline .section-title {
+          color: var(--ink);
+        }
+        .identity {
+          display: grid;
+          grid-template-columns: minmax(0, 1.2fr) minmax(220px, 0.8fr);
+          min-height: 226px;
+          overflow: hidden;
+          border: 1px solid #dce7e2;
+          border-radius: 16px;
+          background: var(--brand-surface);
+        }
+        .identity-main {
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 28px;
+        }
+        .identity-main .wordmark {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          color: var(--brand-primary);
+          font-size: 25px;
+          font-weight: 760;
+          letter-spacing: -0.05em;
+        }
+        .brand-name {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .identity-main .brand-mark {
+          width: 32px;
+          height: 32px;
+        }
+        .identity-main h2 {
+          max-width: 420px;
+          margin: 26px 0 0;
+          color: var(--brand-primary);
+          font-size: clamp(24px, 3vw, 39px);
+          line-height: 1.07;
+          letter-spacing: -0.055em;
+          overflow-wrap: anywhere;
+        }
+        .identity-main p {
+          margin: 9px 0 0;
+          color: #54716d;
+          font-size: 13px;
+        }
+        .identity-dark {
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 28px;
+          background: var(--brand-primary);
+          color: #fff;
+        }
+        .identity-dark .rule {
+          width: 58px;
+          height: 4px;
+          border-radius: 99px;
+          background: var(--brand-accent);
+        }
+        .identity-dark span:last-child {
+          color: #d7e8e3;
+          font-size: 12px;
+        }
+        .result-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(245px, 0.58fr);
+          gap: 26px;
+          margin-top: 28px;
+        }
+        .block {
+          min-width: 0;
+        }
+        .block-header {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: 8px;
+          padding-bottom: 10px;
+          border-bottom: 1px solid var(--line);
+        }
+        .block-header small {
+          color: var(--muted);
+          font-size: 12px;
+        }
+        .asset-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px;
+          margin-top: 13px;
+        }
+        .asset-note {
+          margin: 12px 0 0;
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.45;
+        }
+        .asset {
+          min-width: 0;
+        }
+        .asset-visual {
+          display: grid;
+          place-items: center;
+          height: 116px;
+          border: 1px solid var(--line);
+          border-radius: 11px;
+          background: #fff;
+          overflow: hidden;
+        }
+        .asset-visual.light {
+          color: var(--brand-primary);
+        }
+        .asset-visual.favicon {
+          background: #eeeae3;
+        }
+        .asset-visual .wordmark {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          max-width: 100%;
+          padding: 0 12px;
+          font-size: clamp(13px, 1.5vw, 20px);
+          font-weight: 750;
+          letter-spacing: -0.045em;
+          white-space: nowrap;
+        }
+        .asset-visual .wordmark .brand-mark {
+          width: 23px;
+          height: 23px;
+        }
+        .asset-visual .brand-mark {
+          width: 46px;
+          height: 46px;
+        }
+        .favicon-square {
+          display: grid;
+          place-items: center;
+          width: 52px;
+          height: 52px;
+          border-radius: 12px;
+          background: var(--brand-primary);
+          color: #fff;
+          box-shadow: 0 5px 12px #102d2d1c;
+        }
+        .favicon-square .brand-mark {
+          width: 29px;
+          height: 29px;
+        }
+        .asset p {
+          display: flex;
+          justify-content: space-between;
+          gap: 8px;
+          margin: 7px 1px 0;
+          color: var(--ink);
+          font-size: 12px;
+          font-weight: 650;
+        }
+        .asset p span:last-child {
+          color: var(--muted);
+          font-weight: 400;
+        }
+        .palette {
+          display: grid;
+          gap: 2px;
+          margin-top: 13px;
+        }
+        .swatch {
+          display: grid;
+          grid-template-columns: 28px minmax(0, 1fr) auto;
+          align-items: center;
+          gap: 10px;
+          min-height: 38px;
+          font-size: 12px;
+        }
+        .swatch-chip {
+          width: 25px;
+          height: 25px;
+          border-radius: 7px;
+          border: 1px solid #182f3520;
+        }
+        .swatch code {
+          color: var(--muted);
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          font-variant-numeric: tabular-nums;
+        }
+        .type-sample {
+          margin-top: 23px;
+        }
+        .type-sample .block-header {
+          margin-bottom: 13px;
+        }
+        .type-name {
+          margin: 0 0 4px;
+          font-size: 19px;
+          font-weight: 700;
+          letter-spacing: -0.03em;
+        }
+        .type-meta {
+          margin: 0;
+          color: var(--muted);
+          font-size: 12px;
+        }
+        .type-mono {
+          margin: 14px 0 0;
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 12px;
+        }
+        .evidence {
+          margin-top: 28px;
+        }
+        .source-list {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+        }
+        .source-list li {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 11px 0;
+          border-bottom: 1px solid var(--line);
+          font-size: 12px;
+        }
+        .source-list li span:first-child {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .source-list li span:last-child {
+          flex: none;
+          color: var(--action);
+        }
+        .package-structure {
+          margin-top: 26px;
+          border-top: 1px solid var(--line);
+        }
+        .package-structure summary {
+          cursor: pointer;
+          padding: 16px 0;
+          font-size: 13px;
+          font-weight: 700;
+        }
+        .package-structure pre {
+          max-height: 360px;
+          overflow: auto;
+          margin: 0;
+          padding: 18px;
+          border-radius: 9px;
+          background: #1b3139;
+          color: #eef7f3;
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 11px;
+          line-height: 1.55;
+        }
+        .loading-mask {
+          opacity: 0.45;
+          pointer-events: none;
+        }
+        .sr-only {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          white-space: nowrap;
+          border: 0;
+        }
+        @container brand-generator (max-width: 920px) {
+          .layout {
+            grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+            gap: 20px;
+          }
+          .result-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+        @container brand-generator (max-width: 760px) {
+          .component-header {
+            padding: 16px 20px;
+          }
+          .component-body {
+            padding: 20px;
+          }
+          .layout {
+            grid-template-columns: 1fr;
+          }
+          .activity {
+            margin-top: 21px;
+          }
+        }
+        @container brand-generator (max-width: 540px) {
+          .asset-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .asset:last-child {
+            grid-column: span 2;
+          }
+          .identity {
+            grid-template-columns: 1fr;
+          }
+          .identity-main {
+            min-height: 205px;
+            padding: 24px;
+          }
+          .identity-dark {
+            min-height: 120px;
+            padding: 22px 24px;
+          }
+          .asset-visual {
+            height: 103px;
+          }
+        }
+        @media (prefers-reduced-motion: no-preference) {
+          .result {
+            transition: opacity 180ms ease-out;
+          }
+          .primary:active,
+          .secondary:active {
+            transform: scale(0.98);
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="brand-generator" aria-labelledby="generator-title">
+      <svg class="sr-only" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="brand-mark" viewBox="0 0 48 48">
+          <path
+            fill="currentColor"
+            d="M23.8 3.5 42.4 39h-8.9l-4.1-8.3H17.8L13.6 39H5L23.8 3.5Zm0 12.9-2.7 5.5h5.5l-2.8-5.5Z"
+          />
+        </symbol>
+      </svg>
+      <header class="component-header">
+        <div>
+          <h2 id="generator-title">Brand assets</h2>
+          <p>Research a brand and review its identity package.</p>
+        </div>
+      </header>
+      <div class="component-body">
+        <div class="layout">
+          <aside class="controls" aria-label="Brand generation controls">
+            <form class="form" id="generator-form">
+              <div class="field">
+                <label for="brand-name">Brand name</label
+                ><input
+                  id="brand-name"
+                  name="brandName"
+                  value="Arcwell"
+                  maxlength="200"
+                  required
+                  autocomplete="organization"
+                />
+              </div>
+              <div class="field">
+                <label for="website">Official website <small>Optional</small></label
+                ><input
+                  id="website"
+                  name="website"
+                  type="url"
+                  value="https://arcwell.example"
+                  placeholder="https://example.com"
+                  inputmode="url"
+                />
+              </div>
+              <div class="field">
+                <label for="brief">Brief <small>Optional</small></label
+                ><textarea
+                  id="brief"
+                  name="brief"
+                  maxlength="2000"
+                  placeholder="What should the research focus on?"
+                >
+A clear, practical identity for an analytics product.</textarea>
+              </div>
+              <div class="form-actions">
+                <button class="primary" id="generate-button" type="submit">Generate brand</button>
+              </div>
+            </form>
+            <div class="request-summary" id="request-summary" aria-label="Submitted request" hidden>
+              <p class="request-summary-label">Generating for</p>
+              <strong id="request-name"></strong>
+              <dl>
+                <div>
+                  <dt>Official website</dt>
+                  <dd id="request-website"></dd>
+                </div>
+                <div>
+                  <dt>Brief</dt>
+                  <dd id="request-brief"></dd>
+                </div>
+              </dl>
+              <button class="secondary" id="cancel-button" type="button">Cancel generation</button>
+            </div>
+            <section class="activity" aria-labelledby="activity-title">
+              <h2 class="section-title" id="activity-title">Generation activity</h2>
+              <p class="activity-status" id="activity-status" role="status" aria-live="polite">
+                Ready to generate a new package.
+              </p>
+              <ol class="steps" id="steps">
+                <li class="step" data-state="waiting">
+                  <span class="step-dot"></span
+                  ><span>Find official sources<span class="step-detail"></span></span>
+                </li>
+                <li class="step" data-state="waiting">
+                  <span class="step-dot"></span
+                  ><span>Read cited pages<span class="step-detail"></span></span>
+                </li>
+                <li class="step" data-state="waiting">
+                  <span class="step-dot"></span
+                  ><span>Review mobile app references<span class="step-detail"></span></span>
+                </li>
+                <li class="step" data-state="waiting">
+                  <span class="step-dot"></span
+                  ><span>Inspect brand artwork<span class="step-detail"></span></span>
+                </li>
+                <li class="step" data-state="waiting">
+                  <span class="step-dot"></span
+                  ><span>Build brand context<span class="step-detail"></span></span>
+                </li>
+              </ol>
+            </section>
+          </aside>
+          <section class="result" id="result" aria-labelledby="result-title">
+            <div class="result-topline">
+              <h2 class="section-title" id="result-title">Brand package</h2>
+              <p id="result-caption">Arcwell · ready to review</p>
+            </div>
+            <div class="identity">
+              <div class="identity-main">
+                <div class="wordmark">
+                  <svg class="brand-mark" aria-hidden="true"><use href="#brand-mark"></use></svg
+                  ><span class="brand-name">Arcwell</span>
+                </div>
+                <div>
+                  <h2 id="tagline">Clarity for the work ahead.</h2>
+                  <p id="identity-description">
+                    Identity, color, type, and source references in one package.
+                  </p>
+                </div>
+              </div>
+              <div class="identity-dark">
+                <span>Primary color</span>
+                <span class="rule"></span><span>Dark surface preview</span>
+              </div>
+            </div>
+            <div class="result-grid">
+              <section class="block" aria-labelledby="assets-title">
+                <div class="block-header">
+                  <h3 class="section-title" id="assets-title">Asset references</h3>
+                  <small>From the official site</small>
+                </div>
+                <div class="asset-grid">
+                  <div class="asset">
+                    <div class="asset-visual light">
+                      <div class="wordmark">
+                        <svg class="brand-mark" aria-hidden="true">
+                          <use href="#brand-mark"></use></svg
+                        ><span class="brand-name">Arcwell</span>
+                      </div>
+                    </div>
+                    <p><span>Logo</span><span>logo.light</span></p>
+                  </div>
+                  <div class="asset">
+                    <div class="asset-visual light">
+                      <svg class="brand-mark" aria-label="Brand icon">
+                        <use href="#brand-mark"></use>
+                      </svg>
+                    </div>
+                    <p><span>Icon</span><span>icon.light</span></p>
+                  </div>
+                  <div class="asset">
+                    <div class="asset-visual favicon">
+                      <span class="favicon-square"
+                        ><svg class="brand-mark" aria-label="Favicon">
+                          <use href="#brand-mark"></use></svg
+                      ></span>
+                    </div>
+                    <p><span>Favicon</span><span>favicon</span></p>
+                  </div>
+                </div>
+                <p class="asset-note">
+                  The package stores discovered asset URLs. These marks illustrate the preview
+                  slots; dark variants are optional.
+                </p>
+              </section>
+              <div>
+                <section class="block" aria-labelledby="colors-title">
+                  <div class="block-header">
+                    <h3 class="section-title" id="colors-title">Colors</h3>
+                    <small>Application tokens</small>
+                  </div>
+                  <div class="palette" id="palette"></div>
+                </section>
+                <section class="block type-sample" aria-labelledby="type-title">
+                  <div class="block-header">
+                    <h3 class="section-title" id="type-title">Typography</h3>
+                  </div>
+                  <p class="type-name">Aa Bb Cc 123</p>
+                  <p class="type-meta">DM Sans · interface and display</p>
+                  <p class="type-mono">DM Mono · code and data</p>
+                </section>
+              </div>
+            </div>
+            <section class="evidence" aria-labelledby="sources-title">
+              <div class="block-header">
+                <h3 class="section-title" id="sources-title">Research sources</h3>
+                <small id="sources-count">2 sources</small>
+              </div>
+              <ul class="source-list" id="source-list"></ul>
+              <p class="asset-note">No mobile app visual references in this package.</p>
+            </section>
+            <details class="package-structure">
+              <summary>View package JSON</summary>
+              <pre><code id="package-json"></code></pre>
+            </details>
+          </section>
+        </div>
+      </div>
+    </section>
+    <script>
+      const component = document.querySelector(".brand-generator");
+      const form = component.querySelector("#generator-form");
+      const requestSummary = component.querySelector("#request-summary");
+      const nameInput = component.querySelector("#brand-name");
+      const websiteInput = component.querySelector("#website");
+      const briefInput = component.querySelector("#brief");
+      const generateButton = component.querySelector("#generate-button");
+      const cancelButton = component.querySelector("#cancel-button");
+      const status = component.querySelector("#activity-status");
+      const result = component.querySelector("#result");
+      const steps = [...component.querySelectorAll(".step")];
+      const stageMessages = [
+        "Found official identity and product pages",
+        "Read 2 cited pages",
+        "No matching mobile app listing found",
+        "Located logo, icon, and favicon references",
+        "Validated colors, type, and voice",
+      ];
+      const palettes = [
+        {
+          primary: "#203D42",
+          primaryHover: "#31565B",
+          accent: "#B8E3CF",
+          foreground: "#203D42",
+          background: "#FFFFFF",
+          surface: "#F1F6F2",
+          muted: "#54716D",
+          border: "#DCE7E2",
+        },
+        {
+          primary: "#2E3654",
+          primaryHover: "#424C70",
+          accent: "#C9D9F0",
+          foreground: "#2E3654",
+          background: "#FFFFFF",
+          surface: "#F2F5FA",
+          muted: "#66728E",
+          border: "#DCE4EF",
+        },
+        {
+          primary: "#4B3144",
+          primaryHover: "#68465D",
+          accent: "#F0D5DF",
+          foreground: "#4B3144",
+          background: "#FFFFFF",
+          surface: "#FAF4F7",
+          muted: "#82677A",
+          border: "#E8DDE3",
+        },
+      ];
+      let run = 0;
+      let timer;
+
+      function setStatus(message, tone = "normal") {
+        status.textContent = message;
+        status.dataset.tone = tone;
+      }
+
+      function updateSteps(activeIndex, complete = false) {
+        steps.forEach((step, index) => {
+          const done = complete || index < activeIndex;
+          step.dataset.state = done ? "complete" : index === activeIndex ? "active" : "waiting";
+          step.querySelector(".step-detail").textContent = done
+            ? stageMessages[index]
+            : index === activeIndex
+              ? "In progress"
+              : "";
+        });
+      }
+
+      function renderPalette(palette) {
+        const labels = {
+          primary: "Primary",
+          primaryHover: "Primary hover",
+          accent: "Accent",
+          foreground: "Foreground",
+          background: "Background",
+          surface: "Surface",
+          muted: "Muted",
+          border: "Border",
+        };
+        const container = component.querySelector("#palette");
+        container.replaceChildren();
+        for (const [key, label] of Object.entries(labels)) {
+          const row = document.createElement("div");
+          row.className = "swatch";
+          const chip = document.createElement("span");
+          chip.className = "swatch-chip";
+          chip.style.backgroundColor = palette[key];
+          const name = document.createElement("span");
+          name.textContent = label;
+          const value = document.createElement("code");
+          value.textContent = palette[key];
+          row.append(chip, name, value);
+          container.append(row);
+        }
+      }
+
+      function renderSources(sources) {
+        const list = component.querySelector("#source-list");
+        list.replaceChildren();
+        for (const source of sources) {
+          const item = document.createElement("li");
+          const text = document.createElement("span");
+          text.textContent = `${source.title} · ${new URL(source.url).hostname}`;
+          const badge = document.createElement("span");
+          badge.textContent = source.fetched ? "Fetched" : "Cited";
+          item.append(text, badge);
+          list.append(item);
+        }
+        component.querySelector("#sources-count").textContent = `${sources.length} sources`;
+      }
+
+      function renderResult(name, website, brief) {
+        const palette =
+          palettes[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palettes.length];
+        const slug =
+          name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "") || "brand";
+        const site = new URL(website || `https://${slug}.example/`);
+        const tagline = name === "Arcwell" ? "Clarity for the work ahead." : `${name}, made clear.`;
+        const description = brief || "Identity, color, type, and source references in one package.";
+        const iconUrl = new URL("/favicon.ico", site).href;
+        const brandPackage = {
+          brand: {
+            schemaVersion: "1",
+            name,
+            shortName: name.split(/\s+/)[0],
+            tagline,
+            description,
+            assets: {
+              icon: { light: iconUrl },
+              logo: { light: new URL("/assets/logo.svg", site).href },
+              favicon: iconUrl,
+            },
+            colors: palette,
+            typography: {
+              sans: "'DM Sans', ui-sans-serif, system-ui, sans-serif",
+              mono: "'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+            },
+            voice: {
+              audience: ["Product teams", "Analytics teams"],
+              tone: ["clear", "direct"],
+              principles: ["Lead with the useful outcome."],
+              avoid: ["unsupported claims"],
+            },
+            links: {
+              website: site.href,
+              documentation: new URL("/docs", site).href,
+            },
+            extensions: {},
+          },
+          sources: [
+            { url: site.href, title: `${name} home`, fetched: true },
+            { url: new URL("/about", site).href, title: "About", fetched: true },
+          ],
+          visualReferences: [],
+        };
+        component.style.setProperty("--brand-primary", palette.primary);
+        component.style.setProperty("--brand-accent", palette.accent);
+        component.style.setProperty("--brand-surface", palette.surface);
+        component.querySelectorAll(".brand-name").forEach((node) => {
+          node.textContent = name;
+        });
+        component.querySelector("#tagline").textContent = tagline;
+        component.querySelector("#identity-description").textContent = description;
+        component.querySelector("#result-caption").textContent = `${name} · ready to review`;
+        component.querySelector("#package-json").textContent = JSON.stringify(
+          brandPackage,
+          null,
+          2,
+        );
+        renderPalette(palette);
+        renderSources(brandPackage.sources);
+      }
+
+      function finishRun(name, website, brief) {
+        renderResult(name, website, brief);
+        updateSteps(steps.length, true);
+        setStatus("Brand package is ready to review.");
+        result.classList.remove("loading-mask");
+        generateButton.disabled = false;
+        form.hidden = false;
+        requestSummary.hidden = true;
+      }
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = nameInput.value.trim();
+        const website = websiteInput.value.trim();
+        const brief = briefInput.value.trim();
+        if (!name) {
+          nameInput.focus();
+          return;
+        }
+        if (website && !website.startsWith("https://")) {
+          setStatus("Use an HTTPS address for the official website.", "error");
+          websiteInput.focus();
+          return;
+        }
+        clearTimeout(timer);
+        const currentRun = ++run;
+        let stage = 0;
+        component.querySelector("#request-name").textContent = name;
+        component.querySelector("#request-website").textContent = website || "Not provided";
+        component.querySelector("#request-brief").textContent = brief || "Not provided";
+        form.hidden = true;
+        requestSummary.hidden = false;
+        result.classList.add("loading-mask");
+        generateButton.disabled = true;
+        updateSteps(stage);
+        setStatus("Finding official sources…");
+        const advance = () => {
+          if (currentRun !== run) return;
+          stage += 1;
+          if (stage === steps.length) {
+            finishRun(name, website, brief);
+            return;
+          }
+          updateSteps(stage);
+          setStatus(
+            `${stageMessages[stage - 1]}. ${steps[stage].textContent.trim().split("In progress")[0]}…`,
+          );
+          timer = setTimeout(advance, 780);
+        };
+        timer = setTimeout(advance, 780);
+      });
+
+      cancelButton.addEventListener("click", () => {
+        run += 1;
+        clearTimeout(timer);
+        result.classList.remove("loading-mask");
+        generateButton.disabled = false;
+        form.hidden = false;
+        requestSummary.hidden = true;
+        generateButton.focus();
+        updateSteps(-1);
+        setStatus("Generation canceled. The previous package is still available.");
+      });
+
+      renderResult("Arcwell", "https://arcwell.example", briefInput.value.trim());
+    </script>
+  </body>
+</html>

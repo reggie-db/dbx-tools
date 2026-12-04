@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type WorkspaceClientLike } from "@dbx-tools/appkit";
@@ -10,7 +12,11 @@ import type { ReadableSpan, Span, SpanProcessor } from "@opentelemetry/sdk-trace
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
 import { AppMlflowTraceInfoSpanProcessor } from "../src/_telemetry.ts";
-import { MASTRA_AUTH_MODE_KEY, MASTRA_USER_EMAIL_KEY } from "../src/config.ts";
+import {
+  configuredMlflowExperiment,
+  MASTRA_AUTH_MODE_KEY,
+  MASTRA_USER_EMAIL_KEY,
+} from "../src/config.ts";
 import {
   AgentTraceSpanProcessor,
   appMlflowTraceInfoConfigured,
@@ -30,6 +36,7 @@ import {
   resetUcTracePrefixCache,
   ucTracePrefixFromExperimentTags,
 } from "../src/mlflow.ts";
+import { isOtlpTracingConfigured } from "../src/observability.ts";
 import { APPKIT_AGENT_TRACE_ROOT_ATTR } from "../src/trace-attributes.ts";
 
 const originalExperimentId = process.env.MLFLOW_EXPERIMENT_ID;
@@ -42,6 +49,9 @@ const originalProfile = process.env.DATABRICKS_CONFIG_PROFILE;
 const originalAppOverride = process.env.DBX_TOOLS_DATABRICKS_APP_ENV;
 const originalOtlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
 const originalOtlpTracesEndpoint = process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
+const originalConfigDotenv = process.env.DBX_TOOLS_CONFIG_DOTENV;
+const originalConfigBundle = process.env.DBX_TOOLS_CONFIG_BUNDLE;
+const originalConfigApp = process.env.DBX_TOOLS_CONFIG_APP;
 const originalFetch = globalThis.fetch;
 
 class RecordingSpanProcessor implements SpanProcessor {
@@ -72,6 +82,9 @@ afterEach(() => {
   restoreEnvironment("DBX_TOOLS_DATABRICKS_APP_ENV", originalAppOverride);
   restoreEnvironment("OTEL_EXPORTER_OTLP_ENDPOINT", originalOtlpEndpoint);
   restoreEnvironment("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", originalOtlpTracesEndpoint);
+  restoreEnvironment("DBX_TOOLS_CONFIG_DOTENV", originalConfigDotenv);
+  restoreEnvironment("DBX_TOOLS_CONFIG_BUNDLE", originalConfigBundle);
+  restoreEnvironment("DBX_TOOLS_CONFIG_APP", originalConfigApp);
   resetUcTracePrefixCache();
   resetAppMlflowTraceInfo();
   globalThis.fetch = originalFetch;
@@ -103,6 +116,20 @@ describe("MLflow Node ESM compatibility", () => {
 });
 
 describe("direct MLflow configuration", () => {
+  it("resolves the experiment through the normal dotenv fallback", () => {
+    const directory = mkdtempSync(join(tmpdir(), "dbx-mlflow-"));
+    writeFileSync(join(directory, ".env"), "MLFLOW_EXPERIMENT_ID=from-dotenv\n");
+    try {
+      delete process.env.MLFLOW_EXPERIMENT_ID;
+      process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "false";
+      assert.equal(configuredMlflowExperiment({ cwd: directory }).id, "from-dotenv");
+      process.env.MLFLOW_EXPERIMENT_ID = "from-env";
+      assert.equal(configuredMlflowExperiment({ cwd: directory }).id, "from-env");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("injects the selected Databricks profile automatically outside Apps", () => {
     process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "false";
     process.env.DATABRICKS_CONFIG_PROFILE = "workspace-profile";
@@ -126,6 +153,29 @@ describe("direct MLflow configuration", () => {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4314";
 
     assert.equal(appMlflowTraceInfoConfigured(), true);
+    assert.equal(mlflowEnabled(), true);
+  });
+
+  it("preserves the traces-only endpoint signal for Mastra tracing", () => {
+    process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "true";
+    process.env.MLFLOW_EXPERIMENT_ID = "123";
+    delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+    process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT = "http://localhost:4314/v1/traces";
+
+    assert.equal(isOtlpTracingConfigured(), true);
+    assert.equal(appMlflowTraceInfoConfigured(), true);
+    assert.equal(mlflowEnabled(), true);
+  });
+
+  it("keeps raw OTLP presence separate from MLflow's nonblank endpoint check", () => {
+    process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "true";
+    process.env.MLFLOW_EXPERIMENT_ID = "123";
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "  ";
+    delete process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
+
+    assert.equal(isOtlpTracingConfigured(), true);
+    assert.equal(appMlflowTraceInfoConfigured(), false);
+    assert.equal(mlflowEnabled(), false);
   });
 
   it("parses the existing UC trace prefix for the direct SDK", () => {
@@ -483,6 +533,9 @@ describe("logFeedback", () => {
   it("keeps the V3 assessment contract for non-UC traces", async () => {
     process.env.MLFLOW_UC_TRACE_PREFIX = "";
     delete process.env.MLFLOW_EXPERIMENT_ID;
+    process.env.DBX_TOOLS_CONFIG_DOTENV = "false";
+    process.env.DBX_TOOLS_CONFIG_BUNDLE = "false";
+    process.env.DBX_TOOLS_CONFIG_APP = "false";
     const requests: Array<{ url: string; body: unknown }> = [];
     globalThis.fetch = async (input, init) => {
       requests.push({

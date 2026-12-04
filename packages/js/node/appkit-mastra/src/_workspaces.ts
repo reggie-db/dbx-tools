@@ -96,6 +96,9 @@ const CACHEABLE_FILESYSTEM_OPERATIONS = [
   "readdir",
   "stat",
 ] as const satisfies readonly CacheableFileSystemOperation[];
+const SKILL_FILESYSTEM_TTL_MS = 15 * 60_000;
+const SKILL_FILESYSTEM_REFRESH_AFTER_MS = 5 * 60_000;
+const SKILL_FILESYSTEM_ACTIVE_WINDOW_MS = 10 * 60_000;
 
 const logger = log.logger("mastra/workspaces");
 let workspaceSourceSequence = 0;
@@ -161,6 +164,12 @@ export interface DatabricksWorkspaceCacheFilter {
   operations?: CacheableFileSystemOperation | readonly CacheableFileSystemOperation[];
   /** Absolute or root-relative globs and predicates. `~` expands per request. */
   paths?: PathMatchInput | readonly PathMatchInput[];
+  /** Hard expiration for matching reads, in milliseconds. */
+  ttlMs?: number;
+  /** Start a nonblocking refresh when a matching cached value reaches this age. */
+  refreshAfterWriteMs?: number;
+  /** Continue scheduled refreshes only while the user scope stays active within this window. */
+  activeWindowMs?: number;
 }
 
 /** Fixed or request-dependent filesystem cache selection. */
@@ -786,6 +795,14 @@ async function resolveFileCacheOptions(
       operations: CACHEABLE_FILESYSTEM_OPERATIONS,
       filter: (operation, path) =>
         operation !== "readFile" || roots.some((skillRoot) => isWithinRoot(skillRoot, path)),
+      readOptions: (_operation, path) =>
+        roots.some((skillRoot) => isWithinRoot(skillRoot, path))
+          ? {
+              ttlMs: SKILL_FILESYSTEM_TTL_MS,
+              refreshAfterWriteMs: SKILL_FILESYSTEM_REFRESH_AFTER_MS,
+              activeWindowMs: SKILL_FILESYSTEM_ACTIVE_WINDOW_MS,
+            }
+          : undefined,
     };
   }
   const policies = toPolicyArray(resolved);
@@ -801,6 +818,19 @@ async function resolveFileCacheOptions(
     operations,
     filter: (operation, path) =>
       policies.some((policy) => cacheFilterMatches(policy, operation, path, requestContext, root)),
+    readOptions: (operation, path) => {
+      const policy = policies.find((candidate) =>
+        cacheFilterMatches(candidate, operation, path, requestContext, root),
+      );
+      if (!policy) return undefined;
+      return {
+        ...(policy.ttlMs !== undefined ? { ttlMs: policy.ttlMs } : {}),
+        ...(policy.refreshAfterWriteMs !== undefined
+          ? { refreshAfterWriteMs: policy.refreshAfterWriteMs }
+          : {}),
+        ...(policy.activeWindowMs !== undefined ? { activeWindowMs: policy.activeWindowMs } : {}),
+      };
+    },
   };
 }
 

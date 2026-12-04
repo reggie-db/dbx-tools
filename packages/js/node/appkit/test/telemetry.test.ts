@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { createRequire } from "node:module";
-import path from "node:path";
+import { tmpdir } from "node:os";
+import path, { join } from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import type { Span, TracerProvider } from "@opentelemetry/api";
 
 import {
+  applyConfiguredOtlpEndpoints,
+  configuredOtlpEndpoints,
   configureNativeHttpTelemetry,
   deferredNativeTracerProvider,
   excludeHttpTelemetryRequest,
@@ -15,6 +19,41 @@ import {
   stampHttpTraceUser,
   USER_TRACE_ATTRIBUTE,
 } from "../src/telemetry.ts";
+
+describe("AppKit OTLP configuration", () => {
+  it("resolves a local dotenv value before AppKit initializes its exporter", () => {
+    const directory = mkdtempSync(join(tmpdir(), "dbx-otel-"));
+    writeFileSync(join(directory, ".env"), "OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4314\n");
+    const originalEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+    const originalScopedEndpoint = process.env.DBX_TOOLS_OTEL_EXPORTER_OTLP_ENDPOINT;
+    const originalAppOverride = process.env.DBX_TOOLS_DATABRICKS_APP_ENV;
+    try {
+      delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+      delete process.env.DBX_TOOLS_OTEL_EXPORTER_OTLP_ENDPOINT;
+      process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "false";
+      assert.equal(configuredOtlpEndpoints({ cwd: directory }).base, "http://localhost:4314");
+      applyConfiguredOtlpEndpoints({ cwd: directory });
+      assert.equal(process.env.OTEL_EXPORTER_OTLP_ENDPOINT, "http://localhost:4314");
+    } finally {
+      if (originalEndpoint === undefined) {
+        delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+      } else {
+        process.env.OTEL_EXPORTER_OTLP_ENDPOINT = originalEndpoint;
+      }
+      if (originalScopedEndpoint === undefined) {
+        delete process.env.DBX_TOOLS_OTEL_EXPORTER_OTLP_ENDPOINT;
+      } else {
+        process.env.DBX_TOOLS_OTEL_EXPORTER_OTLP_ENDPOINT = originalScopedEndpoint;
+      }
+      if (originalAppOverride === undefined) {
+        delete process.env.DBX_TOOLS_DATABRICKS_APP_ENV;
+      } else {
+        process.env.DBX_TOOLS_DATABRICKS_APP_ENV = originalAppOverride;
+      }
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
 
 function request(url: string, method = "GET"): IncomingMessage {
   return { method, url } as IncomingMessage;

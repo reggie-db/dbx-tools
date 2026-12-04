@@ -41,5 +41,5 @@ export { threadTitle, relativeTime } from "./src/support/thread-labels.ts";
 export { threadStorageKey } from "./src/support/thread-persistence.ts";
 export { DEFAULT_THREAD_SESSION_KEY, createThreadSession, isSessionRunning, lastUserMessage, interruptedTurnMessages, conversationRequestMessages, enqueueSteer, removeSteer, reorderSteers, sessionKey } from "./src/support/thread-sessions.ts";
 export type { SessionQueuedSteer, SessionRun, ConversationHistorySource, ThreadSession } from "./src/support/thread-sessions.ts";
-export { syncThreadTabs, closeThreadTab, nextActiveThreadTab } from "./src/support/thread-tabs.ts";
+export { syncThreadTabs, closeThreadTab, closeThreadTabsToSide, nextActiveThreadTab } from "./src/support/thread-tabs.ts";
 export { compactReasoningText, genieOutputReasoningSections, toolReasoningSections, genieReasoningText, toolEventsFromParts, mergeToolEvents } from "./src/support/tool-events.ts";

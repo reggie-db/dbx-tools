@@ -51,7 +51,7 @@ export { LAKEBASE_PROVISION_TARGETS_CONFIG_KEY, DEFAULT_LAKEBASE_PROVISION_TARGE
 export type { LakebaseProvisionTarget, LakebaseProvisionClient } from "./src/provision.ts";
 export { injectRequestTag, injectRequestTags, getRequestTags } from "./src/request-tags.ts";
 export type { RequestTagValue } from "./src/request-tags.ts";
-export { USER_TRACE_ATTRIBUTE, excludeHttpTelemetryRequest, excludeUnparentedOutgoingHttpTelemetry, stampHttpTraceUser, configureNativeHttpTelemetry, bindNativeTelemetryProvider, registerNativeSpanProcessor, deferredNativeTracerProvider } from "./src/telemetry.ts";
+export { configuredOtlpEndpoints, applyConfiguredOtlpEndpoints, USER_TRACE_ATTRIBUTE, excludeHttpTelemetryRequest, excludeUnparentedOutgoingHttpTelemetry, stampHttpTraceUser, configureNativeHttpTelemetry, bindNativeTelemetryProvider, registerNativeSpanProcessor, deferredNativeTracerProvider } from "./src/telemetry.ts";
 export type { NativeHttpTelemetryOptions } from "./src/telemetry.ts";
 export { defineOperations, toolRegistryFromOperations } from "./src/tool-operations.ts";
 export type { AppKitToolMeta, AppKitOperationSchemaMeta, AppKitOperation } from "./src/tool-operations.ts";

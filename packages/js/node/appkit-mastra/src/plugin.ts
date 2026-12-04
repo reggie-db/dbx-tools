@@ -1602,7 +1602,7 @@ function parseModelLimit(raw: unknown): number | undefined {
  *
  * @example Minimal app
  * ```ts
- * import { createApp } from "@databricks/appkit";
+ * import { createApp } from "@dbx-tools/appkit";
  * import { mastra } from "@dbx-tools/appkit-mastra";
  *
  * // No `agents`: a single built-in `default` analyst is registered, so the
@@ -1612,7 +1612,8 @@ function parseModelLimit(raw: unknown): number | undefined {
  *
  * @example Two agents, a pinned model, and Genie
  * ```ts
- * import { createApp, lakebase } from "@databricks/appkit";
+ * import { lakebase } from "@databricks/appkit";
+ * import { createApp } from "@dbx-tools/appkit";
  * import { createAgent, mastra } from "@dbx-tools/appkit-mastra";
  *
  * const app = await createApp({

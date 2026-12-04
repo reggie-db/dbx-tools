@@ -7,7 +7,12 @@
 import { Plugin, toPlugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
 import { cacheKeys, closeCache, createCache, getOrSet } from "@dbx-tools/cache";
 import { log, toError, toStableKey } from "@dbx-tools/shared-core";
-import { type CacheValue, type FileSystemCache, normalizeRoot } from "@dbx-tools/shared-fs";
+import {
+  type CacheValue,
+  type FileSystemCache,
+  type FileSystemCacheReadOptions,
+  normalizeRoot,
+} from "@dbx-tools/shared-fs";
 
 const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_INVALIDATION_BATCH_MS = 25;
@@ -21,6 +26,18 @@ interface ScopeState {
   group: GroupState;
   scope: ResolvedFilesCacheScope;
   sources: Map<string, Promise<object>>;
+  backgroundReads: Map<string, BackgroundRead>;
+  lastActivityAt: number;
+  refreshTimer?: ReturnType<typeof setTimeout>;
+  refreshing?: Promise<void>;
+  closed: boolean;
+}
+
+interface BackgroundRead {
+  load: () => CacheValue | Promise<CacheValue>;
+  ttlMs: number;
+  refreshAfterWriteMs: number;
+  activeWindowMs: number;
 }
 
 interface GroupState {
@@ -152,7 +169,7 @@ export class FilesCacheManager {
           const oldest = await this.scopes.get<ScopeState>(oldestKey);
           if (oldest) {
             oldest.group.scopes.delete(oldest);
-            await closeCache(oldest.entries);
+            await this.closeScope(oldest);
           }
           await this.scopes.delete(oldestKey);
         }
@@ -162,6 +179,7 @@ export class FilesCacheManager {
       group.scopes.add(state);
       await this.scopes.set(scopeKey, state);
     }
+    state.lastActivityAt = Date.now();
     return state;
   }
 
@@ -179,7 +197,7 @@ export class FilesCacheManager {
     await this.flush();
     for (const key of cacheKeys(this.scopes)) {
       const state = await this.scopes.get<ScopeState>(key);
-      if (state) await closeCache(state.entries);
+      if (state) await this.closeScope(state);
     }
     await closeCache(this.scopes);
     this.groups.clear();
@@ -206,9 +224,15 @@ export class FilesCacheManager {
     state.group = group;
     state.entries = createCache({ maxEntries: this.config.maxEntries, useClone: false });
     state.sources = new Map();
+    state.backgroundReads = new Map();
+    state.lastActivityAt = Date.now();
+    state.closed = false;
     state.cache = {
-      read: <T extends CacheValue>(cacheKey: string, load: () => T | Promise<T>) =>
-        this.read(state, cacheKey, load),
+      read: <T extends CacheValue>(
+        cacheKey: string,
+        load: () => T | Promise<T>,
+        options?: FileSystemCacheReadOptions,
+      ) => this.read(state, cacheKey, load, options),
       invalidate: (cacheKey: string) => this.queueInvalidation(state, cacheKey),
       keys: () => this.keys(state),
     };
@@ -219,19 +243,94 @@ export class FilesCacheManager {
     state: ScopeState,
     key: string,
     load: () => T | Promise<T>,
+    options?: FileSystemCacheReadOptions,
   ): Promise<T> {
-    if (!state.group.pending.has(key)) {
+    state.lastActivityAt = Date.now();
+    const ttlMs = options?.ttlMs ?? state.scope.ttlMs;
+    if (!state.group.pending.has(key) && options?.refreshAfterWriteMs === undefined) {
       const retained = await state.entries.get<T>(key);
       if (retained !== undefined) return retained;
     }
+    let value: T;
     if (state.group.pending.has(key)) {
-      const value = await load();
-      await state.entries.set(key, value, { ttl: state.scope.ttlMs });
-      return value;
+      value = await load();
+      await state.entries.set(key, value, { ttl: ttlMs });
+    } else {
+      value = (await getOrSet(state.entries, key, () => Promise.resolve(load()), {
+        ttl: ttlMs,
+        ...(options?.refreshAfterWriteMs !== undefined
+          ? { refreshAfterWrite: options.refreshAfterWriteMs }
+          : {}),
+      })) as T;
     }
-    return (await getOrSet(state.entries, key, () => Promise.resolve(load()), {
-      ttl: state.scope.ttlMs,
-    })) as T;
+    if (options?.refreshAfterWriteMs !== undefined && options.activeWindowMs !== undefined) {
+      state.lastActivityAt = Date.now();
+      state.backgroundReads.set(key, {
+        load,
+        ttlMs,
+        refreshAfterWriteMs: positiveDuration(
+          options.refreshAfterWriteMs,
+          options.refreshAfterWriteMs,
+          "refreshAfterWriteMs",
+        ),
+        activeWindowMs: positiveDuration(
+          options.activeWindowMs,
+          options.activeWindowMs,
+          "activeWindowMs",
+        ),
+      });
+      if (state.backgroundReads.size > this.config.maxEntries) {
+        const oldestKey = state.backgroundReads.keys().next().value;
+        if (oldestKey) state.backgroundReads.delete(oldestKey);
+      }
+      this.scheduleScopeRefresh(state);
+    }
+    return value;
+  }
+
+  private scheduleScopeRefresh(state: ScopeState): void {
+    if (state.closed || state.refreshTimer || state.backgroundReads.size === 0) return;
+    const intervalMs = Math.min(
+      ...[...state.backgroundReads.values()].map((entry) => entry.refreshAfterWriteMs),
+    );
+    state.refreshTimer = setTimeout(() => {
+      state.refreshTimer = undefined;
+      state.refreshing = this.refreshScope(state).finally(() => {
+        state.refreshing = undefined;
+        this.scheduleScopeRefresh(state);
+      });
+    }, intervalMs);
+    state.refreshTimer.unref?.();
+  }
+
+  private async refreshScope(state: ScopeState): Promise<void> {
+    const now = Date.now();
+    const refreshes: Promise<unknown>[] = [];
+    for (const [key, entry] of state.backgroundReads) {
+      if (now - state.lastActivityAt > entry.activeWindowMs || !(await state.entries.has(key))) {
+        state.backgroundReads.delete(key);
+        continue;
+      }
+      if (state.group.pending.has(key)) continue;
+      refreshes.push(
+        getOrSet(state.entries, key, () => Promise.resolve(entry.load()), {
+          ttl: entry.ttlMs,
+          refreshAfterWrite: entry.refreshAfterWriteMs,
+        }).catch((error) => {
+          logger.warn("filesystem background refresh failed", { error: toError(error) });
+        }),
+      );
+    }
+    await Promise.all(refreshes);
+  }
+
+  private async closeScope(state: ScopeState): Promise<void> {
+    state.closed = true;
+    if (state.refreshTimer) clearTimeout(state.refreshTimer);
+    state.refreshTimer = undefined;
+    await state.refreshing;
+    state.backgroundReads.clear();
+    await closeCache(state.entries);
   }
 
   private *keys(state: ScopeState): Iterable<string> {
@@ -261,7 +360,12 @@ export class FilesCacheManager {
     const keys = [...group.pending];
     group.pending.clear();
     for (const state of group.scopes) {
-      await Promise.all(keys.map((key) => state.entries.delete(key)));
+      await Promise.all(
+        keys.map(async (key) => {
+          state.backgroundReads.delete(key);
+          await state.entries.delete(key);
+        }),
+      );
     }
   }
 }

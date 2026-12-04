@@ -28,7 +28,11 @@
 
 import { ConfigurationError } from "@databricks/appkit";
 import { MlflowClient } from "@databricks/appkit/beta";
-import { createWorkspaceClient, type WorkspaceClientLike } from "@dbx-tools/appkit";
+import {
+  configuredOtlpEndpoints,
+  createWorkspaceClient,
+  type WorkspaceClientLike,
+} from "@dbx-tools/appkit";
 import {
   log,
   sleep,
@@ -49,6 +53,7 @@ import type { Context } from "@opentelemetry/api";
 import type { ReadableSpan, Span as SdkSpan, SpanProcessor } from "@opentelemetry/sdk-trace-base";
 import type { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import { z } from "zod";
+import { configuredMlflowExperiment } from "./config.ts";
 import { databricksFetch, readResponseJson, readResponseText } from "./rest.ts";
 import { APPKIT_AGENT_TRACE_ROOT_ATTR } from "./trace-attributes.ts";
 
@@ -372,15 +377,6 @@ const ExperimentPermissionsResponseSchema = z
   .passthrough()
   .describe("Databricks experiment permissions response.");
 
-function configuredExperiment(): { id?: string; name?: string } {
-  const id = process.env.MLFLOW_EXPERIMENT_ID?.trim();
-  const name = process.env.MLFLOW_EXPERIMENT_NAME?.trim();
-  return {
-    ...(id ? { id } : {}),
-    ...(name ? { name } : {}),
-  };
-}
-
 /** Tracking URI for direct local MLflow tracing, with CLI-profile auth injected. */
 export function directMlflowTrackingUri(): string | undefined {
   if (isDatabricksAppEnv()) return undefined;
@@ -416,17 +412,15 @@ export function directMlflowTraceLocation():
 /** Whether the local direct-to-experiment MLflow SDK has enough configuration. */
 export function directMlflowTracingConfigured(): boolean {
   return Boolean(
-    !isDatabricksAppEnv() && process.env.MLFLOW_EXPERIMENT_ID?.trim() && directMlflowTrackingUri(),
+    !isDatabricksAppEnv() && configuredMlflowExperiment().id && directMlflowTrackingUri(),
   );
 }
 
 /** Whether a Databricks App can promote OTLP spans into full MLflow trace info. */
 export function appMlflowTraceInfoConfigured(): boolean {
+  const { id, name } = configuredMlflowExperiment();
   return Boolean(
-    isDatabricksAppEnv() &&
-    (process.env.MLFLOW_EXPERIMENT_ID?.trim() || process.env.MLFLOW_EXPERIMENT_NAME?.trim()) &&
-    (process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim() ||
-      process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?.trim()),
+    isDatabricksAppEnv() && (id || name) && configuredOtlpEndpoints().hasNonblankEndpoint,
   );
 }
 
@@ -581,7 +575,7 @@ export async function initializeDirectMlflowTracing(): Promise<boolean> {
   if (directMlflowInitStarted || !directMlflowTracingConfigured()) return false;
   directMlflowInitStarted = true;
 
-  const experimentId = process.env.MLFLOW_EXPERIMENT_ID!.trim();
+  const experimentId = configuredMlflowExperiment().id!;
   const trackingUri = directMlflowTrackingUri()!;
   try {
     const mlflow = await import("@mlflow/core");
@@ -665,14 +659,11 @@ export async function flushDirectMlflowTracing(): Promise<void> {
  * one. Both paths are selected from standard environment values.
  */
 export function mlflowEnabled(): boolean {
-  const hasExporter = Boolean(
-    process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim() ||
-    process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?.trim(),
+  const { id, name } = configuredMlflowExperiment();
+  return Boolean(
+    (id || name) &&
+    (configuredOtlpEndpoints().hasNonblankEndpoint || directMlflowTracingConfigured()),
   );
-  const hasExperiment = Boolean(
-    process.env.MLFLOW_EXPERIMENT_ID?.trim() || process.env.MLFLOW_EXPERIMENT_NAME?.trim(),
-  );
-  return hasExperiment && (hasExporter || directMlflowTracingConfigured());
 }
 
 /**
@@ -799,7 +790,7 @@ async function resolveMlflowExperimentManagerUrl(
 async function fetchExperiment(
   client: WorkspaceClient,
 ): Promise<z.infer<typeof MlflowExperimentResponseSchema>["experiment"] | undefined> {
-  const experiment = configuredExperiment();
+  const experiment = configuredMlflowExperiment();
   const path = experiment.id
     ? `/api/2.0/mlflow/experiments/get?experiment_id=${encodeURIComponent(experiment.id)}`
     : experiment.name
@@ -815,7 +806,7 @@ async function fetchExperiment(
 }
 
 async function resolveExperimentId(client: WorkspaceClient): Promise<string | undefined> {
-  const configured = configuredExperiment();
+  const configured = configuredMlflowExperiment();
   if (configured.id) return configured.id;
   return (await fetchExperiment(client))?.experiment_id;
 }

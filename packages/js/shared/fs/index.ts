@@ -11,7 +11,7 @@ export * as posixPath from "./src/posix-path.ts";
 export { normalizeFileSystemRoot, FileSystemError, inferFileSystemErrorCode, mapFileSystemError, BaseFileSystem } from "./src/base-fs.ts";
 export type { FileSystemRootSegment, FileSystemRootInput, FileSystemErrorCode, BaseFileSystemOptions } from "./src/base-fs.ts";
 export { resolveFileSystemPath, cache } from "./src/fs.ts";
-export type { FileContent, FileEntryType, FileEntry, FileStat, ReadFileOptions, WriteFileOptions, RemoveOptions, CopyOptions, MakeDirectoryOptions, ListOptions, FileSystem, CacheValue, FileSystemCache, CacheableFileSystemOperation, FileSystemCacheOptions } from "./src/fs.ts";
+export type { FileContent, FileEntryType, FileEntry, FileStat, ReadFileOptions, WriteFileOptions, RemoveOptions, CopyOptions, MakeDirectoryOptions, ListOptions, FileSystem, CacheValue, FileSystemCacheReadOptions, FileSystemCache, CacheableFileSystemOperation, FileSystemCacheOptions } from "./src/fs.ts";
 export { MemoryFileSystem } from "./src/memory-fs.ts";
 export type { MemoryFileSystemOptions } from "./src/memory-fs.ts";
 export { toPosix, toHost, isAbsolute, normalizeRoot, join, normalize, dirname, basename, relative, isWithinRoot, isHomeRelativePath, expandHome, toRelativeSegment } from "./src/posix-path.ts";
