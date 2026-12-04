@@ -61,6 +61,7 @@ import {
   requestAccessToken,
   requestUserEmail,
   requestUserId,
+  bootTrace,
   responseAbortSignal,
   useServicePrincipal,
 } from "@dbx-tools/appkit";
@@ -100,6 +101,7 @@ import {
 import { workflowRoute } from "@mastra/ai-sdk";
 import type { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
+import type { Observability } from "@mastra/observability";
 import { RequestContext } from "@mastra/core/request-context";
 import type { ServerMCPConfig } from "@mastra/core/server";
 import type { AnyWorkflow } from "@mastra/core/workflows";
@@ -283,7 +285,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     this.context?.onLifecycle("setup:complete", async () => {
       configureOtelPropagation();
       this.applyLakebaseAutoDefaults();
-      await this.buildAgentAndServer();
+      await bootTrace().step("mastra: setup:complete", () => this.buildAgentAndServer());
     });
   }
 
@@ -1413,6 +1415,19 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     throw new ExecutionError(MODEL_CATALOGUE_FAILED_MESSAGE);
   }
 
+  /**
+   * Wire Mastra's tracer into OTel through `@mastra/otel-bridge`. Deployed Apps
+   * use the provider AppKit registered during `createApp`; local direct MLflow
+   * tracing uses its own global provider when no OTLP exporter exists.
+   */
+  private async buildObservabilityFromConfig(): Promise<Observability | undefined> {
+    return buildObservability({
+      serviceName: this.name,
+      enabled: this.config.observability,
+      tracerProvider: await deferredNativeTracerProvider(),
+    });
+  }
+
   private async buildAgentAndServer(): Promise<void> {
     const memoryPool = needsLakebase(this.config)
       ? createMastraLakebasePool(
@@ -1432,7 +1447,15 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     // and defaults to the shared workspace Assistant skills tree; a source
     // backed by local or memory storage is converted into native agent-level
     // skills; Databricks workspace directories remain search-discovered.
-    const provisioned = await provisionRemoteSkills(this.config.remoteSkills);
+    // Remote skills and the observability build share no inputs, so they run
+    // together. Agent construction and Mastra init below still wait for both.
+    const boot = bootTrace();
+    const [provisioned, observability] = await Promise.all([
+      boot.step("mastra: provisionRemoteSkills", () =>
+        provisionRemoteSkills(this.config.remoteSkills),
+      ),
+      boot.step("mastra: buildObservability", () => this.buildObservabilityFromConfig()),
+    ]);
     if (provisioned.skillNames.length > 0) {
       this.logger.info("remote skills configured", {
         skills: provisioned.skillNames,
@@ -1450,16 +1473,18 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       ...(this.config.localSkillMounts ?? []),
       ...provisioned.standardSkillMounts,
     ]);
-    this.built = await buildAgents({
-      config: this.config,
-      context: this.context,
-      memoryBuilder,
-      outputProcessorFactories: this.outputProcessorFactories,
-      log: this.logger,
-      extraSkillMounts: localSkillMounts,
-      standardSkills,
-      excludedWorkspaceSkillNames: provisioned.skillNames,
-    });
+    this.built = await boot.step("mastra: buildAgents", () =>
+      buildAgents({
+        config: this.config,
+        context: this.context,
+        memoryBuilder,
+        outputProcessorFactories: this.outputProcessorFactories,
+        log: this.logger,
+        extraSkillMounts: localSkillMounts,
+        standardSkills,
+        excludedWorkspaceSkillNames: provisioned.skillNames,
+      }),
+    );
 
     // `mastra.server.apiRoutes` is only honored by Mastra's standalone
     // dev server. Since we're hosting Mastra inside our own Express
@@ -1473,14 +1498,6 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     // `agent.resumeStream()` errors with "could not find a suspended
     // run" and the approval UI hangs after the user clicks Approve.
     const instanceStorage = memoryBuilder?.instanceStorage();
-    // Wire Mastra's tracer into OTel through `@mastra/otel-bridge`. Deployed
-    // Apps use the provider AppKit registered during `createApp`; local direct
-    // MLflow tracing uses its own global provider when no OTLP exporter exists.
-    const observability = await buildObservability({
-      serviceName: this.name,
-      enabled: this.config.observability,
-      tracerProvider: await deferredNativeTracerProvider(),
-    });
     const registeredTools = registeredMastraTools(this.built.ambientTools);
     const mcpConfig = typeof this.config.mcp === "object" ? this.config.mcp : undefined;
     this.mcp =
@@ -1510,7 +1527,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       identity: (request) =>
         useServicePrincipal(this.identityMode, request) ? "service-principal" : "obo",
     });
-    this.mastraServer = new MastraServer(
+    const mastraServer = new MastraServer(
       this.config,
       { mlflowFeedback: this.feedbackEnabled("mlflow") },
       {
@@ -1526,7 +1543,8 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         ],
       },
     );
-    await this.mastraServer.init();
+    this.mastraServer = mastraServer;
+    await boot.step("mastra: server init", () => mastraServer.init());
     attachStaleResumeRecovery(this.mastraApp);
     this.logger.info("ready", {
       agents: Object.keys(this.built.agents),

@@ -1,6 +1,8 @@
 #!/usr/bin/env -S bun
 /** Restart a development command after relevant workspace changes settle. */
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, rmSync, watch as watchDirectory, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
 import { serializeArgs } from "@dbx-tools/cli-args";
 import { relativePathWithin, spawn, type ChildProcessResult } from "@dbx-tools/core";
 import { watchFiles } from "@dbx-tools/path";
@@ -8,7 +10,34 @@ import { log, sleep, toError } from "@dbx-tools/shared-core";
 import { CommanderError } from "commander";
 import { z } from "zod";
 import { parsedTaskOptions, runTaskMain, taskCommand, taskPositionals } from "./cli.ts";
-import { DEV_RESTART_DEBOUNCE_MS, DEV_RESTART_KEY, DEV_WATCH_TASK } from "../src/dev-watch.ts";
+import {
+  DEV_LOOP_APPLY_FILE,
+  DEV_LOOP_HMR_PORT_ENV,
+  DEV_LOOP_STATE_DIR_ENV,
+  DEV_LOOP_STATE_FILE,
+  type DevLoopPhase,
+  type DevLoopState,
+} from "../src/dev-loop.ts";
+import {
+  DEV_APP_PORT_DEFAULT,
+  DEV_APP_PORT_ENV,
+  DEV_HMR_PORT_DEFAULT,
+  DEV_PAUSE_KEY,
+  DEV_PORT_RELEASE_TIMEOUT_MS,
+  DEV_PORT_SCAN_SPAN,
+  DEV_RESTART_DEBOUNCE_MS,
+  DEV_RESTART_KEY,
+  DEV_WATCH_GENERATED_IGNORES,
+  DEV_WATCH_TASK,
+} from "../src/dev-watch.ts";
+import {
+  classifyDevWatchChange,
+  commandEntryFile,
+  RUNTIME_LOADED_FILES,
+  serverModuleGraph,
+  type ServerModuleGraph,
+} from "../src/dev-watch-graph.ts";
+import { freePort, waitForPortFree } from "../src/dev-watch-ports.ts";
 import {
   recordedPackages,
   resolveRepoRoot,
@@ -18,6 +47,8 @@ import {
 
 const logger = log.logger("projen:dev-watch");
 const SHUTDOWN_TIMEOUT_MS = 2_000;
+/** Time for the backend to relay the restarting notice before it is stopped. */
+const RESTART_NOTICE_MS = 150;
 
 export const DevWatchOptionsSchema = z.object({
   debounceMs: z.coerce
@@ -37,6 +68,13 @@ export const DevWatchOptionsSchema = z.object({
     .default(false)
     .describe("Run the command once without watching files or restarting on changes")
     .meta({ env: "DEV_WATCH_DISABLE", short: "d" }),
+  watchPause: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Start with backend restarts held; UI updates stay live and pending changes are listed",
+    )
+    .meta({ env: "DEV_WATCH_PAUSE", short: false }),
   watchInclude: z
     .array(z.string())
     .default([])
@@ -84,11 +122,11 @@ export function parseDevWatchOptions(args: readonly string[]): DevWatchOptions {
 /** Watcher flags the root demo may forward into a nested `dev:watch`. */
 export type DevWatchForwardOptions = Pick<
   DevWatchOptions,
-  "watchDisable" | "watchInclude" | "watchExclude"
+  "watchDisable" | "watchPause" | "watchInclude" | "watchExclude"
 >;
 
 /**
- * Parse `--watch-disable` / `--watch-include` / `--watch-exclude` from argv that
+ * Parse `--watch-disable` / `--watch-pause` / `--watch-include` / `--watch-exclude` from argv that
  * may contain unrelated tokens (the root demo forwards only these flags).
  */
 export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardOptions {
@@ -105,6 +143,7 @@ export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardO
   const options = parsedTaskOptions(program, DevWatchOptionsSchema);
   return {
     watchDisable: options.watchDisable,
+    watchPause: options.watchPause,
     watchInclude: options.watchInclude,
     watchExclude: options.watchExclude,
   };
@@ -114,6 +153,7 @@ export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardO
 export function serializedWatchGlobArgs(options: DevWatchForwardOptions): string[] {
   return serializeArgs({
     ...(options.watchDisable ? { watchDisable: true } : {}),
+    ...(options.watchPause ? { watchPause: true } : {}),
     watchInclude: options.watchInclude,
     watchExclude: options.watchExclude,
   });
@@ -183,7 +223,7 @@ export function devWatchDirectories(
 /**
  * Choose watch paths for {@link pathWatch.watchFiles}.
  * Default workspace-package directories apply until `--watch-include` is set;
- * `--watch-exclude` is always passed through as ignore globs.
+ * `--watch-exclude` and the dev-server generated outputs are always ignored.
  */
 export function devWatchTargets(
   command: readonly string[],
@@ -193,13 +233,88 @@ export function devWatchTargets(
 ): { paths: readonly string[]; ignore: readonly string[] } {
   return {
     paths: include.length > 0 ? [...include] : devWatchDirectories(command, cwd),
-    ignore: [...exclude],
+    ignore: [...DEV_WATCH_GENERATED_IGNORES, ...exclude],
   };
 }
 
-/** Compare one raw terminal character with the configured restart key. */
+/** Compare one raw terminal character with a configured interactive key. */
 export function isRestartKey(key: string, restartKey: string): boolean {
   return key === restartKey || key.toLocaleLowerCase() === restartKey.toLocaleLowerCase();
+}
+
+/** Ports reserved for one supervised AppKit backend. */
+export interface DevAppKitPorts {
+  /** AppKit HTTP listen port, passed as `DATABRICKS_APP_PORT`. */
+  readonly app: number;
+  /** Vite HMR websocket port, passed to the dev-loop Vite plugin. */
+  readonly hmr: number;
+}
+
+/** Whether the supervised command's owning package is an AppKit application. */
+export function commandUsesAppKit(
+  command: readonly string[],
+  cwd: string,
+  root: string = resolveRepoRoot(cwd),
+): boolean {
+  const manifest = commandPackage(command, cwd, workspacePackages(root))?.manifest;
+  const dependencies = manifest?.dependencies;
+  return (
+    typeof dependencies === "object" &&
+    dependencies !== null &&
+    "@databricks/appkit" in dependencies
+  );
+}
+
+/**
+ * Reserve an AppKit listen port and a Vite HMR port that are free on loopback and
+ * on both wildcard addresses. `preferred` ports are kept when they free up within
+ * the release timeout, so a restarted backend returns on the same URL.
+ */
+export async function reserveDevAppKitPorts(
+  preferred?: DevAppKitPorts,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<DevAppKitPorts> {
+  const keep = async (port: number | undefined): Promise<number | undefined> =>
+    port !== undefined && (await waitForPortFree(port, DEV_PORT_RELEASE_TIMEOUT_MS))
+      ? port
+      : undefined;
+  const app =
+    (await keep(preferred?.app)) ??
+    (await freePort(Number(env[DEV_APP_PORT_ENV]) || DEV_APP_PORT_DEFAULT, DEV_PORT_SCAN_SPAN));
+  const hmr =
+    (await keep(preferred?.hmr)) ??
+    (await freePort(DEV_HMR_PORT_DEFAULT, DEV_PORT_SCAN_SPAN, new Set([app])));
+  return { app, hmr };
+}
+
+/** Workspace package names whose sources the server graph follows. */
+function workspacePackageNames(root: string): Set<string> {
+  return new Set(recordedPackages(root).flatMap(({ name }) => (name === undefined ? [] : [name])));
+}
+
+/**
+ * Trace the command's server module graph, or `undefined` when the command has no
+ * script entry or tracing fails (every change then restarts, as before).
+ */
+export async function devWatchServerGraph(
+  command: readonly string[],
+  cwd: string,
+  root: string = resolveRepoRoot(cwd),
+): Promise<ServerModuleGraph | undefined> {
+  const entry = commandEntryFile(command, commandWorkingDirectory(command, cwd));
+  if (!entry) return undefined;
+  const owner = commandPackage(command, cwd, workspacePackages(root));
+  const runtimeLoaded = owner
+    ? RUNTIME_LOADED_FILES.map((file) => join(owner.dir, file)).filter((file) => existsSync(file))
+    : [];
+  try {
+    return await serverModuleGraph(entry, root, workspacePackageNames(root), runtimeLoaded);
+  } catch (err) {
+    logger.warn("server module graph unavailable; every change restarts the command", {
+      error: toError(err),
+    });
+    return undefined;
+  }
 }
 
 /** Supervise one command until the user or host stops the task. */
@@ -235,11 +350,33 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     options.watchInclude,
     options.watchExclude,
   );
+  const appKit = commandUsesAppKit(options.command, cwd, root);
+  let ports: DevAppKitPorts | undefined;
+  const stateDir = join(tmpdir(), "dbx-tools-dev-loop", String(process.pid));
+  mkdirSync(stateDir, { recursive: true });
   let child: ChildProcessResult | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let restartReason: string | undefined;
   let restarting = false;
   let stopping = false;
+  let paused = options.watchPause;
+  let phase: DevLoopPhase = "running";
+  let startedAt = 0;
+  const pending = new Set<string>();
+  let graph: Promise<ServerModuleGraph | undefined> = devWatchServerGraph(
+    options.command,
+    cwd,
+    root,
+  );
+
+  function writeState(): void {
+    const state: DevLoopState = { phase, paused, pending: [...pending].sort(), startedAt };
+    try {
+      writeFileSync(join(stateDir, DEV_LOOP_STATE_FILE), JSON.stringify(state));
+    } catch (err) {
+      logger.debug("failed to write dev-loop state", { error: toError(err) });
+    }
+  }
 
   const watcher = await watchFiles([...watchPaths], {
     cwd: root,
@@ -248,6 +385,12 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     ignoreOptions: {
       git: true,
     },
+  });
+  const applyWatcher = watchDirectory(stateDir, (_event, filename) => {
+    if (filename === DEV_LOOP_APPLY_FILE && !stopping) {
+      clearTimeout(timer);
+      requestRestart("apply requested from the browser");
+    }
   });
 
   async function stopChild(): Promise<void> {
@@ -266,11 +409,39 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     }
   }
 
+  /** Keep the previous backend's ports when they free up; otherwise move and say so. */
+  async function claimPorts(): Promise<void> {
+    if (!appKit) return;
+    const previous = ports;
+    ports = await reserveDevAppKitPorts(previous);
+    if (!previous) {
+      logger.info(
+        `AppKit listen port ${ports.app} and Vite HMR port ${ports.hmr} are free on every address`,
+      );
+    } else if (previous.app !== ports.app || previous.hmr !== ports.hmr) {
+      logger.warn(
+        `previous backend ports were not released within ${DEV_PORT_RELEASE_TIMEOUT_MS}ms; ` +
+          `AppKit now listens on ${ports.app} (was ${previous.app}), Vite HMR on ${ports.hmr} (was ${previous.hmr})`,
+      );
+    }
+  }
+
   function startChild(reason: string): void {
     logger.info(`${reason}; starting ${commandLabel}`);
     const [command, ...commandArgs] = options.command;
+    pending.clear();
+    phase = "running";
+    startedAt = Date.now();
+    writeState();
     const current = spawn(command!, commandArgs, {
       cwd,
+      env: {
+        ...process.env,
+        [DEV_LOOP_STATE_DIR_ENV]: stateDir,
+        ...(ports
+          ? { [DEV_APP_PORT_ENV]: String(ports.app), [DEV_LOOP_HMR_PORT_ENV]: String(ports.hmr) }
+          : {}),
+      },
       stdin: "ignore",
       stdout: "inherit",
       stderr: "inherit",
@@ -282,6 +453,8 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       .then(({ exitCode }) => {
         if (child !== current || stopping) return;
         child = undefined;
+        phase = "exited";
+        writeState();
         logger.warn(
           `command exited with code ${exitCode}; press ${JSON.stringify(options.restartKey)} or change a watched file to restart`,
         );
@@ -289,6 +462,8 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       .catch((err) => {
         if (child !== current || stopping) return;
         child = undefined;
+        phase = "exited";
+        writeState();
         logger.error("command failed", { error: toError(err) });
       });
   }
@@ -300,8 +475,24 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       while (restartReason !== undefined && !stopping) {
         const reason = restartReason;
         restartReason = undefined;
+        if (child) {
+          phase = "restarting";
+          writeState();
+          await sleep(RESTART_NOTICE_MS);
+        }
         await stopChild();
-        if (!stopping) startChild(reason);
+        if (stopping) break;
+        // Newly added server imports become part of the restart set.
+        graph = devWatchServerGraph(options.command, cwd, root);
+        try {
+          await claimPorts();
+        } catch (err) {
+          logger.error("no free development port", { error: toError(err) });
+          phase = "exited";
+          writeState();
+          continue;
+        }
+        startChild(reason);
       }
     } finally {
       restarting = false;
@@ -316,12 +507,44 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   function scheduleRestart(): void {
     clearTimeout(timer);
     timer = setTimeout(
-      () => requestRestart(`changes settled for ${options.debounceMs}ms`),
+      () => requestRestart(`backend changes settled for ${options.debounceMs}ms`),
       options.debounceMs,
     );
   }
 
-  watcher.on("all", scheduleRestart);
+  async function onChange(path: string): Promise<void> {
+    const absolute = resolve(root, path);
+    const display = relative(root, absolute);
+    if (classifyDevWatchChange(absolute, await graph) === "frontend") {
+      logger.info(`UI change ${display}; Vite applies it without a backend restart`);
+      return;
+    }
+    pending.add(display);
+    if (paused) {
+      writeState();
+      logger.info(
+        `backend change pending: ${display} (${pending.size} pending); press ${JSON.stringify(options.restartKey)} to apply`,
+      );
+      return;
+    }
+    scheduleRestart();
+  }
+
+  function togglePause(): void {
+    paused = !paused;
+    writeState();
+    if (paused) {
+      clearTimeout(timer);
+      logger.info(
+        `backend reload paused; press ${JSON.stringify(options.restartKey)} to apply pending changes or ${JSON.stringify(DEV_PAUSE_KEY)} to resume`,
+      );
+      return;
+    }
+    logger.info("backend reload resumed");
+    if (pending.size > 0) requestRestart("backend reload resumed with pending changes");
+  }
+
+  watcher.on("all", (_event, path) => void onChange(path));
   watcher.on("error", (err) => logger.error("watcher error", { error: toError(err) }));
   watcher.on("ready", () => {
     const count = watchPaths.length;
@@ -329,7 +552,17 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     logger.info(
       `watching ${count} ${source}${count === 1 ? "" : "s"} with ${options.debounceMs}ms restart debounce`,
     );
-    logger.info(`press ${JSON.stringify(options.restartKey)} to restart; Ctrl-C to stop`);
+    void graph.then((traced) => {
+      if (traced) {
+        logger.info(
+          `backend restarts limited to ${traced.files.size} server modules; other UI files use Vite HMR`,
+        );
+      }
+    });
+    const pauseHint = `${JSON.stringify(DEV_PAUSE_KEY)} to ${paused ? "resume" : "pause"} backend reloads`;
+    logger.info(
+      `press ${JSON.stringify(options.restartKey)} to restart, ${pauseHint}; Ctrl-C to stop`,
+    );
   });
 
   const stdin = process.stdin;
@@ -342,7 +575,11 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       }
       if (isRestartKey(key, options.restartKey)) {
         clearTimeout(timer);
-        requestRestart("manual restart requested");
+        requestRestart(
+          pending.size > 0 ? "pending backend changes applied" : "manual restart requested",
+        );
+      } else if (isRestartKey(key, DEV_PAUSE_KEY)) {
+        togglePause();
       }
     }
   };
@@ -363,10 +600,12 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     clearTimeout(timer);
     restartReason = undefined;
     restoreStdin();
+    applyWatcher.close();
     await Promise.race([
       Promise.allSettled([watcher.close(), stopChild()]),
       sleep(SHUTDOWN_TIMEOUT_MS),
     ]);
+    rmSync(stateDir, { recursive: true, force: true });
     process.exit(exitCode);
   }
 
@@ -374,6 +613,9 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     process.on(signal, () => void shutdown());
   }
 
+  if (paused) {
+    logger.info("backend reload paused; UI updates stay live and backend changes are listed");
+  }
   requestRestart("initial start");
   await new Promise<void>(() => {});
 }

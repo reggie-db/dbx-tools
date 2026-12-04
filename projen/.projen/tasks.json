@@ -178,6 +178,7 @@
             "update",
             "@types/node",
             "projen",
+            "vite",
             "yaml",
             "@clack/prompts",
             "@dbx-tools/auth",

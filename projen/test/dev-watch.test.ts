@@ -4,10 +4,17 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { DEV_RESTART_DEBOUNCE_MS, DEV_RESTART_KEY } from "../src/dev-watch.ts";
+import {
+  DEV_RESTART_DEBOUNCE_MS,
+  DEV_RESTART_KEY,
+  DEV_WATCH_GENERATED_IGNORES,
+} from "../src/dev-watch.ts";
+import { classifyDevWatchChange, commandEntryFile } from "../src/dev-watch-graph.ts";
 import { DBXToolsNodeProject } from "../src/project-js.ts";
+import { writeAppFixture } from "./fixtures/dev-watch-app.ts";
 import {
   devWatchDirectories,
+  devWatchServerGraph,
   devWatchTargets,
   isRestartKey,
   parseDevWatchOptions,
@@ -22,6 +29,7 @@ describe("development command watcher", () => {
       debounceMs: DEV_RESTART_DEBOUNCE_MS,
       restartKey: DEV_RESTART_KEY,
       watchDisable: false,
+      watchPause: false,
       watchInclude: [],
       watchExclude: [],
     });
@@ -44,6 +52,7 @@ describe("development command watcher", () => {
         debounceMs: 250,
         restartKey: "x",
         watchDisable: false,
+        watchPause: false,
         watchInclude: ["packages/js/ui/**"],
         watchExclude: ["**/*.md"],
       },
@@ -67,6 +76,7 @@ describe("development command watcher", () => {
     );
     assert.deepEqual(parseWatchGlobOptions(["--watch-exclude", "**", "--profile", "unused"]), {
       watchDisable: false,
+      watchPause: false,
       watchInclude: [],
       watchExclude: ["**"],
     });
@@ -74,6 +84,7 @@ describe("development command watcher", () => {
     assert.deepEqual(
       serializedWatchGlobArgs({
         watchDisable: false,
+        watchPause: false,
         watchInclude: ["packages/js/ui/**"],
         watchExclude: ["**/*.md"],
       }),
@@ -82,10 +93,11 @@ describe("development command watcher", () => {
     assert.deepEqual(
       serializedWatchGlobArgs({
         watchDisable: true,
+        watchPause: true,
         watchInclude: [],
         watchExclude: [],
       }),
-      ["--watch-disable"],
+      ["--watch-disable", "--watch-pause"],
     );
   });
 
@@ -132,12 +144,68 @@ describe("development command watcher", () => {
       );
       assert.deepEqual(
         devWatchTargets(["bun", "packages/app/src/index.ts"], root, [], ["**/*.md"]),
-        { paths: expected, ignore: ["**/*.md"] },
+        { paths: expected, ignore: [...DEV_WATCH_GENERATED_IGNORES, "**/*.md"] },
       );
       assert.deepEqual(
         devWatchTargets(["bun", "packages/app/src/index.ts"], root, ["packages/other/**"], []),
-        { paths: ["packages/other/**"], ignore: [] },
+        { paths: ["packages/other/**"], ignore: [...DEV_WATCH_GENERATED_IGNORES] },
       );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("restarts only for changes in the server module graph", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dev-watch-classify-"));
+    try {
+      writeAppFixture(root);
+      const command = ["bun", "--cwd", "packages/app", "server/server.ts"];
+      assert.equal(
+        commandEntryFile(
+          command.slice(0, 1).concat("server/server.ts"),
+          join(root, "packages/app"),
+        ),
+        join(root, "packages/app/server/server.ts"),
+      );
+      const graph = await devWatchServerGraph(command, root, root);
+      assert.ok(graph, "server graph traced");
+      const kind = (path: string) => classifyDevWatchChange(join(root, path), graph);
+      assert.equal(kind("packages/app/client/src/App.tsx"), "frontend");
+      assert.equal(kind("packages/ui/src/index.ts"), "frontend");
+      assert.equal(kind("packages/app/shared/appkit-types/serving.d.ts"), "frontend");
+      assert.equal(kind("packages/app/shared/contract.ts"), "backend");
+      // AppKit loads the Vite config at runtime, so its imports are backend code.
+      assert.equal(kind("packages/app/client/vite.config.ts"), "backend");
+      assert.equal(kind("packages/app/shared/vite-plugin.ts"), "backend");
+      assert.equal(kind("packages/lib/src/index.ts"), "backend");
+      assert.equal(kind("packages/app/server/not-imported.ts"), "backend");
+      assert.equal(kind("packages/app/databricks.yml"), "backend");
+      assert.equal(kind("packages/ui/package.json"), "backend");
+      assert.equal(
+        classifyDevWatchChange(join(root, "packages/app/client/src/App.tsx"), undefined),
+        "backend",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("adds newly imported server modules after the graph is traced again", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dev-watch-refresh-"));
+    try {
+      writeAppFixture(root);
+      const command = ["bun", "--cwd", "packages/app", "server/server.ts"];
+      const added = join(root, "packages/app/shared/added.ts");
+      writeFileSync(added, "export const added = 1;\n");
+      const before = await devWatchServerGraph(command, root, root);
+      assert.equal(classifyDevWatchChange(added, before), "frontend");
+      writeFileSync(
+        join(root, "packages/app/server/server.ts"),
+        'import "../shared/added.ts";\n' +
+          readFileSync(join(root, "packages/app/server/server.ts"), "utf8"),
+      );
+      const after = await devWatchServerGraph(command, root, root);
+      assert.equal(classifyDevWatchChange(added, after), "backend");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

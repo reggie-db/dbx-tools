@@ -42,6 +42,12 @@ import {
 import { toSearchOptions, toUniversalSearchOptions } from "./_search-options.ts";
 import { SEARCH_CONFIG_SCHEMA, resolveSearchConfig, type SearchPluginConfig } from "./config.ts";
 import { toCreateIndexOptions } from "./index-options.ts";
+import {
+  fileIngestStateStore,
+  runDocumentIngest,
+  SearchNotReadyError,
+  type IngestStatus,
+} from "./ingest.ts";
 import { nativeAiSearchBackend } from "./native.ts";
 import { toDocumentArray } from "./query.ts";
 import { createSearchRuntime, setSearchReadBackend, type SearchRuntime } from "./runtime.ts";
@@ -102,6 +108,19 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
 
   /** Runtime owned exclusively by this plugin instance. */
   private readonly runtime: SearchRuntime = createSearchRuntime({ config: this.config });
+
+  /**
+   * Cancels background provisioning and seeding started from `setup()`. AppKit
+   * calls {@link abortActiveOperations} during shutdown, so a restart does not
+   * wait out an index build that polls for up to 20 minutes.
+   */
+  private readonly backgroundAbort = new AbortController();
+
+  /** Settles when `ensureOnSetup` finishes, so ingest can write into the index it created. */
+  private ensureDone: Promise<void> = Promise.resolve();
+
+  /** Progress of the `ingest` write; search operations wait for it to be `ready`. */
+  private ingestStatus: IngestStatus = { state: "pending" };
 
   /** The base path AppKit mounts this plugin's routes under. */
   private get basePath(): string {
@@ -184,8 +203,64 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
     // Provision a real index in the BACKGROUND so a slow first-time endpoint or
     // index build never blocks the server from coming up.
     if (config.ensureOnSetup && readBackend.supportsLifecycle) {
-      void this.runEnsureOnSetup(config);
+      this.ensureDone = this.runEnsureOnSetup(config);
     }
+    // Ingest waits for the listener so a slow write never delays first response.
+    // Hosts without AppKit lifecycle events start it right away.
+    if (config.ingest) {
+      if (this.context) this.context.onLifecycle("server:ready", () => this.startIngest());
+      else this.startIngest();
+    }
+  }
+
+  /**
+   * Write the configured document set in the background, once the index exists.
+   * Progress lands in {@link ingestStatus}; failures are logged and keep search
+   * not-ready rather than returning silently empty results.
+   */
+  private startIngest(): void {
+    const ingest = this.runtime.config.ingest;
+    const index = trimToNull(ingest?.index) ?? this.runtime.config.defaultIndex;
+    if (!ingest || !index) {
+      this.ingestStatus = {
+        state: "failed",
+        error: "no index name (set `ingest.index` or the plugin `index`)",
+      };
+      logger.warn("ingest-skipped", { reason: this.ingestStatus.state });
+      return;
+    }
+    const { signal } = this.backgroundAbort;
+    void (async () => {
+      try {
+        await this.ensureDone;
+        signal.throwIfAborted();
+        const written = await runDocumentIngest({
+          index,
+          documents: ingest.documents,
+          store: fileIngestStateStore(),
+          signal,
+          write: (documents, writeSignal) =>
+            this.runtime.client.upsertDocuments(index, documents, { signal: writeSignal }),
+          onStatus: (status) => {
+            this.ingestStatus = status;
+          },
+        });
+        logger.info("ingest-ready", { index, count: ingest.documents.length, written });
+      } catch (cause) {
+        if (signal.aborted) {
+          logger.info("ingest-cancelled", { index });
+          return;
+        }
+        this.ingestStatus = { state: "failed", error: errorMessage(cause) };
+        logger.warn("ingest-failed", { index, error: toError(cause) });
+      }
+    })();
+  }
+
+  /** Reject search while a configured ingest has not succeeded. */
+  private assertReady(): void {
+    if (!this.runtime.config.ingest || this.ingestStatus.state === "ready") return;
+    throw new SearchNotReadyError(this.ingestStatus);
   }
 
   /** Resolve the registered AppKit-compatible AI Search provider. */
@@ -225,6 +300,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
       (documents.length > 0 && !spec.sourceTable
         ? this.inferSchema(documents[0], spec.primaryKey ?? "id", spec.textColumn ?? "text")
         : undefined);
+    const { signal } = this.backgroundAbort;
     try {
       logger.info("ensure-start", { index });
       const { client } = this.runtime;
@@ -237,6 +313,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
         ...(schema ? { schema } : {}),
         ...(spec.timeoutMs ? { timeoutMs: spec.timeoutMs } : {}),
         ...(documents.length > 0 ? { seed: documents } : {}),
+        signal,
       });
       logger.info("ensure-ready", {
         index: info.name,
@@ -244,6 +321,10 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
         rowCount: info.rowCount ?? 0,
       });
     } catch (cause) {
+      if (signal.aborted) {
+        logger.info("ensure-cancelled", { index });
+        return;
+      }
       logger.warn("ensure-failed", { index, error: toError(cause) });
     }
   }
@@ -275,6 +356,7 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
   }
 
   override abortActiveOperations(): void {
+    this.backgroundAbort.abort(new DOMException("search plugin is shutting down", "AbortError"));
     super.abortActiveOperations();
   }
 
@@ -367,6 +449,10 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
       res.json(await run());
     } catch (cause) {
       const message = errorMessage(cause);
+      if (cause instanceof SearchNotReadyError) {
+        res.status(503).json({ error: message, state: cause.status.state });
+        return;
+      }
       logger.warn("route-failed", {
         operation,
         error: toError(cause),
@@ -417,12 +503,14 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
   }
 
   private async runSearch(args: unknown, signal?: AbortSignal) {
+    this.assertReady();
     const request = searchRequestSchema.parse(args);
     const { client } = this.runtime;
     return client.search(request.query, toSearchOptions(request, signal));
   }
 
   private async runUniversalSearch(args: unknown, signal?: AbortSignal) {
+    this.assertReady();
     const request = universalSearchRequestSchema.parse(args);
     const { client } = this.runtime;
     return client.universalSearch(request.query, toUniversalSearchOptions(request, signal));

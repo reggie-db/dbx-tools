@@ -98,6 +98,20 @@ export interface SearchPluginConfig extends BasePluginConfig {
    * `sourceTable` to provision a Delta Sync index instead.
    */
   ensureOnSetup?: EnsureOnSetupConfig;
+  /**
+   * Documents kept in the index after the server starts listening. The write runs
+   * in the background and is skipped when the documents match what the last
+   * successful ingest recorded. Until it finishes, search reports not-ready.
+   */
+  ingest?: SearchIngestConfig;
+}
+
+/** Background document ingest for the plugin's default index (see `ingest`). */
+export interface SearchIngestConfig {
+  /** Index the documents are written to. Defaults to the plugin's default index. */
+  index?: string;
+  /** The document set to keep in the index. */
+  documents: SearchDocument[];
 }
 
 /** Boot-time provisioning + seeding for a single index (see `ensureOnSetup`). */
@@ -142,6 +156,7 @@ export interface ResolvedSearchConfig {
   timeoutMs: number;
   allowWrite: boolean;
   ensureOnSetup?: EnsureOnSetupConfig;
+  ingest?: SearchIngestConfig;
 }
 
 /** JSON Schema the plugin manifest publishes for {@link SearchPluginConfig}. */
@@ -209,6 +224,18 @@ export const SEARCH_CONFIG_SCHEMA: JSONSchema7 = {
         documents: { type: "array", items: { type: "object", additionalProperties: true } },
         timeoutMs: { type: "number" },
       },
+    },
+    ingest: {
+      type: "object",
+      description:
+        "Keep a document set in the default index. Written after the server listens, " +
+        "and only when the documents changed since the last successful ingest.",
+      additionalProperties: true,
+      properties: {
+        index: { type: "string" },
+        documents: { type: "array", items: { type: "object", additionalProperties: true } },
+      },
+      required: ["documents"],
     },
   },
 };
@@ -293,6 +320,7 @@ export function resolveSearchConfig(config: SearchPluginConfig = {}): ResolvedSe
     timeoutMs: positiveInt(config.timeoutMs, "SEARCH_TIMEOUT_MS", DEFAULT_TIMEOUT_MS, ENV_ONLY),
     allowWrite: boolean(config.allowWrite, "SEARCH_WRITE", ENV_ONLY) ?? false,
     ...(config.ensureOnSetup ? { ensureOnSetup: config.ensureOnSetup } : {}),
+    ...(config.ingest ? { ingest: config.ingest } : {}),
   };
 }
 

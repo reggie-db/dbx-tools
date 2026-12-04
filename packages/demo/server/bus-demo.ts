@@ -23,7 +23,7 @@ import {
   type IAppRouter,
   type PluginManifest,
 } from "@databricks/appkit";
-import { require } from "@dbx-tools/appkit";
+import { bootTrace, require } from "@dbx-tools/appkit";
 import { getPublicIp } from "@dbx-tools/databricks";
 import { PostgresTopicBus, type TopicMessage, type TopicMetadata } from "@dbx-tools/postgres";
 import { log, toError, isRecord, isSerializableValue } from "@dbx-tools/shared-core";
@@ -117,8 +117,9 @@ class BusDemoPlugin extends Plugin {
 
   override async setup(): Promise<void> {
     this.context?.onLifecycle("setup:complete", async () => {
+      const boot = bootTrace();
       const lake = require(this.context, lakebase, BUS_DEMO_PLUGIN_NAME);
-      this.bus = new PostgresTopicBus(lake.exports().pool, {
+      const bus = new PostgresTopicBus(lake.exports().pool, {
         metadata: resolveEnvironmentMetadata,
         onError: (cause) => {
           const error = toError(cause);
@@ -130,8 +131,16 @@ class BusDemoPlugin extends Plugin {
         },
         persist: { ttl: "7 days" },
       });
-      await this.bus.start();
-      await this.bus.history(TOPIC, { limit: 1 });
+      this.bus = bus;
+      // The LISTEN connection and the history call (which provisions the
+      // persistence schema over the pool) use different connections and neither
+      // needs the other's result, so they run together.
+      await boot.step("bus-demo: setup:complete", () =>
+        Promise.all([
+          boot.step("bus-demo: LISTEN", () => bus.start()),
+          boot.step("bus-demo: history + schema", () => bus.history(TOPIC, { limit: 1 })),
+        ]),
+      );
       logger.info("ready", { historyLimit: HISTORY_LIMIT, persistent: true, topic: TOPIC });
     });
   }

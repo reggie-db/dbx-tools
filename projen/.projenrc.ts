@@ -88,7 +88,7 @@ const project = new typescript.TypeScriptProject({
     "zod@catalog:",
   ],
   peerDeps: [`projen@${PROJEN_VERSION}`],
-  devDeps: ["@types/node@^24.6.0", "yaml@catalog:"],
+  devDeps: ["@types/node@^24.6.0", "vite@catalog:", "yaml@catalog:"],
 });
 project.deps.removeDependency("constructs", DependencyType.BUILD);
 project.deps.removeDependency("typescript", DependencyType.BUILD);
@@ -110,6 +110,9 @@ project.package.addField("exports", {
     "./tasks/pypi-trusted-publisher-instructions.ts",
   "./python-release-packaging": "./src/python-packaging.ts",
   "./release-packaging": "./src/npm-packaging.ts",
+  // Loaded by generated AppKit `client/vite.config.ts`; the root barrel would pull
+  // the whole generator into the Vite config.
+  "./vite-dev-loop": "./src/vite-dev-loop.ts",
   "./package.json": "./package.json",
 });
 

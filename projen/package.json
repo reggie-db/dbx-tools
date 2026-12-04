@@ -26,6 +26,7 @@
   "devDependencies": {
     "@types/node": "^24.6.0",
     "projen": "0.105.14",
+    "vite": "catalog:",
     "yaml": "catalog:"
   },
   "peerDependencies": {
@@ -64,6 +65,7 @@
     "./pypi-trusted-publisher-instructions": "./tasks/pypi-trusted-publisher-instructions.ts",
     "./python-release-packaging": "./src/python-packaging.ts",
     "./release-packaging": "./src/npm-packaging.ts",
+    "./vite-dev-loop": "./src/vite-dev-loop.ts",
     "./package.json": "./package.json"
   },
   "files": [

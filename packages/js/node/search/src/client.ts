@@ -206,6 +206,17 @@ export interface EnsureEndpointOptions {
   signal?: AbortSignal;
 }
 
+/** Options for {@link SearchClient.upsertDocuments}. */
+export interface UpsertDocumentsOptions {
+  /** Column embedded into each row's vector when the row has none. Defaults to `text`. */
+  embeddingSourceColumn?: string;
+  /** Vector column written on embedded rows. Defaults to `embedding`. */
+  embeddingVectorColumn?: string;
+  /** Embedding model endpoint. Fuzzy-matched; defaults to the best embedding endpoint. */
+  embeddingModel?: string;
+  signal?: AbortSignal;
+}
+
 /**
  * Options for {@link SearchClient.provision} - a one-call "make this index real
  * and searchable" used at boot or in a seed script. It ensures the endpoint,
@@ -624,24 +635,37 @@ export class SearchClient {
 
     const seed = options.seed ?? [];
     if (seed.length > 0 && (info.rowCount ?? 0) === 0) {
-      const sourceColumn = options.embeddingSourceColumn ?? "text";
-      const vectorColumn = options.embeddingVectorColumn ?? "embedding";
-      // Direct-access indexes store vectors we supply, so embed the text column
-      // for any seed row that did not already carry a vector.
-      const needEmbed = seed.some((doc) => doc[vectorColumn] === undefined);
-      let rows = seed;
-      if (needEmbed) {
-        const texts = seed.map((doc) => trimToEmpty(String(doc[sourceColumn] ?? "")));
-        const vectors = await this.embed(texts, options.embeddingModel, options.signal);
-        rows = seed.map((doc, i) =>
-          doc[vectorColumn] === undefined ? { ...doc, [vectorColumn]: vectors[i] } : doc,
-        );
-      }
-      await this.addDocuments(name, rows, options.signal);
-      logger.info("index-seeded", { index: name, count: rows.length });
+      await this.upsertDocuments(name, seed, options);
+      logger.info("index-seeded", { index: name, count: seed.length });
       info = await this.getIndex(name, options.signal);
     }
     return info;
+  }
+
+  /**
+   * Write documents to an index. A native direct-access index stores vectors
+   * the caller supplies, so rows without one get a vector embedded from
+   * `embeddingSourceColumn` first. Providers that own their own write path
+   * (`readBackend.addDocuments`) receive the rows unchanged.
+   */
+  async upsertDocuments(
+    name: string,
+    documents: SearchDocument[],
+    options: UpsertDocumentsOptions = {},
+  ): Promise<UpsertResult> {
+    if (this.readBackend?.addDocuments) return this.addDocuments(name, documents, options.signal);
+    const sourceColumn = options.embeddingSourceColumn ?? "text";
+    const vectorColumn = options.embeddingVectorColumn ?? "embedding";
+    const needEmbed = documents.some((doc) => doc[vectorColumn] === undefined);
+    let rows = documents;
+    if (needEmbed) {
+      const texts = documents.map((doc) => trimToEmpty(String(doc[sourceColumn] ?? "")));
+      const vectors = await this.embed(texts, options.embeddingModel, options.signal);
+      rows = documents.map((doc, i) =>
+        doc[vectorColumn] === undefined ? { ...doc, [vectorColumn]: vectors[i] } : doc,
+      );
+    }
+    return this.addDocuments(name, rows, options.signal);
   }
 
   /** Poll an index until it reports ready, or throw after {@link timeoutMs}. */
@@ -740,7 +764,8 @@ export class SearchClient {
           context,
         );
         logger.info("endpoint-created", { endpoint });
-        if (options.wait) await waiter.wait();
+        // The SDK waiter takes no abort signal, so stop waiting on cancellation.
+        if (options.wait) await untilAborted(waiter.wait(), options.signal);
       }
     });
   }
@@ -769,6 +794,17 @@ export class SearchClient {
       clearTimeout(timer);
     }
   }
+}
+
+/** Settle with `work`, or reject with the signal's reason as soon as `signal` aborts. */
+function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
 }
 
 /** The OBO workspace client from the active context, or a service-principal client. */

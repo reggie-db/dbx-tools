@@ -1,6 +1,6 @@
 import { genie, lakebase, server } from "@databricks/appkit";
 import { aiSearch } from "@databricks/appkit/beta";
-import { createApp, configureNativeHttpTelemetry, filesCache } from "@dbx-tools/appkit";
+import { bootTrace, createApp, configureNativeHttpTelemetry, filesCache } from "@dbx-tools/appkit";
 import { generator } from "@dbx-tools/appkit-generator";
 import {
   AppKitLakeboxPlugin,
@@ -370,9 +370,11 @@ const searchProvider = USE_VECTOR_SEARCH
       allowWrite: true,
     });
 
-await configureNativeHttpTelemetry({
-  exclude: [lakeboxRuntime.config.routePrefix, `${lakeboxRuntime.config.routePrefix}/*`],
-});
+await bootTrace().step("demo: configureNativeHttpTelemetry", () =>
+  configureNativeHttpTelemetry({
+    exclude: [lakeboxRuntime.config.routePrefix, `${lakeboxRuntime.config.routePrefix}/*`],
+  }),
+);
 await createApp({
   disableInternalTelemetry: true,
   plugins: [
@@ -438,6 +440,9 @@ await createApp({
       indexes: [{ name: searchIndexName, alias: SEARCH_ALIAS, columns: SEARCH_COLUMNS }],
       columns: SEARCH_COLUMNS,
       ...(USE_VECTOR_SEARCH ? { ensureOnSetup: { documents: SEARCH_DOCUMENTS } } : {}),
+      // Keeps the demo documents in the index after the listener opens. Unchanged
+      // documents are skipped on restart; search reports not-ready until this finishes.
+      ingest: { documents: SEARCH_DOCUMENTS },
     }),
     mastra({
       storage: mastraStorage,
@@ -482,13 +487,6 @@ await createApp({
     // deferred instance build. Brand-page generation uses the read-only route.
     generator({ timeoutMs: 240_000 }),
   ],
-  async onPluginsReady(appkit) {
-    try {
-      await appkit.search.addDocuments({ documents: SEARCH_DOCUMENTS });
-    } catch (error) {
-      console.warn("Demo search documents could not be refreshed", error);
-    }
-  },
   // Front the app with a public portr tunnel IN-PROCESS: `tunnelInterceptor`
   // applies the computed DATABRICKS_HOST, launches portr pointed at this app's
   // public port, and binds it so the app and portr live/die as one. Without

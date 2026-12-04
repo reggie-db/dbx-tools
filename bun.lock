@@ -1045,6 +1045,7 @@
       "devDependencies": {
         "@types/node": "^24.6.0",
         "projen": "0.105.14",
+        "vite": "catalog:",
         "yaml": "catalog:",
       },
       "peerDependencies": {

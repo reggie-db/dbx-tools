@@ -4,6 +4,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { appKitServingTypesPlugin, appKitTypesPlugin } from "@databricks/appkit";
+import { devLoopPlugin } from "@dbx-tools/projen/vite-dev-loop";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, mergeConfig, type UserConfig } from "vite";
@@ -22,6 +23,7 @@ export default defineConfig(
         tailwindcss(),
         appKitTypesPlugin({ outFile: "shared/appkit-types/analytics.d.ts" }),
         appKitServingTypesPlugin({ outFile: "shared/appkit-types/serving.d.ts" }),
+        devLoopPlugin(),
       ],
       server: { middlewareMode: true },
       build: {

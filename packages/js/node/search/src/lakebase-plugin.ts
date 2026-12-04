@@ -14,7 +14,7 @@ import {
   type PluginManifest,
 } from "@databricks/appkit";
 import type { IndexConfig, SearchRequest, SearchResponse } from "@databricks/appkit/beta";
-import { require } from "@dbx-tools/appkit";
+import { bootTrace, require } from "@dbx-tools/appkit";
 import { log, isRecord, trimToNull } from "@dbx-tools/shared-core";
 import type { SearchDocument } from "@dbx-tools/shared-search";
 import type express from "express";
@@ -99,20 +99,24 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
       const lake = require(this.context, lakebase, this);
       const schema = trimToNull(this.config.schema) ?? "public";
       const servicePrincipalPoolConfig = lake.exports().getPgConfig();
-      this.servicePrincipalBackend = new LakebaseSearchBackend(
+      const servicePrincipalBackend = new LakebaseSearchBackend(
         () => servicePrincipalPoolConfig,
         schema,
       );
+      this.servicePrincipalBackend = servicePrincipalBackend;
       this.userBackend = new LakebaseSearchBackend(
         { managedPool: () => lake.exports().pool },
         schema,
       );
-      for (const index of indexes) {
-        await this.servicePrincipalBackend.provision(index.indexName, {
-          textColumn: index.config.textColumn ?? "text",
-          ...(index.config.documents ? { seed: index.config.documents } : {}),
-        });
-      }
+      await bootTrace().step("search: lakebase provision", async () => {
+        // Sequential on purpose: indexes in one schema race on CREATE SCHEMA IF NOT EXISTS.
+        for (const index of indexes) {
+          await servicePrincipalBackend.provision(index.indexName, {
+            textColumn: index.config.textColumn ?? "text",
+            ...(index.config.documents ? { seed: index.config.documents } : {}),
+          });
+        }
+      });
       logger.info("ready", {
         indexes: this.indexes().map((index) => index.alias),
         schema,

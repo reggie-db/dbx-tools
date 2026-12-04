@@ -51,7 +51,7 @@ controls or data. On narrow screens where a split is not usable, switch to a
 dedicated full-width assistant surface or an explicit drawer with unobscured
 navigation and close controls.
 
-For UI-only demo iteration, run `bun run demo -- -d` (`--watch-disable`) so AppKit's Vite middleware HMR updates the client without restarting the AppKit server, its sidecars, or its authenticated tunnel. Open the AppKit listen URL (default `http://127.0.0.1:8000`), not a separate client port. `dev:watch` watches the default workspace-package directories unless `--watch-include` globs are set, then drops `--watch-exclude` matches; `--watch-disable` / `-d` skips watching and runs the command once.
+Run the demo with `bun run demo`. `dev:watch` restarts the AppKit server only for changes in the server entry's module graph (plus anything under its `server/` directory or non-module files such as manifests); client and UI-package edits reach the browser through AppKit's Vite middleware HMR without restarting the server, its sidecars, or its authenticated tunnel. For demos, add `--watch-pause` (or press `p`) to hold backend restarts: UI updates stay live, pending backend files are listed in the terminal and in a browser status line, and `r` or the browser Apply action restarts once. `--watch-disable` / `-d` skips watching and runs the command once. Open the AppKit listen URL (default `http://127.0.0.1:8000`), not a separate client port. `dev:watch` watches the default workspace-package directories unless `--watch-include` globs are set, then drops `--watch-exclude` matches and AppKit-generated outputs.
 
 Primary ownership:
 

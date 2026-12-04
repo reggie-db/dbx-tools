@@ -35,6 +35,7 @@ import {
   ServiceContext,
 } from "@databricks/appkit";
 import { resolveProfile } from "@dbx-tools/auth";
+import { configUtils } from "@dbx-tools/core";
 import { DEBUG_CAPTURE_PLUGIN_NAME } from "@dbx-tools/shared-appkit/debug";
 import { log, tieAbortSignal } from "@dbx-tools/shared-core";
 
@@ -310,6 +311,98 @@ function interceptorList(interceptor: CreateAppConfig["interceptor"]): Intercept
   return Array.isArray(interceptor) ? interceptor : [interceptor];
 }
 
+/** One timed boot step. Offsets are milliseconds since process start (`performance.now`). */
+export interface BootTraceRow {
+  step: string;
+  startMs: number;
+  durationMs: number;
+}
+
+/** Recorder for boot steps. Disabled recorders keep no rows and print nothing. */
+export interface BootTrace {
+  readonly enabled: boolean;
+  /** Time an awaited (or synchronous) unit of work and return its result. */
+  step<T>(name: string, work: () => T | Promise<T>): Promise<T>;
+  /** Start a step whose end is not a single promise; call the returned function to close it. */
+  begin(name: string): () => void;
+  /** Print the table once. Later calls are no-ops. */
+  report(write?: (text: string) => void): void;
+  /** Rows recorded so far, ordered by start time. */
+  rows(): BootTraceRow[];
+}
+
+/**
+ * Render boot rows as a fixed-width table ordered by start time. Plain ASCII so
+ * it reads the same in any terminal or log collector.
+ */
+export function formatBootTrace(rows: readonly BootTraceRow[]): string {
+  const ordered = [...rows].sort((a, b) => a.startMs - b.startMs);
+  const stepWidth = Math.max("step".length, ...ordered.map((row) => row.step.length));
+  const fmt = (value: number) => value.toFixed(1).padStart(10);
+  const header = `${"step".padEnd(stepWidth)} ${"start ms".padStart(10)} ${"took ms".padStart(10)}`;
+  const lines = ordered.map(
+    (row) => `${row.step.padEnd(stepWidth)} ${fmt(row.startMs)} ${fmt(row.durationMs)}`,
+  );
+  return ["boot trace", header, "-".repeat(header.length), ...lines].join("\n");
+}
+
+/**
+ * Create a recorder. `now` defaults to `performance.now()`, so offsets are from
+ * process start and the table shows where boot time went before `createApp`.
+ */
+export function createBootTrace(
+  options: { enabled: boolean; now?: () => number } = { enabled: false },
+): BootTrace {
+  const now = options.now ?? (() => performance.now());
+  const recorded: BootTraceRow[] = [];
+  let reported = false;
+  const record = (step: string, startMs: number) => {
+    const durationMs = now() - startMs;
+    if (options.enabled) recorded.push({ step, startMs, durationMs });
+  };
+  return {
+    enabled: options.enabled,
+    async step<T>(name: string, work: () => T | Promise<T>): Promise<T> {
+      const startMs = now();
+      try {
+        return await work();
+      } finally {
+        record(name, startMs);
+      }
+    },
+    begin(name: string) {
+      const startMs = now();
+      let closed = false;
+      return () => {
+        if (closed) return;
+        closed = true;
+        record(name, startMs);
+      };
+    },
+    report(write: (text: string) => void = (text) => console.log(text)) {
+      if (!options.enabled || reported || recorded.length === 0) return;
+      reported = true;
+      write(formatBootTrace(recorded));
+    },
+    rows: () => [...recorded].sort((a, b) => a.startMs - b.startMs),
+  };
+}
+
+let sharedBootTrace: BootTrace | undefined;
+
+/**
+ * The process-wide boot recorder. Enabled by `DBX_TOOLS_BOOT_TRACE=true` (env or
+ * `.env` only, so a boot never spawns the Databricks CLI to read the bundle).
+ * Packages that own boot steps record into this same recorder, so one table
+ * covers the whole boot.
+ */
+export function bootTrace(): BootTrace {
+  sharedBootTrace ??= createBootTrace({
+    enabled: configUtils.boolean(undefined, "BOOT_TRACE", { sources: ["env", "dotenv"] }) === true,
+  });
+  return sharedBootTrace;
+}
+
 /**
  * Auto-configuring drop-in for AppKit's `createApp`: same config, same typed
  * plugin-export map, with {@link autoConfigure} run first.
@@ -330,7 +423,10 @@ function interceptorList(interceptor: CreateAppConfig["interceptor"]): Intercept
 export async function createApp<T extends AppKitPlugins>(
   config?: CreateAppConfig<T>,
 ): Promise<AppKitApi<T>> {
-  await configureNativeHttpTelemetry({ spanHook: stampHttpTraceUser });
+  const boot = bootTrace();
+  await boot.step("createApp: configureNativeHttpTelemetry", () =>
+    configureNativeHttpTelemetry({ spanHook: stampHttpTraceUser }),
+  );
   const plugins = pluginNames(config);
   const interceptors = interceptorList(config?.interceptor);
   logger.debug("createApp: start", {
@@ -342,9 +438,9 @@ export async function createApp<T extends AppKitPlugins>(
   });
 
   logger.debug("createApp: autoConfigure");
-  const brandContext = await loadBrandContext();
+  const brandContext = await boot.step("createApp: loadBrandContext", () => loadBrandContext());
   logger.debug("createApp: brand context loaded", { name: brandContext.name });
-  const lakebase = await autoConfigure(config);
+  const lakebase = await boot.step("createApp: autoConfigure", () => autoConfigure(config));
   logger.debug("createApp: autoConfigure returned", {
     lakebase: lakebase ? redactLakebaseConnection(lakebase) : undefined,
   });
@@ -355,23 +451,36 @@ export async function createApp<T extends AppKitPlugins>(
   delete appConfig.lakebaseProvisionTargets;
   delete appConfig.debug;
   delete appConfig.interceptor;
+  // AppKit awaits plugin setup and `setup:complete`, then this hook, then the
+  // server `start()` (listen), then returns. The three spans below split that
+  // sequence without patching AppKit.
+  const endPluginSetup = boot.begin("appkit: plugin setup + setup:complete");
+  let endListen: (() => void) | undefined;
   const onPluginsReady = appConfig.onPluginsReady;
   appConfig.onPluginsReady = async (app) => {
-    const bound = await bindNativeTelemetryProvider();
-    logger.debug("createApp: native telemetry provider binding", { bound });
-    await onPluginsReady?.(app);
+    endPluginSetup();
+    await boot.step("appkit: onPluginsReady", async () => {
+      const bound = await bindNativeTelemetryProvider();
+      logger.debug("createApp: native telemetry provider binding", { bound });
+      await onPluginsReady?.(app);
+    });
+    endListen = boot.begin("appkit: server start (listen)");
   };
 
   appConfig.client = appConfig.client
     ? createWorkspaceClient(appConfig.client)
-    : await createWorkspaceClient({ clientOptions: ServiceContext.getClientOptions() });
+    : await boot.step("createApp: createWorkspaceClient", () =>
+        createWorkspaceClient({ clientOptions: ServiceContext.getClientOptions() }),
+      );
 
   if (shouldInjectCacheStorage(config)) {
     logger.debug("createApp: inject memory-first cache storage");
-    const storage = await createAppKitCacheStorage({
-      cache: config?.cache,
-      preferLakebase: Boolean(lakebase) || usesPlugin(config, LAKEBASE_PLUGIN),
-    });
+    const storage = await boot.step("createApp: cache storage", () =>
+      createAppKitCacheStorage({
+        cache: config?.cache,
+        preferLakebase: Boolean(lakebase) || usesPlugin(config, LAKEBASE_PLUGIN),
+      }),
+    );
     appConfig.cache = { ...config?.cache, storage };
     logger.debug("createApp: memory-first cache storage ready", {
       persistent: storage.isPersistent(),
@@ -395,7 +504,11 @@ export async function createApp<T extends AppKitPlugins>(
     logger.debug("createApp: no interceptors; delegating to AppKit createApp", {
       plugins: pluginNames(appConfig),
     });
-    const result = await appkitCreateApp<T>(appConfig);
+    const result = await bootAppKit(
+      boot,
+      () => appkitCreateApp<T>(appConfig),
+      () => endListen?.(),
+    );
     logger.debug("createApp: AppKit createApp returned", {
       exportKeys: Object.keys(result ?? {}),
     });
@@ -414,7 +527,7 @@ export async function createApp<T extends AppKitPlugins>(
   const runtime: InterceptorRuntime = createInterceptorContext(env);
   for (let i = 0; i < interceptors.length; i++) {
     logger.debug("createApp: run interceptor", { index: i, of: interceptors.length });
-    await interceptors[i]!(runtime.context);
+    await boot.step(`createApp: interceptor[${i}]`, () => interceptors[i]!(runtime.context));
     logger.debug("createApp: interceptor done", { index: i });
   }
   // Append the bridge to the plugins tuple. It is hidden and exports nothing, so
@@ -424,10 +537,29 @@ export async function createApp<T extends AppKitPlugins>(
   logger.debug("createApp: lifecycle bridge injected; delegating to AppKit createApp", {
     plugins: pluginNames(appConfig),
   });
-  const result = await appkitCreateApp<T>(appConfig);
+  const result = await bootAppKit(
+    boot,
+    () => appkitCreateApp<T>(appConfig),
+    () => endListen?.(),
+  );
   logger.debug("createApp: AppKit createApp returned", {
     exportKeys: Object.keys(result ?? {}),
   });
+  return result;
+}
+
+/**
+ * Run AppKit's own `createApp` inside the boot trace, then print the table. The
+ * listen span is closed here because AppKit returns only after the server starts.
+ */
+async function bootAppKit<T extends AppKitPlugins>(
+  boot: BootTrace,
+  runAppKit: () => Promise<AppKitApi<T>>,
+  closeListen: () => void,
+): Promise<AppKitApi<T>> {
+  const result = await boot.step("appkit: createApp total", runAppKit);
+  closeListen();
+  boot.report();
   return result;
 }
 

@@ -11,6 +11,11 @@
       "type": "build"
     },
     {
+      "name": "vite",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "yaml",
       "version": "catalog:",
       "type": "build"
