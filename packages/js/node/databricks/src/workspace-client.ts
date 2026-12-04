@@ -15,6 +15,7 @@ import {
   boundedRetryDelay,
   log,
   memoize,
+  parseDatabricksAddress,
   sleep,
   toError,
   type UrlBuilder,
@@ -22,7 +23,6 @@ import {
 } from "@dbx-tools/shared-core";
 
 const logger = log.logger("databricks/workspace-client");
-const WORKSPACE_ID_REGEX = /\d{10,20}/;
 
 /** Host and credential behavior for an externally authenticated workspace. */
 export interface WorkspaceAuthentication {
@@ -151,5 +151,7 @@ export async function getWorkspaceId(workspaceHost?: string): Promise<string | u
   const workspaceId = (await getWorkspaceConfig())?.workspaceId;
   if (workspaceId) return workspaceId;
   workspaceHost = workspaceHost ?? (await getWorkspaceUrl())?.host;
-  return workspaceHost?.match(WORKSPACE_ID_REGEX)?.[0];
+  if (!workspaceHost) return undefined;
+  const address = parseDatabricksAddress(workspaceHost);
+  return address?.kind === "workspace" || address?.kind === "app" ? address.workspaceId : undefined;
 }

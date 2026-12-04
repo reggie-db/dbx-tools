@@ -8,6 +8,7 @@
   },
   "bin": {
     "dbx": "./bin/dbx-tools.ts",
+    "dbx-auth-proxy": "./bin/dbx-auth-proxy.ts",
     "dbx-genie": "./bin/dbx-genie.ts",
     "dbx-graphiti": "./bin/dbx-graphiti.ts",
     "dbx-lakebase-proxy": "./bin/dbx-lakebase-proxy.ts",
@@ -43,6 +44,7 @@
     "@dbx-tools/appkit-web-search": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-gate": "workspace:*",
+    "@dbx-tools/auth-proxy": "workspace:*",
     "@dbx-tools/cli-args": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
     "@dbx-tools/core": "workspace:*",
@@ -76,6 +78,7 @@
     "types": "./lib/index.d.ts",
     "bin": {
       "dbx": "./lib/bin/dbx-tools.js",
+      "dbx-auth-proxy": "./lib/bin/dbx-auth-proxy.js",
       "dbx-genie": "./lib/bin/dbx-genie.js",
       "dbx-graphiti": "./lib/bin/dbx-graphiti.js",
       "dbx-lakebase-proxy": "./lib/bin/dbx-lakebase-proxy.js",
@@ -94,6 +97,10 @@
       "./auth": {
         "types": "./lib/index.auth.d.ts",
         "default": "./lib/index.auth.js"
+      },
+      "./auth-proxy": {
+        "types": "./lib/index.auth-proxy.d.ts",
+        "default": "./lib/index.auth-proxy.js"
       },
       "./brand": {
         "types": "./lib/index.brand.d.ts",
@@ -134,6 +141,7 @@
     ".": "./index.ts",
     "./appkit": "./index.appkit.ts",
     "./auth": "./index.auth.ts",
+    "./auth-proxy": "./index.auth-proxy.ts",
     "./brand": "./index.brand.ts",
     "./genie-code": "./index.genie-code.ts",
     "./graphiti": "./index.graphiti.ts",

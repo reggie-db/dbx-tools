@@ -8,6 +8,7 @@ import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
 import {
   isDatabricksAppEnv,
   isRecord,
+  parseDatabricksAddress,
   stringUtils,
   parseList,
   trimToUndefined,
@@ -285,12 +286,8 @@ export function requestOboToken(
 }
 
 export function inferTarget(host: string | undefined, accountId: string | undefined): TargetKind {
-  if (accountId && host) {
-    try {
-      if (new URL(normalizeHost(host)).hostname === "accounts.cloud.databricks.com") {
-        return TargetKind.Account;
-      }
-    } catch {}
+  if (accountId && host && parseDatabricksAddress(host)?.kind === "account") {
+    return TargetKind.Account;
   }
   return TargetKind.Workspace;
 }

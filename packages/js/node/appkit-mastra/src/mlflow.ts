@@ -29,7 +29,14 @@
 import { ConfigurationError } from "@databricks/appkit";
 import { MlflowClient } from "@databricks/appkit/beta";
 import { createWorkspaceClient, type WorkspaceClientLike } from "@dbx-tools/appkit";
-import { log, sleep, isDatabricksAppEnv, toError, isRecord } from "@dbx-tools/shared-core";
+import {
+  log,
+  sleep,
+  isDatabricksAppEnv,
+  toError,
+  isRecord,
+  workspaceObjectUrl,
+} from "@dbx-tools/shared-core";
 import {
   type MlflowFeedbackRequest,
   DEFAULT_FEEDBACK_NAME,
@@ -696,11 +703,10 @@ export async function mlflowExperimentViewerUrl(
   try {
     const experiment = await fetchExperiment(client);
     if (!experiment) return undefined;
-    const host = await client.getHost();
-    return new URL(
-      `/ml/experiments/${encodeURIComponent(experiment.experiment_id)}`,
-      host,
-    ).toString();
+    return workspaceObjectUrl(await client.getHost(), {
+      kind: "experiment",
+      id: experiment.experiment_id,
+    });
   } catch {
     return undefined;
   }
@@ -787,8 +793,7 @@ async function resolveMlflowExperimentManagerUrl(
   });
   if (!canView) return undefined;
 
-  const host = await client.getHost();
-  return new URL(`/ml/experiments/${encodeURIComponent(experimentId)}`, host).toString();
+  return workspaceObjectUrl(await client.getHost(), { kind: "experiment", id: experimentId });
 }
 
 async function fetchExperiment(

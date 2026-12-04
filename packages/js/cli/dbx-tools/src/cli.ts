@@ -143,6 +143,13 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
 
   addForwardedCommand(
     program,
+    "auth-proxy",
+    "Run a local proxy that adds Databricks credentials to upstream requests",
+    async () => (await import("./auth-proxy/cli.ts")).buildProgram,
+  );
+
+  addForwardedCommand(
+    program,
     "model-gateway",
     "Run the foreground AppKit Databricks model gateway",
     async () => (await import("./model-gateway/cli.ts")).buildProgram,
@@ -171,6 +178,7 @@ export async function buildDocumentationProgram(name: string = PROGRAM_NAMES[0])
   const children = [
     (await import("./appkit/cli.ts")).buildProgram("appkit"),
     (await import("./auth/cli.ts")).buildProgram("auth"),
+    (await import("./auth-proxy/cli.ts")).buildProgram("auth-proxy"),
     (await import("./brand/cli.ts")).buildProgram("brand"),
     (await import("./tunnel/cli.ts")).buildProgram("tunnel"),
     (await import("./lakebase-proxy/cli.ts")).buildProgram("lakebase-proxy"),

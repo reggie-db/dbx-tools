@@ -343,6 +343,34 @@ describe("Better Auth runtime", () => {
       );
       assert.equal(platform.status, 200);
       assert.equal(sends, 1);
+      for (const [index, origin] of [
+        "https://gtm-analytics-2548836972759138.18.azure.databricksapps.com",
+        "https://cod-coach-8259564384396493.gcp.databricksapps.com",
+      ].entries()) {
+        const request = jsonRequest(
+          "/email-otp/send-verification-otp",
+          { email: `cloud-${index}@example.com`, type: "sign-in" },
+          origin,
+        );
+        request.headers.set("x-real-ip", `198.51.100.${index + 10}`);
+        const accepted = await runtime.handler(request);
+        assert.equal(accepted.status, 200, origin);
+      }
+      sends = 1;
+      for (const origin of [
+        "https://evil-databricksapps.com",
+        "http://dbx-tools-demo-123.aws.databricksapps.com",
+      ]) {
+        const rejected = await runtime.handler(
+          jsonRequest(
+            "/email-otp/send-verification-otp",
+            { email: "user@example.com", type: "sign-in" },
+            origin,
+          ),
+        );
+        assert.equal(rejected.status, 403, origin);
+      }
+      assert.equal(sends, 1);
       const arbitrary = await runtime.handler(
         jsonRequest(
           "/email-otp/send-verification-otp",

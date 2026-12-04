@@ -58,7 +58,7 @@ export async function loadOrCreateBearerTokenFile(path: string): Promise<string>
     }
 
     process.stderr.write(
-      `model-gateway bearer token file ${rechecked.kind === "missing" ? "created" : "updated"}: ${absolutePath}\n`,
+      `bearer token file ${rechecked.kind === "missing" ? "created" : "updated"}: ${absolutePath}\n`,
     );
     return token;
   });

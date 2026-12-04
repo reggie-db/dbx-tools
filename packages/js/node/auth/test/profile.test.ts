@@ -153,6 +153,21 @@ describe("Databricks profile resolution", () => {
     );
   });
 
+  it("infers account targets for account hosts on every cloud", async () => {
+    for (const host of [
+      "https://accounts.azuredatabricks.net",
+      "https://accounts.gcp.databricks.com",
+    ]) {
+      await withConfig(
+        `[account]\nhost = ${host}\naccount_id = account-id\nclient_id = client-id\nclient_secret = secret\n`,
+        (configFile) => {
+          const [profile] = listDatabricksProfiles(configFile, true, {});
+          assert.equal(profile?.target, TargetKind.Account, host);
+        },
+      );
+    }
+  });
+
   it("prefers App OBO over App SP when a request token exists", () => {
     const profile = resolveDatabricksProfile(
       {

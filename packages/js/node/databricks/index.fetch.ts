@@ -3,5 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as workspace from "./src/fetch/workspace.ts";
-export { fetchWorkspace } from "./src/fetch/workspace.ts";
-export type { WorkspaceHttpClient, WorkspaceFetchClient } from "./src/fetch/workspace.ts";
+export { WORKSPACE_HEADER_POLICIES, fetchWorkspace } from "./src/fetch/workspace.ts";
+export type { WorkspaceHttpClient, WorkspaceFetchClient, WorkspaceHeaderPolicy, WorkspaceFetchOptions } from "./src/fetch/workspace.ts";

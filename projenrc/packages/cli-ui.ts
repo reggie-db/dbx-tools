@@ -34,6 +34,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "appkit-web-search",
       "auth",
       "auth-gate",
+      "auth-proxy",
       "cli-args",
       "cli-service",
       "core",
@@ -66,6 +67,7 @@ export const CLI_UI_PACKAGE_SPECS = [
     bins: {
       [SCOPE]: "./bin/dbx-tools.ts",
       dbx: "./bin/dbx-tools.ts",
+      "dbx-auth-proxy": "./bin/dbx-auth-proxy.ts",
       "dbx-genie": "./bin/dbx-genie.ts",
       "dbx-graphiti": "./bin/dbx-graphiti.ts",
       "dbx-lakebase-proxy": "./bin/dbx-lakebase-proxy.ts",

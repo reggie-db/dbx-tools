@@ -6,7 +6,7 @@ import {
   type ZerobusStream,
 } from "@databricks/zerobus-ingest-sdk";
 import { getWorkspaceUrl, getWorkspaceId, resolveCloudLocation } from "@dbx-tools/databricks";
-import { CloudProvider } from "@dbx-tools/shared-core";
+import { CloudProvider, databricksDomain, parseDatabricksAddress } from "@dbx-tools/shared-core";
 
 /** Create a Zerobus SDK client for the active Databricks workspace. */
 export async function createSdk(): Promise<ZerobusSdk> {
@@ -22,8 +22,12 @@ export async function createSdk(): Promise<ZerobusSdk> {
   if (!location) {
     throw new Error(`Workspace location not found: workspaceUrl=${workspaceUrl.toString()}`);
   }
-  const domain =
-    location.provider === CloudProvider.Azure ? "azuredatabricks.net" : "cloud.databricks.com";
+  const address = parseDatabricksAddress(workspaceUrl);
+  const provider = address?.kind === "workspace" ? address.cloud : location.provider;
+  // Zerobus endpoints on GCP are unconfirmed, so non-Azure clouds keep the AWS domain.
+  const domain = databricksDomain(
+    provider === CloudProvider.Azure ? CloudProvider.Azure : CloudProvider.Aws,
+  );
   const zerobusEndpoint = `https://${workspaceId}.zerobus.${location.region}.${domain}`;
   return new ZerobusSdk(zerobusEndpoint, workspaceUrl.toString());
 }

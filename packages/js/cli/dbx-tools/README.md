@@ -195,6 +195,7 @@ dbx [command]
 | `dev [projenArgs...]`            | Bootstrap or repair a dbx-tools workspace, then forward to projen                  |
 | `appkit`                         | AppKit helpers: resolve the environment an AppKit app would start with.            |
 | `auth [options]`                 | Authenticate to Databricks with user or machine OAuth                              |
+| `auth-proxy [options]`           | Run a local proxy that adds Databricks credentials to upstream requests            |
 | `brand [options] <prompt>`       | Research a brand brief and export brand.yaml with web and mobile visual references |
 | `tunnel [options] [command...]`  | Front a command with a public tunnel and passwordless auth                         |
 | `lakebase-proxy [options]`       | Run a loopback PostgreSQL proxy for Databricks Lakebase                            |
@@ -334,6 +335,137 @@ Show the resolved authentication client configuration
 
 ```sh
 dbx auth status
+```
+
+### `dbx auth-proxy`
+
+Run a local proxy that adds Databricks credentials to upstream requests
+
+```sh
+dbx auth-proxy [options] [command]
+```
+
+#### Options
+
+| Option                           | Description                                                                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-v, --version`                  | output the version number                                                                                                                                                      |
+| `--listen <value>`               | Auth-proxy listener address. (default: tcp://127.0.0.1:8787, env: LISTEN)                                                                                                      |
+| `--profile <value>`              | Static Databricks profile for every credentialed request; overrides host matching. (env: AUTH_PROXY_PROFILE)                                                                   |
+| `-f, --fallback-profile <value>` | Profile used only when no explicit profile, host override, host, or workspace id selects one. (env: DATABRICKS_CONFIG_PROFILE)                                                 |
+| `-u, --upstream <value>`         | Static HTTPS upstream; every request is forwarded to it. (env: AUTH_PROXY_UPSTREAM)                                                                                            |
+| `--path-host`                    | Route /<databricks-host>/<path> requests; defaults on when no upstream or routes are set. (env: AUTH_PROXY_PATH_HOST)                                                          |
+| `--no-path-host`                 | Disable route /<databricks-host>/<path> requests; defaults on when no upstream or routes are set.                                                                              |
+| `--subdomain`                    | Route <databricks-host>.localhost requests for clients that accept only a host. (default: false, env: AUTH_PROXY_SUBDOMAIN)                                                    |
+| `--no-subdomain`                 | Disable route <databricks-host>.localhost requests for clients that accept only a host.                                                                                        |
+| `--policy <value>`               | Credential handling: preserve keeps caller-supplied authorization, replace always overwrites it. (choices: "replace", "preserve", default: "preserve", env: AUTH_PROXY_POLICY) |
+| `--strip <value>`                | Inbound header names removed before credentials are applied; `identity` adds the identity preset. (default: [], env: AUTH_PROXY_STRIP)                                         |
+| `-a, --allow-loopback`           | Admit direct loopback peers without the bearer token. (default: true, env: AUTH_PROXY_ALLOW_LOOPBACK)                                                                          |
+| `--no-allow-loopback`            | Disable admit direct loopback peers without the bearer token.                                                                                                                  |
+| `--verify`                       | Confirm each static upstream accepts its profile before listening. (default: false, env: AUTH_PROXY_VERIFY)                                                                    |
+| `--no-verify`                    | Disable confirm each static upstream accepts its profile before listening.                                                                                                     |
+| `--login`                        | Allow interactive Databricks login when a profile has no usable token. (default: false, env: AUTH_PROXY_LOGIN)                                                                 |
+| `--no-login`                     | Disable allow interactive databricks login when a profile has no usable token.                                                                                                 |
+| `--config <value>`               | JSON file with routes, hosts, and any other option; flags override it. (env: AUTH_PROXY_CONFIG)                                                                                |
+| `--bearer-token-file <value>`    | File containing the listener bearer token; created when missing or empty. (env: AUTH_PROXY_BEARER_TOKEN_FILE)                                                                  |
+
+#### Commands
+
+| Command   | Description                            |
+| --------- | -------------------------------------- |
+| `service` | Install and manage the desktop service |
+
+### `dbx auth-proxy service`
+
+Install and manage the desktop service
+
+```sh
+dbx auth-proxy service [command]
+```
+
+#### Commands
+
+| Command             | Description                                           |
+| ------------------- | ----------------------------------------------------- |
+| `install [options]` | Install the service for the current user and start it |
+| `start`             | Start the installed service                           |
+| `stop`              | Stop the running service                              |
+| `restart`           | Restart the installed service                         |
+| `status`            | Print service installation and process state as JSON  |
+| `logs [command...]` | Print the service log path or append it to a command  |
+| `uninstall`         | Stop and remove the service for the current user      |
+
+### `dbx auth-proxy service install`
+
+Install the service for the current user and start it
+
+```sh
+dbx auth-proxy service install [options]
+```
+
+#### Options
+
+| Option                     | Description                                                                                                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--start`                  | Start the service after installation. (default: true)                                                                                                                                       |
+| `--no-start`               | Disable start the service after installation.                                                                                                                                               |
+| `--python-project <value>` | Local Python project installed instead of the registry package.                                                                                                                             |
+| `--offline`                | Install Python packages from the uv cache without network access. (default: false)                                                                                                          |
+| `--no-offline`             | Disable install python packages from the uv cache without network access.                                                                                                                   |
+| `--wait-for-auth <value>`  | Authentication readiness mode: auto waits when the service provides an applicable auth preflight, true requires it, and false skips it. (choices: "auto", "true", "false", default: "auto") |
+
+### `dbx auth-proxy service start`
+
+Start the installed service
+
+```sh
+dbx auth-proxy service start
+```
+
+### `dbx auth-proxy service stop`
+
+Stop the running service
+
+```sh
+dbx auth-proxy service stop
+```
+
+### `dbx auth-proxy service restart`
+
+Restart the installed service
+
+```sh
+dbx auth-proxy service restart
+```
+
+### `dbx auth-proxy service status`
+
+Print service installation and process state as JSON
+
+```sh
+dbx auth-proxy service status
+```
+
+### `dbx auth-proxy service logs`
+
+Print the service log path or append it to a command
+
+```sh
+dbx auth-proxy service logs [command...]
+```
+
+#### Arguments
+
+| Argument  | Description                                              |
+| --------- | -------------------------------------------------------- |
+| `command` | Command and arguments to run before the service log path |
+
+### `dbx auth-proxy service uninstall`
+
+Stop and remove the service for the current user
+
+```sh
+dbx auth-proxy service uninstall
 ```
 
 ### `dbx brand`

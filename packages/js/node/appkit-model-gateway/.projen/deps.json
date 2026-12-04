@@ -41,6 +41,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/auth-proxy",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/cache",
       "version": "workspace:*",
       "type": "runtime"

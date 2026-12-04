@@ -27,9 +27,11 @@ describe("fetchWorkspace", () => {
       authClient(async () => ({ authorization: "Bearer fresh", "x-databricks-workspace-id": "1" })),
       "/api/2.0/test",
       { headers: { authorization: "Bearer stale", accept: "application/json" } },
-      async (input, init) => {
-        seen.push({ input: input as URL, headers: new Headers(init?.headers) });
-        return new Response(null, { status: 200 });
+      {
+        fetcher: async (input, init) => {
+          seen.push({ input: input as URL, headers: new Headers(init?.headers) });
+          return new Response(null, { status: 200 });
+        },
       },
     );
 
@@ -54,20 +56,22 @@ describe("fetchWorkspace", () => {
       client,
       "/api/2.0/test",
       { method: "POST", body: "replayable" },
-      async (_input, init) => {
-        fetchCalls += 1;
-        authorizations.push(new Headers(init?.headers).get("authorization"));
-        if (fetchCalls === 1) {
-          return new Response(
-            new ReadableStream({
-              cancel() {
-                cancelled = true;
-              },
-            }),
-            { status: 401 },
-          );
-        }
-        return new Response(null, { status: 204 });
+      {
+        fetcher: async (_input, init) => {
+          fetchCalls += 1;
+          authorizations.push(new Headers(init?.headers).get("authorization"));
+          if (fetchCalls === 1) {
+            return new Response(
+              new ReadableStream({
+                cancel() {
+                  cancelled = true;
+                },
+              }),
+              { status: 401 },
+            );
+          }
+          return new Response(null, { status: 204 });
+        },
       },
     );
 
@@ -86,13 +90,126 @@ describe("fetchWorkspace", () => {
       },
     } as unknown as WorkspaceClient;
 
-    const response = await fetchWorkspace(client, "/api/2.0/test", {}, async (_input, init) => {
-      fetchCalls += 1;
-      assert.equal(new Headers(init?.headers).get("authorization"), "Bearer appkit");
-      return new Response("rejected", { status: 401 });
-    });
+    const response = await fetchWorkspace(
+      client,
+      "/api/2.0/test",
+      {},
+      {
+        fetcher: async (_input, init) => {
+          fetchCalls += 1;
+          assert.equal(new Headers(init?.headers).get("authorization"), "Bearer appkit");
+          return new Response("rejected", { status: 401 });
+        },
+      },
+    );
 
     assert.equal(response.status, 401);
     assert.equal(fetchCalls, 1);
+  });
+
+  it("preserves caller credentials without minting or retrying", async () => {
+    let minted = 0;
+    let fetchCalls = 0;
+    const client = authClient(async () => {
+      minted += 1;
+      return { authorization: "Bearer minted", "x-databricks-workspace-id": "1" };
+    });
+    const response = await fetchWorkspace(
+      client,
+      "/api/2.0/test",
+      { headers: { authorization: "Bearer caller" } },
+      {
+        headerPolicy: "preserve",
+        headers: { "x-extra": "added" },
+        fetcher: async (_input, init) => {
+          fetchCalls += 1;
+          const headers = new Headers(init?.headers);
+          assert.equal(headers.get("authorization"), "Bearer caller");
+          assert.equal(headers.get("x-extra"), "added");
+          return new Response(null, { status: 401 });
+        },
+      },
+    );
+    assert.equal(response.status, 401);
+    assert.equal(minted, 0);
+    assert.equal(fetchCalls, 1);
+  });
+
+  it("preserves a caller workspace id while injecting a missing credential", async () => {
+    const response = await fetchWorkspace(
+      authClient(async () => ({
+        authorization: "Bearer minted",
+        "x-databricks-workspace-id": "1",
+      })),
+      "/api/2.0/test",
+      { headers: { "x-databricks-workspace-id": "2" } },
+      {
+        headerPolicy: "preserve",
+        fetcher: async (_input, init) => {
+          const headers = new Headers(init?.headers);
+          assert.equal(headers.get("authorization"), "Bearer minted");
+          assert.equal(headers.get("x-databricks-workspace-id"), "2");
+          return new Response(null, { status: 200 });
+        },
+      },
+    );
+    assert.equal(response.status, 200);
+  });
+
+  it("strips named headers and replaces credentials by default", async () => {
+    await fetchWorkspace(
+      authClient(async () => ({ authorization: "Bearer minted" })),
+      "/api/2.0/test",
+      { headers: { authorization: "Bearer caller", cookie: "a=b", "x-forwarded-email": "x" } },
+      {
+        strip: ["cookie", "x-forwarded-email"],
+        fetcher: async (_input, init) => {
+          const headers = new Headers(init?.headers);
+          assert.equal(headers.get("authorization"), "Bearer minted");
+          assert.equal(headers.has("cookie"), false);
+          assert.equal(headers.has("x-forwarded-email"), false);
+          return new Response(null, { status: 200 });
+        },
+      },
+    );
+  });
+
+  it("does not replay a streamed body after a rejected credential", async () => {
+    let fetchCalls = 0;
+    const response = await fetchWorkspace(
+      authClient(async () => ({ authorization: "Bearer minted" })),
+      "/api/2.0/upload",
+      { method: "POST", body: new ReadableStream(), duplex: "half" } as RequestInit,
+      {
+        fetcher: async () => {
+          fetchCalls += 1;
+          return new Response(null, { status: 401 });
+        },
+      },
+    );
+    assert.equal(response.status, 401);
+    assert.equal(fetchCalls, 1);
+  });
+
+  it("refreshes once when a custom rejection check matches", async () => {
+    const authorizations: Array<string | null> = [];
+    const response = await fetchWorkspace(
+      authClient(async (options) => ({
+        authorization: options?.refresh ? "Bearer refreshed" : "Bearer initial",
+      })),
+      "/app",
+      {},
+      {
+        isRejected: (candidate) => candidate.status === 302,
+        fetcher: async (_input, init) => {
+          authorizations.push(new Headers(init?.headers).get("authorization"));
+          return authorizations.length === 1
+            ? new Response(null, { status: 302, headers: { location: "/oidc/authorize" } })
+            : new Response("ok");
+        },
+      },
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(authorizations, ["Bearer initial", "Bearer refreshed"]);
   });
 });

@@ -4,7 +4,6 @@
  * @module
  */
 
-import { createHash, timingSafeEqual } from "node:crypto";
 import { server } from "@databricks/appkit";
 import { createApp, createWorkspaceClient } from "@dbx-tools/appkit";
 import {
@@ -17,7 +16,7 @@ import {
   sendModels,
   smartRouterCandidates,
 } from "@dbx-tools/appkit-model-gateway";
-import { ipInCidr } from "@dbx-tools/shared-core";
+import { listenerAccess } from "@dbx-tools/auth-proxy";
 import {
   MODEL_GATEWAY_ROUTES,
   resolveModelGatewayOptions,
@@ -51,20 +50,14 @@ export interface GatewayAccessOptions {
 
 /** Allow direct loopback access or require one configured bearer token. */
 export function gatewayBearerMiddleware(options: GatewayAccessOptions): express.RequestHandler {
-  const expected = options.bearerToken
-    ? createHash("sha256").update(options.bearerToken).digest()
-    : undefined;
+  const admitted = listenerAccess(options);
   return (request, response, next) => {
-    if (options.allowLoopback && isLoopbackPeer(request.socket.remoteAddress)) {
-      next();
-      return;
-    }
-    const authorization = request.header("authorization");
-    const match = /^Bearer\s+(.+)$/i.exec(authorization ?? "");
-    const actual = createHash("sha256")
-      .update(match?.[1] ?? "")
-      .digest();
-    if (match && expected && timingSafeEqual(actual, expected)) {
+    if (
+      admitted({
+        remoteAddress: request.socket.remoteAddress,
+        authorization: request.header("authorization"),
+      })
+    ) {
       next();
       return;
     }
@@ -79,12 +72,6 @@ export function gatewayBearerMiddleware(options: GatewayAccessOptions): express.
         },
       });
   };
-}
-
-function isLoopbackPeer(address: string | undefined): boolean {
-  if (!address) return false;
-  const normalized = address.trim().replace(/^::ffff:/, "");
-  return ipInCidr(normalized, "127.0.0.0/8") || ipInCidr(normalized, "::1/128");
 }
 
 /** Start the foreground model gateway and keep its AppKit server active. */

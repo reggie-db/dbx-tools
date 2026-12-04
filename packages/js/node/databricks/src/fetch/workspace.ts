@@ -16,30 +16,97 @@ export interface WorkspaceHttpClient {
 /** Authentication sources supported by {@link fetchWorkspace}. */
 export type WorkspaceFetchClient = WorkspaceClient | WorkspaceHttpClient | AuthClient;
 
+/** How {@link fetchWorkspace} treats credentials the caller already set. */
+export const WORKSPACE_HEADER_POLICIES = ["replace", "preserve"] as const;
+
+/**
+ * `replace` always overwrites `authorization` and the workspace-id header.
+ * `preserve` keeps a caller-supplied `authorization` and adds the workspace id
+ * only when it is absent.
+ */
+export type WorkspaceHeaderPolicy = (typeof WORKSPACE_HEADER_POLICIES)[number];
+
+/** Options for {@link fetchWorkspace}. */
+export interface WorkspaceFetchOptions {
+  /** Credential handling for caller-supplied headers. Defaults to `replace`. */
+  readonly headerPolicy?: WorkspaceHeaderPolicy;
+  /** Request header names removed before credentials are applied. */
+  readonly strip?: readonly string[];
+  /** Extra headers applied under the same policy as the credential. */
+  readonly headers?: Readonly<Record<string, string>>;
+  /** Fetch implementation. Defaults to the global `fetch`. */
+  readonly fetcher?: typeof globalThis.fetch;
+  /** Permit interactive login when an `AuthClient` has no usable token. Defaults to the client's own behavior. */
+  readonly login?: boolean;
+  /**
+   * Whether a response means the applied credential was rejected and is worth
+   * one refresh. Defaults to HTTP 401.
+   */
+  readonly isRejected?: (response: Response) => boolean;
+}
+
 /**
  * Execute one authenticated workspace request and refresh a rejected
  * credential once.
  *
- * Relative inputs are resolved against the client's workspace host. When a
- * request may be retried, its body must be replayable; do not pass a consumed
- * stream as `RequestInit.body`.
+ * Relative inputs are resolved against the client's workspace host. The 401
+ * retry runs only when this call applied the credential and the body can be
+ * replayed; a `ReadableStream` body is sent once.
  */
 export async function fetchWorkspace(
   client: WorkspaceFetchClient,
   input: string | URL,
   init: RequestInit = {},
-  fetcher: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
+  options: WorkspaceFetchOptions = {},
 ): Promise<Response> {
+  const fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis);
+  const policy = options.headerPolicy ?? "replace";
   const url = await workspaceUrl(client, input);
   const headers = new Headers(init.headers);
-  await authenticate(client, headers, false);
+  for (const name of options.strip ?? []) headers.delete(name);
+  const callerCredential = policy === "preserve" && headers.has(DEFAULT_ACCESS_TOKEN_HEADER);
+  const callerWorkspaceId = policy === "preserve" ? headers.get(WORKSPACE_ID_HEADER) : null;
+  const apply = async (refresh: boolean): Promise<boolean> => {
+    if (callerCredential) {
+      applyExtraHeaders(headers, options.headers, policy);
+      return !refresh;
+    }
+    const applied = await authenticate(client, headers, refresh, options.login);
+    if (callerWorkspaceId !== null) headers.set(WORKSPACE_ID_HEADER, callerWorkspaceId);
+    applyExtraHeaders(headers, options.headers, policy);
+    return applied;
+  };
+  await apply(false);
   let response = await fetcher(url, { ...init, headers });
-  if (response.status !== 401 || !(await authenticate(client, headers, true))) {
+  if (
+    !(options.isRejected ?? isUnauthorized)(response) ||
+    callerCredential ||
+    !isReplayable(init.body) ||
+    !(await apply(true))
+  ) {
     return response;
   }
   await response.body?.cancel();
   response = await fetcher(url, { ...init, headers });
   return response;
+}
+
+function applyExtraHeaders(
+  headers: Headers,
+  extra: Readonly<Record<string, string>> | undefined,
+  policy: WorkspaceHeaderPolicy,
+): void {
+  for (const [name, value] of Object.entries(extra ?? {})) {
+    if (policy === "replace" || !headers.has(name)) headers.set(name, value);
+  }
+}
+
+function isUnauthorized(response: Response): boolean {
+  return response.status === 401;
+}
+
+function isReplayable(body: RequestInit["body"]): boolean {
+  return !(typeof ReadableStream !== "undefined" && body instanceof ReadableStream);
 }
 
 async function workspaceUrl(client: WorkspaceFetchClient, input: string | URL): Promise<URL> {
@@ -61,6 +128,7 @@ async function authenticate(
   client: WorkspaceFetchClient,
   headers: Headers,
   refresh: boolean,
+  login: boolean | undefined,
 ): Promise<boolean> {
   headers.delete(DEFAULT_ACCESS_TOKEN_HEADER);
   headers.delete(WORKSPACE_ID_HEADER);
@@ -74,7 +142,9 @@ async function authenticate(
     await client.authenticate(headers);
     return true;
   }
-  const values = await client.headers(refresh ? { login: false, refresh: true } : undefined);
+  const values = await client.headers(
+    refresh ? { login: false, refresh: true } : login === undefined ? undefined : { login },
+  );
   for (const [name, value] of Object.entries(values)) headers.set(name, value);
   return true;
 }

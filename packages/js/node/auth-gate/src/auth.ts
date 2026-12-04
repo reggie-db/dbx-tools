@@ -11,7 +11,7 @@
 import { passkey } from "@better-auth/passkey";
 import { type AuthStatus, SESSION_COOKIE_NAME } from "@dbx-tools/shared-auth";
 import { auth as sharedAuth } from "@dbx-tools/shared-auth";
-import { log, isDatabricksAppEnv, toError } from "@dbx-tools/shared-core";
+import { log, isDatabricksAppAddress, isDatabricksAppEnv, toError } from "@dbx-tools/shared-core";
 import { APIError, betterAuth, type BetterAuthOptions } from "better-auth";
 import { emailOTP } from "better-auth/plugins";
 
@@ -295,9 +295,7 @@ function hasTrustedRequestOrigin(
     const url = new URL(candidate);
     return (
       trustedOrigins.includes(url.origin) ||
-      (allowDatabricksAppOrigins &&
-        url.protocol === "https:" &&
-        url.hostname.endsWith(".databricksapps.com"))
+      (allowDatabricksAppOrigins && isDatabricksAppAddress(url))
     );
   } catch {
     return false;

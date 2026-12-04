@@ -88,9 +88,23 @@ export class TokenLifecycle {
     });
   }
 
+  /**
+   * Check-lock-check refresh. The token seen before waiting on the lock is the
+   * one the caller saw rejected; when another caller already replaced it with a
+   * reusable token, that token is returned instead of refreshing again, so a
+   * burst of rejected requests causes one refresh.
+   */
   private async refresh(login: boolean): Promise<AccessToken> {
+    const rejected = await this.store.load(this.key);
     return this.withLock(async () => {
       const current = await this.store.load(this.key);
+      if (current && current.accessToken !== rejected?.accessToken && this.canReuse(current)) {
+        logger.debug("reused credential refreshed while waiting for lock", {
+          ...this.context(),
+          token: tokenMetadata(current, this.now()),
+        });
+        return publicToken(current);
+      }
       return this.renew(current, login);
     });
   }

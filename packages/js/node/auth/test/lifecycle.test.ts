@@ -38,6 +38,35 @@ describe("authentication lifecycle", () => {
     assert.equal(logins, 1);
   });
 
+  it("coalesces concurrent forced refreshes into one provider refresh", async () => {
+    let refreshes = 0;
+    const provider: TokenProvider = {
+      authenticate: async () => token("initial"),
+      login: async () => token("login"),
+      async refresh() {
+        refreshes += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return token(`refreshed-${refreshes}`);
+      },
+      canAuthenticateSilently: () => true,
+    };
+    const client = new TokenLifecycle("profile", provider, new MemoryCredentialStore(), {
+      ...AUTH_DEFAULTS,
+      refreshBufferMs: 0,
+    });
+    await client.token();
+
+    const results = await Promise.all(Array.from({ length: 25 }, () => client.forceRefresh(false)));
+    assert.equal(refreshes, 1);
+    assert.deepEqual(
+      new Set(results.map(({ accessToken }) => accessToken)),
+      new Set(["refreshed-1"]),
+    );
+
+    await client.forceRefresh(false);
+    assert.equal(refreshes, 2);
+  });
+
   it("checks again after locking so concurrent misses authenticate once", async () => {
     let acquisitions = 0;
     const provider: TokenProvider = {

@@ -38,6 +38,14 @@ export const NODE_PACKAGE_SPECS = [
     devDeps: ["@types/ini@^4.1.1"],
   },
   {
+    identifier: "auth-proxy",
+    tag: "node",
+    description:
+      "Databricks credential injection for outbound requests as a fetch, request handler, or local reverse proxy",
+    workspaceDeps: ["auth", "databricks", "shared-auth", "shared-core"],
+    catalogDeps: ["better-call", "http-proxy-3", "zod"],
+  },
+  {
     identifier: "appkit",
     tag: "node",
     description: "Node-side helpers for Databricks AppKit applications",
@@ -324,6 +332,7 @@ export const NODE_PACKAGE_SPECS = [
       "AppKit model gateway for Databricks OpenAI, Anthropic, Codex, and AI Gateway APIs",
     workspaceDeps: [
       "appkit",
+      "auth-proxy",
       "cache",
       "databricks",
       "model",

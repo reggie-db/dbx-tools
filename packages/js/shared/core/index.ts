@@ -7,6 +7,7 @@ export const PACKAGE_VERSION = "0.11.13";
 export * as asyncUtils from "./src/async-utils.ts";
 export * as bindings from "./src/bindings.ts";
 export * as brandUtils from "./src/brand-utils.ts";
+export * as databricksAddress from "./src/databricks-address.ts";
 export * as environmentUtils from "./src/environment-utils.ts";
 export * as errorUtils from "./src/error-utils.ts";
 export * as execution from "./src/execution.ts";
@@ -27,6 +28,8 @@ export type { ConcurrentErrorMode, MapConcurrentOptions, PollContext, PollProduc
 export { logActiveLevel, logLevelEnabled } from "./src/bindings.ts";
 export { BrandChartColorsSchema, BrandTypographySchema, BrandDensitySchema, DEFAULT_BRAND_ASSETS, BrandAssetSetSchema, BrandColorsSchema, BrandVoiceSchema, BrandContextSchema, parseBrandContext, defaultBrandContext } from "./src/brand-utils.ts";
 export type { BrandContext, BrandContextInput, BrandAssetSet } from "./src/brand-utils.ts";
+export { DatabricksAddressKindSchema, DatabricksTierSchema, WorkspaceObjectKindSchema, WorkspaceObjectSchema, DatabricksAddressSchema, databricksDomain, parseDatabricksAddress, isDatabricksAppAddress, workspaceObjectUrl } from "./src/databricks-address.ts";
+export type { DatabricksAddressKind, DatabricksTier, WorkspaceObjectKind, WorkspaceObject, DatabricksAddress, WorkspaceAddress, AppAddress, WorkspaceObjectUrlOptions } from "./src/databricks-address.ts";
 export { isDatabricksAppEnv } from "./src/environment-utils.ts";
 export { toError, errorMessage, errorNodes, errorContext } from "./src/error-utils.ts";
 export type { ErrorContext } from "./src/error-utils.ts";

@@ -5,7 +5,7 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { fetchWorkspace } from "@dbx-tools/databricks/fetch";
+import { createAuthFetch } from "@dbx-tools/auth-proxy";
 import { isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
 
 const logger = log.logger("appkit/model-gateway/profile-fallback");
@@ -40,6 +40,7 @@ export class ProfileFallback {
   private readonly now: () => number;
   private readonly sleep: (delayMs: number, signal: AbortSignal) => Promise<void>;
   private readonly fetcher: typeof globalThis.fetch;
+  private readonly profileFetches = new WeakMap<ModelGatewayProfile, typeof globalThis.fetch>();
 
   constructor(
     readonly profiles: readonly ModelGatewayProfile[],
@@ -127,21 +128,32 @@ export class ProfileFallback {
           : await request.arrayBuffer();
       const originalUrl = new URL(request.url);
       const originalHeaders = new Headers(request.headers);
-      return this.request(model, request.signal, async ({ client, workspace }) => {
-        const url = new URL(`${originalUrl.pathname}${originalUrl.search}`, workspace);
-        return fetchWorkspace(
-          client,
-          url,
-          {
-            method: request.method,
-            headers: originalHeaders,
-            body,
-            signal: request.signal,
-          },
-          this.fetcher,
-        );
-      });
+      return this.request(model, request.signal, async (profile) =>
+        this.profileFetch(profile)(`${originalUrl.pathname}${originalUrl.search}`, {
+          method: request.method,
+          headers: originalHeaders,
+          ...(body !== undefined ? { body } : {}),
+          signal: request.signal,
+        }),
+      );
     }) as typeof globalThis.fetch;
+  }
+
+  /** Auth fetch bound to one profile's workspace and client, created once. */
+  private profileFetch(profile: ModelGatewayProfile): typeof globalThis.fetch {
+    const existing = this.profileFetches.get(profile);
+    if (existing) return existing;
+    const name = profile.profile ?? "default";
+    const created = createAuthFetch(
+      { upstream: new URL(profile.workspace).origin, profile: name, policy: "replace" },
+      {
+        credentials: { client: async () => profile.client },
+        profiles: () => [],
+        fetcher: this.fetcher,
+      },
+    );
+    this.profileFetches.set(profile, created);
+    return created;
   }
 
   private availableProfile(
