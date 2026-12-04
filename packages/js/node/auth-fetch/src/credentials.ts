@@ -9,8 +9,7 @@
  */
 
 import { log, toError } from "@dbx-tools/shared-core";
-import { type AuthClient, createAuthClient } from "../client.ts";
-import type { DatabricksAuthOptions } from "../config.ts";
+import { type AuthClient, createAuthClient, type DatabricksAuthOptions } from "@dbx-tools/auth";
 import type { WorkspaceFetchClient } from "./workspace.ts";
 
 const logger = log.logger("auth:fetch:credentials");

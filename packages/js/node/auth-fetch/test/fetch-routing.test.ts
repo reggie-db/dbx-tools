@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { AITR_APP, AWS_WORKSPACE, AZURE_WORKSPACE, PROFILES } from "./fetch-helpers.ts";
-import { createCredentialPool } from "../src/fetch/credentials.ts";
-import { decide, type Decision } from "../src/fetch/decide.ts";
+import { createCredentialPool } from "../src/credentials.ts";
+import { decide, type Decision } from "../src/decide.ts";
 import {
   DatabricksFetchOptionsSchema,
   IDENTITY_STRIP_HEADERS,
   resolveDatabricksFetchOptions,
   RouteSchema,
-} from "../src/fetch/options.ts";
-import { classifyUpstream, matchProfile, ProfileMatchError } from "../src/fetch/upstream.ts";
+} from "../src/options.ts";
+import { classifyUpstream, matchProfile, ProfileMatchError } from "../src/upstream.ts";
 
 const context = (options: Parameters<typeof resolveDatabricksFetchOptions>[0] = {}) => ({
   options: resolveDatabricksFetchOptions(options),

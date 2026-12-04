@@ -34,9 +34,16 @@ export const NODE_PACKAGE_SPECS = [
       "Databricks profile resolution, token production, and authenticated requests for Node.js and Bun",
     workspaceDeps: ["core", "shared-auth", "shared-core"],
     catalogDeps: ["zod"],
-    optionalCatalogPeers: ["better-call", "http-proxy-3"],
     deps: ["ini@^6.0.0", "oauth4webapi@^3.8.8"],
     devDeps: ["@types/ini@^4.1.1"],
+  },
+  {
+    identifier: "auth-fetch",
+    tag: "node",
+    description:
+      "Databricks credential injection for outbound requests as a fetch, request handler, or local reverse proxy",
+    workspaceDeps: ["auth", "shared-auth", "shared-core"],
+    catalogDeps: ["better-call", "http-proxy-3", "zod"],
   },
   {
     identifier: "appkit",
@@ -68,7 +75,15 @@ export const NODE_PACKAGE_SPECS = [
     tag: "node",
     description:
       "AppKit durable memory tools with Databricks managed memory and lazy Graphiti fallback",
-    workspaceDeps: ["appkit", "auth", "cache", "core", "shared-core", "shared-graphiti"],
+    workspaceDeps: [
+      "appkit",
+      "auth",
+      "auth-fetch",
+      "cache",
+      "core",
+      "shared-core",
+      "shared-graphiti",
+    ],
     catalogDeps: ["@databricks/appkit", "semver", "zod"],
     devCatalogDeps: ["@types/json-schema", "vitest"],
     optionalWorkspacePeers: ["appkit-mastra"],
@@ -115,7 +130,7 @@ export const NODE_PACKAGE_SPECS = [
     identifier: "model",
     tag: "node",
     description: "Workspace-aware Databricks Model Serving selection",
-    workspaceDeps: ["cache", "auth", "shared-core", "shared-model", "appkit"],
+    workspaceDeps: ["cache", "auth", "auth-fetch", "shared-core", "shared-model", "appkit"],
     catalogDeps: [
       "@chanx-js/client",
       "@dbx-tools/dbx-model-catalog",
@@ -138,7 +153,7 @@ export const NODE_PACKAGE_SPECS = [
     tag: "node",
     description:
       "Node-native Lakebase address parsing, resource discovery, and database credentials",
-    workspaceDeps: ["auth", "shared-auth", "shared-core"],
+    workspaceDeps: ["auth", "auth-fetch", "shared-auth", "shared-core"],
     catalogDeps: ["zod"],
   },
   {
@@ -258,6 +273,7 @@ export const NODE_PACKAGE_SPECS = [
       "AppKit plugin and server-side toolkit for hosting Mastra agents in Databricks Apps",
     workspaceDeps: [
       "auth",
+      "auth-fetch",
       "cache",
       "shared-mastra",
       "shared-genie",
@@ -319,6 +335,7 @@ export const NODE_PACKAGE_SPECS = [
     workspaceDeps: [
       "appkit",
       "auth",
+      "auth-fetch",
       "cache",
       "model",
       "model-protocol",

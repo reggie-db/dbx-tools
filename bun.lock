@@ -121,6 +121,7 @@
         "@dbx-tools/appkit-model-gateway": "workspace:*",
         "@dbx-tools/appkit-web-search": "workspace:*",
         "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/auth-fetch": "workspace:*",
         "@dbx-tools/auth-gate": "workspace:*",
         "@dbx-tools/cli-args": "workspace:*",
         "@dbx-tools/cli-service": "workspace:*",
@@ -266,6 +267,7 @@
         "@dbx-tools/appkit": "workspace:*",
         "@dbx-tools/appkit-model-gateway": "workspace:*",
         "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/auth-fetch": "workspace:*",
         "@dbx-tools/cache": "workspace:*",
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/databricks": "workspace:*",
@@ -333,6 +335,7 @@
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
         "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/auth-fetch": "workspace:*",
         "@dbx-tools/cache": "workspace:*",
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
@@ -362,6 +365,7 @@
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
         "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/auth-fetch": "workspace:*",
         "@dbx-tools/cache": "workspace:*",
         "@dbx-tools/dbx-model-catalog": "catalog:",
         "@dbx-tools/model": "workspace:*",
@@ -423,18 +427,24 @@
       "devDependencies": {
         "@types/ini": "^4.1.1",
         "@types/node": "catalog:",
-        "better-call": "catalog:",
-        "http-proxy-3": "catalog:",
         "typescript": "^5.9.3",
       },
-      "peerDependencies": {
+    },
+    "packages/js/node/auth-fetch": {
+      "name": "@dbx-tools/auth-fetch",
+      "version": "0.11.15",
+      "dependencies": {
+        "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/shared-auth": "workspace:*",
+        "@dbx-tools/shared-core": "workspace:*",
         "better-call": "catalog:",
         "http-proxy-3": "catalog:",
+        "zod": "catalog:",
       },
-      "optionalPeers": [
-        "better-call",
-        "http-proxy-3",
-      ],
+      "devDependencies": {
+        "@types/node": "catalog:",
+        "typescript": "^5.9.3",
+      },
     },
     "packages/js/node/auth-gate": {
       "name": "@dbx-tools/auth-gate",
@@ -588,6 +598,7 @@
       "version": "0.11.15",
       "dependencies": {
         "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/auth-fetch": "workspace:*",
         "@dbx-tools/shared-auth": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
         "zod": "catalog:",
@@ -625,6 +636,7 @@
         "@databricks/sdk-modelserving": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
         "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/auth-fetch": "workspace:*",
         "@dbx-tools/cache": "workspace:*",
         "@dbx-tools/dbx-model-catalog": "catalog:",
         "@dbx-tools/shared-core": "workspace:*",
@@ -1341,6 +1353,8 @@
     "@dbx-tools/appkit-web-search": ["@dbx-tools/appkit-web-search@workspace:packages/js/node/appkit-web-search"],
 
     "@dbx-tools/auth": ["@dbx-tools/auth@workspace:packages/js/node/auth"],
+
+    "@dbx-tools/auth-fetch": ["@dbx-tools/auth-fetch@workspace:packages/js/node/auth-fetch"],
 
     "@dbx-tools/auth-gate": ["@dbx-tools/auth-gate@workspace:packages/js/node/auth-gate"],
 

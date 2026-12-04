@@ -51,7 +51,9 @@
  * @module
  */
 
-import { ConfigurationError } from "@databricks/appkit";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { ConfigurationError, getCallerContext } from "@databricks/appkit";
+import { context as otelContext } from "@opentelemetry/api";
 import { string, ENV_ONLY } from "@dbx-tools/core";
 import {
   trimToNull,
@@ -144,4 +146,96 @@ export function useServicePrincipal(mode: IdentityMode, req?: HeaderBearing): bo
   if (mode === "service-principal") return true;
   if (mode === "user") return false;
   return requestAccessToken(req) === undefined;
+}
+
+/**
+ * The async context this module loaded in: AppKit's service scope, before any
+ * request opened a caller scope. {@link runAsServicePrincipal} runs work here.
+ */
+const serviceScope = AsyncLocalStorage.snapshot();
+
+/**
+ * Run app-owned work as the app's service principal from inside a caller scope.
+ *
+ * AppKit 0.106 keeps `postgres`, `database`, and `secret` resources app-only:
+ * using them inside `appkit.asUser(req)` or `runInCallerContext` throws, and
+ * AppKit offers no `asApp()` escape. A Mastra turn runs in the caller scope so
+ * Genie, SQL, and serving calls use the user's OBO credential, which means a
+ * tool reading the app's own Lakebase tables fails there. This runs `fn` in
+ * the service scope captured at boot, so `fn` sees no caller context while the
+ * rest of the turn keeps the user's identity. The active OpenTelemetry context
+ * carries over, so spans stay in the turn's trace.
+ *
+ * Use it only for state the app owns, never to widen a user's data access: the
+ * service principal's grants apply to everything `fn` does.
+ *
+ * @throws Error when this module first loaded inside a caller scope, so no
+ *   service scope was captured.
+ */
+export function runAsServicePrincipal<T>(fn: () => T): T {
+  const active = otelContext.active();
+  return serviceScope(() => {
+    if (getCallerContext()) {
+      throw new Error(
+        "runAsServicePrincipal has no service scope: @dbx-tools/appkit was first imported inside a caller scope",
+      );
+    }
+    return otelContext.with(active, fn);
+  });
+}
+
+/**
+ * Wrap an app-owned handle, such as `appkit.lakebase` or its pool, so every
+ * call through it runs with {@link runAsServicePrincipal}. Methods, returned
+ * promises, and returned objects are wrapped too, so a pool client checked out
+ * through the handle stays in the service scope. Build app stores on the
+ * wrapped handle once at boot.
+ */
+export function asServicePrincipal<T>(handle: T): T {
+  return _serviceScoped(handle, undefined, new WeakMap());
+}
+
+function _serviceScoped<T>(value: T, receiver: unknown, cache: WeakMap<object, unknown>): T {
+  if (value instanceof Promise) {
+    return value.then((result: unknown) => _serviceScoped(result, undefined, cache)) as T;
+  }
+  if (!_carriesBehavior(value)) return value;
+  const target = value as object;
+  // A method proxy is bound to its receiver, so only receiver-free values are shared.
+  const cached = receiver === undefined ? cache.get(target) : undefined;
+  if (cached) return cached as T;
+  const proxy = new Proxy(target, {
+    apply: (fn, thisArg, args) =>
+      _serviceScoped(
+        runAsServicePrincipal(() =>
+          Reflect.apply(fn as (...args: unknown[]) => unknown, receiver ?? thisArg, args),
+        ),
+        undefined,
+        cache,
+      ),
+    get: (object, key) => {
+      const member: unknown = runAsServicePrincipal(() => Reflect.get(object, key, object));
+      return _serviceScoped(member, typeof member === "function" ? object : undefined, cache);
+    },
+  });
+  if (receiver === undefined) cache.set(target, proxy);
+  return proxy as T;
+}
+
+/**
+ * Whether a value can run code later and so needs the service scope: a
+ * function, a class instance such as a pool or client, or a plain object with a
+ * function-valued or getter property. Rows, arrays, dates, and buffers are data and pass
+ * through unwrapped.
+ */
+function _carriesBehavior(value: unknown): boolean {
+  if (typeof value === "function") return true;
+  if (typeof value !== "object" || value === null) return false;
+  if (Array.isArray(value) || value instanceof Date || ArrayBuffer.isView(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return true;
+  // Read descriptors, not values: a getter may itself be a guarded AppKit handle.
+  return Object.values(Object.getOwnPropertyDescriptors(value)).some(
+    (descriptor) => descriptor.get !== undefined || typeof descriptor.value === "function",
+  );
 }

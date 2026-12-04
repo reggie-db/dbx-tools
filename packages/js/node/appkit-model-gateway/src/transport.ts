@@ -6,7 +6,7 @@
 
 import { readResponseWithSizeLimit } from "@ai-sdk/provider-utils";
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import { fetchWorkspace } from "@dbx-tools/auth/fetch";
+import { fetchWorkspace } from "@dbx-tools/auth-fetch";
 import { repairResponsesResponseStream, repairServingResponse } from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";
 import { stripUnsupportedChatFields } from "@dbx-tools/shared-model";

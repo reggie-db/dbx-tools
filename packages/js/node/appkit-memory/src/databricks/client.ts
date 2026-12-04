@@ -5,7 +5,7 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { fetchWorkspace } from "@dbx-tools/auth/fetch";
+import { fetchWorkspace } from "@dbx-tools/auth-fetch";
 import { errorContext } from "@dbx-tools/shared-core";
 import { z } from "zod";
 

@@ -10,7 +10,7 @@
  */
 
 import { type WorkspaceClientLike } from "@dbx-tools/appkit";
-import { fetchWorkspace } from "@dbx-tools/auth/fetch";
+import { fetchWorkspace } from "@dbx-tools/auth-fetch";
 import { parse } from "@dbx-tools/shared-core";
 
 /** Workspace client carried on an AppKit execution context. */

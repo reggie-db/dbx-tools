@@ -8,15 +8,12 @@ import {
   fakeCredentials,
   recordingFetch,
 } from "./fetch-helpers.ts";
-import {
-  DatabricksFetchRejectedError,
-  createDatabricksFetch,
-} from "../src/fetch/databricks-fetch.ts";
-import { decide } from "../src/fetch/decide.ts";
-import { credentialedHeaders } from "../src/fetch/forward.ts";
-import { createDatabricksFetchHandler } from "../src/fetch/handler.ts";
-import { createDatabricksFetchRuntime } from "../src/fetch/runtime.ts";
-import { UpstreamVerificationError, verifyUpstreams } from "../src/fetch/verify.ts";
+import { DatabricksFetchRejectedError, createDatabricksFetch } from "../src/databricks-fetch.ts";
+import { decide } from "../src/decide.ts";
+import { credentialedHeaders } from "../src/forward.ts";
+import { createDatabricksFetchHandler } from "../src/handler.ts";
+import { createDatabricksFetchRuntime } from "../src/runtime.ts";
+import { UpstreamVerificationError, verifyUpstreams } from "../src/verify.ts";
 import { startAuthProxyServer } from "../src/server/proxy-server.ts";
 
 const AWS_HOST = new URL(AWS_WORKSPACE).host;

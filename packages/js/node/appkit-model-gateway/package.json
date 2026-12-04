@@ -30,6 +30,7 @@
     "@databricks/appkit": "catalog:",
     "@dbx-tools/appkit": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
+    "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/cache": "workspace:*",
     "@dbx-tools/dbx-model-catalog": "catalog:",
     "@dbx-tools/model": "workspace:*",

@@ -373,6 +373,27 @@
     },
     {
       "files": [
+        "packages/js/node/auth-fetch/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/auth-fetch",
+                  "@dbx-tools/auth-fetch/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/js/node/auth-gate/**/*.{ts,tsx}"
       ],
       "rules": {

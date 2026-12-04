@@ -33,7 +33,7 @@ export type { ResponseCloseSource, EventStreamResponse, EventStreamEvent } from 
 export { FilesCacheManager, FilesCachePlugin, filesCache } from "./src/files-cache.ts";
 export type { FilesCachePluginConfig, FilesCacheScope, FilesCacheSourceIdentity, FilesCacheExports } from "./src/files-cache.ts";
 export { requestHeaders } from "./src/http.ts";
-export { IDENTITY_MODES, DEFAULT_IDENTITY_MODE, resolveIdentityMode, requestAccessToken, requestUserId, requestUserEmail, useServicePrincipal } from "./src/identity.ts";
+export { IDENTITY_MODES, DEFAULT_IDENTITY_MODE, resolveIdentityMode, requestAccessToken, requestUserId, requestUserEmail, useServicePrincipal, runAsServicePrincipal, asServicePrincipal } from "./src/identity.ts";
 export type { IdentityMode, HeaderBearing } from "./src/identity.ts";
 export { createInterceptorContext, LifecycleBridgePlugin, lifecycleBridge } from "./src/interceptor.ts";
 export type { LifecycleEvent, LifecycleHandler, ResolvedAppEnv, InterceptorContext, Interceptor, InterceptorRuntime } from "./src/interceptor.ts";

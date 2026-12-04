@@ -17,7 +17,7 @@ import {
   type UrlLike,
   urlBuilder,
 } from "@dbx-tools/shared-core";
-import { listProfiles } from "../profile.ts";
+import { listProfiles } from "@dbx-tools/auth";
 
 import type { HostOverride } from "./options.ts";
 

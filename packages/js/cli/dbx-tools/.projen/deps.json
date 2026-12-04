@@ -61,6 +61,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/auth-fetch",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/auth-gate",
       "version": "workspace:*",
       "type": "runtime"

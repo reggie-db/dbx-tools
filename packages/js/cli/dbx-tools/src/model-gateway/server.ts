@@ -16,7 +16,7 @@ import {
   sendModels,
   smartRouterCandidates,
 } from "@dbx-tools/appkit-model-gateway";
-import { listenerAccess } from "@dbx-tools/auth/fetch";
+import { listenerAccess } from "@dbx-tools/auth-fetch";
 import {
   MODEL_GATEWAY_ROUTES,
   resolveModelGatewayOptions,

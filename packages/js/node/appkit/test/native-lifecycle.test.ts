@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import {
+  getCallerContext,
   Plugin,
   ResourceType,
+  runInCallerContext,
   toPlugin,
   type BasePluginConfig,
   type PluginManifest,
 } from "@databricks/appkit";
 import { createTestApp } from "@databricks/appkit/testing";
 import { describe, it } from "vitest";
+import { asServicePrincipal, runAsServicePrincipal } from "../src/identity.ts";
 
 interface ShutdownProbeConfig extends BasePluginConfig {
   calls?: string[];
@@ -59,7 +62,16 @@ class AppOnlyProbePlugin extends Plugin {
   } satisfies PluginManifest<"appOnlyProbe">;
 
   override exports() {
-    return { ping: () => "service-principal" };
+    return {
+      ping: () => "service-principal",
+      pool: {
+        connect: async () => ({
+          query: async () => ({
+            rows: [{ caller: getCallerContext() === undefined ? "app" : "user" }],
+          }),
+        }),
+      },
+    };
   }
 }
 
@@ -107,6 +119,40 @@ describe("AppKit native lifecycle compatibility", () => {
         () => app.plugins.asUser(request as never).appOnlyProbe.ping(),
         /app-only.*does not support OBO/i,
       );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("runs app-owned resources as the service principal inside a caller scope", async () => {
+    const app = await createTestApp({
+      plugins: [appOnlyProbe()],
+      server: false,
+      env: {
+        LAKEBASE_INSTANCE_NAME: "test-instance",
+        PGDATABASE: "test-database",
+      },
+    });
+    try {
+      const probe = app.plugins.appOnlyProbe;
+      const owned = asServicePrincipal(probe);
+      const caller = {
+        client: {} as never,
+        principal: { type: "user", userId: "test-user" },
+        workspaceId: Promise.resolve("123"),
+      } as const;
+      await runInCallerContext(caller, async () => {
+        assert.throws(() => probe.ping(), /app-only.*does not support OBO/i);
+        assert.equal(
+          runAsServicePrincipal(() => probe.ping()),
+          "service-principal",
+        );
+        assert.equal(owned.ping(), "service-principal");
+        const client = await owned.pool.connect();
+        const result = await client.query();
+        assert.deepEqual(result.rows, [{ caller: "app" }]);
+        assert.equal(getCallerContext()?.principal.userId, "test-user");
+      });
     } finally {
       await app.close();
     }

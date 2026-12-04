@@ -1,8 +1,8 @@
 import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
-import type { AuthClient, TokenOptions } from "../src/client.ts";
+import type { AuthClient, TokenOptions } from "@dbx-tools/auth";
 
-import type { CredentialPool } from "../src/fetch/credentials.ts";
-import type { DatabricksFetchDependencies } from "../src/fetch/runtime.ts";
+import type { CredentialPool } from "../src/credentials.ts";
+import type { DatabricksFetchDependencies } from "../src/runtime.ts";
 
 export const AWS_WORKSPACE = "https://dbc-1a2b3c4d-5e6f.cloud.databricks.com";
 export const AZURE_WORKSPACE = "https://adb-2548836972759138.18.azuredatabricks.net";

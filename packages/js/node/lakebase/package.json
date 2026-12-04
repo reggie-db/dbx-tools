@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@dbx-tools/auth": "workspace:*",
+    "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
     "zod": "catalog:"

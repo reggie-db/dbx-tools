@@ -14,16 +14,16 @@ import { log, toError } from "@dbx-tools/shared-core";
 import { getRequest, setResponse } from "better-call/node";
 import ProxyModule from "http-proxy-3";
 
-import { decide } from "../fetch/decide.ts";
-import { credentialedHeaders, upstreamRequestHeaders } from "../fetch/forward.ts";
-import { createDatabricksFetchHandler } from "../fetch/handler.ts";
-import { listenerAccess } from "../fetch/listener.ts";
-import type { DatabricksFetchOptions } from "../fetch/options.ts";
+import { decide } from "../decide.ts";
+import { credentialedHeaders, upstreamRequestHeaders } from "../forward.ts";
+import { createDatabricksFetchHandler } from "../handler.ts";
+import { listenerAccess } from "../listener.ts";
+import type { DatabricksFetchOptions } from "../options.ts";
 import {
   type DatabricksFetchDependencies,
   type DatabricksFetchRuntime,
   createDatabricksFetchRuntime,
-} from "../fetch/runtime.ts";
+} from "../runtime.ts";
 
 const logger = log.logger("auth:server");
 const UPGRADE_HEADERS = ["connection", "upgrade"];

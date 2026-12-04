@@ -4,8 +4,7 @@
  * @module
  */
 
-import type { AuthClient } from "../client.ts";
-import { DEFAULT_ACCESS_TOKEN_HEADER, WORKSPACE_ID_HEADER } from "../config.ts";
+import { type AuthClient, DEFAULT_ACCESS_TOKEN_HEADER, WORKSPACE_ID_HEADER } from "@dbx-tools/auth";
 
 /**
  * The part of a Databricks SDK `WorkspaceClient` that {@link fetchWorkspace}

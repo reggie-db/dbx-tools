@@ -11,29 +11,9 @@
       "type": "build"
     },
     {
-      "name": "better-call",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
-      "name": "http-proxy-3",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
       "name": "typescript",
       "version": "^5.9.3",
       "type": "build"
-    },
-    {
-      "name": "better-call",
-      "version": "catalog:",
-      "type": "peer"
-    },
-    {
-      "name": "http-proxy-3",
-      "version": "catalog:",
-      "type": "peer"
     },
     {
       "name": "@dbx-tools/core",

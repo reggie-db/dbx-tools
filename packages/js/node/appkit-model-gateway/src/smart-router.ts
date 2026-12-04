@@ -6,7 +6,7 @@
 
 import { createHash } from "node:crypto";
 import { CacheManager, getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import { fetchWorkspace } from "@dbx-tools/auth/fetch";
+import { fetchWorkspace } from "@dbx-tools/auth-fetch";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
 import {

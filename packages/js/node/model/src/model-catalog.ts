@@ -10,7 +10,7 @@
  * @module
  */
 
-import { fetchWorkspace, type WorkspaceFetchClient } from "@dbx-tools/auth/fetch";
+import { fetchWorkspace, type WorkspaceFetchClient } from "@dbx-tools/auth-fetch";
 import {
   type CatalogModelRecord,
   type EffectiveModelCatalog,

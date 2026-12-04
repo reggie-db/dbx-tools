@@ -470,6 +470,30 @@ id when no email is present, onto every native HTTP request root as
 OpenTelemetry `user.id`. `@dbx-tools/appkit-mastra` exposes the credential
 choice as its `genieIdentity` option.
 
+### App-owned state inside a user scope
+
+AppKit keeps Lakebase (`postgres`), `database`, and `secret` resources
+app-only. Calling them inside `app.asUser(req)` or `runInCallerContext` throws
+`Resource "postgres" is app-only ... does not support OBO`, and AppKit has no
+`asApp()` escape. A Mastra chat turn runs in the user scope so Genie, SQL, and
+serving calls use the caller's credential. A tool that reads the app's own
+Lakebase tables therefore fails there.
+
+Wrap the app-owned handle once at boot and build stores on it:
+
+```ts
+import { identity } from "@dbx-tools/appkit";
+
+const lakebase = identity.asServicePrincipal(app.lakebase);
+const runs = createRunStore(lakebase);
+```
+
+Every call through the wrapped handle, including pool clients it returns,
+runs as the service principal while the rest of the turn keeps the user's
+identity. For one-off work, use `identity.runAsServicePrincipal(() => ...)`.
+Use these only for state the app owns: the service principal's grants apply to
+everything inside.
+
 ## Modules
 
 | Module             | Responsibility                                                                                                                                  |

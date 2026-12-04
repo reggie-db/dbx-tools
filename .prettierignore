@@ -174,6 +174,15 @@ packages/js/node/auth/LICENSE
 packages/js/node/auth/package.json
 packages/js/node/auth/test/tsconfig.json
 packages/js/node/auth/tsconfig.json
+packages/js/node/auth-fetch/.gitattributes
+packages/js/node/auth-fetch/.gitignore
+packages/js/node/auth-fetch/.projen/deps.json
+packages/js/node/auth-fetch/.projen/files.json
+packages/js/node/auth-fetch/.projen/tasks.json
+packages/js/node/auth-fetch/LICENSE
+packages/js/node/auth-fetch/package.json
+packages/js/node/auth-fetch/test/tsconfig.json
+packages/js/node/auth-fetch/tsconfig.json
 packages/js/node/auth-gate/.gitattributes
 packages/js/node/auth-gate/.gitignore
 packages/js/node/auth-gate/.projen/deps.json
@@ -498,6 +507,7 @@ packages/js/node/appkit-memory/index*.ts
 packages/js/node/appkit-model-gateway/index*.ts
 packages/js/node/appkit-web-search/index*.ts
 packages/js/node/auth/index*.ts
+packages/js/node/auth-fetch/index*.ts
 packages/js/node/auth-gate/index*.ts
 packages/js/node/cache/index*.ts
 packages/js/node/core/index*.ts

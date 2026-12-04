@@ -5,7 +5,7 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { createDatabricksFetch } from "@dbx-tools/auth/fetch";
+import { createDatabricksFetch } from "@dbx-tools/auth-fetch";
 import { isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
 
 const logger = log.logger("appkit/model-gateway/profile-fallback");

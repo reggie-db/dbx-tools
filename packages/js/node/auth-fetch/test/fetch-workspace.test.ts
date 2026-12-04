@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { AuthClient, TokenOptions } from "../src/client.ts";
-import type { WorkspaceConfigClient } from "../src/fetch/workspace.ts";
+import type { AuthClient, TokenOptions } from "@dbx-tools/auth";
+import type { WorkspaceConfigClient } from "../src/workspace.ts";
 
-import { fetchWorkspace } from "../src/fetch/workspace.ts";
+import { fetchWorkspace } from "../src/workspace.ts";
 
 function authClient(
   headers: (options?: TokenOptions) => Promise<Record<string, string>>,

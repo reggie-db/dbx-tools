@@ -5,7 +5,7 @@
  */
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import { fetchWorkspace } from "@dbx-tools/auth/fetch";
+import { fetchWorkspace } from "@dbx-tools/auth-fetch";
 import {
   endpointCapabilities,
   modelCatalogRecordFor,

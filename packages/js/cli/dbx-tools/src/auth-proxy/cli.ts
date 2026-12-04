@@ -21,8 +21,8 @@ import {
   resolveDatabricksFetchOptions,
   verifyUpstreams,
   type VerificationResult,
-} from "@dbx-tools/auth/fetch";
-import { startAuthProxyServer } from "@dbx-tools/auth/server";
+} from "@dbx-tools/auth-fetch";
+import { startAuthProxyServer } from "@dbx-tools/auth-fetch/server";
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,

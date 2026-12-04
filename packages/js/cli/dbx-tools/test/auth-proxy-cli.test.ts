@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { DatabricksFetchOptions } from "@dbx-tools/auth/fetch";
+import type { DatabricksFetchOptions } from "@dbx-tools/auth-fetch";
 
 import { authProxyServiceDefinition, buildProgram } from "../src/auth-proxy/cli.ts";
 

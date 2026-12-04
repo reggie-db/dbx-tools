@@ -33,6 +33,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "appkit-model-gateway",
       "appkit-web-search",
       "auth",
+      "auth-fetch",
       "auth-gate",
       "cli-args",
       "cli-service",

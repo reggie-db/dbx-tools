@@ -43,6 +43,7 @@
     "@dbx-tools/appkit-model-gateway": "workspace:*",
     "@dbx-tools/appkit-web-search": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
+    "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/auth-gate": "workspace:*",
     "@dbx-tools/cli-args": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
