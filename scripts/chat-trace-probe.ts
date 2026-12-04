@@ -8,6 +8,7 @@
  *     [--agent support] [--app http://127.0.0.1:8000]
  *     [--phoenix http://127.0.0.1:6006] [--project default]
  *     [--min-ms 50] [--trace <traceId>] [--server-follow-ups]
+ *     [--request-context '{"page":"unknown","route":"/"}']...
  *
  * Turns match the shipped chat UI by default: the body sends
  * `generateFollowUpSuggestions: false`, then starts the client suggestion
@@ -20,6 +21,8 @@
  * within `--turn-timeout` seconds is aborted and reported with its last chunks,
  * so a hung stream shows where it stopped. Repeat `--header "Name: value"` to
  * add request headers, such as a bearer token for a deployed app.
+ * Repeat `--request-context` to merge JSON objects into the chat body in
+ * command-line order. Later values replace earlier values at the top level.
  *
  * `--reconnect-after <chunk-type>` drops the chat stream on the first chunk of
  * that type in each turn, then re-attaches through the durable run-observe
@@ -31,6 +34,7 @@
  */
 
 import { parseArgs } from "node:util";
+import { parseRequestContext } from "./chat-trace-probe-options.ts";
 
 const { values: args } = parseArgs({
   options: {
@@ -47,6 +51,7 @@ const { values: args } = parseArgs({
     trace: { type: "string" },
     thread: { type: "string" },
     "server-follow-ups": { type: "boolean", default: false },
+    "request-context": { type: "string", multiple: true, default: [] },
   },
 });
 
@@ -84,6 +89,7 @@ interface TurnResult {
 const minMs = Number(args["min-ms"]);
 const prompts = args.prompt;
 const turnTimeoutMs = Number(args["turn-timeout"]) * 1000;
+const requestContext = parseRequestContext(args["request-context"]);
 
 /** Extra request headers parsed from repeated `--header "Name: value"` flags. */
 const extraHeaders = Object.fromEntries(
@@ -121,6 +127,7 @@ async function sendTurn(turn: number, threadId: string): Promise<TurnResult> {
           parts: [{ type: "text", text: prompt }],
         },
       ],
+      ...(requestContext ? { requestContext } : {}),
       ...(args["server-follow-ups"] ? {} : { generateFollowUpSuggestions: false }),
     }),
   });

@@ -324,10 +324,19 @@ export function databricksWorkspaceConfig(
       filesystemSourceKey,
     );
   const hasSkillPaths = extraSkillMounts.length > 0 || paths.some(pathMayProvideSkills);
+  let warnedMissingSkillCache = false;
   const excludedSkillNames = new Set(options.excludeSkillNames ?? []);
   const skills: SkillsResolver =
     options.skills ??
     (async ({ requestContext }) => {
+      if (hasSkillPaths && !retainFilesystemSource && !warnedMissingSkillCache) {
+        warnedMissingSkillCache = true;
+        logger.warn("workspace skill cache unavailable; catalogs may rebuild on every request", {
+          recommendation:
+            "Use @dbx-tools/appkit createApp (enables files-cache by default), register filesCache() explicitly, and keep workspace paths static.",
+          workspaceId: id,
+        });
+      }
       const context = { requestContext };
       const contribution = await resolveContribution(context);
       return resolveDistinctSkillPaths(

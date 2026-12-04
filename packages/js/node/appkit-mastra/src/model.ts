@@ -310,9 +310,13 @@ export async function buildModel(
     : resolveModelWorkspaceContext(context);
   const { client, auth, catalogIdentity } = resolved;
   recordActiveTraceAuth(auth);
-  const host = await client.getHost();
+  const host = await withMastraSpan("mastra.model.workspace_host", {}, () => client.getHost());
   const headers = new Headers();
-  await client.authenticate(headers);
+  await withMastraSpan(
+    "mastra.model.authenticate",
+    { "appkit.mastra.model.auth": auth },
+    () => client.authenticate(headers),
+  );
   const logger = log.logger(config);
   const serving = resolveServingConfig(config);
   const internalClassOnly = overrides.modelClass !== undefined && overrides.modelId === undefined;
@@ -346,12 +350,16 @@ export async function buildModel(
   let route: MastraModelRoute | undefined;
   let endpointsPromise: Promise<ServingEndpointSummary[]> | undefined;
   const loadEndpoints = () => {
-    endpointsPromise ??= (async () => {
-      const catalog = await modelCatalogClient(client, host, catalogIdentity, serving.ttlMs);
-      return modelCatalog.loadServingEndpointSummaries(catalog, client, {
-        measureEmbeddingDimensions: overrides.modelClass === contracts.ModelClass.Embedding,
-      });
-    })();
+    endpointsPromise ??= withMastraSpan(
+      "mastra.model.catalog.load",
+      { "appkit.mastra.model.auth": auth },
+      async () => {
+        const catalog = await modelCatalogClient(client, host, catalogIdentity, serving.ttlMs);
+        return modelCatalog.loadServingEndpointSummaries(catalog, client, {
+          measureEmbeddingDimensions: overrides.modelClass === contracts.ModelClass.Embedding,
+        });
+      },
+    );
     return endpointsPromise;
   };
   if (aiDecideRequested && overrides.modelClass === undefined && smartRouterInput !== undefined) {

@@ -42,6 +42,7 @@ import { resolveAutoConfigurePolicy } from "./_auto-configure.ts";
 import { loadBrandContext } from "./brand-context.ts";
 import { createAppKitCacheStorage } from "./cache-storage.ts";
 import { debugCapture } from "./debug/plugin.ts";
+import { FilesCachePlugin, filesCache } from "./files-cache.ts";
 import {
   createInterceptorContext,
   type Interceptor,
@@ -373,6 +374,11 @@ export async function createApp<T extends AppKitPlugins>(
     logger.debug("createApp: memory-first cache storage ready", {
       persistent: storage.isPersistent(),
     });
+  }
+
+  if (!usesPlugin(config, FilesCachePlugin.manifest.name)) {
+    appConfig.plugins = [filesCache(), ...(appConfig.plugins ?? [])] as unknown as T;
+    logger.debug("createApp: files cache injected");
   }
 
   if (debugCaptureEnabled(config?.debug) && !usesPlugin(config, DEBUG_CAPTURE_PLUGIN_NAME)) {

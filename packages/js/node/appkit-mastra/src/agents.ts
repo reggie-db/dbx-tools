@@ -983,27 +983,23 @@ export async function buildAgents(opts: {
     const userTools = await resolveUserTools(def.tools, plugins);
     const tools = def.ambientTools === false ? userTools : { ...ambientTools, ...userTools };
     let workspace = resolveAgentWorkspace(def.workspace);
-    if (
-      (def.workspace === undefined && !workspace) ||
-      ((extraSkillMounts?.length ||
-        config.sandbox !== undefined ||
-        config.workspaceFallbackToTmp !== undefined ||
-        config.workspaceTools !== undefined ||
-        context !== undefined) &&
-        isDefaultWorkspace(workspace))
-    ) {
-      workspace = databricksWorkspace({
+    let skillSearchWorkspace = workspace;
+    if ((def.workspace === undefined && !workspace) || isDefaultWorkspace(workspace)) {
+      const workspaceOptions: DatabricksWorkspaceOptions = {
         extraSkillMounts,
         excludeSkillNames: excludedWorkspaceSkillNames,
         fallbackToTmp: config.workspaceFallbackToTmp,
-        ...(config.workspaceSkills === false ? { skills: [] } : {}),
         ...(config.workspaceTools !== undefined ? { tools: config.workspaceTools } : {}),
         pluginContext: context,
         sandbox: config.sandbox,
-      });
+      };
+      skillSearchWorkspace =
+        config.workspaceSkills === false ? undefined : databricksWorkspace(workspaceOptions);
+      workspace = databricksWorkspace({ ...workspaceOptions, skills: [] });
       markDefaultWorkspace(workspace);
     } else if (workspace) {
       workspace = bindDatabricksWorkspaceContext(workspace, context, excludedWorkspaceSkillNames);
+      skillSearchWorkspace = workspace;
     }
     const gated = approvalGatedToolIds(tools);
     if (gated.length > 0) approvalGatedByAgent.push({ agentId: id, toolIds: gated });
@@ -1052,7 +1048,7 @@ export async function buildAgents(opts: {
       inputProcessors: [
         ...inputProcessors,
         ...(toolSearchProcessor ? [toolSearchProcessor] : []),
-        ...workspaceSkillInputProcessors(workspace, config),
+        ...workspaceSkillInputProcessors(skillSearchWorkspace, config),
       ],
       maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
       outputProcessors: [

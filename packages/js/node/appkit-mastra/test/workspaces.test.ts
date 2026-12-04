@@ -1469,6 +1469,33 @@ describe("agent workspace selection", () => {
     assert.ok(processors.some((processor) => "id" in processor && processor.id === "skill-search"));
   });
 
+  it("keeps default workspace skills out of eager agent tool collection", async () => {
+    const built = await buildAgents({
+      config: { backgroundTurns: false },
+      context: undefined,
+      log: logger("test/agents"),
+    });
+
+    const agent = built.agents[built.defaultAgentId];
+    const workspace = await agent?.getWorkspace();
+    assert.ok(workspace);
+    assert.equal(workspace.skills, undefined);
+
+    const tools = await agent?.listTools();
+    assert.ok(tools);
+    assert.ok(!("skill" in tools));
+    assert.ok(!("skill_search" in tools));
+    assert.ok(!("skill_read" in tools));
+
+    const processors = await agent?.listConfiguredInputProcessors();
+    const skillSearch = processors?.find(
+      (processor) => "id" in processor && processor.id === "skill-search",
+    );
+    assert.ok(skillSearch);
+    const processorWorkspace = (skillSearch as unknown as { workspace: Workspace }).workspace;
+    assert.ok(processorWorkspace.skills);
+  });
+
   it("can disable standard skill search while retaining activation and read", async () => {
     const built = await buildAgents({
       config: { skillTools: { search: false } },
