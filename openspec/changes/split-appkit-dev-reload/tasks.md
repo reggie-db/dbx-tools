@@ -23,7 +23,7 @@
 
 - [x] 4.1 Keep the default optimizer (per 1.2) and confirm the generated `client/vite.config.ts` sets no `optimizeDeps` override that blocks close; verify a restart after page load exits without SIGKILL and a restart during first load is gone within 4 s.
 - [x] 4.2 Pass the plugin abort signal into `@dbx-tools/search` background provisioning and ingest; verify with a unit test that shutdown cancels an in-flight provision.
-- [ ] 4.3 File upstream AppKit issues with reproductions for the unbounded `vite.close()`, the late signal-handler install, serial `setup:complete` hooks, and awaited serving typegen; verify by linking the issues here.
+- [x] 4.3 File upstream AppKit issues with reproductions for the unbounded `vite.close()`, the late signal-handler install, serial `setup:complete` hooks, and awaited serving typegen; verify by linking the issues here. Filed: databricks/appkit#769 (vite.close), #770 (signal handlers), #771 (serial setup:complete), #772 (serving typegen), #773 (dev port scan), #774 (HMR port).
 
 ## 5. Startup critical path
 
