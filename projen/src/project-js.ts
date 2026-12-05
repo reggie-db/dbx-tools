@@ -980,8 +980,8 @@ function resolveRootWorkspace(
 }
 
 /**
- * Regenerates the repo's generated source after synth: codegen modules, Python
- * Node bindings, then package barrels. Python binding generation owns cleanup,
+ * Regenerates the repo's generated source after synth: codegen modules, package
+ * barrels, then Python Node bindings. Python binding generation owns cleanup,
  * so removing a configured package or module cannot leave stale files behind.
  *
  * Projen runs `postSynthesize` only when `PROJEN_DISABLE_POST` is unset. This
@@ -1013,8 +1013,8 @@ class GeneratedSource extends Component {
     const projectRoot = this.project.outdir;
     const includeRoot = this.project instanceof DBXToolsTypeScriptProject;
     generateCodegen(projectRoot, { includeRoot });
-    generatePythonNodeBindings(projectRoot);
     generateBarrels({ projectRoot, includeRoot });
+    generatePythonNodeBindings(projectRoot);
   }
 }
 
