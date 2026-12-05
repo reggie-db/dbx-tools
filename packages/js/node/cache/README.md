@@ -39,6 +39,27 @@ Unused entries are not refreshed, and `ttl` remains the hard expiration. A
 failed background refresh keeps the previous value. `closeCache()` waits for
 active refreshes before disconnecting persistence.
 
+## Keep active values refreshed coherently
+
+Use `createLoadingCache` when loaders should continue refreshing while the cache remains active,
+including when a framework retains the loaded object and stops asking for its source keys:
+
+```ts
+import { createLoadingCache } from "@dbx-tools/cache";
+
+const cache = createLoadingCache({ ttl: "1h" });
+const catalog = await cache.getOrSet("catalog", loadCatalog, {
+  refreshAfterWrite: "5m",
+  activeWindow: "10m",
+});
+```
+
+Reads keep returning the current generation while a refresh runs. Registered loaders refresh in
+insertion order, so a later loader can read a newly staged dependency from the same loading cache.
+The cache publishes the staged generation only after every loader succeeds; a failed refresh keeps
+the previous generation. Call `touch()` when activity occurs outside `getOrSet`, `invalidate()` when
+the source changes, and `close()` during shutdown.
+
 ## Create a memory-only cache
 
 Use `createCache` without persistence levels when values should remain local to

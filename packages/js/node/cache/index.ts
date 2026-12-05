@@ -5,5 +5,8 @@
 export const PACKAGE_IDENTIFIER = "@dbx-tools/cache";
 export const PACKAGE_VERSION = "0.11.22";
 export * as cache from "./src/cache.ts";
+export * as loadingCache from "./src/loading-cache.ts";
 export { createCache, cachePath, projectCache, flushCache, closeCache, cacheKeys, deleteCachedValue, getOrSet } from "./src/cache.ts";
 export type { CacheLevel, CacheOptions, ProjectCacheOptions, RefreshAfterWrite, GetOrSetOptions } from "./src/cache.ts";
+export { LoadingCache, createLoadingCache } from "./src/loading-cache.ts";
+export type { LoadingCacheOptions, LoadingCacheGetOrSetOptions } from "./src/loading-cache.ts";

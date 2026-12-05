@@ -5,7 +5,13 @@
  */
 
 import { Plugin, toPlugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
-import { cacheKeys, closeCache, createCache, getOrSet } from "@dbx-tools/cache";
+import {
+  cacheKeys,
+  closeCache,
+  createCache,
+  createLoadingCache,
+  type LoadingCache,
+} from "@dbx-tools/cache";
 import { log, toError, toStableKey } from "@dbx-tools/shared-core";
 import {
   type CacheValue,
@@ -19,25 +25,12 @@ const DEFAULT_INVALIDATION_BATCH_MS = 25;
 const DEFAULT_MAX_ENTRIES = 1_000;
 const DEFAULT_MAX_SCOPES = 256;
 const logger = log.logger("files-cache");
-
 interface ScopeState {
   cache: FileSystemCache;
-  entries: ReturnType<typeof createCache>;
+  entries: LoadingCache;
   group: GroupState;
   scope: ResolvedFilesCacheScope;
   sources: Map<string, Promise<object>>;
-  backgroundReads: Map<string, BackgroundRead>;
-  lastActivityAt: number;
-  refreshTimer?: ReturnType<typeof setTimeout>;
-  refreshing?: Promise<void>;
-  closed: boolean;
-}
-
-interface BackgroundRead {
-  load: () => CacheValue | Promise<CacheValue>;
-  ttlMs: number;
-  refreshAfterWriteMs: number;
-  activeWindowMs: number;
 }
 
 interface GroupState {
@@ -179,7 +172,7 @@ export class FilesCacheManager {
       group.scopes.add(state);
       await this.scopes.set(scopeKey, state);
     }
-    state.lastActivityAt = Date.now();
+    state.entries.touch();
     return state;
   }
 
@@ -222,11 +215,8 @@ export class FilesCacheManager {
     const state = {} as ScopeState;
     state.scope = scope;
     state.group = group;
-    state.entries = createCache({ maxEntries: this.config.maxEntries, useClone: false });
+    state.entries = createLoadingCache({ maxEntries: this.config.maxEntries, useClone: false });
     state.sources = new Map();
-    state.backgroundReads = new Map();
-    state.lastActivityAt = Date.now();
-    state.closed = false;
     state.cache = {
       read: <T extends CacheValue>(
         cacheKey: string,
@@ -245,96 +235,25 @@ export class FilesCacheManager {
     load: () => T | Promise<T>,
     options?: FileSystemCacheReadOptions,
   ): Promise<T> {
-    state.lastActivityAt = Date.now();
     const ttlMs = options?.ttlMs ?? state.scope.ttlMs;
-    if (!state.group.pending.has(key) && options?.refreshAfterWriteMs === undefined) {
-      const retained = await state.entries.get<T>(key);
-      if (retained !== undefined) return retained;
-    }
-    let value: T;
     if (state.group.pending.has(key)) {
-      value = await load();
-      await state.entries.set(key, value, { ttl: ttlMs });
-    } else {
-      value = (await getOrSet(state.entries, key, () => Promise.resolve(load()), {
-        ttl: ttlMs,
-        ...(options?.refreshAfterWriteMs !== undefined
-          ? { refreshAfterWrite: options.refreshAfterWriteMs }
-          : {}),
-      })) as T;
+      await state.entries.invalidate(key);
     }
-    if (options?.refreshAfterWriteMs !== undefined && options.activeWindowMs !== undefined) {
-      state.lastActivityAt = Date.now();
-      state.backgroundReads.set(key, {
-        load,
-        ttlMs,
-        refreshAfterWriteMs: positiveDuration(
-          options.refreshAfterWriteMs,
-          options.refreshAfterWriteMs,
-          "refreshAfterWriteMs",
-        ),
-        activeWindowMs: positiveDuration(
-          options.activeWindowMs,
-          options.activeWindowMs,
-          "activeWindowMs",
-        ),
-      });
-      if (state.backgroundReads.size > this.config.maxEntries) {
-        const oldestKey = state.backgroundReads.keys().next().value;
-        if (oldestKey) state.backgroundReads.delete(oldestKey);
-      }
-      this.scheduleScopeRefresh(state);
-    }
-    return value;
-  }
-
-  private scheduleScopeRefresh(state: ScopeState): void {
-    if (state.closed || state.refreshTimer || state.backgroundReads.size === 0) return;
-    const intervalMs = Math.min(
-      ...[...state.backgroundReads.values()].map((entry) => entry.refreshAfterWriteMs),
-    );
-    state.refreshTimer = setTimeout(() => {
-      state.refreshTimer = undefined;
-      state.refreshing = this.refreshScope(state).finally(() => {
-        state.refreshing = undefined;
-        this.scheduleScopeRefresh(state);
-      });
-    }, intervalMs);
-    state.refreshTimer.unref?.();
-  }
-
-  private async refreshScope(state: ScopeState): Promise<void> {
-    const now = Date.now();
-    const refreshes: Promise<unknown>[] = [];
-    for (const [key, entry] of state.backgroundReads) {
-      if (now - state.lastActivityAt > entry.activeWindowMs || !(await state.entries.has(key))) {
-        state.backgroundReads.delete(key);
-        continue;
-      }
-      if (state.group.pending.has(key)) continue;
-      refreshes.push(
-        getOrSet(state.entries, key, () => Promise.resolve(entry.load()), {
-          ttl: entry.ttlMs,
-          refreshAfterWrite: entry.refreshAfterWriteMs,
-        }).catch((error) => {
-          logger.warn("filesystem background refresh failed", { error: toError(error) });
-        }),
-      );
-    }
-    await Promise.all(refreshes);
+    return (await state.entries.getOrSet(key, load, {
+      ttl: ttlMs,
+      ...(options?.refreshAfterWriteMs === undefined
+        ? {}
+        : { refreshAfterWrite: options.refreshAfterWriteMs }),
+      ...(options?.activeWindowMs === undefined ? {} : { activeWindow: options.activeWindowMs }),
+    })) as T;
   }
 
   private async closeScope(state: ScopeState): Promise<void> {
-    state.closed = true;
-    if (state.refreshTimer) clearTimeout(state.refreshTimer);
-    state.refreshTimer = undefined;
-    await state.refreshing;
-    state.backgroundReads.clear();
-    await closeCache(state.entries);
+    await state.entries.close();
   }
 
   private *keys(state: ScopeState): Iterable<string> {
-    for (const key of cacheKeys(state.entries)) {
+    for (const key of state.entries.keys()) {
       if (!state.group.pending.has(key)) yield key;
     }
   }
@@ -362,8 +281,7 @@ export class FilesCacheManager {
     for (const state of group.scopes) {
       await Promise.all(
         keys.map(async (key) => {
-          state.backgroundReads.delete(key);
-          await state.entries.delete(key);
+          await state.entries.invalidate(key);
         }),
       );
     }

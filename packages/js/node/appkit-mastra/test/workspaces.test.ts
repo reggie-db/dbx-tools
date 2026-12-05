@@ -1,5 +1,6 @@
 /** Databricks workspace path, cache, skill, and approval behavior. */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -9,13 +10,18 @@ import { CacheManager, type WorkspaceClient } from "@databricks/appkit";
 import { FilesCacheManager, type FilesCacheExports } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
 import {
+  cache as cacheFileSystem,
+  type FileContent,
   MemoryFileSystem,
   type CacheValue,
+  type FileStat,
   type FileSystemCache,
   type FileSystemCacheReadOptions,
+  type ReadFileOptions,
+  type WriteFileOptions,
 } from "@dbx-tools/shared-fs";
 import { isDurableAgent } from "@mastra/core/agent/durable";
-import { RequestContext } from "@mastra/core/request-context";
+import { MASTRA_THREAD_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import { createSkill } from "@mastra/core/skills";
 import { createTool } from "@mastra/core/tools";
 import {
@@ -93,6 +99,67 @@ async function resolveWorkspaceSkills(
   return (await skills.getScoped?.({ requestContext })) ?? skills;
 }
 
+class SlowSkillFileSystem extends MemoryFileSystem {
+  private blockNextRead = false;
+  private blockedRead?: Promise<void>;
+  private completeRead?: () => void;
+  private readStarted?: () => void;
+  private readonly directoryModifiedAt = new Date(0);
+  private skillModifiedAt = new Date(0);
+
+  holdNextSkillRead(): { started: Promise<void>; release: () => void } {
+    this.blockNextRead = true;
+    const started = new Promise<void>((resolve) => {
+      this.readStarted = resolve;
+    });
+    this.blockedRead = new Promise<void>((resolve) => {
+      this.completeRead = resolve;
+    });
+    return {
+      started,
+      release: () => this.completeRead?.(),
+    };
+  }
+
+  override async readFile(inputPath: string): Promise<Uint8Array>;
+  override async readFile(
+    inputPath: string,
+    options: ReadFileOptions & { encoding: string },
+  ): Promise<string>;
+  override async readFile(
+    inputPath: string,
+    options?: ReadFileOptions,
+  ): Promise<string | Uint8Array> {
+    if (this.blockNextRead && inputPath.endsWith("SKILL.md")) {
+      this.blockNextRead = false;
+      this.readStarted?.();
+      await this.blockedRead;
+      this.blockedRead = undefined;
+      this.completeRead = undefined;
+      this.readStarted = undefined;
+    }
+    return options?.encoding
+      ? super.readFile(inputPath, { encoding: options.encoding })
+      : super.readFile(inputPath);
+  }
+
+  override async writeFile(
+    inputPath: string,
+    content: FileContent,
+    options?: WriteFileOptions,
+  ): Promise<void> {
+    await super.writeFile(inputPath, content, options);
+    if (inputPath.endsWith("SKILL.md")) this.skillModifiedAt = new Date();
+  }
+
+  override async stat(inputPath: string): Promise<FileStat> {
+    const value = await super.stat(inputPath);
+    return value.type === "directory"
+      ? { ...value, modifiedAt: this.directoryModifiedAt }
+      : { ...value, modifiedAt: this.skillModifiedAt };
+  }
+}
+
 describe("DEFAULT_DATABRICKS_WORKSPACE_PATHS", () => {
   it("uses paths as their mount identity", () => {
     const organization = DEFAULT_DATABRICKS_WORKSPACE_PATHS[0];
@@ -153,6 +220,15 @@ describe("resolveDatabricksWorkspacePaths", () => {
     const config = databricksWorkspaceConfig({ skills: [], sandbox: false });
     assert.equal(typeof config.filesystem, "function");
     assert.deepEqual(config.skills, []);
+  });
+
+  it("checks skill file mtimes by default when workspace paths provide skills", () => {
+    const config = databricksWorkspaceConfig({
+      assistantPaths: false,
+      paths: [{ path: "/Workspace/runbooks", skills: ["skills"] }],
+      sandbox: false,
+    });
+    assert.equal(config.checkSkillFileMtime, true);
   });
 });
 
@@ -629,6 +705,153 @@ describe("databricksWorkspace skill source identity", () => {
       readFile.mock.restore();
       await manager.close();
       mock.timers.reset();
+    }
+  });
+
+  it("refreshes an edited skill across chat threads after a slow filesystem refresh", async () => {
+    mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+    const manager = new FilesCacheManager();
+    const source = new SlowSkillFileSystem({ root: "/skills" });
+    const scope = {
+      host: "https://workspace.example.com",
+      userKey: "slow-refresh-user",
+    };
+    const refreshOptions = {
+      ttlMs: 60_000,
+      refreshAfterWriteMs: 100,
+      activeWindowMs: 60_000,
+    };
+    await source.writeFile(
+      "example/SKILL.md",
+      "---\nname: example\ndescription: Example skill.\n---\nUse generation one.",
+    );
+    const cachedSource = cacheFileSystem(source, await manager.forScope(scope), {
+      operations: ["exists", "readdir", "readFile", "stat"],
+      readOptions: () => refreshOptions,
+    });
+    const filesCache: FilesCacheExports = {
+      forScope: (input) => manager.forScope(input),
+      forFileSystem: (input, identity, load) => manager.forFileSystem(input, identity, load),
+      flush: () => manager.flush(),
+    };
+    const workspace = databricksWorkspace({
+      assistantPaths: false,
+      sandbox: false,
+      extraSkillMounts: [{ filesystem: cachedSource, mountPath: "/skills" }],
+      pluginContext: {
+        getPlugins: () => new Map([["files-cache", { exports: () => filesCache }]]),
+      },
+    });
+    const requestContext = (threadId: string) => {
+      const context = new RequestContext();
+      context.set(MASTRA_THREAD_ID_KEY, threadId);
+      context.set(MASTRA_USER_KEY, {
+        id: scope.userKey,
+        executionContext: { client: { getHost: async () => scope.host } },
+      });
+      return context;
+    };
+    let releaseSlowRead: (() => void) | undefined;
+
+    try {
+      const firstContext = requestContext("thread-one");
+      const firstFilesystem = await workspace.resolveFilesystem({ requestContext: firstContext });
+      const firstSkills = await resolveWorkspaceSkills(workspace, firstContext);
+      assert.match((await firstSkills.get("example"))?.instructions ?? "", /generation one/);
+      const generationOneMtime = (await cachedSource.stat("example/SKILL.md")).modifiedAt;
+      assert.ok(generationOneMtime);
+
+      mock.timers.tick(31_000);
+      await source.writeFile(
+        "example/SKILL.md",
+        "---\nname: example\ndescription: Example skill.\n---\nUse generation two.",
+      );
+      const slowRead = source.holdNextSkillRead();
+      releaseSlowRead = slowRead.release;
+      mock.timers.tick(100);
+      await slowRead.started;
+
+      const secondContext = requestContext("thread-two");
+      const secondFilesystem = await workspace.resolveFilesystem({ requestContext: secondContext });
+      const secondSkills = await resolveWorkspaceSkills(workspace, secondContext);
+      assert.equal(secondFilesystem, firstFilesystem);
+      assert.equal(secondSkills, firstSkills);
+      const staleMtime = (await cachedSource.stat("example/SKILL.md")).modifiedAt;
+      assert.equal(staleMtime?.getTime(), generationOneMtime.getTime());
+      await secondSkills.maybeRefresh?.({ requestContext: secondContext });
+      assert.match((await secondSkills.get("example"))?.instructions ?? "", /generation one/);
+
+      slowRead.release();
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        const content = await cachedSource.readFile("example/SKILL.md", { encoding: "utf8" });
+        if (content.includes("generation two")) break;
+      }
+      assert.match(
+        await cachedSource.readFile("example/SKILL.md", { encoding: "utf8" }),
+        /generation two/,
+      );
+      assert.ok(
+        ((await cachedSource.stat("example/SKILL.md")).modifiedAt?.getTime() ?? 0) >
+          generationOneMtime.getTime(),
+      );
+
+      await secondSkills.maybeRefresh?.({ requestContext: secondContext });
+      assert.match((await secondSkills.get("example"))?.instructions ?? "", /generation two/);
+    } finally {
+      releaseSlowRead?.();
+      await manager.close();
+      mock.timers.reset();
+    }
+  });
+
+  it("invalidates a retained skill catalog after filesystem mutations", async () => {
+    const manager = new FilesCacheManager();
+    const userId = `cache-mutation-${randomUUID()}`;
+    const filesCache: FilesCacheExports = {
+      forScope: (scope) => manager.forScope(scope),
+      forFileSystem: (scope, identity, load) => manager.forFileSystem(scope, identity, load),
+      flush: () => manager.flush(),
+    };
+    const workspace = databricksWorkspace({
+      assistantPaths: false,
+      sandbox: false,
+      paths: [{ path: "/tmp", skills: ["skills"] }],
+      pluginContext: {
+        getPlugins: () => new Map([["files-cache", { exports: () => filesCache }]]),
+      },
+    });
+    const requestContext = () => {
+      const context = new RequestContext();
+      context.set(MASTRA_USER_KEY, {
+        id: userId,
+        executionContext: { client: { getHost: async () => "https://workspace.example.com" } },
+      });
+      return context;
+    };
+
+    try {
+      const firstContext = requestContext();
+      const filesystem = await workspace.resolveFilesystem({ requestContext: firstContext });
+      assert.ok(filesystem);
+      assert.deepEqual(await (await resolveWorkspaceSkills(workspace, firstContext)).list(), []);
+
+      await filesystem.mkdir("/tmp/skills/fresh", { recursive: true });
+      await filesystem.writeFile(
+        "/tmp/skills/fresh/SKILL.md",
+        "---\nname: fresh\ndescription: Fresh skill.\n---\nUse the fresh skill.",
+      );
+
+      const nextContext = requestContext();
+      assert.equal(await workspace.resolveFilesystem({ requestContext: nextContext }), filesystem);
+      assert.deepEqual(
+        (await (await resolveWorkspaceSkills(workspace, nextContext)).list()).map(
+          ({ name }) => name,
+        ),
+        ["fresh"],
+      );
+    } finally {
+      await manager.close();
     }
   });
 

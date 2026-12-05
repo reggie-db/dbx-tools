@@ -43,6 +43,10 @@ import type {
   WriteOptions,
 } from "@mastra/core/workspace";
 
+import { withMastraSpan } from "./_telemetry.ts";
+
+type FileSystemMutationListener = (paths: readonly string[]) => void | Promise<void>;
+
 /** Options for {@link filesystems} / {@link MastraFileSystemAdapter}. */
 export interface MastraFileSystemAdapterOptions extends MastraFilesystemOptions {
   /** Override the Mastra filesystem id. Defaults to the source {@link FileSystem.id}. */
@@ -148,11 +152,15 @@ export class MastraFileSystemAdapter extends MastraFilesystem {
   }
 
   override async init(): Promise<void> {
-    await this.fs.init();
+    await withMastraSpan("mastra.filesystem.init", this.traceAttributes("init"), () =>
+      this.fs.init(),
+    );
   }
 
   override async destroy(): Promise<void> {
-    await this.fs.close();
+    await withMastraSpan("mastra.filesystem.destroy", this.traceAttributes("destroy"), () =>
+      this.fs.close(),
+    );
   }
 
   getInfo(): FilesystemInfo<{ root: string; backend: string }> {
@@ -176,7 +184,10 @@ export class MastraFileSystemAdapter extends MastraFilesystem {
   }
 
   async readFile(inputPath: string, options?: ReadOptions): Promise<string | Buffer> {
-    return this.delegate(inputPath, async () => {
+    return this.delegate("readFile", inputPath, async () => {
+      if (/(?:^|\/)SKILL\.md$/.test(inputPath)) {
+        await this.fs.stat(inputPath).catch(() => undefined);
+      }
       if (options?.encoding) {
         return this.fs.readFile(inputPath, { encoding: options.encoding });
       }
@@ -211,14 +222,28 @@ export class MastraFileSystemAdapter extends MastraFilesystem {
   }
 
   async copyFile(src: string, dest: string, options?: CopyOptions): Promise<void> {
-    return this.delegateWrite("copyFile", dest, () =>
-      this.fs.copyFile(src, dest, { overwrite: options?.overwrite ?? true }),
+    return this.delegateWrite(
+      "copyFile",
+      dest,
+      () => this.fs.copyFile(src, dest, { overwrite: options?.overwrite ?? true }),
+      undefined,
+      {
+        "appkit.mastra.filesystem.source_path": src,
+        "appkit.mastra.filesystem.destination_path": dest,
+      },
     );
   }
 
   async moveFile(src: string, dest: string, options?: CopyOptions): Promise<void> {
-    return this.delegateWrite("moveFile", dest, () =>
-      this.fs.moveFile(src, dest, { overwrite: options?.overwrite ?? true }),
+    return this.delegateWrite(
+      "moveFile",
+      dest,
+      () => this.fs.moveFile(src, dest, { overwrite: options?.overwrite ?? true }),
+      undefined,
+      {
+        "appkit.mastra.filesystem.source_path": src,
+        "appkit.mastra.filesystem.destination_path": dest,
+      },
     );
   }
 
@@ -243,6 +268,7 @@ export class MastraFileSystemAdapter extends MastraFilesystem {
 
   async readdir(inputPath: string, options?: ListOptions): Promise<FileEntry[]> {
     return this.delegate(
+      "readdir",
       inputPath,
       async () =>
         (
@@ -257,27 +283,34 @@ export class MastraFileSystemAdapter extends MastraFilesystem {
   }
 
   async exists(inputPath: string): Promise<boolean> {
-    await this.ensureReady();
-    return this.fs.exists(inputPath);
+    return this.delegate("exists", inputPath, () => this.fs.exists(inputPath));
   }
 
   async stat(inputPath: string): Promise<FileStat> {
-    return this.delegate(inputPath, async () =>
+    return this.delegate("stat", inputPath, async () =>
       toMastraStat(await this.fs.stat(inputPath), inputPath),
     );
   }
 
   private async delegate<T>(
+    operation: string,
     path: string,
     op: () => Promise<T>,
     options?: { preferDirectory?: boolean },
+    attributes: Record<string, string> = {},
   ): Promise<T> {
-    await this.ensureReady();
-    try {
-      return await op();
-    } catch (err) {
-      this.rethrow(err, path, options);
-    }
+    return withMastraSpan(
+      `mastra.filesystem.${operation}`,
+      this.traceAttributes(operation, path, attributes),
+      async () => {
+        await this.ensureReady();
+        try {
+          return await op();
+        } catch (err) {
+          this.rethrow(err, path, options);
+        }
+      },
+    );
   }
 
   /** {@link delegate} for a mutation: refuse a read-only mount before doing any work. */
@@ -286,11 +319,33 @@ export class MastraFileSystemAdapter extends MastraFilesystem {
     path: string,
     op: () => Promise<void>,
     options?: { preferDirectory?: boolean },
+    attributes?: Record<string, string>,
   ): Promise<void> {
-    if (this.readOnly) {
-      throw new WorkspaceReadOnlyError(operation);
-    }
-    return this.delegate(path, op, options);
+    return this.delegate(
+      operation,
+      path,
+      async () => {
+        if (this.readOnly) throw new WorkspaceReadOnlyError(operation);
+        await op();
+      },
+      options,
+      attributes,
+    );
+  }
+
+  private traceAttributes(
+    operation: string,
+    path?: string,
+    attributes: Record<string, string> = {},
+  ): Record<string, string> {
+    return {
+      "appkit.mastra.filesystem.operation": operation,
+      "appkit.mastra.filesystem.id": this.id,
+      "appkit.mastra.filesystem.provider": this.provider,
+      "appkit.mastra.filesystem.layer": "adapter",
+      ...(path === undefined ? {} : { "appkit.mastra.filesystem.path": path }),
+      ...attributes,
+    };
   }
 
   /** When Mastra asks for non-recursive writes, require the parent directory. */
@@ -330,10 +385,16 @@ export class MastraFileSystemAdapter extends MastraFilesystem {
  */
 export class MountedCompositeFilesystem extends CompositeFilesystem {
   private readonly skillAliases: SkillAliasRegistry;
+  private readonly onMutation?: FileSystemMutationListener;
 
-  constructor(config: CompositeFilesystemConfig, skillAliases: SkillAliasRegistry = new Map()) {
+  constructor(
+    config: CompositeFilesystemConfig,
+    skillAliases: SkillAliasRegistry = new Map(),
+    onMutation?: FileSystemMutationListener,
+  ) {
     super(config);
     this.skillAliases = skillAliases;
+    this.onMutation = onMutation;
   }
 
   /** Register a read-only virtual skill path backed by an existing source directory. */
@@ -383,6 +444,43 @@ export class MountedCompositeFilesystem extends CompositeFilesystem {
   override async isDirectory(inputPath: string): Promise<boolean> {
     const resolved = this.resolveSkillAlias(inputPath);
     return super.isDirectory(resolved?.sourcePath ?? inputPath);
+  }
+
+  override async writeFile(
+    inputPath: string,
+    content: FileContent,
+    options?: WriteOptions,
+  ): Promise<void> {
+    await this.mutate([inputPath], () => super.writeFile(inputPath, content, options));
+  }
+
+  override async appendFile(inputPath: string, content: FileContent): Promise<void> {
+    await this.mutate([inputPath], () => super.appendFile(inputPath, content));
+  }
+
+  override async deleteFile(inputPath: string, options?: RemoveOptions): Promise<void> {
+    await this.mutate([inputPath], () => super.deleteFile(inputPath, options));
+  }
+
+  override async copyFile(src: string, dest: string, options?: CopyOptions): Promise<void> {
+    await this.mutate([dest], () => super.copyFile(src, dest, options));
+  }
+
+  override async moveFile(src: string, dest: string, options?: CopyOptions): Promise<void> {
+    await this.mutate([src, dest], () => super.moveFile(src, dest, options));
+  }
+
+  override async mkdir(inputPath: string, options?: { recursive?: boolean }): Promise<void> {
+    await this.mutate([inputPath], () => super.mkdir(inputPath, options));
+  }
+
+  override async rmdir(inputPath: string, options?: RemoveOptions): Promise<void> {
+    await this.mutate([inputPath], () => super.rmdir(inputPath, options));
+  }
+
+  private async mutate(paths: readonly string[], operation: () => Promise<void>): Promise<void> {
+    await operation();
+    await this.onMutation?.(paths);
   }
 
   private resolveSkillAlias(inputPath: string):

@@ -103,7 +103,8 @@ const SKILL_FILESYSTEM_ACTIVE_WINDOW_MS = 10 * 60_000;
 const logger = log.logger("mastra/workspaces");
 let workspaceSourceSequence = 0;
 const databricksWorkspaceOptions = new WeakMap<Workspace, DatabricksWorkspaceOptions>();
-const sharedSkillFilesystems = new Map<string, Promise<FileSystem>>();
+const sharedSkillDirectoryFilesystems = new Map<string, Promise<FileSystem>>();
+const sharedSkillObjectFilesystems = new WeakMap<FileSystem, Promise<FileSystem>>();
 
 /* -------------------------------- types -------------------------------- */
 
@@ -369,7 +370,7 @@ export function databricksWorkspaceConfig(
       );
       return paths ? paths.split("\0") : [];
     });
-  const checkSkillFileMtime = options.checkSkillFileMtime ?? false;
+  const checkSkillFileMtime = options.checkSkillFileMtime ?? hasSkillPaths;
   const bm25 = options.bm25 ?? true;
   const sandbox = resolveWorkspaceSandbox(options.sandbox, id, name);
   const tools = workspaceTools(options.tools);
@@ -921,13 +922,26 @@ function userTempFilesystem(
 
 /** Mount startup-provisioned local skill trees into Mastra's workspace filesystem. */
 function localSkillMountResolvers(mounts: readonly LocalSkillMount[]): WorkspaceMountResolver[] {
-  const unique = new Map<string, LocalSkillMount>();
+  const unique: LocalSkillMount[] = [];
+  const roots = new Set<string>();
+  const mountedFilesystems = new Map<string, Set<FileSystem>>();
   for (const entry of mounts) {
-    const identity = "root" in entry ? entry.root.trim() : entry.filesystem.id;
-    if (!identity) continue;
-    unique.set(`${entry.mountPath}\0${identity}`, entry);
+    const mount = normalizeRoot(entry.mountPath);
+    if ("root" in entry) {
+      const root = entry.root.trim();
+      if (!root) continue;
+      const key = `${mount}\0${root}`;
+      if (roots.has(key)) continue;
+      roots.add(key);
+    } else {
+      const mounted = mountedFilesystems.get(mount) ?? new Set<FileSystem>();
+      if (mounted.has(entry.filesystem)) continue;
+      mounted.add(entry.filesystem);
+      mountedFilesystems.set(mount, mounted);
+    }
+    unique.push(entry);
   }
-  return [...unique.values()].map((entry) => {
+  return unique.map((entry) => {
     const mount = normalizeRoot(entry.mountPath);
     const filesystem = inMemorySkillFilesystem(entry);
     return async () => {
@@ -1086,14 +1100,28 @@ function renderSkillContent(
 }
 
 function inMemorySkillFilesystem(mount: LocalSkillMount): Promise<FileSystem> {
-  const key = "root" in mount ? `root:${mount.root}` : `filesystem:${mount.filesystem.id}`;
-  const existing = sharedSkillFilesystems.get(key);
+  if ("filesystem" in mount) {
+    const existing = sharedSkillObjectFilesystems.get(mount.filesystem);
+    if (existing) return existing;
+    const loaded = loadInMemorySkillFilesystem(mount).catch((error) => {
+      if (sharedSkillObjectFilesystems.get(mount.filesystem) === loaded) {
+        sharedSkillObjectFilesystems.delete(mount.filesystem);
+      }
+      throw error;
+    });
+    sharedSkillObjectFilesystems.set(mount.filesystem, loaded);
+    return loaded;
+  }
+  const key = mount.root;
+  const existing = sharedSkillDirectoryFilesystems.get(key);
   if (existing) return existing;
   const loaded = loadInMemorySkillFilesystem(mount).catch((error) => {
-    if (sharedSkillFilesystems.get(key) === loaded) sharedSkillFilesystems.delete(key);
+    if (sharedSkillDirectoryFilesystems.get(key) === loaded) {
+      sharedSkillDirectoryFilesystems.delete(key);
+    }
     throw error;
   });
-  sharedSkillFilesystems.set(key, loaded);
+  sharedSkillDirectoryFilesystems.set(key, loaded);
   return loaded;
 }
 
@@ -1306,7 +1334,7 @@ async function resolveWorkspaceFilesystem(
   filesCache?: FilesCacheExports,
   sourceKey?: string,
 ): Promise<WorkspaceFilesystem> {
-  const { mounts, skillAliases } = await resolveContribution(context);
+  const { mounts, skillAliases, skillPaths = [] } = await resolveContribution(context);
   const mountKeys = Object.keys(mounts);
   if (mountKeys.length === 0) {
     logger.debug("filesystem:empty", {
@@ -1317,11 +1345,31 @@ async function resolveWorkspaceFilesystem(
     });
   }
   logger.debug("filesystem:composite", { mountKeys });
-  const load = () => new MountedCompositeFilesystem({ mounts }, skillAliases);
+  const load = (onMutation?: (paths: readonly string[]) => void | Promise<void>) =>
+    new MountedCompositeFilesystem({ mounts }, skillAliases, onMutation);
   if (!filesCache) return load();
   const scoped = await resolveFilesCacheScope(context);
   if (!scoped) return load();
-  return filesCache.forFileSystem(scoped.scope, { paths: mountKeys, key: sourceKey }, load);
+  const skillPathsKey = sourceKey && skillPaths.length > 0 ? `skill-paths:${sourceKey}` : undefined;
+  const cache = skillPathsKey ? await filesCache.forScope(scoped.scope) : undefined;
+  return filesCache.forFileSystem(scoped.scope, { paths: mountKeys, key: sourceKey }, () =>
+    load(
+      skillPathsKey && cache
+        ? (changedPaths) => {
+            if (
+              changedPaths.some((changedPath) =>
+                skillPaths.some(
+                  (skillPath) =>
+                    isWithinRoot(skillPath, changedPath) || isWithinRoot(changedPath, skillPath),
+                ),
+              )
+            ) {
+              return cache.invalidate(skillPathsKey);
+            }
+          }
+        : undefined,
+    ),
+  );
 }
 
 /**

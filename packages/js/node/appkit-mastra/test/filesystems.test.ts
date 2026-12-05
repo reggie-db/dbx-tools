@@ -1,11 +1,34 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import { MemoryFileSystem } from "@dbx-tools/shared-fs";
 import { FileExistsError, FileNotFoundError, WorkspaceReadOnlyError } from "@mastra/core/workspace";
+import { context, trace } from "@opentelemetry/api";
+import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
 import { filesystems, MountedCompositeFilesystem, scratchFilesystem } from "../src/filesystems.ts";
 
 describe("filesystems()", () => {
+  const exporter = new InMemorySpanExporter();
+  let provider: NodeTracerProvider;
+
+  before(() => {
+    provider = new NodeTracerProvider({
+      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    });
+    provider.register();
+  });
+
+  beforeEach(() => {
+    exporter.reset();
+  });
+
+  after(async () => {
+    await provider.shutdown();
+    trace.disable();
+    context.disable();
+  });
+
   it("wraps a shared-fs FileSystem as a Mastra filesystem", async () => {
     const memory = new MemoryFileSystem({ root: "/workspace" });
     const mount = filesystems(memory, { id: "test-fs" });
@@ -67,6 +90,54 @@ describe("filesystems()", () => {
 
     assert.equal(await mount.readFile("/seed.txt", { encoding: "utf8" }), "seed");
     await assert.rejects(() => mount.writeFile("/nope.txt", "x"), WorkspaceReadOnlyError);
+  });
+
+  it("traces every adapter filesystem operation", async () => {
+    const mount = filesystems(new MemoryFileSystem({ root: "/workspace" }), { id: "traced" });
+    await mount._init();
+    await mount.mkdir("/notes", { recursive: true });
+    await mount.writeFile("/notes/hello.txt", "hi");
+    await mount.readFile("/notes/hello.txt", { encoding: "utf8" });
+    await mount.appendFile("/notes/hello.txt", "!");
+    await mount.exists("/notes/hello.txt");
+    await mount.stat("/notes/hello.txt");
+    await mount.readdir("/notes");
+    await mount.copyFile("/notes/hello.txt", "/notes/copy.txt");
+    await mount.moveFile("/notes/copy.txt", "/notes/moved.txt");
+    await mount.deleteFile("/notes/moved.txt");
+    await mount.rmdir("/notes", { recursive: true });
+    await mount._destroy();
+
+    const spans = exporter.getFinishedSpans();
+    const expected = [
+      "init",
+      "mkdir",
+      "writeFile",
+      "readFile",
+      "appendFile",
+      "exists",
+      "stat",
+      "readdir",
+      "copyFile",
+      "moveFile",
+      "deleteFile",
+      "rmdir",
+      "destroy",
+    ];
+    assert.deepEqual(
+      spans.map(({ name }) => name),
+      expected.map((operation) => `mastra.filesystem.${operation}`),
+    );
+    for (const [index, operation] of expected.entries()) {
+      const attributes = spans[index]?.attributes;
+      assert.equal(attributes?.["appkit.mastra.filesystem.operation"], operation);
+      assert.equal(attributes?.["appkit.mastra.filesystem.id"], "traced");
+      assert.equal(attributes?.["appkit.mastra.filesystem.provider"], "memory");
+      assert.equal(attributes?.["appkit.mastra.filesystem.layer"], "adapter");
+    }
+    const copy = spans.find(({ name }) => name === "mastra.filesystem.copyFile");
+    assert.equal(copy?.attributes["appkit.mastra.filesystem.source_path"], "/notes/hello.txt");
+    assert.equal(copy?.attributes["appkit.mastra.filesystem.destination_path"], "/notes/copy.txt");
   });
 
   it("scratchFilesystem is a fresh writable tmpFS mount", async () => {

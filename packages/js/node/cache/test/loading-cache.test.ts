@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+import { describe, it, mock } from "node:test";
+
+import { createLoadingCache } from "../src/loading-cache.ts";
+
+const options = {
+  ttl: 900_000,
+  refreshAfterWrite: 300_000,
+  activeWindow: 600_000,
+} as const;
+
+describe("LoadingCache", () => {
+  it("refreshes active values and stops after the cache goes idle", async () => {
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const cache = createLoadingCache();
+    try {
+      let loads = 0;
+      const load = () => `skill-${++loads}`;
+      assert.equal(await cache.getOrSet("skill", load, options), "skill-1");
+
+      mock.timers.tick(300_000);
+      await immediate();
+      assert.equal(loads, 2);
+
+      mock.timers.tick(240_000);
+      cache.touch();
+      mock.timers.tick(60_000);
+      await immediate();
+      assert.equal(loads, 3);
+
+      mock.timers.tick(300_000);
+      await immediate();
+      assert.equal(loads, 4);
+      mock.timers.tick(300_000);
+      await immediate();
+      assert.equal(loads, 4);
+    } finally {
+      await cache.close();
+      mock.timers.reset();
+    }
+  });
+
+  it("starts refresh age after a slow initial load completes", async () => {
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const cache = createLoadingCache();
+    try {
+      let completeInitial!: (value: string) => void;
+      let loads = 0;
+      const load = () => {
+        loads += 1;
+        return loads === 1
+          ? new Promise<string>((resolve) => {
+              completeInitial = resolve;
+            })
+          : `skill-${loads}`;
+      };
+      const initial = cache.getOrSet("skill", load, options);
+      await immediate();
+      mock.timers.tick(120_000);
+      completeInitial("skill-1");
+      assert.equal(await initial, "skill-1");
+
+      mock.timers.tick(300_000);
+      await immediate();
+      assert.equal(loads, 2);
+      mock.timers.tick(180_000);
+      assert.equal(await cache.getOrSet("skill", load, options), "skill-2");
+      assert.equal(loads, 2);
+    } finally {
+      await cache.close();
+      mock.timers.reset();
+    }
+  });
+
+  it("refreshes dependent values in insertion order", async () => {
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const cache = createLoadingCache();
+    try {
+      let source = "old";
+      const readInner = () => cache.getOrSet("filesystem", () => source, options);
+      const readCatalog = () => cache.getOrSet("skill-paths", readInner, options);
+
+      assert.equal(await readCatalog(), "old");
+      source = "fresh";
+      mock.timers.tick(300_000);
+      await immediate();
+
+      assert.equal(await readCatalog(), "fresh");
+    } finally {
+      await cache.close();
+      mock.timers.reset();
+    }
+  });
+
+  it("returns stale values immediately while a coherent refresh runs", async () => {
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const cache = createLoadingCache();
+    try {
+      let refreshing = false;
+      let completeRefresh!: (value: string) => void;
+      const readInner = () =>
+        cache.getOrSet(
+          "filesystem",
+          () =>
+            refreshing
+              ? new Promise<string>((resolve) => {
+                  completeRefresh = resolve;
+                })
+              : "old",
+          options,
+        );
+      const readCatalog = () => cache.getOrSet("skill-paths", readInner, options);
+
+      assert.equal(await readCatalog(), "old");
+      refreshing = true;
+      mock.timers.tick(300_000);
+      await immediate();
+
+      assert.equal(
+        await Promise.race([
+          readCatalog(),
+          new Promise<string>((resolve) => setImmediate(() => resolve("blocked"))),
+        ]),
+        "old",
+      );
+
+      completeRefresh("fresh");
+      await immediate();
+      assert.equal(await readCatalog(), "fresh");
+    } finally {
+      await cache.close();
+      mock.timers.reset();
+    }
+  });
+
+  it("keeps the previous generation when one scheduled loader fails", async () => {
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const cache = createLoadingCache();
+    try {
+      let generation = 1;
+      let failCatalog = false;
+      const readInner = () =>
+        cache.getOrSet("filesystem", () => `filesystem-${generation}`, options);
+      const readCatalog = () =>
+        cache.getOrSet(
+          "skill-paths",
+          async () => {
+            if (failCatalog) throw new Error("offline");
+            return `${await readInner()}:catalog-${generation}`;
+          },
+          options,
+        );
+
+      assert.equal(await readCatalog(), "filesystem-1:catalog-1");
+      generation = 2;
+      failCatalog = true;
+      mock.timers.tick(300_000);
+      await immediate();
+      assert.equal(await readInner(), "filesystem-1");
+      assert.equal(await readCatalog(), "filesystem-1:catalog-1");
+    } finally {
+      await cache.close();
+      mock.timers.reset();
+    }
+  });
+
+  it("stops scheduled refreshes after invalidation or shutdown", async () => {
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const cache = createLoadingCache();
+    try {
+      let loads = 0;
+      const load = () => `skill-${++loads}`;
+      await cache.getOrSet("skill", load, options);
+      await cache.invalidate("skill");
+      mock.timers.tick(300_000);
+      await immediate();
+      assert.equal(loads, 1);
+
+      await cache.getOrSet("skill", load, options);
+      await cache.close();
+      mock.timers.tick(1_200_000);
+      await immediate();
+      assert.equal(loads, 2);
+    } finally {
+      await cache.close();
+      mock.timers.reset();
+    }
+  });
+});
+
+function immediate(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
