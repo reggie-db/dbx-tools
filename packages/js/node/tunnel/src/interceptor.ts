@@ -17,8 +17,10 @@
  */
 
 import type { Interceptor, InterceptorContext } from "@dbx-tools/appkit";
+import { boolean } from "@dbx-tools/core";
 import { log, toError, toNumber, tcpPortOrZeroSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
+import { TUNNEL_CONFIG } from "./_config.ts";
 import { installFrp, resolveFrpConfig, superviseFrp, writeFrpConfig } from "./frp.ts";
 import { startPathProxy } from "./path-proxy.ts";
 import { installPortr, resolvePortrConfig, supervisePortr, writePortrConfig } from "./portr.ts";
@@ -55,16 +57,20 @@ export type TunnelTransport = z.infer<typeof TunnelTransportSchema>;
 
 export type TunnelInterceptorOptions = z.input<typeof TunnelInterceptorOptionsSchema>;
 
-interface TunnelAuxiliary {
+/**
+ * Exact environment flag set by `tunnelDevService` when a development supervisor
+ * already runs the tunnel clients. The interceptor then starts none of its own.
+ */
+export const TUNNEL_CLIENT_EXTERNAL_ENV = "TUNNEL_CLIENT_EXTERNAL";
+
+/** A started tunnel client and anything it owns, such as an FRP path proxy. */
+export interface TunnelClient {
   stop(): void | Promise<void>;
 }
 
 interface TunnelRuntime {
-  startPortr(config: NonNullable<ReturnType<typeof resolvePortrConfig>>): Promise<TunnelAuxiliary>;
-  startFrp(
-    config: NonNullable<ReturnType<typeof resolveFrpConfig>>,
-    ctx: InterceptorContext,
-  ): Promise<TunnelAuxiliary>;
+  startPortr(config: NonNullable<ReturnType<typeof resolvePortrConfig>>): Promise<TunnelClient>;
+  startFrp(config: NonNullable<ReturnType<typeof resolveFrpConfig>>): Promise<TunnelClient>;
 }
 
 const defaultRuntime: TunnelRuntime = {
@@ -73,15 +79,12 @@ const defaultRuntime: TunnelRuntime = {
     await writePortrConfig(config, portrEnv);
     return supervisePortr(config, portrEnv);
   },
-  async startFrp(config, ctx) {
+  async startFrp(config) {
     const pathProxy =
       config.stripPrefix && config.path !== "/"
         ? await startPathProxy(config.targetPort, config.path)
         : undefined;
-    if (pathProxy) {
-      config.targetPort = pathProxy.port;
-      ctx.onLifecycle("shutdown", () => void pathProxy.close());
-    }
+    if (pathProxy) config.targetPort = pathProxy.port;
     const frpEnv = await installFrp();
     const configPath = await writeFrpConfig(config, frpEnv);
     const supervisor = superviseFrp(config, frpEnv, configPath);
@@ -100,8 +103,58 @@ export function resolveTunnelTransport(transport?: string): TunnelTransport {
 }
 
 /** Resolve the public port portr should target: explicit, else the Apps contract. */
-function resolvePublicPort(port?: number): number {
+export function resolvePublicPort(port?: number): number {
   return port ?? toNumber(process.env.DATABRICKS_APP_PORT) ?? 8000;
+}
+
+/** Whether a development supervisor already owns this environment's tunnel clients. */
+export function tunnelClientExternal(): boolean {
+  return boolean(undefined, TUNNEL_CLIENT_EXTERNAL_ENV, TUNNEL_CONFIG) ?? false;
+}
+
+/**
+ * Start every configured tunnel client for `transport` against `port`. Returns one
+ * pending start per configured client, empty when none is configured.
+ */
+export function startTunnelClients(
+  options: TunnelInterceptorOptions,
+  transport: TunnelTransport,
+  port: number,
+  runtime: TunnelRuntime = defaultRuntime,
+): Array<Promise<TunnelClient>> {
+  const starts: Array<Promise<TunnelClient>> = [];
+  if (transport === "portr" || transport === "both") {
+    const portrConfig = resolvePortrConfig({
+      publicDomain: options.publicDomain,
+      subdomain: options.subdomain,
+      sshUrl: options.portrSshUrl,
+      port,
+    });
+    if (portrConfig) {
+      starts.push(runtime.startPortr(portrConfig));
+    } else {
+      logger.info("portr not configured (requires PORTR_TOKEN and TUNNEL_PUBLIC_DOMAIN)");
+    }
+  }
+  if (transport === "frp" || transport === "both") {
+    const frpConfig = resolveFrpConfig({
+      publicDomain: options.frpPublicDomain,
+      server: options.frpServer,
+      serverPort: options.frpServerPort,
+      protocol: options.frpProtocol,
+      token: options.frpToken,
+      proxyName: options.frpProxyName,
+      path: options.frpPath,
+      stripPrefix: options.frpStripPrefix,
+      port,
+    });
+    if (frpConfig) {
+      starts.push(runtime.startFrp(frpConfig));
+    } else {
+      logger.info("frp not configured (requires TUNNEL_PUBLIC_DOMAIN)");
+    }
+  }
+  return starts;
 }
 
 /**
@@ -128,42 +181,15 @@ export function tunnelInterceptor(
       process.env.DATABRICKS_HOST ??= ctx.env.databricksHost;
     }
 
+    if (tunnelClientExternal()) {
+      logger.info("tunnel clients are owned by the development supervisor; starting none here");
+      return;
+    }
     const port = resolvePublicPort(options.port);
     const transport = resolveTunnelTransport(options.transport);
-    const initializers: Array<Promise<TunnelAuxiliary>> = [];
-    if (transport === "portr" || transport === "both") {
-      const portrConfig = resolvePortrConfig({
-        publicDomain: options.publicDomain,
-        subdomain: options.subdomain,
-        sshUrl: options.portrSshUrl,
-        port,
-      });
-      if (portrConfig) {
-        initializers.push(runtime.startPortr(portrConfig));
-      } else {
-        logger.info("portr not configured (requires PORTR_TOKEN and TUNNEL_PUBLIC_DOMAIN)");
-      }
-    }
-    if (transport === "frp" || transport === "both") {
-      const frpConfig = resolveFrpConfig({
-        publicDomain: options.frpPublicDomain,
-        server: options.frpServer,
-        serverPort: options.frpServerPort,
-        protocol: options.frpProtocol,
-        token: options.frpToken,
-        proxyName: options.frpProxyName,
-        path: options.frpPath,
-        stripPrefix: options.frpStripPrefix,
-        port,
-      });
-      if (frpConfig) {
-        initializers.push(runtime.startFrp(frpConfig, ctx));
-      } else {
-        logger.info("frp not configured (requires TUNNEL_PUBLIC_DOMAIN)");
-      }
-    }
+    const initializers = startTunnelClients(options, transport, port, runtime);
     if (!initializers.length) return;
-    const auxiliaries: TunnelAuxiliary[] = [];
+    const auxiliaries: TunnelClient[] = [];
     let stopped = false;
     let stopping: Promise<void> | undefined;
     const stop = () => {
@@ -185,7 +211,9 @@ export function tunnelInterceptor(
         if (stopped) await result.value.stop();
         else auxiliaries.push(result.value);
       }
-      if (!stopped && auxiliaries.length) logger.info(`tunnel bound: ${transport} -> :${port}`);
+      if (!stopped && auxiliaries.length) {
+        logger.info(`tunnel client started: ${transport} -> :${port}`);
+      }
     });
     logger.info(`tunnel initialization scheduled: ${transport} -> :${port}`);
   };

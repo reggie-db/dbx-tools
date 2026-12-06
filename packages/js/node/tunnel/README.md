@@ -121,14 +121,41 @@ The package:
   AppKit's native `shutdown` lifecycle. Core exec terminates each tunnel process
   tree through the child handle's memoized `shutdown()` method.
 - Public liveness probes: while portr is running, the supervisor HEADs the
-  public URL. An `x-portr-error: unregistered-subdomain` (or any other
-  `x-portr-error`) stops the child so the restart loop starts it again.
+  public URL. An `x-portr-error` with reason `unregistered-subdomain`,
+  `connection-lost`, or any other reason stops the child so the restart loop
+  starts it again. Reason `local-server-not-online` means the edge reached this
+  client while the app was not listening, so the client keeps running.
   Process-exit supervision alone is not enough: portr can stay alive after the
   edge drops the registration, leaving the subdomain unreachable until the app
   restarts.
 - The gate fails fast when email is not configured for SMTP, because a gate that
   cannot send codes locks everyone out. `@dbx-tools/email` is an optional peer
   dependency, imported lazily. The app that mounts the gate provides it.
+
+## Keep the tunnel up across development restarts
+
+With the in-process interceptor, every backend restart stops the tunnel client
+and registers the public hostname again. Under `dev:watch`, select
+`tunnelDevService` so the supervisor runs the clients for the whole development
+session instead:
+
+```bash
+DEV_WATCH_SERVICE=@dbx-tools/tunnel#tunnelDevService bun run dev:watch bun server/server.ts
+```
+
+The service uses the same configuration as `tunnelInterceptor()` and targets the
+supervisor's backend port, which stays fixed while the service runs. Each
+backend start receives `TUNNEL_CLIENT_EXTERNAL=true`, so `tunnelInterceptor()`
+starts no second client. `authGate()` still runs in the backend. Public requests
+made while the backend restarts get portr's `local-server-not-online` response
+until it listens again. Sessions survive those restarts only when the signing
+key does (see [Keep sessions across restarts](#keep-sessions-across-restarts)).
+The repository demo selects this service by default.
+
+Stopping the watcher stops its tunnel clients. A second interrupt force-stops
+the watcher's descendant processes, and launcher death triggers normal cleanup.
+Direct `SIGKILL` of the watcher cannot run cleanup; there is no stale-PID
+recovery on the next start.
 
 ## Choose tunnel and authentication behavior
 
@@ -428,6 +455,8 @@ upstream binary is otherwise terminated by the platform loader.
 
 - `interceptor` - `tunnelInterceptor()`, the `createApp` interceptor that applies
   `DATABRICKS_HOST`, launches Portr/FRP, and binds clients to the app.
+- `dev-service` - `tunnelDevService()`, the `dev:watch` service that owns the
+  tunnel clients for a development session.
 - `frp` - frpc config resolution, pinned install, TOML rendering, and child launch.
 - `plugin` - `authGate()`, authorization/delivery config, Better Auth
   composition, and AppKit Lakebase discovery.

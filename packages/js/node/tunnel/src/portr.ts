@@ -173,7 +173,9 @@ export function startPortr(
   return spawn("portr", ["--config", portrConfigPath(config, childEnv), "start"], {
     ...options,
     env: childEnv,
-    stdin: "inherit",
+    // The TUI is disabled; inheriting stdin would compete with an interactive
+    // supervisor such as `dev:watch` for keystrokes.
+    stdin: "ignore",
     stdout: {
       onLine: (line) => process.stdout.write(`${normalizePortrOutput(line)}\n`),
       capture: false,
@@ -186,10 +188,17 @@ export function startPortr(
 }
 
 /**
+ * Portr error reason the local client returns when its target port refuses
+ * connections. The edge reached this client, so the registration is intact.
+ */
+export const PORTR_LOCAL_SERVER_OFFLINE_REASON = "local-server-not-online";
+
+/**
  * Probe the public portr URL. A registered tunnel is healthy even when the app
- * returns an auth challenge (401/302) - those prove the edge still has the
- * subdomain. Only an explicit `unregistered-subdomain` (or any other
- * `x-portr-error`) means the client must be restarted.
+ * returns an auth challenge (401/302) or is not listening while it restarts
+ * (`local-server-not-online`) - those prove the edge still routes to this
+ * client. Any other `x-portr-error`, such as `unregistered-subdomain` or
+ * `connection-lost`, means the client must be restarted.
  */
 export async function probePortrPublicUrl(publicUrl: string): Promise<boolean> {
   const response = await fetch(publicUrl, {
@@ -197,8 +206,8 @@ export async function probePortrPublicUrl(publicUrl: string): Promise<boolean> {
     redirect: "manual",
     signal: AbortSignal.timeout(5_000),
   });
-  if (response.headers.get("x-portr-error") === "true") return false;
-  return true;
+  if (response.headers.get("x-portr-error") !== "true") return true;
+  return response.headers.get("x-portr-error-reason") === PORTR_LOCAL_SERVER_OFFLINE_REASON;
 }
 
 /** Supervise the Portr client for a resolved tunnel configuration. */

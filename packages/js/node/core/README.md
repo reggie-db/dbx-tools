@@ -226,6 +226,16 @@ termination signals are forwarded through one process-global trap unless
 Extra listeners change whether that trap re-raises the signal after children
 exit.
 
+For a supervisor's emergency shutdown, `exec.shutdownChildProcesses()` stops
+the current process's descendants, including detached children, using the same
+process snapshots and termination policy. A zero `terminateTimeout` skips the
+graceful phase and escalates shutdowns already in progress, retaining their
+process identities even after a child's parent exits.
+`exec.onParentExit(callback)` observes launcher death without
+keeping the caller alive; its return value removes the observer. Neither API
+uses persisted PIDs or provides cleanup after the supervisor itself receives
+`SIGKILL`.
+
 When an executable is missing, `spawn()` and `spawnSync()` return
 `exec.COMMAND_NOT_FOUND_EXIT_CODE` (`127`) unless `check: true` is set. With
 `check: true`, they throw like any other non-zero exit.

@@ -17,17 +17,35 @@ const SERVER = [
   'import { appendFileSync } from "node:fs";',
   'import { label } from "../shared/contract.ts";',
   'import { lib } from "@fixture/lib";',
-  "appendFileSync(process.env.START_LOG!, `${label}:${lib}\\n`);",
+  'appendFileSync(process.env.START_LOG!, `${label}:${lib}:${process.env.SERVICE_TOKEN ?? ""}\\n`);',
   "setInterval(() => {}, 1 << 30);",
+  "",
+].join("\n");
+
+const SERVICE = [
+  'import { appendFileSync } from "node:fs";',
+  "export default {",
+  '  name: "fixture",',
+  "  async start() {",
+  "    appendFileSync(process.env.SERVICE_LOG!, `start:${process.pid}\\n`);",
+  "    return {",
+  '      env: { SERVICE_TOKEN: "from-service" },',
+  '      async stop() { appendFileSync(process.env.SERVICE_LOG!, "stop\\n"); },',
+  "    };",
+  "  },",
+  "};",
   "",
 ].join("\n");
 
 interface Supervisor {
   readonly root: string;
   starts(): number;
+  startLines(): string[];
+  serviceEvents(): string[];
   state(): DevLoopState | undefined;
   stateDir: string;
   stop(): Promise<void>;
+  cleanup(): void;
 }
 
 async function waitFor(condition: () => boolean, label: string, timeoutMs = 10_000): Promise<void> {
@@ -42,7 +60,11 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
   const root = mkdtempSync(join(tmpdir(), "dev-watch-loop-"));
   writeAppFixture(root);
   writeFileSync(join(root, "packages/app/server/server.ts"), SERVER);
+  writeFileSync(join(root, "services.ts"), SERVICE);
   const log = join(root, "starts.log");
+  const serviceLog = join(root, "service.log");
+  const lines = (file: string) =>
+    existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
   const proc = Bun.spawn(
     [
       "bun",
@@ -57,7 +79,7 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
     ],
     {
       cwd: root,
-      env: { ...process.env, START_LOG: log },
+      env: { ...process.env, START_LOG: log, SERVICE_LOG: serviceLog },
       stdin: "ignore",
       stdout: "ignore",
       stderr: "ignore",
@@ -67,8 +89,9 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
   const supervisor: Supervisor = {
     root,
     stateDir,
-    starts: () =>
-      existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).length : 0,
+    starts: () => lines(log).length,
+    startLines: () => lines(log),
+    serviceEvents: () => lines(serviceLog),
     state: () => {
       const file = join(stateDir, DEV_LOOP_STATE_FILE);
       return existsSync(file) ? parseDevLoopState(readFileSync(file, "utf8")) : undefined;
@@ -77,8 +100,8 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
       proc.kill("SIGTERM");
       await Promise.race([proc.exited, Bun.sleep(5_000)]);
       if (proc.exitCode === null) proc.kill("SIGKILL");
-      rmSync(root, { recursive: true, force: true });
     },
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
   await waitFor(() => supervisor.starts() === 1, "initial start");
   // Give chokidar time to finish its initial scan before editing.
@@ -112,6 +135,7 @@ describe("development watcher loop", () => {
       assert.deepEqual(watcher.state()?.pending, []);
     } finally {
       await watcher.stop();
+      watcher.cleanup();
     }
     assert.equal(existsSync(watcher.stateDir), false, "state directory removed on shutdown");
   });
@@ -143,6 +167,28 @@ describe("development watcher loop", () => {
       assert.equal(watcher.state()?.phase, "running");
     } finally {
       await watcher.stop();
+      watcher.cleanup();
+    }
+  });
+
+  it("keeps a selected service across backend restarts and stops it on exit", async () => {
+    const watcher = await supervise(["--watch-service", "./services.ts"]);
+    try {
+      assert.deepEqual(watcher.startLines(), ["contract:lib:from-service"]);
+      writeFileSync(
+        join(watcher.root, "packages/app/shared/contract.ts"),
+        'export const label = "next";\n',
+      );
+      await waitFor(() => watcher.starts() === 2, "restart after server edit");
+      assert.deepEqual(watcher.startLines().at(-1), "next:lib:from-service");
+      const events = watcher.serviceEvents();
+      assert.equal(events.length, 1, "the service starts once and survives the restart");
+      assert.match(events[0]!, /^start:\d+$/);
+      await watcher.stop();
+      assert.deepEqual(watcher.serviceEvents().at(-1), "stop", "the service stops on exit");
+    } finally {
+      await watcher.stop();
+      watcher.cleanup();
     }
   });
 });

@@ -391,6 +391,51 @@ dependencies are watched with the shared generated/dependency/test/temp ignores.
 The configured restart key triggers an immediate restart. The demo uses this
 task to run its concrete server entrypoint. The `server` tag does not assume one.
 
+Processes that should outlive a backend restart, such as a public tunnel client
+or a local database, are persistent services. Select them with
+`--watch-service <module>[#export]` or `DEV_WATCH_SERVICE`. The module resolves
+from the working directory, and the export (default `default`) holds a
+`DevService` from `@dbx-tools/core`, an array of them, or a zero-argument
+factory. Each service starts once before the first backend start. The
+environment it exports is passed to every backend start. Services stop after
+the backend when the watcher exits. While a service runs, the AppKit listen port
+stays fixed across restarts. `commandDevService()` wraps a plain command:
+
+```ts
+// services.ts
+import { commandDevService } from "@dbx-tools/core";
+
+export default commandDevService({
+  name: "postgres",
+  command: [
+    "docker",
+    "run",
+    "--rm",
+    "-p",
+    "5432:5432",
+    "-e",
+    "POSTGRES_PASSWORD=dev",
+    "postgres:17",
+  ],
+  env: { PGHOST: "127.0.0.1", PGPORT: "5432" },
+});
+```
+
+```bash
+bun run dev:watch --watch-service ./services.ts bun server/server.ts
+```
+
+One interrupt stops the backend, then the services. Another interrupt during
+cleanup force-stops the watcher's current descendant process trees, including
+detached children, before exiting. A bounded shutdown deadline uses the same
+force-stop path if a service start or stop hook does not finish. If the demo
+launcher dies, the watcher detects parent loss and shuts down normally.
+
+Direct `kill -9` of the watcher cannot execute cleanup. No process IDs are saved
+for automatic killing on the next start. Services must stop any resources they
+create outside the local process tree, such as Docker containers; killing a
+Docker CLI process does not guarantee that its daemon-owned container stops.
+
 A tag layers over a shared compiler floor that every package receives at
 construction: ES2022 plus the web-platform globals available in every runtime,
 with no DOM library and no Node types. The tags add an environment on top.

@@ -28,3 +28,9 @@ export const DEV_HMR_PORT_DEFAULT = 24_678;
 export const DEV_PORT_SCAN_SPAN = 100;
 /** How long a restart waits for the previous backend to release its ports. */
 export const DEV_PORT_RELEASE_TIMEOUT_MS = 5_000;
+/** Graceful termination window for the supervised backend process tree. */
+export const DEV_CHILD_TERMINATE_TIMEOUT_MS = 2_000;
+/** Forced termination window after {@link DEV_CHILD_TERMINATE_TIMEOUT_MS}. */
+export const DEV_CHILD_KILL_TIMEOUT_MS = 2_000;
+/** Upper bound for stopping all persistent development services on exit. */
+export const DEV_SERVICE_STOP_TIMEOUT_MS = 10_000;
