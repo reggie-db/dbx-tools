@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { generateText, jsonSchema, streamText, tool } from "ai";
 
-import { createDatabricksLanguageModel } from "../src/provider.ts";
+import { createDatabricksImageModel, createDatabricksLanguageModel } from "../src/provider.ts";
 
 const baseOptions = {
   modelId: "databricks-demo-model",
@@ -45,6 +45,85 @@ describe("Databricks AI SDK provider", () => {
       providerName: "databricks",
     });
     assert.equal(model.provider, "databricks.responses");
+  });
+
+  it("uses the native Gemini route for image generation and reference images", async () => {
+    let received: Request | undefined;
+    const model = createDatabricksImageModel({
+      ...baseOptions,
+      modelId: "system.ai.databricks-gemini-image",
+      fetch: async (input, init) => {
+        received = new Request(input, init);
+        return Response.json(
+          {
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: "Generated icon." },
+                    { inlineData: { mimeType: "image/png", data: "aWNvbg==" } },
+                  ],
+                },
+              },
+            ],
+            usageMetadata: {
+              promptTokenCount: 4,
+              candidatesTokenCount: 2,
+              totalTokenCount: 6,
+            },
+          },
+          { headers: { "x-request-id": "image-request" } },
+        );
+      },
+    });
+
+    const result = await model.doGenerate({
+      prompt: "Create a square transparent icon.",
+      n: 1,
+      size: undefined,
+      aspectRatio: "1:1",
+      seed: undefined,
+      files: [
+        {
+          type: "file",
+          mediaType: "image/png",
+          data: new Uint8Array([137, 80, 78, 71]),
+        },
+      ],
+      mask: undefined,
+      providerOptions: {},
+      headers: { "x-generation": "brand", "x-omit": undefined },
+    });
+
+    assert.ok(received);
+    assert.equal(
+      received.url,
+      "https://example.cloud.databricks.com/ai-gateway/gemini/v1beta/models/system.ai.databricks-gemini-image:generateContent",
+    );
+    assert.equal(received.headers.get("authorization"), "Bearer token");
+    assert.equal(received.headers.get("x-generation"), "brand");
+    assert.equal(received.headers.get("x-omit"), null);
+    assert.deepEqual(JSON.parse(await received.clone().text()), {
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { text: "Create a square transparent icon." },
+            { inlineData: { mimeType: "image/png", data: "iVBORw==" } },
+          ],
+        },
+      ],
+      generationConfig: {
+        responseModalities: ["TEXT", "IMAGE"],
+        imageConfig: { aspectRatio: "1:1" },
+      },
+    });
+    assert.deepEqual(result.images, ["aWNvbg=="]);
+    assert.deepEqual(result.usage, {
+      inputTokens: 4,
+      outputTokens: 2,
+      totalTokens: 6,
+    });
   });
 
   it("surfaces Chat Completions thinking as AI SDK reasoning", async () => {

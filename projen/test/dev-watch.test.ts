@@ -242,9 +242,9 @@ describe("development command watcher", () => {
 
 describe("development services", () => {
   it("parses module and export selections", () => {
-    assert.deepEqual(parseDevServiceSelection("@dbx-tools/tunnel#tunnelDevService"), {
-      module: "@dbx-tools/tunnel",
-      exportName: "tunnelDevService",
+    assert.deepEqual(parseDevServiceSelection("@example/service#devService"), {
+      module: "@example/service",
+      exportName: "devService",
     });
     assert.deepEqual(parseDevServiceSelection("./services.ts"), {
       module: "./services.ts",

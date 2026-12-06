@@ -146,6 +146,21 @@ dbx tunnel --allow example.com -- bun src/server.ts
 `graphiti` provides graph memory for agents. `tunnel` adds a public URL with
 passwordless access to an existing process.
 
+For multiple standalone routes, point `dbx tunnel` at a private SQLite file or
+PostgreSQL URL and select a saved subdomain:
+
+```sh
+dbx tunnel status --route-store "$HOME/.local/share/dbx.tools/tunnels/routes.sqlite" --subdomain my-app
+dbx tunnel --route-store "$HOME/.local/share/dbx.tools/tunnels/routes.sqlite" --subdomain my-app
+```
+
+The route store holds the local app port, optional public domain, Portr server,
+and authentication allow-list. Supply `PORTR_TOKEN` from the environment or a
+secret manager, never from the route database. Keep the SQLite directory private (0700)
+and file private (0600), or restrict PostgreSQL access to the local operator.
+`status` reports whether a token is configured without printing it. AppKit apps
+should continue using the in-process tunnel interceptor rather than the wrapper.
+
 ## Export AppKit configuration
 
 ```sh
@@ -514,37 +529,40 @@ dbx tunnel [options] [command] [command...]
 
 #### Options
 
-| Option                           | Description                                                                                     |
-| -------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)               |
-| `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                               |
-| `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                               |
-| `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                |
-| `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                        |
-| `--allow <value>`                | Email allow-list patterns. (env: TUNNEL_AUTH_ALLOW)                                             |
-| `--subject <value>`              | Verification email subject. (env: TUNNEL_AUTH_SUBJECT)                                          |
-| `--brand-name <value>`           | Verification email brand name. (env: TUNNEL_AUTH_BRAND_NAME)                                    |
-| `--passkeys`                     | Passkey sign-in and enrollment. (env: TUNNEL_AUTH_PASSKEYS)                                     |
-| `--no-passkeys`                  | Disable passkey sign-in and enrollment.                                                         |
-| `--passkey-name-prefix <value>`  | Prefix for humanized tunnel passkey names. (env: TUNNEL_AUTH_PASSKEY_NAME_PREFIX)               |
-| `-m, --message <value>`          | Verification email message. (env: TUNNEL_AUTH_MESSAGE)                                          |
-| `--session-ttl-seconds <value>`  | Session lifetime in seconds. (env: TUNNEL_AUTH_SESSION_TTL)                                     |
-| `-c, --code-ttl-seconds <value>` | One-time-code lifetime in seconds. (env: TUNNEL_AUTH_CODE_TTL)                                  |
-| `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                 |
-| `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE) |
-| `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                |
-| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)           |
-| `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                     |
-| `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                     |
-| `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                            |
-| `-i, --insecure`                 | Run without an authentication gate. (env: TUNNEL_INSECURE)                                      |
-| `--no-insecure`                  | Disable run without an authentication gate.                                                     |
-| `--frp-server <value>`           | FRP control host. (env: FRP_SERVER)                                                             |
-| `--frp-public-domain <value>`    | FRP public HTTP domain. (env: TUNNEL_FRP_PUBLIC_DOMAIN)                                         |
-| `--frp-server-port <value>`      | FRP control port. (env: FRP_SERVER_PORT)                                                        |
-| `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                     |
-| `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                      |
-| `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                              |
+| Option                           | Description                                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)                    |
+| `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                                    |
+| `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                                    |
+| `-r, --route-store <value>`      | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+| `--portr-token <value>`          | Portr token supplied by a saved route store. (env: PORTR_TOKEN)                                      |
+| `--portr-server <value>`         | Portr server supplied by a saved route store. (env: PORTR_SERVER)                                    |
+| `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                     |
+| `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                             |
+| `--allow <value>`                | Email allow-list patterns. (env: TUNNEL_AUTH_ALLOW)                                                  |
+| `--subject <value>`              | Verification email subject. (env: TUNNEL_AUTH_SUBJECT)                                               |
+| `--brand-name <value>`           | Verification email brand name. (env: TUNNEL_AUTH_BRAND_NAME)                                         |
+| `--passkeys`                     | Passkey sign-in and enrollment. (env: TUNNEL_AUTH_PASSKEYS)                                          |
+| `--no-passkeys`                  | Disable passkey sign-in and enrollment.                                                              |
+| `--passkey-name-prefix <value>`  | Prefix for humanized tunnel passkey names. (env: TUNNEL_AUTH_PASSKEY_NAME_PREFIX)                    |
+| `-m, --message <value>`          | Verification email message. (env: TUNNEL_AUTH_MESSAGE)                                               |
+| `--session-ttl-seconds <value>`  | Session lifetime in seconds. (env: TUNNEL_AUTH_SESSION_TTL)                                          |
+| `-c, --code-ttl-seconds <value>` | One-time-code lifetime in seconds. (env: TUNNEL_AUTH_CODE_TTL)                                       |
+| `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                      |
+| `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE)      |
+| `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                     |
+| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)                |
+| `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                          |
+| `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                          |
+| `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                                 |
+| `-i, --insecure`                 | Run without an authentication gate. (env: TUNNEL_INSECURE)                                           |
+| `--no-insecure`                  | Disable run without an authentication gate.                                                          |
+| `--frp-server <value>`           | FRP control host. (env: FRP_SERVER)                                                                  |
+| `--frp-public-domain <value>`    | FRP public HTTP domain. (env: TUNNEL_FRP_PUBLIC_DOMAIN)                                              |
+| `--frp-server-port <value>`      | FRP control port. (env: FRP_SERVER_PORT)                                                             |
+| `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                          |
+| `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                           |
+| `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                                   |
 
 #### Commands
 
@@ -570,37 +588,40 @@ dbx tunnel run [options] <command...>
 
 #### Options
 
-| Option                           | Description                                                                                     |
-| -------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)               |
-| `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                               |
-| `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                               |
-| `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                |
-| `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                        |
-| `--allow <value>`                | Email allow-list patterns. (env: TUNNEL_AUTH_ALLOW)                                             |
-| `--subject <value>`              | Verification email subject. (env: TUNNEL_AUTH_SUBJECT)                                          |
-| `--brand-name <value>`           | Verification email brand name. (env: TUNNEL_AUTH_BRAND_NAME)                                    |
-| `--passkeys`                     | Passkey sign-in and enrollment. (env: TUNNEL_AUTH_PASSKEYS)                                     |
-| `--no-passkeys`                  | Disable passkey sign-in and enrollment.                                                         |
-| `--passkey-name-prefix <value>`  | Prefix for humanized tunnel passkey names. (env: TUNNEL_AUTH_PASSKEY_NAME_PREFIX)               |
-| `-m, --message <value>`          | Verification email message. (env: TUNNEL_AUTH_MESSAGE)                                          |
-| `--session-ttl-seconds <value>`  | Session lifetime in seconds. (env: TUNNEL_AUTH_SESSION_TTL)                                     |
-| `-c, --code-ttl-seconds <value>` | One-time-code lifetime in seconds. (env: TUNNEL_AUTH_CODE_TTL)                                  |
-| `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                 |
-| `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE) |
-| `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                |
-| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)           |
-| `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                     |
-| `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                     |
-| `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                            |
-| `-i, --insecure`                 | Run without an authentication gate. (env: TUNNEL_INSECURE)                                      |
-| `--no-insecure`                  | Disable run without an authentication gate.                                                     |
-| `--frp-server <value>`           | FRP control host. (env: FRP_SERVER)                                                             |
-| `--frp-public-domain <value>`    | FRP public HTTP domain. (env: TUNNEL_FRP_PUBLIC_DOMAIN)                                         |
-| `--frp-server-port <value>`      | FRP control port. (env: FRP_SERVER_PORT)                                                        |
-| `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                     |
-| `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                      |
-| `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                              |
+| Option                           | Description                                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)                    |
+| `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                                    |
+| `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                                    |
+| `-r, --route-store <value>`      | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+| `--portr-token <value>`          | Portr token supplied by a saved route store. (env: PORTR_TOKEN)                                      |
+| `--portr-server <value>`         | Portr server supplied by a saved route store. (env: PORTR_SERVER)                                    |
+| `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                     |
+| `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                             |
+| `--allow <value>`                | Email allow-list patterns. (env: TUNNEL_AUTH_ALLOW)                                                  |
+| `--subject <value>`              | Verification email subject. (env: TUNNEL_AUTH_SUBJECT)                                               |
+| `--brand-name <value>`           | Verification email brand name. (env: TUNNEL_AUTH_BRAND_NAME)                                         |
+| `--passkeys`                     | Passkey sign-in and enrollment. (env: TUNNEL_AUTH_PASSKEYS)                                          |
+| `--no-passkeys`                  | Disable passkey sign-in and enrollment.                                                              |
+| `--passkey-name-prefix <value>`  | Prefix for humanized tunnel passkey names. (env: TUNNEL_AUTH_PASSKEY_NAME_PREFIX)                    |
+| `-m, --message <value>`          | Verification email message. (env: TUNNEL_AUTH_MESSAGE)                                               |
+| `--session-ttl-seconds <value>`  | Session lifetime in seconds. (env: TUNNEL_AUTH_SESSION_TTL)                                          |
+| `-c, --code-ttl-seconds <value>` | One-time-code lifetime in seconds. (env: TUNNEL_AUTH_CODE_TTL)                                       |
+| `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                      |
+| `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE)      |
+| `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                     |
+| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)                |
+| `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                          |
+| `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                          |
+| `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                                 |
+| `-i, --insecure`                 | Run without an authentication gate. (env: TUNNEL_INSECURE)                                           |
+| `--no-insecure`                  | Disable run without an authentication gate.                                                          |
+| `--frp-server <value>`           | FRP control host. (env: FRP_SERVER)                                                                  |
+| `--frp-public-domain <value>`    | FRP public HTTP domain. (env: TUNNEL_FRP_PUBLIC_DOMAIN)                                              |
+| `--frp-server-port <value>`      | FRP control port. (env: FRP_SERVER_PORT)                                                             |
+| `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                          |
+| `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                           |
+| `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                                   |
 
 ### `dbx tunnel status`
 
@@ -612,37 +633,40 @@ dbx tunnel status [options]
 
 #### Options
 
-| Option                           | Description                                                                                     |
-| -------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)               |
-| `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                               |
-| `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                               |
-| `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                |
-| `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                        |
-| `--allow <value>`                | Email allow-list patterns. (env: TUNNEL_AUTH_ALLOW)                                             |
-| `--subject <value>`              | Verification email subject. (env: TUNNEL_AUTH_SUBJECT)                                          |
-| `--brand-name <value>`           | Verification email brand name. (env: TUNNEL_AUTH_BRAND_NAME)                                    |
-| `--passkeys`                     | Passkey sign-in and enrollment. (env: TUNNEL_AUTH_PASSKEYS)                                     |
-| `--no-passkeys`                  | Disable passkey sign-in and enrollment.                                                         |
-| `--passkey-name-prefix <value>`  | Prefix for humanized tunnel passkey names. (env: TUNNEL_AUTH_PASSKEY_NAME_PREFIX)               |
-| `-m, --message <value>`          | Verification email message. (env: TUNNEL_AUTH_MESSAGE)                                          |
-| `--session-ttl-seconds <value>`  | Session lifetime in seconds. (env: TUNNEL_AUTH_SESSION_TTL)                                     |
-| `-c, --code-ttl-seconds <value>` | One-time-code lifetime in seconds. (env: TUNNEL_AUTH_CODE_TTL)                                  |
-| `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                 |
-| `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE) |
-| `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                |
-| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)           |
-| `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                     |
-| `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                     |
-| `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                            |
-| `-i, --insecure`                 | Run without an authentication gate. (env: TUNNEL_INSECURE)                                      |
-| `--no-insecure`                  | Disable run without an authentication gate.                                                     |
-| `--frp-server <value>`           | FRP control host. (env: FRP_SERVER)                                                             |
-| `--frp-public-domain <value>`    | FRP public HTTP domain. (env: TUNNEL_FRP_PUBLIC_DOMAIN)                                         |
-| `--frp-server-port <value>`      | FRP control port. (env: FRP_SERVER_PORT)                                                        |
-| `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                     |
-| `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                      |
-| `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                              |
+| Option                           | Description                                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)                    |
+| `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                                    |
+| `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                                    |
+| `-r, --route-store <value>`      | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+| `--portr-token <value>`          | Portr token supplied by a saved route store. (env: PORTR_TOKEN)                                      |
+| `--portr-server <value>`         | Portr server supplied by a saved route store. (env: PORTR_SERVER)                                    |
+| `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                     |
+| `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                             |
+| `--allow <value>`                | Email allow-list patterns. (env: TUNNEL_AUTH_ALLOW)                                                  |
+| `--subject <value>`              | Verification email subject. (env: TUNNEL_AUTH_SUBJECT)                                               |
+| `--brand-name <value>`           | Verification email brand name. (env: TUNNEL_AUTH_BRAND_NAME)                                         |
+| `--passkeys`                     | Passkey sign-in and enrollment. (env: TUNNEL_AUTH_PASSKEYS)                                          |
+| `--no-passkeys`                  | Disable passkey sign-in and enrollment.                                                              |
+| `--passkey-name-prefix <value>`  | Prefix for humanized tunnel passkey names. (env: TUNNEL_AUTH_PASSKEY_NAME_PREFIX)                    |
+| `-m, --message <value>`          | Verification email message. (env: TUNNEL_AUTH_MESSAGE)                                               |
+| `--session-ttl-seconds <value>`  | Session lifetime in seconds. (env: TUNNEL_AUTH_SESSION_TTL)                                          |
+| `-c, --code-ttl-seconds <value>` | One-time-code lifetime in seconds. (env: TUNNEL_AUTH_CODE_TTL)                                       |
+| `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                      |
+| `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE)      |
+| `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                     |
+| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)                |
+| `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                          |
+| `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                          |
+| `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                                 |
+| `-i, --insecure`                 | Run without an authentication gate. (env: TUNNEL_INSECURE)                                           |
+| `--no-insecure`                  | Disable run without an authentication gate.                                                          |
+| `--frp-server <value>`           | FRP control host. (env: FRP_SERVER)                                                                  |
+| `--frp-public-domain <value>`    | FRP public HTTP domain. (env: TUNNEL_FRP_PUBLIC_DOMAIN)                                              |
+| `--frp-server-port <value>`      | FRP control port. (env: FRP_SERVER_PORT)                                                             |
+| `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                          |
+| `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                           |
+| `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                                   |
 
 ### `dbx tunnel install`
 

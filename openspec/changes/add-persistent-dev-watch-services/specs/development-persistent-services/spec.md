@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines development services that the `dev:watch` supervisor starts once and keeps across backend restarts, including the authenticated tunnel client.
+Defines generic development services that the `dev:watch` supervisor starts once and keeps across backend restarts.
 
 ## ADDED Requirements
 
@@ -64,22 +64,3 @@ While any service is running, `dev:watch` SHALL restart an AppKit backend on the
 
 - **WHEN** the previous backend's port is still bound after the release timeout
 - **THEN** the supervisor logs that it is waiting and retries on the same port
-
-### Requirement: Tunnel client is owned by one process
-
-When `tunnelDevService` started a tunnel client, the backend's `tunnelInterceptor` SHALL NOT start another client for the same configuration, and the auth gate SHALL continue to run in the backend.
-
-#### Scenario: Demo with tunnel configured
-
-- **GIVEN** `PORTR_TOKEN` and `TUNNEL_PUBLIC_DOMAIN` set
-- **WHEN** `bun run demo` starts and the backend restarts several times
-- **THEN** exactly one Portr client runs for the session and the hostname is registered once
-
-### Requirement: A down backend does not restart a registered tunnel
-
-The Portr liveness probe SHALL treat `X-Portr-Error-Reason: local-server-not-online` as a registered tunnel and SHALL treat `unregistered-subdomain`, `connection-lost`, or any other Portr error as unhealthy.
-
-#### Scenario: Backend restarting during a probe
-
-- **WHEN** the probe runs while the backend is not listening
-- **THEN** the Portr client is not restarted

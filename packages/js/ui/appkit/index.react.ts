@@ -18,7 +18,7 @@ export * as shikiPlugin from "./src/react/shiki-plugin.ts";
 export * as storage from "./src/react/storage.ts";
 export * as visualViewportFrame from "./src/react/visual-viewport-frame.ts";
 export { Activity } from "./src/react/activity.tsx";
-export type { ActivityPresentation, ActivityStatus, ActivityItem, ActivityProps } from "./src/react/activity.tsx";
+export type { ActivityPresentation, ActivityStatus, ActivityItem, ActivityProgress, ActivityProps } from "./src/react/activity.tsx";
 export { BrandPicker } from "./src/react/brand-picker.tsx";
 export type { BrandPreset, BrandPickerProps } from "./src/react/brand-picker.tsx";
 export { copyText } from "./src/react/clipboard.ts";

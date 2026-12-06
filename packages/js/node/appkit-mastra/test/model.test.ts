@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { ModelClass, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { RequestContext } from "@mastra/core/request-context";
 
+import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 import { MASTRA_USER_KEY } from "../src/config.ts";
 import {
+  buildImageModels,
   buildModel,
+  closeModelCatalogs,
   resolveDefaultModelId,
   resolveModelWorkspaceClient,
   RESPONSES_PROVIDER_OPTIONS,
@@ -83,6 +89,102 @@ describe("Mastra serving API selection", () => {
 
   it("falls back to a configured service-principal client outside a request", () => {
     assert.equal(typeof resolveModelWorkspaceClient(new RequestContext()).getHost, "function");
+  });
+
+  it("builds image models only from accessible Unity Gateway services", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "dbx-image-catalog-"));
+    const catalogPath = join(directory, "catalog.json");
+    const record = fixtureCatalogRecord("databricks-image-test", {
+      aliases: ["system.ai.databricks-image-test"],
+      type: "image",
+      modalities: { input: ["text", "image"], output: ["text", "image"] },
+      use_cases: ["image generation"],
+    });
+    const { id, ...model } = record;
+    await writeFile(
+      catalogPath,
+      JSON.stringify({
+        schema_version: 16,
+        updated_at: "2026-12-05T00:00:00Z",
+        models: { [id]: model },
+      }),
+    );
+    await writeFile(
+      join(directory, "search-index.json"),
+      JSON.stringify({
+        schema_version: 1,
+        catalog_schema_version: 16,
+        updated_at: "2026-12-05T00:00:00Z",
+        weights: {
+          relevance: 1,
+          leaderboard: 0,
+          benchmark: 0,
+          version: 0,
+          freshness: 0,
+          lifecycle: 0,
+        },
+        documents: [],
+      }),
+    );
+    const previousCatalogPath = process.env.DBX_MODEL_CATALOG_PATH;
+    process.env.DBX_MODEL_CATALOG_PATH = catalogPath;
+    const requests: Array<{ path: string; query?: Record<string, string> }> = [];
+    const host = new URL(`https://${crypto.randomUUID()}.cloud.databricks.com`);
+    const client = {
+      getHost: () => Promise.resolve(host),
+      authenticate: (headers: Headers) => {
+        headers.set("authorization", "Bearer test");
+        return Promise.resolve();
+      },
+      request: (request: { path: string; query?: Record<string, string> }) => {
+        requests.push(request);
+        return Promise.resolve(
+          Response.json({
+            model_services: [
+              {
+                name: "model-services/system.ai.image-service",
+                config: {
+                  routing: {
+                    destinations: [
+                      {
+                        name: "system.ai.databricks-image-test",
+                        pay_per_token_config: {
+                          model: "models/system.ai.databricks-image-test",
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          }),
+        );
+      },
+      modelServing: {
+        listInferenceEndpoints: () => Promise.resolve({ endpoints: [] }),
+      },
+    } as unknown as WorkspaceClient;
+
+    try {
+      await closeModelCatalogs();
+      const models = await buildImageModels({}, undefined, { workspaceClient: client });
+      assert.deepEqual(
+        models.map(({ modelId }) => modelId),
+        ["system.ai.image-service"],
+      );
+      assert.deepEqual(requests, [
+        {
+          method: "GET",
+          path: "/api/2.1/unity-catalog/model-services",
+          query: { parent: "schemas/system.ai", page_size: "100", view: "FULL" },
+        },
+      ]);
+    } finally {
+      await closeModelCatalogs();
+      if (previousCatalogPath === undefined) delete process.env.DBX_MODEL_CATALOG_PATH;
+      else process.env.DBX_MODEL_CATALOG_PATH = previousCatalogPath;
+      await rm(directory, { force: true, recursive: true });
+    }
   });
 
   it("prefers the request-scoped OBO client", () => {

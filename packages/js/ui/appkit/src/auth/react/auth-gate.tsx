@@ -1,4 +1,4 @@
-import { Button, Input, Label, Switch } from "@databricks/appkit-ui/react";
+import { Button, Input, Label } from "@databricks/appkit-ui/react";
 import {
   browser,
   type PasskeyOperation,
@@ -10,6 +10,7 @@ import {
   beginPasskeyEnrollment,
 } from "@dbx-tools/shared-auth";
 import { parseEmails, isEmail } from "@dbx-tools/shared-core";
+import { KeyRoundIcon } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -264,35 +265,35 @@ export function AuthGate({
         ) : phase === "code" ? (
           <form onSubmit={verifyCode} className="space-y-3">
             <Label htmlFor={`${id}-code`}>Verification code</Label>
-            <Input
-              id={`${id}-code`}
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              placeholder="6-digit code"
-              maxLength={6}
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
-              className="h-11 text-base md:text-base"
-              required
-            />
-            {passkeysEnabled ? (
-              <Label
-                htmlFor={`${id}-create-passkey`}
-                className="flex min-h-11 items-center justify-between gap-3"
-              >
-                Create passkey
-                <Switch
-                  id={`${id}-create-passkey`}
+            <div className="flex items-center gap-2">
+              <Input
+                id={`${id}-code`}
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                placeholder="6-digit code"
+                maxLength={6}
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                className="h-11 min-w-0 flex-1 text-base md:text-base"
+                required
+              />
+              {passkeysEnabled ? (
+                <Button
                   type="button"
-                  checked={createPasskey}
+                  variant="outline"
+                  className={`size-11 shrink-0 p-0 ${createPasskey ? "border-primary bg-primary/10 text-primary" : ""}`}
                   disabled={busy}
-                  onCheckedChange={setCreatePasskey}
+                  onClick={() => setCreatePasskey((current) => !current)}
                   aria-label="Create a passkey after sign-in"
-                />
-              </Label>
-            ) : null}
+                  aria-pressed={createPasskey}
+                  title="Create a passkey after sign-in"
+                >
+                  <KeyRoundIcon className="size-5" aria-hidden="true" />
+                </Button>
+              ) : null}
+            </div>
             <Button type="submit" disabled={busy} className="h-11 w-full">
               Verify
             </Button>

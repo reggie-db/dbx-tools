@@ -15,7 +15,6 @@ import {
   type BrandGenerationRequest,
   type BrandGenerationRun,
   type BrandHistoryEntry,
-  type BrandPackage,
   type GeneratorPluginClient,
 } from "@dbx-tools/shared-generator";
 import { IconTooltipButton } from "@dbx-tools/ui/react";
@@ -23,6 +22,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  LoaderCircle,
   Pencil,
   Plus,
   SlidersHorizontal,
@@ -37,7 +37,14 @@ interface BrandGeneratorProps {
   client: GeneratorPluginClient;
   activeBrand: BrandContext;
   onApply: (brand: BrandContext) => void;
+  onPreviewAvailabilityChange?: (available: boolean) => void;
   editor?: ReactNode;
+}
+
+interface ObservedBrandRun {
+  snapshot: BrandGenerationRun;
+  connected: boolean;
+  error?: string;
 }
 
 const matchesBrandRequest = (entry: BrandHistoryEntry, request: BrandGenerationRequest) =>
@@ -46,18 +53,31 @@ const matchesBrandRequest = (entry: BrandHistoryEntry, request: BrandGenerationR
     (!entry.request.website || entry.request.website === request.website) &&
     entry.request.prompt === request.prompt);
 
-export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGeneratorProps) {
+const runValue = (runId: string) => `run:${runId}`;
+const historyValue = (historyId: string) => `history:${historyId}`;
+const BUILT_IN_BRAND_VALUE = "built-in:dbx-tools";
+const runPackage = (run: BrandGenerationRun | undefined) =>
+  run?.events
+    .slice()
+    .reverse()
+    .find((event) => event.type === "result")?.package;
+
+export function BrandGenerator({
+  client,
+  activeBrand,
+  onApply,
+  onPreviewAvailabilityChange,
+  editor,
+}: BrandGeneratorProps) {
   const componentId = useId();
   const [composerMode, setComposerMode] = useState<"new" | "update">();
   const [name, setName] = useState("");
   const [website, setWebsite] = useState("");
   const [brief, setBrief] = useState("");
-  const [request, setRequest] = useState<BrandGenerationRequest>();
-  const [activity, setActivity] = useState<BrandGenerationProgressEvent[]>([]);
-  const [status, setStatus] = useState<BrandGenerationRun["status"] | "idle">("idle");
-  const [error, setError] = useState<string>();
-  const [connected, setConnected] = useState(true);
-  const [draftPackage, setDraftPackage] = useState<BrandPackage>();
+  const [runs, setRuns] = useState<Record<string, ObservedBrandRun>>({});
+  const [selectedRunId, setSelectedRunId] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string>();
   const [history, setHistory] = useState<BrandHistoryEntry[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [historyError, setHistoryError] = useState<string>();
@@ -67,101 +87,163 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
-  const [activitySelectionVersion, setActivitySelectionVersion] = useState<number>();
-  const selectionVersion = useRef(0);
+  const selectionRef = useRef("");
   const initializedHistory = useRef(false);
   const initialBrandName = useRef(activeBrand.name);
-  const abortRef = useRef<AbortController | undefined>(undefined);
-  const runIdRef = useRef<string | undefined>(undefined);
-  const historyAbortRef = useRef<AbortController | undefined>(undefined);
-  const running = status === "running";
-  const selectedEntry = history.find((entry) => entry.id === selectedHistory);
-  const showingRun =
-    activitySelectionVersion === selectionVersion.current ||
-    Boolean(selectedEntry && request && matchesBrandRequest(selectedEntry, request));
-  const generated = selectedEntry?.package ?? draftPackage;
-  const changed = Boolean(
-    generated && JSON.stringify(generated.brand) !== JSON.stringify(activeBrand),
+  const runControllers = useRef(new Map<string, AbortController>());
+  const observedRuns = Object.values(runs);
+  const activeRuns = observedRuns.filter(({ snapshot }) => snapshot.status === "running");
+  const visibleRuns = observedRuns.filter(
+    ({ snapshot }) => snapshot.status === "running" || snapshot.id === selectedRunId,
   );
+  const selectedObservedRun = selectedRunId ? runs[selectedRunId] : undefined;
+  const selectedRun = selectedObservedRun?.snapshot;
+  const selectedEntry = history.find(
+    (entry) => entry.id === (selectedRun?.request.historyId ?? selectedHistory),
+  );
+  const selectedResult = runPackage(selectedRun);
+  const selectedActivity =
+    selectedRun?.events.filter(
+      (event): event is BrandGenerationProgressEvent => event.type === "progress",
+    ) ?? [];
+  const generated = selectedRun
+    ? (selectedResult ?? selectedEntry?.package)
+    : selectedEntry?.package;
+  const previewBrand = generated ? (selectedResult?.brand ?? activeBrand) : undefined;
+  const running = selectedRun?.status === "running";
+  const showingRun = Boolean(selectedRun);
+  const builtInSelected = !selectedRunId && !selectedHistory && composerMode !== "new";
+  const selectedBrandUpdating = Boolean(
+    selectedEntry &&
+    activeRuns.some(({ snapshot }) => snapshot.request.historyId === selectedEntry.id),
+  );
+  const confirmingDelete = Boolean(selectedEntry && confirmDeleteId === selectedEntry.id);
+  const deleteActionLabel = deleting
+    ? "Deleting brand"
+    : confirmingDelete
+      ? "Confirm delete brand"
+      : "Delete brand";
+  const changed = Boolean(
+    selectedEntry &&
+    !selectedRun &&
+    generated &&
+    JSON.stringify(generated.brand) !== JSON.stringify(activeBrand),
+  );
+  const previewAvailable = !historyLoaded || builtInSelected || Boolean(previewBrand);
+
+  useEffect(() => {
+    onPreviewAvailabilityChange?.(previewAvailable);
+  }, [onPreviewAvailabilityChange, previewAvailable]);
 
   const selectEntry = useCallback(
     (entry: BrandHistoryEntry | undefined) => {
-      selectionVersion.current += 1;
+      selectionRef.current = entry ? historyValue(entry.id) : "new";
+      setSelectedRunId("");
       setSelectedHistory(entry?.id ?? "");
       setName(entry ? (entry.request.name ?? entry.package.brand.name) : "");
       setWebsite(entry ? (entry.request.website ?? entry.package.brand.links.website) : "");
       setBrief(entry?.request.prompt ?? "");
+      setStartError(undefined);
       setSaveError(undefined);
       setDeleteError(undefined);
       setConfirmDeleteId(undefined);
-      setDraftPackage(undefined);
       setComposerMode(entry ? undefined : "new");
       if (entry) onApply(entry.package.brand);
     },
     [onApply],
   );
 
-  const refreshHistory = useCallback(async () => {
-    historyAbortRef.current?.abort();
-    const controller = new AbortController();
-    historyAbortRef.current = controller;
-    try {
-      const entries = await client.brandHistory({ signal: controller.signal });
-      if (!controller.signal.aborted) {
-        setHistory(entries);
-        setHistoryError(undefined);
-        return entries;
+  const selectBuiltInBrand = useCallback(() => {
+    selectionRef.current = BUILT_IN_BRAND_VALUE;
+    setSelectedRunId("");
+    setSelectedHistory("");
+    setName("");
+    setWebsite("");
+    setBrief("");
+    setStartError(undefined);
+    setSaveError(undefined);
+    setDeleteError(undefined);
+    setConfirmDeleteId(undefined);
+    setComposerMode(undefined);
+    onApply(defaultBrandContext);
+  }, [onApply]);
+
+  const refreshHistory = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const entries = await client.brandHistory({ signal });
+        if (!signal?.aborted) {
+          setHistory(entries);
+          setHistoryError(undefined);
+          return entries;
+        }
+      } catch (cause) {
+        if (!signal?.aborted) setHistoryError(errorMessage(cause));
       }
-    } catch (cause) {
-      if (!controller.signal.aborted) setHistoryError(errorMessage(cause));
-    }
-    return undefined;
-  }, [client]);
+      return undefined;
+    },
+    [client],
+  );
 
   const observeRun = useCallback(
-    async (
-      initial: BrandGenerationRun,
-      controller: AbortController,
-      observedSelectionVersion?: number,
-    ) => {
-      runIdRef.current = initial.id;
-      setRequest(initial.request);
-      setActivitySelectionVersion(observedSelectionVersion);
-      setError(undefined);
-      setStatus(initial.status);
-      for await (const run of client.watchBrandRun(initial, {
-        signal: controller.signal,
-        onConnectionChange: (value) => {
-          if (!controller.signal.aborted) setConnected(value);
-        },
-      })) {
-        if (controller.signal.aborted) return;
-        const events = run.events.filter(
-          (event): event is BrandGenerationProgressEvent => event.type === "progress",
-        );
-        setActivity(events);
-        for (const event of run.events) {
-          if (event.type === "error") setError(event.message);
-          if (
-            event.type === "result" &&
-            observedSelectionVersion !== undefined &&
-            selectionVersion.current === observedSelectionVersion
-          ) {
-            setDraftPackage(event.package);
-            onApply(event.package.brand);
+    async (initial: BrandGenerationRun, controller: AbortController) => {
+      setRuns((current) => ({
+        ...current,
+        [initial.id]: { snapshot: initial, connected: true },
+      }));
+      try {
+        for await (const run of client.watchBrandRun(initial, {
+          signal: controller.signal,
+          onConnectionChange: (connected) => {
+            if (controller.signal.aborted) return;
+            setRuns((current) => {
+              const observed = current[initial.id];
+              return observed ? { ...current, [initial.id]: { ...observed, connected } } : current;
+            });
+          },
+        })) {
+          if (controller.signal.aborted) return;
+          const runError = run.events
+            .slice()
+            .reverse()
+            .find((event) => event.type === "error")?.message;
+          setRuns((current) => ({
+            ...current,
+            [run.id]: {
+              snapshot: run,
+              connected: current[run.id]?.connected ?? true,
+              ...(runError ? { error: runError } : {}),
+            },
+          }));
+          const result = runPackage(run);
+          if (result && selectionRef.current === runValue(run.id)) onApply(result.brand);
+          if (run.status === "complete") {
+            const entries = await refreshHistory(controller.signal);
+            if (entries && selectionRef.current === runValue(run.id)) {
+              const entry = entries.find((item) => matchesBrandRequest(item, run.request));
+              if (entry) selectEntry(entry);
+            }
           }
         }
-        setStatus(run.status);
-        if (run.status === "complete") {
-          const entries = await refreshHistory();
-          if (
-            entries &&
-            observedSelectionVersion !== undefined &&
-            selectionVersion.current === observedSelectionVersion
-          ) {
-            const entry = entries.find((item) => matchesBrandRequest(item, run.request));
-            if (entry) selectEntry(entry);
-          }
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setRuns((current) => {
+            const observed = current[initial.id];
+            return observed
+              ? {
+                  ...current,
+                  [initial.id]: {
+                    snapshot: { ...observed.snapshot, status: "error" },
+                    connected: observed.connected,
+                    error: errorMessage(cause),
+                  },
+                }
+              : current;
+          });
+        }
+      } finally {
+        if (runControllers.current.get(initial.id) === controller) {
+          runControllers.current.delete(initial.id);
         }
       }
     },
@@ -170,49 +252,47 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
 
   useEffect(() => {
     const controller = new AbortController();
-    abortRef.current = controller;
-    void refreshHistory()
+    void refreshHistory(controller.signal)
       .then(async (entries) => {
         if (controller.signal.aborted) return;
         let initialEntry: BrandHistoryEntry | undefined;
         if (!initializedHistory.current) {
           initializedHistory.current = true;
-          if (selectionVersion.current === 0) {
+          if (!selectionRef.current) {
             initialEntry =
               entries?.find((item) => item.package.brand.name === initialBrandName.current) ??
               entries?.[0];
             if (initialEntry) selectEntry(initialEntry);
-            else setComposerMode("new");
+            else selectBuiltInBrand();
           }
         }
         setHistoryLoaded(true);
-        const resumedSelectionVersion = selectionVersion.current;
-        const run = await client.brandRun({ signal: controller.signal });
-        if (run && !controller.signal.aborted) {
-          const matchesSelection =
-            selectionVersion.current === resumedSelectionVersion &&
-            (initialEntry
-              ? matchesBrandRequest(initialEntry, run.request)
-              : selectionVersion.current === 0);
-          await observeRun(run, controller, matchesSelection ? resumedSelectionVersion : undefined);
+        const active = await client.brandRuns({ signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const selectedActive = initialEntry
+          ? active.find((run) => matchesBrandRequest(initialEntry, run.request))
+          : active[0];
+        if (selectedActive) {
+          selectionRef.current = runValue(selectedActive.id);
+          setSelectedRunId(selectedActive.id);
+          setSelectedHistory(selectedActive.request.historyId ?? "");
+          setComposerMode(undefined);
+        }
+        for (const run of active) {
+          const runController = new AbortController();
+          runControllers.current.set(run.id, runController);
+          void observeRun(run, runController);
         }
       })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(errorMessage(cause));
-          setStatus("error");
-        }
-      })
-      .finally(() => {
-        if (abortRef.current === controller) abortRef.current = undefined;
+        if (!controller.signal.aborted) setStartError(errorMessage(cause));
       });
     return () => {
       controller.abort();
-      abortRef.current?.abort();
-      abortRef.current = undefined;
-      historyAbortRef.current?.abort();
+      for (const runController of runControllers.current.values()) runController.abort();
+      runControllers.current.clear();
     };
-  }, [client, observeRun, refreshHistory, selectEntry]);
+  }, [client, observeRun, refreshHistory, selectBuiltInBrand, selectEntry]);
 
   const saveChanges = async () => {
     if (!selectedEntry || saving) return;
@@ -228,10 +308,32 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
     }
   };
 
+  const selectObservedRun = useCallback(
+    (runId: string) => {
+      const observed = runs[runId];
+      if (!observed) return;
+      const { snapshot } = observed;
+      selectionRef.current = runValue(runId);
+      setSelectedRunId(runId);
+      setSelectedHistory(snapshot.request.historyId ?? "");
+      setName(snapshot.request.name ?? "");
+      setWebsite(snapshot.request.website ?? "");
+      setBrief(snapshot.request.prompt ?? "");
+      setComposerMode(undefined);
+      setStartError(undefined);
+      setSaveError(undefined);
+      setDeleteError(undefined);
+      setConfirmDeleteId(undefined);
+      const existing = history.find((entry) => entry.id === snapshot.request.historyId);
+      const generatedPackage = runPackage(snapshot) ?? existing?.package;
+      if (generatedPackage) onApply(generatedPackage.brand);
+    },
+    [history, onApply, runs],
+  );
+
   const generate = async (event?: React.FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
-    if (abortRef.current) return;
-    setActivitySelectionVersion(selectionVersion.current);
+    if (starting) return;
     const input = BrandGenerationRequestSchema.safeParse({
       ...(selectedEntry ? { historyId: selectedEntry.id } : {}),
       ...(name.trim() ? { name: name.trim() } : {}),
@@ -239,32 +341,28 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
       ...(brief.trim() ? { prompt: brief.trim() } : {}),
     });
     if (!input.success) {
-      setError(input.error.issues.map((issue) => issue.message).join(" "));
-      setStatus("error");
+      setStartError(input.error.issues.map((issue) => issue.message).join(" "));
       return;
     }
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setRequest(input.data);
-    setStatus("running");
-    setError(undefined);
-    setConnected(true);
-    setActivity([]);
-    const generatedSelectionVersion = selectionVersion.current;
+    setStarting(true);
+    setStartError(undefined);
     try {
-      const run = await client.startBrandRun(input.data, { signal: controller.signal });
-      if (!controller.signal.aborted) {
-        await observeRun(run, controller, generatedSelectionVersion);
-      }
+      const run = await client.startBrandRun(input.data);
+      const controller = new AbortController();
+      runControllers.current.set(run.id, controller);
+      selectionRef.current = runValue(run.id);
+      setSelectedRunId(run.id);
+      setSelectedHistory(run.request.historyId ?? "");
+      setComposerMode(undefined);
+      setRuns((current) => ({
+        ...current,
+        [run.id]: { snapshot: run, connected: true },
+      }));
+      void observeRun(run, controller);
     } catch (cause) {
-      if (!controller.signal.aborted) {
-        setError(errorMessage(cause));
-        setStatus("error");
-      }
+      setStartError(errorMessage(cause));
     } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = undefined;
-      }
+      setStarting(false);
     }
   };
 
@@ -276,13 +374,13 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
     }
     setDeleting(true);
     setDeleteError(undefined);
-    const deletedSelectionVersion = selectionVersion.current;
+    const deletedSelection = selectionRef.current;
     try {
       const entries = await client.deleteBrandHistory({ id: selectedEntry.id });
       setHistory(entries);
-      if (selectionVersion.current === deletedSelectionVersion) {
-        selectEntry(entries[0]);
-        if (!entries.length) onApply(defaultBrandContext);
+      if (selectionRef.current === deletedSelection) {
+        if (entries[0]) selectEntry(entries[0]);
+        else selectBuiltInBrand();
       }
     } catch (cause) {
       setDeleteError(errorMessage(cause));
@@ -300,10 +398,28 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
         </h1>
         <div className="brand-studio-actions">
           <Select
-            value={historyLoaded ? selectedHistory : "loading"}
-            disabled={!historyLoaded || history.length === 0}
+            value={
+              historyLoaded
+                ? selectedRunId
+                  ? runValue(selectedRunId)
+                  : selectedHistory
+                    ? historyValue(selectedHistory)
+                    : builtInSelected
+                      ? BUILT_IN_BRAND_VALUE
+                      : ""
+                : "loading"
+            }
+            disabled={!historyLoaded}
             onValueChange={(value) => {
-              const entry = history.find((item) => item.id === value);
+              if (value === BUILT_IN_BRAND_VALUE) {
+                selectBuiltInBrand();
+                return;
+              }
+              if (value.startsWith("run:")) {
+                selectObservedRun(value.slice(4));
+                return;
+              }
+              const entry = history.find((item) => historyValue(item.id) === value);
               selectEntry(entry);
             }}
           >
@@ -312,8 +428,24 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
             </SelectTrigger>
             <SelectContent>
               {!historyLoaded ? <SelectItem value="loading">Loading brands…</SelectItem> : null}
+              {historyLoaded ? (
+                <SelectItem value={BUILT_IN_BRAND_VALUE}>dbx tools</SelectItem>
+              ) : null}
+              {visibleRuns.map(({ snapshot }) => (
+                <SelectItem key={runValue(snapshot.id)} value={runValue(snapshot.id)}>
+                  <span className="flex min-w-0 items-center gap-2">
+                    {snapshot.status === "running" ? (
+                      <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                    ) : null}
+                    <span className="truncate">
+                      {snapshot.request.name ?? "Brand request"}
+                      {snapshot.status === "running" ? " · Generating" : ` · ${snapshot.status}`}
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
               {history.map((entry) => (
-                <SelectItem key={entry.id} value={entry.id}>
+                <SelectItem key={historyValue(entry.id)} value={historyValue(entry.id)}>
                   {entry.package.brand.name}
                 </SelectItem>
               ))}
@@ -331,8 +463,11 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
             tooltip="Update brand"
             variant="outline"
             className="brand-toolbar-action"
-            disabled={!selectedEntry || running}
+            disabled={!selectedEntry || selectedBrandUpdating}
             onClick={() => {
+              selectionRef.current = historyValue(selectedEntry!.id);
+              setSelectedRunId("");
+              setSelectedHistory(selectedEntry!.id);
               setName(activeBrand.name);
               setWebsite(activeBrand.links.website);
               setComposerMode("update");
@@ -341,19 +476,17 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
             <Pencil className="size-4" aria-hidden="true" />
           </IconTooltipButton>
           <IconTooltipButton
-            tooltip={confirmDeleteId === selectedHistory ? "Confirm delete brand" : "Delete brand"}
-            variant={confirmDeleteId === selectedHistory ? "destructive" : "outline"}
+            tooltip={deleteActionLabel}
+            variant={confirmingDelete || deleting ? "destructive" : "outline"}
             className="brand-toolbar-action"
-            disabled={
-              !selectedEntry || deleting || (running && request?.historyId === selectedHistory)
-            }
-            aria-label={
-              confirmDeleteId === selectedHistory ? "Confirm delete brand" : "Delete brand"
-            }
+            disabled={!selectedEntry || deleting || selectedBrandUpdating}
+            aria-label={deleteActionLabel}
             onBlur={() => setConfirmDeleteId(undefined)}
             onClick={() => void deleteSelected()}
           >
-            {confirmDeleteId === selectedHistory ? (
+            {deleting ? (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            ) : confirmingDelete ? (
               <Check className="size-4" aria-hidden="true" />
             ) : (
               <Trash2 className="size-4" aria-hidden="true" />
@@ -371,20 +504,22 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
           className={showingRun && running ? "brand-running-request" : "brand-research-composer"}
           aria-label="Brand generation controls"
         >
-          {showingRun && running && request ? (
+          {showingRun && running && selectedRun ? (
             <div className="brand-submitted-request" aria-label="Submitted request">
               <div className="min-w-0 flex-1">
-                {request.website || request.prompt ? (
+                {selectedRun.request.website || selectedRun.request.prompt ? (
                   <details className="brand-request-details">
                     <summary>
-                      <span className="truncate">{request.name ?? "Request details"}</span>
+                      <span className="truncate">
+                        {selectedRun.request.name ?? "Request details"}
+                      </span>
                       <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
                     </summary>
-                    {request.website ? <p>{request.website}</p> : null}
-                    {request.prompt ? <p>{request.prompt}</p> : null}
+                    {selectedRun.request.website ? <p>{selectedRun.request.website}</p> : null}
+                    {selectedRun.request.prompt ? <p>{selectedRun.request.prompt}</p> : null}
                   </details>
                 ) : (
-                  <p className="truncate text-sm">{request.name}</p>
+                  <p className="truncate text-sm">{selectedRun.request.name}</p>
                 )}
               </div>
               <Button
@@ -393,15 +528,30 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
                 className="brand-touch-target"
                 aria-label="Cancel generation"
                 onClick={async () => {
-                  const id = runIdRef.current;
-                  if (!id) return;
                   try {
-                    await client.cancelBrandRun(id);
-                    abortRef.current?.abort();
-                    abortRef.current = undefined;
-                    setStatus("cancelled");
+                    const cancelled = await client.cancelBrandRun(selectedRun.id);
+                    runControllers.current.get(selectedRun.id)?.abort();
+                    runControllers.current.delete(selectedRun.id);
+                    setRuns((current) => ({
+                      ...current,
+                      [selectedRun.id]: {
+                        snapshot: cancelled,
+                        connected: true,
+                      },
+                    }));
                   } catch (cause) {
-                    setError(`Could not cancel generation: ${errorMessage(cause)}`);
+                    setRuns((current) => {
+                      const observed = current[selectedRun.id];
+                      return observed
+                        ? {
+                            ...current,
+                            [selectedRun.id]: {
+                              ...observed,
+                              error: `Could not cancel generation: ${errorMessage(cause)}`,
+                            },
+                          }
+                        : current;
+                    });
                   }
                 }}
               >
@@ -429,9 +579,9 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
                   <Button
                     type="submit"
                     className="brand-touch-target"
-                    disabled={running || (!name.trim() && !brief.trim())}
+                    disabled={starting || (!name.trim() && !brief.trim())}
                   >
-                    {composerMode === "update" ? "Update" : "Generate"}{" "}
+                    {starting ? "Starting…" : composerMode === "update" ? "Update" : "Generate"}{" "}
                     <ArrowRight className="size-4" aria-hidden="true" />
                   </Button>
                   {composerMode === "update" ? (
@@ -484,6 +634,11 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
                   </div>
                 </details>
               </form>
+              {startError ? (
+                <p className="mt-2 text-sm text-destructive" role="alert">
+                  Could not start generation: {startError}
+                </p>
+              ) : null}
               {editor ? (
                 <details className="brand-theme-editor">
                   <summary className="cursor-pointer text-sm font-medium">
@@ -522,11 +677,11 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
       ) : null}
       {showingRun || selectedEntry?.events?.length ? (
         <BrandGenerationActivity
-          key={selectedHistory || "new"}
-          events={showingRun ? activity : (selectedEntry?.events ?? [])}
-          status={showingRun ? status : "complete"}
-          connected={!showingRun || connected}
-          error={showingRun ? error : undefined}
+          key={selectedRunId || selectedHistory || "new"}
+          events={showingRun ? selectedActivity : (selectedEntry?.events ?? [])}
+          status={showingRun ? selectedRun!.status : "complete"}
+          connected={!showingRun || (selectedObservedRun?.connected ?? true)}
+          error={showingRun ? selectedObservedRun?.error : undefined}
           presentation="compact"
         />
       ) : selectedEntry ? (
@@ -557,11 +712,13 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
           </Button>
         </div>
       ) : null}
-      <BrandPackagePreview
-        brand={activeBrand}
-        brandPackage={generated}
-        pending={showingRun && running}
-      />
+      {previewBrand && generated ? (
+        <BrandPackagePreview
+          brand={previewBrand}
+          brandPackage={generated}
+          pending={showingRun && running && Boolean(selectedEntry)}
+        />
+      ) : null}
     </section>
   );
 }

@@ -71,7 +71,7 @@ export type PortrConfig = z.output<typeof PortrConfigSchema>;
 export function resolvePortrConfig(opts: PortrOptions): PortrConfig | undefined {
   const options = PortrOptionsSchema.parse(opts);
   // PORTR_* is upstream portr's own namespace, so it keeps its name.
-  const token = string(options.token, "PORTR_TOKEN");
+  const token = string(options.token, "PORTR_TOKEN", TUNNEL_CONFIG);
   const domain = string(options.publicDomain, "TUNNEL_PUBLIC_DOMAIN", TUNNEL_CONFIG);
   if (!token) return undefined;
   let subdomain = options.subdomain;
@@ -80,9 +80,9 @@ export function resolvePortrConfig(opts: PortrOptions): PortrConfig | undefined 
     subdomain ??= domain.split(".")[0];
     server = domain.slice(domain.indexOf(".") + 1);
   }
-  server ??= text("PORTR_SERVER");
+  server ??= text("PORTR_SERVER", TUNNEL_CONFIG);
   if (!subdomain || !server || server === domain) return undefined;
-  const sshUrl = string(options.sshUrl, "PORTR_SSH_URL") ?? `${server}:4444`;
+  const sshUrl = string(options.sshUrl, "PORTR_SSH_URL", TUNNEL_CONFIG) ?? `${server}:4444`;
   return { subdomain, server, sshUrl, token, port: options.port };
 }
 

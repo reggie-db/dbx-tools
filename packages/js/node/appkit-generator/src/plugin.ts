@@ -28,7 +28,9 @@ import {
   BrandGenerationEventSchema,
   BrandGenerationRequestSchema,
   BrandGenerationRunSchema,
+  BrandGenerationRunQuerySchema,
   BrandGenerationRunResponseSchema,
+  BrandGenerationRunsResponseSchema,
   BrandPackageSchema,
   CancelBrandGenerationRequestSchema,
   DeleteBrandHistoryRequestSchema,
@@ -198,10 +200,31 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
       method: "get",
       path: GENERATOR_ROUTES.brandRun,
       handler: async (req, res) => {
+        const parsed = BrandGenerationRunQuerySchema.safeParse(req.query);
+        if (!parsed.success) {
+          res.status(400).json({ error: "Enter a valid generation run identifier." });
+          return;
+        }
+        const userKey = this.brandHistoryUser(req);
         res.setHeader("Cache-Control", "no-store");
         res.json(
           BrandGenerationRunResponseSchema.parse({
-            run: await this.latestBrandRun(this.brandHistoryUser(req)),
+            run: parsed.data.id
+              ? await this.readBrandRun(userKey, parsed.data.id)
+              : await this.latestBrandRun(userKey),
+          }),
+        );
+      },
+    });
+    this.route(router, {
+      name: "brandRuns",
+      method: "get",
+      path: GENERATOR_ROUTES.brandRuns,
+      handler: async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        res.json(
+          BrandGenerationRunsResponseSchema.parse({
+            runs: await this.runningBrandRuns(this.brandHistoryUser(req)),
           }),
         );
       },
@@ -231,8 +254,8 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           return;
         }
         const userKey = this.brandHistoryUser(req);
-        const snapshot = await this.latestBrandRun(userKey);
-        if (!snapshot || snapshot.id !== parsed.data.id) {
+        const snapshot = await this.readBrandRun(userKey, parsed.data.id);
+        if (!snapshot) {
           res.status(404).json({ error: "Brand generation was not found." });
           return;
         }
@@ -243,7 +266,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           });
           await run.cancel();
         }
-        res.json(BrandGenerationRunSchema.parse(await this.latestBrandRun(userKey)));
+        res.json(BrandGenerationRunSchema.parse(await this.readBrandRun(userKey, snapshot.id)));
       },
     });
     this.route(router, {
@@ -291,8 +314,8 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           return;
         }
         const userKey = this.brandHistoryUser(req);
-        const run = await this.latestBrandRun(userKey);
-        if (run?.status === "running" && run.request.historyId === parsed.data.id) {
+        const runs = await this.runningBrandRuns(userKey);
+        if (runs.some((run) => run.request.historyId === parsed.data.id)) {
           res.status(409).json({ error: "Cancel this brand's update before deleting it." });
           return;
         }
@@ -351,8 +374,6 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
     request: BrandGenerationRequest,
   ): Promise<BrandGenerationRun> {
     return withProcessLock([BRAND_WORKFLOW_KEY, userKey], async () => {
-      const previous = await this.latestBrandRun(userKey);
-      if (previous?.status === "running") return previous;
       if (
         request.historyId &&
         !(await this.readBrandHistory(userKey)).some(({ id }) => id === request.historyId)
@@ -392,6 +413,22 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
     });
     const latest = runs[0];
     return latest?.resourceId === userKey ? this.readBrandRun(userKey, latest.runId) : null;
+  }
+
+  private async runningBrandRuns(userKey: string): Promise<BrandGenerationRun[]> {
+    const { runs } = await this.requireBrandWorkflow().listWorkflowRuns({
+      resourceId: userKey,
+      status: "running",
+      perPage: false,
+    });
+    const snapshots = await Promise.all(
+      runs
+        .filter((run) => run.resourceId === userKey)
+        .map((run) => this.readBrandRun(userKey, run.runId)),
+    );
+    return snapshots.filter(
+      (run): run is BrandGenerationRun => run !== null && run.status === "running",
+    );
   }
 
   private async readBrandRun(userKey: string, runId: string): Promise<BrandGenerationRun | null> {

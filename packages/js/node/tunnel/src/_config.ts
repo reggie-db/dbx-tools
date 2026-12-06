@@ -1,2 +1,2 @@
-/** Exact environment-only lookup used for canonical tunnel variable names. */
-export const TUNNEL_CONFIG = { scope: [] as const, sources: "env" as const };
+/** Exact tunnel keys from the process environment or the current project's local configuration. */
+export const TUNNEL_CONFIG = { scope: [] as const };

@@ -17,10 +17,8 @@
  */
 
 import type { Interceptor, InterceptorContext } from "@dbx-tools/appkit";
-import { boolean } from "@dbx-tools/core";
 import { log, toError, toNumber, tcpPortOrZeroSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
-import { TUNNEL_CONFIG } from "./_config.ts";
 import { installFrp, resolveFrpConfig, superviseFrp, writeFrpConfig } from "./frp.ts";
 import { startPathProxy } from "./path-proxy.ts";
 import { installPortr, resolvePortrConfig, supervisePortr, writePortrConfig } from "./portr.ts";
@@ -56,12 +54,6 @@ export const TunnelInterceptorOptionsSchema = z
 export type TunnelTransport = z.infer<typeof TunnelTransportSchema>;
 
 export type TunnelInterceptorOptions = z.input<typeof TunnelInterceptorOptionsSchema>;
-
-/**
- * Exact environment flag set by `tunnelDevService` when a development supervisor
- * already runs the tunnel clients. The interceptor then starts none of its own.
- */
-export const TUNNEL_CLIENT_EXTERNAL_ENV = "TUNNEL_CLIENT_EXTERNAL";
 
 /** A started tunnel client and anything it owns, such as an FRP path proxy. */
 export interface TunnelClient {
@@ -105,11 +97,6 @@ export function resolveTunnelTransport(transport?: string): TunnelTransport {
 /** Resolve the public port portr should target: explicit, else the Apps contract. */
 export function resolvePublicPort(port?: number): number {
   return port ?? toNumber(process.env.DATABRICKS_APP_PORT) ?? 8000;
-}
-
-/** Whether a development supervisor already owns this environment's tunnel clients. */
-export function tunnelClientExternal(): boolean {
-  return boolean(undefined, TUNNEL_CLIENT_EXTERNAL_ENV, TUNNEL_CONFIG) ?? false;
 }
 
 /**
@@ -181,10 +168,6 @@ export function tunnelInterceptor(
       process.env.DATABRICKS_HOST ??= ctx.env.databricksHost;
     }
 
-    if (tunnelClientExternal()) {
-      logger.info("tunnel clients are owned by the development supervisor; starting none here");
-      return;
-    }
     const port = resolvePublicPort(options.port);
     const transport = resolveTunnelTransport(options.transport);
     const initializers = startTunnelClients(options, transport, port, runtime);

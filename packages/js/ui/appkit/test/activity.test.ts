@@ -84,7 +84,7 @@ describe("Activity", () => {
     assert.doesNotMatch(html, /<button[^>]*data-slot="activity-summary"/);
   });
 
-  it("shows progress only for a known total", () => {
+  it("shows continuous progress only for a known total", () => {
     const html = renderToStaticMarkup(
       createElement(Activity, {
         items: events(2),
@@ -96,6 +96,22 @@ describe("Activity", () => {
     );
     assert.match(html, /2 of 5/);
     assert.match(html, /<progress[^>]*value="2"[^>]*max="5"/);
+  });
+
+  it("shows discrete stages as horizontal blocks", () => {
+    const html = renderToStaticMarkup(
+      createElement(Activity, {
+        items: events(3),
+        status: "running",
+        label: "Building brand",
+        progress: { completed: 3, total: 5, label: "Stages complete", kind: "stages" },
+        presentation: "expanded",
+      }),
+    );
+    assert.match(html, /3 of 5/);
+    assert.match(html, /data-slot="activity-stage-blocks"/);
+    assert.equal((html.match(/data-complete="true"/g) ?? []).length, 3);
+    assert.doesNotMatch(html, /<progress/);
   });
 
   it("keeps progress and issue controls inside the compact disclosure", () => {

@@ -37,9 +37,18 @@ import {
   smartRouterCandidates,
 } from "@dbx-tools/appkit-model-gateway";
 import { createModelCatalogClient, type ModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
-import { classes, endpointCapabilities, modelCatalog, policy, selection } from "@dbx-tools/model";
 import {
+  classes,
+  endpointCapabilities,
+  image,
+  modelCatalog,
+  policy,
+  selection,
+} from "@dbx-tools/model";
+import {
+  createDatabricksImageModel,
   createDatabricksLanguageModel,
+  type DatabricksImageModel,
   type DatabricksLanguageModel,
 } from "@dbx-tools/model-protocol";
 import { log } from "@dbx-tools/shared-core";
@@ -52,6 +61,7 @@ import {
   isSmartRouterModelId,
 } from "@dbx-tools/shared-model-gateway";
 import { RequestContext } from "@mastra/core/request-context";
+import { z } from "zod";
 
 import { recordActiveTraceAuth, recordActiveTraceModel, withMastraSpan } from "./_telemetry.ts";
 import {
@@ -80,6 +90,59 @@ const MASTRA_AI_DECIDE_RESOLUTION_KEY = "mastra__ai_decide_resolution";
 const modelCatalogs = new Map<string, Promise<ModelCatalogClient>>();
 const workspaceClientIds = new WeakMap<object, string>();
 let nextWorkspaceClientId = 0;
+
+const ModelServiceSchema = z
+  .object({
+    name: z.string().describe("Unity Gateway model-service resource name."),
+    config: z
+      .object({
+        routing: z
+          .object({
+            destinations: z
+              .array(
+                z
+                  .object({
+                    name: z
+                      .string()
+                      .optional()
+                      .describe("Destination identity exposed by the model service."),
+                    pay_per_token_config: z
+                      .object({
+                        model: z.string().describe("Backing pay-per-token model resource name."),
+                      })
+                      .passthrough()
+                      .optional()
+                      .describe("Pay-per-token destination configuration."),
+                  })
+                  .passthrough()
+                  .describe("One model-service routing destination."),
+              )
+              .default([])
+              .describe("Destinations routed by this model service."),
+          })
+          .passthrough()
+          .describe("Model-service routing configuration."),
+      })
+      .passthrough()
+      .optional()
+      .describe("Full model-service configuration when requested."),
+  })
+  .passthrough()
+  .describe("One Unity Gateway model service accessible to the current identity.");
+
+const ModelServiceListResponseSchema = z
+  .object({
+    model_services: z
+      .array(ModelServiceSchema)
+      .default([])
+      .describe("Accessible model services in the requested Unity Catalog parent."),
+    next_page_token: z
+      .string()
+      .optional()
+      .describe("Opaque token for the next model-service page."),
+  })
+  .passthrough()
+  .describe("Paginated Unity Gateway model-service listing.");
 
 interface SmartRouterModelResolution {
   readonly modelId: string;
@@ -145,6 +208,12 @@ export interface BuildModelOverrides {
   workspaceClient?: WorkspaceClient;
 }
 
+/** Optional workspace override accepted by image-model discovery. */
+export interface BuildImageModelOverrides {
+  /** Explicit workspace client for standalone callers such as CLIs. */
+  workspaceClient?: WorkspaceClient;
+}
+
 /** Resolved workspace client and the authentication mode backing it. */
 interface ResolvedModelWorkspaceClient {
   client: WorkspaceClient;
@@ -200,6 +269,45 @@ function workspaceClientIdentity(client: WorkspaceClient): string {
     workspaceClientIds.set(object, identity);
   }
   return identity;
+}
+
+async function accessibleImageModelServices(
+  client: WorkspaceClient,
+): Promise<image.AvailableImageModelService[]> {
+  const services: image.AvailableImageModelService[] = [];
+  const seenTokens = new Set<string>();
+  let pageToken: string | undefined;
+  do {
+    const response = await client.request({
+      method: "GET",
+      path: "/api/2.1/unity-catalog/model-services",
+      query: {
+        parent: "schemas/system.ai",
+        page_size: "100",
+        view: "FULL",
+        ...(pageToken ? { page_token: pageToken } : {}),
+      },
+    });
+    const page = ModelServiceListResponseSchema.parse(await response.json());
+    services.push(
+      ...page.model_services.map(({ name, config }) => ({
+        modelId: name.replace(/^model-services\//, ""),
+        identities: [
+          name,
+          ...(config?.routing.destinations.flatMap((destination) => [
+            ...(destination.name ? [destination.name] : []),
+            ...(destination.pay_per_token_config?.model
+              ? [destination.pay_per_token_config.model]
+              : []),
+          ]) ?? []),
+        ],
+      })),
+    );
+    pageToken = page.next_page_token?.trim() || undefined;
+    if (pageToken && seenTokens.has(pageToken)) break;
+    if (pageToken) seenTokens.add(pageToken);
+  } while (pageToken);
+  return services;
 }
 
 function modelCatalogClient(
@@ -493,6 +601,56 @@ export async function buildModel(
     headers: Object.fromEntries(headers.entries()),
     providerName: config.providerId ?? "openai",
   });
+}
+
+/** Resolve every usable image-generation model, best-first, from the runtime catalog. */
+export async function buildImageModels(
+  config: MastraPluginConfig,
+  requestContext?: RequestContext,
+  overrides: BuildImageModelOverrides = {},
+): Promise<DatabricksImageModel[]> {
+  const context = requestContext ?? new RequestContext();
+  const resolved = overrides.workspaceClient
+    ? {
+        client: overrides.workspaceClient,
+        auth: "service-principal" as const,
+        catalogIdentity: workspaceClientIdentity(overrides.workspaceClient),
+      }
+    : resolveModelWorkspaceContext(context);
+  const { client, auth, catalogIdentity } = resolved;
+  recordActiveTraceAuth(auth);
+  const host = await withMastraSpan("mastra.image_model.workspace_host", {}, () =>
+    client.getHost(),
+  );
+  const headers = new Headers();
+  await withMastraSpan(
+    "mastra.image_model.authenticate",
+    { "appkit.mastra.model.auth": auth },
+    () => client.authenticate(headers),
+  );
+  const serving = resolveServingConfig(config);
+  const catalog = await modelCatalogClient(client, host, catalogIdentity, serving.ttlMs);
+  let modelServices: image.AvailableImageModelService[] = [];
+  try {
+    modelServices = await accessibleImageModelServices(client);
+  } catch (error) {
+    log.logger(config).warn("image model-service discovery failed", { error });
+  }
+  const candidates = image.imageGenerationModelCandidates(
+    await catalog.effectiveCatalog(),
+    modelServices,
+  );
+  log.logger(config).debug("image models selected", {
+    models: candidates.map(({ modelId, source }) => ({ modelId, source })),
+  });
+  return candidates.map(({ modelId }) =>
+    createDatabricksImageModel({
+      modelId,
+      host: host.toString(),
+      headers: Object.fromEntries(headers.entries()),
+      providerName: config.providerId ?? "databricks",
+    }),
+  );
 }
 
 /** Append virtual model routers only after their memoized live probes succeed. */

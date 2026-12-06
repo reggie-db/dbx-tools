@@ -40,8 +40,42 @@ import { Command, CommanderError } from "commander";
 
 import { resolveTunnelOptions, TunnelOptionsSchema, type TunnelOptions } from "./options.ts";
 import { startProxy } from "./proxy.ts";
+import { openTunnelStore, tunnelStoreConfig } from "./store.ts";
 
 const logger = log.logger("tunnel");
+
+async function savedOptions(raw: TunnelOptions): Promise<TunnelOptions> {
+  if (!raw.routeStore) return raw;
+  if (!raw.subdomain)
+    throw new CommanderError(
+      1,
+      "tunnel.route-required",
+      "--subdomain is required with --route-store",
+    );
+  const store = await openTunnelStore(tunnelStoreConfig(raw.routeStore));
+  try {
+    const route = await store.route(raw.subdomain);
+    if (!route)
+      throw new CommanderError(
+        1,
+        "tunnel.route-not-found",
+        `No stored tunnel route for ${raw.subdomain}`,
+      );
+    const settings = await store.settings();
+    return {
+      ...raw,
+      appPort: raw.appPort ?? route.appPort,
+      publicDomain:
+        raw.publicDomain ??
+        route.publicDomain ??
+        (settings.portrServer ? `${route.subdomain}.${settings.portrServer}` : undefined),
+      allow: raw.allow ?? (settings.authAllow ? [settings.authAllow] : undefined),
+      portrServer: raw.portrServer ?? settings.portrServer,
+    };
+  } finally {
+    await store.close();
+  }
+}
 
 /**
  * A free loopback port, from the OS rather than a random guess: binding `0` and
@@ -82,7 +116,7 @@ function supervise(children: readonly ChildProcessResult[]): void {
 
 async function run(raw: TunnelOptions, command: readonly string[]): Promise<void> {
   const [executable, ...args] = command;
-  const resolved = resolveTunnelOptions(raw);
+  const resolved = resolveTunnelOptions(await savedOptions(raw));
   const children: ChildProcessResult[] = [];
 
   // Two upstream modes:
@@ -167,6 +201,7 @@ export function buildProgram(name = "dbx tunnel"): Command {
   const program = addArgs(
     new Command()
       .name(name)
+      .enablePositionalOptions()
       .description("Front a command with a public tunnel and passwordless auth"),
     TunnelOptionsSchema,
   );
@@ -197,9 +232,13 @@ export function buildProgram(name = "dbx tunnel"): Command {
     program.command("status").description("Resolve the configuration and print it"),
     TunnelOptionsSchema,
   );
-  statusCommand.action(() => {
-    const resolved = resolveTunnelOptions(parseArgs(statusCommand, TunnelOptionsSchema));
-    process.stdout.write(`${JSON.stringify(resolved, null, 2)}\n`);
+  statusCommand.action(async () => {
+    const resolved = resolveTunnelOptions(
+      await savedOptions(parseArgs(statusCommand, TunnelOptionsSchema)),
+    );
+    process.stdout.write(
+      `${JSON.stringify({ ...resolved, portr: resolved.portr ? { ...resolved.portr, tokenConfigured: !!resolved.portr.token, token: undefined } : undefined, frp: resolved.frp ? { ...resolved.frp, tokenConfigured: !!resolved.frp.token, token: undefined } : undefined }, null, 2)}\n`,
+    );
   });
 
   program

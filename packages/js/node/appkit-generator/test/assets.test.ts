@@ -87,6 +87,7 @@ describe("mobile app visual discovery", () => {
     );
 
     assert.equal(visuals.appName, "Acme Mobile");
+    assert.equal(visuals.iconUrl, "https://apps.apple.com/icon.png");
     assert.deepEqual(visuals.imageUrls, [
       "https://apps.apple.com/icon.png",
       "https://apps.apple.com/small.png",

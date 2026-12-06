@@ -4,6 +4,7 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-generator";
 export const PACKAGE_VERSION = "0.11.26";
+export * as artwork from "./src/artwork.ts";
 export * as assets from "./src/assets.ts";
 export * as brandHistory from "./src/brand-history.ts";
 export * as config from "./src/config.ts";
@@ -23,6 +24,8 @@ export * as research from "./src/research.ts";
 export * as schema from "./src/schema.ts";
 export * as structured from "./src/structured.ts";
 export * as workflow from "./src/workflow.ts";
+export { generateBrandArtwork, collectBrandIconCandidates } from "./src/artwork.ts";
+export type { BrandArtworkInput, BrandArtworkGenerator } from "./src/artwork.ts";
 export { discoverBrandAssets, discoverMobileAppVisuals } from "./src/assets.ts";
 export type { DiscoveredBrandAssets, DiscoveredMobileAppVisuals } from "./src/assets.ts";
 export { updateBrandHistory, editBrandHistory } from "./src/brand-history.ts";
@@ -37,7 +40,7 @@ export { BRAND_SYNTHESIS_INSTRUCTIONS, brandSynthesisPrompt, synthesizeBrandProf
 export type { BrandSynthesisInput, BrandSynthesizer, GenerateBrandPackageOptions } from "./src/generate.ts";
 export { buildGeneratorGenieSpace, createGeneratorGenieSpace } from "./src/genie.ts";
 export type { CreateGeneratorGenieInput } from "./src/genie.ts";
-export { normalizeBrandImage } from "./src/images.ts";
+export { normalizeBrandImage, normalizeGeneratedBrandIcon } from "./src/images.ts";
 export { kpiResearchQuery, researchKpis } from "./src/kpi.ts";
 export type { ResearchKpisOptions } from "./src/kpi.ts";
 export { generatorSchemaName, resolveGeneratorIdentity, provisionGeneratorSchema, provisionGeneratorSchemaWithIdentity } from "./src/namespace.ts";

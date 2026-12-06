@@ -109,8 +109,8 @@ the routes provided by `@dbx-tools/auth-gate`. Set `passkeyNamePrefix` on either
 component to override the server-provided prefix used before the humanized tunnel
 subdomain.
 
-The Passkey button sits below Send code. During code verification, the Create
-passkey switch controls enrollment after sign-in; it starts enabled when passkeys
+The Passkey button sits below Send code. During code verification, the key icon
+beside the code field toggles enrollment after sign-in; it starts enabled when passkeys
 are available. Email recovery remains available when a passkey is cancelled or
 fails.
 

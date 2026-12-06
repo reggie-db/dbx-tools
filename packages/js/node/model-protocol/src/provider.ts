@@ -9,7 +9,8 @@ import { createOpenResponses } from "@ai-sdk/open-responses";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { invoke } from "@dbx-tools/model";
 import { parseRecord, trimToNull } from "@dbx-tools/shared-core";
-import { type LanguageModelMiddleware, wrapLanguageModel } from "ai";
+import { type ImageModel, type LanguageModelMiddleware, wrapLanguageModel } from "ai";
+import { z } from "zod";
 import {
   repairAnthropicResponseStream,
   rewriteServingRequest,
@@ -23,6 +24,9 @@ export type DatabricksLanguageModelProtocol = "chat" | "responses" | "anthropic"
 
 /** ProviderV4 language-model instance returned by the Databricks factories. */
 export type DatabricksLanguageModel = ReturnType<ReturnType<typeof createOpenResponses>>;
+
+/** ProviderV4 image-model instance returned by the Databricks factory. */
+export type DatabricksImageModel = Extract<ImageModel, { readonly specificationVersion: "v4" }>;
 
 /** Inputs required to construct one request-scoped Databricks language model. */
 export interface DatabricksLanguageModelOptions {
@@ -38,6 +42,242 @@ export interface DatabricksLanguageModelOptions {
   providerName?: string;
   /** Fetch implementation used by the provider. */
   fetch?: typeof globalThis.fetch;
+}
+
+/** Inputs required to construct one request-scoped Databricks image model. */
+export interface DatabricksImageModelOptions {
+  /** Resolved Databricks endpoint or Unity Gateway model-service id. */
+  modelId: string;
+  /** Databricks workspace host. */
+  host: string;
+  /** Fresh request-scoped Databricks authentication headers. */
+  headers: Readonly<Record<string, string>>;
+  /** Provider namespace used for telemetry. */
+  providerName?: string;
+  /** Fetch implementation used by the provider. */
+  fetch?: typeof globalThis.fetch;
+}
+
+const GeminiInlineDataSchema = z
+  .object({
+    mimeType: z.string().describe("IANA media type of the generated image."),
+    data: z.string().describe("Base64-encoded generated image bytes."),
+  })
+  .strict()
+  .describe("Gemini inline image data.");
+
+const GeminiGenerateContentResponseSchema = z
+  .object({
+    candidates: z
+      .array(
+        z
+          .object({
+            content: z
+              .object({
+                parts: z
+                  .array(
+                    z
+                      .object({
+                        text: z.string().optional().describe("Optional generated text."),
+                        inlineData:
+                          GeminiInlineDataSchema.optional().describe("Generated image data."),
+                      })
+                      .passthrough()
+                      .describe("One Gemini response content part."),
+                  )
+                  .describe("Generated text and image parts."),
+              })
+              .passthrough()
+              .describe("Generated candidate content."),
+          })
+          .passthrough()
+          .describe("One Gemini generation candidate."),
+      )
+      .default([])
+      .describe("Generated candidates."),
+    usageMetadata: z
+      .object({
+        promptTokenCount: z.number().optional().describe("Input token count."),
+        candidatesTokenCount: z.number().optional().describe("Output token count."),
+        totalTokenCount: z.number().optional().describe("Total token count."),
+      })
+      .passthrough()
+      .optional()
+      .describe("Optional Gemini token usage."),
+  })
+  .passthrough()
+  .describe("Gemini generateContent response carrying generated images.");
+
+const GeminiGenerateContentRequestSchema = z
+  .object({
+    contents: z
+      .array(
+        z
+          .object({
+            role: z.literal("user").describe("Prompt author role."),
+            parts: z
+              .array(
+                z
+                  .union([
+                    z
+                      .object({ text: z.string().describe("Image-generation instruction.") })
+                      .strict(),
+                    z
+                      .object({
+                        inlineData: GeminiInlineDataSchema.describe("Reference image data."),
+                      })
+                      .strict(),
+                  ])
+                  .describe("Text or inline reference image."),
+              )
+              .describe("Prompt text and reference images."),
+          })
+          .strict()
+          .describe("One user prompt."),
+      )
+      .describe("Gemini conversation contents."),
+    generationConfig: z
+      .object({
+        responseModalities: z
+          .tuple([z.literal("TEXT"), z.literal("IMAGE")])
+          .describe("Requested Gemini response modalities."),
+        imageConfig: z
+          .object({
+            aspectRatio: z.string().describe("Requested generated-image aspect ratio."),
+          })
+          .strict()
+          .describe("Generated-image dimensions."),
+      })
+      .strict()
+      .describe("Gemini generation controls."),
+  })
+  .strict()
+  .describe("Gemini native image-generation request.");
+
+/** Build a Vercel AI SDK image model over Databricks' native Gemini API. */
+export function createDatabricksImageModel(
+  options: DatabricksImageModelOptions,
+): DatabricksImageModel {
+  const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const provider = `${options.providerName ?? "databricks"}.image`;
+  return {
+    specificationVersion: "v4",
+    provider,
+    modelId: options.modelId,
+    maxImagesPerCall: 1,
+    supportsFileInputs: true,
+    supportsMaskInputs: false,
+    async doGenerate({ prompt, files, mask, aspectRatio, size, seed, headers, abortSignal }) {
+      const warnings: Awaited<ReturnType<DatabricksImageModel["doGenerate"]>>["warnings"] = [];
+      if (mask) warnings.push({ type: "unsupported", feature: "mask" });
+      if (seed !== undefined) warnings.push({ type: "unsupported", feature: "seed" });
+      const resolvedAspectRatio = aspectRatio ?? aspectRatioFromSize(size) ?? "1:1";
+      const referenceParts = await Promise.all(
+        (files ?? []).map(async (file) => ({
+          inlineData: await imageFileData(file, fetcher, abortSignal),
+        })),
+      );
+      const body = GeminiGenerateContentRequestSchema.parse({
+        contents: [
+          {
+            role: "user",
+            parts: [...(prompt ? [{ text: prompt }] : []), ...referenceParts],
+          },
+        ],
+        generationConfig: {
+          responseModalities: ["TEXT", "IMAGE"],
+          imageConfig: { aspectRatio: resolvedAspectRatio },
+        },
+      });
+      const startedAt = new Date();
+      const response = await fetcher(
+        invoke.geminiGenerateContentUrl(options.host, options.modelId),
+        {
+          method: "POST",
+          headers: imageRequestHeaders(options.headers, headers),
+          body: JSON.stringify(body),
+          signal: abortSignal,
+        },
+      );
+      if (!response.ok) {
+        const detail = (await response.text()).trim().slice(0, 1_000);
+        throw new Error(
+          `Databricks image generation failed with ${response.status}${detail ? `: ${detail}` : ""}`,
+        );
+      }
+      const parsed = GeminiGenerateContentResponseSchema.parse(await response.json());
+      const images = parsed.candidates.flatMap(({ content }) =>
+        content.parts.flatMap((part) => (part.inlineData ? [part.inlineData.data] : [])),
+      );
+      return {
+        images,
+        isRetryable: images.length === 0,
+        warnings,
+        response: {
+          timestamp: startedAt,
+          modelId: options.modelId,
+          headers: Object.fromEntries(response.headers.entries()),
+        },
+        ...(parsed.usageMetadata
+          ? {
+              usage: {
+                inputTokens: parsed.usageMetadata.promptTokenCount,
+                outputTokens: parsed.usageMetadata.candidatesTokenCount,
+                totalTokens: parsed.usageMetadata.totalTokenCount,
+              },
+            }
+          : {}),
+      };
+    },
+  };
+}
+
+function imageRequestHeaders(
+  base: Readonly<Record<string, string>>,
+  overrides: Record<string, string | undefined> | undefined,
+): Headers {
+  const headers = new Headers(base);
+  for (const [name, value] of Object.entries(overrides ?? {})) {
+    if (value !== undefined) headers.set(name, value);
+  }
+  headers.set("content-type", "application/json");
+  return headers;
+}
+
+function aspectRatioFromSize(
+  size: `${number}x${number}` | undefined,
+): `${number}:${number}` | undefined {
+  if (!size) return undefined;
+  const [width, height] = size.split("x").map(Number);
+  if (!width || !height) return undefined;
+  const divisor = greatestCommonDivisor(width, height);
+  return `${width / divisor}:${height / divisor}`;
+}
+
+function greatestCommonDivisor(left: number, right: number): number {
+  let a = left;
+  let b = right;
+  while (b !== 0) [a, b] = [b, a % b];
+  return a;
+}
+
+async function imageFileData(
+  file: NonNullable<Parameters<DatabricksImageModel["doGenerate"]>[0]["files"]>[number],
+  fetcher: typeof globalThis.fetch,
+  signal: AbortSignal | undefined,
+): Promise<z.infer<typeof GeminiInlineDataSchema>> {
+  if (file.type === "file") {
+    return {
+      mimeType: file.mediaType,
+      data: typeof file.data === "string" ? file.data : Buffer.from(file.data).toString("base64"),
+    };
+  }
+  const response = await fetcher(file.url, { signal });
+  if (!response.ok) throw new Error(`Could not read image reference: ${response.status}`);
+  return {
+    mimeType: response.headers.get("content-type")?.split(";", 1)[0] ?? "image/png",
+    data: Buffer.from(await response.arrayBuffer()).toString("base64"),
+  };
 }
 
 /** Build a Vercel AI SDK model for one Databricks serving endpoint. */

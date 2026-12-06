@@ -149,12 +149,22 @@ describe("brand package generation", () => {
         {
           client,
           synthesize: async () => profile,
+          generateArtwork: async () => undefined,
           onProgress: (event) => {
             progress.push(event);
           },
         },
       );
       assert.equal(result.brand.name, "Acme");
+      if (failure === "artwork") {
+        assert.match(result.brand.assets.icon.light, /^data:image\/png;base64,/);
+        const metadata = await sharp(
+          Buffer.from(result.brand.assets.icon.light.split(",")[1]!, "base64"),
+        ).metadata();
+        assert.equal(metadata.width, 256);
+        assert.equal(metadata.height, 256);
+        assert.equal(metadata.hasAlpha, true);
+      }
       assert.ok(progress.some(({ status }) => status === "warning"));
       assert.ok(!progress.some(({ status }) => status === "error"));
       assert.equal(progress.at(-1)?.status, "complete");
@@ -249,6 +259,7 @@ describe("brand package generation", () => {
           synthesisInput = input;
           return profile;
         },
+        generateArtwork: async () => undefined,
         onProgress: (event) => {
           progress.push(BrandGenerationProgressEventSchema.parse(event));
         },
@@ -261,8 +272,8 @@ describe("brand package generation", () => {
     assert.ok(synthesisInput?.research.sources.every((source) => source.fetched));
     for (const [source, width, height] of [
       [generated.brand.assets.logo.light, 1200, 600],
-      [generated.brand.assets.icon.light, 256, 128],
-      [generated.brand.assets.favicon, 64, 32],
+      [generated.brand.assets.icon.light, 256, 256],
+      [generated.brand.assets.favicon, 64, 64],
     ] as const) {
       assert.match(source, /^data:image\/png;base64,/);
       const metadata = await sharp(Buffer.from(source.split(",")[1]!, "base64")).metadata();
@@ -329,7 +340,7 @@ describe("brand package generation", () => {
     );
   });
 
-  it("uses iOS and Android store artwork as supplemental synthesis evidence", async () => {
+  it("uses iOS and Android store artwork as evidence and official-artwork fallback", async () => {
     const fetchedImages: string[] = [];
     const progress: BrandGenerationProgressEvent[] = [];
     let synthesisInput: BrandSynthesisInput | undefined;
@@ -392,6 +403,7 @@ describe("brand package generation", () => {
       },
       async fetchImage(request) {
         fetchedImages.push(request.url);
+        if (request.url.endsWith("/favicon.ico")) throw new Error("Official artwork unavailable");
         return {
           url: request.url,
           contentType: request.url.endsWith(".webp") ? "image/webp" : "image/png",
@@ -411,6 +423,7 @@ describe("brand package generation", () => {
           synthesisInput = input;
           return profile;
         },
+        generateArtwork: async () => undefined,
       },
     );
 
@@ -419,6 +432,9 @@ describe("brand package generation", () => {
       "https://cdn.example/android.webp",
       "https://acme.example/favicon.ico",
     ]);
+    assert.match(generated.brand.assets.logo.light, /^data:image\/png;base64,/);
+    assert.match(generated.brand.assets.icon.light, /^data:image\/png;base64,/);
+    assert.match(generated.brand.assets.favicon, /^data:image\/png;base64,/);
     assert.equal(synthesisInput?.research.visualReferences.length, 2);
     assert.ok(
       progress.some(

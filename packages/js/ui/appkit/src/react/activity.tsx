@@ -6,7 +6,7 @@ import {
   cn,
 } from "@databricks/appkit-ui/react";
 import { AlertTriangle, Check, ChevronDown, Circle, CircleX, LoaderCircle } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 /** Density and reasoning placement for the shared activity presenter. */
 export type ActivityPresentation = "compact" | "expanded" | "separate";
@@ -36,6 +36,18 @@ export interface ActivityItem {
   renderDetails?: () => ReactNode;
 }
 
+/** Bounded progress rendered as discrete stages or a continuous percentage. */
+export interface ActivityProgress {
+  /** Completed units. */
+  completed: number;
+  /** Known total units. */
+  total: number;
+  /** Accessible description of the tracked work. */
+  label: string;
+  /** Discrete stages use blocks; continuous progress uses a native bar. */
+  kind?: "stages" | "percentage";
+}
+
 /** Props for a framework-independent, progressively disclosed activity stream. */
 export interface ActivityProps {
   /** Ordered activity, with caller-owned stable identities. */
@@ -47,7 +59,7 @@ export interface ActivityProps {
   /** Optional native event total shown beside operation and thought counts. */
   eventCount?: number;
   /** Completed units and known total; omit for open-ended work. */
-  progress?: { completed: number; total: number; label: string };
+  progress?: ActivityProgress;
   /** Compact root, open timeline, or separate reasoning and operation lanes. */
   presentation?: ActivityPresentation;
   /** Fatal run error kept visible outside all disclosures. */
@@ -285,16 +297,36 @@ export function Activity({
         {headline && headline !== label ? ` · ${headline}` : ""}
       </span>
       {expanded && progress && progress.total > 0 ? (
-        <div data-slot="activity-progress">
+        <div data-slot="activity-progress" data-kind={progress.kind ?? "percentage"}>
           <span>{progress.label}</span>
           <span>
             {Math.min(progress.completed, progress.total)} of {progress.total}
           </span>
-          <progress
-            aria-label={progress.label}
-            value={Math.max(0, Math.min(progress.completed, progress.total))}
-            max={progress.total}
-          />
+          {progress.kind === "stages" ? (
+            <div
+              data-slot="activity-stage-blocks"
+              style={{ "--activity-stage-count": progress.total } as CSSProperties}
+              role="progressbar"
+              aria-label={progress.label}
+              aria-valuemin={0}
+              aria-valuemax={progress.total}
+              aria-valuenow={Math.max(0, Math.min(progress.completed, progress.total))}
+            >
+              {Array.from({ length: progress.total }, (_, index) => (
+                <span
+                  key={index}
+                  data-complete={index < progress.completed ? true : undefined}
+                  aria-hidden="true"
+                />
+              ))}
+            </div>
+          ) : (
+            <progress
+              aria-label={progress.label}
+              value={Math.max(0, Math.min(progress.completed, progress.total))}
+              max={progress.total}
+            />
+          )}
         </div>
       ) : null}
       {expanded && issues.length ? (

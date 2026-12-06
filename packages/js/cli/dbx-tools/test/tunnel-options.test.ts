@@ -13,10 +13,15 @@
  * pass or fail based on the developer's workspace.
  */
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { projectUtils } from "@dbx-tools/core";
 
+import { buildProgram } from "../src/tunnel/cli.ts";
 import { resolveTunnelOptions } from "../src/tunnel/options.ts";
+import { openTunnelStore, tunnelStoreConfig } from "../src/tunnel/store.ts";
 
 const KEYS = [
   "DBX_TOOLS_CONFIG_BUNDLE",
@@ -149,16 +154,38 @@ describe("resolveTunnelOptions", () => {
     assert.equal(resolved.portr?.port, resolved.publicPort);
 
     // An explicit subdomain overrides the one derived from the domain.
-    assert.equal(
-      resolveTunnelOptions({ publicDomain: "demo.apps.example.com", subdomain: "other" }).portr
-        ?.subdomain,
-      "other",
-    );
+    const other = resolveTunnelOptions({
+      publicDomain: "demo.apps.example.com",
+      subdomain: "other",
+    });
+    assert.equal(other.portr?.subdomain, "other");
+    assert.equal(other.gate.publicDomain, "other.apps.example.com");
+    assert.deepEqual(other.gate.publicDomains, ["other.apps.example.com"]);
   });
 
   it("yields no portr config from a bare domain with no server to split off", () => {
     process.env.PORTR_TOKEN = "portr_test_token";
     assert.equal(resolveTunnelOptions({ publicDomain: "localhost" }).portr, undefined);
+  });
+
+  it("resolves standalone tunnel credentials and gate settings from a project .env", () => {
+    const directory = mkdtempSync(join(tmpdir(), "dbx-tunnel-env-"));
+    const cwd = process.cwd();
+    try {
+      writeFileSync(
+        join(directory, ".env"),
+        "TUNNEL_PUBLIC_DOMAIN=demo.apps.example.com\nPORTR_TOKEN=private-token\nTUNNEL_AUTH_ALLOW=ops@example.com\n",
+      );
+      process.chdir(directory);
+      process.env.DBX_TOOLS_CONFIG_DOTENV = "true";
+      const resolved = resolveTunnelOptions({ subdomain: "preview" });
+      assert.equal(resolved.portr?.subdomain, "preview");
+      assert.equal(resolved.gate.publicDomain, "preview.apps.example.com");
+      assert.deepEqual(resolved.gate.allow, ["ops@example.com"]);
+    } finally {
+      process.chdir(cwd);
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("defaults to portr and resolves an FRP WSS tunnel without requiring a token", () => {
@@ -229,5 +256,53 @@ describe("resolveTunnelOptions", () => {
       resolveTunnelOptions({ bindHosts: ["10.147.0.5", "192.168.1.20"] }).bindHosts,
       ["10.147.0.5", "192.168.1.20"],
     );
+  });
+});
+
+describe("dbx tunnel status", () => {
+  it("loads a saved route and redacts the Portr token", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "dbx-tunnel-status-"));
+    const database = join(directory, "private", "routes.sqlite");
+    const store = await openTunnelStore(tunnelStoreConfig(database));
+    await store.setSettings({ portrServer: "apps.example.com", authAllow: "example.com" });
+    await store.put({ subdomain: "preview", appPort: 8123, projectDir: directory });
+    await store.close();
+    process.env.PORTR_TOKEN = "fixture-secret";
+    const chunks: string[] = [];
+    const originalWrite = process.stdout.write;
+    process.stdout.write = ((value: string) => {
+      chunks.push(value);
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      await buildProgram().parseAsync(
+        ["status", "--route-store", database, "--subdomain", "preview", "--port", "8912"],
+        { from: "user" },
+      );
+    } finally {
+      process.stdout.write = originalWrite;
+      rmSync(directory, { recursive: true, force: true });
+    }
+    const output = chunks.join("");
+    assert.ok(!output.includes("fixture-secret"));
+    const resolved = JSON.parse(output);
+    assert.equal(resolved.portr.subdomain, "preview");
+    assert.equal(resolved.portr.tokenConfigured, true);
+    assert.equal(resolved.appPort, 8123);
+    assert.equal(resolved.gate.publicDomain, "preview.apps.example.com");
+  });
+  it("applies options following the status subcommand", async () => {
+    const program = buildProgram();
+    const status = program.commands.find((command) => command.name() === "status");
+    assert.ok(status);
+    status.action(() => {
+      assert.equal(status.getOptionValueSource("subdomain"), "cli");
+      assert.equal(status.getOptionValueSource("appPort"), "cli");
+      assert.equal(status.getOptionValue("subdomain"), "my-app");
+      assert.equal(status.getOptionValue("appPort"), "8123");
+    });
+    await program.parseAsync(["status", "--subdomain", "my-app", "--app-port", "8123"], {
+      from: "user",
+    });
   });
 });

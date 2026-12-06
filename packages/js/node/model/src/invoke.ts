@@ -60,6 +60,9 @@ export const ANTHROPIC_BASE_PATH = `${SERVING_ENDPOINTS_PATH}/anthropic/v1`;
 /** Workspace Anthropic Messages path for native Claude requests. */
 export const ANTHROPIC_MESSAGES_PATH = `${ANTHROPIC_BASE_PATH}/messages`;
 
+/** Workspace-native Gemini API root used by image-generation models. */
+export const GEMINI_BASE_PATH = "ai-gateway/gemini/v1beta";
+
 /** Workspace Model Serving root URL used by OpenAI-compatible providers. */
 export function servingEndpointsUrl(host: string): string {
   return urlBuilder(host)!.withPathReplace(SERVING_ENDPOINTS_PATH).toString();
@@ -107,6 +110,14 @@ export function anthropicMessagesUrl(host: string): string {
 /** Workspace Anthropic provider base URL used by AI SDK providers. */
 export function anthropicBaseUrl(host: string): string {
   return urlBuilder(host)!.withPathReplace(ANTHROPIC_BASE_PATH).toString();
+}
+
+/** Workspace-native Gemini `generateContent` URL for an endpoint or model service. */
+export function geminiGenerateContentUrl(host: string, modelId: string): string {
+  return new URL(
+    `${GEMINI_BASE_PATH}/models/${encodeURIComponent(modelId)}:generateContent`,
+    host,
+  ).toString();
 }
 
 /**

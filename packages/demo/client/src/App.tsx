@@ -9,7 +9,7 @@ import {
 } from "@dbx-tools/ui/react";
 import { MastraAssistant, useMastraAssistant } from "@dbx-tools/ui-mastra/react";
 import { CircleHelpIcon, LoaderCircleIcon, LogOutIcon, PanelRightCloseIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import {
   ChatPreferencesProvider,
@@ -289,7 +289,7 @@ const Nav = ({
         <BrandIcon className="size-6" />
         <span className="hidden sm:inline">{context.shortName}</span>
       </Link>
-      <NavRouteStrip routes={routes} pathname={pathname} />
+      <NavRouteStrip routes={routes} pathname={pathname} fontFamily={context.typography.sans} />
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {!guideOpen ? (
           <Button
@@ -332,7 +332,15 @@ const Nav = ({
   );
 };
 
-const NavRouteStrip = ({ routes, pathname }: { routes: readonly RouteDef[]; pathname: string }) => {
+const NavRouteStrip = ({
+  routes,
+  pathname,
+  fontFamily,
+}: {
+  routes: readonly RouteDef[];
+  pathname: string;
+  fontFamily: string;
+}) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState({ left: false, right: false });
 
@@ -343,9 +351,14 @@ const NavRouteStrip = ({ routes, pathname }: { routes: readonly RouteDef[]; path
       const remaining = element.scrollWidth - element.clientWidth - element.scrollLeft;
       setOverflow({ left: element.scrollLeft > 2, right: remaining > 2 });
     };
-    update();
+    const revealActiveRoute = () => {
+      const activeRoute = element.querySelector<HTMLElement>('[aria-current="page"]');
+      if (activeRoute) scrollElementIntoContainer(element, activeRoute);
+      update();
+    };
+    revealActiveRoute();
     element.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(revealActiveRoute);
     observer.observe(element);
     return () => {
       element.removeEventListener("scroll", update);
@@ -353,12 +366,14 @@ const NavRouteStrip = ({ routes, pathname }: { routes: readonly RouteDef[]; path
     };
   }, [routes]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = scrollRef.current;
     const activeRoute = element?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!element || !activeRoute) return;
     scrollElementIntoContainer(element, activeRoute);
-  }, [pathname]);
+    const frame = requestAnimationFrame(() => scrollElementIntoContainer(element, activeRoute));
+    return () => cancelAnimationFrame(frame);
+  }, [fontFamily, pathname]);
 
   const scroll = (direction: -1 | 1) => {
     const element = scrollRef.current;
@@ -373,7 +388,7 @@ const NavRouteStrip = ({ routes, pathname }: { routes: readonly RouteDef[]; path
     <div className="relative min-w-0 flex-1">
       <div
         ref={scrollRef}
-        className="flex min-w-0 scroll-smooth items-center gap-1 overflow-x-auto"
+        className="flex min-w-0 scroll-smooth items-center gap-1 overflow-x-auto pr-12 sm:pr-0"
       >
         {routes.map((route) => (
           <Button
@@ -419,10 +434,13 @@ const NavRouteStrip = ({ routes, pathname }: { routes: readonly RouteDef[]; path
 function scrollElementIntoContainer(container: HTMLElement, element: HTMLElement): void {
   const containerRect = container.getBoundingClientRect();
   const elementRect = element.getBoundingClientRect();
-  if (elementRect.left < containerRect.left) {
-    container.scrollBy({ left: elementRect.left - containerRect.left, behavior: "smooth" });
-  } else if (elementRect.right > containerRect.right) {
-    container.scrollBy({ left: elementRect.right - containerRect.right, behavior: "smooth" });
+  const edgeInset = Math.min(40, containerRect.width / 4);
+  const visibleLeft = containerRect.left + edgeInset;
+  const visibleRight = containerRect.right - edgeInset;
+  if (elementRect.left < visibleLeft) {
+    container.scrollLeft += elementRect.left - visibleLeft;
+  } else if (elementRect.right > visibleRight) {
+    container.scrollLeft += elementRect.right - visibleRight;
   }
 }
 
@@ -590,14 +608,12 @@ const App = () => {
           "Source-grounded brand generation through web search and page fetch",
           "One typed source for application colors, typography, icons, and metadata",
           "Brand-aware authentication, navigation, email chrome, and rendered messages",
-          "Scoped overrides for partner, event, or campaign communication",
           "Synchronized favicons, sender identity, document metadata, and AppKit design tokens",
           "Browser previews that reuse the same React Email card delivered to recipients",
         ],
         useCases: [
           "Ship the same internal application for multiple business units or customers",
           "Keep approval previews visually identical to delivered React Email messages",
-          "Apply a temporary campaign identity without changing the surrounding app",
           "White-label a Databricks application while preserving one implementation and route set",
           "Send incident, launch, or weekly digest email with the correct message-specific identity",
         ],

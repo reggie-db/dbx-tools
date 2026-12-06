@@ -74,13 +74,13 @@ export function loginPageHtml(options: LoginPageOptions): string {
         margin-top: 8px; background: transparent; color: var(--muted); font-weight: 400;
       }
       .passkey:hover { background: var(--field); color: var(--fg); }
-      .passkey-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: 8px 0 0; cursor: pointer; }
-      .passkey-switch { width: 32px; height: 20px; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--border); }
-      .passkey-switch::after { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); }
-      .passkey-option input:checked + .passkey-switch { background: var(--accent); border-color: var(--accent); }
-      .passkey-option input:checked + .passkey-switch::after { transform: translateX(12px); }
+      .code-row { display: flex; align-items: center; gap: 8px; }
+      .passkey-option { flex: none; width: 44px; height: 44px; margin: 0; cursor: pointer; }
+      .passkey-icon { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 9px; color: var(--muted); background: var(--field); }
+      .passkey-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .passkey-option input:checked + .passkey-icon { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--field)); }
       .passkey-option:has(input:disabled) { opacity: 0.6; cursor: default; }
-      button:focus-visible, .passkey-option input:focus-visible + .passkey-switch { outline: 2px solid var(--accent); outline-offset: 3px; }
+      button:focus-visible, .passkey-option input:focus-visible + .passkey-icon { outline: 2px solid var(--accent); outline-offset: 3px; }
       .sr-only { position: absolute; width: 1px; min-height: 0; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
       button:disabled { opacity: 0.6; cursor: default; }
       [hidden] { display: none !important; }
@@ -108,12 +108,13 @@ export function loginPageHtml(options: LoginPageOptions): string {
 
         <form id="code-form" class="hidden">
           <label for="code">Verification code</label>
-          <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required>
-          <label id="create-passkey-option" class="passkey-option" for="create-passkey" hidden>
-            <span>Create passkey</span>
-            <input id="create-passkey" class="sr-only" name="create-passkey" type="checkbox" role="switch" aria-label="Create a passkey after sign-in" checked>
-            <span class="passkey-switch" aria-hidden="true"></span>
-          </label>
+          <div class="code-row">
+            <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required>
+            <label id="create-passkey-option" class="passkey-option" for="create-passkey" title="Create a passkey after sign-in" hidden>
+              <input id="create-passkey" class="sr-only" name="create-passkey" type="checkbox" role="switch" aria-label="Create a passkey after sign-in" checked>
+              <span class="passkey-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="M11.5 11.5 21 2m-3 3 3 3m-6 0 3 3"/></svg></span>
+            </label>
+          </div>
           <button id="code-submit" type="submit">Verify</button>
           <button id="back" type="button" class="back">Use a different email</button>
         </form>

@@ -110,7 +110,7 @@ export interface BrandResearch {
   officialPageUrl: string;
   /** Raw markup used only for deterministic asset discovery. */
   officialPageHtml?: string;
-  /** Downloaded, normalized official artwork stored as base64 data URLs. */
+  /** Downloaded, normalized official or app-store artwork stored as base64 data URLs. */
   assets?: DiscoveredBrandAssets;
   /** iOS and Android app-store references used as supplemental visual research. */
   visualReferences: BrandResearchVisualReference[];
@@ -119,6 +119,8 @@ export interface BrandResearch {
 /** Fetched image retained in memory for multimodal synthesis. */
 export interface BrandResearchVisualImage {
   url: string;
+  /** App icon candidates are eligible as brand artwork fallbacks. */
+  role?: "icon" | "reference";
   contentType?: string;
   data?: Uint8Array;
 }
@@ -203,6 +205,7 @@ async function researchMobileStore(
     let completedImages = 0;
     const images = await Promise.all(
       imageUrls.map(async (url): Promise<BrandResearchVisualImage> => {
+        const role = url === discovered.iconUrl ? "icon" : "reference";
         try {
           await onProgress?.({
             type: "progress",
@@ -215,6 +218,7 @@ async function researchMobileStore(
           const normalized = await normalizeBrandImage(image.data, "reference", signal);
           return {
             url: image.url,
+            role,
             ...normalized,
           };
         } catch (error) {
@@ -231,7 +235,7 @@ async function researchMobileStore(
             message: `Could not download an image from ${platformName}; continuing`,
             url,
           });
-          return { url };
+          return { url, role };
         } finally {
           completedImages += 1;
           await onProgress?.({
@@ -563,7 +567,7 @@ export async function researchBrand(
         message: `Could not embed brand ${purpose}; keeping its source URL`,
         url: progressUrl,
       });
-      return url;
+      return undefined;
     }
   };
   const [logo, icon, favicon] = await Promise.all([
@@ -571,13 +575,40 @@ export async function researchBrand(
     embedded(discovered.icon.light, "icon"),
     embedded(discovered.favicon, "favicon"),
   ]);
+  const appIcon = visualReferences
+    .flatMap((reference) => reference.images)
+    .find((image) => image.role === "icon" && image.data);
+  const appAsset = async (purpose: "logo" | "icon" | "favicon") => {
+    if (!appIcon?.data) return undefined;
+    const normalized = await normalizeBrandImage(appIcon.data, purpose, signal);
+    return `data:${normalized.contentType};base64,${Buffer.from(normalized.data).toString("base64")}`;
+  };
+  const [appLogo, appIconImage, appFavicon] = await Promise.all([
+    logo ? undefined : appAsset("logo"),
+    icon ? undefined : appAsset("icon"),
+    favicon ? undefined : appAsset("favicon"),
+  ]);
+  const resolvedLogo = logo ?? appLogo;
+  const resolvedIcon = icon ?? appIconImage;
+  const resolvedFavicon = favicon ?? appFavicon;
+  const assets =
+    resolvedLogo && resolvedIcon && resolvedFavicon
+      ? {
+          logo: { light: resolvedLogo },
+          icon: { light: resolvedIcon },
+          favicon: resolvedFavicon,
+        }
+      : undefined;
+  const usedAppIcon = Boolean(appIcon && (!logo || !icon || !favicon));
   await options.onProgress?.({
     type: "progress",
     stage: "assets",
-    status: officialHtml ? "complete" : "warning",
-    message: officialHtml
-      ? "Found official page artwork"
-      : "Using the official site favicon fallback",
+    status: assets ? "complete" : "warning",
+    message: usedAppIcon
+      ? "Used mobile app artwork where official artwork was unavailable"
+      : assets
+        ? "Found official page artwork"
+        : "No reusable official or app icon found; deriving a fallback from the brand identity",
     url: officialHtml?.url ?? official.url,
   });
 
@@ -586,7 +617,7 @@ export async function researchBrand(
     model: search.model,
     sources,
     officialPageUrl,
-    assets: { logo: { light: logo }, icon: { light: icon }, favicon },
+    ...(assets ? { assets } : {}),
     ...(officialHtml ? { officialPageHtml: officialHtml.content } : {}),
     visualReferences,
   };

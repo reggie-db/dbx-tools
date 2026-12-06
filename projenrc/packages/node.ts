@@ -145,7 +145,13 @@ export const NODE_PACKAGE_SPECS = [
     tag: "node",
     description: "Vercel AI SDK providers and model protocol transforms for Databricks serving",
     workspaceDeps: ["model", "shared-core", "shared-model", "shared-model-gateway"],
-    catalogDeps: ["@ai-sdk/anthropic", "@ai-sdk/open-responses", "@ai-sdk/openai-compatible", "ai"],
+    catalogDeps: [
+      "@ai-sdk/anthropic",
+      "@ai-sdk/open-responses",
+      "@ai-sdk/openai-compatible",
+      "ai",
+      "zod",
+    ],
     devCatalogDeps: ["@types/json-schema", "vitest"],
   },
   {

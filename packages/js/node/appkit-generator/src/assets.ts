@@ -22,6 +22,8 @@ export interface DiscoveredBrandAssets {
 export interface DiscoveredMobileAppVisuals {
   /** Store listing application name. */
   appName: string;
+  /** Most likely app icon URL, when the listing exposes one. */
+  iconUrl?: string;
   /** App icon and screenshot URLs in page order. */
   imageUrls: string[];
 }
@@ -260,5 +262,6 @@ export function discoverMobileAppVisuals(
   const appName =
     rawName.replace(/\s+(?:on the App Store|- Apps on Google Play).*$/i, "").trim() ||
     new URL(pageUrl).hostname;
-  return { appName, imageUrls: images.slice(0, 6) };
+  const iconUrl = assetUrl(metadataImages[0] ?? iconImages[0], pageUrl);
+  return { appName, ...(iconUrl ? { iconUrl } : {}), imageUrls: images.slice(0, 6) };
 }

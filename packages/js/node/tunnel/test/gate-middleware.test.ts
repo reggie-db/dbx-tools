@@ -282,6 +282,19 @@ describe("gate middleware", () => {
     });
   });
 
+  it("gates every application path when the root is protected", async () => {
+    const { middleware } = mount({ gatePaths: ["/"] });
+    for (const path of ["/", "/assets/app.js", "/ws"]) {
+      const response = makeRes();
+      await (middleware as (r: Request, s: Response, n: () => void) => Promise<void>)(
+        makeReq(PUBLIC_DOMAIN, path),
+        response,
+        () => assert.fail(`${path} passed without a session`),
+      );
+      assert.equal(response.statusCode, 401);
+    }
+  });
+
   it("lets a `gatePaths` prefix through with a valid session", async () => {
     const { middleware } = mount({ gatePaths: ["/ws"] });
     let nexted = false;
@@ -470,12 +483,14 @@ describe("login return paths", () => {
     assert.match(html, /autocomplete="one-time-code"/);
     assert.match(
       html,
-      /id="code-form"[^>]*>[\s\S]*?<input id="code"[^>]*>\s*<label id="create-passkey-option" class="passkey-option"[^>]*hidden>\s*<span>Create passkey<\/span>/,
+      /id="code-form"[^>]*>[\s\S]*?<div class="code-row">\s*<input id="code"[^>]*>\s*<label id="create-passkey-option" class="passkey-option"[^>]*hidden>/,
     );
     assert.match(
       html,
       /id="create-passkey"[^>]*type="checkbox"[^>]*role="switch"[^>]*aria-label="Create a passkey after sign-in"[^>]*checked/,
     );
+    assert.match(html, /class="passkey-icon" aria-hidden="true"><svg/);
+    assert.doesNotMatch(html, />Create passkey<\/span>/);
     assert.doesNotMatch(html, /class="field"|class="passkey"[^>]*aria-label/);
   });
 });

@@ -18,6 +18,7 @@ const SERVER = [
   'import { label } from "../shared/contract.ts";',
   'import { lib } from "@fixture/lib";',
   'appendFileSync(process.env.START_LOG!, `${label}:${lib}:${process.env.SERVICE_TOKEN ?? ""}\\n`);',
+  "appendFileSync(process.env.CHILD_PID_LOG!, `${process.pid}\\n`);",
   "setInterval(() => {}, 1 << 30);",
   "",
 ].join("\n");
@@ -42,6 +43,8 @@ interface Supervisor {
   starts(): number;
   startLines(): string[];
   serviceEvents(): string[];
+  crashBackend(): void;
+  exited(): Promise<number>;
   state(): DevLoopState | undefined;
   stateDir: string;
   stop(): Promise<void>;
@@ -63,6 +66,7 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
   writeFileSync(join(root, "services.ts"), SERVICE);
   const log = join(root, "starts.log");
   const serviceLog = join(root, "service.log");
+  const childPidLog = join(root, "child-pids.log");
   const lines = (file: string) =>
     existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
   const proc = Bun.spawn(
@@ -79,7 +83,12 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
     ],
     {
       cwd: root,
-      env: { ...process.env, START_LOG: log, SERVICE_LOG: serviceLog },
+      env: {
+        ...process.env,
+        START_LOG: log,
+        SERVICE_LOG: serviceLog,
+        CHILD_PID_LOG: childPidLog,
+      },
       stdin: "ignore",
       stdout: "ignore",
       stderr: "ignore",
@@ -92,6 +101,12 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
     starts: () => lines(log).length,
     startLines: () => lines(log),
     serviceEvents: () => lines(serviceLog),
+    crashBackend: () => {
+      const pid = Number(lines(childPidLog).at(-1));
+      if (!Number.isInteger(pid) || pid <= 0) throw new Error("backend PID was not recorded");
+      process.kill(pid, "SIGKILL");
+    },
+    exited: () => proc.exited,
     state: () => {
       const file = join(stateDir, DEV_LOOP_STATE_FILE);
       return existsSync(file) ? parseDevLoopState(readFileSync(file, "utf8")) : undefined;
@@ -186,6 +201,23 @@ describe("development watcher loop", () => {
       assert.match(events[0]!, /^start:\d+$/);
       await watcher.stop();
       assert.deepEqual(watcher.serviceEvents().at(-1), "stop", "the service stops on exit");
+    } finally {
+      await watcher.stop();
+      watcher.cleanup();
+    }
+  });
+
+  it("stops its dev service when the backend exits unexpectedly", async () => {
+    const watcher = await supervise(["--watch-pause", "--watch-service", "./services.ts"]);
+    try {
+      assert.equal(watcher.state()?.paused, true);
+      assert.equal(watcher.serviceEvents().length, 1);
+      watcher.crashBackend();
+      const exitCode = await watcher.exited();
+      assert.notEqual(exitCode, 0);
+      assert.equal(watcher.starts(), 1, "an unexpected failure must not restart the backend");
+      assert.equal(watcher.serviceEvents().at(-1), "stop", "the linked dev service stops too");
+      assert.equal(existsSync(watcher.stateDir), false, "state directory removed on failure");
     } finally {
       await watcher.stop();
       watcher.cleanup();

@@ -13,7 +13,9 @@ import {
   type BrandPackage,
 } from "@dbx-tools/shared-generator";
 import type { ModelMessage } from "ai";
-import { discoverBrandAssets } from "./assets.ts";
+import type { DiscoveredBrandAssets } from "./assets.ts";
+import { generateBrandArtwork, type BrandArtworkGenerator } from "./artwork.ts";
+import { normalizeBrandImage } from "./images.ts";
 import { normalizeBrandPalette } from "./palette.ts";
 import {
   researchBrand,
@@ -58,6 +60,8 @@ export interface GenerateBrandPackageOptions {
   sourceMaxLength?: number;
   /** Custom structured synthesizer. Defaults to the AppKit model resolver. */
   synthesize?: BrandSynthesizer;
+  /** Custom icon generator. Defaults to runtime-selected Databricks image generation. */
+  generateArtwork?: BrandArtworkGenerator;
   /** Receives observable workflow progress. */
   onProgress?: BrandProgressReporter;
   /** Receives fetched research for exporters that persist visual references. */
@@ -76,6 +80,8 @@ export const BRAND_SYNTHESIS_INSTRUCTIONS = [
   "Use only source URLs supplied in the evidence for website, documentation,",
   "and repository links. Do not invent URLs, claims, taglines, or fonts.",
   "Use valid CSS font-family stacks and hex colors. Keep list entries concise.",
+  "Choose a short name and accessible colors that can also support a restrained",
+  "fallback monogram when no official or app-store icon is reusable.",
 ].join(" ");
 
 /** Format bounded research evidence as the model's data-only prompt. */
@@ -101,11 +107,38 @@ export function brandSynthesisPrompt(input: BrandSynthesisInput): string {
         tagline: "Use an evidenced current tagline, or a restrained descriptive line.",
         links: "Select only from the supplied source URLs.",
         accessibility: "Keep text and action colors readable on their backgrounds.",
+        fallbackIcon:
+          "The short name and primary/background colors may be used for a fallback monogram.",
       },
     },
     null,
     2,
   );
+}
+
+/** Derive safe portable artwork from the LLM-generated name and palette. */
+async function derivedBrandAssets(
+  profile: GeneratedBrandProfile,
+  signal?: AbortSignal,
+): Promise<DiscoveredBrandAssets> {
+  const glyph =
+    [...profile.shortName]
+      .filter((character) => /[a-z\d]/i.test(character))
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || "B";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="${profile.colors.primary}"/><text x="64" y="72" text-anchor="middle" dominant-baseline="middle" fill="${profile.colors.background}" font-family="ui-sans-serif,system-ui,sans-serif" font-size="48" font-weight="700">${glyph}</text></svg>`;
+  const source = new TextEncoder().encode(svg);
+  const [icon, favicon] = await Promise.all([
+    normalizeBrandImage(source, "icon", signal),
+    normalizeBrandImage(source, "favicon", signal),
+  ]);
+  const iconUrl = `data:${icon.contentType};base64,${Buffer.from(icon.data).toString("base64")}`;
+  return {
+    logo: { light: iconUrl },
+    icon: { light: iconUrl },
+    favicon: `data:${favicon.contentType};base64,${Buffer.from(favicon.data).toString("base64")}`,
+  };
 }
 
 /** Add fetched mobile screenshots to the synthesis request as image parts. */
@@ -220,7 +253,7 @@ export async function synthesizeBrandPackage(
   research: BrandResearch,
   options: Pick<
     GenerateBrandPackageOptions,
-    "model" | "workspaceClient" | "synthesize" | "onProgress"
+    "model" | "workspaceClient" | "synthesize" | "onProgress" | "generateArtwork"
   >,
   signal?: AbortSignal,
 ): Promise<BrandPackage> {
@@ -252,9 +285,25 @@ export async function synthesizeBrandPackage(
       throw error;
     }),
   );
-  const assets =
-    research.assets ??
-    discoverBrandAssets(research.officialPageHtml ?? "", research.officialPageUrl);
+  const generateArtwork = options.generateArtwork ?? generateBrandArtwork;
+  const generatedArtwork = await generateArtwork(
+    {
+      profile,
+      research,
+      ...(options.workspaceClient ? { workspaceClient: options.workspaceClient } : {}),
+      ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+    },
+    signal,
+  );
+  const assets = generatedArtwork ?? research.assets ?? (await derivedBrandAssets(profile, signal));
+  if (!generatedArtwork && !research.assets) {
+    await options.onProgress?.({
+      type: "progress",
+      stage: "assets",
+      status: "complete",
+      message: "Derived fallback artwork from the generated brand identity",
+    });
+  }
   const links = evidenceLinks(profile, research);
   const brand = BrandContextSchema.parse({
     schemaVersion: "1",
@@ -279,7 +328,7 @@ export async function synthesizeBrandPackage(
       platform: reference.platform,
       appName: reference.appName,
       pageUrl: reference.pageUrl,
-      images: reference.images.map(({ data, ...image }) => ({
+      images: reference.images.map(({ data, role: _role, ...image }) => ({
         ...image,
         ...(data
           ? { dataUrl: `data:${image.contentType};base64,${Buffer.from(data).toString("base64")}` }

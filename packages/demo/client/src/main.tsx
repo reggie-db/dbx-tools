@@ -5,25 +5,29 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 
 const App = lazy(() => import("./App.tsx"));
+const externallyGatedLocalDemo = ["127.0.0.1", "localhost"].includes(window.location.hostname);
+const application = (
+  <Suspense
+    fallback={
+      <div className="flex h-dvh items-center justify-center text-sm text-muted-foreground">
+        Loading application...
+      </div>
+    }
+  >
+    <App />
+  </Suspense>
+);
 
-// `AuthGate` fronts the app when the server's tunnel auth gate is active. It
-// renders the lazy app immediately when authentication is not configured or a
-// session already exists, so unauthenticated visitors do not download the
-// feature UI and its chart/card/search dependencies.
+// The standalone tunnel gates public traffic; the local dev origin is ungated.
+// Other hosts retain the in-app gate for deployed and in-process tunnel traffic.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
-      <AuthGate title="dbx-tools demo">
-        <Suspense
-          fallback={
-            <div className="flex h-dvh items-center justify-center text-sm text-muted-foreground">
-              Loading application...
-            </div>
-          }
-        >
-          <App />
-        </Suspense>
-      </AuthGate>
+      {externallyGatedLocalDemo ? (
+        application
+      ) : (
+        <AuthGate title="dbx-tools demo">{application}</AuthGate>
+      )}
     </ErrorBoundary>
   </StrictMode>,
 );

@@ -44,6 +44,11 @@ export const TunnelOptionsSchema = z
       .meta({ env: "TUNNEL_TRANSPORT" }),
     publicDomain: text("Public tunnel domain.").meta({ env: "TUNNEL_PUBLIC_DOMAIN" }),
     subdomain: text("Portr subdomain."),
+    routeStore: text(
+      "SQLite database path or PostgreSQL connection URL for saved tunnel routes.",
+    ).meta({ env: "TUNNEL_ROUTE_STORE" }),
+    portrToken: text("Portr token supplied by a secret manager or environment."),
+    portrServer: text("Portr server supplied by a saved route store."),
     port: port("Public listener port.").meta({
       env: databricksEnvironmentNames.appPort,
     }),
@@ -164,7 +169,20 @@ export function resolveTunnelOptions(options: TunnelOptions): ResolvedTunnelOpti
     publicDomain: options.publicDomain,
     publicDomains: options.frpPublicDomain ? [options.frpPublicDomain] : undefined,
   };
-  const gate = resolveAuthGateConfig(gateConfig);
+  const baseGate = resolveAuthGateConfig(gateConfig);
+  const portr = resolvePortrConfig({
+    publicDomain: baseGate.publicDomain,
+    subdomain: options.subdomain,
+    port: publicPort,
+    token: options.portrToken,
+    ...(options.portrServer && !baseGate.publicDomain
+      ? { publicDomain: `${options.subdomain}.${options.portrServer}` }
+      : {}),
+  });
+  if (options.subdomain && portr) {
+    gateConfig.publicDomain = `${portr.subdomain}.${portr.server}`;
+  }
+  const gate = options.subdomain && portr ? resolveAuthGateConfig(gateConfig) : baseGate;
   const transport = resolveTunnelTransport(options.transport);
   return {
     publicPort,
@@ -173,11 +191,7 @@ export function resolveTunnelOptions(options: TunnelOptions): ResolvedTunnelOpti
     transport,
     gateConfig,
     gate,
-    portr: resolvePortrConfig({
-      publicDomain: gate.publicDomain,
-      subdomain: options.subdomain,
-      port: publicPort,
-    }),
+    portr,
     frp: resolveFrpConfig({
       publicDomain: options.frpPublicDomain,
       server: options.frpServer,

@@ -34,7 +34,10 @@ describe("brand generation browser contract", () => {
         connection.push(connected);
       },
       fetch: async (input) => {
-        assert.equal(String(input), "/api/custom-generator/brand/run");
+        assert.equal(
+          String(input),
+          "/api/custom-generator/brand/run?id=01a241de-0dc6-77c2-9d47-fd991a138ce5",
+        );
         if (requests++ === 0) return Response.json({ error: "Temporary failure" }, { status: 503 });
         return Response.json({
           run: {
@@ -79,17 +82,44 @@ describe("brand generation browser contract", () => {
     await observer.next();
     await observer.return(undefined);
     assert.deepEqual(calls, ["/api/custom-generator/brand/run"]);
-    await client.cancelBrandRun(initial.id, {
+    const cancelled = await client.cancelBrandRun(initial.id, {
       fetch: async (input, init) => {
         calls.push(String(input));
         assert.deepEqual(JSON.parse(String(init?.body)), { id: initial.id });
-        return Response.json({});
+        return Response.json({ ...initial, status: "cancelled" });
       },
     });
+    assert.equal(cancelled.status, "cancelled");
     assert.deepEqual(calls, [
       "/api/custom-generator/brand/run",
       "/api/custom-generator/brand/run/cancel",
     ]);
+  });
+
+  it("lists every active background run", async () => {
+    const client = new GeneratorPluginClient({ basePath: "/api/custom-generator" });
+    const runs = await client.brandRuns({
+      fetch: async (input) => {
+        assert.equal(String(input), "/api/custom-generator/brand/runs");
+        return Response.json({
+          runs: [
+            {
+              id: "01a241de-0dc6-77c2-9d47-fd991a138ce5",
+              request: { name: "Acme" },
+              status: "running",
+              events: [],
+            },
+            {
+              id: "01a241de-0dc6-77c2-9d47-fd991a138ce6",
+              request: { name: "Other" },
+              status: "running",
+              events: [],
+            },
+          ],
+        });
+      },
+    });
+    assert.equal(runs.length, 2);
   });
   it("derives the generation endpoint from the published base path", () => {
     assert.equal(

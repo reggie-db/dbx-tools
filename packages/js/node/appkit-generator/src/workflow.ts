@@ -70,6 +70,10 @@ const BrandResearchSnapshotSchema = z
           images: z
             .array(
               BrandVisualImageSchema.extend({
+                role: z
+                  .enum(["icon", "reference"])
+                  .optional()
+                  .describe("Whether the image is an app icon or a broader visual reference."),
                 data: z
                   .base64()
                   .optional()

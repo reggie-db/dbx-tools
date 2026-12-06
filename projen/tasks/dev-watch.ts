@@ -497,22 +497,21 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       forwardTerminationSignals: false,
     });
     child = current;
+    const failTogether = (message: string, exitCode: number): void => {
+      if (child !== current || stopping) return;
+      child = undefined;
+      phase = "exited";
+      writeState();
+      logger.warn(`${message}; stopping the development supervisor and its services`);
+      void shutdown(exitCode);
+    };
     void current
       .then(({ exitCode }) => {
-        if (child !== current || stopping) return;
-        child = undefined;
-        phase = "exited";
-        writeState();
-        logger.warn(
-          `command exited with code ${exitCode}; press ${JSON.stringify(options.restartKey)} or change a watched file to restart`,
-        );
+        failTogether(`command exited with code ${exitCode}`, exitCode);
       })
       .catch((err) => {
-        if (child !== current || stopping) return;
-        child = undefined;
-        phase = "exited";
-        writeState();
         logger.error("command failed", { error: toError(err) });
+        failTogether("command failed", 1);
       });
   }
 

@@ -103,6 +103,7 @@ export function BrandGenerationActivity({
         ).length,
         total: GENERATION_STAGES.length,
         label: "Stages complete",
+        kind: "stages",
       }}
       status={running ? "running" : status === "idle" ? "error" : status}
       error={error}

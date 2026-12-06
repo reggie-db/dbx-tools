@@ -12,17 +12,10 @@
 - [x] 2.4 Align the final shutdown deadline with the backend termination budget and add a bounded service stop budget.
 - [x] 2.5 Add a loop test proving a service survives backend restarts and is stopped on exit.
 
-## 3. Tunnel
+## 3. Wiring and docs
 
-- [x] 3.1 Share one client starter between `tunnelInterceptor` and new `tunnelDevService`; export `TUNNEL_CLIENT_EXTERNAL=true` when a client starts and skip interceptor clients when set.
-- [x] 3.2 Treat `local-server-not-online` as healthy in `probePortrPublicUrl`; stop inheriting stdin in `startPortr`.
-- [x] 3.3 Tests for the handoff flag, the dev service not-configured path, and the probe reasons.
-
-## 4. Wiring and docs
-
-- [x] 4.1 Default `DEV_WATCH_SERVICE` to `@dbx-tools/tunnel#tunnelDevService` in `scripts/run-demo.ts`; an explicit value, including empty, overrides it.
-- [x] 4.2 Update `AGENTS.md` demo paragraph, `projen/README.md` dev:watch section, and `packages/js/node/tunnel/README.md`.
-- [x] 4.3 Regenerate barrels and CLI docs through their owners; run focused tests, lint, and typecheck.
+- [x] 3.1 Update `AGENTS.md` demo paragraph and `projen/README.md` dev:watch section.
+- [x] 3.2 Regenerate barrels and CLI docs through their owners; run focused tests, lint, and typecheck.
 
 ## 5. Shutdown review
 

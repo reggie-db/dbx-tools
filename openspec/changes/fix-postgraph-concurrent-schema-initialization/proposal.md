@@ -1,0 +1,29 @@
+# Proposal
+
+## Why
+
+While two authorized Lakespan collection workers were provisioning the same Graphiti/PostGraph schema concurrently on December 6, 2026, one failed because a cascade-trigger function was missing. The installed owner performs trigger/function replacement as separate statements, allowing an interleaving consistent with the failure; provisioning must coordinate across processes instead of requiring application-specific startup locks.
+
+## What Changes
+
+- Serialize cooperating PostGraph schema provisioners at the database-and-schema boundary through the owning Graphiti/PostGraph integration.
+- Keep coordination and dependent DDL on the same physical database connection, with cancellation-safe release and transactional rollback where supported.
+- Make repeated provisioning preserve existing graph objects, receipts, and working cascade triggers.
+- Add deterministic same-schema concurrency, separate-schema, failure, and cancellation tests.
+- Document explicit provisioning separately from connection-only initialization, including the limitation that external non-cooperating DDL is outside the lock contract.
+
+## Capabilities
+
+### New Capabilities
+
+- `postgraph-schema-provisioning`: Idempotent, cross-process-safe provisioning of one Graphiti/PostGraph database schema.
+
+### Modified Capabilities
+
+None. The current capability inventory does not contain a Graphiti/PostGraph provisioning specification.
+
+## Impact
+
+The Python `dbx-tools-graphiti` driver and graph-maintenance operations own the public provisioning boundary. An upstream `post-graph` change may be needed for atomic trigger/function creation, rather than copying or patching its implementation in dbx-tools or consumers. Existing async initialization and provisioning APIs remain separate. No model calls, credential changes, graph-schema recreation, source-workspace changes, or application-specific concurrency wrappers are included.
+
+This is a planning-only change. The observed error and reviewed code support a concurrency-race hypothesis; an independently controlled reproduction remains an implementation prerequisite.

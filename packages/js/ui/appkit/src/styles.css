@@ -194,6 +194,20 @@
   height: 0.25rem;
   accent-color: var(--primary);
 }
+.dbx-activity [data-slot="activity-stage-blocks"] {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(var(--activity-stage-count, 1), minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.dbx-activity [data-slot="activity-stage-blocks"] > span {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--border);
+}
+.dbx-activity [data-slot="activity-stage-blocks"] > span[data-complete="true"] {
+  background: var(--primary);
+}
 .dbx-activity [data-slot="activity-viewport"] {
   max-height: 28rem;
   overflow-y: auto;

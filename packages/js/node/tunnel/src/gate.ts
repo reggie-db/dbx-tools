@@ -209,7 +209,7 @@ export async function gateRequest(
   // `/ws` for a WebSocket app).
   const gated =
     path.startsWith("/api/") ||
-    gatePaths.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+    gatePaths.some((prefix) => prefix === "/" || path === prefix || path.startsWith(`${prefix}/`));
 
   // App-gating mode: when `gatePaths` is set the caller is fronting a whole app
   // (not a self-protecting SPA), so an unauthenticated top-level browser

@@ -447,17 +447,21 @@ describe("generator workflow", () => {
         const observer = client.watchBrandRun(first, firstUser);
         await observer.next();
         await observer.return(undefined);
-        const duplicate = await client.startBrandRun({ name: "Other" }, firstUser);
+        const tandem = await client.startBrandRun({ name: "Other" }, firstUser);
         const second = await client.startBrandRun({ name: "Acme" }, secondUser);
-        assert.equal(first.id, duplicate.id);
+        assert.notEqual(first.id, tandem.id);
         assert.notEqual(first.id, second.id);
         await assert.rejects(client.cancelBrandRun(first.id, secondUser), /not found/);
         release();
-        const completed = await finishedRun(client, firstUser);
+        const completed = await finishedRun(client, { ...firstUser, runId: first.id });
         assert.equal(completed.status, "complete");
         assert.equal(completed.events.at(-1)?.type, "result");
         assert.ok(
           completed.events.some((event) => event.type === "progress" && event.status === "warning"),
+        );
+        assert.equal(
+          (await finishedRun(client, { ...firstUser, runId: tandem.id })).status,
+          "complete",
         );
         assert.equal((await finishedRun(client, secondUser)).status, "complete");
         assert.ok(saved.includes("first-user"));

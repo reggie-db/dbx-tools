@@ -402,18 +402,11 @@ await createApp({
     // `brand` styles every rendered email (accent, font, header logo)
     // with the dbx-tools brand; drop it for the neutral default layout.
     email({ brand: defaultEmailBrand }),
-    // The email-OTP access gate for the public portr tunnel. Registers the
-    // `/api/email/auth/*` login routes + a gating middleware on THIS server that
-    // gates only tunnel traffic (identified by the `Host` header matching
-    // `TUNNEL_PUBLIC_DOMAIN`); the platform front door passes through. Lakebox
-    // service routes also need the verified tunnel identity before their strict
-    // user-hash check, so protect the runtime-owned route prefix rather than letting
-    // those requests fall through to the SPA. `allow` comes from
-    // `TUNNEL_AUTH_ALLOW`, `publicDomain` from `TUNNEL_PUBLIC_DOMAIN` (both set
-    // on the deployed app). Codes send through the `email()` transport above.
-    // Localhost gets an explicit disabled status because its Host header never
-    // matches the tunnel domain.
-    authGate({ gatePaths: [lakeboxRuntime.config.routePrefix] }),
+    // The standalone `dbx tunnel` already authenticates and stamps the caller's
+    // identity. Mounting a second gate here would reject its separate session.
+    ...(process.env.NODE_ENV === "development"
+      ? []
+      : [authGate({ gatePaths: [lakeboxRuntime.config.routePrefix] })]),
     // Web-search runtime for the `web_search` / `web_fetch` tools. The
     // web-search model defaults to Gemini, then GPT (the native web-search
     // tool is provider-specific); set `model` / WEB_SEARCH_MODEL to pin one,
@@ -487,12 +480,9 @@ await createApp({
     // deferred instance build. Brand-page generation uses the read-only route.
     generator({ timeoutMs: 240_000 }),
   ],
-  // Front the app with a public portr tunnel IN-PROCESS: `tunnelInterceptor`
-  // applies the computed DATABRICKS_HOST, launches portr pointed at this app's
-  // public port, and binds it so the app and portr live/die as one. Without
-  // PORTR_TOKEN and TUNNEL_PUBLIC_DOMAIN it remains inactive, while localhost
-  // continues to bypass the host-scoped OTP gate.
-  interceptor: tunnelInterceptor(),
+  // Local development uses an independently managed tunnel; deployed apps own
+  // their tunnel client and gate in-process.
+  interceptor: process.env.NODE_ENV === "development" ? undefined : tunnelInterceptor(),
   cache: {
     enabled: true,
   },
