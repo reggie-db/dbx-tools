@@ -1,9 +1,5 @@
 import {
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Input,
   Select,
   SelectContent,
@@ -22,7 +18,7 @@ import {
   type BrandPackage,
   type GeneratorPluginClient,
 } from "@dbx-tools/shared-generator";
-import { ArrowRight, ChevronDown, Ellipsis, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BrandGenerationActivity } from "./brand-generation-activity.tsx";
 import { BrandPackagePreview } from "./brand-package-preview.tsx";
@@ -314,37 +310,31 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
               ))}
             </SelectContent>
           </Select>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-11 shrink-0"
-                aria-label="Brand actions"
-              >
-                <Ellipsis className="size-5" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                disabled={!selectedEntry || running}
-                onSelect={() => {
-                  setName(activeBrand.name);
-                  setWebsite(activeBrand.links.website);
-                  setComposerMode("update");
-                }}
-              >
-                Update brand
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => selectEntry(undefined)}>New brand</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
           <Button
             type="button"
-            variant={confirmDeleteId === selectedHistory ? "destructive" : "ghost"}
-            size="icon"
-            className="size-11 shrink-0"
+            variant="outline"
+            className="brand-toolbar-action"
+            onClick={() => selectEntry(undefined)}
+          >
+            New
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="brand-toolbar-action"
+            disabled={!selectedEntry || running}
+            onClick={() => {
+              setName(activeBrand.name);
+              setWebsite(activeBrand.links.website);
+              setComposerMode("update");
+            }}
+          >
+            Update
+          </Button>
+          <Button
+            type="button"
+            variant={confirmDeleteId === selectedHistory ? "destructive" : "outline"}
+            className="brand-toolbar-action"
             disabled={
               !selectedEntry || deleting || (running && request?.historyId === selectedHistory)
             }
@@ -359,7 +349,7 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
             onBlur={() => setConfirmDeleteId(undefined)}
             onClick={() => void deleteSelected()}
           >
-            <Trash2 className="size-4" aria-hidden="true" />
+            {confirmDeleteId === selectedHistory ? "Confirm" : "Delete"}
           </Button>
         </div>
       </header>

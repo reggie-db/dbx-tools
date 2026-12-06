@@ -14,12 +14,18 @@
 }
 
 .brand-studio-actions {
-  display: flex;
+  display: grid;
   width: 100%;
   min-width: 0;
+  grid-template-columns: minmax(12rem, 1fr) auto auto auto;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
+}
+
+.brand-toolbar-action {
+  min-width: 4.75rem;
+  min-height: 2.75rem;
+  flex-shrink: 0;
 }
 
 .brand-theme-editor {
@@ -363,6 +369,20 @@
 }
 
 @container (max-width: 440px) {
+  .brand-studio-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .brand-history-select {
+    grid-column: 1 / -1;
+  }
+
+  .brand-toolbar-action {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 0.625rem;
+  }
+
   .brand-activity {
     padding-inline: 0.75rem;
   }
