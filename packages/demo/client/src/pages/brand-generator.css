@@ -17,15 +17,15 @@
   display: grid;
   width: 100%;
   min-width: 0;
-  grid-template-columns: minmax(12rem, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 2.75rem);
   align-items: center;
   gap: 0.5rem;
 }
 
 .brand-toolbar-action {
-  min-width: 4.75rem;
-  min-height: 2.75rem;
-  flex-shrink: 0;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
 }
 
 .brand-theme-editor {
@@ -369,20 +369,6 @@
 }
 
 @container (max-width: 440px) {
-  .brand-studio-actions {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .brand-history-select {
-    grid-column: 1 / -1;
-  }
-
-  .brand-toolbar-action {
-    width: 100%;
-    min-width: 0;
-    padding-inline: 0.625rem;
-  }
-
   .brand-activity {
     padding-inline: 0.75rem;
   }

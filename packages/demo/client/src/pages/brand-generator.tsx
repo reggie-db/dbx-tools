@@ -18,7 +18,16 @@ import {
   type BrandPackage,
   type GeneratorPluginClient,
 } from "@dbx-tools/shared-generator";
-import { ArrowRight, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { IconTooltipButton } from "@dbx-tools/ui/react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BrandGenerationActivity } from "./brand-generation-activity.tsx";
 import { BrandPackagePreview } from "./brand-package-preview.tsx";
@@ -310,16 +319,16 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
               ))}
             </SelectContent>
           </Select>
-          <Button
-            type="button"
+          <IconTooltipButton
+            tooltip="New brand"
             variant="outline"
             className="brand-toolbar-action"
             onClick={() => selectEntry(undefined)}
           >
-            New
-          </Button>
-          <Button
-            type="button"
+            <Plus className="size-4" aria-hidden="true" />
+          </IconTooltipButton>
+          <IconTooltipButton
+            tooltip="Update brand"
             variant="outline"
             className="brand-toolbar-action"
             disabled={!selectedEntry || running}
@@ -329,10 +338,10 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
               setComposerMode("update");
             }}
           >
-            Update
-          </Button>
-          <Button
-            type="button"
+            <Pencil className="size-4" aria-hidden="true" />
+          </IconTooltipButton>
+          <IconTooltipButton
+            tooltip={confirmDeleteId === selectedHistory ? "Confirm delete brand" : "Delete brand"}
             variant={confirmDeleteId === selectedHistory ? "destructive" : "outline"}
             className="brand-toolbar-action"
             disabled={
@@ -341,16 +350,15 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
             aria-label={
               confirmDeleteId === selectedHistory ? "Confirm delete brand" : "Delete brand"
             }
-            title={
-              confirmDeleteId === selectedHistory
-                ? "Click again to delete this brand"
-                : "Delete brand"
-            }
             onBlur={() => setConfirmDeleteId(undefined)}
             onClick={() => void deleteSelected()}
           >
-            {confirmDeleteId === selectedHistory ? "Confirm" : "Delete"}
-          </Button>
+            {confirmDeleteId === selectedHistory ? (
+              <Check className="size-4" aria-hidden="true" />
+            ) : (
+              <Trash2 className="size-4" aria-hidden="true" />
+            )}
+          </IconTooltipButton>
         </div>
       </header>
       {deleteError ? (
