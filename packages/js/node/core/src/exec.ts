@@ -63,9 +63,11 @@ export const COMMAND_NOT_FOUND_EXIT_CODE = 127;
 const DEFAULT_TERMINATE_TIMEOUT_MS = 8_000;
 const DEFAULT_KILL_TIMEOUT_MS = 4_000;
 const DEFAULT_KILL_POLL_INTERVAL_MS = 100;
+const PARENT_EXIT_POLL_INTERVAL_MS = 500;
 const DEFAULT_TERMINATE_SIGNAL: NodeJS.Signals = "SIGTERM";
 const DEFAULT_KILL_SIGNAL: NodeJS.Signals = "SIGKILL";
-const FORWARDED_PARENT_SIGNALS = (
+/** Termination signals handled by core's process-global child cleanup trap. */
+export const PARENT_TERMINATION_SIGNALS = (
   process.platform === "win32"
     ? ["SIGINT", "SIGTERM", "SIGBREAK"]
     : ["SIGHUP", "SIGINT", "SIGTERM", "SIGQUIT"]
@@ -264,6 +266,7 @@ const parentSignalForwarderState = memoize((): ParentSignalForwarderState => ({
   listeners: new Set(),
 }));
 const parentSignalShutdowns = new WeakMap<ChildProcessResult, ParentSignalShutdown>();
+const activeProcessShutdowns = new Map<AbortController, Promise<void>>();
 
 function registerParentSignalForwarding(child: ChildProcessResult): (() => void) | undefined {
   const pid = child.pid;
@@ -278,7 +281,7 @@ function registerParentSignalForwarding(child: ChildProcessResult): (() => void)
 
 function installParentSignalHandlers(state: ParentSignalForwarderState): void {
   if (state.handlers.size > 0) return;
-  for (const signal of FORWARDED_PARENT_SIGNALS) {
+  for (const signal of PARENT_TERMINATION_SIGNALS) {
     const handler = () => {
       try {
         forwardParentSignal(state, signal);
@@ -306,6 +309,28 @@ export function onParentTerminationSignal(listener: (signal: NodeJS.Signals) => 
   return () => {
     state.listeners.delete(listener);
   };
+}
+
+/** Observe launcher death, including SIGKILL, without keeping this process alive. */
+export function onParentExit(listener: () => void): () => void {
+  const parentPid = process.ppid;
+  if (parentPid <= 1) return () => undefined;
+  const timer = setInterval(() => {
+    let exited = process.ppid !== parentPid;
+    if (!exited) {
+      try {
+        process.kill(parentPid, 0);
+      } catch (error) {
+        if (!isMissingProcessError(error)) return;
+        exited = true;
+      }
+    }
+    if (!exited) return;
+    clearInterval(timer);
+    listener();
+  }, PARENT_EXIT_POLL_INTERVAL_MS);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 function forwardParentSignal(state: ParentSignalForwarderState, signal: NodeJS.Signals): void {
@@ -740,16 +765,23 @@ async function waitForProcessTreeExit(
   timeoutMs: number,
   pollIntervalMs: number,
   signalDiscovered: boolean,
+  forceSignal?: AbortSignal,
 ): Promise<ProcessSnapshotEntry[]> {
   let survivors = [...initialProcesses];
   const deadline = Date.now() + timeoutMs;
   while (survivors.length > 0) {
     const remainingMs = deadline - Date.now();
-    if (remainingMs > 0) await sleep(Math.min(pollIntervalMs, remainingMs));
+    if (remainingMs > 0 && !forceSignal?.aborted) {
+      try {
+        await sleep(Math.min(pollIntervalMs, remainingMs), forceSignal);
+      } catch (error) {
+        if (!forceSignal?.aborted) throw error;
+      }
+    }
 
     const snapshot = await tryProcessSnapshot();
     if (snapshot === undefined) {
-      if (Date.now() >= deadline) break;
+      if (Date.now() >= deadline || forceSignal?.aborted) break;
       continue;
     }
     const refreshed = refreshProcessTree(retained, snapshot);
@@ -757,7 +789,7 @@ async function waitForProcessTreeExit(
       signalProcesses(refreshed.discovered, signal, signaled);
     }
     survivors = refreshed.processes;
-    if (Date.now() >= deadline) break;
+    if (Date.now() >= deadline || forceSignal?.aborted) break;
   }
   return survivors;
 }
@@ -1039,6 +1071,30 @@ export async function shutdownProcessTree(
   await terminateProcessTree(child, options);
 }
 
+/**
+ * Stop this process's descendants, including detached children, without signaling
+ * this process. A zero graceful timeout force-kills the snapshotted descendants.
+ * This is an emergency cleanup path for supervisors, not cross-session recovery.
+ */
+export async function shutdownChildProcesses(
+  options: ChildProcessTerminationOptions = {},
+): Promise<void> {
+  rejectSignalOptions(options);
+  const tree = processTree(await processSnapshot(), process.pid).filter(
+    (entry) => entry.pid !== process.pid,
+  );
+  const pending = [...activeProcessShutdowns.values()];
+  if (options.terminateTimeout === 0) {
+    for (const controller of activeProcessShutdowns.keys()) controller.abort();
+  }
+  const results = await Promise.allSettled([
+    ...pending,
+    terminateProcesses(tree, process.pid, options),
+  ]);
+  const errors = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
+  if (errors.length > 0) throw new AggregateError(errors, "Failed to stop child processes");
+}
+
 /** Stop a process tree with an internally selected graceful signal. */
 async function terminateProcessTree(
   child: ChildProcess,
@@ -1049,12 +1105,6 @@ async function terminateProcessTree(
     return;
   }
 
-  const terminateTimeout = timeoutValue(
-    options.terminateTimeout ?? DEFAULT_TERMINATE_TIMEOUT_MS,
-    "terminateTimeout",
-  );
-  const killTimeout = timeoutValue(options.killTimeout ?? DEFAULT_KILL_TIMEOUT_MS, "killTimeout");
-  const pollIntervalMs = DEFAULT_KILL_POLL_INTERVAL_MS;
   const snapshot = await tryProcessSnapshot();
   if (child.exitCode !== null || child.signalCode !== null) return;
   if (snapshot === undefined) {
@@ -1066,19 +1116,61 @@ async function terminateProcessTree(
     return;
   }
   const tree = processTree(snapshot, child.pid);
+  await terminateProcesses(tree, child.pid, options, terminateSignal);
+}
+
+function terminateProcesses(
+  tree: readonly ProcessSnapshotEntry[],
+  rootPid: number,
+  options: ChildProcessTerminationOptions,
+  terminateSignal: NodeJS.Signals = DEFAULT_TERMINATE_SIGNAL,
+): Promise<void> {
+  const controller = new AbortController();
+  const stopping = terminateRetainedProcesses(
+    tree,
+    rootPid,
+    options,
+    terminateSignal,
+    controller.signal,
+  );
+  activeProcessShutdowns.set(controller, stopping);
+  const remove = () => {
+    activeProcessShutdowns.delete(controller);
+  };
+  void stopping.then(remove, remove);
+  return stopping;
+}
+
+async function terminateRetainedProcesses(
+  tree: readonly ProcessSnapshotEntry[],
+  rootPid: number,
+  options: ChildProcessTerminationOptions,
+  terminateSignal: NodeJS.Signals,
+  forceSignal: AbortSignal,
+): Promise<void> {
+  const terminateTimeout = timeoutValue(
+    options.terminateTimeout ?? DEFAULT_TERMINATE_TIMEOUT_MS,
+    "terminateTimeout",
+  );
+  const killTimeout = timeoutValue(options.killTimeout ?? DEFAULT_KILL_TIMEOUT_MS, "killTimeout");
+  const pollIntervalMs = DEFAULT_KILL_POLL_INTERVAL_MS;
   const retained = new Map(tree.map((entry) => [entry.pid, entry]));
 
-  const terminated = new Set<string>();
-  signalProcesses(tree, terminateSignal, terminated);
-  const killTargets = await waitForProcessTreeExit(
-    retained,
-    tree,
-    terminateSignal,
-    terminated,
-    terminateTimeout,
-    pollIntervalMs,
-    true,
-  );
+  let killTargets = [...tree];
+  if (terminateTimeout > 0) {
+    const terminated = new Set<string>();
+    signalProcesses(tree, terminateSignal, terminated);
+    killTargets = await waitForProcessTreeExit(
+      retained,
+      tree,
+      terminateSignal,
+      terminated,
+      terminateTimeout,
+      pollIntervalMs,
+      true,
+      forceSignal,
+    );
+  }
   if (killTargets.length === 0) return;
 
   const killed = new Set<string>();
@@ -1094,7 +1186,7 @@ async function terminateProcessTree(
   );
   if (survivors.length === 0) return;
   logger.warn("process tree still running after kill timeout", {
-    rootPid: child.pid,
+    rootPid,
     survivorPids: survivors.map((entry) => entry.pid),
     killSignal: DEFAULT_KILL_SIGNAL,
     killTimeout,

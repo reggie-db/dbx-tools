@@ -121,6 +121,29 @@ describe("probePortrPublicUrl", () => {
     }
   });
 
+  for (const [reason, healthy] of [
+    ["local-server-not-online", true],
+    ["connection-lost", false],
+    [undefined, false],
+  ] as const) {
+    it(`treats x-portr-error reason ${reason ?? "(missing)"} as ${healthy ? "healthy" : "unhealthy"}`, async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = (async () =>
+        new Response(null, {
+          status: 502,
+          headers: {
+            "x-portr-error": "true",
+            ...(reason ? { "x-portr-error-reason": reason } : {}),
+          },
+        })) as typeof fetch;
+      try {
+        assert.equal(await probePortrPublicUrl("https://lensiq.apps.dbx.tools"), healthy);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  }
+
   it("treats an auth challenge as healthy (tunnel is registered)", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () =>

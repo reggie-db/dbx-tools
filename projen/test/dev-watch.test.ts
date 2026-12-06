@@ -1,15 +1,17 @@
 /** Coverage for the generic development watcher and generated root task. */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
+import { classifyDevWatchChange, commandEntryFile } from "../src/dev-watch-graph.ts";
+import { loadDevServices, parseDevServiceSelection } from "../src/dev-watch-services.ts";
 import {
   DEV_RESTART_DEBOUNCE_MS,
   DEV_RESTART_KEY,
   DEV_WATCH_GENERATED_IGNORES,
 } from "../src/dev-watch.ts";
-import { classifyDevWatchChange, commandEntryFile } from "../src/dev-watch-graph.ts";
 import { DBXToolsNodeProject } from "../src/project-js.ts";
 import { writeAppFixture } from "./fixtures/dev-watch-app.ts";
 import {
@@ -19,6 +21,7 @@ import {
   isRestartKey,
   parseDevWatchOptions,
   parseWatchGlobOptions,
+  reserveDevAppKitPorts,
   serializedWatchGlobArgs,
 } from "../tasks/dev-watch.ts";
 
@@ -32,6 +35,7 @@ describe("development command watcher", () => {
       watchPause: false,
       watchInclude: [],
       watchExclude: [],
+      watchService: [],
     });
     assert.deepEqual(
       parseDevWatchOptions([
@@ -55,6 +59,7 @@ describe("development command watcher", () => {
         watchPause: false,
         watchInclude: ["packages/js/ui/**"],
         watchExclude: ["**/*.md"],
+        watchService: [],
       },
     );
     assert.equal(parseDevWatchOptions(["--watch-disable", "bun", "server.ts"]).watchDisable, true);
@@ -233,4 +238,65 @@ describe("development command watcher", () => {
       rmSync(outdir, { recursive: true, force: true });
     }
   });
+});
+
+describe("development services", () => {
+  it("parses module and export selections", () => {
+    assert.deepEqual(parseDevServiceSelection("@dbx-tools/tunnel#tunnelDevService"), {
+      module: "@dbx-tools/tunnel",
+      exportName: "tunnelDevService",
+    });
+    assert.deepEqual(parseDevServiceSelection("./services.ts"), {
+      module: "./services.ts",
+      exportName: "default",
+    });
+    assert.throws(() => parseDevServiceSelection(" "), /invalid dev service selection/);
+  });
+
+  it("loads services, arrays, and factories from the working directory", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dev-watch-services-"));
+    try {
+      writeFileSync(
+        join(dir, "services.ts"),
+        [
+          "const service = (name: string) => ({ name, start: async () => undefined });",
+          'export default service("one");',
+          'export const many = [service("two"), service("three")];',
+          'export const factory = () => service("four");',
+          "export const invalid = { name: 1 };",
+          "",
+        ].join("\n"),
+      );
+      const services = await loadDevServices(
+        ["./services.ts", "./services.ts#many", "./services.ts#factory"],
+        dir,
+      );
+      assert.deepEqual(
+        services.map(({ name }) => name),
+        ["one", "two", "three", "four"],
+      );
+      await assert.rejects(loadDevServices(["./services.ts#missing"], dir), /no export "missing"/);
+      await assert.rejects(loadDevServices(["./services.ts#invalid"], dir), /is not a dev service/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it(
+    "pins the app port instead of moving it when services depend on it",
+    { timeout: 20_000 },
+    async () => {
+      const server = createServer();
+      await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+      const port = (server.address() as { port: number }).port;
+      try {
+        await assert.rejects(
+          reserveDevAppKitPorts({ app: port, hmr: port + 1 }, {}, true),
+          new RegExp(`AppKit port ${port} is still in use`),
+        );
+      } finally {
+        await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+      }
+    },
+  );
 });

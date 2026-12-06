@@ -4,7 +4,16 @@ import { existsSync, mkdirSync, rmSync, watch as watchDirectory, writeFileSync }
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { serializeArgs } from "@dbx-tools/cli-args";
-import { relativePathWithin, spawn, type ChildProcessResult } from "@dbx-tools/core";
+import {
+  onParentExit,
+  PARENT_TERMINATION_SIGNALS,
+  relativePathWithin,
+  shutdownChildProcesses,
+  spawn,
+  type ChildProcessResult,
+  type DevService,
+  type DevServiceHandle,
+} from "@dbx-tools/core";
 import { watchFiles } from "@dbx-tools/path";
 import { log, sleep, toError } from "@dbx-tools/shared-core";
 import { CommanderError } from "commander";
@@ -19,18 +28,6 @@ import {
   type DevLoopState,
 } from "../src/dev-loop.ts";
 import {
-  DEV_APP_PORT_DEFAULT,
-  DEV_APP_PORT_ENV,
-  DEV_HMR_PORT_DEFAULT,
-  DEV_PAUSE_KEY,
-  DEV_PORT_RELEASE_TIMEOUT_MS,
-  DEV_PORT_SCAN_SPAN,
-  DEV_RESTART_DEBOUNCE_MS,
-  DEV_RESTART_KEY,
-  DEV_WATCH_GENERATED_IGNORES,
-  DEV_WATCH_TASK,
-} from "../src/dev-watch.ts";
-import {
   classifyDevWatchChange,
   commandEntryFile,
   RUNTIME_LOADED_FILES,
@@ -38,6 +35,22 @@ import {
   type ServerModuleGraph,
 } from "../src/dev-watch-graph.ts";
 import { freePort, waitForPortFree } from "../src/dev-watch-ports.ts";
+import { loadDevServices } from "../src/dev-watch-services.ts";
+import {
+  DEV_APP_PORT_DEFAULT,
+  DEV_APP_PORT_ENV,
+  DEV_CHILD_KILL_TIMEOUT_MS,
+  DEV_CHILD_TERMINATE_TIMEOUT_MS,
+  DEV_HMR_PORT_DEFAULT,
+  DEV_PAUSE_KEY,
+  DEV_PORT_RELEASE_TIMEOUT_MS,
+  DEV_PORT_SCAN_SPAN,
+  DEV_RESTART_DEBOUNCE_MS,
+  DEV_RESTART_KEY,
+  DEV_SERVICE_STOP_TIMEOUT_MS,
+  DEV_WATCH_GENERATED_IGNORES,
+  DEV_WATCH_TASK,
+} from "../src/dev-watch.ts";
 import {
   recordedPackages,
   resolveRepoRoot,
@@ -46,7 +59,11 @@ import {
 } from "../src/packages.ts";
 
 const logger = log.logger("projen:dev-watch");
-const SHUTDOWN_TIMEOUT_MS = 2_000;
+/** Final wait for the backend: graceful plus forced termination and a margin. */
+const CHILD_SHUTDOWN_DEADLINE_MS =
+  DEV_CHILD_TERMINATE_TIMEOUT_MS + DEV_CHILD_KILL_TIMEOUT_MS + 1_000;
+/** Pause between attempts to claim a development port that is still bound. */
+const PORT_RETRY_DELAY_MS = 1_000;
 /** Time for the backend to relay the restarting notice before it is stopped. */
 const RESTART_NOTICE_MS = 150;
 
@@ -85,6 +102,13 @@ export const DevWatchOptionsSchema = z.object({
     .default([])
     .describe("Glob patterns to ignore after the include set is chosen")
     .meta({ env: "DEV_WATCH_EXCLUDE", short: "e" }),
+  watchService: z
+    .array(z.string())
+    .default([])
+    .describe(
+      "Persistent service modules (`<module>[#export]`) started once and kept across backend restarts",
+    )
+    .meta({ env: "DEV_WATCH_SERVICE", short: false }),
 });
 
 /** Parsed watcher flags plus the pass-through command argv. */
@@ -268,18 +292,28 @@ export function commandUsesAppKit(
 /**
  * Reserve an AppKit listen port and a Vite HMR port that are free on loopback and
  * on both wildcard addresses. `preferred` ports are kept when they free up within
- * the release timeout, so a restarted backend returns on the same URL.
+ * the release timeout, so a restarted backend returns on the same URL. With
+ * `pinApp`, a preferred app port that is still bound is an error instead of a
+ * move, because persistent services target it.
  */
 export async function reserveDevAppKitPorts(
   preferred?: DevAppKitPorts,
   env: NodeJS.ProcessEnv = process.env,
+  pinApp = false,
 ): Promise<DevAppKitPorts> {
   const keep = async (port: number | undefined): Promise<number | undefined> =>
     port !== undefined && (await waitForPortFree(port, DEV_PORT_RELEASE_TIMEOUT_MS))
       ? port
       : undefined;
+  const keptApp = await keep(preferred?.app);
+  if (pinApp && preferred && keptApp === undefined) {
+    throw new Error(
+      `AppKit port ${preferred.app} is still in use after ${DEV_PORT_RELEASE_TIMEOUT_MS}ms; ` +
+        "persistent dev services target it, so the backend waits for it",
+    );
+  }
   const app =
-    (await keep(preferred?.app)) ??
+    keptApp ??
     (await freePort(Number(env[DEV_APP_PORT_ENV]) || DEV_APP_PORT_DEFAULT, DEV_PORT_SCAN_SPAN));
   const hmr =
     (await keep(preferred?.hmr)) ??
@@ -343,6 +377,9 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     return;
   }
 
+  const parentController = new AbortController();
+  const stopWatchingParent = onParentExit(() => parentController.abort());
+  const services = await loadDevServices(options.watchService, cwd);
   const root = resolveRepoRoot(cwd);
   const { paths: watchPaths, ignore: watchIgnore } = devWatchTargets(
     options.command,
@@ -355,6 +392,8 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   const stateDir = join(tmpdir(), "dbx-tools-dev-loop", String(process.pid));
   mkdirSync(stateDir, { recursive: true });
   let child: ChildProcessResult | undefined;
+  let childStopping: Promise<void> | undefined;
+  let forcing: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let restartReason: string | undefined;
   let restarting = false;
@@ -363,6 +402,10 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   let phase: DevLoopPhase = "running";
   let startedAt = 0;
   const pending = new Set<string>();
+  const serviceController = new AbortController();
+  const startedServices: Array<{ readonly name: string; readonly handle: DevServiceHandle }> = [];
+  const serviceEnv: Record<string, string> = {};
+  let servicesStarting: Promise<void> = Promise.resolve();
   let graph: Promise<ServerModuleGraph | undefined> = devWatchServerGraph(
     options.command,
     cwd,
@@ -393,27 +436,31 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     }
   });
 
-  async function stopChild(): Promise<void> {
+  function stopChild(): Promise<void> {
     const current = child;
-    if (!current) return;
+    if (!current) return childStopping ?? Promise.resolve();
     child = undefined;
-    try {
-      await current.shutdown({
-        terminateTimeout: SHUTDOWN_TIMEOUT_MS,
-        killTimeout: SHUTDOWN_TIMEOUT_MS,
+    childStopping = current
+      .shutdown({
+        terminateTimeout: DEV_CHILD_TERMINATE_TIMEOUT_MS,
+        killTimeout: DEV_CHILD_KILL_TIMEOUT_MS,
+      })
+      .catch((err) => {
+        logger.error("failed to stop command process tree", {
+          error: toError(err),
+        });
+      })
+      .finally(() => {
+        childStopping = undefined;
       });
-    } catch (err) {
-      logger.error("failed to stop command process tree", {
-        error: toError(err),
-      });
-    }
+    return childStopping;
   }
 
   /** Keep the previous backend's ports when they free up; otherwise move and say so. */
   async function claimPorts(): Promise<void> {
     if (!appKit) return;
     const previous = ports;
-    ports = await reserveDevAppKitPorts(previous);
+    ports = await reserveDevAppKitPorts(previous, process.env, startedServices.length > 0);
     if (!previous) {
       logger.info(
         `AppKit listen port ${ports.app} and Vite HMR port ${ports.hmr} are free on every address`,
@@ -437,6 +484,7 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       cwd,
       env: {
         ...process.env,
+        ...serviceEnv,
         [DEV_LOOP_STATE_DIR_ENV]: stateDir,
         ...(ports
           ? { [DEV_APP_PORT_ENV]: String(ports.app), [DEV_LOOP_HMR_PORT_ENV]: String(ports.hmr) }
@@ -468,10 +516,62 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       });
   }
 
+  async function startService(service: DevService): Promise<void> {
+    let handle: DevServiceHandle | undefined;
+    try {
+      handle = await service.start({
+        cwd,
+        appPort: ports?.app,
+        signal: serviceController.signal,
+      });
+    } catch (err) {
+      logger.error(`dev service ${service.name} failed to start; continuing without it`, {
+        error: toError(err),
+      });
+      return;
+    }
+    if (!handle) {
+      logger.info(`dev service ${service.name} is not configured; skipped`);
+      return;
+    }
+    startedServices.push({ name: service.name, handle });
+    Object.assign(serviceEnv, handle.env);
+    logger.info(`dev service ${service.name} started; it stays up across backend restarts`);
+  }
+
+  /** Claim the backend port, then start each service once before the first backend start. */
+  async function startServices(): Promise<void> {
+    if (services.length === 0) return;
+    try {
+      await claimPorts();
+    } catch (err) {
+      logger.error("no free development port for dev services", { error: toError(err) });
+    }
+    for (const service of services) {
+      if (stopping) return;
+      await startService(service);
+    }
+  }
+
+  /** Stop started services in reverse start order. */
+  async function stopServices(): Promise<void> {
+    while (startedServices.length > 0) {
+      const { name, handle } = startedServices.at(-1)!;
+      try {
+        await handle.stop();
+        logger.info(`dev service ${name} stopped`);
+      } catch (err) {
+        logger.error(`dev service ${name} did not stop cleanly`, { error: toError(err) });
+      }
+      startedServices.pop();
+    }
+  }
+
   async function drainRestarts(): Promise<void> {
     if (restarting) return;
     restarting = true;
     try {
+      await servicesStarting;
       while (restartReason !== undefined && !stopping) {
         const reason = restartReason;
         restartReason = undefined;
@@ -487,12 +587,16 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
         try {
           await claimPorts();
         } catch (err) {
-          logger.error("no free development port", { error: toError(err) });
-          phase = "exited";
+          logger.warn(`no free development port; retrying in ${PORT_RETRY_DELAY_MS}ms`, {
+            error: toError(err),
+          });
+          phase = "restarting";
           writeState();
+          restartReason ??= reason;
+          await sleep(PORT_RETRY_DELAY_MS);
           continue;
         }
-        startChild(reason);
+        if (!stopping) startChild(reason);
       }
     } finally {
       restarting = false;
@@ -594,28 +698,65 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   stdin.resume();
   stdin.on("data", onInput);
 
+  function exit(exitCode: number): never {
+    stopWatchingParent();
+    rmSync(stateDir, { recursive: true, force: true });
+    process.exit(exitCode);
+  }
+
+  function forceShutdown(exitCode: number): Promise<void> {
+    forcing ??= (async () => {
+      logger.warn("forcing shutdown of the development process tree");
+      for (const { handle } of startedServices) {
+        void Promise.resolve()
+          .then(() => handle.stop())
+          .catch((err) => logger.debug("service force-stop hook failed", { error: toError(err) }));
+      }
+      try {
+        await shutdownChildProcesses({
+          terminateTimeout: 0,
+          killTimeout: DEV_CHILD_KILL_TIMEOUT_MS,
+        });
+      } catch (err) {
+        logger.error("failed to force-stop development processes", { error: toError(err) });
+        exitCode ||= 1;
+      }
+      exit(exitCode);
+    })();
+    return forcing;
+  }
+
   async function shutdown(exitCode = 0): Promise<void> {
-    if (stopping) process.exit(exitCode || 130);
+    if (stopping) return forceShutdown(exitCode || 130);
     stopping = true;
     clearTimeout(timer);
     restartReason = undefined;
     restoreStdin();
     applyWatcher.close();
-    await Promise.race([
-      Promise.allSettled([watcher.close(), stopChild()]),
-      sleep(SHUTDOWN_TIMEOUT_MS),
-    ]);
-    rmSync(stateDir, { recursive: true, force: true });
-    process.exit(exitCode);
+    serviceController.abort();
+    const deadline = setTimeout(
+      () => void forceShutdown(exitCode || 1),
+      CHILD_SHUTDOWN_DEADLINE_MS + DEV_SERVICE_STOP_TIMEOUT_MS,
+    );
+    await Promise.allSettled([watcher.close(), stopChild()]);
+    await servicesStarting;
+    await stopServices();
+    if (forcing) return forcing;
+    clearTimeout(deadline);
+    exit(exitCode);
   }
 
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  for (const signal of PARENT_TERMINATION_SIGNALS) {
     process.on(signal, () => void shutdown());
   }
+
+  parentController.signal.addEventListener("abort", () => void shutdown(), { once: true });
+  if (parentController.signal.aborted) return shutdown();
 
   if (paused) {
     logger.info("backend reload paused; UI updates stay live and backend changes are listed");
   }
+  servicesStarting = startServices();
   requestRestart("initial start");
   await new Promise<void>(() => {});
 }

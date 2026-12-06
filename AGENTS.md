@@ -51,7 +51,7 @@ controls or data. On narrow screens where a split is not usable, switch to a
 dedicated full-width assistant surface or an explicit drawer with unobscured
 navigation and close controls.
 
-Run the demo with `bun run demo`. `dev:watch` restarts the AppKit server only for changes in the server entry's module graph (plus anything under its `server/` directory or non-module files such as manifests); client and UI-package edits reach the browser through AppKit's Vite middleware HMR without restarting the server, its sidecars, or its authenticated tunnel. For demos, add `--watch-pause` (or press `p`) to hold backend restarts: UI updates stay live, pending backend files are listed in the terminal and in a browser status line, and `r` or the browser Apply action restarts once. `--watch-disable` / `-d` skips watching and runs the command once. Open the AppKit listen URL (default `http://127.0.0.1:8000`), not a separate client port. `dev:watch` watches the default workspace-package directories unless `--watch-include` globs are set, then drops `--watch-exclude` matches and AppKit-generated outputs.
+Run the demo with `bun run demo`. `dev:watch` restarts the AppKit server only for changes in the server entry's module graph (plus anything under its `server/` directory or non-module files such as manifests); client and UI-package edits reach the browser through AppKit's Vite middleware HMR without restarting the server, its sidecars, or its authenticated tunnel. For demos, add `--watch-pause` (or press `p`) to hold backend restarts: UI updates stay live, pending backend files are listed in the terminal and in a browser status line, and `r` or the browser Apply action restarts once. `--watch-disable` / `-d` skips watching and runs the command once. `--watch-service <module>[#export]` (`DEV_WATCH_SERVICE`) starts `DevService` modules from `@dbx-tools/core` once and keeps them up across backend restarts; the demo uses it for `@dbx-tools/tunnel#tunnelDevService`, so the public tunnel registration survives backend restarts. Open the AppKit listen URL (default `http://127.0.0.1:8000`), not a separate client port. `dev:watch` watches the default workspace-package directories unless `--watch-include` globs are set, then drops `--watch-exclude` matches and AppKit-generated outputs.
 
 Primary ownership:
 
@@ -68,6 +68,10 @@ Primary ownership:
 Keep lifecycle, concurrency, security, and transport invariants in the source
 module that implements them and in its tests. Do not copy implementation
 details into this repository-wide ownership index.
+
+Keep development shutdown and process-tree signaling in `@dbx-tools/core`.
+Repeated interrupts must not bypass cleanup. Do not recover development
+processes by killing persisted PIDs from a previous session.
 
 ## Code And Generation Rules
 

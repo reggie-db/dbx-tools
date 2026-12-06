@@ -14,6 +14,12 @@ const DEMO_DIR = path.join(ROOT, "packages/demo");
 const DEMO_BUNDLE = path.join(DEMO_DIR, "databricks.yml");
 const DEMO_SERVER = path.join(path.dirname(DEMO_BUNDLE), "server/server.ts");
 const DEV_WATCH_ENTRY = path.join(ROOT, "projen/tasks", DEV_WATCH_SCRIPT);
+/**
+ * Services `dev:watch` keeps up across backend restarts. The tunnel client keeps
+ * its public hostname registration while the backend restarts. Set
+ * `DEV_WATCH_SERVICE` (empty to disable) to override.
+ */
+const DEMO_DEV_SERVICES = "@dbx-tools/tunnel#tunnelDevService";
 
 /** Resolve the demo endpoint from its bundle variable defaults. */
 async function demoLakebaseEndpoint(): Promise<string> {
@@ -49,6 +55,7 @@ export function demoWatchArgs(argv: readonly string[] = process.argv.slice(2)): 
 async function runDemo(): Promise<void> {
   process.env.LAKEBASE_ENDPOINT ??= await demoLakebaseEndpoint();
   process.env.PYTHON = path.join(ROOT, ".venv/bin/python");
+  process.env.DEV_WATCH_SERVICE ??= DEMO_DEV_SERVICES;
   await autoConfigure({ autoConfigure: "env" });
   await spawn(bunExecutable(), [DEV_WATCH_ENTRY, ...demoWatchArgs()], {
     cwd: ROOT,

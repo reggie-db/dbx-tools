@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { exec } from "../index.ts";
 
 const MISSING_COMMAND = `dbx-tools-missing-command-${process.pid}`;
@@ -536,6 +537,43 @@ describe("parent signal forwarding", () => {
 });
 
 describe("process tree termination", () => {
+  it("force-stops descendants without signaling the supervising process", async () => {
+    const source = pathToFileURL(join(import.meta.dirname, "../src/exec.ts")).href;
+    const child = exec.spawn(
+      process.execPath,
+      [
+        "-e",
+        `import { spawn, shutdownChildProcesses } from ${JSON.stringify(source)};
+const child = spawn(process.execPath, ["-e", 'process.on("SIGTERM", () => {}); process.stdout.write("ready"); setInterval(() => {}, 1000)'], { stdin: "ignore", stdout: "pipe", stderr: "ignore", detached: true });
+await new Promise((resolve) => child.stdout.once("data", resolve));
+await shutdownChildProcesses({ terminateTimeout: 0, killTimeout: 1000 });
+await child;
+process.stdout.write(String(child.signalCode));`,
+      ],
+      { ...QUIET_STDIO, stdout: "capture" },
+    );
+    try {
+      const result = await child;
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stdout, "SIGKILL");
+    } finally {
+      await child.shutdown({ terminateTimeout: 0, killTimeout: 1_000 });
+    }
+  });
+
+  it("does not keep a process alive to observe its parent", async () => {
+    const source = pathToFileURL(join(import.meta.dirname, "../src/exec.ts")).href;
+    const result = await exec.spawn(
+      process.execPath,
+      [
+        "-e",
+        `import { onParentExit } from ${JSON.stringify(source)}; onParentExit(() => process.exit(1));`,
+      ],
+      QUIET_STDIO,
+    );
+    assert.equal(result.exitCode, 0);
+  });
+
   it("snapshots and gracefully stops a child and its descendants", async () => {
     const { child, started } = processTreeFixture("graceful");
     let descendantPid: number | undefined;
