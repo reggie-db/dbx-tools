@@ -4,7 +4,18 @@
  * @module
  */
 
-import { BrandPackageSchema, type BrandGenerationRequest } from "@dbx-tools/shared-generator";
+import { BrandContextSchema, log, toError } from "@dbx-tools/shared-core";
+import {
+  BrandGenerationRequestSchema,
+  BrandGenerationEventSchema,
+  BrandPackageSourceSchema,
+  BrandPackageSchema,
+  BrandVisualImageSchema,
+  BrandVisualReferenceSchema,
+  type BrandGenerationEvent,
+  type BrandGenerationRequest,
+  type BrandPackage,
+} from "@dbx-tools/shared-generator";
 import {
   KpiResearchResultSchema,
   GeneratedAssetsSchema,
@@ -13,9 +24,225 @@ import {
   GeneratorRequestSchema,
   MaterializedGeneratorDataSchema,
 } from "@dbx-tools/shared-generator";
+import type { Mastra } from "@mastra/core/mastra";
+import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
+import { BRAND_GENERATION_ATTEMPTS } from "./defaults.ts";
 import type { GeneratorOperations } from "./operations.ts";
+import type { BrandProgressReporter, BrandResearch } from "./research.ts";
+
+const logger = log.logger("generator/workflow");
+
+/** Registered workflow key shared by the host and generator routes. */
+export const BRAND_WORKFLOW_KEY = "generatorBrand";
+
+/** Native step identifiers used when reading persisted checkpoints. */
+export const BRAND_WORKFLOW_STEPS = {
+  research: "research-brand",
+  synthesize: "synthesize-brand",
+  history: "save-brand-history",
+} as const;
+
+/** Native Mastra cache key for live events between persisted checkpoints. */
+export function brandProgressCacheKey(runId: string): string {
+  return `${BRAND_WORKFLOW_KEY}:${runId}:events`;
+}
+
+const BrandResearchSnapshotSchema = z
+  .object({
+    answer: z.string().describe("Evidence-backed search summary."),
+    model: z.string().describe("Search model identifier."),
+    sources: z
+      .array(
+        BrandPackageSourceSchema.extend({
+          content: z.string().optional().describe("Fetched source text."),
+        }),
+      )
+      .describe("Evidence retained for synthesis."),
+    officialPageUrl: z.string().url().describe("Canonical brand website."),
+    officialPageHtml: z.string().optional().describe("Markup used for asset discovery."),
+    assets: BrandContextSchema.shape.assets.optional().describe("Embedded official artwork."),
+    visualReferences: z
+      .array(
+        BrandVisualReferenceSchema.extend({
+          images: z
+            .array(
+              BrandVisualImageSchema.extend({
+                data: z
+                  .base64()
+                  .optional()
+                  .describe("Base64 image bytes preserved across process restarts."),
+              }),
+            )
+            .describe("Serializable visual evidence."),
+        }),
+      )
+      .describe("Mobile-store evidence."),
+  })
+  .strict()
+  .describe("Durable research checkpoint without runtime objects or credentials.");
+
+const BrandResearchCheckpointSchema = z
+  .object({
+    request: BrandGenerationRequestSchema.describe("Original brand request."),
+    research: BrandResearchSnapshotSchema.describe("Completed research checkpoint."),
+    events: z
+      .array(BrandGenerationEventSchema)
+      .describe("Research events through this checkpoint."),
+  })
+  .strict()
+  .describe("Completed evidence collection for a durable brand run.");
+
+/** Completed package and event history persisted by native Mastra execution. */
+export const BrandWorkflowResultSchema = z
+  .object({
+    request: BrandGenerationRequestSchema.describe("Original brand request."),
+    package: BrandPackageSchema.describe("Completed branding package."),
+    events: z.array(BrandGenerationEventSchema).describe("Research and synthesis activity."),
+  })
+  .strict()
+  .describe("Durable brand generation result.");
+
+async function brandProgress(
+  mastra: Mastra,
+  runId: string,
+  previous: BrandGenerationEvent[] = [],
+): Promise<{ events: BrandGenerationEvent[]; onProgress: BrandProgressReporter }> {
+  const events = [...previous];
+  const cache = mastra.getServerCache();
+  const key = brandProgressCacheKey(runId);
+  await cache.set(key, [...events], 60 * 60 * 1_000).catch((cause: unknown) => {
+    logger.warn("progress-cache-unavailable", { runId, error: toError(cause) });
+  });
+  return {
+    events,
+    onProgress: async (event) => {
+      const validated = BrandGenerationEventSchema.parse(event);
+      events.push(validated);
+      await cache.listPush(key, validated).catch((cause: unknown) => {
+        logger.warn("progress-cache-write-failed", { runId, error: toError(cause) });
+      });
+    },
+  };
+}
+
+/** Native Mastra execution for browser-independent brand research. */
+export type BrandWorkflowOperations = Pick<
+  GeneratorOperations,
+  "researchBrand" | "synthesizeBrand"
+>;
+
+/** Native Mastra execution for browser-independent brand research. */
+export function createBrandGenerationWorkflow(
+  operations: BrandWorkflowOperations,
+  rememberBrand: (
+    userKey: string,
+    request: BrandGenerationRequest,
+    generated: BrandPackage,
+  ) => Promise<void>,
+) {
+  return createWorkflow({
+    id: "generator-brand",
+    inputSchema: BrandGenerationRequestSchema,
+    outputSchema: BrandWorkflowResultSchema,
+  })
+    .then(
+      createStep({
+        id: BRAND_WORKFLOW_STEPS.research,
+        inputSchema: BrandGenerationRequestSchema,
+        outputSchema: BrandResearchCheckpointSchema,
+        execute: async ({ inputData, abortSignal, mastra, runId }) => {
+          const progress = await brandProgress(mastra, runId);
+          const research = await operations.researchBrand(
+            inputData,
+            abortSignal,
+            progress.onProgress,
+          );
+          return {
+            request: inputData,
+            research: {
+              ...research,
+              visualReferences: research.visualReferences.map((reference) => ({
+                ...reference,
+                images: reference.images.map(({ data, ...image }) => ({
+                  ...image,
+                  ...(data ? { data: Buffer.from(data).toString("base64") } : {}),
+                })),
+              })),
+            },
+            events: progress.events,
+          };
+        },
+      }),
+    )
+    .then(
+      createStep({
+        id: BRAND_WORKFLOW_STEPS.synthesize,
+        inputSchema: BrandResearchCheckpointSchema,
+        outputSchema: BrandWorkflowResultSchema,
+        retries: BRAND_GENERATION_ATTEMPTS - 1,
+        execute: async ({ inputData, abortSignal, mastra, runId, retryCount }) => {
+          const progress = await brandProgress(mastra, runId, inputData.events);
+          if (retryCount > 0) {
+            await progress.onProgress({
+              type: "progress",
+              stage: "synthesize",
+              status: "warning",
+              message: "Retrying brand synthesis using the completed research.",
+            });
+          }
+          const research: BrandResearch = {
+            ...inputData.research,
+            visualReferences: inputData.research.visualReferences.map((reference) => ({
+              ...reference,
+              images: reference.images.map(({ data, ...image }) => ({
+                ...image,
+                ...(data ? { data: new Uint8Array(Buffer.from(data, "base64")) } : {}),
+              })),
+            })),
+          };
+          const generated = await operations.synthesizeBrand(
+            inputData.request,
+            research,
+            abortSignal,
+            progress.onProgress,
+          );
+          return { request: inputData.request, package: generated, events: progress.events };
+        },
+      }),
+    )
+    .then(
+      createStep({
+        id: BRAND_WORKFLOW_STEPS.history,
+        inputSchema: BrandWorkflowResultSchema,
+        outputSchema: BrandWorkflowResultSchema,
+        execute: async ({ inputData, resourceId, requestContext, mastra, runId }) => {
+          const userKey = resourceId ?? requestContext.get(MASTRA_RESOURCE_ID_KEY);
+          if (typeof userKey !== "string" || !userKey) {
+            throw new Error("A brand workflow requires a user resource identifier.");
+          }
+          const progress = await brandProgress(mastra, runId, inputData.events);
+          await rememberBrand(userKey, inputData.request, inputData.package).catch(
+            async (cause: unknown) => {
+              logger.warn("brand-history-write-failed", { runId, error: toError(cause) });
+              await progress.onProgress({
+                type: "progress",
+                stage: "synthesize",
+                status: "warning",
+                message: "Brand package is ready, but saving to history failed.",
+              });
+            },
+          );
+          return { ...inputData, events: progress.events };
+        },
+      }),
+    )
+    .commit();
+}
+
+/** Durable brand workflow registered on the application's Mastra instance. */
+export type BrandGenerationWorkflow = ReturnType<typeof createBrandGenerationWorkflow>;
 
 /** Operation surface consumed by the workflow and implemented by GeneratorOperations. */
 export type GeneratorWorkflowOperations = Pick<

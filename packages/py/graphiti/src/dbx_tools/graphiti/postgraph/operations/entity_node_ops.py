@@ -248,14 +248,20 @@ class PGEntityNodeOperations(EntityNodeOperations):
         self,
         executor: QueryExecutor,
         uuids: list[str],
+        *,
+        group_id: str | None = None,
     ) -> list[EntityNode]:
         if not uuids:
             return []
         client = executor.client
         placeholders = ' OR '.join(f'payload @> ${i + 1}::jsonb' for i in range(len(uuids)))
         uuid_json_list = [json.dumps({'uuid': u}) for u in uuids]
+        scope = ''
+        if group_id is not None:
+            scope = f' AND realm = ${len(uuid_json_list) + 1}'
+            uuid_json_list.append(group_id)
         rows = await client._fetch(
-            f'SELECT {_NODE_COLS} FROM "{TABLE}" t WHERE {placeholders}',
+            f'SELECT {_NODE_COLS} FROM "{TABLE}" t WHERE ({placeholders}){scope}',
             *uuid_json_list,
         )
         return [_row_to_entity_node(dict(r)) for r in rows]
@@ -384,17 +390,6 @@ def _vertex_to_entity_node(v: Vertex) -> EntityNode:
     """Convert a post-graph Vertex to a Graphiti EntityNode."""
     p = v.payload or {}
     attributes = dict(p.get('attributes', {}) or {})
-    # Remove keys that are top-level fields, not attributes
-    for key in (
-        'uuid',
-        'name',
-        'group_id',
-        'name_embedding',
-        'summary',
-        'created_at',
-        'labels',
-    ):
-        attributes.pop(key, None)
 
     labels = list(p.get('labels', []) or [])
     realm = v.realm or ''
@@ -421,16 +416,6 @@ def _row_to_entity_node(row: dict) -> EntityNode:
         p = json.loads(p)
 
     attributes = dict(p.get('attributes', {}) or {})
-    for key in (
-        'uuid',
-        'name',
-        'group_id',
-        'name_embedding',
-        'summary',
-        'created_at',
-        'labels',
-    ):
-        attributes.pop(key, None)
 
     labels = list(p.get('labels', []) or [])
     realm = row.get('realm', '')

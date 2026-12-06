@@ -2,6 +2,7 @@
 // Regenerated from the exporting modules in ./src.
 // Hand edits are overwritten on the next generation; this file is read-only.
 
+export * as assistantActivity from "./src/react/assistant-activity.tsx";
 export * as bubbles from "./src/react/bubbles.tsx";
 export * as chatApprovals from "./src/react/chat-approvals.ts";
 export * as chatComposer from "./src/react/chat-composer.tsx";
@@ -26,7 +27,8 @@ export * as threadSidebar from "./src/react/thread-sidebar.tsx";
 export * as threadTabs from "./src/react/thread-tabs.tsx";
 export * as toolPill from "./src/react/tool-pill.tsx";
 export * as types from "./src/react/types.ts";
-export { AssistantBubble, UserBubble } from "./src/react/bubbles.tsx";
+export { AssistantActivity } from "./src/react/assistant-activity.tsx";
+export { assistantTurnActivities, AssistantBubble, UserBubble } from "./src/react/bubbles.tsx";
 export { resolveApprovalContinuation, useChatApprovals } from "./src/react/chat-approvals.ts";
 export { ChatComposer } from "./src/react/chat-composer.tsx";
 export { genieFeedbackTarget, messageFeedbackDestination, mlflowTraceUrl, useChatFeedback } from "./src/react/chat-feedback.ts";
@@ -58,7 +60,7 @@ export { ThreadSidebar } from "./src/react/thread-sidebar.tsx";
 export type { ThreadSidebarProps } from "./src/react/thread-sidebar.tsx";
 export { ThreadActions, ThreadTabs } from "./src/react/thread-tabs.tsx";
 export type { ThreadTabsProps, ThreadActionsProps } from "./src/react/thread-tabs.tsx";
-export { humanizeToolName, formatRawToolPayload, structuredToolPayload, toolInputPresentation, toolOutputPresentation, webSearchProgressGroups, webSearchQueryLabel, webSearchResultLabel, ToolSessionPill } from "./src/react/tool-pill.tsx";
+export { humanizeToolName, formatRawToolPayload, structuredToolPayload, toolInputPresentation, toolOutputPresentation, webSearchProgressGroups, webSearchQueryLabel, webSearchResultLabel, toolActivityItem } from "./src/react/tool-pill.tsx";
 export type { ToolInputPresentation, WebSearchProgressGroup } from "./src/react/tool-pill.tsx";
 export { isActiveChatStatus, isRespondingChatStatus } from "./src/react/types.ts";
 export type { ChatStatus, ChatMetric, ChatMetrics, ToolEvent, ToolProgress, ChatModelOption, ChatInputMessage, QueuedSteer, FeedbackValue, FeedbackSubmission, MessageFeedback, ThreadSummary, ThreadPlacement, ChatViewProps, ApprovalDecision, PendingApproval } from "./src/react/types.ts";

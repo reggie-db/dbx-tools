@@ -71,6 +71,18 @@ describe("gate config and email copy", () => {
     }
   });
 
+  it("resolves a durable authentication schema from config or the canonical environment key", () => {
+    const previous = process.env.TUNNEL_AUTH_SCHEMA;
+    try {
+      process.env.TUNNEL_AUTH_SCHEMA = "env_auth";
+      assert.equal(resolveAuthGateConfig({}).schemaName, "env_auth");
+      assert.equal(resolveAuthGateConfig({ schemaName: "app_auth" }).schemaName, "app_auth");
+    } finally {
+      if (previous === undefined) delete process.env.TUNNEL_AUTH_SCHEMA;
+      else process.env.TUNNEL_AUTH_SCHEMA = previous;
+    }
+  });
+
   it("accepts a separate passkey display-name prefix", () => {
     assert.equal(
       resolveAuthGateConfig({

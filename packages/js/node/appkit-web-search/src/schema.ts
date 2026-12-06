@@ -7,7 +7,7 @@
  * `web_search` is backed by the Databricks Model Serving native web-search
  * tool (see `provider.ts`): the model searches the web server-side and
  * returns a synthesized answer plus the sources it used. `web_fetch` reads a
- * single page's contents via got-scraping.
+ * single page's contents through the browser-impersonating transport.
  *
  * Array fields intentionally avoid `.min()` / `.nonempty()`: those emit
  * `minItems` in the JSON schema, which some Model Serving endpoints reject

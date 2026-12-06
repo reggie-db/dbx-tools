@@ -24,6 +24,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@better-auth/kysely-adapter": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",

@@ -13,8 +13,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+from asyncio import Lock
 from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from typing import Any
 
 try:
@@ -166,6 +168,10 @@ class PostGraphDriver(GraphDriver):
         self.search_interface = PostGraphSearchInterface()
 
         self._client: AsyncPostGraph | None = None
+        self._client_lock = Lock()
+        self._transaction_client: ContextVar[AsyncPostGraph | None] = ContextVar(
+            'postgraph_transaction_client', default=None
+        )
 
         self._entity_node_ops = PGEntityNodeOperations()
         self._episode_node_ops = PGEpisodeNodeOperations()
@@ -181,16 +187,32 @@ class PostGraphDriver(GraphDriver):
 
         self.graph_operations_interface = PostGraphOperationsInterface(self)
 
+    async def initialize(self) -> None:
+        """Connect using supplied options, without schema changes or model calls.
+
+        Repeated calls reuse the pool. Use build_indices_and_constraints()
+        separately when explicitly authorized to create graph tables and indices.
+        """
+        await self._ensure_client()
+
     async def _ensure_client(self) -> AsyncPostGraph:
-        if self._client is None:
-            self._client = AsyncPostGraph(dsn=self._dsn, **self._connection_options)
-            await self._client.connect()
+        scoped = self._transaction_client.get()
+        if scoped is not None:
+            return scoped
+        async with self._client_lock:
+            if self._client is None:
+                client = AsyncPostGraph(dsn=self._dsn, **self._connection_options)
+                await client.connect()
+                self._client = client
         return self._client
 
     @property
     def client(self) -> AsyncPostGraph:
+        scoped = self._transaction_client.get()
+        if scoped is not None:
+            return scoped
         if self._client is None:
-            raise RuntimeError('PostGraphDriver not initialized. Await _ensure_client() first.')
+            raise RuntimeError('PostGraphDriver not initialized. Await initialize() first.')
         return self._client
 
     @property
@@ -239,17 +261,22 @@ class PostGraphDriver(GraphDriver):
 
     @asynccontextmanager
     async def transaction(self) -> AsyncIterator[Transaction]:
+        """Bind model saves and reads to one connection until commit or rollback.
+
+        Operations must be awaited sequentially within this scope; do not spawn
+        tasks using this driver's inherited transaction context.
+        """
+        if self._transaction_client.get() is not None:
+            raise RuntimeError('Nested PostGraph driver transactions are not supported')
         client = await self._ensure_client()
         pool = client.connection
-        async with pool.acquire() as conn:
-            tx = conn.transaction()
-            await tx.start()
+        async with pool.acquire() as conn, conn.transaction(isolation='read_committed'):
+            scoped = AsyncPostGraph(connection_or_pool=conn)
+            token = self._transaction_client.set(scoped)
             try:
                 yield _PGTransaction(conn)
-                await tx.commit()
-            except BaseException:
-                await tx.rollback()
-                raise
+            finally:
+                self._transaction_client.reset(token)
 
     async def execute_query(self, cypher_query_: str, **kwargs: Any) -> Coroutine:
         client = await self._ensure_client()
@@ -257,7 +284,7 @@ class PostGraphDriver(GraphDriver):
 
     def session(self, database: str | None = None) -> GraphDriverSession:
         if self._client is None:
-            raise RuntimeError('PostGraphDriver not initialized. Await _ensure_client() first.')
+            raise RuntimeError('PostGraphDriver not initialized. Await initialize() first.')
         return PostGraphDriverSession(self._client)
 
     async def close(self) -> None:
@@ -269,6 +296,7 @@ class PostGraphDriver(GraphDriver):
         return self.execute_query('SELECT 1')
 
     async def build_indices_and_constraints(self, delete_existing: bool = False):
+        """Connect and create graph tables and indices in the configured search path."""
         client = await self._ensure_client()
         await self._graph_ops.build_indices_and_constraints_pg(client, self._embedding_dim)
 

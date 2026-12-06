@@ -198,8 +198,9 @@ export async function createPasswordlessAuth(
     ] as const,
   } satisfies BetterAuthOptions;
 
-  await migrateAuth(options, config.storage);
-  const auth = betterAuth(options);
+  const storage = await migrateAuth(options, config.storage);
+  logger.info("storage ready", { kind: storage.kind, path: storage.path });
+  const auth = betterAuth({ ...options, database: storage.database });
 
   const session = async (headers: Headers): Promise<string | undefined> => {
     const current = await auth.api.getSession({ headers });
@@ -270,7 +271,7 @@ export async function createPasswordlessAuth(
         ...(passkeysEnabled ? { passkeyNamePrefix } : {}),
       };
     },
-    close: () => config.storage.close(),
+    close: () => storage.close(),
   };
 }
 

@@ -11,11 +11,13 @@ import {
   Spinner,
 } from "@databricks/appkit-ui/react";
 import { errorMessage } from "@dbx-tools/shared-core";
+import { AGENT_STATUS_PART_TYPE, AgentStatusPartDataSchema } from "@dbx-tools/shared-mastra";
 import { isToolUIPart } from "ai";
 import { ArrowDownIcon, MessageSquareIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AssistantBubble, UserBubble } from "./bubbles.tsx";
+import { AssistantActivity } from "./assistant-activity.tsx";
+import { AssistantBubble, UserBubble, assistantTurnActivities } from "./bubbles.tsx";
 import { messageFeedbackDestination, mlflowTraceUrl } from "./chat-feedback.ts";
 import { selectedModelActivity } from "./selected-model-pill.tsx";
 import { SuggestionPills } from "./suggestion-pills.tsx";
@@ -38,6 +40,8 @@ const assistantMessageHasVisibleContent = (
       ((part.type === "text" || part.type === "reasoning") &&
         Boolean((part as { text?: string }).text)) ||
       isToolUIPart(part) ||
+      (part.type === AGENT_STATUS_PART_TYPE &&
+        AgentStatusPartDataSchema.safeParse(part.data).success) ||
       part.type === "data-tool-call-approval",
   ) ||
     Boolean(events?.length));
@@ -213,6 +217,7 @@ type ChatTranscriptProps = {
   emptyState: ChatViewProps["emptyState"];
   followUpQuestions: string[];
   showSelectedModel: NonNullable<ChatViewProps["showSelectedModel"]>;
+  activityPresentation: ChatViewProps["activityPresentation"];
   metrics: ChatViewProps["metrics"];
   onSelectSuggestion: (question: string) => void;
   toolEventsByMessage: NonNullable<ChatViewProps["toolEventsByMessage"]>;
@@ -239,6 +244,7 @@ export const ChatTranscript = ({
   emptyState,
   followUpQuestions,
   showSelectedModel,
+  activityPresentation,
   metrics,
   onSelectSuggestion,
   toolEventsByMessage,
@@ -255,6 +261,12 @@ export const ChatTranscript = ({
   mlflowTracePrefix,
 }: ChatTranscriptProps) => {
   const activeAssistantIndex = latestVisibleAssistantIndexInTurn(messages, toolEventsByMessage);
+  const turnActivities = assistantTurnActivities(
+    messages,
+    toolEventsByMessage,
+    pendingApprovalsByMessage,
+    status,
+  );
   const showWaitingIndicator = isActiveChatStatus(status) && activeAssistantIndex === -1;
   const visibleSuggestions = messages.length === 0 ? suggestions : followUpQuestions;
   const scrollToBottomButtonRef = useRef<HTMLButtonElement>(null);
@@ -370,7 +382,8 @@ export const ChatTranscript = ({
                   // Stream start can add an assistant with no visible parts.
                   // Rendering its empty row would push the waiting spinner down.
                   if (
-                    !assistantMessageHasVisibleContent(message, toolEventsByMessage[message.id])
+                    !assistantMessageHasVisibleContent(message, toolEventsByMessage[message.id]) &&
+                    !turnActivities.get(message.id)?.length
                   ) {
                     return null;
                   }
@@ -403,6 +416,23 @@ export const ChatTranscript = ({
                       status={status}
                       continuation={messages[index - 1]?.role === "assistant"}
                       events={toolEventsByMessage[message.id]}
+                      activity={
+                        turnActivities.has(message.id) ? (
+                          <AssistantActivity
+                            items={turnActivities.get(message.id)!}
+                            presentation={activityPresentation}
+                            status={
+                              messages.slice(index).some((candidate) => candidate.role === "user")
+                                ? "complete"
+                                : status === "error"
+                                  ? "error"
+                                  : isActiveChatStatus(status)
+                                    ? "running"
+                                    : "complete"
+                            }
+                          />
+                        ) : null
+                      }
                       regenerate={regenerate}
                       onResolveToolApproval={onResolveToolApproval}
                       externalApprovals={pendingApprovalsByMessage[message.id]}

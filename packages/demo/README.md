@@ -65,6 +65,13 @@ entrance that authenticates a user without an on-behalf-of token, set
 `MASTRA_GENIE_IDENTITY=auto`. This setting preserves per-user attribution and
 uses the app service principal for Databricks calls that require credentials.
 
+To test through the configured public tunnel, disable AppKit's loopback-only
+OBO emulation for that run. The tunnel's passwordless sign-in gate stays enabled:
+
+```bash
+APPKIT_DEV_OBO=false MASTRA_GENIE_IDENTITY=auto bun run demo -- --watch-pause
+```
+
 ## Explore the app
 
 The demo has the following pages:
@@ -78,8 +85,14 @@ The demo has the following pages:
   full-text provider otherwise.
 - **Message Bus** publishes Postgres topic messages and streams them to every
   open viewer.
-- **Brand** streams researched brand-generation progress, applies the resulting
-  context, and updates the application and email previews.
+- **Brand** shows a researched identity package with artwork, colors, typography,
+  voice, and sources in a tabbed preview. Optional website and brief fields sit
+  below the research input. Generation shows a compact live status and stage
+  rail; expand **Activity** for every research event and warning. Cancel to keep
+  the previous preview. New packages and saved-brand selections apply immediately.
+  Switch saved brands while research continues without changing the selected brand
+  when that run completes. Theme settings and email previews stay expanded below
+  the showcase.
 
 On desktop, each page includes a hideable guide pane with concrete use cases
 and links to the corresponding section of the dbx-tools documentation.
@@ -123,6 +136,15 @@ bindings, and deployed environment variables. The
 [app.yaml](app.yaml) file owns the runtime command. For
 Databricks App deployment behavior, see
 [Databricks Apps](https://docs.databricks.com/aws/en/dev-tools/databricks-apps/).
+
+The public sign-in gate stores users, sessions, and passkeys in the bound
+Lakebase database, in its dedicated `dbx_tools_auth` schema. The existing
+`auth-jwt-secret` resource supplies a stable session-signing secret. Redeploying
+the app must retain that database, schema, secret, and public hostname. Automatic
+storage falls back to SQLite on a PostgreSQL startup failure and logs the
+degraded persistence; container-local fallback data is not redeploy-safe. Local
+SQLite credentials from older deployments are not automatically transferred;
+if those files are already gone, sign in with email and enroll a new passkey.
 
 ## Understand the operational limits
 

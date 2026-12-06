@@ -5,7 +5,12 @@ runs on the
 [Databricks Model Serving native web-search tool](https://docs.databricks.com/aws/en/machine-learning/model-serving/web-search):
 the model searches the web server-side and returns a synthesized answer plus the
 sources it used without a third-party search API key. `web_fetch` reads a single page
-through [got-scraping](https://www.npmjs.com/package/got-scraping).
+with Chrome TLS and HTTP impersonation through [impit](https://github.com/apify/impit).
+Page reads, asset markup, image downloads, and DuckDuckGo fallback GETs all use
+the same transport. If the optional native binary cannot load, requests retain
+browser-like Chrome headers through `got-scraping`; this fallback does not provide
+the same native TLS fingerprint. Neither transport executes page JavaScript or
+solves interactive bot challenges.
 
 ## Quick start
 
@@ -174,7 +179,7 @@ actually deployed. A configured id that doesn't exist is never called.
 
 The native tool is preferred. When the workspace has no deployed
 GPT/Gemini endpoint (so native web search can't run at all), the tool falls
-back to a DuckDuckGo scrape using `got-scraping` so it still returns results
+back to a DuckDuckGo scrape using the browser-impersonating transport so it still returns results
 instead of erroring. Fallback results set `model` to `"scrape:duckduckgo"` and
 carry the substance in `citations` (there is no model synthesizing an answer,
 so `answer` is a lead-in over the top results). It is enabled by default. Set
@@ -259,6 +264,16 @@ model never surfaces a source it then can't fetch), while an explicit `web_fetch
 of a disallowed URL is refused with an error (a visible, correctable mistake).
 `web_fetch` accepts only HTTPS targets that resolve to public addresses, and
 reapplies both checks before every redirect request.
+
+Non-success HTTP responses fail the read instead of becoming cached page evidence.
+Response bodies are bounded while streaming, with an 8 MiB page limit and a
+5 MiB default image limit. Image reads also accept the nonstandard `images/`
+media-type prefix used by some favicon servers, then verify image decoding during
+brand conversion.
+
+`impit` installs prebuilt binaries through optional packages for supported macOS,
+Linux, and Windows architectures. No install or native-build scripts are required;
+unsupported hosts use the portable `got-scraping` fallback.
 
 Which of the two modes is in force is named by `urlPolicy`, and the effective
 mode is in the boot log:
@@ -377,7 +392,7 @@ the [Databricks docs](https://docs.databricks.com/aws/en/machine-learning/model-
 - `provider` - provider detection + the provider -> tool-spec map.
 - `scrape` - `runScrapeSearch()` DuckDuckGo fallback plus parser-backed
   `parseDdgHtml()` result extraction for workspaces with no native web-search model.
-- `fetch` - `runWebFetch()` over got-scraping.
+- `fetch` - policy-checked page, asset-markup, and binary image reads.
 - `html-text` - `htmlToText()` / `htmlFragmentToText()` / `decodeHtmlEntities()`, shared by
   `fetch` and the DuckDuckGo scrape fallback.
 - `runtime` - isolated runtime construction and execution:

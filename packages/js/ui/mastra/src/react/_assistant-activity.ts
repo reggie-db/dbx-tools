@@ -1,3 +1,8 @@
+import {
+  AGENT_STATUS_PART_TYPE,
+  AgentStatusPartDataSchema,
+  type AgentStatusPartData,
+} from "@dbx-tools/shared-mastra";
 import { isToolUIPart, type UIMessage } from "ai";
 
 import type { ToolEvent } from "./types.ts";
@@ -5,7 +10,9 @@ import { compactReasoningText, toolReasoningSections } from "../support/tool-eve
 
 /** One ordered activity entry rendered before an assistant's answer text. */
 export type AssistantActivityItem =
-  { type: "tool"; key: string; event: ToolEvent } | { type: "thought"; key: string; text: string };
+  | { type: "tool"; key: string; event: ToolEvent }
+  | { type: "thought"; key: string; text: string }
+  | { type: "status"; key: string; data: AgentStatusPartData };
 
 /** Preserve model reasoning and tool progress in the order they reached the message. */
 export const assistantActivityItems = (
@@ -15,6 +22,7 @@ export const assistantActivityItems = (
   const eventById = new Map(events.map((event) => [event.id, event]));
   const renderedEventIds = new Set<string>();
   const items: AssistantActivityItem[] = [];
+  const statusById = new Map<string, Extract<AssistantActivityItem, { type: "status" }>>();
 
   const appendTool = (event: ToolEvent) => {
     if (renderedEventIds.has(event.id)) return;
@@ -27,6 +35,23 @@ export const assistantActivityItems = (
   };
 
   for (const [index, part] of parts.entries()) {
+    if (part.type === AGENT_STATUS_PART_TYPE) {
+      const parsed = AgentStatusPartDataSchema.safeParse(part.data);
+      if (!parsed.success) continue;
+      const existing = statusById.get(parsed.data.id);
+      if (existing) {
+        existing.data = parsed.data;
+      } else {
+        const item = {
+          type: "status",
+          key: `status-${parsed.data.id}`,
+          data: parsed.data,
+        } as const;
+        statusById.set(parsed.data.id, item);
+        items.push(item);
+      }
+      continue;
+    }
     if (part.type === "reasoning") {
       const text = compactReasoningText(part.text);
       if (text) items.push({ type: "thought", key: `reasoning-${index}`, text });

@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createShikiPlugin, highlightToHtml } from "@dbx-tools/ui/react";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  ToolSessionPill,
+  toolActivityItem,
   formatRawToolPayload,
   humanizeToolName,
   structuredToolPayload,
@@ -16,48 +14,43 @@ import {
   webSearchResultLabel,
 } from "../src/react/tool-pill.tsx";
 
-describe("tool session disclosure", () => {
-  it("stays flat while a request-less tool is only running", () => {
-    const html = renderToStaticMarkup(
-      createElement(ToolSessionPill, {
-        events: [{ id: "tool-1", toolName: "ask_genie", status: "running" }],
-      }),
-    );
-
-    assert.match(html, /Calling Ask Genie/);
-    assert.doesNotMatch(html, /aria-expanded/);
-    assert.doesNotMatch(html, /lucide-chevron-down/);
+describe("tool activity adapter", () => {
+  it("uses live status labels and does not invent an expansion for empty calls", () => {
+    const item = toolActivityItem({ id: "tool-1", toolName: "ask_genie", status: "running" });
+    assert.equal(item.title, "Calling Ask Genie");
+    assert.equal(item.status, "running");
+    assert.equal(item.renderDetails, undefined);
+    assert.equal(item.children, undefined);
   });
 
-  it("becomes expandable once Genie has a question to reveal", () => {
-    const html = renderToStaticMarkup(
-      createElement(ToolSessionPill, {
-        events: [
-          {
-            id: "tool-1",
-            toolName: "ask_genie",
-            status: "running",
-            input: { question: "What changed?" },
-            progress: [{ type: "started", spaceId: "space-1", content: "What changed?" }],
-          },
-        ],
-      }),
-    );
-
-    assert.match(html, /aria-expanded="false"/);
-    assert.match(html, /lucide-chevron-down/);
+  it("preserves question context and every native progress event", () => {
+    const progress = Array.from({ length: 100 }, (_, index) => ({
+      type: "tool_status" as const,
+      status: "running",
+      message: `Search ${index}`,
+    }));
+    const item = toolActivityItem({
+      id: "tool-1",
+      toolName: "ask_genie",
+      status: "running",
+      input: { question: "What changed?" },
+      progress: [{ type: "started", spaceId: "space-1", content: "What changed?" }, ...progress],
+    });
+    assert.equal(item.title, "Search 99");
+    assert.equal(item.headline, "Search 99");
+    assert.equal(item.description, "What changed?");
+    assert.equal(item.children?.[0]?.children?.length, 101);
   });
 
-  it("stays flat for a completed tool with no request, response, or detail", () => {
-    const html = renderToStaticMarkup(
-      createElement(ToolSessionPill, {
-        events: [{ id: "tool-1", toolName: "refresh_cache", status: "done" }],
-      }),
-    );
-
-    assert.match(html, /Called Refresh Cache/);
-    assert.doesNotMatch(html, /aria-expanded/);
-    assert.doesNotMatch(html, /lucide-chevron-down/);
+  it("keeps failed call status and lazy full payload details", () => {
+    const item = toolActivityItem({
+      id: "tool-1",
+      toolName: "fetch_page",
+      status: "error",
+      output: { error: "Page unavailable" },
+    });
+    assert.equal(item.status, "error");
+    assert.equal(typeof item.renderDetails, "function");
   });
 });
 

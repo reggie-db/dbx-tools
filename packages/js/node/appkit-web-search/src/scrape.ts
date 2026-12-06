@@ -6,8 +6,8 @@
  * results in an environment that can't run it, rather than erroring on every
  * call.
  *
- * It queries DuckDuckGo's no-JS HTML endpoint through `got-scraping`
- * (browser-like fingerprints so the request isn't blocked) via a GET with the
+ * It queries DuckDuckGo's no-JS HTML endpoint through the same browser-
+ * impersonating transport as page and image reads, via a GET with the
  * query in the query string - a POST to the same endpoint trips DDG's bot
  * challenge (HTTP 202), while the GET returns normal result markup. It then
  * parses the result anchors + snippets. Unlike the native tool there is no
@@ -20,7 +20,8 @@
 
 import { log } from "@dbx-tools/shared-core";
 import { load } from "cheerio";
-import { gotScraping } from "got-scraping";
+import { BROWSER_PROFILE, readPublicWeb } from "./_http.ts";
+import { toUrlAllowList } from "./allowlist.ts";
 import { scrapeSearchExecuteDefaults, toCallSettings } from "./defaults.ts";
 import { htmlFragmentToText } from "./html-text.ts";
 import { executeRead, toWebSearchRuntime, type WebSearchRuntimeInput } from "./runtime.ts";
@@ -82,21 +83,16 @@ export async function runScrapeSearch(
     toCallSettings(scrapeSearchExecuteDefaults, config.timeoutMs, [
       "web-search",
       "scrape",
+      BROWSER_PROFILE,
       request.query,
     ]),
     async (executeSignal): Promise<{ body: string; statusCode: number }> => {
-      const response = await gotScraping({
-        url: `${DDG_HTML_URL}?q=${encodeURIComponent(request.query)}`,
-        method: "GET",
-        // got's own timeout aborts the socket and reports which phase timed
-        // out; the interceptor timeout bounds the whole attempt around it.
-        timeout: { request: config.timeoutMs },
-        throwHttpErrors: false,
-        followRedirect: true,
-        ...(executeSignal ? { signal: executeSignal } : {}),
-      });
+      const response = await readPublicWeb(
+        `${DDG_HTML_URL}?q=${encodeURIComponent(request.query)}`,
+        { allowList: toUrlAllowList([]), timeoutMs: config.timeoutMs, signal: executeSignal },
+      );
       return {
-        body: typeof response.body === "string" ? response.body : String(response.body ?? ""),
+        body: response.body.toString("utf8"),
         statusCode: response.statusCode,
       };
     },

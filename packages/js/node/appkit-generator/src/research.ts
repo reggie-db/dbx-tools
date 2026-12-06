@@ -12,8 +12,7 @@ import type {
   WebFetchRequest,
   WebFetchResult,
   WebSearchCitation,
-  WebSearchRequest,
-  WebSearchResult,
+  WebSearchPlugin,
 } from "@dbx-tools/appkit-web-search";
 import { log, toError, toDescription } from "@dbx-tools/shared-core";
 import type {
@@ -22,7 +21,13 @@ import type {
   BrandPackageSource,
   BrandVisualReference,
 } from "@dbx-tools/shared-generator";
-import { discoverMobileAppVisuals } from "./assets.ts";
+import { ToolStatusProgressEventSchema } from "@dbx-tools/shared-mastra";
+import {
+  discoverBrandAssets,
+  discoverMobileAppVisuals,
+  type DiscoveredBrandAssets,
+} from "./assets.ts";
+import { normalizeBrandImage } from "./images.ts";
 import { brandRequestSubject } from "./schema.ts";
 
 const logger = log.logger("brand/research");
@@ -45,7 +50,7 @@ export const ASSET_HTML_MAX_LENGTH = 1_500_000;
 /** Search and fetch operations supplied by the registered web-search plugin. */
 export interface BrandResearchClient {
   /** Search the web and return a synthesized answer with citations. */
-  search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>;
+  search: ReturnType<WebSearchPlugin["exports"]>["search"];
   /** Fetch one cited page as text or HTML. */
   fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebFetchResult>;
   /** Fetch expanded markup for deterministic in-process asset discovery. */
@@ -67,6 +72,26 @@ export interface BrandResearchOptions {
 /** Callback receiving one validated workflow progress event. */
 export type BrandProgressReporter = (event: BrandGenerationProgressEvent) => void | Promise<void>;
 
+function searchProgress(
+  stage: BrandGenerationProgressEvent["stage"],
+  onProgress?: BrandProgressReporter,
+): Parameters<BrandResearchClient["search"]>[2] {
+  if (!onProgress) return undefined;
+  return async (event) => {
+    const parsed = ToolStatusProgressEventSchema.safeParse(event);
+    if (!parsed.success) return;
+    const { message, detail, url } = parsed.data;
+    await onProgress({
+      type: "progress",
+      stage,
+      status: "running",
+      message,
+      ...(detail ? { detail } : {}),
+      ...(url && publicHttpsUrl(url) ? { url } : {}),
+    });
+  };
+}
+
 /** One selected source and the text made available to synthesis. */
 export interface BrandResearchSource extends BrandPackageSource {
   /** Readable page text, omitted when the fetch failed. */
@@ -85,6 +110,8 @@ export interface BrandResearch {
   officialPageUrl: string;
   /** Raw markup used only for deterministic asset discovery. */
   officialPageHtml?: string;
+  /** Downloaded, normalized official artwork stored as base64 data URLs. */
+  assets?: DiscoveredBrandAssets;
   /** iOS and Android app-store references used as supplemental visual research. */
   visualReferences: BrandResearchVisualReference[];
 }
@@ -139,9 +166,14 @@ async function researchMobileStore(
     await onProgress?.({
       type: "progress",
       stage: "visuals",
+      status: "running",
       message: `Searching ${platformName} for visual references`,
     });
-    const search = await client.search({ query: mobileStoreQuery(request, platform) }, signal);
+    const search = await client.search(
+      { query: mobileStoreQuery(request, platform) },
+      signal,
+      searchProgress("visuals", onProgress),
+    );
     const expectedHost = platform === "ios" ? "apps.apple.com" : "play.google.com";
     const pageUrl = search.citations
       .map(({ url }) => publicHttpsUrl(url))
@@ -150,6 +182,7 @@ async function researchMobileStore(
       await onProgress?.({
         type: "progress",
         stage: "visuals",
+        status: "running",
         message: `No matching app found on ${platformName}`,
       });
       return undefined;
@@ -157,7 +190,9 @@ async function researchMobileStore(
     await onProgress?.({
       type: "progress",
       stage: "visuals",
-      message: `Reading the ${platformName} listing`,
+      status: "running",
+      message: `Reading ${platformName} listing`,
+      url: pageUrl,
     });
     const page = await client.fetchAssetPage(
       { url: pageUrl, maxLength: ASSET_HTML_MAX_LENGTH },
@@ -169,17 +204,32 @@ async function researchMobileStore(
     const images = await Promise.all(
       imageUrls.map(async (url): Promise<BrandResearchVisualImage> => {
         try {
+          await onProgress?.({
+            type: "progress",
+            stage: "visuals",
+            status: "running",
+            message: `Reading an image from ${platformName}`,
+            url,
+          });
           const image = await client.fetchImage({ url }, signal);
+          const normalized = await normalizeBrandImage(image.data, "reference", signal);
           return {
             url: image.url,
-            contentType: image.contentType,
-            data: image.data,
+            ...normalized,
           };
         } catch (error) {
+          signal?.throwIfAborted();
           logger.warn("mobile-image-fetch-failed", {
             platform,
             url,
             error: toError(error),
+          });
+          await onProgress?.({
+            type: "progress",
+            stage: "visuals",
+            status: "warning",
+            message: `Could not download an image from ${platformName}; continuing`,
+            url,
           });
           return { url };
         } finally {
@@ -187,9 +237,11 @@ async function researchMobileStore(
           await onProgress?.({
             type: "progress",
             stage: "visuals",
+            status: "running",
             message: `Reviewed ${completedImages} of ${imageUrls.length} images from ${platformName}`,
             current: completedImages,
             total: imageUrls.length,
+            url,
           });
         }
       }),
@@ -201,6 +253,7 @@ async function researchMobileStore(
       images,
     };
   } catch (error) {
+    signal?.throwIfAborted();
     logger.warn("mobile-store-research-failed", {
       platform,
       error: toError(error),
@@ -208,6 +261,7 @@ async function researchMobileStore(
     await onProgress?.({
       type: "progress",
       stage: "visuals",
+      status: "warning",
       message: `Could not read ${platformName}; continuing without it`,
     });
     return undefined;
@@ -272,15 +326,16 @@ async function fetchSource(
   client: BrandResearchClient,
   citation: WebSearchCitation,
   sourceMaxLength: number,
-  onComplete: () => void | Promise<void>,
+  onComplete: (source: BrandResearchSource) => void | Promise<void>,
   signal?: AbortSignal,
 ): Promise<BrandResearchSource> {
+  let source: BrandResearchSource;
   try {
     const page = await client.fetch(
       { url: citation.url, format: "text", maxLength: sourceMaxLength },
       signal,
     );
-    return {
+    source = {
       ...citation,
       url: page.url,
       ...(page.title ? { title: page.title } : {}),
@@ -288,14 +343,15 @@ async function fetchSource(
       content: page.content,
     };
   } catch (error) {
+    signal?.throwIfAborted();
     logger.warn("source-fetch-failed", {
       url: citation.url,
       error: toError(error),
     });
-    return { ...citation, fetched: false };
-  } finally {
-    await onComplete();
+    source = { ...citation, fetched: false };
   }
+  await onComplete(source);
+  return source;
 }
 
 /**
@@ -317,17 +373,35 @@ export async function researchBrand(
   await options.onProgress?.({
     type: "progress",
     stage: "search",
+    status: "running",
     message: `Searching for official ${subject} brand sources`,
   });
   const searchPromise = client
-    .search({ query: brandResearchQuery(request) }, signal)
+    .search(
+      { query: brandResearchQuery(request) },
+      signal,
+      searchProgress("search", options.onProgress),
+    )
     .then(async (result) => {
       await options.onProgress?.({
         type: "progress",
         stage: "search",
+        status: "complete",
         message: `Found ${result.citations.length} candidate web sources`,
       });
       return result;
+    })
+    .catch(async (error: unknown) => {
+      signal?.throwIfAborted();
+      logger.warn("brand-search-failed", { error: toError(error) });
+      await options.onProgress?.({
+        type: "progress",
+        stage: "search",
+        status: "warning",
+        message:
+          "Brand search unavailable; continuing with the supplied website and available app references",
+      });
+      return { answer: "", model: "unavailable", citations: [] };
     });
   const [search, iosReference, androidReference] = await Promise.all([
     searchPromise,
@@ -340,44 +414,79 @@ export async function researchBrand(
   await options.onProgress?.({
     type: "progress",
     stage: "visuals",
+    status: "complete",
     message: `Reviewed ${visualReferences.length} mobile app references`,
     current: visualReferences.length,
     total: 2,
   });
   const citations = selectSources(search.citations, request, maxSources);
   if (citations.length === 0) {
+    citations.push(
+      ...selectSources(
+        visualReferences.map(({ pageUrl, appName }) => ({ url: pageUrl, title: appName })),
+        request,
+        maxSources,
+      ),
+    );
+  }
+  if (citations.length === 0) {
+    await options.onProgress?.({
+      type: "progress",
+      stage: "search",
+      status: "error",
+      message: "No public brand sources found. Add the official website and try again.",
+    });
     throw new Error(`Brand research for "${subject}" returned no public HTTPS sources to fetch.`);
   }
   let completedSources = 0;
   await options.onProgress?.({
     type: "progress",
     stage: "fetch",
+    status: "running",
     message: `Reading 0 of ${citations.length} sources`,
     current: 0,
     total: citations.length,
   });
 
   const official = citations[0];
+  await options.onProgress?.({
+    type: "progress",
+    stage: "assets",
+    status: "running",
+    message: "Inspecting official page artwork",
+    url: official.url,
+  });
   const [sources, officialHtml] = await Promise.all([
     Promise.all(
-      citations.map((citation) =>
-        fetchSource(
+      citations.map(async (citation) => {
+        await options.onProgress?.({
+          type: "progress",
+          stage: "fetch",
+          status: "running",
+          message: `Reading ${citation.title || new URL(citation.url).hostname}`,
+          url: citation.url,
+        });
+        return fetchSource(
           client,
           citation,
           sourceMaxLength,
-          async () => {
+          async (source) => {
             completedSources += 1;
             await options.onProgress?.({
               type: "progress",
               stage: "fetch",
-              message: `Read ${completedSources} of ${citations.length} sources`,
+              status: source.fetched ? "running" : "warning",
+              message: source.fetched
+                ? `Read ${source.title || new URL(source.url).hostname}`
+                : `Could not read ${source.title || new URL(source.url).hostname}; continuing`,
+              url: source.url,
               current: completedSources,
               total: citations.length,
             });
           },
           signal,
-        ),
-      ),
+        );
+      }),
     ),
     client
       .fetchAssetPage(
@@ -388,6 +497,7 @@ export async function researchBrand(
         signal,
       )
       .catch((error: unknown) => {
+        signal?.throwIfAborted();
         logger.warn("official-page-html-fetch-failed", {
           url: official.url,
           error: toError(error),
@@ -397,17 +507,86 @@ export async function researchBrand(
   ]);
   await options.onProgress?.({
     type: "progress",
+    stage: "fetch",
+    status: "complete",
+    message: `Read ${sources.filter(({ fetched }) => fetched).length} of ${sources.length} sources`,
+    current: sources.filter(({ fetched }) => fetched).length,
+    total: sources.length,
+  });
+  if (!search.answer.trim() && !sources.some((source) => source.content?.trim())) {
+    await options.onProgress?.({
+      type: "progress",
+      stage: "fetch",
+      status: "error",
+      message: "No readable brand evidence is available. Check the official website and try again.",
+    });
+    throw new Error(`Brand research for "${subject}" could not read any evidence.`);
+  }
+  const officialPageUrl = officialHtml?.url ?? official.url;
+  const discovered = discoverBrandAssets(officialHtml?.content ?? "", officialPageUrl);
+  const downloads = new Map<string, ReturnType<BrandResearchClient["fetchImage"]>>();
+  const embedded = async (url: string, purpose: "logo" | "icon" | "favicon") => {
+    const inline = url.startsWith("data:image/svg+xml;base64,");
+    const progressUrl = inline ? officialPageUrl : url;
+    try {
+      await options.onProgress?.({
+        type: "progress",
+        stage: "assets",
+        status: "running",
+        message: `Downloading brand ${purpose}`,
+        url: progressUrl,
+      });
+      let data: Uint8Array;
+      if (inline) {
+        data = Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+      } else {
+        let download = downloads.get(url);
+        if (!download) {
+          download = client.fetchImage({ url }, signal);
+          downloads.set(url, download);
+        }
+        data = (await download).data;
+      }
+      const normalized = await normalizeBrandImage(data, purpose, signal);
+      return `data:${normalized.contentType};base64,${Buffer.from(normalized.data).toString("base64")}`;
+    } catch (error) {
+      signal?.throwIfAborted();
+      logger.warn("brand-image-download-failed", {
+        url: progressUrl,
+        purpose,
+        error: toError(error),
+      });
+      await options.onProgress?.({
+        type: "progress",
+        stage: "assets",
+        status: "warning",
+        message: `Could not embed brand ${purpose}; keeping its source URL`,
+        url: progressUrl,
+      });
+      return url;
+    }
+  };
+  const [logo, icon, favicon] = await Promise.all([
+    embedded(discovered.logo.light, "logo"),
+    embedded(discovered.icon.light, "icon"),
+    embedded(discovered.favicon, "favicon"),
+  ]);
+  await options.onProgress?.({
+    type: "progress",
     stage: "assets",
+    status: officialHtml ? "complete" : "warning",
     message: officialHtml
       ? "Found official page artwork"
       : "Using the official site favicon fallback",
+    url: officialHtml?.url ?? official.url,
   });
 
   return {
     answer: search.answer,
     model: search.model,
     sources,
-    officialPageUrl: officialHtml?.url ?? official.url,
+    officialPageUrl,
+    assets: { logo: { light: logo }, icon: { light: icon }, favicon },
     ...(officialHtml ? { officialPageHtml: officialHtml.content } : {}),
     visualReferences,
   };

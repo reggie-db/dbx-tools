@@ -5,7 +5,7 @@
  * tool: it resolves its own web-search-capable model (see `search.ts`) and
  * calls the workspace serving endpoint under the caller's OBO scope, so the
  * search runs as the requesting user and independently of the agent's chat
- * model. `web_fetch` reads a page via got-scraping.
+ * model. `web_fetch` reads a page through the browser-impersonating transport.
  *
  * Both are read-only and run without approval by default; each accepts an
  * optional {@link ApprovalGate} (`approval`) that maps onto Mastra's

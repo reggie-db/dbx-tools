@@ -211,9 +211,23 @@ export async function generateBrandPackage(
     signal,
   );
   await options.onResearch?.(research);
+  return synthesizeBrandPackage(request, research, options, signal);
+}
+
+/** Build a portable package from research checkpointed by a workflow. */
+export async function synthesizeBrandPackage(
+  request: BrandGenerationRequest,
+  research: BrandResearch,
+  options: Pick<
+    GenerateBrandPackageOptions,
+    "model" | "workspaceClient" | "synthesize" | "onProgress"
+  >,
+  signal?: AbortSignal,
+): Promise<BrandPackage> {
   await options.onProgress?.({
     type: "progress",
     stage: "synthesize",
+    status: "running",
     message: "Building the portable brand context",
   });
   const synthesize = options.synthesize ?? synthesizeBrandProfile;
@@ -226,9 +240,21 @@ export async function generateBrandPackage(
         ...(options.workspaceClient ? { workspaceClient: options.workspaceClient } : {}),
       },
       signal,
-    ),
+    ).catch(async (error: unknown) => {
+      if (!signal?.aborted) {
+        await options.onProgress?.({
+          type: "progress",
+          stage: "synthesize",
+          status: "error",
+          message: "Could not build the brand context. Try again.",
+        });
+      }
+      throw error;
+    }),
   );
-  const assets = discoverBrandAssets(research.officialPageHtml ?? "", research.officialPageUrl);
+  const assets =
+    research.assets ??
+    discoverBrandAssets(research.officialPageHtml ?? "", research.officialPageUrl);
   const links = evidenceLinks(profile, research);
   const brand = BrandContextSchema.parse({
     schemaVersion: "1",
@@ -240,6 +266,12 @@ export async function generateBrandPackage(
     },
     extensions: {},
   });
+  await options.onProgress?.({
+    type: "progress",
+    stage: "synthesize",
+    status: "complete",
+    message: "Brand context ready",
+  });
   return BrandPackageSchema.parse({
     brand,
     sources: packageSources(research),
@@ -247,7 +279,12 @@ export async function generateBrandPackage(
       platform: reference.platform,
       appName: reference.appName,
       pageUrl: reference.pageUrl,
-      images: reference.images.map(({ data: _data, ...image }) => image),
+      images: reference.images.map(({ data, ...image }) => ({
+        ...image,
+        ...(data
+          ? { dataUrl: `data:${image.contentType};base64,${Buffer.from(data).toString("base64")}` }
+          : {}),
+      })),
     })),
   });
 }

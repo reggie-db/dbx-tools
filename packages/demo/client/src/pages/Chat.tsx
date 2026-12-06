@@ -39,7 +39,8 @@ const DockedChatContent = () => (
 );
 
 const Chat = () => {
-  const { layout, genieOnly, genieVisualization, genieAvailable } = useChatPreferences();
+  const { layout, genieOnly, genieVisualization, genieAvailable, activityPresentation } =
+    useChatPreferences();
   const agentThread = useChatThreadQuery("thread");
   const genieThread = useChatThreadQuery("genieThread");
   const directGenie = genieOnly && genieAvailable;
@@ -56,6 +57,7 @@ const Chat = () => {
       threadId={thread.threadId}
       onThreadIdChange={thread.onThreadIdChange}
       enableExport
+      activityPresentation={activityPresentation}
       threadHistoryLeadingActions={<ChatSettingsMenu />}
       threadSidebarHeaderActions={<ChatSettingsMenu />}
       className="min-h-0 flex-1"

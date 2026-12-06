@@ -3,12 +3,16 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   Spinner,
-  cn,
 } from "@databricks/appkit-ui/react";
 import { capitalize, isRecord, parse, toLabel } from "@dbx-tools/shared-core";
 import { humanizeStatus } from "@dbx-tools/shared-genie";
-import { detectCodeLanguage, JsonBlock, RecordPreview } from "@dbx-tools/ui/react";
-import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import {
+  detectCodeLanguage,
+  JsonBlock,
+  RecordPreview,
+  type ActivityItem,
+} from "@dbx-tools/ui/react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { CHAT_LINK_SAFETY, SourceBlock, ToolMarkdown } from "./markdown.tsx";
 import type { ToolEvent, ToolProgress } from "./types.ts";
 
@@ -368,17 +372,6 @@ const ToolProgressDetails = ({
   );
 };
 
-/**
- * Status icon for one tool event, shared between the inner
- * {@link ToolCallRow} and the outer {@link ToolSessionPill} so
- * the affordances stay in lock-step.
- */
-const ToolStatusIcon = ({ status }: { status: "running" | "done" | "error" }) => {
-  if (status === "running") return <Spinner className="size-3 text-primary" />;
-  if (status === "error") return <XIcon className="size-3 text-destructive" />;
-  return <CheckIcon className="size-3 text-muted-foreground" />;
-};
-
 /** Pretty-print a complete tool payload without slicing or summarizing it. */
 export function formatRawToolPayload(value: unknown): string {
   if (typeof value === "string") return value;
@@ -676,183 +669,60 @@ const ToolCallDetails = ({
   );
 };
 
-/**
- * One row inside {@link ToolSessionPill}. Always-visible header
- * shows the status icon, the tool's verb (`Called Ask Genie`,
- * `Calling Prepare Chart`, etc.), and - for `ask_genie` rows -
- * the question text the central agent passed to Genie so users
- * can see each sub-question at a glance without expanding.
- *
- * Rows with extra wire detail (Genie SQL, prose
- * answers, errors) expand to reveal the per-attachment cards
- * built by {@link ToolProgressDetails}. Tools with no extra
- * detail (`get_statement`, `prepare_chart`) render as a flat
- * non-expandable line so the chevron doesn't lie about
- * interactivity.
- */
-const ToolCallRow = ({ event }: { event: ToolEvent }) => {
-  const isRunning = event.status === "running";
-  const isError = event.status === "error";
-  const question = askGenieQuestion(event);
-  const expandable = hasExpandableDetails(event);
-  // Inner rows defer to the live wire status when running (e.g.
-  // "Executing query") so users tracking the open pill see the
-  // backend's freshest state - not just the static
-  // "Calling Ask Genie" label.
-  const verb = isError
-    ? `Failed ${humanizeToolName(event.toolName)}`
-    : isRunning
-      ? runningLabelFor(event)
-      : `Called ${humanizeToolName(event.toolName)}`;
-
-  const header = (
-    <span className="min-w-0 flex-1">
-      <span className={cn("block truncate", isRunning && "animate-pulse text-foreground/90")}>
-        {verb}
-      </span>
-      {question && (
-        <span className="mt-0.5 block break-words text-[11px] leading-tight text-foreground/75 sm:leading-snug">
-          {question}
-        </span>
-      )}
-    </span>
-  );
-
-  if (!expandable) {
-    return (
-      <div className="flex items-start gap-2 px-2 py-1 text-xs text-muted-foreground">
-        {/* Fixed-width spacer keeps the icon column aligned with
-         * sibling expandable rows that lead with a chevron. */}
-        <span className="mt-0.5 size-3 shrink-0" aria-hidden />
-        <span className="mt-0.5 shrink-0">
-          <ToolStatusIcon status={event.status} />
-        </span>
-        {header}
-      </div>
-    );
-  }
-
-  return (
-    <Collapsible className="min-w-0 max-w-full overflow-hidden rounded border border-border/40 bg-background/30">
-      <CollapsibleTrigger className="group flex w-full items-start gap-2 px-2 py-1 text-left text-xs text-muted-foreground cursor-pointer hover:text-foreground">
-        <ChevronDownIcon className="mt-0.5 size-3 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
-        <span className="mt-0.5 shrink-0">
-          <ToolStatusIcon status={event.status} />
-        </span>
-        {header}
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="min-w-0 max-w-full overflow-hidden px-2 pb-2">
-          <ToolCallDetails event={event} />
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
-  );
-};
-
-/**
- * Consolidated pill for every tool call on one assistant
- * message. The collapsed header tracks the MOST RECENT tool call
- * (its verb and tool name) so the bubble always advertises
- * "what the agent is doing now"; expanding reveals one
- * {@link ToolCallRow} per call in dispatch order so users can
- * see every step the agent took and read the question text the
- * central agent passed to each `ask_genie` call.
- *
- * Overall tone (border / ring / icon) follows the worst-case
- * state across all rows: any running event dominates (primary
- * border + ping pip), then any error (destructive border), then
- * done. The header verb itself follows the LATEST row's status
- * so users see fresh progress as new tool calls land mid-turn
- * (rather than the pill stalling on whichever row was busiest).
- */
-export const ToolSessionPill = ({ events }: { events: ToolEvent[] }) => {
-  if (events.length === 0) return null;
-  const latest = events[events.length - 1]!;
-  const anyRunning = events.some((e) => e.status === "running");
-  const anyError = events.some((e) => e.status === "error");
-  const tone: "running" | "error" | "done" = anyRunning ? "running" : anyError ? "error" : "done";
-
-  // Outer header uses the tool name verb (not the live wire
-  // status) per the "show the most recent tool call" contract.
-  // Inner rows still expose the wire status when expanded.
-  const isLatestRunning = latest.status === "running";
-  const isLatestError = latest.status === "error";
-  const latestName = humanizeToolName(latest.toolName);
-  const verb = isLatestError
-    ? `Failed ${latestName}`
-    : isLatestRunning
-      ? `Calling ${latestName}`
-      : `Called ${latestName}`;
-  const countSuffix = events.length > 1 ? ` · ${events.length} calls` : "";
-  const expandable =
-    events.length > 1 || hasExpandableDetails(latest) || Boolean(askGenieQuestion(latest));
-
-  const header = (
-    <>
-      {expandable ? (
-        <ChevronDownIcon className="size-3 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
-      ) : null}
-      <ToolStatusIcon status={tone} />
-      <span
-        className={cn(
-          "min-w-0 flex-1 truncate",
-          tone === "running" && "animate-pulse text-foreground/90",
-        )}
-      >
-        {verb}
-        {countSuffix}
-      </span>
-      {tone === "running" && (
-        <span className="relative ml-1 flex size-2 shrink-0" aria-hidden>
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
-          <span className="relative inline-flex size-2 rounded-full bg-primary" />
-        </span>
-      )}
-    </>
-  );
-
-  return (
-    <div
-      data-slot="aui_tool-summary"
-      className={cn(
-        "min-w-0 max-w-full overflow-hidden rounded-md border bg-background/30 px-2 py-1 transition-colors",
-        // Loud-but-not-jarring "in flight" treatment when any row
-        // is running: primary border + soft ring. Failed sessions
-        // (no longer running) pick up the destructive border;
-        // settled sessions stay neutral.
-        tone === "running"
-          ? "border-primary/50 ring-1 ring-primary/15"
-          : tone === "error"
-            ? "border-destructive/40"
-            : "border-border/40",
-      )}
-    >
-      {expandable ? (
-        <Collapsible>
-          <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-2 text-left text-xs text-muted-foreground hover:text-foreground">
-            {header}
-          </CollapsibleTrigger>
-          <CollapsibleContent className="min-w-0 max-w-full overflow-hidden">
-            <div
-              className={cn(
-                "mt-1.5 min-w-0 max-w-full overflow-hidden",
-                events.length > 1 && "flex flex-col gap-1",
-              )}
-            >
-              {events.length === 1 ? (
-                <ToolCallDetails event={latest} showQuestion />
-              ) : (
-                events.map((event) => <ToolCallRow key={event.id} event={event} />)
-              )}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      ) : (
-        <div className="flex w-full items-center gap-2 text-left text-xs text-muted-foreground">
-          {header}
-        </div>
-      )}
-    </div>
-  );
-};
+/** Adapt a native tool call and its complete event log to the shared activity presenter. */
+export function toolActivityItem(event: ToolEvent): ActivityItem {
+  const progress = event.progress ?? [];
+  const headline = [...progress]
+    .reverse()
+    .find(
+      (update): update is Extract<ToolProgress, { type: "tool_status" }> =>
+        update.type === "tool_status" && Boolean(update.message.trim()),
+    )
+    ?.message.trim();
+  return {
+    id: `tool-${event.id}`,
+    kind: "call",
+    title: event.status === "running" ? runningLabelFor(event) : humanizeToolName(event.toolName),
+    status: event.status === "done" ? "complete" : event.status,
+    description: askGenieQuestion(event),
+    headline,
+    meta: progress.length > 1 ? `${progress.length} events` : undefined,
+    ...(hasExpandableDetails(event)
+      ? { renderDetails: () => <ToolCallDetails event={event} /> }
+      : {}),
+    children: progress.length
+      ? [
+          {
+            id: `log-${event.id}`,
+            kind: "event",
+            title: "Event log",
+            status: "complete",
+            meta: progress.length > 1 ? `${progress.length} events` : undefined,
+            children: progress.map((update, index): ActivityItem => ({
+              id: `${event.id}-${index}`,
+              kind: "event",
+              title:
+                update.type === "tool_status"
+                  ? update.message
+                  : update.type === "thinking"
+                    ? "Thought"
+                    : update.type === "error"
+                      ? update.error
+                      : update.type === "status"
+                        ? capitalize(humanizeStatus(update.status))
+                        : toLabel(update.type),
+              status:
+                update.type === "error"
+                  ? "error"
+                  : update.type === "tool_status" && update.status === "warning"
+                    ? "warning"
+                    : update.type === "tool_status" && update.status === "error"
+                      ? "error"
+                      : "complete",
+              renderDetails: () => <RecordPreview value={update} linkSafety={CHAT_LINK_SAFETY} />,
+            })),
+          },
+        ]
+      : undefined,
+  };
+}

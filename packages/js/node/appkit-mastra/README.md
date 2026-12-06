@@ -20,6 +20,10 @@ await createApp({ plugins: [server(), mastra({ agents: { analyst } })] });
 Add AppKit Lakebase, Genie, Analytics, Files, or other plugins when the agent
 needs durable threads or workspace tools.
 
+Slow, blocking workspace skill discovery appears in the chat activity stream
+before the first model token. Cached loads and background catalog refreshes stay
+silent; discovery updates are separate from tool calls and reasoning.
+
 ## Choose the runtime
 
 Use this package when the application already uses Mastra or needs Mastra

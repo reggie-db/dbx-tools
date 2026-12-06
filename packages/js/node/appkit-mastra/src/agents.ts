@@ -46,7 +46,7 @@ import type {
 import { Agent } from "@mastra/core/agent";
 import { createDurableAgent, isDurableAgent } from "@mastra/core/agent/durable";
 import { SkillSearchProcessor, ToolCallFilter, ToolSearchProcessor } from "@mastra/core/processors";
-import type { OutputProcessor } from "@mastra/core/processors";
+import type { InputProcessor, OutputProcessor } from "@mastra/core/processors";
 import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
 import type { RequestContext } from "@mastra/core/request-context";
 import { resolveAgentSkills, type InlineSkill } from "@mastra/core/skills";
@@ -57,6 +57,7 @@ import { createSkillTools, createWorkspaceTools } from "@mastra/core/workspace";
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
+import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
 import { withMastraSpan } from "./_telemetry.ts";
 import {
   bindDatabricksWorkspaceContext,
@@ -1135,11 +1136,12 @@ export async function buildAgents(opts: {
 function workspaceSkillInputProcessors(
   workspace: Workspace | undefined,
   config: MastraPluginConfig,
-): SkillSearchProcessor[] {
+): InputProcessor[] {
   if (!workspace || config.workspaceSkills === false) return [];
   const options = typeof config.workspaceSkills === "object" ? config.workspaceSkills : undefined;
   if (!workspace.skills) return [];
   return [
+    skillDiscoveryProgressProcessor(workspace),
     new SkillSearchProcessor({
       workspace,
       search: {

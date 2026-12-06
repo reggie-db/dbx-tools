@@ -202,7 +202,7 @@ export const NODE_PACKAGE_SPECS = [
       "eventsource-parser",
       "zod",
     ],
-    deps: ["entities@^4.5.0", "got-scraping@^4.2.1", "html-to-text@^9.0.5"],
+    deps: ["entities@^4.5.0", "got-scraping@^4.2.1", "html-to-text@^9.0.5", "impit@^0.14.9"],
     devCatalogDeps: ["@types/express", "@types/json-schema"],
     devDeps: ["@types/html-to-text@^9"],
   },
@@ -220,6 +220,7 @@ export const NODE_PACKAGE_SPECS = [
       "shared-core",
       "shared-generator",
       "shared-genie",
+      "shared-mastra",
     ],
     catalogDeps: [
       "@databricks/appkit",
@@ -227,8 +228,11 @@ export const NODE_PACKAGE_SPECS = [
       "@mastra/core",
       "ai",
       "cheerio",
+      "sharp",
       "zod",
     ],
+    devCatalogDeps: ["@types/express", "express"],
+    deps: ["icojs@^1.0.2"],
   },
   {
     identifier: "postgres",
@@ -373,7 +377,13 @@ export const NODE_PACKAGE_SPECS = [
     description:
       "Passwordless authentication runtime built on Better Auth, email OTP, and passkeys",
     workspaceDeps: ["core", "shared-core", "postgres", "shared-auth"],
-    catalogDeps: ["@better-auth/passkey", "better-auth", "env-paths", "zod"],
+    catalogDeps: [
+      "@better-auth/kysely-adapter",
+      "@better-auth/passkey",
+      "better-auth",
+      "env-paths",
+      "zod",
+    ],
     devCatalogDeps: ["vitest"],
   },
   {

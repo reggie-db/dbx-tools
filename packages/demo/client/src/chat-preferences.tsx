@@ -11,7 +11,7 @@ import {
 } from "@databricks/appkit-ui/react";
 import { getAuthStatus } from "@dbx-tools/shared-auth";
 import type { GenieVisualizationMode } from "@dbx-tools/shared-mastra";
-import { useStoredState } from "@dbx-tools/ui/react";
+import { useStoredState, type ActivityPresentation } from "@dbx-tools/ui/react";
 import { GenieLauncherIcon } from "@dbx-tools/ui-mastra/react";
 import {
   BarChart3Icon,
@@ -33,12 +33,22 @@ interface ChatPreferences {
   genieVisualization: GenieVisualizationMode;
   setGenieVisualization: (mode: GenieVisualizationMode) => void;
   genieAvailable: boolean;
+  activityPresentation: ActivityPresentation;
+  setActivityPresentation: (presentation: ActivityPresentation) => void;
 }
 
 const ChatPreferencesContext = createContext<ChatPreferences | null>(null);
 const CHAT_LAYOUT_STORAGE_KEY = "demo-chat-layout";
 const GENIE_ONLY_STORAGE_KEY = "demo-genie-only";
 const GENIE_VISUALIZATION_STORAGE_KEY = "demo-genie-visualization";
+const ACTIVITY_PRESENTATION_STORAGE_KEY = "demo-activity-presentation";
+const ACTIVITY_PRESENTATIONS = [
+  { value: "compact", label: "Compact" },
+  { value: "expanded", label: "Expanded" },
+  { value: "separate", label: "Separate thoughts" },
+] as const satisfies ReadonlyArray<{ value: ActivityPresentation; label: string }>;
+const parseActivityPresentation = (value: string): ActivityPresentation =>
+  value === "expanded" || value === "separate" ? value : "compact";
 
 const parseLayout = (value: string): DemoChatLayout => (value === "sidebar" ? "sidebar" : "page");
 const parseBoolean = (value: string): boolean => value === "1";
@@ -47,6 +57,11 @@ const parseGenieVisualization = (value: string): GenieVisualizationMode =>
   value === "image" ? "image" : "appkit";
 
 export const ChatPreferencesProvider = ({ children }: { children: ReactNode }) => {
+  const [activityPresentation, setActivityPresentation] = useStoredState<ActivityPresentation>(
+    ACTIVITY_PRESENTATION_STORAGE_KEY,
+    "compact",
+    { parse: parseActivityPresentation },
+  );
   const [layout, setLayout] = useStoredState<DemoChatLayout>(CHAT_LAYOUT_STORAGE_KEY, "page", {
     parse: parseLayout,
   });
@@ -92,6 +107,8 @@ export const ChatPreferencesProvider = ({ children }: { children: ReactNode }) =
         genieVisualization,
         setGenieVisualization,
         genieAvailable,
+        activityPresentation,
+        setActivityPresentation,
       }}
     >
       {children}
@@ -106,6 +123,45 @@ export const useChatPreferences = (): ChatPreferences => {
   }
   return preferences;
 };
+
+const ActivityPresentationOptions = () => {
+  const { activityPresentation, setActivityPresentation } = useChatPreferences();
+  return (
+    <>
+      <DropdownMenuLabel className="text-xs">Activity display</DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={activityPresentation}
+        onValueChange={(value) => setActivityPresentation(parseActivityPresentation(value))}
+      >
+        {ACTIVITY_PRESENTATIONS.map(({ value, label }) => (
+          <DropdownMenuRadioItem key={value} value={value}>
+            {label}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
+  );
+};
+
+export const ActivityPresentationMenu = () => (
+  <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className="size-11 shrink-0"
+        aria-label="Activity display"
+        title="Activity display"
+      >
+        <SettingsIcon className="size-4" aria-hidden />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      <ActivityPresentationOptions />
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
 
 export const ChatSettingsMenu = () => {
   const navigate = useNavigate();
@@ -163,6 +219,8 @@ export const ChatSettingsMenu = () => {
             Side panel
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <ActivityPresentationOptions />
         {genieAvailable ? (
           <>
             <DropdownMenuSeparator />

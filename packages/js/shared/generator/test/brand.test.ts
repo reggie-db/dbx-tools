@@ -3,11 +3,92 @@ import { describe, it } from "node:test";
 import { defaultBrandContext } from "@dbx-tools/shared-core";
 import {
   BrandGenerationEventSchema,
+  BrandGenerationRunSchema,
   GeneratorPluginClient,
   brandGenerateUrl,
 } from "../src/brand.ts";
 
 describe("brand generation browser contract", () => {
+  it("reattaches after a failed observation request without failing the run", async () => {
+    const initial = BrandGenerationRunSchema.parse({
+      id: "01a241de-0dc6-77c2-9d47-fd991a138ce5",
+      request: { name: "Acme" },
+      status: "running",
+      events: [
+        {
+          type: "progress",
+          stage: "visuals",
+          status: "warning",
+          message: "App unavailable; continuing",
+        },
+      ],
+    });
+    const client = new GeneratorPluginClient({ basePath: "/api/custom-generator" });
+    const connection: boolean[] = [];
+    let requests = 0;
+    const snapshots = [];
+    for await (const snapshot of client.watchBrandRun(initial, {
+      onConnectionChange: (connected) => {
+        connection.push(connected);
+      },
+      fetch: async (input) => {
+        assert.equal(String(input), "/api/custom-generator/brand/run");
+        if (requests++ === 0) return Response.json({ error: "Temporary failure" }, { status: 503 });
+        return Response.json({
+          run: {
+            ...initial,
+            status: "complete",
+            events: [
+              ...initial.events,
+              {
+                type: "result",
+                package: { brand: defaultBrandContext, sources: [] },
+              },
+            ],
+          },
+        });
+      },
+    })) {
+      snapshots.push(snapshot);
+    }
+    assert.deepEqual(connection, [false, true]);
+    assert.equal(snapshots.at(-1)?.status, "complete");
+    assert.equal(snapshots.at(-1)?.events[0]?.type, "progress");
+  });
+
+  it("only cancels server work through the explicit run cancellation endpoint", async () => {
+    const calls: string[] = [];
+    const client = new GeneratorPluginClient({ basePath: "/api/custom-generator" });
+    const initial = await client.startBrandRun(
+      { name: "Acme" },
+      {
+        fetch: async (input) => {
+          calls.push(String(input));
+          return Response.json({
+            id: "01a241de-0dc6-77c2-9d47-fd991a138ce5",
+            request: { name: "Acme" },
+            status: "running",
+            events: [],
+          });
+        },
+      },
+    );
+    const observer = client.watchBrandRun(initial);
+    await observer.next();
+    await observer.return(undefined);
+    assert.deepEqual(calls, ["/api/custom-generator/brand/run"]);
+    await client.cancelBrandRun(initial.id, {
+      fetch: async (input, init) => {
+        calls.push(String(input));
+        assert.deepEqual(JSON.parse(String(init?.body)), { id: initial.id });
+        return Response.json({});
+      },
+    });
+    assert.deepEqual(calls, [
+      "/api/custom-generator/brand/run",
+      "/api/custom-generator/brand/run/cancel",
+    ]);
+  });
   it("derives the generation endpoint from the published base path", () => {
     assert.equal(
       brandGenerateUrl("/api/custom-generator/"),
@@ -20,7 +101,10 @@ describe("brand generation browser contract", () => {
       {
         type: "progress",
         stage: "search",
+        status: "running",
         message: "Searching official sources",
+        detail: "Acme official brand guidelines",
+        url: "https://dbx.tools/",
       },
       {
         type: "result",

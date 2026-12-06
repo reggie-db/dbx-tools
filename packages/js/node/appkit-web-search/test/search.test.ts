@@ -40,6 +40,9 @@ describe("web-search provider fallback", () => {
         return Response.json({ output_text: "GPT fallback answer", output: [] });
       }
       const frames = [
+        { type: "response.web_search_call.in_progress", item_id: "search-1" },
+        { type: "response.web_search_call.searching", item_id: "search-1" },
+        { type: "response.web_search_call.completed", item_id: "search-1" },
         {
           type: "response.output_item.done",
           item: {
@@ -54,7 +57,20 @@ describe("web-search provider fallback", () => {
         },
         {
           type: "response.completed",
-          response: { output_text: "GPT fallback answer", output: [] },
+          response: {
+            output_text: "GPT fallback answer",
+            output: [
+              {
+                content: [
+                  {
+                    type: "output_text",
+                    text: "GPT fallback answer",
+                    annotations: [{ url: "https://docs.example.com/", title: "Documentation" }],
+                  },
+                ],
+              },
+            ],
+          },
         },
       ];
       return new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join(""), {
@@ -89,21 +105,55 @@ describe("web-search provider fallback", () => {
         "databricks-gpt-5-6-sol",
       ]);
       assert.ok(runtime.familyCooldowns.get("gemini")! > Date.now());
-      assert.deepEqual(progress, [
-        {
-          type: "tool_status",
-          status: "search",
-          message: "Databricks MCP",
-          groupId: "search-1",
-        },
-        {
-          type: "tool_status",
-          status: "result",
-          message: "Result",
-          groupId: "search-1",
-          detail: "2 results",
-        },
-      ]);
+      assert.deepEqual(
+        progress.filter(
+          (event) => typeof event === "object" && event !== null && "groupId" in event,
+        ),
+        [
+          {
+            type: "tool_status",
+            status: "search",
+            message: "Preparing web search",
+            groupId: "search-1",
+          },
+          {
+            type: "tool_status",
+            status: "search",
+            message: "Searching the web",
+            groupId: "search-1",
+          },
+          {
+            type: "tool_status",
+            status: "result",
+            message: "Web search finished",
+            groupId: "search-1",
+          },
+          {
+            type: "tool_status",
+            status: "search",
+            message: "Databricks MCP",
+            groupId: "search-1",
+          },
+          {
+            type: "tool_status",
+            status: "search",
+            message: "Databricks MCP migration",
+            groupId: "search-1",
+          },
+          {
+            type: "tool_status",
+            status: "result",
+            message: "Web search finished",
+            groupId: "search-1",
+          },
+        ],
+      );
+      assert.deepEqual(progress.at(-1), {
+        type: "tool_status",
+        status: "source",
+        message: "Documentation",
+        url: "https://docs.example.com/",
+      });
     } finally {
       globalThis.fetch = originalFetch;
     }

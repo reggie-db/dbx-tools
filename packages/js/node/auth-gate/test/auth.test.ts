@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { createKyselyAdapter } from "@better-auth/kysely-adapter";
 
 import { createAuthStorage, resolveAuthStorageConfig } from "../src/auth-storage.ts";
 import { createPasswordlessAuth } from "../src/auth.ts";
@@ -23,6 +24,8 @@ describe("auth storage", () => {
       connect: async () => {
         throw new Error("not used");
       },
+      end: async () => undefined,
+      options: {},
       query: async () => ({ rows: [], rowCount: 0 }),
     };
     const storage = await createAuthStorage({ storage: "auto" }, pool);
@@ -30,15 +33,39 @@ describe("auth storage", () => {
     assert.equal(storage.database, pool);
   });
 
-  it("falls back to the in-memory adapter in auto mode when sqlite cannot open", async () => {
-    // An unwritable sqlite path (a file where a directory is expected) makes the
-    // sqlite open fail; auto mode must degrade to memory rather than throw.
-    const storage = await createAuthStorage({
-      storage: "auto",
-      sqlitePath: "/dev/null/auth.sqlite",
-    });
-    assert.equal(storage.kind, "memory");
+  it("qualifies native PostgreSQL queries and migrations without changing the shared pool", async () => {
+    const pool = {
+      connect: async () => {
+        throw new Error("must not open a connection while configuring storage");
+      },
+      end: async () => undefined,
+      options: {},
+    };
+    const storage = await createAuthStorage({ storage: "lakebase", schemaName: "app_auth" }, pool);
+    assert.equal(storage.kind, "lakebase");
+    assert.equal(storage.pool, pool);
+    const adapter = await createKyselyAdapter({ database: storage.database });
+    assert.equal(adapter.schemaName, "app_auth");
+    assert.equal(adapter.transaction, true);
+    assert.ok(adapter.kysely);
+    assert.equal(
+      adapter.kysely.selectFrom("passkey").selectAll().compile().sql,
+      'select * from "app_auth"."passkey"',
+    );
     await storage.close();
+  });
+
+  it("requires a Lakebase pool for explicit durable authentication storage", async () => {
+    await assert.rejects(
+      createAuthStorage({ storage: "lakebase", schemaName: "app_auth" }),
+      /no Lakebase pool was supplied/,
+    );
+  });
+
+  it("does not silently discard credentials in memory when SQLite cannot open", async () => {
+    await assert.rejects(
+      createAuthStorage({ storage: "auto", sqlitePath: "/dev/null/auth.sqlite" }),
+    );
   });
 
   it("still throws for explicit sqlite mode when sqlite cannot open", async () => {
@@ -57,6 +84,91 @@ describe("Better Auth runtime", () => {
 
   after(async () => {
     await rm(directory, { recursive: true, force: true });
+  });
+
+  it("uses a persistent SQLite fallback after PostgreSQL startup fails", async () => {
+    const path = join(directory, "postgres-fallback.sqlite");
+    const pool = {
+      connect: async () => {
+        throw new Error("PostgreSQL unavailable");
+      },
+      end: async () => undefined,
+      options: {},
+    };
+    let code = "";
+    const createRuntime = async () =>
+      createPasswordlessAuth({
+        storage: await createAuthStorage(
+          { storage: "auto", schemaName: "app_auth", sqlitePath: path },
+          pool,
+        ),
+        baseURL: "http://localhost",
+        basePath: "/api/email/auth",
+        appName: "Test app",
+        secret: "stable-test-secret-at-least-thirty-two-characters",
+        sessionTtlSeconds: 3600,
+        codeTtlSeconds: 600,
+        maxAttempts: 5,
+        authorizeIdentity: () => true,
+        sendCode: async (_email, value) => {
+          code = value;
+        },
+      });
+    const first = await createRuntime();
+    let cookie: string | undefined;
+    try {
+      const sendRequest = jsonRequest("/email-otp/send-verification-otp", {
+        email: "fallback@example.com",
+        type: "sign-in",
+      });
+      sendRequest.headers.set("x-real-ip", "192.0.2.77");
+      const send = await first.handler(sendRequest);
+      assert.equal(send.status, 200);
+      const verifyRequest = jsonRequest("/sign-in/email-otp", {
+        email: "fallback@example.com",
+        otp: code,
+      });
+      verifyRequest.headers.set("x-real-ip", "192.0.2.77");
+      const verify = await first.handler(verifyRequest);
+      assert.equal(verify.status, 200);
+      cookie = verify.headers.getSetCookie()[0]?.split(";")[0];
+      assert.ok(cookie);
+    } finally {
+      await first.close();
+    }
+    const second = await createRuntime();
+    try {
+      assert.equal(await second.session(new Headers({ cookie })), "fallback@example.com");
+    } finally {
+      await second.close();
+    }
+  });
+
+  it("does not fall back from an explicitly required PostgreSQL database", async () => {
+    const storage = await createAuthStorage(
+      { storage: "lakebase", schemaName: "app_auth" },
+      {
+        connect: async () => {
+          throw new Error("PostgreSQL unavailable");
+        },
+        end: async () => undefined,
+        options: {},
+      },
+    );
+    await assert.rejects(
+      createPasswordlessAuth({
+        storage,
+        baseURL: "http://localhost",
+        appName: "Test app",
+        secret: "stable-test-secret-at-least-thirty-two-characters",
+        sessionTtlSeconds: 3600,
+        codeTtlSeconds: 600,
+        maxAttempts: 5,
+        authorizeIdentity: () => true,
+        sendCode: async () => undefined,
+      }),
+      /PostgreSQL unavailable/,
+    );
   });
 
   it("bootstraps an authorized user by OTP and exposes passkey APIs", async () => {

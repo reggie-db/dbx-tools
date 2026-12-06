@@ -642,6 +642,22 @@ export const ToolProgressPartDataSchema = z
 /** Validated payload carried by a native generic tool progress data part. */
 export type ToolProgressPartData = z.infer<typeof ToolProgressPartDataSchema>;
 
+/** Native AI SDK data-part type for foreground work outside a tool call. */
+export const AGENT_STATUS_PART_TYPE = "data-agent-status" as const;
+
+/** Lifecycle update for one blocking agent preparation operation. */
+export const AgentStatusPartDataSchema = z
+  .object({
+    id: z.string().min(1).describe("Stable operation id shared by lifecycle updates."),
+    label: z.string().min(1).describe("Concise label for the operation."),
+    status: z.enum(["running", "complete", "error", "cancelled"]).describe("Operation state."),
+    detail: z.string().optional().describe("Latest progress or failure detail."),
+  })
+  .describe("Visible foreground agent progress independent of tool calls and reasoning.");
+
+/** Validated lifecycle update for foreground agent preparation. */
+export type AgentStatusPartData = z.infer<typeof AgentStatusPartDataSchema>;
+
 /** Native AI SDK data-part type carrying the resolved model as soon as routing completes. */
 export const MODEL_ROUTE_PART_TYPE = "data-model-route" as const;
 

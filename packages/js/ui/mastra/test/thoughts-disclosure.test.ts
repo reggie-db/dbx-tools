@@ -22,9 +22,10 @@ describe("thoughts disclosure", () => {
       }),
     );
 
-    assert.match(html, /rounded-md border border-border\/40 bg-background\/30 px-2 py-1/);
+    assert.match(html, /data-slot="activity"/);
     assert.match(html, /lucide-chevron-down/);
-    assert.match(html, />Thoughts</);
+    assert.doesNotMatch(html, /1 thought/);
+    assert.doesNotMatch(html, /Checking the available evidence/);
     assert.doesNotMatch(html, /border-l-2/);
     assert.doesNotMatch(html, />Request</);
     assert.doesNotMatch(html, />Response</);

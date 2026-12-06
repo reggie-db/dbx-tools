@@ -533,6 +533,7 @@ dbx tunnel [options] [command] [command...]
 | `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                 |
 | `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE) |
 | `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                |
+| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)           |
 | `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                     |
 | `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                     |
 | `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                            |
@@ -588,6 +589,7 @@ dbx tunnel run [options] <command...>
 | `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                 |
 | `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE) |
 | `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                |
+| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)           |
 | `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                     |
 | `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                     |
 | `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                            |
@@ -629,6 +631,7 @@ dbx tunnel status [options]
 | `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                 |
 | `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE) |
 | `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                |
+| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)           |
 | `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                     |
 | `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                     |
 | `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                            |

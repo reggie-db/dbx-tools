@@ -4,6 +4,7 @@ import type {
   ToolProgressEvent,
 } from "@dbx-tools/shared-mastra";
 import type { ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
+import type { ActivityPresentation } from "@dbx-tools/ui/react";
 import type { FileUIPart, UIMessage } from "ai";
 import type { ReactNode } from "react";
 import type { ExportFormat } from "../support/export.ts";
@@ -206,6 +207,8 @@ export type ChatViewProps = {
    * arrives; the concrete endpoint id is available on hover or keyboard focus.
    */
   showSelectedModel?: boolean;
+  /** Activity density and placement of streamed reasoning summaries. */
+  activityPresentation?: ActivityPresentation;
   /**
    * Per-turn metrics shown at the right edge of the assistant footer.
    * Pass one metric or an array containing `tokens`, `time`, `dbu`, and/or

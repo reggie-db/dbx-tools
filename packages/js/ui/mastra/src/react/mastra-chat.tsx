@@ -206,6 +206,8 @@ export interface UseMastraChatOptions<
    * Off by default; useful for routing diagnostics and model comparisons.
    */
   showSelectedModel?: boolean;
+  /** Shared activity density and reasoning placement for the transcript. */
+  activityPresentation?: ChatViewProps["activityPresentation"];
   /**
    * Per-turn metrics rendered at the right edge of the assistant footer.
    * Omit to keep metrics hidden.
@@ -1780,6 +1782,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     followUpSuggestions,
     followUpSuggestionLimit: mastraClient.followUpSuggestionLimit,
     showSelectedModel: options.showSelectedModel ?? false,
+    activityPresentation: options.activityPresentation,
     metrics: options.metrics,
     pendingApprovalsByMessage: activeSession.pendingApprovalsByMessage,
     onResolveToolApproval: handleApproval,

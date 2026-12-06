@@ -1,9 +1,210 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { UIMessage } from "ai";
+import { AGENT_STATUS_PART_TYPE } from "@dbx-tools/shared-mastra";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { assistantActivityItems } from "../src/react/_assistant-activity.ts";
+import { assistantTurnActivities } from "../src/react/bubbles.tsx";
+import { ChatView } from "../src/react/chat-view.tsx";
+import { latestVisibleAssistantIndexInTurn } from "../src/react/chat-transcript.tsx";
+import { AssistantActivity } from "../src/react/assistant-activity.tsx";
 import type { ToolEvent } from "../src/react/types.ts";
+
+describe("assistant turn activity", () => {
+  it("shows discovery before the first model token and folds lifecycle updates across segments", () => {
+    const messages: UIMessage[] = [
+      { id: "user", role: "user", parts: [{ type: "text", text: "Research" }] },
+      {
+        id: "discovery",
+        role: "assistant",
+        parts: [
+          {
+            type: AGENT_STATUS_PART_TYPE,
+            data: { id: "skills", label: "Discovering skills", status: "running" },
+          },
+        ],
+      },
+    ];
+    assert.equal(latestVisibleAssistantIndexInTurn(messages, {}), 1);
+    const html = renderToStaticMarkup(
+      createElement(ChatView, { messages, status: "streaming", sendMessage: () => undefined }),
+    );
+    assert.match(html, /Discovering skills/);
+    assert.match(html, /data-slot="activity"/);
+    messages.push({
+      id: "answer",
+      role: "assistant",
+      parts: [
+        { type: "reasoning", text: "Check sources" },
+        {
+          type: AGENT_STATUS_PART_TYPE,
+          data: {
+            id: "skills",
+            label: "Discovering skills",
+            status: "complete",
+            detail: "Workspace skills ready",
+          },
+        },
+        { type: "text", text: "Answer" },
+      ],
+    });
+    const items = assistantTurnActivities(messages, {}, {}, "ready").get("discovery")!;
+    assert.deepEqual(
+      items.map((item) => item.type),
+      ["status", "thought"],
+    );
+    assert.equal(items[0]?.type === "status" && items[0].data.status, "complete");
+    const completed = renderToStaticMarkup(
+      createElement(AssistantActivity, { items, status: "complete", presentation: "expanded" }),
+    );
+    assert.match(completed, /data-kind="event" data-status="complete"/);
+    assert.doesNotMatch(completed, /1 step/);
+  });
+
+  it("ignores malformed status parts and clears interrupted loading indicators", () => {
+    const items = assistantActivityItems(
+      [
+        {
+          type: AGENT_STATUS_PART_TYPE,
+          data: { id: "skills", label: "Discovering skills", status: "running" },
+        },
+        { type: AGENT_STATUS_PART_TYPE, data: { status: "invalid" } },
+      ],
+      [],
+    );
+    assert.equal(items.length, 1);
+    const html = renderToStaticMarkup(
+      createElement(AssistantActivity, { items, status: "error", presentation: "expanded" }),
+    );
+    assert.match(html, /data-kind="event" data-status="error"/);
+    assert.doesNotMatch(html, /data-status="running"/);
+  });
+
+  it("keeps answers and approval actions outside the single collapsed turn root", () => {
+    const messages: UIMessage[] = [
+      { id: "user", role: "user", parts: [{ type: "text", text: "Research and prepare" }] },
+      { id: "first", role: "assistant", parts: [{ type: "reasoning", text: "Compare evidence" }] },
+      {
+        id: "last",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "Final answer stays visible." },
+          {
+            type: "data-tool-call-approval",
+            data: { toolCallId: "approval", toolName: "save_report", args: {} },
+          },
+        ],
+      },
+    ];
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages,
+        status: "ready",
+        sendMessage: () => undefined,
+        onResolveToolApproval: () => undefined,
+        toolEventsByMessage: { first: [{ id: "lookup", toolName: "web_search", status: "done" }] },
+      }),
+    );
+    assert.equal((html.match(/data-slot="activity"/g) ?? []).length, 1);
+    assert.match(html, /Final answer stays visible/);
+    assert.match(html, />Approve</);
+    assert.match(html, />Deny</);
+    assert.doesNotMatch(html, /Compare evidence/);
+  });
+
+  it("retains native progress when a later segment repeats the completed call", () => {
+    const messages: UIMessage[] = [
+      {
+        id: "first",
+        role: "assistant",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolCallId: "search",
+            toolName: "web_search",
+            state: "input-available",
+            input: {},
+          },
+          {
+            type: "data-tool-progress",
+            data: {
+              toolCallId: "search",
+              event: { type: "tool_status", status: "running", message: "Reading sources" },
+            },
+          },
+        ],
+      },
+      {
+        id: "last",
+        role: "assistant",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolCallId: "search",
+            toolName: "web_search",
+            state: "output-available",
+            input: {},
+            output: "Found",
+          },
+        ],
+      },
+    ];
+    const items = assistantTurnActivities(messages, {}, {}, "ready").get("first")!;
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.type === "tool" && items[0].event.progress?.length, 1);
+    assert.equal(items[0]?.type === "tool" && items[0].event.status, "done");
+  });
+
+  it("groups adjacent assistant messages without crossing a user turn", () => {
+    const messages: UIMessage[] = [
+      { id: "user-1", role: "user", parts: [{ type: "text", text: "Research" }] },
+      {
+        id: "assistant-1",
+        role: "assistant",
+        parts: [{ type: "reasoning", text: "Compare sources" }],
+      },
+      {
+        id: "assistant-2",
+        role: "assistant",
+        parts: [{ type: "reasoning", text: "Verify result" }],
+      },
+      { id: "user-2", role: "user", parts: [{ type: "text", text: "Follow up" }] },
+      { id: "assistant-3", role: "assistant", parts: [{ type: "reasoning", text: "Check again" }] },
+    ];
+    const turns = assistantTurnActivities(messages, {}, {}, "ready");
+    assert.deepEqual([...turns.keys()], ["assistant-1", "assistant-3"]);
+    assert.equal(turns.get("assistant-1")?.length, 2);
+    assert.equal(turns.get("assistant-3")?.length, 1);
+  });
+
+  it("updates repeated native tool ids in place", () => {
+    const messages: UIMessage[] = [
+      { id: "assistant-1", role: "assistant", parts: [] },
+      { id: "assistant-2", role: "assistant", parts: [] },
+    ];
+    const turns = assistantTurnActivities(
+      messages,
+      {
+        "assistant-1": [{ id: "search", toolName: "web_search", status: "running" }],
+        "assistant-2": [
+          {
+            id: "search",
+            toolName: "web_search",
+            status: "error",
+            output: { error: "Unavailable" },
+          },
+        ],
+      },
+      {},
+      "ready",
+    );
+    const items = turns.get("assistant-1")!;
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.type === "tool" && items[0].event.status, "error");
+  });
+});
 
 describe("assistantActivityItems", () => {
   it("interleaves model and tool thoughts with tool pills in message order", () => {

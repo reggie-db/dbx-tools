@@ -286,6 +286,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       configureOtelPropagation();
       this.applyLakebaseAutoDefaults();
       await bootTrace().step("mastra: setup:complete", () => this.buildAgentAndServer());
+      await this.mastra?.startWorkers();
     });
   }
 

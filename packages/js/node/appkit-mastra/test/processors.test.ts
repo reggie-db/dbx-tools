@@ -1,16 +1,171 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 
 import { createDatabricksLanguageModel } from "@dbx-tools/model-protocol";
 import { MessageList } from "@mastra/core/agent";
 import type { ProcessInputStepResult } from "@mastra/core/processors";
+import { RequestContext } from "@mastra/core/request-context";
+import { Workspace } from "@mastra/core/workspace";
+import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import { generateText } from "ai";
 
+import {
+  SKILL_DISCOVERY_PROGRESS_DELAY_MS,
+  skillDiscoveryProgressProcessor,
+} from "../src/_skill-progress.ts";
 import {
   buildResponsesProviderOptionsProcessor,
   sanitizeResponsesReasoningReplay,
   stripForeignResponsesState,
 } from "../src/processors.ts";
+
+describe("blocking skill discovery progress", () => {
+  function setup() {
+    let release!: () => void;
+    let fail!: (error: Error) => void;
+    let calls = 0;
+    const loaded = new Promise<void>((resolve, reject) => {
+      release = resolve;
+      fail = reject;
+    });
+    const workspace = new Workspace({
+      skills: async () => {
+        calls++;
+        await loaded;
+        return [];
+      },
+    });
+    const updates: { type: string; data: AgentStatusPartData }[] = [];
+    const controller = new AbortController();
+    const args = {
+      stepNumber: 0,
+      requestContext: new RequestContext(),
+      abortSignal: controller.signal,
+      writer: {
+        custom: (part: (typeof updates)[number]) => {
+          updates.push(part);
+        },
+      },
+    };
+    const processor = skillDiscoveryProgressProcessor(workspace);
+    return { workspace, release, fail, updates, controller, args, processor, calls: () => calls };
+  }
+
+  it("reports a blocking wait and completion with one stable identity", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const test = setup();
+    try {
+      const pending = test.processor.processInputStep!(test.args as never);
+      assert.deepEqual(test.updates, []);
+      mock.timers.tick(SKILL_DISCOVERY_PROGRESS_DELAY_MS);
+      await Promise.resolve();
+      assert.equal(test.updates[0]?.type, AGENT_STATUS_PART_TYPE);
+      assert.equal(test.updates[0]?.data.status, "running");
+      test.release();
+      await pending;
+      assert.deepEqual(
+        test.updates.map((part) => part.data.status),
+        ["running", "complete"],
+      );
+      assert.equal(test.updates[0]?.data.id, test.updates[1]?.data.id);
+      await test.workspace.skills!.getScoped!({ requestContext: test.args.requestContext });
+      assert.equal(test.calls(), 1);
+    } finally {
+      test.release();
+      mock.timers.reset();
+    }
+  });
+
+  it("keeps fast loads and subsequent native background refresh silent", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const test = setup();
+    try {
+      test.release();
+      await test.processor.processInputStep!(test.args as never);
+      const scoped = await test.workspace.skills!.getScoped!({
+        requestContext: test.args.requestContext,
+      });
+      await scoped.maybeRefresh?.({ requestContext: test.args.requestContext });
+      mock.timers.tick(SKILL_DISCOVERY_PROGRESS_DELAY_MS * 10);
+      assert.deepEqual(test.updates, []);
+    } finally {
+      test.release();
+      mock.timers.reset();
+    }
+  });
+
+  it("skips later model steps, non-streaming runs, and already-aborted turns", async () => {
+    const test = setup();
+    await test.processor.processInputStep!({ ...test.args, stepNumber: 1 } as never);
+    await test.processor.processInputStep!({ ...test.args, writer: undefined } as never);
+    test.controller.abort();
+    await test.processor.processInputStep!(test.args as never);
+    assert.equal(test.calls(), 0);
+    assert.deepEqual(test.updates, []);
+  });
+
+  it("ends visible discovery on cancellation without later success updates", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const test = setup();
+    try {
+      const pending = test.processor.processInputStep!(test.args as never);
+      mock.timers.tick(SKILL_DISCOVERY_PROGRESS_DELAY_MS);
+      await Promise.resolve();
+      test.controller.abort();
+      test.release();
+      await pending;
+      assert.deepEqual(
+        test.updates.map((part) => part.data.status),
+        ["running", "cancelled"],
+      );
+    } finally {
+      test.release();
+      mock.timers.reset();
+    }
+  });
+
+  it("shows discovery failures and preserves the native failure", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const test = setup();
+    try {
+      const pending = test.processor.processInputStep!(test.args as never);
+      mock.timers.tick(SKILL_DISCOVERY_PROGRESS_DELAY_MS);
+      await Promise.resolve();
+      test.fail(new Error("Workspace unavailable"));
+      await assert.rejects(Promise.resolve(pending), /Workspace unavailable/);
+      assert.deepEqual(
+        test.updates.map((part) => part.data.status),
+        ["running", "error"],
+      );
+      assert.equal(test.updates[1]?.data.detail, "Workspace unavailable");
+    } finally {
+      test.release();
+      mock.timers.reset();
+    }
+  });
+
+  it("does not fail discovery when the progress writer disconnects", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const test = setup();
+    try {
+      const pending = test.processor.processInputStep!({
+        ...test.args,
+        writer: {
+          custom: () => {
+            throw new Error("Disconnected");
+          },
+        },
+      } as never);
+      mock.timers.tick(SKILL_DISCOVERY_PROGRESS_DELAY_MS);
+      await Promise.resolve();
+      test.release();
+      await pending;
+    } finally {
+      test.release();
+      mock.timers.reset();
+    }
+  });
+});
 
 describe("Responses provider options", () => {
   it("requests visible reasoning by default for every Responses provider namespace", () => {

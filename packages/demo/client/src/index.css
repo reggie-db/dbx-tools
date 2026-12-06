@@ -4,6 +4,7 @@
 @import "@dbx-tools/ui-mastra/styles.css";
 @import "@dbx-tools/ui-lakebox/styles.css";
 @import "@dbx-tools/ui/search/styles.css";
+@import "tw-shimmer";
 
 html,
 body,
@@ -38,7 +39,8 @@ body {
 }
 
 #root {
-  position: relative;
+  position: fixed;
+  inset: 0;
   overflow: hidden;
 }
 

@@ -9,6 +9,7 @@ import { buildModel, RESPONSES_PROVIDER_OPTIONS } from "@dbx-tools/appkit-mastra
 import { Agent } from "@mastra/core/agent";
 import type { MessageListInput } from "@mastra/core/agent/message-list";
 import type { z } from "zod";
+import { BRAND_GENERATION_ATTEMPTS } from "./defaults.ts";
 
 /** Options for one isolated structured synthesis pass. */
 export interface StructuredGenerationOptions<TSchema extends z.ZodType> {
@@ -41,6 +42,7 @@ export async function generateStructured<TSchema extends z.ZodType>(
     name: options.id,
     instructions: options.instructions,
     model,
+    maxRetries: BRAND_GENERATION_ATTEMPTS - 1,
   });
   const result = await agent.generate(options.prompt, {
     structuredOutput: {

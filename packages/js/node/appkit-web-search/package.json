@@ -40,6 +40,7 @@
     "eventsource-parser": "catalog:",
     "got-scraping": "^4.2.1",
     "html-to-text": "^9.0.5",
+    "impit": "^0.14.9",
     "zod": "catalog:"
   },
   "main": "index.ts",

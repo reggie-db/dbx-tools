@@ -115,13 +115,10 @@ resources:
           # brand context. A novel subject is what breaks that.
           - name: TUNNEL_AUTH_ALLOW
             value: ${var.tunnel_auth_allow}
-          # Keep the public OTP shell on its small local SQLite store. Auto mode
-          # sees the sibling Lakebase plugin and selects Postgres, but Better
-          # Auth's unqualified migrations then target the locked-down `public`
-          # schema and crash the app with `permission denied for schema public`.
-          # Mastra memory and search still use the bound Lakebase project.
           - name: TUNNEL_AUTH_STORAGE
-            value: sqlite
+            value: auto
+          - name: TUNNEL_AUTH_SCHEMA
+            value: dbx_tools_auth
           # The Lakebase search provider provisions its own schema. PostgreSQL
           # `public` is intentionally not writable by the app service principal,
           # so never leave this at the provider default in a deployed app.
@@ -167,19 +164,8 @@ resources:
             value: ${var.tunnel_public_domain}
           - name: PORTR_TOKEN
             value_from: portr-token
-          # TUNNEL_AUTH_JWT_SECRET is deliberately NOT set: the gate persists its
-          # own signing key in the Lakebase-backed AppKit cache for 30 days, so
-          # sessions survive the restarts this app sees on every redeploy. Leaving
-          # it unset is what dogfoods that path. Set it (from the `auth-jwt-secret`
-          # secret) for a multi-instance deployment, where an operator-held secret
-          # beats waiting for two instances to converge on a cached key.
-          #
-          # The `postgres` binding below is what makes that cache persistent, and
-          # the gate is a SEPARATE process from the app - it resolves the binding's
-          # LAKEBASE_ENDPOINT into PGHOST/PGDATABASE/PGUSER itself at boot. Check
-          # the startup log for `lakebase resolved for the gate cache`; a line
-          # saying the cache stays in memory means every redeploy signs everyone
-          # out again.
+          - name: TUNNEL_AUTH_JWT_SECRET
+            value_from: auth-jwt-secret
       # Persist AppKit/Mastra OTel spans into the experiment's UC tables. The
       # Apps runtime injects a loopback OTLP sidecar from this block; managed
       # MLflow has no OTLP ingest of its own. Pair with `OTEL_PROPAGATORS=none`

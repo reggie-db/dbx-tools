@@ -434,7 +434,8 @@ const AssistantRouteContext = () => {
 
 const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
   const { pathname } = useLocation();
-  const { layout, genieOnly, genieVisualization, genieAvailable } = useChatPreferences();
+  const { layout, genieOnly, genieVisualization, genieAvailable, activityPresentation } =
+    useChatPreferences();
   const route = routes.find((candidate) => candidate.path === pathname) ?? routes[0]!;
   const [guideOpen, updateGuideOpen] = useStoredState(GUIDE_STORAGE_KEY, true, {
     parse: parseGuideOpen,
@@ -488,6 +489,7 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
           ? { genieSpace: "default", genieVisualization }
           : { agentId: "support", showModelPicker: true }),
         enableExport: true,
+        activityPresentation,
         threadPlacement: "top",
       }}
       className="h-full"

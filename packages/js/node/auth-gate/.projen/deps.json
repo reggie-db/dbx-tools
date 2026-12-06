@@ -16,6 +16,11 @@
       "type": "build"
     },
     {
+      "name": "@better-auth/kysely-adapter",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@better-auth/passkey",
       "version": "catalog:",
       "type": "runtime"

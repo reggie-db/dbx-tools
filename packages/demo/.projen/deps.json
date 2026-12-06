@@ -211,6 +211,11 @@
       "type": "runtime"
     },
     {
+      "name": "tw-shimmer",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "zod",
       "version": "catalog:",
       "type": "runtime"

@@ -23,12 +23,18 @@ import type {
 import type { ResolvedGeneratorConfig } from "./config.ts";
 import { createGeneratorDashboard } from "./dashboard.ts";
 import { materializeGeneratorData } from "./data.ts";
-import { generateBrandPackage } from "./generate.ts";
+import { generateBrandPackage, synthesizeBrandPackage } from "./generate.ts";
 import { createGeneratorGenieSpace } from "./genie.ts";
 import { researchKpis } from "./kpi.ts";
 import { provisionGeneratorSchema } from "./namespace.ts";
 import { planGeneratorData } from "./plan.ts";
-import type { BrandProgressReporter, BrandResearchClient } from "./research.ts";
+import {
+  researchBrand,
+  type BrandProgressReporter,
+  type BrandResearch,
+  type BrandResearchClient,
+} from "./research.ts";
+import { normalizeBrandGenerationRequest } from "./schema.ts";
 
 /** Runtime dependencies captured by one generator plugin instance. */
 export interface GeneratorOperationsOptions {
@@ -55,6 +61,7 @@ export class GeneratorOperations {
     signal?: AbortSignal,
     onProgress?: BrandProgressReporter,
   ): Promise<BrandPackage> {
+    const timeout = AbortSignal.timeout(this.config.timeoutMs);
     return generateBrandPackage(
       request,
       {
@@ -64,7 +71,43 @@ export class GeneratorOperations {
         sourceMaxLength: this.config.sourceMaxLength,
         ...(onProgress ? { onProgress } : {}),
       },
-      signal,
+      signal ? AbortSignal.any([signal, timeout]) : timeout,
+    );
+  }
+
+  /** Gather evidence independently so Mastra can checkpoint it before synthesis. */
+  researchBrand(
+    request: BrandGenerationRequest,
+    signal?: AbortSignal,
+    onProgress?: BrandProgressReporter,
+  ): Promise<BrandResearch> {
+    return researchBrand(
+      normalizeBrandGenerationRequest(request),
+      this.researchClient,
+      {
+        maxSources: this.config.maxSources,
+        sourceMaxLength: this.config.sourceMaxLength,
+        ...(onProgress ? { onProgress } : {}),
+      },
+      AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(this.config.timeoutMs)]),
+    );
+  }
+
+  /** Synthesize a brand without repeating completed evidence collection. */
+  synthesizeBrand(
+    request: BrandGenerationRequest,
+    research: BrandResearch,
+    signal?: AbortSignal,
+    onProgress?: BrandProgressReporter,
+  ): Promise<BrandPackage> {
+    return synthesizeBrandPackage(
+      normalizeBrandGenerationRequest(request),
+      research,
+      {
+        ...(this.config.model ? { model: this.config.model } : {}),
+        ...(onProgress ? { onProgress } : {}),
+      },
+      AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(this.config.timeoutMs)]),
     );
   }
 

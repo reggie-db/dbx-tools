@@ -112,6 +112,7 @@ describe("brand CLI", () => {
         await callbacks.onProgress?.({
           type: "progress",
           stage: "visuals",
+          status: "running",
           message: "Reviewing visual references",
         });
         return {

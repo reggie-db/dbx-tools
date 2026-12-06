@@ -44,7 +44,8 @@
         "@dbx-tools/genie",
         "@dbx-tools/shared-core",
         "@dbx-tools/shared-generator",
-        "@dbx-tools/shared-genie"
+        "@dbx-tools/shared-genie",
+        "@dbx-tools/shared-mastra"
       ],
       "reverseDependencies": [
         "@dbx-tools/cli",
@@ -75,6 +76,8 @@
       "dependencies": [
         "@dbx-tools/appkit",
         "@dbx-tools/appkit-model-gateway",
+        "@dbx-tools/auth",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/cache",
         "@dbx-tools/core",
         "@dbx-tools/databricks",
@@ -105,9 +108,9 @@
         "@dbx-tools/appkit",
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/auth",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/cache",
         "@dbx-tools/core",
-        "@dbx-tools/databricks",
         "@dbx-tools/shared-core",
         "@dbx-tools/shared-graphiti"
       ],
@@ -121,8 +124,9 @@
       "path": "packages/js/node/appkit-model-gateway",
       "dependencies": [
         "@dbx-tools/appkit",
+        "@dbx-tools/auth",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/cache",
-        "@dbx-tools/databricks",
         "@dbx-tools/model",
         "@dbx-tools/model-protocol",
         "@dbx-tools/shared-core",
@@ -162,12 +166,32 @@
       "reverseDependencies": [
         "@dbx-tools/appkit",
         "@dbx-tools/appkit-lakebox",
+        "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-memory",
+        "@dbx-tools/appkit-model-gateway",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/cli",
         "@dbx-tools/databricks",
         "@dbx-tools/lakebase",
         "@dbx-tools/model",
         "@dbx-tools/projen"
+      ]
+    },
+    {
+      "name": "@dbx-tools/auth-fetch",
+      "path": "packages/js/node/auth-fetch",
+      "dependencies": [
+        "@dbx-tools/auth",
+        "@dbx-tools/shared-auth",
+        "@dbx-tools/shared-core"
+      ],
+      "reverseDependencies": [
+        "@dbx-tools/appkit-mastra",
+        "@dbx-tools/appkit-memory",
+        "@dbx-tools/appkit-model-gateway",
+        "@dbx-tools/cli",
+        "@dbx-tools/lakebase",
+        "@dbx-tools/model"
       ]
     },
     {
@@ -209,6 +233,7 @@
         "@dbx-tools/appkit-model-gateway",
         "@dbx-tools/appkit-web-search",
         "@dbx-tools/auth",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/auth-gate",
         "@dbx-tools/cli-args",
         "@dbx-tools/cli-service",
@@ -298,14 +323,10 @@
         "@dbx-tools/appkit",
         "@dbx-tools/appkit-generator",
         "@dbx-tools/appkit-mastra",
-        "@dbx-tools/appkit-memory",
-        "@dbx-tools/appkit-model-gateway",
         "@dbx-tools/cli",
         "@dbx-tools/databricks-zerobus",
         "@dbx-tools/demo",
         "@dbx-tools/genie",
-        "@dbx-tools/lakebase",
-        "@dbx-tools/model",
         "@dbx-tools/search"
       ]
     },
@@ -393,7 +414,7 @@
       "path": "packages/js/node/lakebase",
       "dependencies": [
         "@dbx-tools/auth",
-        "@dbx-tools/databricks",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/shared-auth",
         "@dbx-tools/shared-core"
       ],
@@ -421,8 +442,8 @@
       "dependencies": [
         "@dbx-tools/appkit",
         "@dbx-tools/auth",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/cache",
-        "@dbx-tools/databricks",
         "@dbx-tools/shared-core",
         "@dbx-tools/shared-model"
       ],
@@ -527,6 +548,7 @@
       "reverseDependencies": [
         "@dbx-tools/appkit",
         "@dbx-tools/auth",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/auth-gate",
         "@dbx-tools/cli",
         "@dbx-tools/databricks",
@@ -550,6 +572,7 @@
         "@dbx-tools/appkit-model-gateway",
         "@dbx-tools/appkit-web-search",
         "@dbx-tools/auth",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/auth-gate",
         "@dbx-tools/cache",
         "@dbx-tools/cli",
@@ -678,6 +701,7 @@
         "@dbx-tools/shared-model-gateway"
       ],
       "reverseDependencies": [
+        "@dbx-tools/appkit-generator",
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/demo",
         "@dbx-tools/ui-mastra"

@@ -153,13 +153,17 @@ class PGEntityEdgeOperations(EntityEdgeOperations):
         self,
         executor: QueryExecutor,
         uuids: list[str],
+        *,
+        group_id: str | None = None,
     ) -> list[EntityEdge]:
         if not uuids:
             return []
         client = executor.client
+        scope = '' if group_id is None else ' AND realm = $2'
+        params = [uuids] if group_id is None else [uuids, group_id]
         rows = await client._fetch(
-            f'SELECT {_EDGE_COLS} FROM "{TABLE}" t WHERE payload->>\'uuid\' = ANY($1)',
-            uuids,
+            f'SELECT {_EDGE_COLS} FROM "{TABLE}" t WHERE payload->>\'uuid\' = ANY($1){scope}',
+            *params,
         )
         return [_parse(r) for r in rows]
 

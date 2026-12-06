@@ -96,6 +96,11 @@
       "type": "runtime"
     },
     {
+      "name": "impit",
+      "version": "^0.14.9",
+      "type": "runtime"
+    },
+    {
       "name": "zod",
       "version": "catalog:",
       "type": "runtime"

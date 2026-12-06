@@ -24,4 +24,24 @@ describe("demo deploy options", () => {
     };
     assert.ok(config.resources?.apps?.demo_app?.user_api_scopes?.includes("ai-functions"));
   });
+
+  it("keeps deployed passkeys and session signing outside the app container", () => {
+    const config = parse(readFileSync("packages/demo/databricks.yml", "utf8")) as {
+      resources: {
+        apps: {
+          demo_app: {
+            config: { env: { name: string; value?: string; value_from?: string }[] };
+            resources: { name: string; secret?: { key: string } }[];
+          };
+        };
+      };
+    };
+    const app = config.resources.apps.demo_app;
+    const env = app.config.env;
+    assert.equal(env.find(({ name }) => name === "TUNNEL_AUTH_STORAGE")?.value, "auto");
+    assert.ok(env.find(({ name }) => name === "TUNNEL_AUTH_SCHEMA")?.value);
+    const secret = env.find(({ name }) => name === "TUNNEL_AUTH_JWT_SECRET")?.value_from;
+    assert.ok(secret);
+    assert.ok(app.resources.find(({ name }) => name === secret)?.secret?.key);
+  });
 });

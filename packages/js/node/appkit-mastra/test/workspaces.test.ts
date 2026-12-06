@@ -1763,6 +1763,14 @@ describe("agent workspace selection", () => {
     assert.ok(
       processors?.some((processor) => "id" in processor && processor.id === "skill-search"),
     );
+    const discoveryIndex = processors?.findIndex(
+      (processor) => "id" in processor && processor.id === "skill-discovery-progress",
+    );
+    const searchIndex = processors?.findIndex(
+      (processor) => "id" in processor && processor.id === "skill-search",
+    );
+    assert.ok(discoveryIndex !== undefined && discoveryIndex >= 0);
+    assert.equal(searchIndex, discoveryIndex + 1);
     const renderDataFilter = processors?.find(
       (processor) => "id" in processor && processor.id === "tool-call-filter",
     );
@@ -1852,7 +1860,11 @@ describe("agent workspace selection", () => {
     const agent = built.agents[built.defaultAgentId];
     const processors = await agent?.listConfiguredInputProcessors();
     assert.ok(
-      processors?.every((processor) => !("id" in processor) || processor.id !== "skill-search"),
+      processors?.every(
+        (processor) =>
+          !("id" in processor) ||
+          (processor.id !== "skill-search" && processor.id !== "skill-discovery-progress"),
+      ),
     );
     const workspace = await agent?.getWorkspace();
     assert.ok(workspace);

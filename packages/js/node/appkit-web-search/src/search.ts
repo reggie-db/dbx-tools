@@ -314,6 +314,20 @@ async function emitWebSearchProgress(
   event: Record<string, unknown>,
   writeProgress: ProgressWriter,
 ): Promise<void> {
+  const lifecycle = {
+    "response.web_search_call.in_progress": "Preparing web search",
+    "response.web_search_call.searching": "Searching the web",
+    "response.web_search_call.completed": "Web search finished",
+  };
+  if (typeof event.type === "string" && Object.hasOwn(lifecycle, event.type)) {
+    await writeProgress({
+      type: "tool_status",
+      status: event.type === "response.web_search_call.completed" ? "result" : "search",
+      message: lifecycle[event.type as keyof typeof lifecycle],
+      ...(typeof event.item_id === "string" ? { groupId: event.item_id } : {}),
+    });
+    return;
+  }
   if (event.type !== "response.output_item.done" || !isRecord(event.item)) return;
   const action = isRecord(event.item.action) ? event.item.action : undefined;
   if (!action || action.type !== "search") return;
@@ -325,21 +339,19 @@ async function emitWebSearchProgress(
     typeof event.item.id === "string"
       ? event.item.id
       : `search-${String(event.sequence_number ?? query ?? "unknown")}`;
-  const resultCount = queries.length > 0 ? queries.length : query ? 1 : 0;
-  await writeProgress({
-    type: "tool_status",
-    status: "search",
-    message: query ?? "the web",
-    groupId,
-  });
+  for (const searchQuery of new Set([...(query ? [query] : []), ...queries])) {
+    await writeProgress({
+      type: "tool_status",
+      status: "search",
+      message: searchQuery,
+      groupId,
+    });
+  }
   await writeProgress({
     type: "tool_status",
     status: "result",
-    message: "Result",
+    message: "Web search finished",
     groupId,
-    ...(resultCount > 0
-      ? { detail: `${resultCount} ${resultCount === 1 ? "result" : "results"}` }
-      : {}),
   });
 }
 
@@ -559,6 +571,12 @@ async function runNativeWebSearch(
     );
   }
   const spec = webSearchToolSpec(provider, config.webSearchTools);
+  await writeProgress?.({
+    type: "tool_status",
+    status: "search",
+    message: "Searching the web",
+    detail: request.query,
+  });
 
   const url =
     spec.api === "responses" ? invoke.responsesUrl(ctx.host) : invoke.chatCompletionsUrl(ctx.host);
@@ -592,6 +610,20 @@ async function runNativeWebSearch(
   const permitted = citations.filter((c) => config.allowList.allows(c.url));
   const dropped = citations.length - permitted.length;
   const trimmed = permitted.slice(0, config.maxCitations);
+  await writeProgress?.({
+    type: "tool_status",
+    status: "result",
+    message: `Found ${trimmed.length} cited ${trimmed.length === 1 ? "source" : "sources"}`,
+    detail: modelId,
+  });
+  for (const citation of trimmed) {
+    await writeProgress?.({
+      type: "tool_status",
+      status: "source",
+      message: citation.title || citation.url,
+      url: citation.url,
+    });
+  }
   logger.debug("searched", {
     query: request.query,
     model: modelId,

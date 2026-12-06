@@ -9,6 +9,7 @@
 
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { createKyselyAdapter } from "@better-auth/kysely-adapter";
 import { withFileLock } from "@dbx-tools/core";
 import { type PgPoolLike, withAdvisoryLock } from "@dbx-tools/postgres";
 import { log, toError } from "@dbx-tools/shared-core";
@@ -26,6 +27,12 @@ export const AuthStorageModeSchema = z
 export const AuthStorageConfigSchema = z
   .object({
     storage: AuthStorageModeSchema.optional().describe("Authentication storage mode."),
+    schemaName: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe("PostgreSQL schema for Better Auth tables and migrations."),
     sqlitePath: z
       .string()
       .trim()
@@ -44,6 +51,7 @@ export type AuthStorageConfig = z.input<typeof AuthStorageConfigSchema>;
 export interface ResolvedAuthStorageConfig {
   mode: AuthStorageMode;
   sqlitePath: string;
+  schemaName?: string;
 }
 
 /** Database adapter value accepted by Better Auth. */
@@ -51,10 +59,11 @@ export type AuthDatabase = NonNullable<BetterAuthOptions["database"]>;
 
 /** Open authentication storage backend and its cleanup lifecycle. */
 export interface AuthStorage {
-  kind: "lakebase" | "sqlite" | "memory";
+  kind: "lakebase" | "sqlite";
   database: AuthDatabase;
   pool?: PgPoolLike;
   path?: string;
+  fallback?: () => Promise<AuthStorage>;
   close(): Promise<void>;
 }
 
@@ -76,12 +85,14 @@ export function resolveAuthStorageConfig(
   const parsed = AuthStorageConfigSchema.parse({
     storage: config.storage,
     sqlitePath: config.sqlitePath,
+    schemaName: config.schemaName,
   });
   const mode = parsed.storage ?? "auto";
   const dataDirectory = envPaths("dbx-tools", { suffix: "" }).data;
   return {
     mode,
     sqlitePath: resolve(parsed.sqlitePath ?? resolve(dataDirectory, "auth", "auth.sqlite")),
+    ...(parsed.schemaName ? { schemaName: parsed.schemaName } : {}),
   };
 }
 
@@ -100,10 +111,27 @@ export async function createAuthStorage(
 ): Promise<AuthStorage> {
   const resolved = resolveAuthStorageConfig(config);
   if (pool && resolved.mode !== "sqlite") {
+    let database: AuthDatabase = pool;
+    if (resolved.schemaName) {
+      const { kysely } = await createKyselyAdapter({ database: pool });
+      if (!kysely) throw new Error("Better Auth could not initialize PostgreSQL storage");
+      database = {
+        db: kysely,
+        type: "postgres",
+        schemaName: resolved.schemaName,
+        transaction: true,
+      };
+    }
     return {
       kind: "lakebase",
-      database: pool,
+      database,
       pool,
+      ...(resolved.mode === "auto"
+        ? {
+            fallback: () =>
+              createAuthStorage({ storage: "sqlite", sqlitePath: resolved.sqlitePath }),
+          }
+        : {}),
       close: async () => undefined,
     };
   }
@@ -111,53 +139,52 @@ export async function createAuthStorage(
     throw new Error("auth storage is lakebase but no Lakebase pool was supplied");
   }
 
-  // Prefer SQLite (durable, survives restarts) when a SQLite binding is present
-  // — bun:sqlite in Bun, node:sqlite in Node. Both are optional runtime
-  // features, so fall back to an in-memory adapter when neither can be opened
-  // rather than failing the whole gate. Memory loses sessions/OTPs on restart
-  // but keeps sign-in working; an explicit `--auth-storage sqlite` still errors
-  // if SQLite is genuinely unavailable, so the fallback is auto-mode only.
-  try {
-    mkdirSync(dirname(resolved.sqlitePath), { recursive: true });
-    const database = await openSqlite(resolved.sqlitePath);
-    return {
-      kind: "sqlite",
-      database,
-      path: resolved.sqlitePath,
-      close: async () => {
-        database.close();
-      },
-    };
-  } catch (error) {
-    if (resolved.mode === "sqlite") throw error;
-    logger.warn("sqlite unavailable for auth storage; using in-memory adapter", {
-      error: toError(error),
-    });
-    const { memoryAdapter } = await import("better-auth/adapters/memory");
-    return {
-      kind: "memory",
-      database: memoryAdapter({}) as unknown as AuthDatabase,
-      close: async () => undefined,
-    };
-  }
+  mkdirSync(dirname(resolved.sqlitePath), { recursive: true });
+  const database = await openSqlite(resolved.sqlitePath);
+  return {
+    kind: "sqlite",
+    database,
+    path: resolved.sqlitePath,
+    close: async () => {
+      database.close();
+    },
+  };
 }
 
-/** Apply Better Auth migrations to persistent authentication storage. */
-export async function migrateAuth(options: BetterAuthOptions, storage: AuthStorage): Promise<void> {
-  // The in-memory adapter builds its schema in memory on init — there is no
-  // database to migrate.
-  if (storage.kind === "memory") return;
-
+/** Migrate native auth storage, selecting SQLite on an automatic PostgreSQL startup failure. */
+export async function migrateAuth(
+  options: BetterAuthOptions,
+  storage: AuthStorage,
+): Promise<AuthStorage> {
   const run = async (): Promise<void> => {
     const migrations = await getMigrations(options);
     await migrations.runMigrations();
   };
 
   if (storage.kind === "lakebase" && storage.pool) {
-    await withAdvisoryLock(storage.pool, MIGRATION_LOCK, run);
-    return;
+    try {
+      await withAdvisoryLock(storage.pool, MIGRATION_LOCK, run);
+      return storage;
+    } catch (error) {
+      if (!storage.fallback) throw error;
+      const fallback = await storage.fallback();
+      logger.warn(
+        "PostgreSQL auth storage unavailable; using local SQLite, not redeploy-safe on ephemeral disks",
+        {
+          path: fallback.path,
+          error: toError(error),
+        },
+      );
+      try {
+        return await migrateAuth({ ...options, database: fallback.database }, fallback);
+      } catch (fallbackError) {
+        await fallback.close();
+        throw fallbackError;
+      }
+    }
   }
   await withFileLock(MIGRATION_LOCK, run);
+  return storage;
 }
 
 async function openSqlite(path: string): Promise<AuthDatabase & { close(): void }> {

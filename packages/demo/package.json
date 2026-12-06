@@ -65,6 +65,7 @@
     "sharp": "catalog:",
     "tailwindcss": "catalog:",
     "tw-animate-css": "catalog:",
+    "tw-shimmer": "catalog:",
     "zod": "catalog:"
   },
   "main": "server/server.ts",

@@ -113,6 +113,22 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
   const $ = load(html);
   const icons: string[] = [];
   const logos: string[] = [];
+  const inlineLogos: string[] = [];
+
+  $("svg").each((_index, element) => {
+    const descriptor = [element, ...$(element).parents().slice(0, 2).toArray()]
+      .map((node) =>
+        [$(node).attr("class"), $(node).attr("id"), $(node).attr("aria-label")].join(" "),
+      )
+      .join(" ");
+    if (!/\b(?:brand|logo|wordmark)\b/i.test(descriptor)) return;
+    const vector = $(element).clone().attr("xmlns", "http://www.w3.org/2000/svg");
+    vector.find("script,foreignObject,image,use,style").remove();
+    if (vector.find("path,rect,circle,ellipse,polygon,polyline,line,text").length === 0) return;
+    const markup = $.html(vector);
+    if (markup.length > 200_000) return;
+    inlineLogos.push(`data:image/svg+xml;base64,${Buffer.from(markup).toString("base64")}`);
+  });
 
   $("link[rel]").each((_index, element) => {
     const rel = ($(element).attr("rel") ?? "").toLowerCase();
@@ -158,7 +174,7 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
 
   const fallbackIcon = new URL("/favicon.ico", pageUrl).toString();
   const icon = icons[0] ?? logos[0] ?? fallbackIcon;
-  const logo = logos[0] ?? icons[0] ?? fallbackIcon;
+  const logo = inlineLogos[0] ?? logos[0] ?? icons[0] ?? fallbackIcon;
   return {
     icon: { light: icon },
     logo: { light: logo },

@@ -2,33 +2,35 @@ import {
   Avatar,
   AvatarFallback,
   Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
   Item,
   ItemContent,
   ItemMedia,
   cn,
 } from "@databricks/appkit-ui/react";
 import { EmailFieldRow, joinAddresses } from "@dbx-tools/ui/email/react";
-import { CopyButton, IconTooltipButton, RecordPreview } from "@dbx-tools/ui/react";
+import {
+  CopyButton,
+  IconTooltipButton,
+  RecordPreview,
+  type ActivityPresentation,
+} from "@dbx-tools/ui/react";
 import type { UIMessage } from "ai";
 import {
   BugIcon,
   CheckIcon,
-  ChevronDownIcon,
   MessageSquareIcon,
   RefreshCcwIcon,
   UserIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
-import { assistantActivityItems } from "./_assistant-activity.ts";
+import { useState, type ReactNode } from "react";
+import { assistantActivityItems, type AssistantActivityItem } from "./_assistant-activity.ts";
 import {
   AssistantResponseSpinner,
   shouldShowAssistantResponseStatus,
 } from "./_assistant-response-status.tsx";
 import { CHAT_PROMPT_TEXT_CLASS } from "./_chat-prompt-style.ts";
+import { AssistantActivity } from "./assistant-activity.tsx";
 import { MarkdownWithEmbeds } from "./embed-slots.tsx";
 import { ExportMenu } from "./export-menu.tsx";
 import { FeedbackControls } from "./feedback-controls.tsx";
@@ -38,7 +40,7 @@ import {
   normalizeChatMetrics,
   type SelectedModelActivity,
 } from "./selected-model-pill.tsx";
-import { ToolSessionPill, humanizeToolName } from "./tool-pill.tsx";
+import { humanizeToolName } from "./tool-pill.tsx";
 import {
   isRespondingChatStatus,
   type ApprovalDecision,
@@ -63,20 +65,6 @@ const UserAvatar = () => (
       <UserIcon className="size-4" />
     </AvatarFallback>
   </Avatar>
-);
-
-const ThoughtsDisclosure = ({ text }: { text: string }) => (
-  <Collapsible className="min-w-0 max-w-full overflow-hidden rounded-md border border-border/40 bg-background/30 px-2 py-1 transition-colors">
-    <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-2 text-left text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <ChevronDownIcon className="size-3 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
-      Thoughts
-    </CollapsibleTrigger>
-    <CollapsibleContent className="min-w-0 max-w-full overflow-hidden">
-      <div className="mt-1.5 min-w-0 max-w-full overflow-hidden text-xs text-muted-foreground">
-        <ToolMarkdown className="prose-p:my-0 [&_p]:!my-0">{text}</ToolMarkdown>
-      </div>
-    </CollapsibleContent>
-  </Collapsible>
 );
 
 /** A tool-call input shaped like an outbound email (the `send_email` tool). */
@@ -300,6 +288,61 @@ const mergePendingApprovals = (
   return [...fromParts, ...fromExternal.filter((a) => !seen.has(a.toolCallId))];
 };
 
+const bubbleActivityItems = (
+  message: UIMessage,
+  events: ToolEvent[] | undefined,
+  terminalState: "done" | "error" | undefined,
+) =>
+  assistantActivityItems(
+    message.parts,
+    mergeToolEvents(toolEventsFromParts(message.parts), events, terminalState),
+  );
+
+/** Collect one activity root for each assistant turn without merging answer or approval messages. */
+export function assistantTurnActivities(
+  messages: UIMessage[],
+  toolEventsByMessage: Record<string, ToolEvent[]>,
+  pendingApprovalsByMessage: Record<string, PendingApproval[]>,
+  status: ChatStatus,
+): Map<string, AssistantActivityItem[]> {
+  const turns = new Map<string, AssistantActivityItem[]>();
+  let turn: UIMessage[] = [];
+  const appendTurn = () => {
+    const root = turn[0];
+    if (!root) return;
+    const parts = turn.flatMap((message) => message.parts);
+    const approvals = mergePendingApprovals(
+      collectPendingApprovals(parts),
+      turn.flatMap((message) => pendingApprovalsByMessage[message.id] ?? []),
+    );
+    const last = turn.at(-1) === messages.at(-1);
+    const terminalState =
+      last && status === "error"
+        ? "error"
+        : !approvals.length && (!last || status === "ready")
+          ? "done"
+          : undefined;
+    turns.set(
+      root.id,
+      bubbleActivityItems(
+        { ...root, parts },
+        turn.flatMap((message) => toolEventsByMessage[message.id] ?? []),
+        terminalState,
+      ),
+    );
+    turn = [];
+  };
+  for (const message of messages) {
+    if (message.role !== "assistant") {
+      appendTurn();
+    } else {
+      turn.push(message);
+    }
+  }
+  appendTurn();
+  return turns;
+}
+
 type AssistantBubbleProps = {
   message: UIMessage;
   isLast: boolean;
@@ -307,6 +350,10 @@ type AssistantBubbleProps = {
   /** Tighten the transcript gap when this is another segment of the same assistant turn. */
   continuation?: boolean;
   events?: ToolEvent[];
+  /** Host-provided turn-level activity; null suppresses per-message activity. */
+  activity?: ReactNode;
+  /** Shared activity density and reasoning placement. */
+  activityPresentation?: ActivityPresentation;
   regenerate?: () => void;
   /** Approve / deny handler for inline {@link ToolApprovalCard}s. */
   onResolveToolApproval?: (decision: ApprovalDecision) => void | Promise<void>;
@@ -351,6 +398,8 @@ export const AssistantBubble = ({
   status,
   continuation = false,
   events,
+  activity,
+  activityPresentation,
   regenerate,
   onResolveToolApproval,
   externalApprovals,
@@ -375,8 +424,7 @@ export const AssistantBubble = ({
       : pendingApprovals.length === 0 && (!isLast || status === "ready")
         ? "done"
         : undefined;
-  const toolEvents = mergeToolEvents(toolEventsFromParts(message.parts), events, terminalToolState);
-  const activityItems = assistantActivityItems(message.parts, toolEvents);
+  const activityItems = bubbleActivityItems(message, events, terminalToolState);
   const fullText = messageTextFromParts(message.parts);
   const hasText = fullText.length > 0;
   // Suggestions are deferred until the turn is settled so they don't
@@ -464,12 +512,20 @@ export const AssistantBubble = ({
        */}
       <ItemContent className="min-w-0 max-w-full overflow-hidden gap-1.5">
         {/* Tool calls and their thought events stay in arrival order above the answer text. */}
-        {activityItems.map((item) =>
-          item.type === "tool" ? (
-            <ToolSessionPill key={item.key} events={[item.event]} />
-          ) : (
-            <ThoughtsDisclosure key={item.key} text={item.text} />
-          ),
+        {activity !== undefined ? (
+          activity
+        ) : (
+          <AssistantActivity
+            items={activityItems}
+            status={
+              isLast && status === "error"
+                ? "error"
+                : isStreamingThisBubble
+                  ? "running"
+                  : "complete"
+            }
+            presentation={activityPresentation}
+          />
         )}
         {/*
          * AI SDK providers may split one Markdown document across adjacent

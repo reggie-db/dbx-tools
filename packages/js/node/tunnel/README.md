@@ -83,6 +83,11 @@ The package:
 - Storage is the native AppKit `lakebase()` pool when registered, or SQLite in
   the operating system's application-data directory. Both adapters run Better
   Auth's own migrations under a Postgres advisory lock or file lock.
+  Hosted apps need Lakebase: container-local SQLite files do not survive
+  redeployment. Configure `authGate({ storage: "lakebase", schemaName: "app_auth" })`
+  to keep native Better Auth tables and migrations in a dedicated schema.
+  Use `storage: "auto"` to prefer PostgreSQL with a logged SQLite fallback on
+  startup failure; no mid-request storage switching occurs.
 - Email OTP remains bootstrap and recovery. Returning users can authenticate
   with discoverable passkeys when `TUNNEL_AUTH_PASSKEYS` is enabled. Set it to
   `false` or pass `--no-passkeys` to keep the gate email-only. The OTP form can

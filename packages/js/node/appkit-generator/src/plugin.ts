@@ -17,7 +17,8 @@ import {
 } from "@dbx-tools/appkit";
 import { mastra } from "@dbx-tools/appkit-mastra";
 import { webSearch } from "@dbx-tools/appkit-web-search";
-import { log, toError } from "@dbx-tools/shared-core";
+import { withProcessLock } from "@dbx-tools/core";
+import { log, poll, toError } from "@dbx-tools/shared-core";
 import {
   BrandHistoryResponseSchema,
   GENERATOR_BASE_PATH,
@@ -26,8 +27,13 @@ import {
   GeneratorPluginClient,
   BrandGenerationEventSchema,
   BrandGenerationRequestSchema,
+  BrandGenerationRunSchema,
+  BrandGenerationRunResponseSchema,
+  BrandPackageSchema,
+  CancelBrandGenerationRequestSchema,
   type BrandGenerationEvent,
   type BrandGenerationRequest,
+  type BrandGenerationRun,
   type BrandHistoryEntry,
   type BrandPackage,
 } from "@dbx-tools/shared-generator";
@@ -45,6 +51,9 @@ import {
   PlanGeneratorDataRequestSchema,
   ProvisionGeneratorSchemaRequestSchema,
 } from "@dbx-tools/shared-generator";
+import type { Mastra } from "@mastra/core/mastra";
+import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-context";
+import { getWorkflowStepOutput } from "@mastra/core/workflows";
 import { updateBrandHistory } from "./brand-history.ts";
 import {
   resolveGeneratorConfig,
@@ -60,7 +69,16 @@ import manifest from "./manifest.json" with { type: "json" };
 import { GeneratorOperations } from "./operations.ts";
 import type { BrandResearchClient } from "./research.ts";
 import { GENERATE_BRAND_TOOL_DESCRIPTION } from "./schema.ts";
-import { createGeneratorWorkflow, type GeneratorWorkflow } from "./workflow.ts";
+import {
+  createBrandGenerationWorkflow,
+  createGeneratorWorkflow,
+  brandProgressCacheKey,
+  BRAND_WORKFLOW_KEY,
+  BRAND_WORKFLOW_STEPS,
+  BrandWorkflowResultSchema,
+  type BrandGenerationWorkflow,
+  type GeneratorWorkflow,
+} from "./workflow.ts";
 
 const logger = log.logger("generator");
 const WORKFLOW_KEY = "generatorDemoAssets";
@@ -71,6 +89,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
 
   private readonly resolved: ResolvedGeneratorConfig = resolveGeneratorConfig(this.config);
   private readonly brandHistoryWrites = new Map<string, Promise<void>>();
+  private brandWorkflow: BrandGenerationWorkflow | undefined;
   private operations: GeneratorOperations | undefined;
   private workflow: GeneratorWorkflow | undefined;
 
@@ -150,7 +169,13 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
       researchClient: this.researchClient(),
     });
     this.workflow = createGeneratorWorkflow(this.operations);
-    require(this.context, mastra, this).exports().registerWorkflow(WORKFLOW_KEY, this.workflow);
+    this.brandWorkflow = createBrandGenerationWorkflow(
+      this.operations,
+      this.rememberBrand.bind(this),
+    );
+    const host = require(this.context, mastra, this).exports();
+    host.registerWorkflow(WORKFLOW_KEY, this.workflow);
+    host.registerWorkflow(BRAND_WORKFLOW_KEY, this.brandWorkflow);
     logger.info("ready", {
       model: this.resolved.model ?? "automatic",
       catalog: this.resolved.catalog ?? "brand-only",
@@ -159,16 +184,65 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
     });
   }
 
-  shutdown(): void {
-    return;
-  }
-
   override clientConfig() {
     return GeneratorClientConfigSchema.parse({ basePath: this.basePath });
   }
 
   /** Stream standalone brand generation to the existing Brand page. */
   override injectRoutes(router: IAppRouter): void {
+    this.route(router, {
+      name: "brandRun",
+      method: "get",
+      path: GENERATOR_ROUTES.brandRun,
+      handler: async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        res.json(
+          BrandGenerationRunResponseSchema.parse({
+            run: await this.latestBrandRun(this.brandHistoryUser(req)),
+          }),
+        );
+      },
+    });
+    this.route(router, {
+      name: "startBrandRun",
+      method: "post",
+      path: GENERATOR_ROUTES.brandRun,
+      handler: async (req, res) => {
+        const parsed = BrandGenerationRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: "Enter brand information to research." });
+          return;
+        }
+        const run = await this.startBrandRun(this.brandHistoryUser(req), parsed.data);
+        res.status(202).json(run);
+      },
+    });
+    this.route(router, {
+      name: "cancelBrandRun",
+      method: "post",
+      path: GENERATOR_ROUTES.cancelBrandRun,
+      handler: async (req, res) => {
+        const parsed = CancelBrandGenerationRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: "A generation run identifier is required." });
+          return;
+        }
+        const userKey = this.brandHistoryUser(req);
+        const snapshot = await this.latestBrandRun(userKey);
+        if (!snapshot || snapshot.id !== parsed.data.id) {
+          res.status(404).json({ error: "Brand generation was not found." });
+          return;
+        }
+        if (snapshot.status === "running") {
+          const run = await this.requireBrandWorkflow().createRun({
+            runId: snapshot.id,
+            resourceId: userKey,
+          });
+          await run.cancel();
+        }
+        res.json(BrandGenerationRunSchema.parse(await this.latestBrandRun(userKey)));
+      },
+    });
     this.route(router, {
       name: "brandHistory",
       method: "get",
@@ -191,6 +265,8 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           res.status(400).json({ error: "Enter brand information to research." });
           return;
         }
+        const userKey = this.brandHistoryUser(req);
+        const initial = await this.startBrandRun(userKey, parsed.data);
         const signal = openEventStream(res);
         const send = (event: BrandGenerationEvent) => {
           if (signal.aborted) return;
@@ -198,14 +274,18 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           writeEvent(res, { event: validated.type, data: validated });
         };
         try {
-          const generated = await this._asUserScoped(req)
-            .requireOperations()
-            .generateBrand(parsed.data, signal, send);
-          await this.rememberBrand(this.brandHistoryUser(req), parsed.data, generated).catch(
-            (error) => logger.warn("brand-history-write-failed", { error: toError(error) }),
-          );
-          send({ type: "result", package: generated });
+          let cursor = 0;
+          for await (const snapshot of poll(() => this.readBrandRun(userKey, initial.id), {
+            intervalMs: 250,
+            signal,
+            predicate: (snapshot) => snapshot?.status === "running",
+          })) {
+            if (!snapshot) throw new Error("The persisted brand workflow could not be read.");
+            for (const event of snapshot.events.slice(cursor)) send(event);
+            cursor = snapshot.events.length;
+          }
         } catch (cause) {
+          if (signal.aborted) return;
           logger.warn("brand-route-failed", { error: toError(cause) });
           send({
             type: "error",
@@ -217,6 +297,93 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
         }
       },
     });
+  }
+
+  private async startBrandRun(
+    userKey: string,
+    request: BrandGenerationRequest,
+  ): Promise<BrandGenerationRun> {
+    return withProcessLock([BRAND_WORKFLOW_KEY, userKey], async () => {
+      const previous = await this.latestBrandRun(userKey);
+      if (previous?.status === "running") return previous;
+      const run = await this.requireBrandWorkflow().createRun({ resourceId: userKey });
+      await run.startAsync({
+        inputData: request,
+        requestContext: new RequestContext([[MASTRA_RESOURCE_ID_KEY, userKey]]),
+      });
+      return BrandGenerationRunSchema.parse(await this.readBrandRun(userKey, run.runId));
+    });
+  }
+
+  private requireMastra(): Mastra {
+    const host = require(this.context, mastra, this).exports().getMastra();
+    if (!host?.getStorage()) {
+      throw new Error(
+        "Brand generation requires Mastra workflow storage. Enable Mastra storage before starting a run.",
+      );
+    }
+    return host;
+  }
+
+  private requireBrandWorkflow(): BrandGenerationWorkflow {
+    this.requireMastra();
+    if (!this.brandWorkflow) throw new Error("Brand workflow setup has not completed.");
+    return this.brandWorkflow;
+  }
+
+  private async latestBrandRun(userKey: string): Promise<BrandGenerationRun | null> {
+    const { runs } = await this.requireBrandWorkflow().listWorkflowRuns({
+      resourceId: userKey,
+      perPage: 1,
+      page: 0,
+    });
+    const latest = runs[0];
+    return latest?.resourceId === userKey ? this.readBrandRun(userKey, latest.runId) : null;
+  }
+
+  private async readBrandRun(userKey: string, runId: string): Promise<BrandGenerationRun | null> {
+    const state = await this.requireBrandWorkflow().getWorkflowRunById(runId, {
+      withNestedWorkflows: false,
+    });
+    if (!state || state.resourceId !== userKey) return null;
+    const checkpoint = [
+      BRAND_WORKFLOW_STEPS.history,
+      BRAND_WORKFLOW_STEPS.synthesize,
+      BRAND_WORKFLOW_STEPS.research,
+    ]
+      .map((step) => getWorkflowStepOutput(state, step))
+      .find(
+        (output: unknown) => typeof output === "object" && output !== null && "events" in output,
+      );
+    const savedEvents =
+      checkpoint && typeof checkpoint === "object" && "events" in checkpoint
+        ? BrandGenerationRunSchema.shape.events.parse(checkpoint.events)
+        : [];
+    const live = BrandGenerationRunSchema.shape.events.safeParse(
+      await this.requireMastra()
+        .getServerCache()
+        .get(brandProgressCacheKey(runId))
+        .catch(() => undefined),
+    );
+    const events = live.success && live.data.length >= savedEvents.length ? live.data : savedEvents;
+    let status: BrandGenerationRun["status"] = "running";
+    if (state.status === "success") {
+      const completed = BrandWorkflowResultSchema.parse(state.result);
+      status = "complete";
+      events.splice(0, events.length, ...completed.events, {
+        type: "result",
+        package: BrandPackageSchema.parse(completed.package),
+      });
+    } else if (state.status === "canceled") {
+      status = "cancelled";
+    } else if (["failed", "tripwire", "bailed", "skipped"].includes(state.status)) {
+      status = "error";
+      events.push({
+        type: "error",
+        message: "Brand generation could not finish. Try again, or add the official website.",
+      });
+    }
+    return BrandGenerationRunSchema.parse({ id: runId, request: state.payload, status, events });
   }
 
   /** Programmatic operations and workflow for trusted application code. */

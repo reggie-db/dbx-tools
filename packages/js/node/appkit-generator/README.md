@@ -62,7 +62,7 @@ the requesting user's OBO context. They are never auto-inherited.
 ## Stream progress in a browser
 
 The plugin publishes its mounted base path through `clientConfig()` and serves
-`POST /generate` as Server-Sent Events. Use the browser-safe client instead of
+brand generation as Server-Sent Events. Use the browser-safe client instead of
 hard-coding the route:
 
 ```ts
@@ -70,7 +70,7 @@ import {
   GENERATOR_PLUGIN_NAME,
   GeneratorPluginClient,
   type GeneratorClientConfig,
-} from "@dbx-tools/shared-generator/brand";
+} from "@dbx-tools/shared-generator";
 import { usePluginClientConfig } from "@dbx-tools/ui/react";
 
 const config = usePluginClientConfig<GeneratorClientConfig>(GENERATOR_PLUGIN_NAME);
@@ -83,8 +83,57 @@ for await (const event of client.generate({ name: "Databricks" })) {
 ```
 
 Progress stages report source search, page fetches, asset inspection, and
-structured synthesis. The terminal result includes the generated context and
+structured synthesis. Each event has a `status` of `running`, `complete`, `warning`,
+or `error` for its stage; search and mobile-reference research can run concurrently. Events
+include native search activity when the provider exposes it, discovered source
+URLs, page reads, and image downloads. `detail` carries queries or additional
+context and `url` identifies the current source. Providers without intermediate
+search events report the actual request and its returned citations, not timed
+placeholder updates. The terminal result includes the generated context and
 source provenance.
+
+Downloaded brand artwork is embedded as base64 PNG data URLs: logos fit within
+1200 × 600 pixels, icons within 256 × 256, and favicons within 64 × 64. Mobile
+references retain their source URL and include an embedded `dataUrl`; the
+downloaded bytes are converted to JPEG within 1024 × 1024 for synthesis and
+export. Inline SVG brand marks and ICO favicons are converted to PNG as well.
+Conversion preserves aspect ratio, does not enlarge small images, and
+bounds decoded inputs to 16 megapixels and each output to 1 MiB. Unreadable or
+unsupported artwork emits a warning and retains its source URL rather than
+failing generation. Previously generated packages are not rewritten.
+
+Browser-independent runs use a registered, durable Mastra workflow. Start a run with
+`client.startBrandRun(request)`, then observe its ordered events and state with
+`client.watchBrandRun(run)`. `client.brandRun()` retrieves the requesting user's
+latest run, so a page can reconnect after navigation, refresh, or a dropped
+connection without submitting the research again. Observation retries failed
+requests and reports connectivity through `onConnectionChange`. Only
+`client.cancelBrandRun(run.id)` explicitly cancels the work; closing a browser
+stream does not. The demo uses these background-run APIs.
+
+Mastra storage owns run identifiers, status, research checkpoints, and completed
+results. Enable storage on the Mastra host; the demo uses its existing Lakebase
+store. The host starts Mastra's native workers and recovery loop after plugin
+setup completes. After a server restart, unfinished runs resume at their last persisted
+step, and completed research is not repeated when only synthesis was interrupted.
+An interrupted, unfinished step may execute again. No caller credentials are
+stored in the research checkpoint.
+
+The latest run is looked up by the authenticated user's native Mastra resource
+identifier, rather than a process-local registry. Live activity uses Mastra's
+server cache between checkpoints; completed-stage events are also checkpointed
+with their output and remain readable after a restart. Completed brand packages
+also use the existing brand history. An already-running request is returned
+rather than starting duplicate work for the same user in the current server.
+
+Failed source reads, store lookups, image downloads, artwork discovery, and
+history writes produce warnings without discarding a usable result. If primary
+search fails, research continues from the supplied website or discovered app
+listings. Generation still fails explicitly when no usable evidence remains or
+structured synthesis cannot complete. Cancellation remains explicit. The configured
+timeout bounds each research or synthesis operation. Structured model calls and
+the synthesis workflow step use Mastra's native retry settings; retrying synthesis
+reuses the research checkpoint rather than searching again.
 
 ## Run the demo-asset workflow
 

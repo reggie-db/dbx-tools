@@ -24,7 +24,7 @@ export type BrandExecutionSettings = {
 export const BRAND_CACHE_TTL_SECONDS = 21_600;
 
 /** Cache-key version for the generated package shape and asset policy. */
-export const BRAND_CACHE_VERSION = 5;
+export const BRAND_CACHE_VERSION = 6;
 
 /** Maximum persisted generated brands retained per user. */
 export const BRAND_HISTORY_LIMIT = 12;

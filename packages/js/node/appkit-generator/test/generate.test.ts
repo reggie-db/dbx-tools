@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { BrandGenerationProgressEvent } from "@dbx-tools/shared-generator";
+import {
+  BrandGenerationProgressEventSchema,
+  type BrandGenerationProgressEvent,
+} from "@dbx-tools/shared-generator";
+import sharp from "sharp";
 import { generateBrandPackage, type BrandSynthesisInput } from "../src/generate.ts";
 import type { BrandResearchClient } from "../src/research.ts";
 import type { GeneratedBrandProfile } from "../src/schema.ts";
+
+const artwork = Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="800"><rect width="1600" height="800" fill="red"/></svg>',
+);
 
 const profile: GeneratedBrandProfile = {
   name: "Acme",
@@ -38,11 +46,159 @@ const profile: GeneratedBrandProfile = {
 };
 
 describe("brand package generation", () => {
+  for (const failedStage of ["search", "synthesize"] as const) {
+    it(`emits a failed ${failedStage} stage before rejecting generation`, async () => {
+      const progress: BrandGenerationProgressEvent[] = [];
+      const client: BrandResearchClient = {
+        async search(request) {
+          const mobile = request.query.startsWith("site:");
+          if (!mobile && failedStage === "search") throw new Error("Search unavailable");
+          return {
+            query: request.query,
+            answer: "Acme brand",
+            model: "test-model",
+            citations: mobile ? [] : [{ url: "https://acme.example/" }],
+          };
+        },
+        async fetch(request) {
+          return {
+            url: request.url,
+            status: 200,
+            contentType: "text/html",
+            content: "Acme",
+            truncated: false,
+          };
+        },
+        async fetchAssetPage(request) {
+          return this.fetch(request);
+        },
+        async fetchImage() {
+          throw new Error("No app images expected");
+        },
+      };
+      await assert.rejects(
+        generateBrandPackage(
+          { name: "Acme" },
+          {
+            client,
+            onProgress: (event) => {
+              progress.push(BrandGenerationProgressEventSchema.parse(event));
+            },
+            synthesize: async () => {
+              throw new Error("Synthesis unavailable");
+            },
+          },
+        ),
+        failedStage === "search" ? /no public HTTPS sources/ : /unavailable/,
+      );
+      assert.ok(progress.some(({ stage, status }) => stage === failedStage && status === "error"));
+      assert.ok(
+        !progress.some(({ stage, status }) => stage === failedStage && status === "complete"),
+      );
+    });
+  }
+
+  for (const failure of ["search", "source", "mobile", "image", "artwork"] as const) {
+    it(`completes with a warning when optional ${failure} research fails`, async () => {
+      const progress: BrandGenerationProgressEvent[] = [];
+      const client: BrandResearchClient = {
+        async search(request) {
+          const mobile = request.query.startsWith("site:");
+          if ((!mobile && failure === "search") || (mobile && failure === "mobile")) {
+            throw new Error("Search unavailable");
+          }
+          return {
+            query: request.query,
+            answer: "Acme builds tools for application engineers.",
+            model: "test-model",
+            citations: mobile
+              ? [{ url: "https://apps.apple.com/us/app/acme/id123" }]
+              : [{ url: "https://acme.example/docs" }],
+          };
+        },
+        async fetch(request) {
+          if (failure === "source" && request.url.includes("/docs")) {
+            throw new Error("Page unavailable");
+          }
+          return {
+            url: request.url,
+            status: 200,
+            contentType: "text/html",
+            content: "Acme source",
+            truncated: false,
+          };
+        },
+        async fetchAssetPage(request) {
+          if (failure === "artwork") throw new Error("Artwork unavailable");
+          return {
+            url: request.url,
+            status: 200,
+            contentType: "text/html",
+            content:
+              '<meta property="og:title" content="Acme on the App Store"><meta property="og:image" content="https://cdn.example/ios.png">',
+            truncated: false,
+          };
+        },
+        async fetchImage(request) {
+          if (failure === "image") throw new Error("Image unavailable");
+          return { url: request.url, contentType: "image/png", data: new Uint8Array([1]) };
+        },
+      };
+      const result = await generateBrandPackage(
+        { name: "Acme", website: "https://acme.example/" },
+        {
+          client,
+          synthesize: async () => profile,
+          onProgress: (event) => {
+            progress.push(event);
+          },
+        },
+      );
+      assert.equal(result.brand.name, "Acme");
+      assert.ok(progress.some(({ status }) => status === "warning"));
+      assert.ok(!progress.some(({ status }) => status === "error"));
+      assert.equal(progress.at(-1)?.status, "complete");
+    });
+  }
+
+  it("does not synthesize a brand when neither search nor page evidence is available", async () => {
+    let synthesized = false;
+    const unavailable = async (): Promise<never> => {
+      throw new Error("Unavailable");
+    };
+    await assert.rejects(
+      generateBrandPackage(
+        { name: "Acme", website: "https://acme.example/" },
+        {
+          client: {
+            search: unavailable,
+            fetch: unavailable,
+            fetchAssetPage: unavailable,
+            fetchImage: unavailable,
+          },
+          synthesize: async () => {
+            synthesized = true;
+            return profile;
+          },
+        },
+      ),
+      /could not read any evidence/,
+    );
+    assert.equal(synthesized, false);
+  });
+
   it("searches, fetches, synthesizes, and attaches official page assets", async () => {
     const calls: Array<{ operation: "search" | "fetch"; value: unknown }> = [];
     const client: BrandResearchClient = {
-      async search(request) {
+      async search(request, _signal, writeProgress) {
         calls.push({ operation: "search", value: request });
+        await writeProgress?.({
+          type: "tool_status",
+          status: "search",
+          message: "Searching official guidelines",
+          detail: request.query,
+          url: "https://acme.example/brand",
+        });
         return {
           query: request.query,
           answer: "Acme serves application engineers with direct technical guidance.",
@@ -77,8 +233,8 @@ describe("brand package generation", () => {
       async fetchAssetPage(request) {
         return this.fetch({ ...request, format: "html" });
       },
-      async fetchImage() {
-        throw new Error("No mobile-store image was expected");
+      async fetchImage(request) {
+        return { url: request.url, contentType: "image/svg+xml", data: artwork };
       },
     };
     let synthesisInput: BrandSynthesisInput | undefined;
@@ -94,7 +250,7 @@ describe("brand package generation", () => {
           return profile;
         },
         onProgress: (event) => {
-          progress.push(event);
+          progress.push(BrandGenerationProgressEventSchema.parse(event));
         },
       },
     );
@@ -103,8 +259,17 @@ describe("brand package generation", () => {
     assert.equal(calls.filter(({ operation }) => operation === "fetch").length, 3);
     assert.equal(synthesisInput?.research.sources.length, 2);
     assert.ok(synthesisInput?.research.sources.every((source) => source.fetched));
-    assert.equal(generated.brand.assets.icon.light, "https://acme.example/icon.svg");
-    assert.equal(generated.brand.assets.logo.light, "https://acme.example/logo.svg");
+    for (const [source, width, height] of [
+      [generated.brand.assets.logo.light, 1200, 600],
+      [generated.brand.assets.icon.light, 256, 128],
+      [generated.brand.assets.favicon, 64, 32],
+    ] as const) {
+      assert.match(source, /^data:image\/png;base64,/);
+      const metadata = await sharp(Buffer.from(source.split(",")[1]!, "base64")).metadata();
+      assert.equal(metadata.width, width);
+      assert.equal(metadata.height, height);
+      assert.equal(metadata.format, "png");
+    }
     assert.equal(generated.brand.links.documentation, "https://acme.example/docs");
     assert.equal(generated.brand.links.repository, undefined);
     assert.equal(generated.sources.length, 2);
@@ -114,8 +279,20 @@ describe("brand package generation", () => {
     assert.ok(progress.some(({ message }) => message.includes("iOS App Store")));
     assert.ok(progress.some(({ message }) => message.includes("Google Play")));
     assert.deepEqual(
-      progress.slice(-5).map(({ stage }) => stage),
-      ["fetch", "fetch", "fetch", "assets", "synthesize"],
+      progress
+        .filter(({ status }) => status === "complete")
+        .map(({ stage }) => stage)
+        .sort(),
+      ["assets", "fetch", "search", "synthesize", "visuals"],
+    );
+    const searches = progress.filter(({ message }) => message === "Searching official guidelines");
+    assert.deepEqual(
+      searches.map(({ stage }) => stage),
+      ["search", "visuals", "visuals"],
+    );
+    assert.ok(searches.every(({ detail, url }) => detail && url === "https://acme.example/brand"));
+    assert.ok(
+      progress.some(({ stage, url }) => stage === "fetch" && url === "https://acme.example/docs"),
     );
   });
 
@@ -154,6 +331,7 @@ describe("brand package generation", () => {
 
   it("uses iOS and Android store artwork as supplemental synthesis evidence", async () => {
     const fetchedImages: string[] = [];
+    const progress: BrandGenerationProgressEvent[] = [];
     let synthesisInput: BrandSynthesisInput | undefined;
     const client: BrandResearchClient = {
       async search(request) {
@@ -217,7 +395,7 @@ describe("brand package generation", () => {
         return {
           url: request.url,
           contentType: request.url.endsWith(".webp") ? "image/webp" : "image/png",
-          data: new Uint8Array([1, 2, 3]),
+          data: artwork,
         };
       },
     };
@@ -226,6 +404,9 @@ describe("brand package generation", () => {
       { prompt: "A mobile Acme experience for commuters" },
       {
         client,
+        onProgress: (event) => {
+          progress.push(BrandGenerationProgressEventSchema.parse(event));
+        },
         synthesize: async (input) => {
           synthesisInput = input;
           return profile;
@@ -236,20 +417,42 @@ describe("brand package generation", () => {
     assert.deepEqual(fetchedImages, [
       "https://cdn.example/ios.png",
       "https://cdn.example/android.webp",
+      "https://acme.example/favicon.ico",
     ]);
     assert.equal(synthesisInput?.research.visualReferences.length, 2);
-    assert.deepEqual(
-      synthesisInput?.research.visualReferences.map(({ images }) => images[0]?.data),
-      [new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 3])],
+    assert.ok(
+      progress.some(
+        ({ message, url }) =>
+          message === "Reading the iOS App Store listing" && url?.includes("apps.apple.com"),
+      ),
     );
+    assert.equal(
+      progress.filter(({ message, url }) => message.startsWith("Reading an image") && url).length,
+      2,
+    );
+    for (const reference of synthesisInput!.research.visualReferences) {
+      const image = reference.images[0]!;
+      assert.equal(image.contentType, "image/jpeg");
+      const metadata = await sharp(image.data).metadata();
+      assert.equal(metadata.width, 1024);
+      assert.equal(metadata.height, 512);
+      const packaged = generated.visualReferences.find(
+        ({ platform }) => platform === reference.platform,
+      )!.images[0]!;
+      assert.match(packaged.dataUrl!, /^data:image\/jpeg;base64,/);
+      assert.deepEqual(
+        Buffer.from(packaged.dataUrl!.split(",")[1]!, "base64"),
+        Buffer.from(image.data!),
+      );
+    }
     assert.deepEqual(
       generated.visualReferences.map(({ platform, images }) => ({
         platform,
         contentType: images[0]?.contentType,
       })),
       [
-        { platform: "ios", contentType: "image/png" },
-        { platform: "android", contentType: "image/webp" },
+        { platform: "ios", contentType: "image/jpeg" },
+        { platform: "android", contentType: "image/jpeg" },
       ],
     );
   });

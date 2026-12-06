@@ -3,6 +3,19 @@ import { describe, it } from "node:test";
 import { discoverBrandAssets, discoverMobileAppVisuals } from "../src/assets.ts";
 
 describe("brand asset discovery", () => {
+  it("extracts a first-party inline vector logo ahead of social metadata", () => {
+    const assets = discoverBrandAssets(
+      `<meta property="og:image" content="/favicon.ico">
+       <div class="brand-logo"><a href="/"><svg viewBox="0 0 200 50"><script>alert(1)</script><path d="M0 0h200v50H0z" fill="#e2231a"/></svg></a></div>`,
+      "https://example.com/",
+    );
+    assert.match(assets.logo.light, /^data:image\/svg\+xml;base64,/);
+    const vector = Buffer.from(assets.logo.light.split(",")[1]!, "base64").toString();
+    assert.match(vector, /xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    assert.match(vector, /#e2231a/);
+    assert.doesNotMatch(vector, /script|alert/);
+  });
+
   it("resolves first-party icon, logo, and JSON-LD references", () => {
     const assets = discoverBrandAssets(
       `

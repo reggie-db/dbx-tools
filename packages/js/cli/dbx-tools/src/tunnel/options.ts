@@ -85,6 +85,9 @@ export const TunnelOptionsSchema = z
     sqlitePath: text("Local authentication SQLite file.").meta({
       env: "TUNNEL_AUTH_SQLITE_PATH",
     }),
+    schemaName: text("PostgreSQL schema for authentication tables and migrations.").meta({
+      env: "TUNNEL_AUTH_SCHEMA",
+    }),
     forwardHeaders: list("Additional forwarded request header patterns.").meta({
       env: "TUNNEL_FORWARD_HEADERS",
     }),
@@ -154,6 +157,7 @@ export function resolveTunnelOptions(options: TunnelOptions): ResolvedTunnelOpti
     sessionCutoff: options.sessionCutoff,
     storage: options.storage,
     sqlitePath: options.sqlitePath,
+    schemaName: options.schemaName,
     forwardHeaders: options.forwardHeaders,
     gatePaths: options.gatePaths,
     insecure: options.insecure,

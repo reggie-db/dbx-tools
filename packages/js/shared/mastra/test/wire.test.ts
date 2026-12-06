@@ -3,7 +3,36 @@ import { describe, it } from "node:test";
 import { MessageStatusSchema } from "@dbx-tools/shared-genie";
 import { z } from "zod";
 
-import { AskGenieDoneEventSchema, GenieWriterEventSchema } from "../src/wire.ts";
+import {
+  AgentStatusPartDataSchema,
+  AskGenieDoneEventSchema,
+  GenieWriterEventSchema,
+} from "../src/wire.ts";
+
+describe("foreground agent status", () => {
+  it("validates lifecycle updates independently of tool-call ids", () => {
+    for (const status of AgentStatusPartDataSchema.shape.status.options) {
+      assert.equal(
+        AgentStatusPartDataSchema.parse({ id: "discovery", label: "Discovering skills", status })
+          .status,
+        status,
+      );
+    }
+    assert.equal(
+      AgentStatusPartDataSchema.safeParse({ id: "", label: "Discovery", status: "running" })
+        .success,
+      false,
+    );
+    assert.equal(
+      AgentStatusPartDataSchema.safeParse({
+        id: "discovery",
+        label: "Discovery",
+        status: "unknown",
+      }).success,
+      false,
+    );
+  });
+});
 
 const EVENT = {
   type: "ask_genie_done",

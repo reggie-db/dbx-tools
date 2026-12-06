@@ -166,6 +166,6 @@ export const CLI_UI_PACKAGE_SPECS = [
       "ui-mastra",
       "tunnel",
     ],
-    catalogDeps: ["@mastra/core", "lucide-react", "react-router-dom", "sharp", "zod"],
+    catalogDeps: ["@mastra/core", "lucide-react", "react-router-dom", "sharp", "tw-shimmer", "zod"],
   },
 ] satisfies readonly PackageSpec[];

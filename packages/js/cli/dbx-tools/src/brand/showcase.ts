@@ -35,8 +35,14 @@ export function renderBrandShowcase(brandPackage: BrandPackage): string {
   const screenshots = visualReferences
     .flatMap((reference) =>
       reference.images.flatMap((image) =>
-        image.localPath
-          ? [{ appName: reference.appName, platform: reference.platform, path: image.localPath }]
+        (image.dataUrl ?? image.localPath)
+          ? [
+              {
+                appName: reference.appName,
+                platform: reference.platform,
+                path: (image.dataUrl ?? image.localPath)!,
+              },
+            ]
           : [],
       ),
     )

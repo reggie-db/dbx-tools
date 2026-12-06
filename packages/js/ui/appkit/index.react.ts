@@ -2,6 +2,7 @@
 // Regenerated from the exporting modules in ./src.
 // Hand edits are overwritten on the next generation; this file is read-only.
 
+export * as activity from "./src/react/activity.tsx";
 export * as brandPicker from "./src/react/brand-picker.tsx";
 export * as clipboard from "./src/react/clipboard.ts";
 export * as confirmDialog from "./src/react/confirm-dialog.tsx";
@@ -15,6 +16,8 @@ export * as recordPreviewData from "./src/react/record-preview-data.ts";
 export * as recordPreview from "./src/react/record-preview.tsx";
 export * as shikiPlugin from "./src/react/shiki-plugin.ts";
 export * as storage from "./src/react/storage.ts";
+export { Activity } from "./src/react/activity.tsx";
+export type { ActivityPresentation, ActivityStatus, ActivityItem, ActivityProps } from "./src/react/activity.tsx";
 export { BrandPicker } from "./src/react/brand-picker.tsx";
 export type { BrandPreset, BrandPickerProps } from "./src/react/brand-picker.tsx";
 export { copyText } from "./src/react/clipboard.ts";

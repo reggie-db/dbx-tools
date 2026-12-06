@@ -30,6 +30,7 @@ export const ChatView = ({
   followUpSuggestions = "none",
   followUpSuggestionLimit = 3,
   showSelectedModel = false,
+  activityPresentation = "compact",
   metrics,
   toolEventsByMessage = {},
   models,
@@ -136,6 +137,7 @@ export const ChatView = ({
         emptyState={emptyState}
         followUpQuestions={followUpQuestions}
         showSelectedModel={showSelectedModel}
+        activityPresentation={activityPresentation}
         metrics={metrics}
         onSelectSuggestion={(text) => sendMessage({ text })}
         toolEventsByMessage={toolEventsByMessage}

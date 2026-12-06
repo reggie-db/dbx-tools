@@ -1,23 +1,20 @@
 /**
- * Page fetching over {@link https://www.npmjs.com/package/got-scraping | got-scraping}
- * - a `got` wrapper that generates browser-like TLS + header fingerprints, so
- * fetches survive the bot walls a plain `fetch` trips. {@link runWebFetch}
+ * Page fetching with Chrome TLS and HTTP impersonation through `impit`.
+ * Hosts without its native binary retain `got-scraping` browser-like requests.
+ * {@link runWebFetch}
  * enforces the URL allow-list (an explicit fetch of a disallowed URL is
  * refused, not silently emptied), fetches with the plugin's timeout, and
  * returns either the raw HTML or a readable plain-text reduction, capped at
  * the configured length.
  *
- * The HTML-to-text reduction is deliberately dependency-free (strip
- * script/style, unwrap tags, decode a handful of entities, collapse
- * whitespace): good enough to feed a model, and it keeps the add-on's
- * dependency surface to the two libraries the task called for.
+ * HTML-to-text conversion uses the package's parser-backed reduction.
  *
  * @module
  */
 
 import { log } from "@dbx-tools/shared-core";
-import { gotScraping } from "got-scraping";
 import { assertFetchUrlAllowed } from "./_fetch-url.ts";
+import { BROWSER_PROFILE, readPublicWeb } from "./_http.ts";
 import { toCallSettings, webFetchExecuteDefaults } from "./defaults.ts";
 import { decodeHtmlEntities, htmlToText } from "./html-text.ts";
 import {
@@ -93,39 +90,39 @@ async function fetchPage(
     toCallSettings(webFetchExecuteDefaults, config.timeoutMs, [
       "web-search",
       "fetch",
+      BROWSER_PROFILE,
       requestUrl,
       ...config.allowList.patterns,
     ]),
     async (executeSignal): Promise<FetchedPage> => {
-      const response = await gotScraping({
-        url: requestUrl,
-        // Bun's node:http2 reports default-port origins with :443 while
-        // http2-wrapper compares them against URL-normalized origins.
-        http2: false,
-        // got's own timeout aborts the socket and reports which phase timed
-        // out; the interceptor timeout bounds the whole attempt around it.
-        timeout: { request: config.timeoutMs },
-        throwHttpErrors: false,
-        followRedirect: true,
-        hooks: {
-          beforeRequest: [
-            async (options) => {
-              await assertFetchUrlAllowed(String(options.url), config.allowList);
-            },
-          ],
-        },
-        ...(executeSignal ? { signal: executeSignal } : {}),
+      const response = await readPublicWeb(requestUrl, {
+        allowList: config.allowList,
+        timeoutMs: config.timeoutMs,
+        signal: executeSignal,
       });
+      const body = response.body.toString("utf8");
+      const title = extractTitle(body);
+      if (
+        title &&
+        /^(?:just a moment|access denied|attention required|pardon our interruption|robot check)\b/i.test(
+          title,
+        )
+      ) {
+        throw new Error("Website returned an access challenge instead of page content");
+      }
       return {
         url: response.url ?? requestUrl,
         statusCode: response.statusCode,
-        contentType: response.headers["content-type"],
-        body: typeof response.body === "string" ? response.body : String(response.body ?? ""),
+        contentType: response.contentType,
+        body,
       };
     },
     signal,
   );
   await assertFetchUrlAllowed(page.url, config.allowList);
+  if (page.statusCode < 200 || page.statusCode >= 300) {
+    throw new Error(`Web request failed with HTTP ${page.statusCode}`);
+  }
   return page;
 }
 
@@ -219,26 +216,18 @@ export async function runWebImageFetch(
       },
     },
     async (executeSignal) => {
-      const response = await gotScraping({
-        url: request.url,
-        responseType: "buffer",
-        http2: false,
-        timeout: { request: config.timeoutMs },
-        throwHttpErrors: true,
-        followRedirect: true,
-        hooks: {
-          beforeRequest: [
-            async (options) => {
-              await assertFetchUrlAllowed(String(options.url), config.allowList);
-            },
-          ],
-        },
-        ...(executeSignal ? { signal: executeSignal } : {}),
+      const response = await readPublicWeb(request.url, {
+        allowList: config.allowList,
+        timeoutMs: config.timeoutMs,
+        signal: executeSignal,
+        maxBytes,
+        accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
       });
-      const contentType = String(response.headers["content-type"] ?? "")
+      const contentType = String(response.contentType ?? "")
         .split(";")[0]!
         .trim()
-        .toLowerCase();
+        .toLowerCase()
+        .replace(/^images\//, "image/");
       if (!contentType.startsWith("image/")) {
         throw new TypeError(`Expected an image response, received ${contentType || "unknown"}`);
       }

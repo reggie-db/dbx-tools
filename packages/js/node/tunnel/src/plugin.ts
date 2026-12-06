@@ -175,6 +175,7 @@ export interface ResolvedAuthGateConfig {
   insecure: boolean;
   storage: AuthStorageMode;
   sqlitePath?: string;
+  schemaName?: string;
 }
 
 const DEFAULTS = {
@@ -201,6 +202,7 @@ export function resolveAuthGateConfig(config: AuthGateConfig): ResolvedAuthGateC
       config.storage ??
       (configUtils.text("TUNNEL_AUTH_STORAGE", TUNNEL_CONFIG) as AuthStorageMode | undefined),
     sqlitePath: config.sqlitePath ?? configUtils.text("TUNNEL_AUTH_SQLITE_PATH", TUNNEL_CONFIG),
+    schemaName: config.schemaName ?? configUtils.text("TUNNEL_AUTH_SCHEMA", TUNNEL_CONFIG),
   });
   const publicDomain = string(config.publicDomain, "TUNNEL_PUBLIC_DOMAIN", TUNNEL_CONFIG);
   const frpPublicDomain = configUtils.text("TUNNEL_FRP_PUBLIC_DOMAIN", TUNNEL_CONFIG);
@@ -259,6 +261,7 @@ export function resolveAuthGateConfig(config: AuthGateConfig): ResolvedAuthGateC
     insecure: boolean(config.insecure, "TUNNEL_INSECURE", TUNNEL_CONFIG) ?? false,
     storage: storage.mode,
     sqlitePath: storage.sqlitePath,
+    schemaName: storage.schemaName,
   };
 }
 

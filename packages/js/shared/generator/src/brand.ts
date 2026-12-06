@@ -4,7 +4,7 @@
  * @module
  */
 
-import { BrandContextSchema } from "@dbx-tools/shared-core";
+import { BrandContextSchema, poll } from "@dbx-tools/shared-core";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { z } from "zod";
 
@@ -20,6 +20,8 @@ export const GENERATOR_BASE_PATH = `/api/${GENERATOR_PLUGIN_NAME}`;
 export const GENERATOR_ROUTES = {
   generateBrand: "/brand/generate",
   brandHistory: "/brand/history",
+  brandRun: "/brand/run",
+  cancelBrandRun: "/brand/run/cancel",
 } as const;
 
 /** Input accepted by brand generation. */
@@ -70,6 +72,11 @@ export const BrandVisualImageSchema = z
   .object({
     url: z.string().url().describe("Original mobile-store image URL."),
     contentType: z.string().optional().describe("Fetched image media type."),
+    dataUrl: z
+      .string()
+      .regex(/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/)
+      .optional()
+      .describe("Downloaded and resized image embedded as a base64 data URL."),
     localPath: z
       .string()
       .optional()
@@ -157,7 +164,12 @@ export const BrandGenerationProgressEventSchema = z
   .object({
     type: z.literal("progress"),
     stage: BrandGenerationStageSchema.describe("Current workflow stage."),
+    status: z
+      .enum(["running", "complete", "warning", "error"])
+      .describe("Stage activity, completion, recoverable warning, or fatal failure."),
     message: nonBlankString.describe("Short user-facing progress message."),
+    detail: nonBlankString.optional().describe("Search query or additional activity detail."),
+    url: z.url().optional().describe("Source or asset being researched."),
     current: z.number().int().nonnegative().optional().describe("Completed items in this stage."),
     total: z.number().int().positive().optional().describe("Total items in this stage."),
   })
@@ -201,6 +213,38 @@ export const BrandGenerationEventSchema = z.discriminatedUnion("type", [
 /** Server-sent event emitted by brand generation. */
 export type BrandGenerationEvent = z.infer<typeof BrandGenerationEventSchema>;
 
+/** Server-owned brand generation that can be observed after a disconnect. */
+export const BrandGenerationRunSchema = z
+  .object({
+    id: z.uuid().describe("Server-assigned generation run identifier."),
+    request: BrandGenerationRequestSchema.describe("Submitted brand research request."),
+    status: z.enum(["running", "complete", "error", "cancelled"]).describe("Run state."),
+    events: z.array(BrandGenerationEventSchema).describe("Ordered research and terminal events."),
+  })
+  .strict()
+  .describe("Current user's latest server-owned brand generation.");
+
+/** Snapshot of a server-owned brand generation. */
+export type BrandGenerationRun = z.infer<typeof BrandGenerationRunSchema>;
+
+/** Response when there is no retained generation for this user. */
+export const BrandGenerationRunResponseSchema = z
+  .object({ run: BrandGenerationRunSchema.nullable().describe("Latest run, or null if absent.") })
+  .strict()
+  .describe("Latest brand generation visible to the requesting user.");
+
+/** Response containing the current user's latest background run. */
+export type BrandGenerationRunResponse = z.infer<typeof BrandGenerationRunResponseSchema>;
+
+/** Explicit cancellation targets one known run, never a newer run. */
+export const CancelBrandGenerationRequestSchema = z
+  .object({ id: z.uuid().describe("Identifier of the run to cancel.") })
+  .strict()
+  .describe("Explicit request to stop background brand generation.");
+
+/** Validated explicit cancellation request. */
+export type CancelBrandGenerationRequest = z.infer<typeof CancelBrandGenerationRequestSchema>;
+
 /** Browser-safe route configuration published by the AppKit generator plugin. */
 export const GeneratorClientConfigSchema = z
   .object({
@@ -214,10 +258,12 @@ export type GeneratorClientConfig = z.infer<typeof GeneratorClientConfigSchema>;
 
 /** Options for one browser brand-generation stream. */
 export interface BrandGenerationStreamOptions {
-  /** Cancels the request and response stream. */
+  /** Stops observing; background runs require explicit cancellation. */
   signal?: AbortSignal;
   /** Fetch implementation. Defaults to the browser global. */
   fetch?: typeof globalThis.fetch;
+  /** Reports a recoverable loss of the background run's observation connection. */
+  onConnectionChange?: (connected: boolean) => void;
 }
 
 /** Build the brand endpoint from the generator plugin's published base path. */
@@ -228,6 +274,16 @@ export function brandGenerateUrl(basePath: string = GENERATOR_BASE_PATH): string
 /** Build the generated-brand history endpoint from the published base path. */
 export function brandHistoryUrl(basePath: string = GENERATOR_BASE_PATH): string {
   return `${basePath.replace(/\/+$/, "")}${GENERATOR_ROUTES.brandHistory}`;
+}
+
+/** Build the background run endpoint from the published plugin configuration. */
+export function brandRunUrl(basePath: string = GENERATOR_BASE_PATH): string {
+  return `${basePath.replace(/\/+$/, "")}${GENERATOR_ROUTES.brandRun}`;
+}
+
+/** Build the explicit cancellation endpoint from the published configuration. */
+export function brandRunCancelUrl(basePath: string = GENERATOR_BASE_PATH): string {
+  return `${basePath.replace(/\/+$/, "")}${GENERATOR_ROUTES.cancelBrandRun}`;
 }
 
 /** Read a failed HTTP response without trusting its payload shape. */
@@ -251,6 +307,78 @@ export class GeneratorPluginClient {
   /** Create a client from the plugin's published `clientConfig()` payload. */
   constructor(config: GeneratorClientConfig) {
     this.config = GeneratorClientConfigSchema.parse(config);
+  }
+
+  /** Start server-owned work, or return the current user's already-running job. */
+  async startBrandRun(
+    input: BrandGenerationRequest,
+    options: BrandGenerationStreamOptions = {},
+  ): Promise<BrandGenerationRun> {
+    const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const response = await fetcher(brandRunUrl(this.config.basePath), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(BrandGenerationRequestSchema.parse(input)),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    if (!response.ok) throw new Error(await responseError(response));
+    return BrandGenerationRunSchema.parse(await response.json());
+  }
+
+  /** Reattach to the latest run after navigation or refresh. */
+  async brandRun(options: BrandGenerationStreamOptions = {}): Promise<BrandGenerationRun | null> {
+    const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const response = await fetcher(brandRunUrl(this.config.basePath), {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    if (!response.ok) throw new Error(await responseError(response));
+    return BrandGenerationRunResponseSchema.parse(await response.json()).run;
+  }
+
+  /** Observe snapshots without coupling the server's lifetime to the browser. */
+  async *watchBrandRun(
+    initial: BrandGenerationRun,
+    options: BrandGenerationStreamOptions = {},
+  ): AsyncGenerator<BrandGenerationRun> {
+    yield initial;
+    if (initial.status !== "running") return;
+    for await (const run of poll<BrandGenerationRun | null>(
+      async ({ signal, previous }) => {
+        try {
+          const current = await this.brandRun({ ...options, signal });
+          options.onConnectionChange?.(true);
+          return current;
+        } catch {
+          signal.throwIfAborted();
+          options.onConnectionChange?.(false);
+          return previous ?? initial;
+        }
+      },
+      {
+        intervalMs: 1_000,
+        signal: options.signal,
+        predicate: (run) => run?.id === initial.id && run.status === "running",
+      },
+    )) {
+      if (!run || run.id !== initial.id) {
+        throw new Error("Brand generation is no longer available.");
+      }
+      yield run;
+    }
+  }
+
+  /** Cancel server work explicitly; closing an observation never calls this. */
+  async cancelBrandRun(id: string, options: BrandGenerationStreamOptions = {}): Promise<void> {
+    const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const response = await fetcher(brandRunCancelUrl(this.config.basePath), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(CancelBrandGenerationRequestSchema.parse({ id })),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    if (!response.ok) throw new Error(await responseError(response));
   }
 
   /** Generate a brand while yielding validated progress and terminal events. */

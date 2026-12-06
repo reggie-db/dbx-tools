@@ -111,7 +111,7 @@ export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
     displayName: "Web Search",
     description:
       "Searches the web through the Databricks native web-search tool on its own " +
-      "web-capable serving endpoint, and fetches pages via got-scraping, behind an " +
+      "web-capable serving endpoint, and fetches pages with browser impersonation, behind an " +
       "optional URL allow-list and per-tool approval gating.",
     stability: "beta",
     resources: {
@@ -229,8 +229,11 @@ export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
        * OBO client from the active execution context and reads this plugin's
        * runtime config.
        */
-      search: (request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> =>
-        this.search(request, signal),
+      search: (
+        request: WebSearchRequest,
+        signal?: AbortSignal,
+        writeProgress?: AgentToolExecutionContext["writeProgress"],
+      ): Promise<WebSearchResult> => this.search(request, signal, writeProgress),
       /**
        * Fetch one URL directly (bypassing the agent tool). Enforces the
        * configured URL policy.

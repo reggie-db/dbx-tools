@@ -19,7 +19,9 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@types/express": "catalog:",
     "@types/node": "catalog:",
+    "express": "catalog:",
     "typescript": "^5.9.3"
   },
   "dependencies": {
@@ -34,9 +36,12 @@
     "@dbx-tools/shared-core": "workspace:*",
     "@dbx-tools/shared-generator": "workspace:*",
     "@dbx-tools/shared-genie": "workspace:*",
+    "@dbx-tools/shared-mastra": "workspace:*",
     "@mastra/core": "catalog:",
     "ai": "catalog:",
     "cheerio": "catalog:",
+    "icojs": "^1.0.2",
+    "sharp": "catalog:",
     "zod": "catalog:"
   },
   "main": "index.ts",

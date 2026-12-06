@@ -110,14 +110,31 @@ const sqlite = await authStorage.createAuthStorage({
 });
 ```
 
-`storage: "auto"` uses a supplied Lakebase pool unless you request SQLite. If
-SQLite isn't available in automatic mode, the runtime uses an in-memory
-adapter. An explicit `storage: "sqlite"` setting fails instead of selecting
-memory. In-memory users, OTPs, sessions, and passkeys disappear when the
-process exits.
+`storage: "auto"` prefers a supplied Lakebase pool and falls back to SQLite if
+PostgreSQL startup or migration fails. It also uses SQLite when no pool is
+supplied. The fallback is logged; container-local SQLite is not redeploy-safe.
+This selection happens at startup only, never in the middle of a sign-in.
+Explicit `storage: "lakebase"` fails instead of falling back. If SQLite cannot
+open, startup fails rather than silently keeping credentials only in memory.
 
 Better Auth migrations run under a PostgreSQL advisory lock for Lakebase or a
 file lock for SQLite.
+
+For a hosted app, use Lakebase rather than a container-local SQLite file. Set
+`schemaName` to isolate the native Better Auth tables and migrations from
+PostgreSQL's `public` schema:
+
+```ts
+const database = await authStorage.createAuthStorage(
+  { storage: "lakebase", schemaName: "app_auth" },
+  lakebasePool,
+);
+```
+
+The database role needs database `CREATE` permission for native schema creation
+and access to that schema's tables. Keep the same database,
+schema, public hostname, and authentication secret across deployments. Changing
+an existing installation's schema does not migrate its users or passkeys.
 
 ## Use the compatibility routes
 

@@ -7,6 +7,37 @@ import { Workspace, type WorkspaceSandbox } from "@mastra/core/workspace";
 import { MastraPlugin } from "../src/plugin.ts";
 
 describe("Mastra plugin lifecycle", () => {
+  it("starts native workers after building the host during setup completion", async () => {
+    const events: string[] = [];
+    const hooks = new Map<string, () => Promise<void>>();
+    const plugin = new MastraPlugin({ observability: false });
+    Object.assign(plugin, {
+      context: {
+        getPlugins: () => new Map(),
+        onLifecycle(event: string, callback: () => Promise<void>) {
+          hooks.set(event, callback);
+        },
+      },
+      applyLakebaseAutoDefaults() {},
+      async buildAgentAndServer() {
+        events.push("host:built");
+        Object.assign(plugin, {
+          mastra: {
+            async startWorkers() {
+              events.push("workers:started");
+            },
+          },
+        });
+      },
+    });
+    await plugin.setup();
+    assert.deepEqual(events, []);
+    const completeSetup = hooks.get("setup:complete");
+    assert.ok(completeSetup);
+    await completeSetup();
+    assert.deepEqual(events, ["host:built", "workers:started"]);
+  });
+
   it("keeps resources live during cancellation and awaits native teardown", async () => {
     const events: string[] = [];
     let releaseStorage!: () => void;

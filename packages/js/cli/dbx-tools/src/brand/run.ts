@@ -17,7 +17,6 @@ import {
   createWebSearchRuntime,
   runWebSearch,
 } from "@dbx-tools/appkit-web-search";
-import { isRecord } from "@dbx-tools/shared-core";
 import type { BrandGenerationProgressEvent } from "@dbx-tools/shared-generator";
 
 import { writeBrandPackage, type WrittenBrandPackage } from "./export.ts";
@@ -53,7 +52,7 @@ export async function exportBrandFromPrompt(
     },
     {
       client: {
-        search: (request, signal) =>
+        search: (request, signal, writeProgress) =>
           runWebSearch(
             request,
             runtime,
@@ -62,21 +61,7 @@ export async function exportBrandFromPrompt(
               host,
             },
             signal,
-            async (event) => {
-              if (!isRecord(event)) return;
-              const status = typeof event.status === "string" ? event.status : undefined;
-              const eventMessage =
-                typeof event.message === "string" ? event.message.trim() : undefined;
-              const detail = typeof event.detail === "string" ? event.detail.trim() : undefined;
-              await callbacks.onProgress?.({
-                type: "progress",
-                stage: "search",
-                message:
-                  status === "search" && eventMessage
-                    ? `Web search: ${eventMessage}`
-                    : `Web search complete${detail ? `: ${detail}` : ""}`,
-              });
-            },
+            writeProgress,
           ),
         fetch: (request, signal) => runWebFetch(request, runtime, signal),
         fetchAssetPage: (request, signal) => runWebAssetPageFetch(request, runtime, signal),

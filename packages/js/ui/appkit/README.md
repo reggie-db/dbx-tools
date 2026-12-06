@@ -16,6 +16,23 @@ import "@dbx-tools/ui/styles.css";
 `./styles.css` provides Tailwind, Streamdown, code-block, and brand-token bridge
 styles for dbx-tools UI packages.
 
+`Activity` presents ordered work independently of its transport. Pass stable
+`ActivityItem` ids, observable statuses, optional child events, and lazy
+`renderDetails` callbacks. Set `presentation` to `compact` for a single expandable
+status row, `expanded` for an open timeline, or `separate` to give reasoning its
+own lane above calls.
+
+The caller supplies the overall run status: a failed child
+stays reviewable without marking a continuing run as failed. Fatal `error` text
+remains visible even when the activity is collapsed. Lists initially mount the
+latest 40 entries; earlier events stay available on demand.
+
+An item's `headline` appears beside the root label, truncated to one line; single
+step and event counts are omitted until there is more than one.
+
+Pass `progress` only for work with a known total, such as completed targets or
+fixed stages. Open-ended calls show their current status without a percentage.
+
 The same entrypoint exports `BrowserDebugCaptureButton` and
 `useBrowserDebugCapture`. They appear only when the AppKit server publishes the
 debug-capture plugin configuration. Pass named CSS selectors through `targets`
