@@ -155,6 +155,17 @@ export const UpdateBrandHistoryRequestSchema = z
 /** Changes to one current-user saved brand. */
 export type UpdateBrandHistoryRequest = z.infer<typeof UpdateBrandHistoryRequestSchema>;
 
+/** Identifier of one current-user saved brand to remove. */
+export const DeleteBrandHistoryRequestSchema = z
+  .object({
+    id: nonBlankString.describe("Identifier of the current user's saved brand to delete."),
+  })
+  .strict()
+  .describe("Remove one saved brand without changing other saved brands.");
+
+/** Identifier of one current-user saved brand to remove. */
+export type DeleteBrandHistoryRequest = z.infer<typeof DeleteBrandHistoryRequestSchema>;
+
 /** Browser response containing the current user's generated brands. */
 export const BrandHistoryResponseSchema = z
   .object({
@@ -462,5 +473,22 @@ export class GeneratorPluginClient {
     });
     if (!response.ok) throw new Error(await responseError(response));
     return BrandHistoryEntrySchema.parse(await response.json());
+  }
+
+  /** Delete one saved brand and return the current user's remaining brands. */
+  async deleteBrandHistory(
+    input: DeleteBrandHistoryRequest,
+    options: BrandGenerationStreamOptions = {},
+  ): Promise<BrandHistoryEntry[]> {
+    const body = DeleteBrandHistoryRequestSchema.parse(input);
+    const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const response = await fetcher(brandHistoryUrl(this.config.basePath), {
+      method: "DELETE",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    if (!response.ok) throw new Error(await responseError(response));
+    return BrandHistoryResponseSchema.parse(await response.json()).brands;
   }
 }

@@ -31,6 +31,7 @@ import {
   BrandGenerationRunResponseSchema,
   BrandPackageSchema,
   CancelBrandGenerationRequestSchema,
+  DeleteBrandHistoryRequestSchema,
   UpdateBrandHistoryRequestSchema,
   type BrandGenerationEvent,
   type BrandGenerationProgressEvent,
@@ -277,6 +278,28 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           return;
         }
         res.json(entry);
+      },
+    });
+    this.route(router, {
+      name: "deleteBrandHistory",
+      method: "delete",
+      path: GENERATOR_ROUTES.brandHistory,
+      handler: async (req, res) => {
+        const parsed = DeleteBrandHistoryRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: "A saved brand identifier is required." });
+          return;
+        }
+        const userKey = this.brandHistoryUser(req);
+        const run = await this.latestBrandRun(userKey);
+        if (run?.status === "running" && run.request.historyId === parsed.data.id) {
+          res.status(409).json({ error: "Cancel this brand's update before deleting it." });
+          return;
+        }
+        const brands = await this.writeBrandHistory(userKey, (current) =>
+          current.filter(({ id }) => id !== parsed.data.id),
+        );
+        res.json(BrandHistoryResponseSchema.parse({ brands }));
       },
     });
     this.route(router, {

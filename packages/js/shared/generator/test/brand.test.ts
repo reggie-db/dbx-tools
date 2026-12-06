@@ -7,6 +7,7 @@ import {
   GeneratorPluginClient,
   brandGenerateUrl,
   UpdateBrandHistoryRequestSchema,
+  DeleteBrandHistoryRequestSchema,
 } from "../src/brand.ts";
 
 describe("brand generation browser contract", () => {
@@ -200,6 +201,47 @@ describe("brand generation browser contract", () => {
     assert.equal(entry.package.brand.name, "Renamed brand");
     assert.equal(entry.request.name, "Original research");
     assert.equal(entry.package.sources[0]?.url, "https://dbx.tools/");
+  });
+
+  it("deletes a saved brand through the published user-scoped history route", async () => {
+    const client = new GeneratorPluginClient({ basePath: "/api/custom-generator" });
+    const controller = new AbortController();
+    const brands = await client.deleteBrandHistory(
+      { id: "brand-1" },
+      {
+        signal: controller.signal,
+        fetch: async (input, init) => {
+          assert.equal(String(input), "/api/custom-generator/brand/history");
+          assert.equal(init?.method, "DELETE");
+          assert.equal(init?.signal, controller.signal);
+          assert.deepEqual(JSON.parse(String(init?.body)), { id: "brand-1" });
+          return Response.json({ brands: [] });
+        },
+      },
+    );
+    assert.deepEqual(brands, []);
+  });
+
+  it("rejects invalid deletion requests and reports active-update conflicts", async () => {
+    assert.equal(DeleteBrandHistoryRequestSchema.safeParse({ id: " " }).success, false);
+    assert.equal(
+      DeleteBrandHistoryRequestSchema.safeParse({ id: "brand-1", user: "other" }).success,
+      false,
+    );
+    const client = new GeneratorPluginClient({ basePath: "/api/custom-generator" });
+    await assert.rejects(
+      client.deleteBrandHistory(
+        { id: "brand-1" },
+        {
+          fetch: async () =>
+            Response.json(
+              { error: "Cancel this brand's update before deleting it." },
+              { status: 409 },
+            ),
+        },
+      ),
+      /Cancel this brand's update/,
+    );
   });
 
   it("rejects invalid updates and reports inaccessible saved brands", async () => {

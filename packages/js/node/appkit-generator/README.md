@@ -45,6 +45,10 @@ updates replace that entry without creating a second brand; failed runs leave th
 saved package unchanged. Manual changes through `updateBrandHistory()` retain the
 original research sources and build events.
 
+`deleteBrandHistory({ id })` removes one of the current user's saved brands and
+returns the remaining list. Cancel an active update to that brand before deleting
+it; unrelated background research does not prevent deleting or selecting brands.
+
 ## Give the tools to an agent
 
 The plugin implements AppKit's `ToolProvider`. A native AppKit agent can opt in

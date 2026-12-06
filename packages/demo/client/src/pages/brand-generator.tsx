@@ -12,7 +12,7 @@ import {
   SelectValue,
   Textarea,
 } from "@databricks/appkit-ui/react";
-import { errorMessage, type BrandContext } from "@dbx-tools/shared-core";
+import { defaultBrandContext, errorMessage, type BrandContext } from "@dbx-tools/shared-core";
 import {
   BrandGenerationRequestSchema,
   type BrandGenerationProgressEvent,
@@ -22,7 +22,7 @@ import {
   type BrandPackage,
   type GeneratorPluginClient,
 } from "@dbx-tools/shared-generator";
-import { ArrowRight, ChevronDown, Ellipsis, SlidersHorizontal } from "lucide-react";
+import { ArrowRight, ChevronDown, Ellipsis, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BrandGenerationActivity } from "./brand-generation-activity.tsx";
 import { BrandPackagePreview } from "./brand-package-preview.tsx";
@@ -59,6 +59,9 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
   const [selectedHistory, setSelectedHistory] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string>();
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
   const [activitySelectionVersion, setActivitySelectionVersion] = useState<number>();
   const selectionVersion = useRef(0);
   const initializedHistory = useRef(false);
@@ -84,6 +87,8 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
       setWebsite(entry ? (entry.request.website ?? entry.package.brand.links.website) : "");
       setBrief(entry?.request.prompt ?? "");
       setSaveError(undefined);
+      setDeleteError(undefined);
+      setConfirmDeleteId(undefined);
       setDraftPackage(undefined);
       setComposerMode(entry ? undefined : "new");
       if (entry) onApply(entry.package.brand);
@@ -258,6 +263,30 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
     }
   };
 
+  const deleteSelected = async () => {
+    if (!selectedEntry || deleting) return;
+    if (confirmDeleteId !== selectedEntry.id) {
+      setConfirmDeleteId(selectedEntry.id);
+      return;
+    }
+    setDeleting(true);
+    setDeleteError(undefined);
+    const deletedSelectionVersion = selectionVersion.current;
+    try {
+      const entries = await client.deleteBrandHistory({ id: selectedEntry.id });
+      setHistory(entries);
+      if (selectionVersion.current === deletedSelectionVersion) {
+        selectEntry(entries[0]);
+        if (!entries.length) onApply(defaultBrandContext);
+      }
+    } catch (cause) {
+      setDeleteError(errorMessage(cause));
+    } finally {
+      setDeleting(false);
+      setConfirmDeleteId(undefined);
+    }
+  };
+
   return (
     <section className="brand-generator text-foreground" aria-labelledby={`${componentId}-title`}>
       <header className="brand-studio-toolbar">
@@ -311,26 +340,54 @@ export function BrandGenerator({ client, activeBrand, onApply, editor }: BrandGe
               <DropdownMenuItem onSelect={() => selectEntry(undefined)}>New brand</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <Button
+            type="button"
+            variant={confirmDeleteId === selectedHistory ? "destructive" : "ghost"}
+            size="icon"
+            className="size-11 shrink-0"
+            disabled={
+              !selectedEntry || deleting || (running && request?.historyId === selectedHistory)
+            }
+            aria-label={
+              confirmDeleteId === selectedHistory ? "Confirm delete brand" : "Delete brand"
+            }
+            title={
+              confirmDeleteId === selectedHistory
+                ? "Click again to delete this brand"
+                : "Delete brand"
+            }
+            onBlur={() => setConfirmDeleteId(undefined)}
+            onClick={() => void deleteSelected()}
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+          </Button>
         </div>
       </header>
+      {deleteError ? (
+        <p className="text-sm text-destructive" role="alert">
+          Could not delete brand: {deleteError}
+        </p>
+      ) : null}
       {historyLoaded && (composerMode || (showingRun && running)) ? (
-        <div className="brand-research-composer" aria-label="Brand generation controls">
+        <div
+          className={showingRun && running ? "brand-running-request" : "brand-research-composer"}
+          aria-label="Brand generation controls"
+        >
           {showingRun && running && request ? (
             <div className="brand-submitted-request" aria-label="Submitted request">
-              <div className="min-w-0 space-y-1">
-                <p className="text-sm font-semibold [overflow-wrap:anywhere]">
-                  Researching {request.name ?? "your brand brief"}
-                </p>
-                <p className="text-xs text-muted-foreground">Continues in the background</p>
+              <div className="min-w-0 flex-1">
                 {request.website || request.prompt ? (
                   <details className="brand-request-details">
                     <summary>
-                      Request details <ChevronDown className="size-3.5" aria-hidden="true" />
+                      <span className="truncate">{request.name ?? "Request details"}</span>
+                      <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
                     </summary>
                     {request.website ? <p>{request.website}</p> : null}
                     {request.prompt ? <p>{request.prompt}</p> : null}
                   </details>
-                ) : null}
+                ) : (
+                  <p className="truncate text-sm">{request.name}</p>
+                )}
               </div>
               <Button
                 type="button"
