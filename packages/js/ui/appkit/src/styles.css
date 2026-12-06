@@ -20,6 +20,30 @@
 @import "@dbx-tools/ui/branding/brand-bridge.css";
 
 @source "./react";
+@source "./auth/react";
+
+.dbx-viewport-frame {
+  position: absolute;
+  top: var(--appkit-viewport-top, 0px);
+  left: var(--appkit-viewport-left, 0px);
+  width: var(--appkit-viewport-width, 100%);
+  height: var(--appkit-viewport-height, 100%);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-y;
+}
+
+.dbx-viewport-frame[data-keyboard-closing="true"] {
+  transition: height var(--appkit-keyboard-close-duration, 460ms) cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dbx-viewport-frame[data-keyboard-closing="true"] {
+    transition: none;
+  }
+}
 
 .dbx-activity {
   min-width: 0;
@@ -95,6 +119,20 @@
 .dbx-activity [data-slot="activity-meta"] {
   flex-shrink: 0;
   margin-left: auto;
+}
+
+.dbx-activity [data-slot="activity-issue-count"] {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--warning);
+  font-size: 0.75rem;
+}
+
+.dbx-activity [data-slot="activity-issue-count"] > svg {
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 .dbx-activity [data-slot="activity-icon"],
@@ -214,7 +252,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .dbx-activity [data-slot="activity-icon"][data-status="running"] {
+  .dbx-activity [data-slot="activity-icon"][data-spinning="true"] {
     animation: dbx-activity-spin 1.4s linear infinite;
   }
   .dbx-activity [data-slot="activity-label"][data-running="true"] {

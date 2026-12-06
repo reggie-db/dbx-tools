@@ -239,6 +239,42 @@ export function BrandPicker({
           </div>
         </section>
 
+        <Separator />
+
+        <section className="space-y-3" aria-label="Typography">
+          <h3 className="text-sm font-medium text-foreground">Typography</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-font-sans`}>Text font</Label>
+              <Input
+                id={`${id}-font-sans`}
+                value={draft.typography.sans}
+                spellCheck={false}
+                onChange={(event) =>
+                  update({
+                    ...draft,
+                    typography: { ...draft.typography, sans: event.currentTarget.value },
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-font-mono`}>Code font</Label>
+              <Input
+                id={`${id}-font-mono`}
+                value={draft.typography.mono}
+                spellCheck={false}
+                onChange={(event) =>
+                  update({
+                    ...draft,
+                    typography: { ...draft.typography, mono: event.currentTarget.value },
+                  })
+                }
+              />
+            </div>
+          </div>
+        </section>
+
         {showAssets ? (
           <>
             <Separator />

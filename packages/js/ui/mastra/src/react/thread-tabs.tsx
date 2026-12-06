@@ -219,7 +219,7 @@ export const ThreadTabs = ({
                   className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 px-2 py-1 text-left"
                   aria-current={isActive ? "page" : undefined}
                 >
-                  {isStreaming && (
+                  {isStreaming && !isActive && (
                     <Loader2Icon
                       aria-label="Streaming"
                       className="size-3 shrink-0 animate-spin text-primary"

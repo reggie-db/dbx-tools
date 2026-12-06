@@ -1,4 +1,4 @@
-import { Button, Checkbox, Input, Label } from "@databricks/appkit-ui/react";
+import { Button, Input, Label, Switch } from "@databricks/appkit-ui/react";
 import {
   browser,
   type PasskeyOperation,
@@ -10,7 +10,15 @@ import {
   beginPasskeyEnrollment,
 } from "@dbx-tools/shared-auth";
 import { parseEmails, isEmail } from "@dbx-tools/shared-core";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { BrandIcon, useBrand } from "../../branding/react/brand.tsx";
 
@@ -43,6 +51,7 @@ export function AuthGate({
     string | undefined
   >();
   const [createPasskey, setCreatePasskey] = useState(true);
+  const id = useId();
   const passkeyOperation = useRef<PasskeyOperation | undefined>(undefined);
 
   const cancelPasskey = useCallback(() => {
@@ -124,7 +133,6 @@ export function AuthGate({
       setEmail(address);
       try {
         if (!(await requestEmailOtp(address))) throw new Error("OTP request failed");
-        setNotice("If the address is authorized, a verification code is on its way.");
         setPhase("code");
       } catch {
         setNotice("Unable to request a verification code. Try again.");
@@ -210,74 +218,96 @@ export function AuthGate({
   if (phase === "loading") return null;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-6">
-      <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6 shadow-sm">
-        <div className="mb-4 flex items-center gap-2 text-foreground">
-          <BrandIcon className="size-5" alt="" aria-hidden />
-          <h1 className="text-lg font-semibold">{title ?? `Sign in to ${brand.name}`}</h1>
+    <div className="flex min-h-svh items-center justify-center bg-background p-6">
+      <div className="w-full max-w-sm rounded-xl border border-border bg-card p-7">
+        <div className="mb-6 space-y-4 text-foreground">
+          <BrandIcon className="size-8" alt="" aria-hidden />
+          <h1 className="text-xl font-semibold tracking-tight">
+            {title ?? `Sign in to ${brand.name}`}
+          </h1>
         </div>
-        <p className="mb-4 text-sm text-muted-foreground">
-          {description ??
-            (phase === "code"
-              ? "Enter the 6-digit verification code sent to your email address."
-              : "Enter your email for a one-time code, or use a passkey.")}
-        </p>
+        {description || phase === "code" ? (
+          <p className="mb-4 break-words text-sm text-muted-foreground">
+            {phase === "code" ? `Check ${email} for a verification code.` : description}
+          </p>
+        ) : null}
 
         {phase === "email" ? (
           <form noValidate onSubmit={requestCode} className="space-y-3">
+            <Label htmlFor={`${id}-email`}>Email</Label>
             <Input
+              id={`${id}-email`}
               type="email"
               autoComplete="email webauthn"
               autoFocus
-              aria-label="Email address"
               placeholder="you@example.com"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
+              className="h-11 text-base md:text-base"
               required
             />
-            <Button type="submit" disabled={busy} className="w-full">
-              Sign in with email OTP
+            <Button type="submit" disabled={busy} className="h-11 w-full">
+              Send code
             </Button>
             {passkeysEnabled ? (
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 disabled={busy}
-                className="w-full"
+                className="h-11 w-full text-muted-foreground"
                 onClick={usePasskey}
               >
-                Sign in with a passkey
+                Passkey
               </Button>
             ) : null}
           </form>
         ) : phase === "code" ? (
           <form onSubmit={verifyCode} className="space-y-3">
+            <Label htmlFor={`${id}-code`}>Verification code</Label>
             <Input
+              id={`${id}-code`}
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
-              aria-label="Verification code"
-              placeholder="6-digit verification code"
+              autoFocus
+              placeholder="6-digit code"
               maxLength={6}
               value={code}
               onChange={(event) => setCode(event.target.value)}
+              className="h-11 text-base md:text-base"
               required
             />
             {passkeysEnabled ? (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="create-passkey"
+              <Label
+                htmlFor={`${id}-create-passkey`}
+                className="flex min-h-11 items-center justify-between gap-3"
+              >
+                Create passkey
+                <Switch
+                  id={`${id}-create-passkey`}
+                  type="button"
                   checked={createPasskey}
                   disabled={busy}
-                  onCheckedChange={(checked) => setCreatePasskey(checked === true)}
+                  onCheckedChange={setCreatePasskey}
+                  aria-label="Create a passkey after sign-in"
                 />
-                <Label htmlFor="create-passkey" className="text-sm font-normal">
-                  Create passkey
-                </Label>
-              </div>
+              </Label>
             ) : null}
-            <Button type="submit" disabled={busy} className="w-full">
-              Continue
+            <Button type="submit" disabled={busy} className="h-11 w-full">
+              Verify
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              className="h-11 w-full text-muted-foreground"
+              onClick={() => {
+                setCode("");
+                setNotice(null);
+                setPhase("email");
+              }}
+            >
+              Use a different email
             </Button>
           </form>
         ) : null}

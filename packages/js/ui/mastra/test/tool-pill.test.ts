@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createShikiPlugin, highlightToHtml } from "@dbx-tools/ui/react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   toolActivityItem,
@@ -17,7 +19,7 @@ import {
 describe("tool activity adapter", () => {
   it("uses live status labels and does not invent an expansion for empty calls", () => {
     const item = toolActivityItem({ id: "tool-1", toolName: "ask_genie", status: "running" });
-    assert.equal(item.title, "Calling Ask Genie");
+    assert.equal(item.title, "Ask Genie");
     assert.equal(item.status, "running");
     assert.equal(item.renderDetails, undefined);
     assert.equal(item.children, undefined);
@@ -182,8 +184,8 @@ describe("tool request source formatting", () => {
 });
 
 describe("skill tool labels", () => {
-  it("presents Code Mode as a user-facing workflow", () => {
-    assert.equal(humanizeToolName("execute_typescript"), "Run Workflow");
+  it("humanizes the actual Code Mode tool name without renaming its operation", () => {
+    assert.equal(humanizeToolName("execute_typescript"), "Execute Typescript");
   });
 
   it("humanizes Mastra skill meta-tools for session pills", () => {
@@ -198,6 +200,25 @@ describe("skill tool labels", () => {
 });
 
 describe("streaming web-search progress", () => {
+  it("does not add spinners inside expanded search details", () => {
+    const item = toolActivityItem({
+      id: "web-search",
+      toolName: "web_search",
+      status: "running",
+      progress: [
+        {
+          type: "tool_status",
+          status: "search",
+          message: "Official sources",
+          groupId: "sources",
+        },
+      ],
+    });
+    const html = renderToStaticMarkup(createElement("div", null, item.renderDetails?.()));
+    assert.match(html, /Official sources/);
+    assert.doesNotMatch(html, /animate-spin|lucide-loader/);
+  });
+
   it("groups each search with its nested result", () => {
     assert.deepEqual(
       webSearchProgressGroups({

@@ -14,16 +14,19 @@ describe("email template brand", () => {
     assert.equal(defaultEmailBrand.accent, defaultBrandContext.colors.primary);
     assert.equal(defaultEmailBrand.background, defaultBrandContext.colors.surface);
     assert.equal(defaultEmailBrand.name, defaultBrandContext.name);
+    assert.equal(defaultEmailBrand.monoFontFamily, defaultBrandContext.typography.mono);
   });
 
   it("merges a consumer override over the repository defaults", () => {
     const resolved = resolveEmailBrand({
       accent: "#123456",
       fontFamily: "Arial, sans-serif",
+      monoFontFamily: "Courier New, monospace",
       name: "Acme",
     });
     assert.equal(resolved.accent, "#123456");
     assert.equal(resolved.name, "Acme");
+    assert.equal(resolved.monoFontFamily, "Courier New, monospace");
     assert.equal(resolved.border, defaultBrandContext.colors.border);
   });
 

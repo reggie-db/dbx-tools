@@ -86,7 +86,7 @@ export function BrandGenerationActivity({
       : (GENERATION_STAGES.find(({ stage }) => stage === events.at(-1)?.stage)?.label ??
         "Starting brand research…")
     : status === "complete"
-      ? "Brand ready"
+      ? "Build process"
       : status === "cancelled"
         ? "Generation cancelled"
         : "Generation failed";

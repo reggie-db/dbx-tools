@@ -56,7 +56,7 @@ export function AssistantActivity({
       presentation={presentation}
       label={
         status === "running"
-          ? (latestRunning?.title ?? "Preparing response…")
+          ? (latestRunning?.title ?? "Activity")
           : status === "error"
             ? "Response interrupted"
             : "Activity"

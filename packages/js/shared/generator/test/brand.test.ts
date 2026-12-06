@@ -6,6 +6,7 @@ import {
   BrandGenerationRunSchema,
   GeneratorPluginClient,
   brandGenerateUrl,
+  UpdateBrandHistoryRequestSchema,
 } from "../src/brand.ts";
 
 describe("brand generation browser contract", () => {
@@ -169,5 +170,60 @@ describe("brand generation browser contract", () => {
 
     assert.equal(requestUrl, "/api/custom-generator/brand/history");
     assert.equal(brands[0]?.package.brand.name, defaultBrandContext.name);
+  });
+
+  it("updates a named saved brand through the published history route", async () => {
+    const client = new GeneratorPluginClient({ basePath: "/api/custom-generator" });
+    const changed = { ...defaultBrandContext, name: "Renamed brand" };
+    const controller = new AbortController();
+    const entry = await client.updateBrandHistory(
+      { id: "brand-1", brand: changed },
+      {
+        signal: controller.signal,
+        fetch: async (input, init) => {
+          assert.equal(String(input), "/api/custom-generator/brand/history");
+          assert.equal(init?.method, "PUT");
+          assert.equal(init?.signal, controller.signal);
+          assert.deepEqual(JSON.parse(String(init?.body)), { id: "brand-1", brand: changed });
+          return Response.json({
+            id: "brand-1",
+            request: { name: "Original research" },
+            generatedAt: "2026-10-20T12:00:00.000Z",
+            package: {
+              brand: changed,
+              sources: [{ url: "https://dbx.tools/", fetched: true }],
+            },
+          });
+        },
+      },
+    );
+    assert.equal(entry.package.brand.name, "Renamed brand");
+    assert.equal(entry.request.name, "Original research");
+    assert.equal(entry.package.sources[0]?.url, "https://dbx.tools/");
+  });
+
+  it("rejects invalid updates and reports inaccessible saved brands", async () => {
+    assert.equal(
+      UpdateBrandHistoryRequestSchema.safeParse({ id: "", brand: defaultBrandContext }).success,
+      false,
+    );
+    assert.equal(
+      UpdateBrandHistoryRequestSchema.safeParse({
+        id: "brand-1",
+        brand: defaultBrandContext,
+        sources: [],
+      }).success,
+      false,
+    );
+    const client = new GeneratorPluginClient({ basePath: "/api/custom-generator" });
+    await assert.rejects(
+      client.updateBrandHistory(
+        { id: "another-user-brand", brand: defaultBrandContext },
+        {
+          fetch: async () => Response.json({ error: "Saved brand not found." }, { status: 404 }),
+        },
+      ),
+      /Saved brand not found/,
+    );
   });
 });

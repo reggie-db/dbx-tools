@@ -1,9 +1,4 @@
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  Spinner,
-} from "@databricks/appkit-ui/react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@databricks/appkit-ui/react";
 import { capitalize, isRecord, parse, toLabel } from "@dbx-tools/shared-core";
 import { humanizeStatus } from "@dbx-tools/shared-genie";
 import {
@@ -12,7 +7,7 @@ import {
   RecordPreview,
   type ActivityItem,
 } from "@dbx-tools/ui/react";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, CircleIcon } from "lucide-react";
 import { CHAT_LINK_SAFETY, SourceBlock, ToolMarkdown } from "./markdown.tsx";
 import type { ToolEvent, ToolProgress } from "./types.ts";
 
@@ -27,9 +22,6 @@ import type { ToolEvent, ToolProgress } from "./types.ts";
  * `Execute Command` rather than `Mastra Workspace Execute Command`.
  */
 const MASTRA_WORKSPACE_TOOL_PREFIX = "mastra_workspace_";
-const TOOL_LABELS: Readonly<Record<string, string>> = {
-  execute_typescript: "Run Workflow",
-};
 
 /**
  * Turn a snake/camel tool id into a Title Cased label the user can
@@ -46,8 +38,6 @@ const TOOL_LABELS: Readonly<Record<string, string>> = {
  *   `myCoolTool`    -> `My Cool Tool`
  */
 export const humanizeToolName = (toolName: string): string => {
-  const explicitLabel = TOOL_LABELS[toolName];
-  if (explicitLabel) return explicitLabel;
   const label = toolName.startsWith(MASTRA_WORKSPACE_TOOL_PREFIX)
     ? toolName.slice(MASTRA_WORKSPACE_TOOL_PREFIX.length)
     : toolName;
@@ -70,9 +60,7 @@ const runningLabelFor = (event: ToolEvent): string => {
   const latest = [...(event.progress ?? [])]
     .reverse()
     .find((p): p is Extract<ToolProgress, { type: "status" }> => p.type === "status");
-  return latest
-    ? capitalize(humanizeStatus(latest.status))
-    : `Calling ${humanizeToolName(event.toolName)}`;
+  return latest ? capitalize(humanizeStatus(latest.status)) : humanizeToolName(event.toolName);
 };
 
 /**
@@ -577,7 +565,7 @@ const WebSearchProgressDetails = ({ event }: { event: ToolEvent }) => {
             {done ? (
               <CheckIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
             ) : (
-              <Spinner className="size-3 shrink-0 text-primary" aria-hidden />
+              <CircleIcon className="size-3 shrink-0 text-primary" aria-hidden />
             )}
             <span className="min-w-0 truncate text-foreground/90">{query}</span>
             {results ? <span className="shrink-0 text-muted-foreground">- {results}</span> : null}

@@ -13,7 +13,7 @@ const App = lazy(() => import("./App.tsx"));
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
-      <AuthGate title="dbx-tools demo" description="Sign in with your email to continue.">
+      <AuthGate title="dbx-tools demo">
         <Suspense
           fallback={
             <div className="flex h-dvh items-center justify-center text-sm text-muted-foreground">

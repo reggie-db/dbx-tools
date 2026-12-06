@@ -2,10 +2,67 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { brand } from "./fixtures.ts";
-import { updateBrandHistory } from "../src/brand-history.ts";
+import { editBrandHistory, updateBrandHistory } from "../src/brand-history.ts";
 import { normalizeBrandGenerationRequest } from "../src/schema.ts";
 
 describe("brand generation input and history", () => {
+  it("retains build events and updates the selected brand without adding another entry", () => {
+    const entries = updateBrandHistory([], { name: "Original" }, brand, 10);
+    const original = entries[0]!;
+    const events = [
+      { type: "progress", stage: "search", status: "complete", message: "Read official sources" },
+    ] as const;
+    const updated = updateBrandHistory(
+      entries,
+      { name: "Updated", prompt: "Use current artwork", historyId: original.id },
+      brand,
+      10,
+      undefined,
+      events,
+    );
+    assert.equal(updated.length, 1);
+    assert.equal(updated[0]?.id, original.id);
+    assert.deepEqual(updated[0]?.events, events);
+    const edited = editBrandHistory(updated, {
+      id: original.id,
+      brand: { ...brand.brand, name: "Edited" },
+    });
+    assert.deepEqual(edited?.[0]?.events, events);
+  });
+
+  it("cannot create an update target outside the user's saved history", () => {
+    assert.throws(
+      () => updateBrandHistory([], { name: "Other", historyId: "unowned" }, brand, 10),
+      /Saved brand not found/,
+    );
+  });
+  it("edits one saved brand without duplicating entries or losing research provenance", () => {
+    const entries = updateBrandHistory(
+      [],
+      { name: "Original" },
+      { ...brand, sources: [{ url: "https://example.com/research", fetched: true }] },
+      10,
+      new Date("2026-01-01T00:00:00Z"),
+    );
+    const original = entries[0]!;
+    const edited = editBrandHistory(entries, {
+      id: original.id,
+      brand: { ...original.package.brand, name: "Edited brand" },
+    });
+    assert.equal(edited?.length, 1);
+    assert.equal(edited?.[0]?.id, original.id);
+    assert.equal(edited?.[0]?.generatedAt, original.generatedAt);
+    assert.deepEqual(edited?.[0]?.request, original.request);
+    assert.deepEqual(edited?.[0]?.package.sources, original.package.sources);
+    assert.deepEqual(edited?.[0]?.package.visualReferences, original.package.visualReferences);
+    assert.equal(edited?.[0]?.package.brand.name, "Edited brand");
+    assert.equal(original.package.brand.name, brand.brand.name);
+  });
+
+  it("does not create entries for IDs outside the current user's saved history", () => {
+    assert.equal(editBrandHistory([], { id: "missing", brand: brand.brand }), undefined);
+  });
+
   it("extracts a normalized HTTPS website from free-form brand information", () => {
     assert.deepEqual(
       normalizeBrandGenerationRequest({

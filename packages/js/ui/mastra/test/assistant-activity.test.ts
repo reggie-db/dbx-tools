@@ -1,18 +1,180 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { UIMessage } from "ai";
 import { AGENT_STATUS_PART_TYPE } from "@dbx-tools/shared-mastra";
+import type { UIMessage } from "ai";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { assistantActivityItems } from "../src/react/_assistant-activity.ts";
-import { assistantTurnActivities } from "../src/react/bubbles.tsx";
-import { ChatView } from "../src/react/chat-view.tsx";
-import { latestVisibleAssistantIndexInTurn } from "../src/react/chat-transcript.tsx";
 import { AssistantActivity } from "../src/react/assistant-activity.tsx";
+import { assistantTurnActivities } from "../src/react/bubbles.tsx";
+import { latestVisibleAssistantIndexInTurn } from "../src/react/chat-transcript.tsx";
+import { ChatView } from "../src/react/chat-view.tsx";
+import { ThreadSidebar } from "../src/react/thread-sidebar.tsx";
+import { ThreadTabs } from "../src/react/thread-tabs.tsx";
 import type { ToolEvent } from "../src/react/types.ts";
 
 describe("assistant turn activity", () => {
+  it("does not repeat the active transcript loader in its conversation tab or sidebar", () => {
+    const props = {
+      threads: [
+        { id: "active", title: "Current" },
+        { id: "background", title: "Background" },
+      ],
+      activeThreadId: "active",
+      streamingThreadIds: ["active", "background"],
+      onSelect: () => undefined,
+    };
+    const tabs = renderToStaticMarkup(
+      createElement(ThreadTabs, {
+        ...props,
+        openThreadIds: ["active", "background"],
+        showActions: false,
+      }),
+    );
+    assert.equal((tabs.match(/animate-spin/g) ?? []).length, 1);
+    const sidebar = renderToStaticMarkup(
+      createElement(ThreadSidebar, { ...props, onCancel: () => undefined }),
+    );
+    assert.equal((sidebar.match(/animate-spin/g) ?? []).length, 1);
+    assert.match(sidebar, /Stop generating/);
+  });
+  for (const presentation of ["compact", "expanded", "separate"] as const) {
+    it(`keeps one ${presentation} loading indicator across assistant segments`, () => {
+      const messages: UIMessage[] = [
+        { id: "user", role: "user", parts: [{ type: "text", text: "Research" }] },
+        {
+          id: "discovery",
+          role: "assistant",
+          parts: [
+            {
+              type: AGENT_STATUS_PART_TYPE,
+              data: {
+                id: "skills",
+                label: "Discovering skills",
+                status: "complete",
+                detail: "Workspace skills ready",
+              },
+            },
+          ],
+        },
+        {
+          id: "answer",
+          role: "assistant",
+          parts: [{ type: "text", text: "Partial answer" }],
+        },
+      ];
+      const html = renderToStaticMarkup(
+        createElement(ChatView, {
+          messages,
+          status: "streaming",
+          activityPresentation: presentation,
+          sendMessage: () => undefined,
+        }),
+      );
+      assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 1);
+      assert.match(html, /Workspace skills ready/);
+      assert.match(html, /aria-label="Copy"/);
+      assert.doesNotMatch(html, /Preparing response|Response in progress|animate-spin/);
+    });
+  }
+
+  it("does not suppress the next turn's text indicator because earlier activity exists", () => {
+    const messages: UIMessage[] = [
+      {
+        id: "earlier",
+        role: "assistant",
+        parts: [{ type: "reasoning", text: "Check sources" }],
+      },
+      { id: "user", role: "user", parts: [{ type: "text", text: "Continue" }] },
+      { id: "answer", role: "assistant", parts: [{ type: "text", text: "Partial answer" }] },
+    ];
+    const html = renderToStaticMarkup(
+      createElement(ChatView, { messages, status: "streaming", sendMessage: () => undefined }),
+    );
+    assert.equal((html.match(/animate-spin/g) ?? []).length, 1);
+    assert.doesNotMatch(html, /data-spinning="true"|Preparing response/);
+  });
+
+  it("uses emitted tool labels while keeping expanded running children static", () => {
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages: [{ id: "assistant", role: "assistant", parts: [] }],
+        status: "streaming",
+        activityPresentation: "expanded",
+        sendMessage: () => undefined,
+        toolEventsByMessage: {
+          assistant: [
+            {
+              id: "search",
+              toolName: "web_search",
+              status: "running",
+              progress: [
+                {
+                  type: "tool_status",
+                  status: "search",
+                  message: "Reading official sources",
+                  groupId: "source",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 1);
+    assert.match(html, /Reading official sources/);
+    assert.doesNotMatch(html, /Preparing response|Response in progress|animate-spin/);
+  });
+
+  it("replaces completed skill discovery with subsequent tool activity and progress", () => {
+    const messages: UIMessage[] = [
+      { id: "user", role: "user", parts: [{ type: "text", text: "Describe the data" }] },
+      {
+        id: "discovery",
+        role: "assistant",
+        parts: [
+          {
+            type: AGENT_STATUS_PART_TYPE,
+            data: {
+              id: "skills",
+              label: "Discovering skills",
+              status: "complete",
+              detail: "Workspace skills ready",
+            },
+          },
+        ],
+      },
+      { id: "answer", role: "assistant", parts: [] },
+    ];
+    const tool: ToolEvent = { id: "genie", toolName: "ask_genie", status: "running" };
+    const render = () =>
+      renderToStaticMarkup(
+        createElement(ChatView, {
+          messages,
+          status: "streaming",
+          sendMessage: () => undefined,
+          toolEventsByMessage: { answer: [tool] },
+        }),
+      );
+    const started = render();
+    assert.match(started, /data-slot="activity-label"[^>]*>Ask Genie/);
+    assert.doesNotMatch(started, /Workspace skills ready/);
+    assert.equal((started.match(/data-spinning="true"/g) ?? []).length, 1);
+
+    tool.progress = [{ type: "tool_status", status: "running", message: "Reading table metadata" }];
+    const progressed = render();
+    assert.match(progressed, /Reading table metadata/);
+    assert.doesNotMatch(progressed, /Workspace skills ready/);
+    assert.equal((progressed.match(/data-spinning="true"/g) ?? []).length, 1);
+
+    tool.status = "done";
+    tool.progress = [];
+    const completed = render();
+    assert.match(completed, /Ask Genie/);
+    assert.doesNotMatch(completed, /Workspace skills ready/);
+  });
+
   it("shows discovery before the first model token and folds lifecycle updates across segments", () => {
     const messages: UIMessage[] = [
       { id: "user", role: "user", parts: [{ type: "text", text: "Research" }] },
@@ -78,7 +240,7 @@ describe("assistant turn activity", () => {
     const html = renderToStaticMarkup(
       createElement(AssistantActivity, { items, status: "error", presentation: "expanded" }),
     );
-    assert.match(html, /data-kind="event" data-status="error"/);
+    assert.match(html, /data-slot="activity"[^>]*data-status="error"/);
     assert.doesNotMatch(html, /data-status="running"/);
   });
 

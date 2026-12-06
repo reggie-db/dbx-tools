@@ -21,6 +21,24 @@
 
 @source "./react";
 
+.dbx-viewport-frame [data-slot="aui_thread-viewport"] {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.dbx-viewport-frame [data-slot="aui_composer-dock"] {
+  overscroll-behavior: none;
+}
+
+.dbx-viewport-frame .aui-composer-input {
+  overscroll-behavior-y: contain;
+}
+
+.dbx-viewport-frame[data-keyboard-open="true"] [data-slot="aui_thread-tabs"],
+.dbx-viewport-frame[data-keyboard-open="true"] [data-slot="aui_suggestion-pills"] {
+  display: none;
+}
+
 /*
  * Semantic brand typography is opt-in. When a BrandContext omits these
  * variables, every fallback below matches the component's existing Tailwind

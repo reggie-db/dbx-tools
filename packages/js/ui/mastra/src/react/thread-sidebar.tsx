@@ -233,7 +233,7 @@ export const ThreadSidebar = ({
                       )}
                     >
                       <div className="flex items-center gap-1.5 truncate">
-                        {isStreaming && !onCancel ? (
+                        {isStreaming && !isActive && !onCancel ? (
                           <Loader2Icon
                             aria-label="Streaming"
                             className="size-3 shrink-0 animate-spin text-primary"
@@ -264,8 +264,15 @@ export const ThreadSidebar = ({
                             onClick={() => onCancel(thread.id)}
                             className="size-6 text-primary"
                           >
-                            <Loader2Icon className="size-3 animate-spin group-hover:hidden" />
-                            <SquareIcon className="hidden size-3 fill-current group-hover:block" />
+                            {!isActive ? (
+                              <Loader2Icon className="size-3 animate-spin group-hover:hidden" />
+                            ) : null}
+                            <SquareIcon
+                              className={cn(
+                                "size-3 fill-current",
+                                !isActive && "hidden group-hover:block",
+                              )}
+                            />
                           </IconTooltipButton>
                         ) : null}
                         {onRename && (

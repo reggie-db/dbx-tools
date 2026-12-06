@@ -352,6 +352,8 @@ type AssistantBubbleProps = {
   events?: ToolEvent[];
   /** Host-provided turn-level activity; null suppresses per-message activity. */
   activity?: ReactNode;
+  /** Suppress the footer indicator when another segment owns the active turn's activity. */
+  suppressResponseStatus?: boolean;
   /** Shared activity density and reasoning placement. */
   activityPresentation?: ActivityPresentation;
   regenerate?: () => void;
@@ -399,6 +401,7 @@ export const AssistantBubble = ({
   continuation = false,
   events,
   activity,
+  suppressResponseStatus = false,
   activityPresentation,
   regenerate,
   onResolveToolApproval,
@@ -432,11 +435,14 @@ export const AssistantBubble = ({
   // streaming target - either the agent has returned to `ready` /
   // `error`, or a newer message has taken over the `isLast` slot.
   const isStreamingThisBubble = isLast && isRespondingChatStatus(status);
-  const showResponseStatus = shouldShowAssistantResponseStatus(
-    isLast,
-    status,
-    hasText || activityItems.length > 0 || pendingApprovals.length > 0,
-  );
+  const showResponseStatus =
+    !suppressResponseStatus &&
+    !(activity === undefined && activityItems.length > 0) &&
+    shouldShowAssistantResponseStatus(
+      isLast,
+      status,
+      hasText || activityItems.length > 0 || pendingApprovals.length > 0,
+    );
   const hasFooterActions =
     hasText && (isLast || Boolean(onExport) || Boolean(onFeedback) || Boolean(mlflowTraceUrl));
   const showTurnActivity =

@@ -27,6 +27,9 @@ export const GENERATOR_ROUTES = {
 /** Input accepted by brand generation. */
 export const BrandGenerationRequestSchema = z
   .object({
+    historyId: nonBlankString
+      .optional()
+      .describe("Current user's saved brand to replace after a successful update."),
     name: nonBlankString
       .max(200)
       .optional()
@@ -129,12 +132,28 @@ export const BrandHistoryEntrySchema = z
     request: BrandGenerationRequestSchema.describe("Free-form request that generated the brand."),
     generatedAt: z.iso.datetime().describe("Time the generated brand was stored."),
     package: BrandPackageSchema.describe("Cached generated branding package."),
+    events: z
+      .array(z.lazy(() => BrandGenerationProgressEventSchema))
+      .optional()
+      .describe("Recorded research and synthesis events, when retained by this build."),
   })
   .strict()
   .describe("Persisted generated brand available to one user.");
 
 /** Persisted generated brand available to one user. */
 export type BrandHistoryEntry = z.infer<typeof BrandHistoryEntrySchema>;
+
+/** Changes to the editable brand of an existing saved package. */
+export const UpdateBrandHistoryRequestSchema = z
+  .object({
+    id: nonBlankString.describe("Identifier of the current user's saved brand to update."),
+    brand: BrandContextSchema.describe("Edited brand context; research provenance is retained."),
+  })
+  .strict()
+  .describe("Update one saved brand without creating another history entry.");
+
+/** Changes to one current-user saved brand. */
+export type UpdateBrandHistoryRequest = z.infer<typeof UpdateBrandHistoryRequestSchema>;
 
 /** Browser response containing the current user's generated brands. */
 export const BrandHistoryResponseSchema = z
@@ -426,5 +445,22 @@ export class GeneratorPluginClient {
     });
     if (!response.ok) throw new Error(await responseError(response));
     return BrandHistoryResponseSchema.parse(await response.json()).brands;
+  }
+
+  /** Persist manual brand edits while retaining the saved package's research provenance. */
+  async updateBrandHistory(
+    input: UpdateBrandHistoryRequest,
+    options: BrandGenerationStreamOptions = {},
+  ): Promise<BrandHistoryEntry> {
+    const body = UpdateBrandHistoryRequestSchema.parse(input);
+    const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const response = await fetcher(brandHistoryUrl(this.config.basePath), {
+      method: "PUT",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    if (!response.ok) throw new Error(await responseError(response));
+    return BrandHistoryEntrySchema.parse(await response.json());
   }
 }

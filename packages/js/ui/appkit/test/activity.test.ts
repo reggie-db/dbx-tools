@@ -13,6 +13,31 @@ const events = (count: number): ActivityItem[] =>
   }));
 
 describe("Activity", () => {
+  for (const presentation of ["expanded", "separate"] as const) {
+    it(`animates only the root indicator in ${presentation} activity`, () => {
+      const html = renderToStaticMarkup(
+        createElement(Activity, {
+          items: [
+            {
+              id: "search",
+              kind: "call",
+              title: "Search",
+              status: "running",
+              children: [{ id: "fetch", kind: "call", title: "Fetch", status: "running" }],
+            },
+            { id: "read", kind: "call", title: "Read", status: "running" },
+          ],
+          label: "Search",
+          status: "running",
+          presentation,
+        }),
+      );
+      assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 1);
+      assert.equal((html.match(/lucide-loader-circle/g) ?? []).length, 1);
+      assert.ok((html.match(/data-slot="activity-icon" data-status="running"/g) ?? []).length >= 3);
+    });
+  }
+
   it("keeps compact payloads and rows unmounted", () => {
     let renders = 0;
     const html = renderToStaticMarkup(
@@ -66,10 +91,25 @@ describe("Activity", () => {
         status: "running",
         label: "Reading sources",
         progress: { completed: 2, total: 5, label: "Stages complete" },
+        presentation: "expanded",
       }),
     );
     assert.match(html, /2 of 5/);
     assert.match(html, /<progress[^>]*value="2"[^>]*max="5"/);
+  });
+
+  it("keeps progress and issue controls inside the compact disclosure", () => {
+    const html = renderToStaticMarkup(
+      createElement(Activity, {
+        items: [{ id: "source", kind: "call", title: "Read source", status: "warning" }],
+        status: "complete",
+        label: "Build process",
+        progress: { completed: 2, total: 5, label: "Stages complete" },
+      }),
+    );
+    assert.match(html, /1 issue/);
+    assert.match(html, /aria-expanded="false"/);
+    assert.doesNotMatch(html, /data-slot="activity-progress"|data-slot="activity-issues"/);
   });
 
   it("omits singleton counts and keeps the latest headline in the summary", () => {
@@ -91,6 +131,44 @@ describe("Activity", () => {
     );
     assert.match(html, /data-slot="activity-headline"[^>]*>Found official sources/);
     assert.doesNotMatch(html, /1 step|1 event/);
+  });
+
+  it("does not carry an earlier headline into a newer activity without one", () => {
+    const items: ActivityItem[] = [
+      {
+        id: "skills",
+        kind: "event",
+        title: "Discovering skills",
+        status: "complete",
+        headline: "Workspace skills ready",
+      },
+      { id: "query", kind: "call", title: "Ask Genie", status: "running" },
+    ];
+    const html = renderToStaticMarkup(
+      createElement(Activity, { items, status: "running", label: "Ask Genie" }),
+    );
+    assert.doesNotMatch(html, /Workspace skills ready|data-slot="activity-headline"/);
+  });
+
+  it("shows the latest event title rather than searching older headlines", () => {
+    const html = renderToStaticMarkup(
+      createElement(Activity, {
+        items: [
+          {
+            id: "skills",
+            kind: "event",
+            title: "Discovering skills",
+            status: "complete",
+            headline: "Workspace skills ready",
+          },
+          { id: "read", kind: "event", title: "Reading sources", status: "complete" },
+        ],
+        status: "complete",
+        label: "Activity",
+      }),
+    );
+    assert.match(html, /data-slot="activity-headline"[^>]*>Reading sources/);
+    assert.doesNotMatch(html, /Workspace skills ready/);
   });
 
   it("keeps child errors reviewable without failing the running root", () => {
@@ -127,7 +205,92 @@ describe("Activity", () => {
       }),
     );
     assert.match(html, /role="alert">Could not save result/);
-    assert.match(html, /aria-expanded="false"/);
+    assert.doesNotMatch(html, /data-slot="activity-chevron"/);
+  });
+
+  for (const presentation of ["compact", "expanded", "separate"] as const) {
+    it(`does not add a one-row disclosure for a lone ${presentation} status`, () => {
+      const html = renderToStaticMarkup(
+        createElement(Activity, {
+          items: [
+            {
+              id: "skills",
+              kind: "event",
+              title: "Discovering skills",
+              status: "running",
+              headline: "Loading available workspace skills",
+            },
+          ],
+          status: "running",
+          label: "Discovering skills",
+          presentation,
+        }),
+      );
+      assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 1);
+      assert.doesNotMatch(
+        html,
+        /data-slot="activity-row"|data-slot="activity-chevron"|data-slot="activity-viewport"/,
+      );
+      assert.match(html, /Loading available workspace skills/);
+    });
+  }
+
+  it("opens a sole operation directly to its payload rather than a second disclosure", () => {
+    const html = renderToStaticMarkup(
+      createElement(Activity, {
+        items: [
+          {
+            id: "query",
+            kind: "call",
+            title: "Run query",
+            status: "complete",
+            renderDetails: () => "Query result",
+          },
+        ],
+        status: "complete",
+        label: "Run query",
+        presentation: "expanded",
+      }),
+    );
+    assert.match(html, /Query result/);
+    assert.doesNotMatch(html, /data-slot="activity-row"/);
+  });
+
+  it("skips intermediate single-child groups on the way to the details", () => {
+    const html = renderToStaticMarkup(
+      createElement(Activity, {
+        items: [
+          {
+            id: "group",
+            kind: "call",
+            title: "Research",
+            status: "complete",
+            children: [
+              {
+                id: "step",
+                kind: "call",
+                title: "Read page",
+                status: "complete",
+                children: [
+                  {
+                    id: "result",
+                    kind: "event",
+                    title: "Read page",
+                    status: "complete",
+                    renderDetails: () => "Official page content",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        status: "complete",
+        label: "Research",
+        presentation: "expanded",
+      }),
+    );
+    assert.match(html, /Official page content/);
+    assert.doesNotMatch(html, /data-slot="activity-row"/);
   });
 
   it("separates thoughts from calls while preserving full reasoning on demand", () => {

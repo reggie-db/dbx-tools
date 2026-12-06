@@ -25,7 +25,7 @@ export * as structured from "./src/structured.ts";
 export * as workflow from "./src/workflow.ts";
 export { discoverBrandAssets, discoverMobileAppVisuals } from "./src/assets.ts";
 export type { DiscoveredBrandAssets, DiscoveredMobileAppVisuals } from "./src/assets.ts";
-export { updateBrandHistory } from "./src/brand-history.ts";
+export { updateBrandHistory, editBrandHistory } from "./src/brand-history.ts";
 export { DEFAULT_GENERATOR_TIMEOUT_MS, GENERATOR_CONFIG_SCHEMA, resolveGeneratorConfig } from "./src/config.ts";
 export type { GeneratorPluginConfig, ResolvedGeneratorConfig } from "./src/config.ts";
 export { buildGeneratorDashboard, createGeneratorDashboard } from "./src/dashboard.ts";

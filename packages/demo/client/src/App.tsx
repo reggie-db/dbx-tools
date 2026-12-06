@@ -2,7 +2,11 @@ import { Button, Separator } from "@databricks/appkit-ui/react";
 import { browser, getAuthStatus } from "@dbx-tools/shared-auth";
 import { defaultBrandContext, PACKAGE_VERSION } from "@dbx-tools/shared-core";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
-import { BrowserDebugCaptureButton, useStoredState } from "@dbx-tools/ui/react";
+import {
+  BrowserDebugCaptureButton,
+  useStoredState,
+  useVisualViewportFrame,
+} from "@dbx-tools/ui/react";
 import { MastraAssistant, useMastraAssistant } from "@dbx-tools/ui-mastra/react";
 import { CircleHelpIcon, LoaderCircleIcon, LogOutIcon, PanelRightCloseIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -12,7 +16,6 @@ import {
   ChatSettingsMenu,
   useChatPreferences,
 } from "./chat-preferences.tsx";
-import { useVisualViewportFrame } from "./use-visual-viewport-frame.ts";
 
 const Brand = lazy(() => import("@/pages/Brand"));
 const Bus = lazy(() => import("@/pages/Bus"));
@@ -29,10 +32,10 @@ const DEBUG_CAPTURE_TARGETS = {
     selector: ".demo-shell",
     dataset: ["keyboardClosing", "keyboardOpen"],
     styleProperties: [
-      "--demo-viewport-top",
-      "--demo-viewport-left",
-      "--demo-viewport-width",
-      "--demo-viewport-height",
+      "--appkit-viewport-top",
+      "--appkit-viewport-left",
+      "--appkit-viewport-width",
+      "--appkit-viewport-height",
     ],
   },
   header: ".demo-header",
@@ -572,7 +575,7 @@ const GuideList = ({ title, items }: { title: string; items: readonly string[] }
 
 const App = () => {
   const frameRef = useRef<HTMLDivElement>(null);
-  useVisualViewportFrame(frameRef);
+  useVisualViewportFrame(frameRef, { inputSelector: ".aui-composer-input" });
   const [brandContext, setBrandContext] = useState(defaultBrandContext);
   const routes: RouteDef[] = [
     ...BASE_ROUTES,
@@ -615,7 +618,7 @@ const App = () => {
     // `applyToDocument` writes the brand CSS vars + sets `data-brand` (which
     // activates the inert `:root[data-brand]` token bridge) and updates the
     // page title + favicon whenever the picker changes the context.
-    <div ref={frameRef} className="demo-shell">
+    <div ref={frameRef} className="demo-shell dbx-viewport-frame">
       <BrandProvider context={brandContext} applyToDocument>
         <BrowserRouter>
           <ChatPreferencesProvider>

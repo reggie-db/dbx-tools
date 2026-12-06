@@ -50,6 +50,7 @@
   --sidebar-ring: var(--brand-color-primary);
   --font-sans: var(--brand-font-sans);
   --font-mono: var(--brand-font-mono);
+  font-family: var(--font-sans);
 }
 
 /*

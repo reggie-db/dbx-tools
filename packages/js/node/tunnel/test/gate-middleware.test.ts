@@ -320,9 +320,9 @@ describe("gate middleware", () => {
     assert.match(String(res.sentBody), /data-return-to="\/"/);
     assert.match(String(res.sentBody), /data-passkey-name-prefix="DBX Tools"/);
     assert.match(String(res.sentBody), /autocomplete="email webauthn"/);
-    assert.match(String(res.sentBody), />Sign in with a passkey</);
+    assert.match(String(res.sentBody), /id="passkey-submit"[^>]*>Passkey<\/button>/);
     assert.match(String(res.sentBody), /id="create-passkey"[^>]+checked/);
-    assert.match(String(res.sentBody), />Create passkey</);
+    assert.match(String(res.sentBody), /aria-label="Create a passkey after sign-in"/);
   });
 
   it("preserves a deep navigation path through hosted login", async () => {
@@ -354,6 +354,20 @@ describe("gate middleware", () => {
 
     assert.equal(res.statusCode, 200);
     assert.match(String(res.sentBody), /data-return-to="\/reports\/weekly\?team=data"/);
+  });
+
+  it("serves hosted login after Express strips the mounted auth path", async () => {
+    const { authMiddleware } = mount();
+    const res = makeRes();
+    const req = makeReq(PUBLIC_DOMAIN, `${AUTH_BASE_PATH}?returnTo=%2Fbrand`);
+    req.url = "/?returnTo=%2Fbrand";
+    req.headers.accept = "text/html";
+
+    await Promise.resolve(authMiddleware(req, res, () => {}));
+
+    assert.equal(res.statusCode, 200);
+    assert.match(String(res.sentBody), /<title>Sign in/);
+    assert.match(String(res.sentBody), /data-return-to="\/brand"/);
   });
 
   it("escapes a return path before embedding it in the login script", async () => {
@@ -444,6 +458,25 @@ describe("login return paths", () => {
     assert.match(html, /data-return-to="\/&lt;\/script&gt;/);
     assert.doesNotMatch(html, /data-passkey-name-prefix="Example"><script>/);
     assert.match(html, /data-passkey-name-prefix="Example&quot;&gt;&lt;script&gt;/);
+  });
+
+  it("places passkey sign-in below Send code and enrollment on the code screen", () => {
+    const html = loginPageHtml({ brandName: "Example", returnTo: "/" });
+    assert.match(
+      html,
+      /id="email-submit"[^>]*>Send code<\/button>\s*<button id="passkey-submit" class="passkey" type="button" hidden>Passkey<\/button>/,
+    );
+    assert.match(html, /autocomplete="email webauthn"/);
+    assert.match(html, /autocomplete="one-time-code"/);
+    assert.match(
+      html,
+      /id="code-form"[^>]*>[\s\S]*?<input id="code"[^>]*>\s*<label id="create-passkey-option" class="passkey-option"[^>]*hidden>\s*<span>Create passkey<\/span>/,
+    );
+    assert.match(
+      html,
+      /id="create-passkey"[^>]*type="checkbox"[^>]*role="switch"[^>]*aria-label="Create a passkey after sign-in"[^>]*checked/,
+    );
+    assert.doesNotMatch(html, /class="field"|class="passkey"[^>]*aria-label/);
   });
 });
 

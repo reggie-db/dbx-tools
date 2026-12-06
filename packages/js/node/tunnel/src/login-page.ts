@@ -49,7 +49,7 @@ export function loginPageHtml(options: LoginPageOptions): string {
       }
       * { box-sizing: border-box; }
       body {
-        margin: 0; min-height: 100vh; display: flex; align-items: center;
+        margin: 0; min-height: 100svh; display: flex; align-items: center;
         justify-content: center; background: var(--bg); color: var(--fg);
         font-family: system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px;
       }
@@ -57,31 +57,34 @@ export function loginPageHtml(options: LoginPageOptions): string {
         width: 100%; max-width: 360px; border: 1px solid var(--border);
         border-radius: 14px; padding: 28px; background: var(--bg);
       }
-      .logo { width: 40px; height: 40px; display: block; margin: 0 0 14px; }
-      h1 { font-size: 18px; margin: 0 0 4px; }
-      p.sub { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
-      label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+      .logo { width: 32px; height: 32px; display: block; margin: 0 0 16px; }
+      h1 { font-size: 20px; line-height: 1.4; margin: 0 0 24px; letter-spacing: -0.02em; }
+      label { display: block; font-size: 13px; color: var(--fg); margin: 0 0 8px; }
       input {
-        width: 100%; padding: 10px 12px; font-size: 15px; border-radius: 9px;
+        width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; font: inherit; font-size: 16px; border-radius: 9px;
         border: 1px solid var(--border); background: var(--field); color: var(--fg);
       }
       input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-      .choice {
-        display: flex; align-items: center; gap: 8px; margin: 12px 0 0;
-        color: var(--fg); cursor: pointer;
-      }
-      .choice[hidden] { display: none; }
-      .choice input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-      .choice span { font-size: 13px; }
       button {
-        width: 100%; margin-top: 16px; padding: 10px 12px; font-size: 15px;
+        width: 100%; min-height: 44px; margin-top: 16px; padding: 10px 12px; font: inherit; font-size: 15px;
         font-weight: 600; border: 0; border-radius: 9px; background: var(--accent);
         color: var(--accent-fg); cursor: pointer;
       }
-      button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+      .passkey {
+        margin-top: 8px; background: transparent; color: var(--muted); font-weight: 400;
+      }
+      .passkey:hover { background: var(--field); color: var(--fg); }
+      .passkey-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: 8px 0 0; cursor: pointer; }
+      .passkey-switch { width: 32px; height: 20px; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--border); }
+      .passkey-switch::after { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); }
+      .passkey-option input:checked + .passkey-switch { background: var(--accent); border-color: var(--accent); }
+      .passkey-option input:checked + .passkey-switch::after { transform: translateX(12px); }
+      .passkey-option:has(input:disabled) { opacity: 0.6; cursor: default; }
+      button:focus-visible, .passkey-option input:focus-visible + .passkey-switch { outline: 2px solid var(--accent); outline-offset: 3px; }
+      .sr-only { position: absolute; width: 1px; min-height: 0; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
       button:disabled { opacity: 0.6; cursor: default; }
-      button[hidden] { display: none; }
-      .msg { margin-top: 14px; font-size: 13px; min-height: 18px; }
+      [hidden] { display: none !important; }
+      .msg { margin-top: 14px; font-size: 13px; line-height: 1.5; min-height: 20px; overflow-wrap: anywhere; color: var(--muted); }
       .msg.error { color: var(--error); }
       .hidden { display: none; }
       .back { background: none; color: var(--muted); font-weight: 400; margin-top: 8px; }
@@ -95,21 +98,21 @@ export function loginPageHtml(options: LoginPageOptions): string {
           <rect x="10" y="38" width="8" height="8" rx="1" fill="#FF3621"/><rect x="46" y="38" width="8" height="8" rx="1" fill="#FF3621"/>
         </svg>
         <h1>Sign in to ${brand}</h1>
-        <p class="sub">Use a passkey or receive a one-time code by email.</p>
 
         <form id="email-form">
           <label for="email">Email</label>
-          <input id="email" name="email" type="email" autocomplete="email webauthn" required autofocus>
+          <input id="email" name="email" type="email" autocomplete="email webauthn" placeholder="you@example.com" required autofocus>
           <button id="email-submit" type="submit">Send code</button>
-          <button id="passkey-submit" class="secondary" type="button" hidden>Sign in with a passkey</button>
+          <button id="passkey-submit" class="passkey" type="button" hidden>Passkey</button>
         </form>
 
         <form id="code-form" class="hidden">
           <label for="code">Verification code</label>
           <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required>
-          <label id="create-passkey-option" class="choice" for="create-passkey" hidden>
-            <input id="create-passkey" name="create-passkey" type="checkbox" checked>
+          <label id="create-passkey-option" class="passkey-option" for="create-passkey" hidden>
             <span>Create passkey</span>
+            <input id="create-passkey" class="sr-only" name="create-passkey" type="checkbox" role="switch" aria-label="Create a passkey after sign-in" checked>
+            <span class="passkey-switch" aria-hidden="true"></span>
           </label>
           <button id="code-submit" type="submit">Verify</button>
           <button id="back" type="button" class="back">Use a different email</button>

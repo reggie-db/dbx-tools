@@ -37,6 +37,17 @@ describe("default brand CSS", () => {
     assert.match(bridge, /--primary-foreground:\s*var\(--background\);/);
   });
 
+  it("links document and utility typography to the active brand families", () => {
+    assert.match(bridge, /--font-sans:\s*var\(--brand-font-sans\);/);
+    assert.match(bridge, /--font-mono:\s*var\(--brand-font-mono\);/);
+    assert.match(bridge, /font-family:\s*var\(--font-sans\);/);
+    const variables = brandCssVariables(
+      parseBrandContext({ typography: { sans: "Georgia, serif", mono: "Menlo, monospace" } }),
+    );
+    assert.equal(variables["--brand-font-sans"], "Georgia, serif");
+    assert.equal(variables["--brand-font-mono"], "Menlo, monospace");
+  });
+
   it("publishes optional semantic type, density, and chart variables", () => {
     const defaults = brandCssVariables(defaultBrandContext);
     assert.equal(defaults["--brand-font-body-size"], undefined);

@@ -267,6 +267,8 @@ export const ChatTranscript = ({
     pendingApprovalsByMessage,
     status,
   );
+  const activeTurnHasActivity =
+    activeAssistantIndex !== -1 && Boolean([...turnActivities.values()].at(-1)?.length);
   const showWaitingIndicator = isActiveChatStatus(status) && activeAssistantIndex === -1;
   const visibleSuggestions = messages.length === 0 ? suggestions : followUpQuestions;
   const scrollToBottomButtonRef = useRef<HTMLButtonElement>(null);
@@ -414,6 +416,7 @@ export const ChatTranscript = ({
                       message={message}
                       isLast={isLast}
                       status={status}
+                      suppressResponseStatus={activeTurnHasActivity}
                       continuation={messages[index - 1]?.role === "assistant"}
                       events={toolEventsByMessage[message.id]}
                       activity={

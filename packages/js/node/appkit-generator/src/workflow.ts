@@ -14,6 +14,7 @@ import {
   BrandVisualReferenceSchema,
   type BrandGenerationEvent,
   type BrandGenerationRequest,
+  type BrandGenerationProgressEvent,
   type BrandPackage,
 } from "@dbx-tools/shared-generator";
 import {
@@ -140,6 +141,7 @@ export function createBrandGenerationWorkflow(
     userKey: string,
     request: BrandGenerationRequest,
     generated: BrandPackage,
+    events: BrandGenerationProgressEvent[],
   ) => Promise<void>,
 ) {
   return createWorkflow({
@@ -223,17 +225,22 @@ export function createBrandGenerationWorkflow(
             throw new Error("A brand workflow requires a user resource identifier.");
           }
           const progress = await brandProgress(mastra, runId, inputData.events);
-          await rememberBrand(userKey, inputData.request, inputData.package).catch(
-            async (cause: unknown) => {
-              logger.warn("brand-history-write-failed", { runId, error: toError(cause) });
-              await progress.onProgress({
-                type: "progress",
-                stage: "synthesize",
-                status: "warning",
-                message: "Brand package is ready, but saving to history failed.",
-              });
-            },
-          );
+          await rememberBrand(
+            userKey,
+            inputData.request,
+            inputData.package,
+            inputData.events.filter(
+              (event): event is BrandGenerationProgressEvent => event.type === "progress",
+            ),
+          ).catch(async (cause: unknown) => {
+            logger.warn("brand-history-write-failed", { runId, error: toError(cause) });
+            await progress.onProgress({
+              type: "progress",
+              stage: "synthesize",
+              status: "warning",
+              message: "Brand package is ready, but saving to history failed.",
+            });
+          });
           return { ...inputData, events: progress.events };
         },
       }),

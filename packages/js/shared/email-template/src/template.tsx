@@ -32,6 +32,7 @@ export interface EmailBrand {
   accent: string;
   onAccent?: string;
   fontFamily: string;
+  monoFontFamily?: string;
   name?: string;
   logoUrl?: string;
   background?: string;
@@ -50,6 +51,7 @@ export type ResolvedEmailBrand = Required<
     | "accent"
     | "onAccent"
     | "fontFamily"
+    | "monoFontFamily"
     | "name"
     | "background"
     | "surface"
@@ -71,6 +73,7 @@ export const emailBrandFromContext = (context: BrandContext): EmailBrand => {
     accent: context.colors.primary,
     onAccent: "#ffffff",
     fontFamily: context.typography.sans,
+    monoFontFamily: context.typography.mono,
     name: context.name,
     background: context.colors.surface,
     surface: context.colors.background,
@@ -97,6 +100,7 @@ export const resolveEmailBrand = (input?: EmailBrand): ResolvedEmailBrand => {
     accent: merged.accent,
     onAccent: merged.onAccent ?? "#ffffff",
     fontFamily: merged.fontFamily,
+    monoFontFamily: merged.monoFontFamily ?? defaultBrandContext.typography.mono,
     name: merged.name ?? defaultBrandContext.name,
     background: merged.background ?? defaultBrandContext.colors.surface,
     surface: merged.surface ?? defaultBrandContext.colors.background,
@@ -158,7 +162,7 @@ export const EmailBody = ({ body, brand: brandInput }: EmailBodyProps) => {
           backgroundColor: theme.background,
           borderRadius: "5px",
           color: theme.foreground,
-          fontFamily: defaultBrandContext.typography.mono,
+          fontFamily: theme.monoFontFamily,
           fontSize: "13px",
           padding: "2px 5px",
         },
@@ -166,7 +170,7 @@ export const EmailBody = ({ body, brand: brandInput }: EmailBodyProps) => {
           backgroundColor: theme.foreground,
           borderRadius: "10px",
           color: theme.surface,
-          fontFamily: defaultBrandContext.typography.mono,
+          fontFamily: theme.monoFontFamily,
           fontSize: "13px",
           lineHeight: "1.55",
           margin: "20px 0",

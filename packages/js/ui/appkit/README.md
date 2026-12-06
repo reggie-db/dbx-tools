@@ -27,11 +27,17 @@ stays reviewable without marking a continuing run as failed. Fatal `error` text
 remains visible even when the activity is collapsed. Lists initially mount the
 latest 40 entries; earlier events stay available on demand.
 
-An item's `headline` appears beside the root label, truncated to one line; single
-step and event counts are omitted until there is more than one.
+The latest item's `headline` or title appears beside the root label, truncated to
+one line. Earlier headlines stay in history instead of carrying over into newer
+activity. Single step and event counts are omitted until there is more than one.
+Single status updates have no disclosure, and single-child groups open directly
+to their useful details rather than another identical row. Only the root activity
+indicator animates; child rows keep static status icons.
 
 Pass `progress` only for work with a known total, such as completed targets or
-fixed stages. Open-ended calls show their current status without a percentage.
+fixed stages. Progress appears inside the expanded details; collapsed rows retain
+their latest headline and an issue count. Open-ended calls show their current
+status without a percentage.
 
 The same entrypoint exports `BrowserDebugCaptureButton` and
 `useBrowserDebugCapture`. They appear only when the AppKit server publishes the
@@ -87,6 +93,11 @@ Applying this context publishes `--brand-font-body-*`,
 `--brand-section-spacing`, and optional semantic chart variables alongside the
 existing family and identity-color variables.
 
+`BrandPicker` edits text and code font stacks alongside identity and colors.
+Host styles should inherit `var(--font-sans)` rather than hard-code a body font;
+the brand bridge updates that token when the active brand changes. Font stacks
+use fonts available to the browser; the picker does not download font files.
+
 ## Authentication
 
 ```tsx
@@ -97,6 +108,11 @@ These components consume the browser-safe `@dbx-tools/shared-auth` contracts and
 the routes provided by `@dbx-tools/auth-gate`. Set `passkeyNamePrefix` on either
 component to override the server-provided prefix used before the humanized tunnel
 subdomain.
+
+The Passkey button sits below Send code. During code verification, the Create
+passkey switch controls enrollment after sign-in; it starts enabled when passkeys
+are available. Email recovery remains available when a passkey is cancelled or
+fails.
 
 ## Email
 

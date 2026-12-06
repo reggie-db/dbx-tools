@@ -105,7 +105,7 @@ describe("AssistantResponseSpinner", () => {
     assert.doesNotMatch(html, />databricks-gpt-6-luna</);
   });
 
-  it("keeps a tool-only spinner left in the same footer row", () => {
+  it("lets tool-only activity own the spinner without a duplicate footer indicator", () => {
     const html = renderToStaticMarkup(
       createElement(AssistantBubble, {
         message: {
@@ -126,7 +126,8 @@ describe("AssistantResponseSpinner", () => {
       }),
     );
 
-    assert.match(html, /Response in progress/);
+    assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 1);
+    assert.doesNotMatch(html, /Response in progress|animate-spin/);
     assert.doesNotMatch(html, /ml-auto|left-1\/2|-translate-x-1\/2/);
   });
 
@@ -190,6 +191,7 @@ describe("AssistantResponseSpinner", () => {
     );
 
     assert.match(before, /Response in progress/);
+    assert.equal((before.match(/animate-spin/g) ?? []).length, 1);
     assert.equal(after, before);
   });
 

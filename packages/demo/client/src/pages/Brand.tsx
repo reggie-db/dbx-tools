@@ -129,7 +129,6 @@ const NORTHSTAR_ICON =
 const campaignBrand = {
   accent: "#6D28D9",
   onAccent: "#FFFFFF",
-  fontFamily: "Georgia, 'Times New Roman', serif",
   name: "Northstar Sessions",
   background: "#F5F3FF",
   surface: "#FFFFFF",
@@ -139,7 +138,7 @@ const campaignBrand = {
   tagline: "Ideas for teams building what comes next.",
   website: "https://example.com/northstar",
   logoUrl: NORTHSTAR_ICON,
-} satisfies EmailBrand;
+} satisfies Omit<EmailBrand, "fontFamily">;
 
 interface BrandPageProps {
   value: BrandContext;
@@ -160,15 +159,16 @@ const BrandPage = ({ value, onChange }: BrandPageProps) => {
   return (
     <div className="brand-page min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-background">
       <div className="mx-auto max-w-6xl space-y-6 px-4 pb-6 md:px-6">
-        <BrandGenerator client={generatorClient} activeBrand={value} onApply={onChange} />
+        <BrandGenerator
+          client={generatorClient}
+          activeBrand={value}
+          onApply={onChange}
+          editor={<BrandPicker value={value} onChange={onChange} presets={SITE_PRESETS} />}
+        />
 
         <details open>
-          <summary className="cursor-pointer text-sm font-medium">
-            Theme settings and email previews
-          </summary>
+          <summary className="cursor-pointer text-sm font-medium">Email previews</summary>
           <div className="mt-5 space-y-6">
-            <BrandPicker value={value} onChange={onChange} presets={SITE_PRESETS} />
-
             <section className="space-y-4">
               <div>
                 <h2 className="text-2xl font-semibold text-foreground">Rich email templates</h2>
@@ -213,9 +213,16 @@ const BrandPage = ({ value, onChange }: BrandPageProps) => {
                       Intentionally independent from the picker for a partner or event identity.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="mx-auto max-w-3xl">
+                  <CardContent className="mx-auto w-full min-w-0 max-w-3xl">
                     <div className="rounded-2xl border border-border/70 bg-muted/30 p-2 sm:p-3">
-                      <EmailPreview email={campaignEmail} brand={campaignBrand} />
+                      <EmailPreview
+                        email={campaignEmail}
+                        brand={{
+                          ...campaignBrand,
+                          fontFamily: siteEmailBrand.fontFamily,
+                          monoFontFamily: siteEmailBrand.monoFontFamily,
+                        }}
+                      />
                     </div>
                   </CardContent>
                 </Card>

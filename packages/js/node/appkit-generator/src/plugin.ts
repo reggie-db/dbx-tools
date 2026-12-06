@@ -31,7 +31,9 @@ import {
   BrandGenerationRunResponseSchema,
   BrandPackageSchema,
   CancelBrandGenerationRequestSchema,
+  UpdateBrandHistoryRequestSchema,
   type BrandGenerationEvent,
+  type BrandGenerationProgressEvent,
   type BrandGenerationRequest,
   type BrandGenerationRun,
   type BrandHistoryEntry,
@@ -54,7 +56,7 @@ import {
 import type { Mastra } from "@mastra/core/mastra";
 import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import { getWorkflowStepOutput } from "@mastra/core/workflows";
-import { updateBrandHistory } from "./brand-history.ts";
+import { editBrandHistory, updateBrandHistory } from "./brand-history.ts";
 import {
   resolveGeneratorConfig,
   type GeneratorPluginConfig,
@@ -88,7 +90,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
   static manifest = defineManifest<"generator">(manifest);
 
   private readonly resolved: ResolvedGeneratorConfig = resolveGeneratorConfig(this.config);
-  private readonly brandHistoryWrites = new Map<string, Promise<void>>();
+  private readonly brandHistoryWrites = new Map<string, Promise<BrandHistoryEntry[]>>();
   private brandWorkflow: BrandGenerationWorkflow | undefined;
   private operations: GeneratorOperations | undefined;
   private workflow: GeneratorWorkflow | undefined;
@@ -256,6 +258,28 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
       },
     });
     this.route(router, {
+      name: "updateBrandHistory",
+      method: "put",
+      path: GENERATOR_ROUTES.brandHistory,
+      handler: async (req, res) => {
+        const parsed = UpdateBrandHistoryRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: "Enter valid saved brand changes." });
+          return;
+        }
+        const brands = await this.writeBrandHistory(this.brandHistoryUser(req), (current) => {
+          const updated = editBrandHistory(current, parsed.data);
+          return updated ?? current;
+        });
+        const entry = brands.find(({ id }) => id === parsed.data.id);
+        if (!entry) {
+          res.status(404).json({ error: "Saved brand not found." });
+          return;
+        }
+        res.json(entry);
+      },
+    });
+    this.route(router, {
       name: "generateBrand",
       method: "post",
       path: GENERATOR_ROUTES.generateBrand,
@@ -306,6 +330,12 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
     return withProcessLock([BRAND_WORKFLOW_KEY, userKey], async () => {
       const previous = await this.latestBrandRun(userKey);
       if (previous?.status === "running") return previous;
+      if (
+        request.historyId &&
+        !(await this.readBrandHistory(userKey)).some(({ id }) => id === request.historyId)
+      ) {
+        throw new Error("Saved brand not found.");
+      }
       const run = await this.requireBrandWorkflow().createRun({ resourceId: userKey });
       await run.startAsync({
         inputData: request,
@@ -435,27 +465,33 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
     userKey: string,
     request: BrandGenerationRequest,
     brandPackage: BrandPackage,
+    events: BrandGenerationProgressEvent[],
   ): Promise<void> {
-    const previous = this.brandHistoryWrites.get(userKey) ?? Promise.resolve();
+    await this.writeBrandHistory(userKey, (current) =>
+      updateBrandHistory(current, request, brandPackage, BRAND_HISTORY_LIMIT, undefined, events),
+    );
+  }
+
+  private async writeBrandHistory(
+    userKey: string,
+    update: (current: BrandHistoryEntry[]) => BrandHistoryEntry[],
+  ): Promise<BrandHistoryEntry[]> {
+    const previous = this.brandHistoryWrites.get(userKey) ?? Promise.resolve([]);
     const write = previous
       .catch(() => undefined)
       .then(async () => {
         const cache = CacheManager.getInstanceSync();
-        const brands = updateBrandHistory(
-          await this.readBrandHistory(userKey),
-          request,
-          brandPackage,
-          BRAND_HISTORY_LIMIT,
-        );
+        const brands = update(await this.readBrandHistory(userKey));
         await cache.set(
           this.brandHistoryKey(userKey),
           BrandHistoryResponseSchema.parse({ brands }),
           { ttl: BRAND_HISTORY_TTL_SECONDS },
         );
+        return brands;
       });
     this.brandHistoryWrites.set(userKey, write);
     try {
-      await write;
+      return await write;
     } finally {
       if (this.brandHistoryWrites.get(userKey) === write) this.brandHistoryWrites.delete(userKey);
     }

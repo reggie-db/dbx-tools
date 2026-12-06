@@ -39,6 +39,12 @@ The generated package contains:
 The optional website disambiguates similarly named brands and is placed first
 in the source candidates. Omit it when the brand has one clear public identity.
 
+Saved brands retain their research events for later inspection. To research changes
+to an existing saved brand, pass its `historyId` with the new request. Successful
+updates replace that entry without creating a second brand; failed runs leave the
+saved package unchanged. Manual changes through `updateBrandHistory()` retain the
+original research sources and build events.
+
 ## Give the tools to an agent
 
 The plugin implements AppKit's `ToolProvider`. A native AppKit agent can opt in

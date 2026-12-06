@@ -66,10 +66,12 @@ const issueItems = (items: readonly ActivityItem[]): ActivityItem[] =>
     return children.length ? children : isIssue(item) ? [item] : [];
   });
 
-const StatusIcon = ({ status }: { status: ActivityStatus }) => {
+const StatusIcon = ({ status, busy = false }: { status: ActivityStatus; busy?: boolean }) => {
   const Icon =
     status === "running"
-      ? LoaderCircle
+      ? busy
+        ? LoaderCircle
+        : Circle
       : status === "complete"
         ? Check
         : status === "error"
@@ -77,7 +79,14 @@ const StatusIcon = ({ status }: { status: ActivityStatus }) => {
           : status === "warning"
             ? AlertTriangle
             : Circle;
-  return <Icon aria-hidden="true" data-slot="activity-icon" data-status={status} />;
+  return (
+    <Icon
+      aria-hidden="true"
+      data-slot="activity-icon"
+      data-status={status}
+      data-spinning={status === "running" && busy ? true : undefined}
+    />
+  );
 };
 
 function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean }) {
@@ -104,10 +113,7 @@ function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean
           <CollapsibleContent>
             {open ? (
               <div data-slot="activity-details">
-                {item.renderDetails?.()}
-                {item.children?.length ? (
-                  <ActivityList items={item.children} expanded={expanded} />
-                ) : null}
+                <ActivityDetails item={item} expanded={expanded} />
               </div>
             ) : null}
           </CollapsibleContent>
@@ -116,6 +122,32 @@ function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean
         <div data-slot="activity-row">{header}</div>
       )}
     </li>
+  );
+}
+
+function ActivityDetails({ item, expanded }: { item: ActivityItem; expanded: boolean }) {
+  if (!item.renderDetails && item.children?.length === 1) {
+    const child = item.children[0]!;
+    return (
+      <>
+        {isIssue(item) ? <p data-slot="activity-row-description">{item.title}</p> : null}
+        {item.description &&
+        item.description !== child.title &&
+        item.description !== child.description ? (
+          <p data-slot="activity-row-description">{item.description}</p>
+        ) : null}
+        <ActivityDetails item={child} expanded={expanded} />
+      </>
+    );
+  }
+  return (
+    <>
+      {item.renderDetails?.()}
+      {item.children?.length ? <ActivityList items={item.children} expanded={expanded} /> : null}
+      {!item.renderDetails && !item.children?.length ? (
+        <p data-slot="activity-row-description">{item.description ?? item.title}</p>
+      ) : null}
+    </>
   );
 }
 
@@ -162,13 +194,19 @@ export function Activity({
   const previousHeightRef = useRef(0);
   const prependRef = useRef(false);
   const issues = issueItems(items);
-  const expanded = presentation !== "compact" || open;
   const visible = issuesOnly ? issues : items;
+  const singleItem = visible.length === 1 ? visible[0] : undefined;
+  const expandable =
+    items.length > 1 ||
+    Boolean(singleItem?.children?.length || singleItem?.renderDetails || progress);
+  const expanded = expandable && (presentation !== "compact" || open);
   const thoughts = visible.filter((item) => item.kind === "thought");
   const calls = visible.filter((item) => item.kind !== "thought");
   const callCount = items.filter((item) => item.kind === "call").length;
   const thoughtCount = items.filter((item) => item.kind === "thought").length;
-  const headline = [...items].reverse().find((item) => item.headline)?.headline;
+  const latestItem = items.at(-1);
+  const headline =
+    latestItem?.headline ?? (latestItem?.title !== label ? latestItem?.title : undefined);
   const counts = [
     callCount > 1 ? `${callCount} steps` : "",
     thoughtCount > 1 ? `${thoughtCount} thoughts` : "",
@@ -200,7 +238,7 @@ export function Activity({
 
   const summary = (
     <>
-      <StatusIcon status={status} />
+      <StatusIcon status={status} busy />
       <span data-slot="activity-summary-copy">
         <span data-slot="activity-label" data-running={status === "running"}>
           {label}
@@ -212,7 +250,17 @@ export function Activity({
         ) : null}
         {counts ? <span data-slot="activity-meta">{counts}</span> : null}
       </span>
-      {presentation === "compact" && items.length ? (
+      {issues.length && !expanded ? (
+        <span
+          data-slot="activity-issue-count"
+          role="img"
+          aria-label={`${issues.length} ${issues.length === 1 ? "issue" : "issues"}${status === "running" ? " · continuing" : ""}`}
+        >
+          <AlertTriangle aria-hidden="true" />
+          {issues.length}
+        </span>
+      ) : null}
+      {presentation === "compact" && expandable ? (
         <ChevronDown aria-hidden="true" data-slot="activity-chevron" />
       ) : null}
     </>
@@ -227,7 +275,7 @@ export function Activity({
       data-status={status}
       data-presentation={presentation}
     >
-      {presentation === "compact" && items.length ? (
+      {presentation === "compact" && expandable ? (
         <CollapsibleTrigger data-slot="activity-summary">{summary}</CollapsibleTrigger>
       ) : (
         <div data-slot="activity-summary">{summary}</div>
@@ -236,7 +284,7 @@ export function Activity({
         {label}
         {headline && headline !== label ? ` · ${headline}` : ""}
       </span>
-      {progress && progress.total > 0 ? (
+      {expanded && progress && progress.total > 0 ? (
         <div data-slot="activity-progress">
           <span>{progress.label}</span>
           <span>
@@ -249,7 +297,7 @@ export function Activity({
           />
         </div>
       ) : null}
-      {issues.length ? (
+      {expanded && issues.length ? (
         <button
           type="button"
           data-slot="activity-issues"
@@ -299,7 +347,9 @@ export function Activity({
               {issuesOnly ? (
                 <p data-slot="activity-section-label">Issues · {issues.length}</p>
               ) : null}
-              {presentation === "separate" && !issuesOnly ? (
+              {singleItem ? (
+                <ActivityDetails item={singleItem} expanded={presentation === "expanded"} />
+              ) : presentation === "separate" && !issuesOnly ? (
                 <>
                   {thoughts.length ? (
                     <section aria-label="Thoughts">

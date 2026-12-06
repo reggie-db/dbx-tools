@@ -286,10 +286,12 @@ export function loginReturnTo(req: IncomingMessage): string {
 }
 
 /** Whether this request asks for the hosted login document itself. */
-export function wantsHostedLogin(req: IncomingMessage): boolean {
+export function wantsHostedLogin(
+  req: Pick<IncomingMessage, "method" | "url" | "headers"> & { originalUrl?: string },
+): boolean {
   const method = (req.method ?? "GET").toUpperCase();
   if (method !== "GET" && method !== "HEAD") return false;
-  const path = (req.url ?? "/").split("?")[0] ?? "/";
+  const path = (req.originalUrl ?? req.url ?? "/").split("?")[0] ?? "/";
   return path === AUTH_BASE_PATH && String(req.headers.accept ?? "").includes("text/html");
 }
 
