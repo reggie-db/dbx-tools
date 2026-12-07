@@ -239,7 +239,10 @@ async def test_reranker_correlates_out_of_order_passage_requests():
         assert [outcome.usage.input_tokens for _, outcome in observer.outcomes] == [2, 1]
 
 
-async def test_cancellation_stops_queued_admission_and_idle_waits_for_settlement(monkeypatch):
+@pytest.mark.parametrize("repeated_cancel", [False, True])
+async def test_cancellation_stops_queued_admission_and_idle_waits_for_settlement(
+    monkeypatch, repeated_cancel
+):
     from graphiti_core import helpers
 
     monkeypatch.setattr(helpers, "SEMAPHORE_LIMIT", 1)
@@ -260,6 +263,10 @@ async def test_cancellation_stops_queued_admission_and_idle_waits_for_settlement
         await asyncio.sleep(0)
         assert not idle.done()
         assert len(observer.intents) == 1
+        if repeated_cancel:
+            running.cancel()
+            await asyncio.sleep(0)
+            assert not running.done()
         observer.release_settlement.set()
         with pytest.raises(asyncio.CancelledError):
             await running

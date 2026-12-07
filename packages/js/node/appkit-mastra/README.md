@@ -35,6 +35,39 @@ The [AppKit and Mastra guide](../../../../docs/appkit-mastra.md) covers agent
 registration, workflows, memory, skills, Genie, charts, feedback, MCP, routes,
 and configuration.
 
+## Chat diagnostics
+
+Mastra assistant messages link to their exact MLflow trace when the viewer can
+read the configured experiment. The server persists the trace identity with
+completed messages, so the link and trace feedback remain available after a
+history reload. Legacy messages without trace identity show no trace action.
+A Mastra turn that calls Genie still opens its Mastra trace.
+
+Direct Genie chats instead offer **Open Genie conversation** to confirmed
+managers of the configured space. Authorization uses the signed-in user's OBO
+identity and the existing `genie` API scope; no extra permissions scope or
+service-principal fallback is used. The capability result is cached for 30
+seconds per user, token identity, workspace, and space. Denied, unsupported,
+canceled, or failed checks hide the action without blocking chat or history.
+
+## Trace destinations
+
+To override an experiment-linked trace destination, set
+`MLFLOW_UC_TRACE_PREFIX=catalog.schema.prefix`, or set all three of
+`MLFLOW_UC_CATALOG`, `MLFLOW_UC_SCHEMA`, and `MLFLOW_UC_TABLE_PREFIX`.
+The separate variables take precedence when any is present; partial or invalid
+explicit configuration disables promotion rather than falling back to another
+destination. With no explicit destination, experiment-linked discovery applies.
+Invalid explicit configuration emits one actionable warning; chat and raw OTLP
+span export remain independent.
+
+On Databricks Apps, AppKit remains the only OpenTelemetry provider. Trace-info
+promotion runs asynchronously with bounded concurrency and a request timeout.
+Previews contain at most 8,000 characters of user and assistant text; structured
+tool results and raw stream envelopes are excluded. Session, user, model, Genie
+use, authentication mode, status, duration, and configured tags accompany the
+trace. Export flushing runs only during graceful shutdown, never after a turn.
+
 ## Reference
 
 - [Generated API reference](https://docs.dbx.tools/api/appkit-mastra/)

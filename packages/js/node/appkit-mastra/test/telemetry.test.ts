@@ -94,13 +94,13 @@ describe("textOnlyChatInput", () => {
     );
   });
 
-  it("preserves structured and multi-message input as JSON", () => {
+  it("selects the last user text without serializing structured payloads", () => {
     assert.equal(
       textOnlyChatInput([
         { role: "user", content: "first" },
         { role: "assistant", content: "second" },
       ]),
-      undefined,
+      "first",
     );
     assert.equal(
       textOnlyChatInput([

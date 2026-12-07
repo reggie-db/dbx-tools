@@ -28,7 +28,7 @@ export type { ChartChrome } from "./src/support/chart-theme.ts";
 export { downloadFile } from "./src/support/download.ts";
 export { exportChat, messageText } from "./src/support/export.ts";
 export type { ExportFormat, ExportBrand, EmbedResolver, ExportChatOptions } from "./src/support/export.ts";
-export { GenieChatClient } from "./src/support/genie-client.ts";
+export { GenieChatClient, useGenieDiagnosticLink } from "./src/support/genie-client.ts";
 export { MastraChatRequestError, MastraPluginClient, useMastraConfig, useMastraClient, useMastraMlflowExperiment, useMastraModels, useMastraDefaultModel, useMastraSuggestions, useMastraThreads, useChartFetch, useStatementFetch, useVisualizationFetch } from "./src/support/mastra-client.ts";
 export type { MastraStreamResponse, MastraMemoryThread, ByIdFetchState } from "./src/support/mastra-client.ts";
 export { messageTextFromParts } from "./src/support/message-text.ts";

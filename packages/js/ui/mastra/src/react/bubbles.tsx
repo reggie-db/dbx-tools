@@ -7,6 +7,7 @@ import {
   ItemMedia,
   cn,
 } from "@databricks/appkit-ui/react";
+import type { DiagnosticDestination } from "@dbx-tools/shared-mastra";
 import { EmailFieldRow, joinAddresses } from "@dbx-tools/ui/email/react";
 import {
   CopyButton,
@@ -382,7 +383,7 @@ type AssistantBubbleProps = {
   /** Last thumbs the user left on this message, for highlighting. */
   feedbackValue?: FeedbackValue;
   /** MLflow trace link shown only to viewers with `CAN_READ` or higher. */
-  mlflowTraceUrl?: string;
+  diagnosticDestination?: DiagnosticDestination;
   /** Selected route and usage rendered in the assistant footer. */
   selectedModelActivity?: SelectedModelActivity;
   /** Whether this selected route belongs to the active streaming turn. */
@@ -411,7 +412,7 @@ export const AssistantBubble = ({
   feedbackMode,
   feedbackRequest,
   feedbackValue,
-  mlflowTraceUrl,
+  diagnosticDestination,
   selectedModelActivity,
   selectedModelActive = false,
   showSelectedModel = false,
@@ -444,7 +445,8 @@ export const AssistantBubble = ({
       hasText || activityItems.length > 0 || pendingApprovals.length > 0,
     );
   const hasFooterActions =
-    hasText && (isLast || Boolean(onExport) || Boolean(onFeedback) || Boolean(mlflowTraceUrl));
+    hasText &&
+    (isLast || Boolean(onExport) || Boolean(onFeedback) || Boolean(diagnosticDestination?.url));
   const showTurnActivity =
     selectedModelActivity !== undefined &&
     (showSelectedModel || normalizeChatMetrics(metrics).length > 0);
@@ -466,9 +468,25 @@ export const AssistantBubble = ({
           {...(feedbackValue ? { value: feedbackValue } : {})}
         />
       )}
-      {hasText && mlflowTraceUrl && (
-        <IconTooltipButton tooltip="Open MLflow trace" asChild>
-          <a href={mlflowTraceUrl} target="_blank" rel="noreferrer">
+      {hasText && diagnosticDestination?.url && (
+        <IconTooltipButton
+          tooltip={
+            diagnosticDestination.owner === "genie"
+              ? "Open Genie conversation"
+              : "Open MLflow trace"
+          }
+          asChild
+        >
+          <a
+            href={diagnosticDestination.url}
+            aria-label={
+              diagnosticDestination.owner === "genie"
+                ? "Open Genie conversation"
+                : "Open MLflow trace"
+            }
+            target="_blank"
+            rel="noreferrer noopener"
+          >
             <BugIcon className="size-3" />
           </a>
         </IconTooltipButton>

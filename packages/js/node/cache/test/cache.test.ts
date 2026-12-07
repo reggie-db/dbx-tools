@@ -1,9 +1,10 @@
+import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, describe, it } from "node:test";
+import { after, afterEach, beforeEach, describe, it } from "node:test";
 import type { KeyvStoreAdapter } from "cacheable";
 import { Keyv } from "keyv";
 import { KeyvFile } from "keyv-file";
@@ -41,6 +42,9 @@ class CountingStore extends EventEmitter implements KeyvStoreAdapter {
 }
 
 describe("createCache", () => {
+  beforeEach(() => setSystemTime(new Date("2026-12-06T15:00:00Z")));
+  afterEach(() => setSystemTime());
+
   it("uses the package-owned Keyv constructor for both cache levels", async () => {
     const cache = createCache({
       levels: [{ store: new CountingStore() }],
@@ -141,7 +145,7 @@ describe("createCache", () => {
       ),
       true,
     );
-    await delay(5);
+    setSystemTime(Date.now() + 5);
 
     const refresh = async (): Promise<boolean> => {
       calls += 1;
@@ -180,7 +184,7 @@ describe("createCache", () => {
       }),
       "old",
     );
-    await delay(10);
+    setSystemTime(Date.now() + 10);
     assert.equal(
       await getOrSet(cache, "catalog", async () => "fresh", {
         ttl: "1h",
@@ -195,7 +199,7 @@ describe("createCache", () => {
     const cache = createCache();
     const options = { ttl: "1h", refreshAfterWrite: 1 } as const;
     assert.equal(await getOrSet(cache, "catalog", async () => "old", options), "old");
-    await delay(5);
+    setSystemTime(Date.now() + 5);
 
     assert.equal(
       await getOrSet(
@@ -208,9 +212,8 @@ describe("createCache", () => {
       ),
       "old",
     );
-    await delay(5);
-    assert.equal(await cache.get("catalog"), "old");
     await closeCache(cache);
+    assert.equal(await cache.get("catalog"), "old");
   });
 
   it("waits for an active background refresh before closing", async () => {
@@ -218,7 +221,7 @@ describe("createCache", () => {
     const options = { ttl: "1h", refreshAfterWrite: 1 } as const;
     let finishRefresh: ((value: string) => void) | undefined;
     assert.equal(await getOrSet(cache, "catalog", async () => "old", options), "old");
-    await delay(5);
+    setSystemTime(Date.now() + 5);
 
     assert.equal(
       await getOrSet(
@@ -269,14 +272,8 @@ describe("projectCache", () => {
   });
 });
 
-function delay(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
 async function waitFor(predicate: () => Promise<boolean>): Promise<void> {
-  const deadline = Date.now() + 1_000;
   while (!(await predicate())) {
-    if (Date.now() >= deadline) throw new Error("Timed out waiting for cache refresh");
-    await delay(5);
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }

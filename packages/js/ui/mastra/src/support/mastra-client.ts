@@ -10,6 +10,7 @@ import {
   type MastraSuggestionGenerationRequest,
   type StatementData,
   type FeedbackDestination,
+  type DiagnosticOwner,
   MastraFeedbackResponseSchema,
   MastraMlflowExperimentResponseSchema,
   MODEL_OVERRIDE_HEADER,
@@ -116,6 +117,8 @@ export class MastraPluginClient extends MastraClient {
   readonly threadRename: boolean = true;
   /** Whether a chat may attach files to a turn. */
   readonly attachments: boolean = true;
+  /** System owning diagnostic navigation, regardless of tools used or feedback mode. */
+  readonly diagnosticOwner: DiagnosticOwner = "mlflow";
 
   constructor(config: MastraClientConfig) {
     super({
@@ -596,7 +599,7 @@ export class MastraPluginClient extends MastraClient {
   /**
    * Resolve the configured MLflow experiment for the active viewer.
    * The server returns a URL only when that viewer has effective
-   * `CAN_MANAGE`; inability to determine access resolves to `null`.
+   * `CAN_READ`; inability to determine access resolves to `null`.
    */
   async mlflowExperiment(signal?: AbortSignal): Promise<MastraMlflowExperimentResponse> {
     return this.getJson(
@@ -795,43 +798,41 @@ export const useMastraClient = (): MastraPluginClient => {
  * all degrade to no link.
  */
 export const useMastraMlflowExperiment = (
+  client: MastraPluginClient,
   enabled = true,
 ): { url: string | null; tracePrefix: string | null; loading: boolean } => {
-  const client = useMastraClient();
-  const [url, setUrl] = useState<string | null>(null);
-  const [tracePrefix, setTracePrefix] = useState<string | null>(null);
-  const [loading, setLoading] = useState(enabled);
+  const [resolved, setResolved] = useState<{
+    client: MastraPluginClient;
+    result: Awaited<ReturnType<MastraPluginClient["mlflowExperiment"]>>;
+  }>();
 
   useEffect(() => {
     if (!enabled) {
-      setUrl(null);
-      setTracePrefix(null);
-      setLoading(false);
+      setResolved(undefined);
       return;
     }
     const controller = new AbortController();
-    setLoading(true);
     client
       .mlflowExperiment(controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) {
-          setUrl(result.url);
-          setTracePrefix(result.tracePrefix);
+          setResolved({ client, result });
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setUrl(null);
-          setTracePrefix(null);
+          setResolved({ client, result: { url: null, tracePrefix: null } });
         }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [client, enabled]);
 
-  return { url, tracePrefix, loading };
+  const result = enabled && resolved?.client === client ? resolved.result : undefined;
+  return {
+    url: result?.url ?? null,
+    tracePrefix: result?.tracePrefix ?? null,
+    loading: enabled && !result,
+  };
 };
 
 /**

@@ -38,7 +38,7 @@ import {
   withBrowserMessageTimestamps,
 } from "../support/browser-transcript.ts";
 import type { EmbedResolver, ExportFormat } from "../support/export.ts";
-import { GenieChatClient } from "../support/genie-client.ts";
+import { GenieChatClient, useGenieDiagnosticLink } from "../support/genie-client.ts";
 import {
   useMastraClient,
   useMastraConfig,
@@ -429,7 +429,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   const feedbackModes = enableFeedback ? mastraClient.feedbackModes : [];
   const feedbackAvailable = feedbackModes.length > 0;
   const { url: mlflowExperimentUrl, tracePrefix: mlflowTracePrefix } = useMastraMlflowExperiment(
-    feedbackModes.includes("mlflow"),
+    mastraClient,
+    mastraClient.diagnosticOwner === "mlflow",
   );
   const [resourceScope, setResourceScope] = useState<string | null>(null);
   useEffect(() => {
@@ -709,6 +710,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     updateSession,
     writeMessages,
   });
+  const genieConversationUrl = useGenieDiagnosticLink(genieClient, activeThreadId);
   const submitFeedback = useChatFeedback({
     activeKey,
     feedbackByMessage: activeSession.feedbackByMessage,
@@ -1844,15 +1846,19 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           onExportMessage: exportMessage,
         }
       : {}),
+    feedbackByMessage: activeSession.feedbackByMessage,
+    diagnosticDestination: {
+      owner: mastraClient.diagnosticOwner,
+      url: genieConversationUrl ?? null,
+    },
+    ...(mlflowExperimentUrl ? { mlflowExperimentUrl } : {}),
+    ...(mlflowTracePrefix ? { mlflowTracePrefix } : {}),
     // Feedback: choose per message. Genie results use their message identity;
     // other responses require an MLflow trace id.
     ...(feedbackAvailable
       ? {
           feedbackModes: [...feedbackModes],
-          feedbackByMessage: activeSession.feedbackByMessage,
           onFeedback: submitFeedback,
-          ...(mlflowExperimentUrl ? { mlflowExperimentUrl } : {}),
-          ...(mlflowTracePrefix ? { mlflowTracePrefix } : {}),
         }
       : {}),
   };

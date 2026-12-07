@@ -46,15 +46,21 @@ import {
   DEFAULT_FEEDBACK_NAME,
   DEFAULT_COMMENT_NAME,
 } from "@dbx-tools/shared-mastra";
-import { TraceLocationType, TraceMetadataKey } from "@mlflow/core";
+import { TraceLocationType, TraceMetadataKey, type UnityCatalogLocation } from "@mlflow/core";
+import {
+  ucLocationFromExperimentTags,
+  DATABRICKS_TRACE_DESTINATION_PATH_TAG,
+  DATABRICKS_TRACE_SPAN_STORAGE_TABLE_TAG,
+} from "@mlflow/core/dist/core/destination.js";
 import { TraceInfo } from "@mlflow/core/dist/core/entities/trace_info.js";
+import { ucTablePrefixLocationString } from "@mlflow/core/dist/core/entities/trace_location.js";
 import { TraceState } from "@mlflow/core/dist/core/entities/trace_state.js";
 import type { Context } from "@opentelemetry/api";
 import type { ReadableSpan, Span as SdkSpan, SpanProcessor } from "@opentelemetry/sdk-trace-base";
 import type { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import { z } from "zod";
 import { configuredMlflowExperiment } from "./config.ts";
-import { databricksFetch, readResponseJson, readResponseText } from "./rest.ts";
+import { databricksFetch, readResponseJson } from "./rest.ts";
 import { APPKIT_AGENT_TRACE_ROOT_ATTR } from "./trace-attributes.ts";
 
 const logger = log.logger("mastra/mlflow");
@@ -71,6 +77,9 @@ let appMlflowTraceInfoRequestInitStarted = false;
 let appMlflowTraceInfoClient: WorkspaceClient | undefined;
 let appMlflowTracePrefix: string | undefined;
 const pendingAppMlflowTraceInfo = new Set<Promise<void>>();
+const MAX_PENDING_TRACE_PROMOTIONS = 32;
+const TRACE_PROMOTION_TIMEOUT_MS = 5_000;
+let invalidTraceDestinationReported = false;
 
 const NOISY_INSTRUMENTATION_SCOPES = new Set([
   "@opentelemetry/instrumentation-express",
@@ -138,11 +147,6 @@ export class AgentTraceSpanProcessor implements SpanProcessor {
 /** Workspace client carried on an AppKit execution context. */
 type WorkspaceClient = WorkspaceClientLike;
 
-/** Experiment tag Databricks stores as `catalog.schema.table_prefix`. */
-const TRACE_DESTINATION_PATH_TAG = "mlflow.experiment.databricksTraceDestinationPath";
-/** Experiment tag naming the OTel spans table (`catalog.schema.{prefix}_otel_spans`). */
-const TRACE_SPAN_STORAGE_TABLE_TAG = "mlflow.experiment.databricksTraceSpanStorageTable";
-
 /**
  * Cached UC table prefix resolved from the experiment. `loaded` distinguishes
  * "not fetched yet" from "fetched, experiment has no UC location". Network
@@ -151,12 +155,37 @@ const TRACE_SPAN_STORAGE_TABLE_TAG = "mlflow.experiment.databricksTraceSpanStora
 let loadedUcPrefix: { prefix: string | undefined } | undefined;
 
 /** Strip the `trace:/` URI wrapper and trailing slashes from a UC prefix. */
+const UcTracePrefixSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/^trace:\//, "").replace(/\/+$/, ""))
+  .pipe(z.string().regex(/^[^./\s]+\.[^./\s]+\.[^./\s]+$/))
+  .describe("Fully qualified Unity Catalog trace destination in catalog.schema.prefix form.");
+
 function normalizeUcPrefix(raw: string | undefined): string | undefined {
-  const value = raw
-    ?.trim()
-    .replace(/^trace:\//, "")
-    .replace(/\/+$/, "");
-  return value || undefined;
+  const parsed = UcTracePrefixSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function configuredUcTracePrefix(): string | null | undefined {
+  const segments = [
+    process.env.MLFLOW_UC_CATALOG,
+    process.env.MLFLOW_UC_SCHEMA,
+    process.env.MLFLOW_UC_TABLE_PREFIX,
+  ];
+  const raw = segments.some((value) => value !== undefined)
+    ? segments.map((value) => value?.trim() ?? "").join(".")
+    : process.env.MLFLOW_UC_TRACE_PREFIX;
+  if (raw === undefined) return undefined;
+  const prefix = normalizeUcPrefix(raw);
+  if (prefix) return prefix;
+  if (!invalidTraceDestinationReported) {
+    invalidTraceDestinationReported = true;
+    logger.warn(
+      "MLflow trace promotion disabled: configure catalog.schema.prefix with MLFLOW_UC_TRACE_PREFIX or all of MLFLOW_UC_CATALOG, MLFLOW_UC_SCHEMA, MLFLOW_UC_TABLE_PREFIX.",
+    );
+  }
+  return null;
 }
 
 /**
@@ -199,9 +228,11 @@ function experimentTagMap(raw: unknown): Map<string, string> {
  */
 export function ucTracePrefixFromExperimentTags(rawTags: unknown): string | undefined {
   const tags = experimentTagMap(rawTags);
-  const destination = normalizeUcPrefix(tags.get(TRACE_DESTINATION_PATH_TAG));
-  if (destination && destination.split(".").length >= 3) return destination;
-  return prefixFromSpanTable(tags.get(TRACE_SPAN_STORAGE_TABLE_TAG));
+  const destination = normalizeUcPrefix(tags.get(DATABRICKS_TRACE_DESTINATION_PATH_TAG));
+  return (
+    destination ??
+    normalizeUcPrefix(prefixFromSpanTable(tags.get(DATABRICKS_TRACE_SPAN_STORAGE_TABLE_TAG)))
+  );
 }
 
 /** Drop the in-process UC prefix cache (tests). */
@@ -223,23 +254,23 @@ export function mlflowAssessmentTraceId(traceId: string, prefix?: string): strin
 }
 
 async function resolveUcTracePrefix(client: WorkspaceClient): Promise<string | undefined> {
-  const fromEnv = normalizeUcPrefix(process.env.MLFLOW_UC_TRACE_PREFIX);
-  if (fromEnv) return fromEnv;
+  const fromEnv = configuredUcTracePrefix();
+  if (fromEnv !== undefined) return fromEnv ?? undefined;
   if (loadedUcPrefix) return loadedUcPrefix.prefix;
   const experiment = await fetchExperiment(client);
   if (!experiment) return undefined;
   const location = experiment.trace_location?.uc_trace_location;
   const prefix =
     ucTracePrefixFromExperimentTags(experiment.tags) ??
-    (location
-      ? [
-          location.catalog,
-          location.schema,
-          location.effective_table_prefix ?? location.table_prefix,
-        ]
-          .filter(Boolean)
-          .join(".")
-      : undefined);
+    normalizeUcPrefix(
+      location
+        ? [
+            location.catalog,
+            location.schema,
+            location.effective_table_prefix ?? location.table_prefix,
+          ].join(".")
+        : undefined,
+    );
   loadedUcPrefix = { prefix };
   return prefix;
 }
@@ -257,20 +288,12 @@ export async function mlflowUcTracePrefix(client: WorkspaceClient): Promise<stri
 const assessmentsPath = (traceId: string): string =>
   `/api/3.0/mlflow/traces/${encodeURIComponent(traceId)}/assessments`;
 
-interface UcTraceLocation {
-  catalog: string;
-  schema: string;
-  tablePrefix: string;
-  location: string;
-}
-
-function ucTraceLocation(prefix: string | undefined): UcTraceLocation | undefined {
-  const parts = normalizeUcPrefix(prefix)?.split(".");
-  if (!parts || parts.length < 3) return undefined;
-  const [catalog, schema, ...tablePrefixParts] = parts;
-  const tablePrefix = tablePrefixParts.join(".");
-  if (!catalog || !schema || !tablePrefix) return undefined;
-  return { catalog, schema, tablePrefix, location: parts.join(".") };
+function ucTraceLocation(prefix: string | undefined): UnityCatalogLocation | undefined {
+  const normalized = normalizeUcPrefix(prefix);
+  return normalized
+    ? (ucLocationFromExperimentTags({ [DATABRICKS_TRACE_DESTINATION_PATH_TAG]: normalized }) ??
+        undefined)
+    : undefined;
 }
 
 function ucAssessmentsPath(location: string, traceId: string): string {
@@ -387,26 +410,8 @@ export function directMlflowTrackingUri(): string | undefined {
 }
 
 /** Parse the optional UC table-prefix location used by direct local tracing. */
-export function directMlflowTraceLocation():
-  { catalogName: string; schemaName: string; tablePrefix: string } | undefined {
-  const catalogName = process.env.MLFLOW_UC_CATALOG?.trim();
-  const schemaName = process.env.MLFLOW_UC_SCHEMA?.trim();
-  const tablePrefix = process.env.MLFLOW_UC_TABLE_PREFIX?.trim();
-  if (catalogName && schemaName && tablePrefix) {
-    return { catalogName, schemaName, tablePrefix };
-  }
-
-  const prefix = normalizeUcPrefix(process.env.MLFLOW_UC_TRACE_PREFIX);
-  if (!prefix) return undefined;
-  const parts = prefix.split(".");
-  if (parts.length !== 3) return undefined;
-  const [prefixCatalog, prefixSchema, prefixTable] = parts;
-  if (!prefixCatalog || !prefixSchema || !prefixTable) return undefined;
-  return {
-    catalogName: prefixCatalog,
-    schemaName: prefixSchema,
-    tablePrefix: prefixTable,
-  };
+export function directMlflowTraceLocation(): UnityCatalogLocation | undefined {
+  return ucTraceLocation(configuredUcTracePrefix() ?? undefined);
 }
 
 /** Whether the local direct-to-experiment MLflow SDK has enough configuration. */
@@ -426,6 +431,7 @@ export function appMlflowTraceInfoConfigured(): boolean {
 
 /** Initialize the App service-principal client used to persist V4 trace tags and metadata. */
 export async function initializeAppMlflowTraceInfo(client?: WorkspaceClient): Promise<boolean> {
+  if (configuredUcTracePrefix() === null) return false;
   if (appMlflowTraceInfoClient && appMlflowTracePrefix) return true;
   if (appMlflowTraceInfoInitStarted || !appMlflowTraceInfoConfigured()) return false;
   appMlflowTraceInfoInitStarted = true;
@@ -433,18 +439,18 @@ export async function initializeAppMlflowTraceInfo(client?: WorkspaceClient): Pr
     const resolvedClient = client ?? (await createWorkspaceClient());
     appMlflowTraceInfoClient ??= resolvedClient;
     const prefix = await resolveUcTracePrefix(resolvedClient);
-    if (!prefix || prefix.split(".").length !== 3) {
+    if (!prefix) {
       throw new ConfigurationError(
-        "Databricks Apps MLflow trace-info promotion requires a UC-linked experiment or MLFLOW_UC_TRACE_PREFIX.",
+        "Databricks Apps MLflow trace-info promotion requires a UC-linked experiment or catalog.schema.prefix.",
       );
     }
     appMlflowTracePrefix = prefix;
     logger.info("Databricks Apps MLflow trace-info promotion enabled", { prefix });
     return true;
-  } catch (err) {
-    logger.warn("Databricks Apps MLflow trace-info promotion disabled", {
-      error: toError(err),
-    });
+  } catch {
+    logger.warn(
+      "Databricks Apps MLflow trace-info promotion unavailable; verify experiment access and catalog.schema.prefix configuration.",
+    );
     // Startup uses the service principal. Permit one later request-scoped
     // client to resolve experiment metadata when that principal cannot read it.
     if (client === undefined) appMlflowTraceInfoInitStarted = false;
@@ -465,23 +471,21 @@ export async function initializeRequestMlflowTraceInfo(client: WorkspaceClient):
 }
 
 /** Trace-level values persisted beside spans already exported by the Apps OTLP sidecar. */
-export interface AppMlflowTraceInfo {
-  traceId: string;
-  requestTime: number;
-  executionDuration: number;
-  error: boolean;
-  tags: Record<string, string>;
-  user?: string;
-  sessionId?: string;
-  requestPreview?: string;
-  responsePreview?: string;
-}
+export type AppMlflowTraceInfo = Pick<
+  TraceInfo,
+  "traceId" | "requestTime" | "tags" | "requestPreview" | "responsePreview"
+> &
+  Required<Pick<TraceInfo, "executionDuration">> & {
+    error: boolean;
+    user?: string;
+    sessionId?: string;
+  };
 
 /** Persist MLflow V4 trace info for one Databricks Apps OTel root without re-exporting spans. */
 export function persistAppMlflowTraceInfo(params: AppMlflowTraceInfo): void {
   const client = appMlflowTraceInfoClient;
   const prefix = appMlflowTracePrefix;
-  if (!client || !prefix) return;
+  if (!client || !prefix || pendingAppMlflowTraceInfo.size >= MAX_PENDING_TRACE_PROMOTIONS) return;
   const [catalogName, schemaName, tablePrefix] = prefix.split(".");
   if (!catalogName || !schemaName || !tablePrefix) return;
   const traceInfo = new TraceInfo({
@@ -504,20 +508,19 @@ export function persistAppMlflowTraceInfo(params: AppMlflowTraceInfo): void {
     assessments: [],
   });
   const path = `/api/4.0/mlflow/traces/${encodeURIComponent(prefix)}/${params.traceId}/info`;
-  const pending = databricksFetch(client, path, { method: "POST", body: traceInfo.toJson() })
-    .then(async (response) => {
+  const pending = databricksFetch(client, path, {
+    method: "POST",
+    body: traceInfo.toJson(),
+    signal: AbortSignal.timeout(TRACE_PROMOTION_TIMEOUT_MS),
+  })
+    .then((response) => {
       if (response.ok) return;
       logger.warn("Databricks Apps MLflow trace-info promotion failed", {
-        traceId: params.traceId,
         status: response.status,
-        body: await readResponseText(response),
       });
     })
-    .catch((err) => {
-      logger.warn("Databricks Apps MLflow trace-info promotion failed", {
-        traceId: params.traceId,
-        error: toError(err),
-      });
+    .catch(() => {
+      logger.warn("Databricks Apps MLflow trace-info promotion failed or timed out");
     })
     .finally(() => pendingAppMlflowTraceInfo.delete(pending));
   pendingAppMlflowTraceInfo.add(pending);
@@ -530,6 +533,7 @@ export function resetAppMlflowTraceInfo(): void {
   appMlflowTraceInfoClient = undefined;
   appMlflowTracePrefix = undefined;
   pendingAppMlflowTraceInfo.clear();
+  invalidTraceDestinationReported = false;
 }
 
 async function detectedDirectMlflowTraceLocation(
@@ -537,9 +541,9 @@ async function detectedDirectMlflowTraceLocation(
   trackingUri: string,
   experimentId: string,
   host: string | undefined,
-): Promise<{ catalogName: string; schemaName: string; tablePrefix: string } | undefined> {
-  const explicit = directMlflowTraceLocation();
-  if (explicit) return explicit;
+): Promise<UnityCatalogLocation | undefined> {
+  const explicit = configuredUcTracePrefix();
+  if (explicit !== undefined) return ucTraceLocation(explicit ?? undefined);
   try {
     const authProvider = mlflow.createAuthProvider({
       trackingUri,
@@ -548,14 +552,9 @@ async function detectedDirectMlflowTraceLocation(
     const client = new mlflow.MlflowClient({ trackingUri, authProvider });
     const experiment = await client.getExperiment(experimentId);
     if (!experiment) return undefined;
-    const { ucLocationFromExperimentTags } = await import("@mlflow/core/dist/core/destination.js");
     const location = ucLocationFromExperimentTags(experiment.tags);
     if (!location?.tablePrefix) return undefined;
-    return {
-      catalogName: location.catalogName,
-      schemaName: location.schemaName,
-      tablePrefix: location.tablePrefix,
-    };
+    return ucTraceLocation(ucTablePrefixLocationString(location));
   } catch (err) {
     logger.warn("direct MLflow UC trace-location detection failed", {
       experimentId,
@@ -837,7 +836,7 @@ export async function logFeedback(
   const location = ucTraceLocation(prefix);
   const rawTraceId = params.traceId.replace(/^tr-/, "");
   const assessmentTraceId = location
-    ? mlflowAssessmentTraceId(rawTraceId, location.location)
+    ? mlflowAssessmentTraceId(rawTraceId, ucTablePrefixLocationString(location))
     : params.traceId;
   const assessment: Record<string, unknown> = {
     trace_id: location ? rawTraceId : assessmentTraceId,
@@ -847,8 +846,8 @@ export async function logFeedback(
           trace_location: {
             type: "UC_TABLE_PREFIX",
             uc_table_prefix: {
-              catalog_name: location.catalog,
-              schema_name: location.schema,
+              catalog_name: location.catalogName,
+              schema_name: location.schemaName,
               table_prefix: location.tablePrefix,
             },
           },
@@ -870,7 +869,7 @@ export async function logFeedback(
       }
     : { assessment };
   const path = location
-    ? ucAssessmentsPath(location.location, rawTraceId)
+    ? ucAssessmentsPath(ucTablePrefixLocationString(location), rawTraceId)
     : assessmentsPath(assessmentTraceId);
   let mlflow: MlflowClient;
   try {

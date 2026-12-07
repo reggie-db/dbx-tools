@@ -88,6 +88,7 @@ import { MASTRA_ORIGIN_KEY } from "./request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "./serving.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 import { buildSummarizeTool } from "./summarize.ts";
+import { buildTraceMessageProcessor } from "./trace-message.ts";
 
 const codeModeLogger = log.logger("mastra/code-mode");
 const ISOLATED_VM_PACKAGE = "@mastra/isolated-vm";
@@ -1086,6 +1087,7 @@ export async function buildAgents(opts: {
       ],
       maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
       outputProcessors: [
+        buildTraceMessageProcessor(),
         emptyAnswerRetryProcessor(log),
         ...(followUpProcessor ? [followUpProcessor] : []),
         ...outputProcessorFactories.flatMap((factory) => {

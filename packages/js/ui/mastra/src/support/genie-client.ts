@@ -8,6 +8,7 @@ import {
   MastraSuggestionsResponseSchema,
   GenieThreadsResponseSchema,
   GenieThreadMessagesResponseSchema,
+  GenieDiagnosticResponseSchema,
 } from "@dbx-tools/shared-mastra";
 import type {
   ListAgentSuspendedRunsResponse,
@@ -16,6 +17,7 @@ import type {
   RequestContext,
 } from "@mastra/client-js";
 import { validateUIMessages, type UIMessage, type UIMessageChunk } from "ai";
+import { useEffect, useState } from "react";
 import { MastraPluginClient, type MastraStreamResponse } from "./mastra-client.ts";
 
 /**
@@ -38,6 +40,7 @@ export class GenieChatClient extends MastraPluginClient {
   override readonly feedbackModes: readonly "genie"[];
   override readonly threadRename = false;
   override readonly attachments = false;
+  override readonly diagnosticOwner = "genie";
   override readonly followUpSuggestions: "none" | "genie";
   /** Renderer requested for direct Genie visualization markers. */
   readonly visualizationMode: GenieVisualizationMode | undefined;
@@ -67,6 +70,20 @@ export class GenieChatClient extends MastraPluginClient {
     for (const [threadId, resolvedId] of this.#conversationIds) {
       if (resolvedId === conversationId) this.#conversationIds.delete(threadId);
     }
+  }
+
+  /** Known server-created conversation identity, never a fresh local thread id. */
+  diagnosticConversationId(threadId: string): string | undefined {
+    return this.#conversationIds.get(threadId);
+  }
+
+  /** Resolve a manager-authorized exact conversation link independently from chat. */
+  async diagnosticLink(conversationId: string, signal?: AbortSignal) {
+    return this.getJson(
+      this.#url(MASTRA_ROUTES.threads, conversationId, MASTRA_ROUTES.diagnostic),
+      GenieDiagnosticResponseSchema,
+      signal,
+    );
   }
 
   async #delete(url: string, signal?: AbortSignal): Promise<void> {
@@ -257,4 +274,33 @@ export class GenieChatClient extends MastraPluginClient {
       );
     }
   }
+}
+
+/** Discover manager access without joining the stream or history lifecycle. */
+export function useGenieDiagnosticLink(
+  client: GenieChatClient | undefined,
+  threadId: string,
+): string | undefined {
+  const conversationId = client?.diagnosticConversationId(threadId);
+  const [resolved, setResolved] = useState<{
+    client: GenieChatClient;
+    conversationId: string;
+    destination: Awaited<ReturnType<GenieChatClient["diagnosticLink"]>>;
+  }>();
+  useEffect(() => {
+    if (!client || !conversationId) return;
+    const controller = new AbortController();
+    void client
+      .diagnosticLink(conversationId, controller.signal)
+      .then((destination) => {
+        if (!controller.signal.aborted) setResolved({ client, conversationId, destination });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResolved(undefined);
+      });
+    return () => controller.abort();
+  }, [client, conversationId]);
+  return resolved?.client === client && resolved?.conversationId === conversationId
+    ? (resolved?.destination.url ?? undefined)
+    : undefined;
 }

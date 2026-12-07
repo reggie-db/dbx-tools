@@ -1,11 +1,12 @@
 /** Coverage for the dev-only Vite plugin that relays watcher state to browsers. */
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { createServer as createHttpServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { createServer, type ViteDevServer } from "vite";
 import {
   DEV_LOOP_APPLY_FILE,
@@ -104,8 +105,7 @@ describe("dev-loop Vite plugin", () => {
         if (payload.event === DEV_LOOP_EVENT && payload.data) received.push(payload.data);
       });
       const until = async (count: number): Promise<void> => {
-        const deadline = Date.now() + 5_000;
-        while (received.length < count && Date.now() < deadline) await Bun.sleep(20);
+        while (received.length < count) await once(socket!, "message");
       };
       await until(1);
       assert.deepEqual(received[0], initial, "state sent on connection");

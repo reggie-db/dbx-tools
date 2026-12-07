@@ -1,8 +1,34 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { projectJs } from "@dbx-tools/projen";
+import { configureTasks } from "../projenrc/tasks.ts";
+
+it("uses the detector's native hard gate rather than a reporting-only review", () => {
+  const outdir = mkdtempSync(join(tmpdir(), "quality-gate-"));
+  const previous = process.env.PROJEN_DISABLE_POST;
+  process.env.PROJEN_DISABLE_POST = "1";
+  try {
+    const root = new projectJs.DBXToolsNodeProject({
+      name: "quality-gate-fixture",
+      outdir,
+      defaultTagMixins: false,
+    });
+    configureTasks(root);
+    root.synth();
+    assert.equal(
+      JSON.parse(readFileSync(join(outdir, "package.json"), "utf8")).scripts["slop:review"],
+      "slop-detector scan . --project --format json --config .slopconfig.yaml --ci-mode hard --ci-report",
+    );
+  } finally {
+    if (previous === undefined) delete process.env.PROJEN_DISABLE_POST;
+    else process.env.PROJEN_DISABLE_POST = previous;
+    rmSync(outdir, { recursive: true, force: true });
+  }
+});
 
 const DEPENDENCY_FIELDS = [
   "dependencies",

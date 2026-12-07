@@ -16,8 +16,8 @@ it("pairs Vitest files with Bun test exclusions", () => {
       vitestFiles: ["test/browser.test.ts", "test/plugin.test.ts"],
     });
     assert.deepEqual(project.testTask.steps.map((step) => step.exec).filter(Boolean), [
-      "bun test test --pass-with-no-tests --path-ignore-patterns=test/browser.test.ts --path-ignore-patterns=test/plugin.test.ts",
-      "bunx vitest run test/browser.test.ts test/plugin.test.ts",
+      "bun test --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/browser.test.ts --path-ignore-patterns=test/plugin.test.ts",
+      "bunx vitest run --testTimeout=0 --hookTimeout=0 test/browser.test.ts test/plugin.test.ts",
     ]);
   } finally {
     rmSync(outdir, { recursive: true, force: true });

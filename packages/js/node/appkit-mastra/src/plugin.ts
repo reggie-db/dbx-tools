@@ -92,6 +92,7 @@ import {
   genieRoutePath,
   GenieChatRequestSchema,
   GenieVisualizationModeSchema,
+  GenieDiagnosticRequestSchema,
 } from "@dbx-tools/shared-mastra";
 import {
   type ModelSource,
@@ -101,10 +102,10 @@ import {
 import { workflowRoute } from "@mastra/ai-sdk";
 import type { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
-import type { Observability } from "@mastra/observability";
 import { RequestContext } from "@mastra/core/request-context";
 import type { ServerMCPConfig } from "@mastra/core/server";
 import type { AnyWorkflow } from "@mastra/core/workflows";
+import type { Observability } from "@mastra/observability";
 import { pipeUIMessageStreamToResponse } from "ai";
 import express from "express";
 
@@ -140,6 +141,7 @@ import {
   listGenieThreads,
   type GenieChatSpace,
 } from "./genie-chat.ts";
+import { genieDiagnosticLink } from "./genie-diagnostics.ts";
 import { collectSpaceSuggestions, resolveGenieSpaces, type GenieSpaceConfig } from "./genie.ts";
 import { resolveIdentityMode } from "./identity.ts";
 import { mcpServerOptions, registeredMastraTools } from "./mcp.ts";
@@ -778,6 +780,33 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       return parsed.success ? parsed.data : undefined;
     };
     this.route(router, {
+      name: "genieDiagnostic",
+      method: "get",
+      path: path(threads, ":threadId", MASTRA_ROUTES.diagnostic),
+      handler: async (req, res) => {
+        res.setHeader("Cache-Control", "private, no-store");
+        const space = spaceFor(req, res);
+        if (!space) return;
+        const parsed = GenieDiagnosticRequestSchema.safeParse({
+          conversationId: req.params.threadId,
+        });
+        if (!parsed.success || !requestAccessToken(req)) {
+          res.json({ url: null });
+          return;
+        }
+        try {
+          const result = await this._asUserScoped(req).fetchGenieDiagnosticLink(
+            space.spaceId,
+            parsed.data.conversationId,
+            responseAbortSignal(res),
+          );
+          res.json(result);
+        } catch {
+          res.json({ url: null });
+        }
+      },
+    });
+    this.route(router, {
       name: "genieChat",
       method: "post",
       path: path(chatSegment),
@@ -990,6 +1019,11 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     });
   }
 
+  /** Resolve diagnostics only under the signed-in caller's manager capability. */
+  private fetchGenieDiagnosticLink(spaceId: string, conversationId: string, signal: AbortSignal) {
+    return genieDiagnosticLink(spaceId, conversationId, signal);
+  }
+
   /** Run one Genie conversation read under the active request identity. */
   private genieConversationRead<T>(
     read: (client: ReturnType<typeof getExecutionContext>["client"]) => Promise<T>,
@@ -1064,7 +1098,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       method: "get",
       path: MASTRA_ROUTES.mlflowExperiment,
       handler: async (req, res) => {
-        if (!this.feedbackEnabled("mlflow")) {
+        if (!mlflowEnabled()) {
           res.json({ url: null, tracePrefix: null });
           return;
         }

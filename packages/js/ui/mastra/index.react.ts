@@ -33,7 +33,7 @@ export { resolveApprovalContinuation, useChatApprovals } from "./src/react/chat-
 export { ChatComposer } from "./src/react/chat-composer.tsx";
 export { genieFeedbackTarget, messageFeedbackDestination, mlflowTraceUrl, useChatFeedback } from "./src/react/chat-feedback.ts";
 export type { GenieFeedbackTarget, MessageFeedbackDestination } from "./src/react/chat-feedback.ts";
-export { useChatHistory } from "./src/react/chat-history.ts";
+export { traceFeedbackFromMessages, useChatHistory } from "./src/react/chat-history.ts";
 export { useChatSessions } from "./src/react/chat-sessions.ts";
 export type { ThreadSessionReader, ThreadSessionUpdater, ThreadMessageWriter } from "./src/react/chat-sessions.ts";
 export { readMlflowTracePart, readThreadTitlePart, readModelUsagePart, readModelRoutePart, chatStatusForChunk, isTurnCompletionChunk, closeOnTerminalChunk, waitForTerminalChunk, useChatStream } from "./src/react/chat-stream.ts";

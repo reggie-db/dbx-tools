@@ -70,6 +70,16 @@ export const WorkspaceObjectSchema = z
       .describe(
         "Object id or name. Named kinds (app, serving_endpoint) take the name; catalog_object takes a dotted Unity Catalog name.",
       ),
+    conversationId: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe("Conversation within a Genie space; omitted for other workspace objects."),
+  })
+  .refine((object) => object.conversationId === undefined || object.kind === "genie_space", {
+    message: "Only Genie spaces contain conversations.",
+    path: ["conversationId"],
   })
   .describe("A workspace object addressed by kind and identifier.");
 
@@ -236,7 +246,15 @@ export function workspaceObjectUrl(
   const base = workspaceBase(target);
   const id = object.id.trim();
   if (!base || !id) return undefined;
-  const path = objectPath(object.kind, id);
+  const spacePath = objectPath(object.kind, id);
+  const conversationId = object.conversationId?.trim();
+  if (object.conversationId !== undefined && (!conversationId || object.kind !== "genie_space")) {
+    return undefined;
+  }
+  const path =
+    spacePath && conversationId
+      ? `${spacePath}/chats/${encodeURIComponent(conversationId)}`
+      : spacePath;
   if (path === undefined) {
     logger.debug("no workspace link shape for object kind", { kind: object.kind });
     return undefined;
@@ -363,7 +381,17 @@ function parseObjectPath(url: URL): WorkspaceObject | undefined {
     if (!prefix || segments.length < prefix.length + 1) continue;
     if (!prefix.every((segment, index) => segments[index] === segment)) continue;
     const id = segments[prefix.length];
-    if (id) return { kind: kind as WorkspaceObjectKind, id: decode(id) };
+    if (id) {
+      return {
+        kind: kind as WorkspaceObjectKind,
+        id: decode(id),
+        ...(kind === "genie_space" &&
+        segments[prefix.length + 1] === "chats" &&
+        segments[prefix.length + 2]
+          ? { conversationId: decode(segments[prefix.length + 2]!) }
+          : {}),
+      };
+    }
   }
   if (segments[0] === "apps-v2" && segments[1] === "app" && segments[2]) {
     return { kind: "app", id: decode(segments[2]) };

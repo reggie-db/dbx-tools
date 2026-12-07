@@ -6,7 +6,13 @@ import { join } from "node:path";
 import { afterEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type WorkspaceClientLike } from "@dbx-tools/appkit";
+import { Agent } from "@mastra/core/agent";
 import { MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
+import { createMockModel } from "@mastra/core/test-utils/llm-mock";
+import {
+  ucLocationFromExperimentTags,
+  DATABRICKS_TRACE_DESTINATION_PATH_TAG,
+} from "@mlflow/core/dist/core/destination.js";
 import { context, trace } from "@opentelemetry/api";
 import type { ReadableSpan, Span, SpanProcessor } from "@opentelemetry/sdk-trace-base";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
@@ -29,6 +35,7 @@ import {
   logFeedback,
   mlflowAssessmentTraceId,
   mlflowEnabled,
+  mlflowUcTracePrefix,
   mlflowExperimentManagerUrl,
   mlflowExperimentViewerUrl,
   persistAppMlflowTraceInfo,
@@ -42,6 +49,12 @@ import { APPKIT_AGENT_TRACE_ROOT_ATTR } from "../src/trace-attributes.ts";
 const originalExperimentId = process.env.MLFLOW_EXPERIMENT_ID;
 const originalExperimentName = process.env.MLFLOW_EXPERIMENT_NAME;
 const originalUcPrefix = process.env.MLFLOW_UC_TRACE_PREFIX;
+const originalUcSegments = new Map(
+  ["MLFLOW_UC_CATALOG", "MLFLOW_UC_SCHEMA", "MLFLOW_UC_TABLE_PREFIX"].map((key) => [
+    key,
+    process.env[key],
+  ]),
+);
 const originalMlflowWarehouseId = process.env.MLFLOW_TRACING_SQL_WAREHOUSE_ID;
 const originalDatabricksWarehouseId = process.env.DATABRICKS_WAREHOUSE_ID;
 const originalTrackingUri = process.env.MLFLOW_TRACKING_URI;
@@ -72,6 +85,7 @@ class RecordingSpanProcessor implements SpanProcessor {
 }
 
 afterEach(() => {
+  for (const [key, value] of originalUcSegments) restoreEnvironment(key, value);
   restoreEnvironment("MLFLOW_EXPERIMENT_ID", originalExperimentId);
   restoreEnvironment("MLFLOW_EXPERIMENT_NAME", originalExperimentName);
   restoreEnvironment("MLFLOW_UC_TRACE_PREFIX", originalUcPrefix);
@@ -180,11 +194,12 @@ describe("direct MLflow configuration", () => {
 
   it("parses the existing UC trace prefix for the direct SDK", () => {
     process.env.MLFLOW_UC_TRACE_PREFIX = "reggie_pierce_aws_catalog.mlflow_traces.demo";
-    assert.deepEqual(directMlflowTraceLocation(), {
-      catalogName: "reggie_pierce_aws_catalog",
-      schemaName: "mlflow_traces",
-      tablePrefix: "demo",
-    });
+    assert.deepEqual(
+      directMlflowTraceLocation(),
+      ucLocationFromExperimentTags({
+        [DATABRICKS_TRACE_DESTINATION_PATH_TAG]: process.env.MLFLOW_UC_TRACE_PREFIX,
+      }),
+    );
   });
 
   it("enables MLflow feedback for automatic local direct tracing", () => {
@@ -199,6 +214,149 @@ describe("direct MLflow configuration", () => {
 });
 
 describe("Databricks Apps MLflow trace-info promotion", () => {
+  it("rejects invalid explicit destinations once without discovery or disabling OTLP", async () => {
+    process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "true";
+    process.env.MLFLOW_EXPERIMENT_ID = "123";
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4314";
+    const lines: string[] = [];
+    const warnings = mock.method(process.stderr, "write", (chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    });
+    const fetcher = mock.method(globalThis, "fetch", async () => {
+      throw new Error("Must not discover over invalid explicit configuration");
+    });
+    try {
+      for (const prefix of [
+        "bare",
+        "cat..prefix",
+        "cat.schema.",
+        "cat.schema.prefix.extra",
+        "",
+        "cat.schema .prefix",
+      ]) {
+        process.env.MLFLOW_UC_TRACE_PREFIX = prefix;
+        assert.equal(directMlflowTraceLocation(), undefined);
+        assert.equal(await initializeAppMlflowTraceInfo(workspaceClient()), false);
+        assert.equal(await mlflowUcTracePrefix(workspaceClient()), undefined);
+        assert.equal(isOtlpTracingConfigured(), true);
+      }
+      assert.equal(lines.filter((line) => line.includes("catalog.schema.prefix")).length, 1);
+      assert.equal(fetcher.mock.calls.length, 0);
+    } finally {
+      warnings.mock.restore();
+    }
+  });
+
+  it("uses one precedence for separate variables, full prefixes, and experiment discovery", async () => {
+    process.env.MLFLOW_UC_TRACE_PREFIX = "other.schema.prefix";
+    process.env.MLFLOW_UC_CATALOG = " cat ";
+    process.env.MLFLOW_UC_SCHEMA = "schema";
+    process.env.MLFLOW_UC_TABLE_PREFIX = "prefix";
+    assert.equal(await mlflowUcTracePrefix(workspaceClient()), "cat.schema.prefix");
+    assert.equal(directMlflowTraceLocation()?.catalogName, "cat");
+    delete process.env.MLFLOW_UC_SCHEMA;
+    assert.equal(await mlflowUcTracePrefix(workspaceClient()), undefined);
+    for (const key of originalUcSegments.keys()) delete process.env[key];
+    process.env.MLFLOW_UC_TRACE_PREFIX = "trace:/cat.schema.prefix/";
+    assert.equal(await mlflowUcTracePrefix(workspaceClient()), "cat.schema.prefix");
+  });
+
+  it("bounds pending promotion without delaying native turns or flushing per turn", async () => {
+    process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "true";
+    process.env.MLFLOW_EXPERIMENT_ID = "123";
+    process.env.MLFLOW_UC_TRACE_PREFIX = "cat.schema.demo";
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4314";
+    const pending = Promise.withResolvers<Response>();
+    const started = Promise.withResolvers<void>();
+    let requests = 0;
+    mock.method(globalThis, "fetch", async (...[, init]: Parameters<typeof globalThis.fetch>) => {
+      assert.ok(init?.signal);
+      requests += 1;
+      if (requests === 32) started.resolve();
+      return pending.promise;
+    });
+    assert.equal(await initializeAppMlflowTraceInfo(workspaceClient()), true);
+    for (let index = 0; index < 40; index += 1) {
+      persistAppMlflowTraceInfo({
+        traceId: "a".repeat(32),
+        requestTime: 1,
+        executionDuration: 1,
+        error: false,
+        tags: {},
+      });
+    }
+    await started.promise;
+    assert.equal(requests, 32);
+    const agent = new Agent({
+      id: "nonblocking",
+      name: "Nonblocking",
+      instructions: "Reply.",
+      model: createMockModel({ mockText: "hello", version: "v2" }),
+    });
+    for (const prompt of ["first", "second"]) {
+      const result = await agent.stream(prompt);
+      let text = "";
+      for await (const part of result.textStream) text += part;
+      assert.equal(text, "hello");
+      assert.equal(requests, 32);
+    }
+    pending.resolve(Response.json({}));
+    await flushDirectMlflowTracing();
+    const chatSource = readFileSync(new URL("../src/chat.ts", import.meta.url), "utf8");
+    assert.doesNotMatch(
+      chatSource,
+      /forceFlush|\.shutdown\(|initializeAppMlflow|initializeDirectMlflow/,
+    );
+    const serverSource = readFileSync(new URL("../src/server.ts", import.meta.url), "utf8");
+    assert.doesNotMatch(serverSource, /await initializeRequestMlflowTraceInfo/);
+  });
+
+  it("omits unrestricted tool payloads from previews and promotes error state", async () => {
+    process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "true";
+    process.env.MLFLOW_EXPERIMENT_ID = "123";
+    process.env.MLFLOW_UC_TRACE_PREFIX = "cat.schema.demo";
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4314";
+    const bodies: Array<Record<string, unknown>> = [];
+    mock.method(globalThis, "fetch", async (...[, init]: Parameters<typeof globalThis.fetch>) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return Response.json({});
+    });
+    assert.equal(await initializeAppMlflowTraceInfo(workspaceClient()), true);
+    const provider = new NodeTracerProvider({
+      spanProcessors: [new AppMlflowTraceInfoSpanProcessor()],
+    });
+    const tracer = provider.getTracer("preview-safety");
+    const root = tracer.startSpan("invoke_agent", {
+      attributes: {
+        "gen_ai.operation.name": "invoke_agent",
+        "mastra.agent_run.input": JSON.stringify([
+          { role: "tool", content: "token secret SQL connection string" },
+        ]),
+        "mastra.agent_run.output": JSON.stringify({
+          toolResults: [{ sql: "private SQL", credential: "private" }],
+        }),
+      },
+    });
+    root.setStatus({ code: 2, message: "unsafe integration error" });
+    root.end();
+    const bounded = tracer.startSpan("invoke_agent", {
+      attributes: {
+        "gen_ai.operation.name": "invoke_agent",
+        "mastra.agent_run.input": JSON.stringify([{ role: "user", content: "q".repeat(10_000) }]),
+        "mastra.agent_run.output": JSON.stringify({ text: "a".repeat(10_000), token: "private" }),
+      },
+    });
+    bounded.end();
+    await flushDirectMlflowTracing();
+    await provider.shutdown();
+    assert.equal(bodies[0]?.state, "ERROR");
+    assert.equal(bodies[0]?.request_preview, undefined);
+    assert.equal(bodies[0]?.response_preview, undefined);
+    assert.equal(String(bodies[1]?.request_preview).length, 8_000);
+    assert.equal(String(bodies[1]?.response_preview).length, 8_000);
+    assert.doesNotMatch(JSON.stringify(bodies), /private|secret|SQL|connection|unsafe/);
+  });
   it("retries trace-location discovery with a request-scoped client", async () => {
     process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "true";
     process.env.MLFLOW_EXPERIMENT_ID = "123";

@@ -34,54 +34,46 @@ after(() => {
 });
 
 describe("external project roots", () => {
-  it(
-    "uses an explicit outdir for identity, repository metadata, and discovery",
-    {
-      timeout: 15_000,
-    },
-    () => {
-      const outdir = join(temp, "consumer");
-      mkdirSync(join(outdir, "modules/widget/src"), { recursive: true });
-      writeFileSync(join(outdir, "modules/widget/src/widget.ts"), "export const widget = true;\n");
-      execFileSync("git", ["init"], { cwd: outdir, stdio: "ignore" });
-      execFileSync(
-        "git",
-        ["remote", "add", "origin", "https://github.com/example-org/consumer-repo.git"],
-        { cwd: outdir, stdio: "ignore" },
-      );
+  it("uses an explicit outdir for identity, repository metadata, and discovery", () => {
+    const outdir = join(temp, "consumer");
+    mkdirSync(join(outdir, "modules/widget/src"), { recursive: true });
+    writeFileSync(join(outdir, "modules/widget/src/widget.ts"), "export const widget = true;\n");
+    execFileSync("git", ["init"], { cwd: outdir, stdio: "ignore" });
+    execFileSync(
+      "git",
+      ["remote", "add", "origin", "https://github.com/example-org/consumer-repo.git"],
+      { cwd: outdir, stdio: "ignore" },
+    );
 
-      const project = new DBXToolsNodeProject({
-        outdir,
-        packageRoots: ["modules"],
-        defaultTagMixins: false,
-        releaseMode: "disabled",
-      });
-      project.synth();
+    const project = new DBXToolsNodeProject({
+      outdir,
+      packageRoots: ["modules"],
+      defaultTagMixins: false,
+      releaseMode: "disabled",
+    });
+    project.synth();
 
-      const root = JSON.parse(readFileSync(join(outdir, "package.json"), "utf8")) as {
-        name: string;
-        repository?: { url?: string };
-        workspaces?: string[];
-      };
-      const child = JSON.parse(
-        readFileSync(join(outdir, "modules/widget/package.json"), "utf8"),
-      ) as {
-        name: string;
-        repository?: { url?: string; directory?: string };
-      };
-      assert.equal(root.name, "consumer-repo");
-      assert.equal(root.repository?.url, "git+https://github.com/example-org/consumer-repo.git");
-      assert.deepEqual(root.workspaces, ["modules/widget"]);
-      assert.equal(child.name, "@consumer-repo/widget");
-      assert.equal(child.repository?.url, root.repository?.url);
-      assert.equal(child.repository?.directory, "modules/widget");
-      const projenTsconfig = readProjenTsconfig(join(outdir, "tsconfig.projen.json"));
-      assert.deepEqual([projenTsconfig.extends].flat(), ["./tsconfig.json"]);
-      assert.deepEqual(projenTsconfig.include, [".projenrc.ts", "projenrc/**/*.ts"]);
-      const rootTsconfig = readProjenTsconfig(join(outdir, "tsconfig.json"));
-      assert.deepEqual(rootTsconfig.compilerOptions?.types, ["node", "bun"]);
-    },
-  );
+    const root = JSON.parse(readFileSync(join(outdir, "package.json"), "utf8")) as {
+      name: string;
+      repository?: { url?: string };
+      workspaces?: string[];
+    };
+    const child = JSON.parse(readFileSync(join(outdir, "modules/widget/package.json"), "utf8")) as {
+      name: string;
+      repository?: { url?: string; directory?: string };
+    };
+    assert.equal(root.name, "consumer-repo");
+    assert.equal(root.repository?.url, "git+https://github.com/example-org/consumer-repo.git");
+    assert.deepEqual(root.workspaces, ["modules/widget"]);
+    assert.equal(child.name, "@consumer-repo/widget");
+    assert.equal(child.repository?.url, root.repository?.url);
+    assert.equal(child.repository?.directory, "modules/widget");
+    const projenTsconfig = readProjenTsconfig(join(outdir, "tsconfig.projen.json"));
+    assert.deepEqual([projenTsconfig.extends].flat(), ["./tsconfig.json"]);
+    assert.deepEqual(projenTsconfig.include, [".projenrc.ts", "projenrc/**/*.ts"]);
+    const rootTsconfig = readProjenTsconfig(join(outdir, "tsconfig.json"));
+    assert.deepEqual(rootTsconfig.compilerOptions?.types, ["node", "bun"]);
+  });
 
   it("reuses generated repository metadata when staged source has no Git directory", () => {
     const outdir = join(temp, "staged");
@@ -118,7 +110,7 @@ describe("external project roots", () => {
     assert.ok(tsconfig.include?.includes("scripts/**/*.ts"));
   });
 
-  it("supports a standalone compiling TypeScript workspace root", { timeout: 15_000 }, () => {
+  it("supports a standalone compiling TypeScript workspace root", () => {
     const outdir = join(temp, "standalone");
     mkdirSync(join(outdir, "src"), { recursive: true });
     writeFileSync(join(outdir, "src/main.ts"), "export const ready = true;\n");

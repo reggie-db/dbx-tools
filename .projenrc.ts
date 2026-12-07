@@ -62,7 +62,6 @@ const root = new projectJs.DBXToolsNodeProject({
     "packages/js/node/core/test/exec.test.ts",
     "packages/js/node/core/test/file-lock.test.ts",
     "packages/js/node/lakebox/test/_ssh.test.ts",
-    "projen/test/dev-watch-loop.test.ts",
     "projen/test/external-project.test.ts",
     "projen/test/package-metadata.test.ts",
     "projen/test/python-node-bindings-generator.test.ts",

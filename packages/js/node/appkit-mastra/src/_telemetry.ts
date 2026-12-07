@@ -120,9 +120,9 @@ const AGENT_TURN_ROUTE = /(?:^|\/)(?:agents\/[^/]+\/(?:stream|generate)|chat\/[^
 export const MLFLOW_SPAN_INPUTS_ATTR = "mlflow.spanInputs";
 /** Root-span attribute consumed as chat output by MLflow unified trace views. */
 export const MLFLOW_SPAN_OUTPUTS_ATTR = "mlflow.spanOutputs";
-/** Full serialized request messages retained when the MLflow preview is plain text. */
+/** Bounded text-only user request, excluding structured payloads. */
 export const CHAT_MESSAGES_ATTR = "appkit.mastra.chat.messages";
-/** Full serialized response retained when the MLflow preview is plain text. */
+/** Bounded assistant answer text, excluding raw stream and tool payloads. */
 export const CHAT_RESPONSE_ATTR = "appkit.mastra.chat.response";
 /** Credential mode used by Databricks calls in this chat turn. */
 export const CHAT_IDENTITY_ATTR = "appkit.mastra.identity.mode";
@@ -301,11 +301,13 @@ function mlflowTracePart(traceId: string): string {
   })}\n\n`;
 }
 
-/** Return one raw prompt when the request is exactly one text-only user message. */
+/** Return the latest text-only user prompt without serializing other message parts. */
 export function textOnlyChatInput(messages: unknown): string | undefined {
   if (typeof messages === "string") return messages || undefined;
-  if (!Array.isArray(messages) || messages.length !== 1) return undefined;
-  const message = messages[0];
+  if (!Array.isArray(messages)) return undefined;
+  const message = [...messages]
+    .reverse()
+    .find((entry: unknown) => isRecord(entry) && entry.role === "user");
   if (!isRecord(message) || message.role !== "user") return undefined;
   if (typeof message.content === "string") return message.content || undefined;
   return textFromParts(message.parts) ?? textFromParts(message.content);
@@ -322,10 +324,6 @@ function textFromParts(value: unknown): string | undefined {
   }
   const joined = text.join("");
   return joined || undefined;
-}
-
-function serialized(value: unknown, limit = TRACE_IO_LIMIT): string {
-  return JSON.stringify(value)?.slice(0, limit) ?? String(value).slice(0, limit);
 }
 
 function sseFrame(line: string): unknown {
@@ -448,14 +446,18 @@ function hrTimeMilliseconds(value: readonly [number, number]): number {
 function previewInput(span: ReadableSpan): string | undefined {
   const raw = attributeString(span, MASTRA_AGENT_INPUT_ATTR);
   if (!raw) return undefined;
-  return (textOnlyChatInput(parse(raw)) ?? raw).slice(0, TRACE_IO_LIMIT);
+  const parsed = parse(raw);
+  return (textOnlyChatInput(parsed) ?? (typeof parsed === "string" ? parsed : undefined))?.slice(
+    0,
+    TRACE_IO_LIMIT,
+  );
 }
 
 function previewOutput(span: ReadableSpan): string | undefined {
   const raw = attributeString(span, MASTRA_AGENT_OUTPUT_ATTR);
   if (!raw) return undefined;
   const parsed = parse(raw);
-  const text = assistantTextFromJson(parsed) || (typeof parsed === "string" ? parsed : raw);
+  const text = assistantTextFromJson(parsed) || (typeof parsed === "string" ? parsed : "");
   return text.slice(0, TRACE_IO_LIMIT);
 }
 
@@ -567,10 +569,6 @@ class AssistantResponseCollector {
     this.consumeSseLine(this.pendingLine);
     this.pendingLine = "";
     return this.answer || this.jsonAnswer();
-  }
-
-  rawBody(): string {
-    return this.body.slice(0, TRACE_IO_LIMIT);
   }
 
   usedGenie(): boolean {
@@ -731,16 +729,16 @@ export function chatTurnTelemetryMiddleware(
   const messages = (req.body as { messages?: unknown } | undefined)?.messages;
   let requestPreview: string | undefined;
   if (messages !== undefined) {
-    const fullInput = serialized(messages);
-    requestPreview = textOnlyChatInput(messages) ?? fullInput;
-    target.span.setAttribute(CHAT_MESSAGES_ATTR, fullInput);
-    target.span.setAttribute(MLFLOW_SPAN_INPUTS_ATTR, requestPreview.slice(0, TRACE_IO_LIMIT));
+    requestPreview = textOnlyChatInput(messages)?.slice(0, TRACE_IO_LIMIT);
+    if (requestPreview) {
+      target.span.setAttribute(CHAT_MESSAGES_ATTR, requestPreview);
+      target.span.setAttribute(MLFLOW_SPAN_INPUTS_ATTR, requestPreview);
+    }
   }
 
   const collector = new AssistantResponseCollector();
   let responsePreview: string | undefined;
   let outputRecorded = false;
-  let fullOutputRecorded = false;
   let genieRecorded = false;
   let ownedSpanEnded = false;
   let traceFinalized = false;
@@ -752,12 +750,8 @@ export function chatTurnTelemetryMiddleware(
     if (outputRecorded || !answer) return;
     responsePreview = answer;
     target.span.setAttribute(MLFLOW_SPAN_OUTPUTS_ATTR, answer.slice(0, TRACE_IO_LIMIT));
+    target.span.setAttribute(CHAT_RESPONSE_ATTR, answer.slice(0, TRACE_IO_LIMIT));
     outputRecorded = true;
-  };
-  const recordFullOutput = (response: string): void => {
-    if (fullOutputRecorded || !response) return;
-    target.span.setAttribute(CHAT_RESPONSE_ATTR, response.slice(0, TRACE_IO_LIMIT));
-    fullOutputRecorded = true;
   };
   const recordGenie = (used: boolean): void => {
     if (!used || genieRecorded) return;
@@ -814,7 +808,6 @@ export function chatTurnTelemetryMiddleware(
   }) as typeof res.write;
 
   res.json = ((body?: unknown) => {
-    recordFullOutput(serialized(body));
     recordGenie(valueUsesGenie(body));
     recordOutput(assistantTextFromJson(body));
     return passThroughJson(body);
@@ -823,7 +816,6 @@ export function chatTurnTelemetryMiddleware(
   res.end = ((chunk?: unknown, ...rest: unknown[]) => {
     collector.write(chunk);
     recordOutput(collector.finish());
-    recordFullOutput(collector.rawBody());
     recordGenie(collector.usedGenie());
     finalizeTrace();
     try {
@@ -835,7 +827,6 @@ export function chatTurnTelemetryMiddleware(
 
   res.once("close", () => {
     recordOutput(collector.finish());
-    recordFullOutput(collector.rawBody());
     recordGenie(collector.usedGenie());
     finalizeTrace();
     endOwnedSpan();

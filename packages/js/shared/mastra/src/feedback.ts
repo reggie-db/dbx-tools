@@ -26,16 +26,83 @@ import { z } from "zod";
  */
 export const MLFLOW_TRACE_ID_HEADER = "x-mlflow-trace-id";
 
-/** Transient AI SDK data-part carrying the turn's MLflow trace id. */
+/** AI SDK data-part carrying the turn's early and persisted MLflow trace id. */
 export const MLFLOW_TRACE_PART_TYPE = "data-mlflow-trace" as const;
 
 /** Data attached to {@link MLFLOW_TRACE_PART_TYPE}. */
-export const MlflowTracePartDataSchema = z.object({
-  traceId: z.string().regex(/^tr-[0-9a-f]{32}$/),
-});
+export const MlflowTracePartDataSchema = z
+  .object({
+    traceId: z
+      .string()
+      .regex(/^tr-(?!0{32}$)[0-9a-f]{32}$/)
+      .describe("Server-created MLflow trace identifier."),
+  })
+  .strict()
+  .describe("Trusted trace identity persisted with a completed Mastra assistant message.");
 
 /** Validated payload carrying one MLflow trace id through the chat stream. */
 export type MlflowTracePartData = z.infer<typeof MlflowTracePartDataSchema>;
+
+/** Non-transient trace metadata retained by native Mastra memory. */
+export const MlflowTracePartSchema = z
+  .object({
+    type: z.literal(MLFLOW_TRACE_PART_TYPE).describe("Trace metadata part discriminator."),
+    data: MlflowTracePartDataSchema,
+  })
+  .strict()
+  .describe("Persisted assistant trace part, not visible answer content.");
+
+/** Non-transient trace metadata retained by native Mastra memory. */
+export type MlflowTracePart = z.infer<typeof MlflowTracePartSchema>;
+
+/** One feedback destination available for an assistant message. */
+export const FeedbackDestinationSchema = z.enum(["mlflow", "genie"]);
+
+/** One feedback destination available for an assistant message. */
+export type FeedbackDestination = z.infer<typeof FeedbackDestinationSchema>;
+
+/** System owning diagnostic identity, independent of feedback routing. */
+export const DiagnosticOwnerSchema = FeedbackDestinationSchema.describe(
+  "System owning the visible conversation's diagnostics.",
+);
+
+/** System owning diagnostic identity, independent of feedback routing. */
+export type DiagnosticOwner = z.infer<typeof DiagnosticOwnerSchema>;
+
+/** Authorized exact diagnostic destination, or no action when unavailable. */
+export const DiagnosticDestinationSchema = z
+  .object({
+    owner: DiagnosticOwnerSchema,
+    url: z
+      .string()
+      .url()
+      .startsWith("https://")
+      .refine((value) => {
+        try {
+          const url = new URL(value);
+          return !url.username && !url.password;
+        } catch {
+          return false;
+        }
+      }, "Diagnostic URLs must not contain credentials.")
+      .nullable()
+      .describe(
+        "Authorized HTTPS diagnostic destination without credentials, or null when unavailable.",
+      ),
+  })
+  .strict()
+  .describe("Owner-specific diagnostic destination without permission or credential details.");
+
+/** Authorized exact diagnostic destination. */
+export type DiagnosticDestination = z.infer<typeof DiagnosticDestinationSchema>;
+
+/** Manager-gated direct Genie conversation link. */
+export const GenieDiagnosticResponseSchema = DiagnosticDestinationSchema.pick({
+  url: true,
+}).describe("Exact Genie conversation link for a confirmed manager, otherwise null.");
+
+/** Manager-gated direct Genie conversation link. */
+export type GenieDiagnosticResponse = z.infer<typeof GenieDiagnosticResponseSchema>;
 
 /** Assessment name used for thumbs feedback when the caller omits one. */
 export const DEFAULT_FEEDBACK_NAME = "user_feedback";
@@ -52,12 +119,6 @@ export const DEFAULT_COMMENT_NAME = "user_comment";
 export const MastraFeedbackValueSchema = z.union([z.boolean(), z.number(), z.string()]);
 /** Value recorded on the MLflow assessment for a Mastra turn. */
 export type MastraFeedbackValue = z.infer<typeof MastraFeedbackValueSchema>;
-
-/** One feedback destination available for an assistant message. */
-export const FeedbackDestinationSchema = z.enum(["mlflow", "genie"]);
-
-/** One feedback destination available for an assistant message. */
-export type FeedbackDestination = z.infer<typeof FeedbackDestinationSchema>;
 
 /** Feedback destination selected by AppKit-Mastra configuration. */
 export const FeedbackModeSchema = z.enum(["none", ...FeedbackDestinationSchema.options]);
@@ -112,7 +173,7 @@ export const GenieFeedbackRequestSchema = z
   .object({
     mode: z.literal("genie"),
     spaceId: z.string().trim().min(1),
-    conversationId: z.string().trim().min(1),
+    conversationId: z.string().trim().min(1).describe("Genie conversation identifier."),
     messageId: z.string().trim().min(1),
     rating: z.enum(["POSITIVE", "NEGATIVE"]),
     request: z.string().trim().min(1).max(10_000),
@@ -123,6 +184,11 @@ export const GenieFeedbackRequestSchema = z
 
 /** Feedback submitted directly to one Genie Agent message. */
 export type GenieFeedbackRequest = z.infer<typeof GenieFeedbackRequestSchema>;
+
+/** Conversation identity accepted by the direct Genie diagnostic route. */
+export const GenieDiagnosticRequestSchema = GenieFeedbackRequestSchema.pick({
+  conversationId: true,
+}).describe("Requested direct Genie diagnostic conversation.");
 
 /** Feedback route request for the configured MLflow or Genie destination. */
 export const MastraFeedbackRequestSchema = z.discriminatedUnion("mode", [

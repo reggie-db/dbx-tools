@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { afterEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { workspaceGraph } from "../src/workspace-validation.ts";
+import {
+  isIntegrationTest,
+  runWorkspaceTests,
+  VITEST_CORRECTNESS_ARGS,
+  workspaceGraph,
+} from "../src/workspace-validation.ts";
 
 const fixtures: string[] = [];
 
@@ -25,6 +30,89 @@ function writeWorkspace(root: string, members: readonly string[]): void {
     `packages:\n${members.map((member) => `  - ${JSON.stringify(member)}`).join("\n")}\n`,
   );
 }
+
+it("isolates process-global authentication and fetch state between selected files", async () => {
+  const root = fixture();
+  const files = ["first.test.ts", "second.test.ts"].map((name) => join(root, name));
+  for (const file of files) {
+    writeFileSync(
+      file,
+      [
+        'import assert from "node:assert/strict";',
+        'import { it } from "node:test";',
+        'it("has its own global state", () => {',
+        '  const key = Symbol.for("workspace-auth-isolation-fixture");',
+        "  assert.equal(globalThis[key], undefined);",
+        "  globalThis[key] = globalThis.fetch;",
+        "});",
+      ].join("\n"),
+    );
+  }
+  await runWorkspaceTests(root, files);
+});
+
+it("keeps explicitly named live smoke tests out of the unit tier", () => {
+  assert.equal(isIntegrationTest("projen/test/dev-watch-loop.smoke.test.ts"), true);
+  assert.equal(isIntegrationTest("packages/service/test/host.smoke.test.ts"), true);
+  assert.equal(isIntegrationTest("packages/service/test/control.test.ts"), false);
+});
+
+it("uses the generated native Vitest runner for only the selected files", async () => {
+  const root = fixture();
+  const bin = join(root, "bin");
+  const directory = join(root, "packages/member");
+  const selectedFile = "test/selected.test.ts";
+  const output = join(root, "vitest-args.json");
+  mkdirSync(bin);
+  mkdirSync(join(root, ".projen"));
+  mkdirSync(join(directory, "test"), { recursive: true });
+  writeFileSync(join(directory, selectedFile), 'throw new Error("must not run under Bun");');
+  writeFileSync(join(directory, "test/unselected.test.ts"), 'throw new Error("not selected");');
+  const executable = join(bin, "bunx");
+  writeFileSync(
+    executable,
+    `#!${process.execPath}\nimport { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(output)}, JSON.stringify(process.argv.slice(2)));\n`,
+  );
+  chmodSync(executable, 0o755);
+  writeFileSync(
+    join(root, ".projen/tasks.json"),
+    JSON.stringify({
+      tasks: {
+        "test:unit:vitest:1": {
+          steps: [
+            {
+              cwd: "packages/member",
+              execArgs: [
+                "bunx",
+                "vitest",
+                "run",
+                ...VITEST_CORRECTNESS_ARGS,
+                "--pool=threads",
+                selectedFile,
+                "test/unselected.test.ts",
+              ],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  const previous = process.env.PATH;
+  process.env.PATH = `${bin}${delimiter}${previous ?? ""}`;
+  try {
+    await runWorkspaceTests(root, [join(directory, selectedFile)]);
+    assert.deepEqual(JSON.parse(readFileSync(output, "utf8")), [
+      "vitest",
+      "run",
+      ...VITEST_CORRECTNESS_ARGS,
+      "--pool=threads",
+      selectedFile,
+    ]);
+  } finally {
+    if (previous === undefined) delete process.env.PATH;
+    else process.env.PATH = previous;
+  }
+});
 
 it("builds workspace and reverse dependency edges from manifests", () => {
   const root = fixture();

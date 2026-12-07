@@ -165,6 +165,29 @@ describe("workspaceObjectUrl", () => {
     );
   });
 
+  it("round-trips normalized Genie conversation links and encoded identifiers", () => {
+    for (const host of [azure, `https://${azure}/`, `https://${azure.toUpperCase()}/?o=42`]) {
+      const object = {
+        kind: "genie_space",
+        id: "space with/slash",
+        conversationId: "chat?#/two",
+      } as const;
+      const url = workspaceObjectUrl(host, object);
+      assert.equal(url, `https://${azure}/genie/rooms/space%20with%2Fslash/chats/chat%3F%23%2Ftwo`);
+      const address = parseDatabricksAddress(url!);
+      assert.ok(address?.kind === "workspace");
+      assert.deepEqual(address.object, object);
+    }
+    assert.equal(
+      workspaceObjectUrl(azure, { kind: "job", id: "1", conversationId: "chat" }),
+      undefined,
+    );
+    assert.equal(
+      workspaceObjectUrl(azure, { kind: "genie_space", id: "1", conversationId: " " }),
+      undefined,
+    );
+  });
+
   it("adds the workspace id only on request", () => {
     assert.equal(
       workspaceObjectUrl(azure, { kind: "job", id: "1" }, { includeWorkspaceId: true }),

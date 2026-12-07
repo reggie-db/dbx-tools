@@ -34,6 +34,7 @@ import {
 } from "./follow-up-suggestions.ts";
 import { requestMemoryScope, withRequestMemoryScope } from "./memory.ts";
 import { modelRoutePartData, modelUsagePartData } from "./model-usage.ts";
+import { buildTraceMessageTransform } from "./trace-message.ts";
 
 const logger = log.logger("mastra/chat");
 
@@ -372,35 +373,37 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
         const tracingOptions = activeChatTracingOptions(undefined);
         return deferredChatStream(async () => {
           return {
-            stream: await handleChatStream({
-              mastra,
-              agentId,
-              ...(versionId
-                ? { agentVersion: { versionId } }
-                : status
-                  ? { agentVersion: { status } }
-                  : {}),
-              params: withRequestMemoryScope(
-                {
-                  ...params,
-                  runId,
+            stream: (
+              await handleChatStream({
+                mastra,
+                agentId,
+                ...(versionId
+                  ? { agentVersion: { versionId } }
+                  : status
+                    ? { agentVersion: { status } }
+                    : {}),
+                params: withRequestMemoryScope(
+                  {
+                    ...params,
+                    runId,
+                    requestContext,
+                    ...(tracingOptions ? { tracingOptions } : {}),
+                    ...(abortSignal ? { abortSignal } : {}),
+                  },
                   requestContext,
-                  ...(tracingOptions ? { tracingOptions } : {}),
-                  ...(abortSignal ? { abortSignal } : {}),
-                },
-                requestContext,
-              ),
-              experimentalTransform: chatStreamTransforms(
-                runId,
-                Boolean(followUps && followUps.mode !== "genie"),
-                startTitle,
-                requestContext,
-              ),
-              version: "v7",
-              sendReasoning,
-              sendSources: true,
-              onError: serializeChatStreamError,
-            }),
+                ),
+                experimentalTransform: chatStreamTransforms(
+                  runId,
+                  Boolean(followUps && followUps.mode !== "genie"),
+                  startTitle,
+                  requestContext,
+                ),
+                version: "v7",
+                sendReasoning,
+                sendSources: true,
+                onError: serializeChatStreamError,
+              })
+            ).pipeThrough(buildTraceMessageTransform(requestContext)),
           };
         });
       },

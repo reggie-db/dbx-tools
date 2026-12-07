@@ -1,3 +1,4 @@
+import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { object } from "../index.ts";
@@ -71,17 +72,26 @@ describe("object.toDate", () => {
   });
 
   it("resolves a duration expression relative to now", () => {
-    const before = Date.now();
-    const week = object.toDate("-7d")!.getTime();
-    const after = Date.now();
-    assert.ok(week >= before - 604_800_000 && week <= after - 604_800_000);
-    assert.ok(object.toDate("2 weeks ago")!.getTime() < Date.now());
-    assert.ok(object.toDate("in 30 minutes")!.getTime() > Date.now());
+    const now = new Date("2026-12-06T15:00:00Z").getTime();
+    setSystemTime(now);
+    try {
+      assert.equal(object.toDate("-7d")!.getTime(), now - 604_800_000);
+      assert.equal(object.toDate("2 weeks ago")!.getTime(), now - 1_209_600_000);
+      assert.equal(object.toDate("in 30 minutes")!.getTime(), now + 1_800_000);
+    } finally {
+      setSystemTime();
+    }
   });
 
   it("accepts the `now` shorthand, so a cutoff can be set without a timestamp", () => {
-    assert.ok(Math.abs(object.toDate("now")!.getTime() - Date.now()) < 5_000);
-    assert.ok(Math.abs(object.toDate(" TODAY ")!.getTime() - Date.now()) < 5_000);
+    const now = new Date("2026-12-06T15:00:00Z").getTime();
+    setSystemTime(now);
+    try {
+      assert.equal(object.toDate("now")!.getTime(), now);
+      assert.equal(object.toDate(" TODAY ")!.getTime(), now);
+    } finally {
+      setSystemTime();
+    }
   });
 
   it("returns undefined for anything uninterpretable", () => {

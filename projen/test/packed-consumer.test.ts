@@ -91,7 +91,7 @@ function dependencyClosure(graph: WorkspaceGraph, root: string): WorkspaceGraphP
   return resolved;
 }
 
-it("runs a packed engine through an isolated consumer lifecycle", { timeout: 120_000 }, () => {
+it("runs a packed engine through an isolated consumer lifecycle", () => {
   const temp = mkdtempSync(join(tmpdir(), "dbx-tools-packed-consumer-"));
   const archiveDir = join(temp, "archive");
   const consumer = join(temp, "consumer");

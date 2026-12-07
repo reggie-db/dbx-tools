@@ -30,7 +30,10 @@ const logger = log.logger("ui-mastra/chat");
 /** Read the MLflow trace id captured by the server on a stream response. */
 const readMlflowTraceId = (stream: unknown): string | undefined => {
   const headers = (stream as { headers?: { get?: (name: string) => string | null } })?.headers;
-  return trimToUndefined(headers?.get?.(MLFLOW_TRACE_ID_HEADER));
+  const parsed = MlflowTracePartDataSchema.safeParse({
+    traceId: trimToUndefined(headers?.get?.(MLFLOW_TRACE_ID_HEADER)),
+  });
+  return parsed.success ? parsed.data.traceId : undefined;
 };
 
 /** Read the trace-id fallback carried by one transient AI SDK data part. */

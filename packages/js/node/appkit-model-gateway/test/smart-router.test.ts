@@ -1,5 +1,6 @@
+import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { ModelClass } from "@dbx-tools/shared-model";
 import type {
@@ -45,6 +46,9 @@ const SETTINGS = {
 } as const;
 
 describe("Smart Router service", () => {
+  beforeEach(() => setSystemTime(new Date("2026-12-06T15:00:00Z")));
+  afterEach(() => setSystemTime());
+
   it("merges partial settings with the shared defaults", async () => {
     let timeoutMs: number | undefined;
     const service = new SmartRouterService(
@@ -157,7 +161,7 @@ describe("Smart Router service", () => {
     const candidates = smartRouterCandidates(targets(), "codex");
 
     assert.equal(await service.isEnabled(candidates, client), true);
-    await new Promise((resolve) => setTimeout(resolve, 15));
+    setSystemTime(Date.now() + 15);
     assert.equal(calls, 1);
     assert.equal(await service.isEnabled(candidates, client), true);
     await waitFor(async () => (await service.isEnabled(candidates, client)) === false);
@@ -183,6 +187,7 @@ describe("Smart Router service", () => {
     const candidates = smartRouterCandidates(targets(), "codex");
 
     assert.equal(await service.isEnabled(candidates, client), true);
+    setSystemTime(Date.now() + 1);
     await waitFor(async () => {
       assert.equal(await service.isEnabled(candidates, client), true);
       return calls === 2;
@@ -411,10 +416,8 @@ function fakeClient(): WorkspaceClient {
 }
 
 async function waitFor(predicate: () => boolean | Promise<boolean>): Promise<void> {
-  const deadline = Date.now() + 1_000;
   while (!(await predicate())) {
-    if (Date.now() >= deadline) throw new Error("Timed out waiting for Smart Router refresh");
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
 

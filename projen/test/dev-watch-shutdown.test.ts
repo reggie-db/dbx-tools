@@ -39,11 +39,9 @@ function alive(pid: number): boolean {
 }
 
 async function until(condition: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 160; attempt++) {
-    if (condition()) return;
+  while (!condition()) {
     await Bun.sleep(25);
   }
-  assert.ok(condition(), "process lifecycle condition was not reached");
 }
 
 async function fixture(

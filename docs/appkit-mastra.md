@@ -1110,9 +1110,9 @@ attributes remain on a child span.
 
 ### Trace fields and tags
 
-- Text-only turns use raw prompt and answer previews.
-  `appkit.mastra.chat.messages` and `appkit.mastra.chat.response` retain the
-  serialized envelopes.
+- Text-only turns use prompt and answer previews capped at 8,000 characters.
+  `appkit.mastra.chat.messages` and `appkit.mastra.chat.response` contain only
+  text; structured tool payloads and raw stream envelopes are excluded.
 - `appkit.mastra.identity.mode` records `obo` or `service-principal`.
 - `user.id` records the forwarded email or user ID, and `session.id` records the
   Mastra thread ID.
@@ -1156,7 +1156,13 @@ tracing. The plugin initializes the MLflow Node SDK, injects
 `DATABRICKS_CONFIG_PROFILE` into a `databricks://<profile>` tracking URI, and
 auto-detects the experiment's UC trace location. `MLFLOW_UC_TRACE_PREFIX` or the
 `MLFLOW_UC_CATALOG` / `MLFLOW_UC_SCHEMA` / `MLFLOW_UC_TABLE_PREFIX` trio can
-override that location. The local provider forwards only marked chat roots and
+override that location. The combined prefix must have exactly the non-empty
+`catalog.schema.prefix` form. If any separate variable is present, all three
+are required and take precedence over the combined prefix. Invalid explicit
+configuration disables promotion with one warning instead of falling back to
+experiment discovery. Chat and independently configured OTLP export remain
+available. With no explicit destination, experiment discovery still applies.
+The local provider forwards only marked chat roots and
 their descendants, so unrelated AppKit HTTP, cache, and plugin spans
 do not become traces. Before export it also writes the resolved email, user
 name, or resource id to MLflow's trace user field. Direct mode requires a
@@ -1234,7 +1240,25 @@ Trace-info promotion reads the UC prefix from experiment tags or
 during startup, the first OBO chat request retries resolution with the user's
 workspace client while retaining the service principal for trace-info writes.
 Service-principal-only deployments should set `MLFLOW_UC_TRACE_PREFIX`
-explicitly.
+explicitly in fully qualified `catalog.schema.prefix` form. Promotion is bounded
+to 32 pending requests with a five-second request timeout, and never awaited by
+chat. Process-level export flushing runs only at graceful shutdown.
+
+### Navigate chat diagnostics
+
+The footer action follows conversation ownership independently of feedback:
+Mastra messages open their exact MLflow trace, including after history reload,
+while direct Genie messages open their Genie conversation. A Mastra turn that
+uses Genie remains an MLflow diagnostic target. Legacy messages without a
+persisted trace have no trace action.
+
+Genie conversation links require confirmed `CAN MANAGE` on the configured
+space. The server probes `includeAll` on the native Genie conversation listing
+with the signed-in user's OBO identity and existing `genie` API scope. It caches
+capability for 30 seconds per user, token identity, workspace, and space. No
+service-principal fallback or broader permissions scope is used. Failure or
+missing authority hides the link. Discovery runs independently from chat,
+history hydration, and response completion.
 
 ## MCP exposure
 
@@ -1318,7 +1342,8 @@ use Mastra's native route surfaces behind the same scoped request-context gate.
 | `POST`                     | `/memory/messages/delete`                                                                     | Native message deletion used before regenerating a response.                                                             |
 | `GET`                      | `/agents/:agentId/suspended-runs`                                                             | Native persisted approval discovery after a reload or restart.                                                           |
 | `POST`                     | `/route/feedback`                                                                             | Send feedback to the resolved Genie or MLflow destination. `404` when feedback mode is none.                             |
-| `GET`                      | `/route/mlflow-experiment`                                                                    | Return the experiment URL only when the active viewer has effective `CAN_MANAGE`. Otherwise, return `{ "url": null }`.   |
+| `GET`                      | `/route/mlflow-experiment`                                                                    | Return an authorized experiment URL and UC trace prefix, or null fields when unavailable.                                |
+| `GET`                      | `/genie/:alias/threads/:threadId/diagnostic`                                                  | Return the exact conversation URL for a confirmed Genie manager, otherwise `{ "url": null }`.                            |
 | `POST`                     | `/mcp`                                                                                        | Stateless Streamable HTTP MCP endpoint, when `mcp` is enabled.                                                           |
 
 The UI consumes `/chat/:agentId` with the AI SDK's `DefaultChatTransport`.
@@ -1345,7 +1370,7 @@ the process environment before startup.
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Presence of either turns Mastra tracing on when `observability` is unset. AppKit's native OTLP exporter requires the base endpoint; on Apps, the telemetry sidecar injects it. |
 | `OTEL_PROPAGATORS`                                                  | Set to `none` on Databricks Apps. The plugin disables extraction and injection before serving requests while retaining local async span parenting.                             |
 | `MLFLOW_EXPERIMENT_ID`, `MLFLOW_EXPERIMENT_NAME`                    | Makes MLflow available to automatic or explicit MLflow feedback mode. Assessments read the experiment's UC trace destination tag.                                              |
-| `MLFLOW_UC_TRACE_PREFIX`                                            | Optional override for the UC table prefix. Omit to use the experiment tag.                                                                                                     |
+| `MLFLOW_UC_TRACE_PREFIX`                                            | Fully qualified `catalog.schema.prefix` override. Invalid explicit values disable promotion. Omit for experiment discovery.                                                    |
 
 ## Configuration reference
 

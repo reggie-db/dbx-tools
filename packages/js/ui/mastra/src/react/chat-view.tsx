@@ -77,6 +77,7 @@ export const ChatView = ({
   onFeedback,
   mlflowExperimentUrl,
   mlflowTracePrefix,
+  diagnosticDestination,
 }: ChatViewProps) => {
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const transcript = useChatTranscriptController({
@@ -152,6 +153,7 @@ export const ChatView = ({
         onFeedback={onFeedback}
         mlflowExperimentUrl={mlflowExperimentUrl}
         mlflowTracePrefix={mlflowTracePrefix}
+        diagnosticDestination={diagnosticDestination}
       />
       {showComposer ? (
         <ChatComposer

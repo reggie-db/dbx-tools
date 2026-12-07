@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, afterEach, before, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 
 import { injectRequestTags, USER_TRACE_ATTRIBUTE } from "@dbx-tools/appkit";
 import { MLFLOW_TRACE_ID_HEADER, MLFLOW_TRACE_PART_TYPE } from "@dbx-tools/shared-mastra";
@@ -9,8 +9,13 @@ import {
   RPCType,
   setRPCMetadata,
   W3CTraceContextPropagator,
+  ExportResultCode,
 } from "@opentelemetry/core";
-import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  type SpanExporter,
+} from "@opentelemetry/sdk-trace-base";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
 import {
@@ -162,6 +167,79 @@ describe("chat trace topology", () => {
     context.disable();
     propagation.disable();
     restorePropagatorsEnvironment();
+  });
+
+  it("delivers consecutive terminal responses while export and flush are unresolved", async () => {
+    const callbacks: Array<Parameters<SpanExporter["export"]>[1]> = [];
+    const hangingExporter: SpanExporter = {
+      export(_spans, callback) {
+        callbacks.push(callback);
+      },
+      async shutdown() {},
+    };
+    const hangingProvider = new NodeTracerProvider({
+      spanProcessors: [new SimpleSpanProcessor(hangingExporter)],
+    });
+    const pending = Promise.withResolvers<void>();
+    const flushing = mock.method(hangingProvider, "forceFlush", () => pending.promise);
+    const shutdown = mock.method(hangingProvider, "shutdown", () => pending.promise);
+    try {
+      for (const prompt of ["first", "second"]) {
+        const root = hangingProvider.getTracer("pending-export").startSpan("POST /chat/support");
+        const response = createResponse();
+        let terminal = false;
+        context.with(trace.setSpan(ROOT_CONTEXT, root), () => {
+          chatTurnTelemetryMiddleware(
+            request("/chat/support", [{ role: "user", content: prompt }]) as never,
+            response as never,
+            () => {
+              response.write('data: {"type":"text-delta","delta":"hello"}\n\n');
+              response.end('data: {"type":"finish"}\n\n');
+              terminal = true;
+            },
+          );
+        });
+        root.end();
+        assert.equal(terminal, true);
+        assert.ok(response.writes.length > 0);
+      }
+      assert.equal(callbacks.length, 2);
+      assert.equal(flushing.mock.calls.length, 0);
+      assert.equal(shutdown.mock.calls.length, 0);
+    } finally {
+      flushing.mock.restore();
+      shutdown.mock.restore();
+      for (const callback of callbacks) callback({ code: ExportResultCode.SUCCESS });
+      pending.resolve();
+      await hangingProvider.shutdown();
+    }
+  });
+
+  it("does not export structured request data or raw tool stream results", () => {
+    const root = tracer.startSpan("POST /chat/support");
+    const response = createResponse();
+    context.with(trace.setSpan(ROOT_CONTEXT, root), () => {
+      chatTurnTelemetryMiddleware(
+        request("/chat/support", [
+          { role: "user", parts: [{ type: "file", url: "private-connection" }] },
+        ]) as never,
+        response as never,
+        () => {
+          response.write(
+            'data: {"type":"tool-output-available","output":{"token":"private-token","sql":"private-sql"}}\n\n',
+          );
+          response.write('data: {"type":"text-delta","delta":"safe answer"}\n\n');
+          response.end();
+        },
+      );
+    });
+    root.end();
+    const span = exporter.getFinishedSpans().find((entry) => entry.name === "POST /chat/support");
+    assert.ok(span);
+    assert.equal(span.attributes[CHAT_MESSAGES_ATTR], undefined);
+    assert.equal(span.attributes[MLFLOW_SPAN_INPUTS_ATTR], undefined);
+    assert.equal(span.attributes[CHAT_RESPONSE_ATTR], "safe answer");
+    assert.doesNotMatch(JSON.stringify(span.attributes), /private/);
   });
 
   it("captures HTTP telemetry while assigning the Apps agent trace", () => {

@@ -16,11 +16,9 @@ async function fixture(): Promise<string> {
   return root;
 }
 
-async function waitFor(check: () => boolean, timeoutMs: number = 2_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+async function waitFor(check: () => boolean): Promise<void> {
   while (!check()) {
-    if (Date.now() >= deadline) throw new Error("Timed out waiting for file event");
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
 
@@ -125,14 +123,12 @@ describe("GitIgnore", () => {
     try {
       await once(watcher, "ready");
       await writeFile(join(root, ".gitignore"), "*.secret\n");
-      await new Promise((resolve) => setTimeout(resolve, 100));
       await writeFile(join(root, "hidden.secret"), "");
       await writeFile(join(root, "visible.ts"), "");
       await waitFor(() => added.has("visible.ts"));
       assert.equal(added.has("hidden.secret"), false);
 
       await rm(join(root, ".gitignore"));
-      await new Promise((resolve) => setTimeout(resolve, 100));
       await writeFile(join(root, "restored.secret"), "");
       await waitFor(() => added.has("restored.secret"));
     } finally {

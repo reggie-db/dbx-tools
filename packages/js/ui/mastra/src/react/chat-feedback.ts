@@ -1,6 +1,6 @@
 import { log, toError } from "@dbx-tools/shared-core";
 import { GenieMessageSchema } from "@dbx-tools/shared-genie";
-import type { FeedbackDestination } from "@dbx-tools/shared-mastra";
+import { MlflowTracePartDataSchema, type FeedbackDestination } from "@dbx-tools/shared-mastra";
 import type { UIMessage } from "ai";
 import { useCallback, useRef } from "react";
 import type { ThreadSessionUpdater } from "./chat-sessions.ts";
@@ -70,9 +70,16 @@ export function mlflowTraceUrl(
   traceId?: string,
   tracePrefix?: string,
 ): string | undefined {
-  const resolvedTraceId = traceId?.trim();
-  if (!resolvedTraceId) return undefined;
-  const url = new URL(experimentUrl);
+  const parsed = MlflowTracePartDataSchema.safeParse({ traceId });
+  if (!parsed.success) return undefined;
+  const resolvedTraceId = parsed.data.traceId;
+  let url: URL;
+  try {
+    url = new URL(experimentUrl);
+    if (url.protocol !== "https:" || url.username || url.password) return undefined;
+  } catch {
+    return undefined;
+  }
   const organizationId = url.searchParams.get("o");
   url.pathname = `${url.pathname.replace(/\/+$/, "")}/traces`;
   url.search = "";

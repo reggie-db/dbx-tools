@@ -1,13 +1,21 @@
 /** Workspace dependency and test selection used by generated Projen tasks. */
+import { existsSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
-import { spawn, spawnSync, writeJsonFileSync } from "@dbx-tools/core";
+import { readJsonFileSync, spawn, spawnSync, writeJsonFileSync } from "@dbx-tools/core";
 import { findFilesSync } from "@dbx-tools/path";
 import { log, sequence } from "@dbx-tools/shared-core";
+import type { TasksManifest } from "projen";
 import { recordedPackages, toPosix, workspaceDependencyNames } from "./packages.ts";
 
 const logger = log.logger("projen:test");
 const PROJEN_INTEGRATION_TEST =
   /(?:local-publish|npm-release|packed-consumer|project-py|publish|python-sync|release|root-install|sdk-boundary).*\.test\.ts$/;
+
+/** Native Bun correctness policy: isolate file globals and impose no elapsed-time budget. */
+export const BUN_CORRECTNESS_ARGS = ["--isolate", "--timeout=0"] as const;
+
+/** Native Vitest correctness policy: impose no test or hook elapsed-time budget. */
+export const VITEST_CORRECTNESS_ARGS = ["--testTimeout=0", "--hookTimeout=0"] as const;
 
 /** One recorded workspace package and its internal dependency edges. */
 export interface WorkspaceGraphPackage {
@@ -82,6 +90,7 @@ function testFiles(directory: string): string[] {
 export function isIntegrationTest(path: string): boolean {
   return (
     path.includes(".integration.test.") ||
+    path.includes(".smoke.test.") ||
     (toPosix(path).includes("/projen/test/") && PROJEN_INTEGRATION_TEST.test(basename(path)))
   );
 }
@@ -207,24 +216,58 @@ export async function runWorkspaceTests(root: string, files: readonly string[]):
     logger.info("no tests selected");
     return;
   }
+  const selected = new Set(files.map((file) => resolve(root, file)));
+  const runners: { name: string; cwd: string; command: string; args: string[] }[] = [];
+  const manifestPath = join(root, ".projen", "tasks.json");
+  const manifest = existsSync(manifestPath)
+    ? (readJsonFileSync(manifestPath) as TasksManifest)
+    : undefined;
+  for (const [name, task] of Object.entries(manifest?.tasks ?? {})) {
+    for (const step of task.steps ?? []) {
+      const args = step.execArgs;
+      if (args?.[0] !== "bunx" || args[1] !== "vitest" || args[2] !== "run") continue;
+      const cwd = resolve(root, step.cwd ?? ".");
+      const paths = args.slice(3).filter((arg) => selected.has(resolve(cwd, arg)));
+      if (paths.length === 0) continue;
+      const ownedTests = new Set(testFiles(cwd));
+      const selectedArgs = args
+        .slice(1)
+        .filter((arg) => !ownedTests.has(resolve(cwd, arg)) || selected.has(resolve(cwd, arg)));
+      for (const path of paths) selected.delete(resolve(cwd, path));
+      runners.push({ name, cwd, command: args[0], args: selectedArgs });
+    }
+  }
   const groups = new Map<string, string[]>();
   for (const file of files) {
+    if (!selected.has(resolve(root, file))) continue;
     const name = runnerGroup(root, file);
     const paths = groups.get(name) ?? [];
     paths.push(relative(root, file));
     groups.set(name, paths);
   }
-  const results = await Promise.all(
-    [...groups].map(async ([name, paths]) => ({
+  for (const [name, paths] of groups) {
+    runners.push({
       name,
-      result: await spawn("bun", ["test", ...paths], {
-        cwd: root,
-        stdin: "ignore",
-        stdout: "inherit",
-        stderr: "inherit",
-      }),
-    })),
-  );
+      cwd: root,
+      command: "bun",
+      args: ["test", ...BUN_CORRECTNESS_ARGS, ...paths],
+    });
+  }
+  const run = async ({ name, cwd, command, args }: (typeof runners)[number]) => ({
+    name,
+    result: await spawn(command, args, {
+      cwd,
+      stdin: "ignore",
+      stdout: "inherit",
+      stderr: "inherit",
+    }),
+  });
+  const results = [];
+  if (process.env.DBX_TOOLS_SEQUENTIAL_VALIDATION === "1") {
+    for (const runner of runners) results.push(await run(runner));
+  } else {
+    results.push(...(await Promise.all(runners.map(run))));
+  }
   const failed = results.filter(({ result }) => result.exitCode !== 0);
   if (failed.length > 0) {
     throw new Error(`Test groups failed: ${failed.map(({ name }) => name).join(", ")}`);

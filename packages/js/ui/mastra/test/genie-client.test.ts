@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { GENIE_CONVERSATION_PART_TYPE } from "@dbx-tools/shared-mastra";
+import {
+  GENIE_CONVERSATION_PART_TYPE,
+  MASTRA_ROUTES,
+  genieRoutePath,
+  MLFLOW_TRACE_PART_TYPE,
+} from "@dbx-tools/shared-mastra";
 import { RequestContext } from "@mastra/client-js";
 import type { UIMessage } from "ai";
 import { GenieChatClient } from "../src/support/genie-client.ts";
+import { MastraPluginClient } from "../src/support/mastra-client.ts";
 
 const CONFIG = { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] };
 const originalFetch = globalThis.fetch;
@@ -34,6 +40,69 @@ afterEach(() => {
 });
 
 describe("GenieChatClient", () => {
+  test("keeps diagnostic ownership independent of enabled feedback and tools", () => {
+    expect(new GenieChatClient(CONFIG, "default").diagnosticOwner).toBe("genie");
+    expect(new MastraPluginClient(CONFIG).diagnosticOwner).toBe("mlflow");
+    expect(new MastraPluginClient({ ...CONFIG, feedbackModes: ["genie"] }).diagnosticOwner).toBe(
+      "mlflow",
+    );
+  });
+
+  test("finishes consecutive turns and cancellation while diagnostic discovery is unresolved", async () => {
+    const diagnostic = Promise.withResolvers<Response>();
+    const client = new GenieChatClient(CONFIG, "sales/east");
+    let requested = "";
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) => {
+        const url = String(input);
+        if (url.endsWith(MASTRA_ROUTES.diagnostic)) {
+          requested = url;
+          return diagnostic.promise;
+        }
+        return sseResponse([
+          { type: "start", messageId: "answer" },
+          {
+            type: GENIE_CONVERSATION_PART_TYPE,
+            data: { conversationId: "chat-1" },
+            transient: true,
+          },
+          { type: "finish" },
+        ]);
+      },
+    });
+    expect(client.diagnosticConversationId("fresh-local")).toBeUndefined();
+    const pending = client.diagnosticLink("chat-1");
+    let settled = false;
+    void pending.then(() => {
+      settled = true;
+    });
+    for (const runId of ["first", "second"]) {
+      const response = await client.streamAgent({
+        messages: [question("hello")],
+        runId,
+        threadId: "fresh-local",
+      });
+      const chunks = await drain(response.stream);
+      expect(chunks.at(-1)).toEqual({ type: "finish" });
+      expect(
+        chunks.some((chunk) => (chunk as { type: string }).type === MLFLOW_TRACE_PART_TYPE),
+      ).toBe(false);
+      expect(settled).toBe(false);
+    }
+    const canceled = await client.streamAgent({
+      messages: [question("cancel")],
+      runId: "cancel",
+      threadId: "fresh-local",
+    });
+    await canceled.stream.cancel();
+    expect(settled).toBe(false);
+    expect(client.diagnosticConversationId("fresh-local")).toBe("chat-1");
+    expect(requested).toBe(
+      `${CONFIG.basePath}${genieRoutePath(client.alias, MASTRA_ROUTES.threads, "chat-1", MASTRA_ROUTES.diagnostic)}`,
+    );
+    diagnostic.resolve(Response.json({ url: null }));
+    expect(await pending).toEqual({ url: null });
+  });
   test("preserves only the server-enabled Genie feedback destination", () => {
     expect(
       new GenieChatClient({ ...CONFIG, feedbackModes: ["genie", "mlflow"] }, "default")

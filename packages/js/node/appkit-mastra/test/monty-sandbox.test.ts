@@ -66,19 +66,18 @@ describe("MontySandbox", () => {
   it("aborts an in-flight worker instead of waiting for its execution limit", async () => {
     const sandbox = new MontySandbox();
     const controller = new AbortController();
-    const started = performance.now();
-    setTimeout(() => controller.abort(new DOMException("cancelled", "AbortError")), 20);
-
     await assert.rejects(
       () =>
-        sandbox.executeCommand("while True:\n    pass", [], {
+        sandbox.executeCommand("print('ready')\nwhile True:\n    pass", [], {
           abortSignal: controller.signal,
-          timeout: 5_000,
+          onStdout: (text) => {
+            if (text.includes("ready")) {
+              controller.abort(new DOMException("cancelled", "AbortError"));
+            }
+          },
         }),
       /cancelled/,
     );
-
-    assert.ok(performance.now() - started < 1_000);
   });
 
   it("aborts while waiting for a worker without running the queued command", async () => {
@@ -88,29 +87,32 @@ describe("MontySandbox", () => {
     const ready = new Promise<void>((resolve) => {
       resolveReady = resolve;
     });
-    const blockers = Array.from({ length: montyMaxProcesses() }, () =>
+    const controllers = Array.from({ length: montyMaxProcesses() }, () => new AbortController());
+    const blockers = controllers.map((controller) =>
       sandbox.executeCommand("print('ready')\nwhile True:\n    pass", [], {
-        timeout: 300,
+        abortSignal: controller.signal,
         onStdout: (text) => {
           if (!text.includes("ready")) return;
           readyCount++;
-          if (readyCount === 4) resolveReady();
+          if (readyCount === controllers.length) resolveReady();
         },
       }),
     );
-    await ready;
-    const controller = new AbortController();
-    const started = performance.now();
-    const queued = sandbox.executeCommand("'ran after abort'", [], {
-      abortSignal: controller.signal,
-      timeout: 5_000,
-    });
-    setTimeout(() => controller.abort(new DOMException("queued cancelled", "AbortError")), 20);
-
-    await assert.rejects(() => queued, /queued cancelled/);
-
-    assert.ok(performance.now() - started < 200);
-    await Promise.all(blockers);
+    const settled = Promise.allSettled(blockers);
+    try {
+      await ready;
+      const controller = new AbortController();
+      const queued = sandbox.executeCommand("'ran after abort'", [], {
+        abortSignal: controller.signal,
+      });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      controller.abort(new DOMException("queued cancelled", "AbortError"));
+      await assert.rejects(() => queued, /queued cancelled/);
+      assert.equal(readyCount, controllers.length);
+    } finally {
+      for (const controller of controllers) controller.abort();
+      await settled;
+    }
   });
 
   it("does not classify ordinary exception text as a timeout", async () => {

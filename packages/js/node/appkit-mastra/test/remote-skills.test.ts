@@ -1,3 +1,4 @@
+import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -223,6 +224,7 @@ describe("provisionRemoteSkills failure policy", () => {
  * against the first call rather than hard-coding them.
  */
 describe("remote skill caching", () => {
+  const now = new Date("2026-12-06T15:00:00Z");
   let server: Server;
   let source: string;
   let temp: string;
@@ -238,6 +240,7 @@ describe("remote skill caching", () => {
     "---\nname: demo-skill\ndescription: A skill served for tests\n---\n\n# Cached skill\n";
 
   before(async () => {
+    setSystemTime(now);
     server = createServer((req, res) => {
       if (req.url?.endsWith("/index.json")) {
         if (!req.url.includes("agent-skills")) {
@@ -263,6 +266,7 @@ describe("remote skill caching", () => {
   });
 
   after(async () => {
+    setSystemTime();
     if (previousTmpdir === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previousTmpdir;
     clearOsPathsCache();
@@ -299,8 +303,7 @@ describe("remote skill caching", () => {
     const [entry] = Object.values(metadataAt(directoryRoot(first.localSkillMounts[0])).sources);
     assert.equal(entry?.source, source);
     assert.deepEqual(entry?.skills, first.skillNames);
-    // Recent enough that a restart within the window reuses it.
-    assert.ok(Date.now() - Date.parse(entry!.downloadedAt) < 60_000);
+    assert.equal(entry!.downloadedAt, now.toISOString());
   });
 
   it("reuses the provisioned tree on the next boot instead of downloading again", async () => {
@@ -345,10 +348,12 @@ describe("remote skill caching", () => {
   it("honors refreshTtlMs: 0 as download on every boot", async () => {
     const root = directoryRoot(first.localSkillMounts[0]);
     const before = downloadedAt(root);
+    setSystemTime(Date.now() + 1);
     await provisionRemoteSkills({ sources: [source], client: undefined, refreshTtlMs: 0 });
     const between = downloadedAt(root);
     assert.notEqual(between, before);
 
+    setSystemTime(Date.now() + 1);
     await provisionRemoteSkills({ sources: [{ source, refreshTtlMs: 0 }], client: undefined });
     assert.notEqual(downloadedAt(root), between, "the per-source override applies too");
   });

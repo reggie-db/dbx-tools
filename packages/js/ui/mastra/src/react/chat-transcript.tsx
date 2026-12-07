@@ -232,6 +232,7 @@ type ChatTranscriptProps = {
   onFeedback: ChatViewProps["onFeedback"];
   mlflowExperimentUrl: ChatViewProps["mlflowExperimentUrl"];
   mlflowTracePrefix: ChatViewProps["mlflowTracePrefix"];
+  diagnosticDestination: ChatViewProps["diagnosticDestination"];
 };
 
 /** Internal transcript renderer with loading, error, approval, and feedback states. */
@@ -259,6 +260,7 @@ export const ChatTranscript = ({
   onFeedback,
   mlflowExperimentUrl,
   mlflowTracePrefix,
+  diagnosticDestination,
 }: ChatTranscriptProps) => {
   const activeAssistantIndex = latestVisibleAssistantIndexInTurn(messages, toolEventsByMessage);
   const turnActivities = assistantTurnActivities(
@@ -399,13 +401,14 @@ export const ChatTranscript = ({
                     feedbackModes,
                     messageFeedback?.traceId,
                   );
-                  const traceUrl = mlflowExperimentUrl
-                    ? mlflowTraceUrl(
-                        mlflowExperimentUrl,
-                        messageFeedback?.traceId,
-                        mlflowTracePrefix,
-                      )
-                    : undefined;
+                  const traceUrl =
+                    diagnosticDestination?.owner !== "genie" && mlflowExperimentUrl
+                      ? mlflowTraceUrl(
+                          mlflowExperimentUrl,
+                          messageFeedback?.traceId,
+                          mlflowTracePrefix,
+                        )
+                      : undefined;
                   const requestMessage = [...messages.slice(0, index)]
                     .reverse()
                     .find((candidate) => candidate.role === "user");
@@ -458,7 +461,11 @@ export const ChatTranscript = ({
                               : {}),
                           }
                         : {})}
-                      {...(traceUrl ? { mlflowTraceUrl: traceUrl } : {})}
+                      diagnosticDestination={
+                        diagnosticDestination?.owner === "genie"
+                          ? diagnosticDestination
+                          : { owner: "mlflow", url: traceUrl ?? null }
+                      }
                     />
                   );
                 }

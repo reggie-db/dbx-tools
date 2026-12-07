@@ -55,6 +55,7 @@ export function configureTasks(root: projectJs.DBXToolsNodeProject): void {
     receiveArgs: true,
     description: "Stage local artifacts and deploy the AppKit demo to its configured workspace",
   });
-  const slopCommand = "slop-detector review . --format json --config .slopconfig.yaml";
+  const slopCommand =
+    "slop-detector scan . --project --format json --config .slopconfig.yaml --ci-mode hard --ci-report";
   root.setScript("slop:review", slopCommand);
 }

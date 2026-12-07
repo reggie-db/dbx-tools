@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { MASTRA_ROUTES } from "@dbx-tools/shared-mastra";
 import { RequestContext } from "@mastra/client-js";
 
 import { MastraChatRequestError, MastraPluginClient } from "../src/support/mastra-client.ts";
@@ -11,6 +12,50 @@ afterEach(() => {
 });
 
 describe("MastraPluginClient AI SDK transport", () => {
+  it("finishes consecutive turns while MLflow discovery remains unresolved", async () => {
+    const diagnostic = Promise.withResolvers<Response>();
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) => {
+        if (String(input).endsWith(MASTRA_ROUTES.mlflowExperiment)) return diagnostic.promise;
+        return new Response(
+          'data: {"type":"start","messageId":"answer"}\n\ndata: {"type":"finish"}\n\ndata: [DONE]\n\n',
+          {
+            headers: { "content-type": "text/event-stream" },
+          },
+        );
+      },
+    });
+    const client = new MastraPluginClient({
+      basePath: "/api/mastra",
+      defaultAgent: "support",
+      agents: ["support"],
+    });
+    const pending = client.mlflowExperiment();
+    let settled = false;
+    void pending.then(() => {
+      settled = true;
+    });
+    for (const runId of ["first", "second"]) {
+      const response = await client.streamAgent({
+        agentId: client.defaultAgent,
+        messages: [{ id: `user-${runId}`, role: "user", parts: [{ type: "text", text: "hello" }] }],
+        runId,
+        threadId: "same-thread",
+      });
+      const chunks = [];
+      const reader = response.stream.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+      }
+      assert.equal(chunks.at(-1)?.type, "finish");
+      assert.equal(settled, false);
+    }
+    diagnostic.resolve(Response.json({ url: null, tracePrefix: null }));
+    assert.deepEqual(await pending, { url: null, tracePrefix: null });
+  });
+
   it("reconnects to and aborts a durable run through run-scoped routes", async () => {
     const received: Request[] = [];
     globalThis.fetch = new Proxy(originalFetch, {

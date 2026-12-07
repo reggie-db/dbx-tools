@@ -342,16 +342,8 @@ describe("Databricks AI SDK provider", () => {
       prompt: [{ role: "user", content: [{ type: "text", text: "Finish promptly." }] }],
     });
 
-    const parts = await Promise.race([
-      (async () => {
-        const collected = [];
-        for await (const part of result.stream) collected.push(part);
-        return collected;
-      })(),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Responses provider did not finish")), 2_000),
-      ),
-    ]);
+    const parts = [];
+    for await (const part of result.stream) parts.push(part);
 
     const last = parts.at(-1);
     assert.ok(last?.type === "finish");

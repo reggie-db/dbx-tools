@@ -282,21 +282,17 @@ describe("development services", () => {
     }
   });
 
-  it(
-    "pins the app port instead of moving it when services depend on it",
-    { timeout: 20_000 },
-    async () => {
-      const server = createServer();
-      await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
-      const port = (server.address() as { port: number }).port;
-      try {
-        await assert.rejects(
-          reserveDevAppKitPorts({ app: port, hmr: port + 1 }, {}, true),
-          new RegExp(`AppKit port ${port} is still in use`),
-        );
-      } finally {
-        await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-      }
-    },
-  );
+  it("pins the app port instead of moving it when services depend on it", async () => {
+    const server = createServer();
+    await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+    const port = (server.address() as { port: number }).port;
+    try {
+      await assert.rejects(
+        reserveDevAppKitPorts({ app: port, hmr: port + 1 }, {}, true),
+        new RegExp(`AppKit port ${port} is still in use`),
+      );
+    } finally {
+      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    }
+  });
 });

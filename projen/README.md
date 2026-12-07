@@ -640,6 +640,20 @@ aggregation while running them sequentially. VS Code starts the continuous sync
 task on folder open. Outside VS Code, run `bun run sync -- --watch` for the same
 behavior or `bun run sync` for one synthesis. Work from the root:
 
+Bun correctness suites isolate each file's globals and disable per-test elapsed
+deadlines. Vitest correctness suites likewise disable test and hook deadlines.
+Use events, controlled promises, or fake clocks for ordering, cancellation, and
+expiry assertions; elapsed-time budgets belong in explicit smoke or performance
+tests. CI job limits remain the backstop for a stuck validation process.
+Live process/watcher tests with real readiness or debounce budgets use
+`.smoke.test.ts` filenames and belong to the integration tier, not the unit tier.
+Focused and changed selection read Vitest ownership from the generated task
+manifest rather than sending those files through Bun's test runner.
+
+`bun run slop:review` uses the detector's native hard CI gate and emits its JSON
+report. A failing quality verdict returns a nonzero exit code; no local wrapper
+or separate interpretation of the report is required.
+
 | Task                      | What it does                                          |
 | ------------------------- | ----------------------------------------------------- |
 | `bun run build`           | synth, compile, and all validation lanes concurrently |

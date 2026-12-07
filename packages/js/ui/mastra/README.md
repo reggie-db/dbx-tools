@@ -253,8 +253,24 @@ Configure the client with these options:
 - `enableExport` adds whole-conversation and per-message export affordances.
 - Feedback defaults to auto: thumbs, dislike, and comment controls appear when
   the server reports MLflow feedback is available and a turn produced a trace
-  id. Set `enableFeedback={false}` to hide them. Viewers with `CAN_MANAGE` on
-  the experiment also get an experiment debug link at the end of the action row.
+  id. Set `enableFeedback={false}` to hide them. Diagnostic actions remain
+  independent of feedback controls.
+
+### Open chat diagnostics
+
+Mastra assistant footers offer **Open MLflow trace** when the viewer can read
+the configured experiment and the message has a server-created trace identity.
+Completed messages retain that identity through persisted history, including
+older-message pagination. Legacy messages without it have no trace action.
+Calling Genie as a Mastra tool does not change diagnostic ownership.
+
+Direct Genie footers instead offer **Open Genie conversation**, targeting the
+active conversation, only after the server confirms the viewer can manage that
+space. The check uses the existing `genie` API scope under the signed-in user's
+OBO identity. Non-managers and failed, unsupported, or canceled checks receive
+no action. Authorization discovery runs independently from message streaming,
+history, cancellation, and terminal delivery; an action can appear later without
+changing the response state. Both actions open a separate tab.
 
 Post-turn follow-ups follow the policy published by AppKit-Mastra. Native Genie
 questions and persisted `data-follow-up-suggestions` parts use the same

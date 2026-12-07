@@ -46,8 +46,9 @@ describe("development port selection", () => {
   it("keeps preferred ports once the previous backend releases them", async () => {
     const preferred = { app: BASE + 3, hmr: BASE + 4 };
     const app = await hold(preferred.app, "127.0.0.1");
-    setTimeout(() => void release(app), 200);
-    assert.equal(await waitForPortFree(preferred.app, 2_000), true);
+    const waiting = waitForPortFree(preferred.app, Number.POSITIVE_INFINITY);
+    await release(app);
+    assert.equal(await waiting, true);
     assert.deepEqual(await reserveDevAppKitPorts(preferred, {}), preferred);
   });
 });

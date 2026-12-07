@@ -70,7 +70,13 @@ import {
   type DBXToolsRootTsconfigOptions,
 } from "./tsconfig.ts";
 import { configureVsCode } from "./vscode.ts";
-import { isIntegrationTest, workspaceGraph, workspaceTestFiles } from "./workspace-validation.ts";
+import {
+  BUN_CORRECTNESS_ARGS,
+  VITEST_CORRECTNESS_ARGS,
+  isIntegrationTest,
+  workspaceGraph,
+  workspaceTestFiles,
+} from "./workspace-validation.ts";
 import { readWorkspaceVersion, syncWorkspaceManifestVersion } from "./workspace-version.ts";
 
 /**
@@ -948,13 +954,17 @@ export class DBXToolsTypeScriptProject
     // across Windows and Unix and lets packages without tests remain a no-op.
     if (options.vitestFiles?.length) {
       this.testTask.reset(
-        `bun test ${this.testdir} --pass-with-no-tests ${options.vitestFiles
+        `bun test ${BUN_CORRECTNESS_ARGS.join(" ")} ${this.testdir} --pass-with-no-tests ${options.vitestFiles
           .map((file) => `--path-ignore-patterns=${file}`)
           .join(" ")}`,
       );
-      this.testTask.exec(`bunx vitest run ${options.vitestFiles.join(" ")}`);
+      this.testTask.exec(
+        `bunx vitest run ${VITEST_CORRECTNESS_ARGS.join(" ")} ${options.vitestFiles.join(" ")}`,
+      );
     } else {
-      this.testTask.exec(`bun test ${this.testdir} --pass-with-no-tests`);
+      this.testTask.exec(
+        `bun test ${BUN_CORRECTNESS_ARGS.join(" ")} ${this.testdir} --pass-with-no-tests`,
+      );
     }
     initProject(this, options);
   }
@@ -1153,9 +1163,9 @@ class WorkspaceValidationTasks extends Component {
       const bunTask = project.addTask("test:unit:bun", {
         description: "Run parallel-safe Bun tests followed by serial-only files",
       });
-      const parallelCommand = `[ -z "\${CI:-}" ] && timing_args='--timings .tmp/bun-test-timings.json --update-timings' || timing_args=''; parallel_args='--parallel'; if [ "\${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}" = "1" ]; then parallel_args='--parallel=1'; fi; parallel_status=0; bun test $parallel_args $timing_args ${parallelFiles} || parallel_status=$?`;
+      const parallelCommand = `[ -z "\${CI:-}" ] && timing_args='--timings .tmp/bun-test-timings.json --update-timings' || timing_args=''; parallel_args='--parallel'; if [ "\${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}" = "1" ]; then parallel_args='--parallel=1'; fi; parallel_status=0; bun test $parallel_args ${BUN_CORRECTNESS_ARGS.join(" ")} $timing_args ${parallelFiles} || parallel_status=$?`;
       const serialCommand = serialFiles
-        ? `serial_status=0; bun test ${serialFiles} || serial_status=$?`
+        ? `serial_status=0; bun test ${BUN_CORRECTNESS_ARGS.join(" ")} ${serialFiles} || serial_status=$?`
         : "serial_status=0";
       bunTask.exec(
         `${parallelCommand}; ${serialCommand}; [ "$parallel_status" -eq 0 ] && [ "$serial_status" -eq 0 ]`,
@@ -1169,14 +1179,16 @@ class WorkspaceValidationTasks extends Component {
       const task = project.addTask(`test:unit:vitest:${index + 1}`, {
         description: `Run Vitest-owned unit tests in ${directory}`,
       });
-      task.execArgs(["bunx", "vitest", "run", ...files], { cwd: directory });
+      task.execArgs(["bunx", "vitest", "run", ...VITEST_CORRECTNESS_ARGS, ...files], {
+        cwd: directory,
+      });
       unitRunners.push(task.name);
     }
     if (unitRunners.length > 0) {
       this.testUnit.exec(validationCommand(unitRunners), { shell: TaskShell.sh() });
     }
     if (integration.length > 0) {
-      this.testIntegration.execArgs(["bun", "test", ...integration]);
+      this.testIntegration.execArgs(["bun", "test", ...BUN_CORRECTNESS_ARGS, ...integration]);
     }
     this.testAll.spawn(this.testUnit);
     this.testAll.spawn(this.testIntegration);

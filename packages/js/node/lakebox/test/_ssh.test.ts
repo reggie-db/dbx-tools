@@ -1,4 +1,4 @@
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -451,8 +451,9 @@ describe("pooled SSH transport", () => {
     expect(attempts).toBe(2);
     expect(destroyed).toContain(2);
     stream.resume();
+    const ended = once(stream, "end");
     stream.push(null);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await ended;
     expect(destroyed).not.toContain(3);
     stream.destroy();
     await waitUntil(() => destroyed.includes(3));
@@ -915,13 +916,8 @@ async function temporaryDirectory(prefix: string): Promise<string> {
   return directory;
 }
 
-async function waitUntil(
-  condition: () => boolean | Promise<boolean>,
-  timeoutMs = 1_000,
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+async function waitUntil(condition: () => boolean | Promise<boolean>): Promise<void> {
   while (!(await condition())) {
-    if (Date.now() >= deadline) throw new Error("condition was not met before timeout");
     await new Promise<void>((resolve) => setTimeout(resolve, 5));
   }
 }

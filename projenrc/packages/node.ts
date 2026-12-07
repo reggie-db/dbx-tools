@@ -339,6 +339,8 @@ export const NODE_PACKAGE_SPECS = [
     vitestFiles: [
       "test/toolkit.test.ts",
       "test/genie-visualization-route.test.ts",
+      "test/genie-diagnostics.test.ts",
+      "test/trace-message.test.ts",
       "test/embed-route.test.ts",
       "test/mcp.test.ts",
     ],

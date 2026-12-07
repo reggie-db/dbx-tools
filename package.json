@@ -73,7 +73,7 @@
     "postinstall": "bun node_modules/@dbx-tools/projen/tasks/bun-lockfile.ts",
     "dbx-tools": "bun packages/js/cli/dbx-tools/bin/dbx-tools.ts",
     "dbx": "bun packages/js/cli/dbx-tools/bin/dbx-tools.ts",
-    "slop:review": "slop-detector review . --format json --config .slopconfig.yaml"
+    "slop:review": "slop-detector scan . --project --format json --config .slopconfig.yaml --ci-mode hard --ci-report"
   },
   "devDependencies": {
     "@chanx-js/client": "catalog:",

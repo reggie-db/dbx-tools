@@ -127,6 +127,58 @@ _OPERATION: ContextVar[_Operation | None] = ContextVar(
 _PHASE: ContextVar[_Phase | None] = ContextVar("graphiti_accounting_phase", default=None)
 
 
+async def _drain(task: asyncio.Future[_Result], operation: _Operation) -> bool:
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            operation.stopped = True
+            cancelled = True
+    return cancelled
+
+
+async def _drain_native(result: Awaitable[_Result]) -> _Result:
+    native = asyncio.ensure_future(result)
+    try:
+        return await asyncio.shield(native)
+    except asyncio.CancelledError:
+        phase = _PHASE.get()
+        assert phase is not None
+        phase.operation.stopped = True
+        for task in list(phase.transports):
+            task.cancel()
+        await _drain(asyncio.gather(native, return_exceptions=True), phase.operation)
+        raise
+
+
+def _request_intent(operation: _Operation, request: httpx.Request) -> RequestIntent:
+    body = json.loads(request.content)
+    operation.sequence += 1
+    inputs = body.get("input")
+    count = None
+    if operation.kind == "reranker":
+        count = 1
+    elif operation.kind == "embedding":
+        count = (
+            len(inputs)
+            if isinstance(inputs, list) and (not inputs or not isinstance(inputs[0], int))
+            else 1
+        )
+    return RequestIntent(
+        operation_id=operation.id,
+        request_id=str(uuid4()),
+        kind=operation.kind,
+        attempt_number=operation.sequence,
+        model=body["model"],
+        route=str(request.url.copy_with(username=None, password=None, query=None, fragment=None)),
+        prompt_name=operation.prompt_name,
+        group_id=operation.group_id,
+        item_count=count,
+        max_output_tokens=body.get("max_completion_tokens", body.get("max_tokens")),
+    )
+
+
 class RequestTracker:
     """Tracks admission through settlement and exposes local, awaitable quiescence."""
 
@@ -202,29 +254,26 @@ class RequestTracker:
             failure = error
             raise
         finally:
-            phase.closed = True
-            if failure is not None:
-                operation.stopped = isinstance(failure, asyncio.CancelledError)
-            cleanup = asyncio.create_task(self._finish(phase, failure))
-            cancelled = False
             try:
-                while not cleanup.done():
-                    try:
-                        await asyncio.shield(cleanup)
-                    except asyncio.CancelledError:
-                        operation.stopped = True
-                        cancelled = True
-                cleanup.result()
-                if phase.admission_error is not None:
-                    raise AccountingAdmissionError(
-                        "Model request admission failed"
-                    ) from phase.admission_error
-                if cancelled:
-                    raise asyncio.CancelledError
+                await self._close_phase(phase, failure)
             finally:
                 _PHASE.reset(token)
                 self._phases.remove(phase)
                 self._update_idle()
+
+    async def _close_phase(self, phase: _Phase, failure: BaseException | None) -> None:
+        phase.closed = True
+        if failure is not None:
+            phase.operation.stopped = isinstance(failure, asyncio.CancelledError)
+        cleanup = asyncio.create_task(self._finish(phase, failure))
+        cancelled = await _drain(cleanup, phase.operation)
+        cleanup.result()
+        if phase.admission_error is not None:
+            raise AccountingAdmissionError(
+                "Model request admission failed"
+            ) from phase.admission_error
+        if cancelled:
+            raise asyncio.CancelledError
 
     async def _finish(self, phase: _Phase, failure: BaseException | None) -> None:
         for task in list(phase.transports):
@@ -266,6 +315,18 @@ class RequestTracker:
         if not self._phases and not self._operations:
             self._idle.set()
 
+    async def _admit(self, phase: _Phase, intent: RequestIntent) -> _Attempt:
+        try:
+            permit = await self.accountant.admit(intent)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            phase.admission_error = error
+            raise
+        attempt = _Attempt(intent, permit)
+        phase.attempts.append(attempt)
+        return attempt
+
     async def send(
         self, send: Callable[[httpx.Request], Awaitable[httpx.Response]], request: httpx.Request
     ) -> httpx.Response:
@@ -278,46 +339,13 @@ class RequestTracker:
         operation = phase.operation
         if self._closing or operation.stopped or phase.closed:
             raise AccountingAdmissionError("Model operation stopped; no further admission allowed")
-        body = json.loads(request.content)
-        operation.sequence += 1
-        inputs = body.get("input")
-        count = None
-        if operation.kind == "reranker":
-            count = 1
-        elif operation.kind == "embedding":
-            count = (
-                len(inputs)
-                if isinstance(inputs, list) and (not inputs or not isinstance(inputs[0], int))
-                else 1
-            )
-        intent = RequestIntent(
-            operation_id=operation.id,
-            request_id=str(uuid4()),
-            kind=operation.kind,
-            attempt_number=operation.sequence,
-            model=body["model"],
-            route=str(
-                request.url.copy_with(username=None, password=None, query=None, fragment=None)
-            ),
-            prompt_name=operation.prompt_name,
-            group_id=operation.group_id,
-            item_count=count,
-            max_output_tokens=body.get("max_completion_tokens", body.get("max_tokens")),
-        )
+        intent = _request_intent(operation, request)
         task = asyncio.current_task()
         assert task is not None
         phase.transports.add(task)
         attempt = None
         try:
-            try:
-                permit = await self.accountant.admit(intent)
-            except asyncio.CancelledError:
-                raise
-            except Exception as error:
-                phase.admission_error = error
-                raise
-            attempt = _Attempt(intent, permit)
-            phase.attempts.append(attempt)
+            attempt = await self._admit(phase, intent)
             if operation.stopped or self._closing:
                 raise asyncio.CancelledError
             attempt.started = True
@@ -419,22 +447,7 @@ def accounted(
                 if phase:
                     await stack.enter_async_context(tracker.phase())
                 if drain_native:
-                    native = asyncio.ensure_future(method(*args, **kwargs))
-                    try:
-                        return await asyncio.shield(native)
-                    except asyncio.CancelledError:
-                        current = _PHASE.get()
-                        assert current is not None
-                        current.operation.stopped = True
-                        for task in list(current.transports):
-                            task.cancel()
-                        drained = asyncio.gather(native, return_exceptions=True)
-                        while not drained.done():
-                            try:
-                                await asyncio.shield(drained)
-                            except asyncio.CancelledError:
-                                pass
-                        raise
+                    return await _drain_native(method(*args, **kwargs))
                 return await method(*args, **kwargs)
 
         return call

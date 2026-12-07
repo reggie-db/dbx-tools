@@ -17,6 +17,7 @@ import {
   toIdentifierWithOptions,
   trimToNull,
   getAccessTokenScopes,
+  isRecord,
 } from "@dbx-tools/shared-core";
 import {
   MLFLOW_TRACE_ID_HEADER,
@@ -33,7 +34,11 @@ import { MastraServer as ExpressMastraServer } from "@mastra/express";
 import { trace } from "@opentelemetry/api";
 import type express from "express";
 
-import { recordActiveTraceAuth, recordActiveTraceUser } from "./_telemetry.ts";
+import {
+  activeChatTracingOptions,
+  recordActiveTraceAuth,
+  recordActiveTraceUser,
+} from "./_telemetry.ts";
 import {
   attributedUserId,
   DATABRICKS_OAUTH_SCOPES_KEY,
@@ -61,6 +66,7 @@ import {
   MASTRA_SMART_ROUTER_INPUT_KEY,
   resolveServingConfig,
 } from "./serving.ts";
+import { MASTRA_MLFLOW_TRACE_ID_KEY, stripUntrustedTraceParts } from "./trace-message.ts";
 /**
  * OpenTelemetry's sentinel for "no valid trace" - 32 zero hex chars.
  * `trace.getActiveSpan()` returns a non-recording span with this id
@@ -70,6 +76,7 @@ import {
 const logger = log.logger("mastra/server");
 const INVALID_TRACE_ID = "0".repeat(32);
 const TRUSTED_REQUEST_CONTEXT_KEYS = [
+  MASTRA_MLFLOW_TRACE_ID_KEY,
   MASTRA_RESOURCE_ID_KEY,
   MASTRA_THREAD_ID_KEY,
   MASTRA_USER_KEY,
@@ -156,7 +163,7 @@ export async function stampRequestContextUser(
 ): Promise<void> {
   if ([MASTRA_USER_KEY, MASTRA_RESOURCE_ID_KEY].every((key) => requestContext.get(key))) return;
   const executionContext = getExecutionContext();
-  await initializeRequestMlflowTraceInfo(executionContext.client);
+  void initializeRequestMlflowTraceInfo(executionContext.client);
   const isUserContext = "isUserContext" in executionContext;
   // The Databricks CREDENTIAL is always the ambient execution context's client
   // (OBO in a user context, the service principal otherwise). WHO the turn is
@@ -247,6 +254,14 @@ export class MastraServer extends ExpressMastraServer {
     this.app.use(async (req, res, next) => {
       const requestContext = res.locals.requestContext! as RequestContext;
       clearTrustedRequestContext(requestContext);
+      const tracingOptions = activeChatTracingOptions(undefined);
+      if (tracingOptions?.traceId) {
+        requestContext.setRaw(MASTRA_MLFLOW_TRACE_ID_KEY, `tr-${tracingOptions.traceId}`);
+      }
+      if (isRecord(req.body)) {
+        if ("messages" in req.body) req.body.messages = stripUntrustedTraceParts(req.body.messages);
+        req.body.tracingOptions = tracingOptions;
+      }
       await this.configureRequestContextUser(req, requestContext);
       this.configureRequestContextThreadId(req, res, requestContext);
       this.configureRequestContextModelOverride(req, requestContext);

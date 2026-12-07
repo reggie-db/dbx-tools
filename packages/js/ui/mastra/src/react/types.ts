@@ -2,6 +2,8 @@ import type {
   FeedbackDestination,
   FollowUpSuggestionMode,
   ToolProgressEvent,
+  DiagnosticDestination,
+  MlflowTracePartData,
 } from "@dbx-tools/shared-mastra";
 import type { ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type { ActivityPresentation } from "@dbx-tools/ui/react";
@@ -99,8 +101,7 @@ export type FeedbackSubmission = {
  * controls. `value` mirrors the last thumbs the user chose so the
  * active thumb stays highlighted.
  */
-export type MessageFeedback = {
-  traceId?: string;
+export type MessageFeedback = Partial<MlflowTracePartData> & {
   value?: FeedbackValue;
 };
 
@@ -425,6 +426,8 @@ export type ChatViewProps = {
   mlflowExperimentUrl?: string;
   /** Unity Catalog trace prefix used to open the exact trace in MLflow. */
   mlflowTracePrefix?: string;
+  /** Owner-specific conversation destination; a null URL omits its action. */
+  diagnosticDestination?: DiagnosticDestination;
 };
 
 /** Payload {@link ChatViewProps.onResolveToolApproval} receives. */

@@ -44,7 +44,7 @@ describe("AssistantResponseSpinner", () => {
         isLast: true,
         status: "streaming",
         onExport: () => undefined,
-        mlflowTraceUrl: "https://example.com/mlflow/traces/tr-123",
+        diagnosticDestination: { owner: "mlflow", url: "https://example.com/mlflow/traces/tr-123" },
       }),
     );
 
@@ -182,6 +182,7 @@ describe("AssistantResponseSpinner", () => {
       onFeedback: undefined,
       mlflowExperimentUrl: undefined,
       mlflowTracePrefix: undefined,
+      diagnosticDestination: undefined,
     };
     const before = renderToStaticMarkup(createElement(ChatTranscript, props));
     const after = renderToStaticMarkup(

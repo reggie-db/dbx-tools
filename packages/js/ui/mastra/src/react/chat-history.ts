@@ -1,4 +1,5 @@
 import { log, toError } from "@dbx-tools/shared-core";
+import { MLFLOW_TRACE_PART_TYPE, MlflowTracePartDataSchema } from "@dbx-tools/shared-mastra";
 import type { UIMessage } from "ai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toChronologicalUiMessages } from "./_history-messages.ts";
@@ -7,12 +8,26 @@ import type {
   ThreadSessionReader,
   ThreadSessionUpdater,
 } from "./chat-sessions.ts";
-import type { PendingApproval } from "./types.ts";
+import type { PendingApproval, MessageFeedback } from "./types.ts";
 import type { MastraPluginClient } from "../support/mastra-client.ts";
 import { isSessionRunning } from "../support/thread-sessions.ts";
 
 const HISTORY_PAGE_SIZE = 20;
 const logger = log.logger("ui-mastra/chat");
+
+/** Restore only validated server-persisted trace identities, never visible text. */
+export function traceFeedbackFromMessages(messages: UIMessage[]): Record<string, MessageFeedback> {
+  const feedback: Record<string, MessageFeedback> = {};
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    for (const part of message.parts) {
+      if (part.type !== MLFLOW_TRACE_PART_TYPE) continue;
+      const parsed = MlflowTracePartDataSchema.safeParse(part.data);
+      if (parsed.success) feedback[message.id] = parsed.data;
+    }
+  }
+  return feedback;
+}
 
 interface UseChatHistoryOptions {
   activeKey: string;
@@ -134,7 +149,12 @@ export function useChatHistory({
           hasMoreHistory: response.hasMore ?? false,
           historyPage: 1,
           pendingApprovalsByMessage: pendingApprovals(messages, suspended.runs),
-          feedbackByMessage: {},
+          feedbackByMessage: {
+            ...(mastraClient.diagnosticOwner === "mlflow"
+              ? traceFeedbackFromMessages(messages)
+              : {}),
+            ...(isSessionRunning(current) ? current.feedbackByMessage : {}),
+          },
         }));
       })
       .catch((error: unknown) => {
@@ -176,6 +196,12 @@ export function useChatHistory({
         updateSession(threadId, (current) => ({
           ...current,
           hasMoreHistory: response.hasMore ?? false,
+          feedbackByMessage: {
+            ...(mastraClient.diagnosticOwner === "mlflow"
+              ? traceFeedbackFromMessages(uiMessages)
+              : {}),
+            ...current.feedbackByMessage,
+          },
         }));
       })
       .catch((error: unknown) => {

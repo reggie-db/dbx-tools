@@ -38,6 +38,7 @@ export const MASTRA_ROUTES = {
   // Direct Genie conversations: `/genie/:alias` scopes the chat, threads,
   // messages, and suggestions segments to one configured Genie space alias.
   genie: "/genie",
+  diagnostic: "/diagnostic",
   threads: "/threads",
   messages: "/messages",
   attachments: "/attachments",

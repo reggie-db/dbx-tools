@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -24,8 +24,8 @@ it("skips ts-to-zod and preserves output mtimes when codegen inputs are unchange
 
   assert.deepEqual(generateCodegen(root), [pkg]);
   const output = join(pkg, "src/sample.ts");
+  utimesSync(output, 1, 1);
   const firstMtime = statSync(output).mtimeMs;
-  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(generateCodegen(root), []);
   assert.equal(statSync(output).mtimeMs, firstMtime);
   assert.match(readFileSync(output, "utf8"), /Codegen fingerprint: [a-f0-9]{64}/);

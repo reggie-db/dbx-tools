@@ -143,7 +143,6 @@ describe("generateBarrels", () => {
     const directory = fixturePackage("noop");
     generateBarrels({ dirs: [directory] });
     const before = barrelStat(directory);
-    await new Promise((resolve) => setTimeout(resolve, 10));
 
     assert.equal(generateBarrels({ dirs: [directory] }), 0);
     assert.deepEqual(barrelStat(directory), before);

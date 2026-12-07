@@ -1,4 +1,4 @@
-/** End-to-end coverage for `dev:watch` restart scheduling, paused mode, and browser apply. */
+/** Live filesystem/process smoke coverage for watcher scheduling and browser apply. */
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

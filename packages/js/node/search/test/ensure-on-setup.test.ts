@@ -8,7 +8,8 @@ import type { SearchRuntime } from "../src/runtime.ts";
 // A workspace client whose index never reports ready, so provisioning sits in
 // its readiness poll (5 s between reads) until something cancels it.
 function notReadyWorkspace() {
-  const getIndexCalls: number[] = [];
+  const getIndexCalls: string[] = [];
+  const pollRead = Promise.withResolvers<void>();
   const client = {
     config: {
       getHost: async () => "https://example.databricks.com",
@@ -20,7 +21,8 @@ function notReadyWorkspace() {
     },
     vectorSearchIndexes: {
       getIndex: async (request: { index_name: string }) => {
-        getIndexCalls.push(Date.now());
+        getIndexCalls.push(request.index_name);
+        if (getIndexCalls.length === 2) pollRead.resolve();
         return {
           name: request.index_name,
           endpoint_name: "vs-endpoint",
@@ -31,7 +33,7 @@ function notReadyWorkspace() {
       },
     },
   };
-  return { client, getIndexCalls };
+  return { client, getIndexCalls, pollRead: pollRead.promise };
 }
 
 function backend(): SearchReadBackend {
@@ -63,19 +65,11 @@ describe("ensureOnSetup cancellation", () => {
     ).runEnsureOnSetup.bind(instance);
 
     const inFlight = runEnsure(runtime.config);
-    // Wait for the first readiness read so provisioning is parked in its poll.
-    while (fake.getIndexCalls.length === 0) await new Promise((r) => setImmediate(r));
+    await fake.pollRead;
 
-    const started = Date.now();
     instance.abortActiveOperations();
     await inFlight;
-    const reads = fake.getIndexCalls.length;
-
-    // Cancellation unwinds the poll instead of waiting for the next 5 s read,
-    // and no further readiness reads are issued afterwards.
-    assert.ok(Date.now() - started < 1_000, "shutdown should not wait out the poll interval");
-    await new Promise((r) => setTimeout(r, 50));
-    assert.equal(fake.getIndexCalls.length, reads);
+    assert.equal(fake.getIndexCalls.length, 2);
   });
 
   it("cancels a pending endpoint wait when the signal aborts", async () => {
@@ -96,7 +90,8 @@ describe("ensureOnSetup cancellation", () => {
     const search = createSearchClient(runtime.config, () => client as never);
     const controller = new AbortController();
     const pending = search.ensureEndpoint("vs-endpoint", { wait: true, signal: controller.signal });
-    setTimeout(() => controller.abort(new DOMException("stop", "AbortError")), 10);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    controller.abort(new DOMException("stop", "AbortError"));
     await assert.rejects(pending, /canceled/);
   });
 });

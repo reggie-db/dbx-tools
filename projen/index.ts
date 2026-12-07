@@ -117,7 +117,7 @@ export type { DBXToolsRootTsconfigOptions } from "./src/tsconfig.ts";
 export { devLoopPlugin } from "./src/vite-dev-loop.ts";
 export { configureVsCode } from "./src/vscode.ts";
 export { materializeWorkspaceManifest, withMaterializedWorkspaceManifests, withStagedWorkspaceManifests } from "./src/workspace-manifest.ts";
-export { workspaceGraph, writeWorkspaceGraph, isIntegrationTest, workspaceTestFiles, selectWorkspaceTests, runWorkspaceTests } from "./src/workspace-validation.ts";
+export { BUN_CORRECTNESS_ARGS, VITEST_CORRECTNESS_ARGS, workspaceGraph, writeWorkspaceGraph, isIntegrationTest, workspaceTestFiles, selectWorkspaceTests, runWorkspaceTests } from "./src/workspace-validation.ts";
 export type { WorkspaceGraphPackage, WorkspaceGraph, DynamicTestMode } from "./src/workspace-validation.ts";
 export { vendorWorkspaceDependencies } from "./src/workspace-vendor.ts";
 export type { VendoredWorkspaceDependencies } from "./src/workspace-vendor.ts";

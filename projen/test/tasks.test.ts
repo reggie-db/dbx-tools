@@ -3,23 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import type { TasksManifest } from "projen";
 import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-js.ts";
 
-interface TaskStep {
-  spawn?: string;
-  exec?: string;
-  // projen renders a step built with `execArgs` as this array, NOT as `exec`, so
-  // a check that only reads `exec` silently passes on an argv-form step.
-  execArgs?: string[];
-  cwd?: string;
-  condition?: string;
-  receiveArgs?: boolean;
-  shell?: string | string[];
-}
-
-interface TaskManifest {
-  tasks: Record<string, { steps?: TaskStep[] }>;
-}
+type TaskManifest = Required<Pick<TasksManifest, "tasks">>;
 
 function synthTasks(): {
   root: TaskManifest;
@@ -129,6 +116,8 @@ describe("workspace validation tasks", () => {
     assert.deepEqual(tasks.root.tasks["test:integration"]?.steps?.[0]?.execArgs, [
       "bun",
       "test",
+      "--isolate",
+      "--timeout=0",
       "test/root.integration.test.ts",
     ]);
   });
@@ -212,7 +201,7 @@ describe("workspace validation tasks", () => {
   it("does not swallow package test failures", () => {
     const command = tasks.child.tasks.test.steps?.find((step) => step.exec)?.exec ?? "";
     const condition = tasks.child.tasks.test.steps?.find((step) => step.exec)?.condition ?? "";
-    assert.equal(command, "bun test test --pass-with-no-tests");
+    assert.equal(command, "bun test --isolate --timeout=0 test --pass-with-no-tests");
     assert.equal(condition, "");
   });
 

@@ -458,12 +458,7 @@ describe("serving response sanitize", () => {
     });
 
     const repaired = repairResponsesResponseStream(source);
-    const text = await Promise.race([
-      new Response(repaired).text(),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("repaired stream did not terminate")), 2_000),
-      ),
-    ]);
+    const text = await new Response(repaired).text();
 
     assert.match(text, /"type":"response\.completed"/);
   });
@@ -483,12 +478,7 @@ describe("serving response sanitize", () => {
       },
     });
 
-    const text = await Promise.race([
-      new Response(repairResponsesResponseStream(source)).text(),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("terminal stream did not close")), 2_000),
-      ),
-    ]);
+    const text = await new Response(repairResponsesResponseStream(source)).text();
 
     assert.match(text, /"type":"response\.completed"/);
   });
@@ -531,12 +521,7 @@ describe("serving response sanitize", () => {
       },
     });
 
-    const text = await Promise.race([
-      new Response(repairResponsesResponseStream(source)).text(),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("text-only stream did not complete")), 2_000),
-      ),
-    ]);
+    const text = await new Response(repairResponsesResponseStream(source)).text();
     const events = text
       .split("\n")
       .filter((line) => line.startsWith("data: "))

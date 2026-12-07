@@ -1,3 +1,4 @@
+/** Live service-process smoke coverage, including bounded startup and restart observation. */
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { chmod, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
