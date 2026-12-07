@@ -78,12 +78,10 @@ const issueItems = (items: readonly ActivityItem[]): ActivityItem[] =>
     return children.length ? children : isIssue(item) ? [item] : [];
   });
 
-const StatusIcon = ({ status, busy = false }: { status: ActivityStatus; busy?: boolean }) => {
+const StatusIcon = ({ status }: { status: ActivityStatus }) => {
   const Icon =
     status === "running"
-      ? busy
-        ? LoaderCircle
-        : Circle
+      ? LoaderCircle
       : status === "complete"
         ? Check
         : status === "error"
@@ -96,7 +94,7 @@ const StatusIcon = ({ status, busy = false }: { status: ActivityStatus; busy?: b
       aria-hidden="true"
       data-slot="activity-icon"
       data-status={status}
-      data-spinning={status === "running" && busy ? true : undefined}
+      data-spinning={status === "running" ? true : undefined}
     />
   );
 };
@@ -250,7 +248,7 @@ export function Activity({
 
   const summary = (
     <>
-      <StatusIcon status={status} busy />
+      <StatusIcon status={status} />
       <span data-slot="activity-summary-copy">
         <span data-slot="activity-label" data-running={status === "running"}>
           {label}

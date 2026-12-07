@@ -31,8 +31,10 @@ The latest item's `headline` or title appears beside the root label, truncated t
 one line. Earlier headlines stay in history instead of carrying over into newer
 activity. Single step and event counts are omitted until there is more than one.
 Single status updates have no disclosure, and single-child groups open directly
-to their useful details rather than another identical row. Only the root activity
-indicator animates; child rows keep static status icons.
+to their useful details rather than another identical row. Expanded activity is
+slightly indented beneath the root. Running items use the same spinning indicator
+as the root; queued items retain a static open circle. Animation respects reduced
+motion preferences.
 
 Pass `progress` only for work with a known total, such as completed targets or
 fixed stages. Progress appears inside the expanded details; collapsed rows retain

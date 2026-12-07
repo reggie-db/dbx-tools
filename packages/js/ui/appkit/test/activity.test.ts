@@ -14,7 +14,7 @@ const events = (count: number): ActivityItem[] =>
 
 describe("Activity", () => {
   for (const presentation of ["expanded", "separate"] as const) {
-    it(`animates only the root indicator in ${presentation} activity`, () => {
+    it(`animates running children and leaves queued children static in ${presentation} activity`, () => {
       const html = renderToStaticMarkup(
         createElement(Activity, {
           items: [
@@ -23,18 +23,35 @@ describe("Activity", () => {
               kind: "call",
               title: "Search",
               status: "running",
-              children: [{ id: "fetch", kind: "call", title: "Fetch", status: "running" }],
+              children: [
+                { id: "fetch", kind: "call", title: "Fetch", status: "running" },
+                { id: "queued", kind: "call", title: "Queued", status: "pending" },
+              ],
             },
             { id: "read", kind: "call", title: "Read", status: "running" },
+            { id: "done", kind: "call", title: "Done", status: "complete" },
           ],
           label: "Search",
           status: "running",
           presentation,
         }),
       );
-      assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 1);
-      assert.equal((html.match(/lucide-loader-circle/g) ?? []).length, 1);
-      assert.ok((html.match(/data-slot="activity-icon" data-status="running"/g) ?? []).length >= 3);
+      const icons = html.match(/<svg\b[^>]*data-slot="activity-icon"[^>]*>/g) ?? [];
+      const running = icons.filter((icon) => icon.includes('data-status="running"'));
+      assert.equal(running.length, presentation === "expanded" ? 4 : 3);
+      for (const icon of running) {
+        assert.match(icon, /lucide-loader-circle/);
+        assert.match(icon, /data-spinning="true"/);
+      }
+      for (const icon of icons.filter((icon) => !running.includes(icon))) {
+        assert.doesNotMatch(icon, /data-spinning|lucide-loader-circle/);
+      }
+      if (presentation === "expanded") {
+        assert.match(
+          icons.find((icon) => icon.includes('data-status="pending"')) ?? "",
+          /lucide-circle/,
+        );
+      }
     });
   }
 

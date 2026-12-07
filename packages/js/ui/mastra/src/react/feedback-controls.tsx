@@ -40,6 +40,8 @@ export const FeedbackControls = ({
   const genieRequest = request?.trim();
   const canComment = mode === "mlflow" || Boolean(value && genieRequest);
 
+  if (mode === "genie" && !genieRequest) return null;
+
   const submitRating = (rating: FeedbackValue) => {
     if (mode === "genie") {
       if (!genieRequest) return;
@@ -84,85 +86,82 @@ export const FeedbackControls = ({
       >
         <ThumbsDownIcon className="size-3" />
       </IconTooltipButton>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DialogTrigger asChild disabled={!canComment}>
-              <Button
-                ref={commentTriggerRef}
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="size-7"
-                aria-label={canComment ? "Leave written feedback" : "Rate the response first"}
-                disabled={!canComment}
-                onPointerDown={() => {
-                  restoreTriggerFocusRef.current = false;
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    restoreTriggerFocusRef.current = true;
-                  }
-                }}
-              >
-                <MessageSquareTextIcon className="size-3" />
-              </Button>
-            </DialogTrigger>
-          </TooltipTrigger>
-          {!open && (
-            <TooltipContent>
-              {canComment ? "Leave written feedback" : "Rate the response first"}
-            </TooltipContent>
-          )}
-        </Tooltip>
-        <DialogContent
-          className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] overflow-y-auto sm:max-w-md"
-          onPointerDownCapture={() => {
-            restoreTriggerFocusRef.current = false;
-          }}
-          onPointerDownOutside={() => {
-            restoreTriggerFocusRef.current = false;
-          }}
-          onKeyDownCapture={(event) => {
-            if (event.key === "Escape") restoreTriggerFocusRef.current = true;
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            requestAnimationFrame(() => {
-              if (restoreTriggerFocusRef.current) commentTriggerRef.current?.focus();
-              else commentTriggerRef.current?.blur();
+      {canComment && (
+        <Dialog open={open} onOpenChange={setOpen}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DialogTrigger asChild>
+                <Button
+                  ref={commentTriggerRef}
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-7"
+                  aria-label="Leave written feedback"
+                  onPointerDown={() => {
+                    restoreTriggerFocusRef.current = false;
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      restoreTriggerFocusRef.current = true;
+                    }
+                  }}
+                >
+                  <MessageSquareTextIcon className="size-3" />
+                </Button>
+              </DialogTrigger>
+            </TooltipTrigger>
+            {!open && <TooltipContent>Leave written feedback</TooltipContent>}
+          </Tooltip>
+          <DialogContent
+            className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] overflow-y-auto sm:max-w-md"
+            onPointerDownCapture={() => {
               restoreTriggerFocusRef.current = false;
-            });
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Share feedback</DialogTitle>
-          </DialogHeader>
-          <Textarea
-            value={comment}
-            maxLength={5_000}
-            onChange={(event) => setComment(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                void submitComment();
-              }
             }}
-            placeholder="Add details about this response"
-            rows={5}
-            autoFocus
-          />
-          <DialogFooter>
-            <Button
-              type="button"
-              disabled={!comment.trim() || sending}
-              onClick={() => void submitComment()}
-            >
-              {sending ? "Sending..." : "Send feedback"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            onPointerDownOutside={() => {
+              restoreTriggerFocusRef.current = false;
+            }}
+            onKeyDownCapture={(event) => {
+              if (event.key === "Escape") restoreTriggerFocusRef.current = true;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              requestAnimationFrame(() => {
+                if (restoreTriggerFocusRef.current) commentTriggerRef.current?.focus();
+                else commentTriggerRef.current?.blur();
+                restoreTriggerFocusRef.current = false;
+              });
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Share feedback</DialogTitle>
+            </DialogHeader>
+            <Textarea
+              value={comment}
+              maxLength={5_000}
+              onChange={(event) => setComment(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                  event.preventDefault();
+                  void submitComment();
+                }
+              }}
+              placeholder="Add details about this response"
+              rows={5}
+              autoFocus
+            />
+            <DialogFooter>
+              <Button
+                type="button"
+                disabled={!comment.trim() || sending}
+                onClick={() => void submitComment()}
+              >
+                {sending ? "Sending..." : "Send feedback"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   );
 };

@@ -210,6 +210,7 @@
 }
 .dbx-activity [data-slot="activity-viewport"] {
   max-height: 28rem;
+  padding-inline-start: 0.75rem;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;

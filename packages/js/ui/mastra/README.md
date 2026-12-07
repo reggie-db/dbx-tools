@@ -477,7 +477,8 @@ The UI understands the extra events produced by
 - `[visualization:<id>]` markers fetch the same statement under OBO identity and
   render AppKit UI's native Genie Chart/Table component.
 - MLflow trace headers enable per-message feedback controls when the server
-  reports feedback is available.
+  reports feedback is available. Unavailable actions are omitted. Genie written
+  feedback appears after a rating; MLflow comments do not require one.
 
 ## Configure chart themes
 

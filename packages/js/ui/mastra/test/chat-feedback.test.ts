@@ -1,11 +1,71 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { UIMessage } from "ai";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   genieFeedbackTarget,
   messageFeedbackDestination,
   mlflowTraceUrl,
 } from "../src/react/chat-feedback.ts";
+import { FeedbackControls } from "../src/react/feedback-controls.tsx";
+
+describe("feedback controls", () => {
+  it("hides written Genie feedback until a rating is available", () => {
+    const html = renderToStaticMarkup(
+      createElement(FeedbackControls, {
+        mode: "genie",
+        request: "What were sales?",
+        onSubmit: () => undefined,
+      }),
+    );
+    assert.match(html, /Good response/);
+    assert.match(html, /Bad response/);
+    assert.doesNotMatch(
+      html,
+      /Leave written feedback|Rate the response first|\sdisabled(?:=|[ >])/,
+    );
+  });
+
+  it("shows written Genie feedback after either rating", () => {
+    for (const value of ["up", "down"] as const) {
+      const html = renderToStaticMarkup(
+        createElement(FeedbackControls, {
+          mode: "genie",
+          request: "What were sales?",
+          value,
+          onSubmit: () => undefined,
+        }),
+      );
+      assert.match(html, /aria-label="Leave written feedback"/);
+      assert.doesNotMatch(html, /\sdisabled(?:=|[ >])/);
+    }
+  });
+
+  it("omits Genie feedback when the required request is unavailable", () => {
+    for (const request of [undefined, "", "  "]) {
+      assert.equal(
+        renderToStaticMarkup(
+          createElement(FeedbackControls, {
+            mode: "genie",
+            request,
+            value: "up",
+            onSubmit: () => undefined,
+          }),
+        ),
+        "",
+      );
+    }
+  });
+
+  it("allows written MLflow feedback without requiring a rating", () => {
+    const html = renderToStaticMarkup(
+      createElement(FeedbackControls, { onSubmit: () => undefined }),
+    );
+    assert.match(html, /aria-label="Leave written feedback"/);
+    assert.doesNotMatch(html, /\sdisabled(?:=|[ >])/);
+  });
+});
 
 describe("Genie Agent feedback target", () => {
   it("recovers the latest ask_genie message identity", () => {
