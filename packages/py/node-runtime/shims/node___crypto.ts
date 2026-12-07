@@ -57,4 +57,20 @@ export function randomUUID(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export default { createHash, getHashes, randomBytes, randomUUID };
+export const webcrypto = {
+  randomUUID,
+  subtle: {
+    async digest(algorithm: AlgorithmIdentifier, data: BufferSource): Promise<ArrayBuffer> {
+      const name = typeof algorithm === "string" ? algorithm : algorithm.name;
+      const supported = new Map([
+        ["SHA-1", "sha1"], ["SHA-256", "sha256"], ["SHA-384", "sha384"], ["SHA-512", "sha512"],
+      ]);
+      const normalized = supported.get(name.toUpperCase());
+      if (!normalized) throw new Error(`Unsupported digest algorithm: ${name}`);
+      const bytes = createHash(normalized).update(data).digest() as Uint8Array;
+      return Uint8Array.from(bytes).buffer;
+    },
+  },
+};
+
+export default { createHash, getHashes, randomBytes, randomUUID, webcrypto };

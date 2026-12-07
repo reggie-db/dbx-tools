@@ -13,8 +13,9 @@ import "@dbx-tools/ui/styles.css";
 ```
 
 `./react` re-exports Databricks AppKit UI primitives and adds `BrandPicker`.
-`./styles.css` provides Tailwind, Streamdown, code-block, and brand-token bridge
-styles for dbx-tools UI packages.
+`./styles.css` provides Tailwind, Streamdown, code-block, brand-token bridge,
+compact menu, and unobtrusive application scrollbar styles for dbx-tools UI
+packages.
 
 `Activity` presents ordered work independently of its transport. Pass stable
 `ActivityItem` ids, observable statuses, optional child events, and lazy

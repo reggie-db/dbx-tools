@@ -9,6 +9,8 @@ import {
   closeThreadTab,
   closeThreadTabsToSide,
   nextActiveThreadTab,
+  readStoredThreadTabs,
+  storeThreadTabs,
   syncThreadTabs,
 } from "../support/thread-tabs.ts";
 
@@ -19,6 +21,7 @@ type ChatThreadLayoutProps = {
   className: ChatViewProps["className"];
   threads: ChatViewProps["threads"];
   threadPlacement: NonNullable<ChatViewProps["threadPlacement"]>;
+  threadTabsStorageKey: ChatViewProps["threadTabsStorageKey"];
   threadBarActions: ChatViewProps["threadBarActions"];
   threadHistoryLeadingActions: ChatViewProps["threadHistoryLeadingActions"];
   threadSidebarHeaderActions: ChatViewProps["threadSidebarHeaderActions"];
@@ -75,6 +78,7 @@ export const ChatThreadLayout = ({
   className,
   threads,
   threadPlacement,
+  threadTabsStorageKey,
   threadBarActions,
   threadHistoryLeadingActions,
   threadSidebarHeaderActions,
@@ -129,6 +133,7 @@ export const ChatThreadLayout = ({
     ...(activeThreadId ? { activeThreadId } : {}),
     streamingThreadIds,
     isLoading: isLoadingThreads,
+    showActivePreview: true,
     onSelect: (id) => onSelectThread?.(id),
     ...(onNewThread ? { onNew: onNewThread } : {}),
     ...(onDeleteThread ? { onDelete: onDeleteThread } : {}),
@@ -141,6 +146,7 @@ export const ChatThreadLayout = ({
     ...(threadListProps.activeThreadId ? { activeThreadId: threadListProps.activeThreadId } : {}),
     streamingThreadIds: threadListProps.streamingThreadIds,
     isLoading: threadListProps.isLoading,
+    showActivePreview: false,
     onSelect: threadListProps.onSelect,
     ...(threadListProps.onNew ? { onNew: threadListProps.onNew } : {}),
     ...(threadListProps.onDelete ? { onDelete: threadListProps.onDelete } : {}),
@@ -149,17 +155,53 @@ export const ChatThreadLayout = ({
   };
 
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
-  const tabsSeededRef = useRef(false);
+  const hydratedTabStorageKeyRef = useRef<string | undefined>(undefined);
+  const [hydratedTabStorageKey, setHydratedTabStorageKey] = useState<string | undefined>();
+  const [reconciledTabStorageKey, setReconciledTabStorageKey] = useState<string | undefined>();
+
   useEffect(() => {
-    if (!tabbedThreads) return;
-    const seed = !tabsSeededRef.current;
-    tabsSeededRef.current = true;
-    setOpenTabIds((previous) =>
-      syncThreadTabs(previous, threads ?? [], activeThreadId, {
-        seed,
-      }),
-    );
-  }, [tabbedThreads, threads, activeThreadId]);
+    if (
+      !tabbedThreads ||
+      !threadTabsStorageKey ||
+      hydratedTabStorageKeyRef.current === threadTabsStorageKey
+    ) {
+      return;
+    }
+    hydratedTabStorageKeyRef.current = threadTabsStorageKey;
+    setReconciledTabStorageKey(undefined);
+    setOpenTabIds(readStoredThreadTabs(threadTabsStorageKey));
+    setHydratedTabStorageKey(threadTabsStorageKey);
+  }, [tabbedThreads, threadTabsStorageKey]);
+
+  useEffect(() => {
+    if (
+      !tabbedThreads ||
+      isLoadingThreads ||
+      (threadTabsStorageKey && hydratedTabStorageKey !== threadTabsStorageKey)
+    ) {
+      return;
+    }
+    setOpenTabIds((previous) => syncThreadTabs(previous, threads ?? [], activeThreadId));
+    setReconciledTabStorageKey(threadTabsStorageKey ?? "session");
+  }, [
+    tabbedThreads,
+    threads,
+    activeThreadId,
+    isLoadingThreads,
+    threadTabsStorageKey,
+    hydratedTabStorageKey,
+  ]);
+
+  useEffect(() => {
+    if (
+      !tabbedThreads ||
+      !threadTabsStorageKey ||
+      reconciledTabStorageKey !== threadTabsStorageKey
+    ) {
+      return;
+    }
+    storeThreadTabs(threadTabsStorageKey, openTabIds);
+  }, [tabbedThreads, threadTabsStorageKey, reconciledTabStorageKey, openTabIds]);
 
   const closeTab = (threadId: string) => {
     const fallback = nextActiveThreadTab(openTabIds, threadId);

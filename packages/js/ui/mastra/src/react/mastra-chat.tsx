@@ -63,6 +63,8 @@ import {
   type MastraRequestContextSource,
 } from "../support/request-context.ts";
 import { threadStorageKey } from "../support/thread-persistence.ts";
+import { threadPreview } from "../support/thread-labels.ts";
+import { threadTabsStorageKey } from "../support/thread-tabs.ts";
 import {
   conversationRequestMessages,
   type ConversationHistorySource,
@@ -452,6 +454,9 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   const persistenceReady = resourceScope !== null;
   const threadKey = persistenceReady
     ? threadStorageKey(mastraClient.basePath, agentId, resourceScope || undefined)
+    : undefined;
+  const tabsKey = persistenceReady
+    ? threadTabsStorageKey(mastraClient.basePath, agentId, resourceScope || undefined)
     : undefined;
   const activeRunsKey = activeRunStorageKey(
     mastraClient.basePath,
@@ -1698,16 +1703,22 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   // optimistic entry the server already returns so a thread is never listed
   // twice.
   const sidebarThreads = useMemo<ThreadSummary[]>(() => {
+    const activePreview = threadPreview(activeSession.messages);
     // Title overlay precedence per row: a manual rename always wins;
     // otherwise a provisional first-message title fills an untitled row
     // until the server titles the thread.
     const withOverlay = (t: ThreadSummary): ThreadSummary => {
+      let thread = t;
       const renamed = renamedThreads[t.id];
-      if (renamed !== undefined) return { ...t, title: renamed };
-      if (!t.title && provisionalTitles[t.id] !== undefined) {
-        return { ...t, title: provisionalTitles[t.id] };
+      if (renamed !== undefined) {
+        thread = { ...thread, title: renamed };
+      } else if (!t.title && provisionalTitles[t.id] !== undefined) {
+        thread = { ...thread, title: provisionalTitles[t.id] };
       }
-      return t;
+      if (t.id === activeThreadId && activePreview) {
+        thread = { ...thread, preview: activePreview };
+      }
+      return thread;
     };
     const server = threads.map(toThreadSummary).map(withOverlay);
     const serverIds = new Set(server.map((t) => t.id));
@@ -1716,7 +1727,15 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       .map(withOverlay)
       .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
     return [...pending, ...server].filter((thread) => !removedThreadIds.has(thread.id));
-  }, [threads, optimisticThreads, renamedThreads, provisionalTitles, removedThreadIds]);
+  }, [
+    threads,
+    optimisticThreads,
+    renamedThreads,
+    provisionalTitles,
+    removedThreadIds,
+    activeThreadId,
+    activeSession.messages,
+  ]);
   // Once the server list includes a thread we were tracking optimistically,
   // drop the optimistic copy so the map doesn't grow without bound.
   useEffect(() => {
@@ -1822,6 +1841,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     ...(enableThreads
       ? {
           threads: sidebarThreads,
+          ...(tabsKey ? { threadTabsStorageKey: tabsKey } : {}),
           ...(activeThreadId ? { activeThreadId } : {}),
           streamingThreadIds,
           isLoadingThreads,

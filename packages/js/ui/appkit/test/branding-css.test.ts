@@ -14,6 +14,58 @@ describe("AppKit focus styling", () => {
     assert.doesNotMatch(stylesheet, /\.dbx-activity[^{}]*:focus-visible\s*\{[^}]*\boutline\s*:/);
   });
 
+  it("replaces stacked AppKit focus halos with one subtle shared ring", async () => {
+    const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+    assert.match(
+      stylesheet,
+      /:focus-visible\s*\{\s*outline:\s*none;\s*box-shadow:\s*0 0 0 1px color-mix\(in srgb, var\(--ring\) 68%, transparent\);/,
+    );
+    assert.doesNotMatch(stylesheet, /:focus-visible\s*\{[^}]*0 0 0 [234]px var\(--ring\)/);
+  });
+
+  it("clears pointer focus restored to closed popup triggers", async () => {
+    const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+    assert.match(
+      stylesheet,
+      /\[data-slot="dropdown-menu-trigger"\][\s\S]*\[data-slot="popover-trigger"\][\s\S]*:focus:not\([\s\S]*:focus-visible[\s\S]*\)\s*\{\s*outline:\s*none;\s*box-shadow:\s*none;/,
+    );
+  });
+
+  it("uses the semantic neutral for unqualified application borders", async () => {
+    const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+    assert.match(
+      stylesheet,
+      /@layer base\s*\{[\s\S]*::file-selector-button\s*\{\s*border-color:\s*color-mix\(in srgb, var\(--border\) 72%, transparent\);/,
+    );
+    assert.match(
+      stylesheet,
+      /\[data-slot="dropdown-menu-content"\][\s\S]*border-color:\s*color-mix\(in srgb, var\(--border\) 72%, transparent\);/,
+    );
+  });
+
+  it("keeps application scrollbars thin and token-colored", async () => {
+    const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+    assert.match(stylesheet, /scrollbar-width: thin;/);
+    assert.match(stylesheet, /::-webkit-scrollbar \{/);
+    assert.match(stylesheet, /var\(--muted-foreground, #737373\)/);
+    assert.match(stylesheet, /::-webkit-scrollbar-thumb:hover/);
+  });
+
+  it("keeps shared application menus compact", async () => {
+    const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+    assert.match(stylesheet, /\[data-slot="dropdown-menu-content"\]/);
+    assert.match(stylesheet, /\[data-slot="context-menu-item"\]/);
+    assert.match(stylesheet, /\[data-slot="menubar-sub-trigger"\]/);
+    assert.match(stylesheet, /min-height: 1\.75rem;/);
+    assert.match(stylesheet, /font-size: 0\.8125rem;/);
+    assert.match(
+      stylesheet,
+      /border-color: color-mix\(in srgb, var\(--border\) 72%, transparent\);/,
+    );
+    assert.match(stylesheet, /> svg \{\s*width: 0\.75rem;/);
+    assert.match(stylesheet, /\[data-slot="dropdown-menu-radio-item"\][\s\S]*width: 0\.375rem;/);
+  });
+
   it("keeps table row focus inset without adding outlines to native control rings", async () => {
     const stylesheet = await readFile(new URL("../src/table/styles.css", import.meta.url), "utf8");
     assert.match(

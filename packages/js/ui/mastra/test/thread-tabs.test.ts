@@ -5,21 +5,33 @@ import {
   closeThreadTab,
   closeThreadTabsToSide,
   nextActiveThreadTab,
+  readStoredThreadTabs,
+  storeThreadTabs,
   syncThreadTabs,
+  threadTabsStorageKey,
 } from "../src/support/thread-tabs.ts";
 
 const thread = (id: string): ThreadSummary => ({ id, title: id });
 
+const memoryStorage = () => {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  };
+};
+
 describe("syncThreadTabs", () => {
-  it("seeds from the newest conversations while the strip is empty", () => {
+  it("keeps history separate from explicitly open tabs", () => {
     const threads = [thread("a"), thread("b"), thread("c")];
-    assert.deepEqual(syncThreadTabs([], threads, undefined, { seedMax: 2 }), ["a", "b"]);
+    assert.deepEqual(syncThreadTabs([], threads, undefined), []);
   });
 
   it("keeps the active thread even when the server list has not caught up", () => {
     // A brand-new conversation is client-minted, so it only exists as the
     // selection until the first turn materializes it server-side.
-    assert.deepEqual(syncThreadTabs([], [thread("a")], "new", { seedMax: 5 }), ["a", "new"]);
+    assert.deepEqual(syncThreadTabs([], [thread("a")], "new"), ["new"]);
   });
 
   it("drops tabs whose conversation was deleted", () => {
@@ -33,16 +45,34 @@ describe("syncThreadTabs", () => {
   });
 
   it("keeps the strip empty after every tab is explicitly closed", () => {
-    assert.deepEqual(
-      syncThreadTabs([], [thread("a"), thread("b")], undefined, { seed: false }),
-      [],
-    );
+    assert.deepEqual(syncThreadTabs([], [thread("a"), thread("b")], undefined), []);
   });
 
   it("opens only the new active chat after the last tab is closed", () => {
-    assert.deepEqual(syncThreadTabs([], [thread("a"), thread("b")], "new", { seed: false }), [
-      "new",
-    ]);
+    assert.deepEqual(syncThreadTabs([], [thread("a"), thread("b")], "new"), ["new"]);
+  });
+});
+
+describe("thread tab persistence", () => {
+  it("namespaces open tabs by mount, agent, and resource", () => {
+    assert.equal(
+      threadTabsStorageKey("/api/mastra", "support", "person@example.com"),
+      "dbx-mastra-tabs:/api/mastra:support:person%40example.com",
+    );
+  });
+
+  it("restores ordered open tabs separately from history", () => {
+    const storage = memoryStorage();
+    const key = threadTabsStorageKey("/api/mastra", "support");
+    storeThreadTabs(key, ["third", "first", "third"], storage);
+    assert.deepEqual(readStoredThreadTabs(key, storage), ["third", "first"]);
+  });
+
+  it("drops malformed persisted tabs without throwing", () => {
+    const storage = memoryStorage();
+    storage.setItem("tabs", "not-json");
+    assert.deepEqual(readStoredThreadTabs("tabs", storage), []);
+    assert.equal(storage.getItem("tabs"), null);
   });
 });
 

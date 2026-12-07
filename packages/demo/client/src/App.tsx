@@ -1,6 +1,6 @@
 import { Button, Separator } from "@databricks/appkit-ui/react";
 import { browser, getAuthStatus } from "@dbx-tools/shared-auth";
-import { defaultBrandContext, PACKAGE_VERSION } from "@dbx-tools/shared-core";
+import { defaultBrandContext, parseBrandContext, PACKAGE_VERSION } from "@dbx-tools/shared-core";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
 import {
   BrowserDebugCaptureButton,
@@ -26,6 +26,8 @@ const SmartRouter = lazy(() => import("@/pages/SmartRouter"));
 
 const parseGuideOpen = (value: string): boolean => value !== "0";
 const serializeGuideOpen = (value: boolean): string => (value ? "1" : "0");
+const parseStoredBrand = (value: string) => parseBrandContext(JSON.parse(value));
+const serializeStoredBrand = (value: typeof defaultBrandContext): string => JSON.stringify(value);
 
 const DEBUG_CAPTURE_TARGETS = {
   shell: {
@@ -521,6 +523,7 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
 };
 
 const GUIDE_STORAGE_KEY = "demo-guide-open";
+const BRAND_STORAGE_KEY = "demo-brand-context";
 
 const DemoGuide = ({
   route,
@@ -594,7 +597,10 @@ const GuideList = ({ title, items }: { title: string; items: readonly string[] }
 const App = () => {
   const frameRef = useRef<HTMLDivElement>(null);
   useVisualViewportFrame(frameRef, { inputSelector: ".aui-composer-input" });
-  const [brandContext, setBrandContext] = useState(defaultBrandContext);
+  const [brandContext, setBrandContext] = useStoredState(BRAND_STORAGE_KEY, defaultBrandContext, {
+    parse: parseStoredBrand,
+    serialize: serializeStoredBrand,
+  });
   const routes: RouteDef[] = [
     ...BASE_ROUTES,
     {

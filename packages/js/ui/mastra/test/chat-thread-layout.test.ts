@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { overflowFadeState } from "../src/react/_overflow-fade-text.tsx";
 import { centeredThreadTabScrollLeft } from "../src/react/_thread-tab-scroll.ts";
 import { ChatThreadLayout } from "../src/react/chat-thread-layout.tsx";
+import { ThreadSidebar } from "../src/react/thread-sidebar.tsx";
+import { ThreadTabs } from "../src/react/thread-tabs.tsx";
 
 describe("chat thread layout", () => {
   it("allows the frame to shrink inside narrow host panes", () => {
@@ -70,5 +74,174 @@ describe("chat thread layout", () => {
       }),
       600,
     );
+  });
+
+  it("shows tab actions while keeping horizontal overflow unobtrusive", () => {
+    const html = renderToStaticMarkup(
+      createElement(ThreadTabs, {
+        openThreadIds: ["a", "b"],
+        threads: [
+          { id: "a", title: "First" },
+          { id: "b", title: "Second" },
+        ],
+        activeThreadId: "b",
+        onSelect: () => undefined,
+        onCloseTab: () => undefined,
+        onCloseTabsToSide: () => undefined,
+      }),
+    );
+
+    assert.match(html, /aria-label="Tab actions"/);
+    assert.match(html, /aria-label="Close tab"/);
+    assert.match(html, /data-slot="aui_thread-tab-list"/);
+    assert.match(html, /bg-muted\/40/);
+    assert.match(html, /gap-0\.5/);
+    assert.match(html, /bg-background text-foreground shadow-sm/);
+    assert.match(html, /items-center overflow-hidden rounded/);
+    assert.match(html, /absolute inset-y-0 right-0 z-10 flex items-center gap-0 pr-0\.5/);
+    assert.match(html, /data-slot="aui_thread-tab-title"/);
+    assert.match(html, /overflow-hidden whitespace-nowrap/);
+    assert.doesNotMatch(html, /text-overflow/);
+    assert.match(html, /data-slot="aui_thread-tab-actions"/);
+    assert.match(html, /data-slot="aui_thread-tab-scroll-region"/);
+    assert.doesNotMatch(html, /bg-gradient-to-l/);
+    assert.doesNotMatch(html, /group-hover:opacity-100/);
+  });
+
+  it("fades only the tab-strip edges with hidden overflow", async () => {
+    const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+    assert.match(stylesheet, /data-overflow-left="true"/);
+    assert.match(stylesheet, /data-overflow-right="true"/);
+    assert.match(stylesheet, /mask-image: linear-gradient/);
+    assert.match(stylesheet, /data-has-menu-actions="true"/);
+    assert.match(stylesheet, /data-overflow="true"/);
+    assert.match(stylesheet, /data-overflow-with-actions="true"/);
+    assert.match(stylesheet, /var\(--aui-overflow-action-inset\)/);
+    assert.match(stylesheet, /aui_thread-tab[^}]+:has\(:focus-visible\)/s);
+    assert.doesNotMatch(stylesheet, /\[data-slot="aui_thread-tab"\][^{\n]*:focus-within/);
+    assert.match(stylesheet, /aui_thread-tab-scroll-region/);
+  });
+
+  it("only fades titles that reach the visible or action edge", () => {
+    assert.deepEqual(overflowFadeState(70, 120, 38), {
+      overflow: false,
+      overflowWithActions: false,
+    });
+    assert.deepEqual(overflowFadeState(100, 120, 38), {
+      overflow: false,
+      overflowWithActions: true,
+    });
+    assert.deepEqual(overflowFadeState(140, 120, 38), {
+      overflow: true,
+      overflowWithActions: true,
+    });
+  });
+
+  it("shows delete while omitting unavailable tab actions", () => {
+    const noActionsHtml = renderToStaticMarkup(
+      createElement(ThreadTabs, {
+        openThreadIds: ["a"],
+        threads: [{ id: "a", title: "First" }],
+        activeThreadId: "a",
+        onSelect: () => undefined,
+        onCloseTab: () => undefined,
+        onCloseTabsToSide: () => undefined,
+      }),
+    );
+    const deleteOnlyHtml = renderToStaticMarkup(
+      createElement(ThreadTabs, {
+        openThreadIds: ["a"],
+        threads: [{ id: "a", title: "First" }],
+        activeThreadId: "a",
+        onSelect: () => undefined,
+        onCloseTab: () => undefined,
+        onDelete: () => undefined,
+      }),
+    );
+    const firstTabHtml = renderToStaticMarkup(
+      createElement(ThreadTabs, {
+        openThreadIds: ["a", "b"],
+        threads: [
+          { id: "a", title: "First" },
+          { id: "b", title: "Second" },
+        ],
+        activeThreadId: "a",
+        onSelect: () => undefined,
+        onCloseTab: () => undefined,
+        onCloseTabsToSide: () => undefined,
+      }),
+    );
+
+    assert.doesNotMatch(noActionsHtml, /aria-label="Tab actions"/);
+    assert.match(deleteOnlyHtml, /aria-label="Tab actions"/);
+    assert.doesNotMatch(firstTabHtml, /disabled=""/);
+  });
+
+  it("keeps inactive history rows to one line and expands selected context only", () => {
+    const html = renderToStaticMarkup(
+      createElement(ThreadSidebar, {
+        threads: [
+          {
+            id: "active",
+            title: "Selected",
+            preview: "Selected conversation detail",
+            updatedAt: "2026-12-07T12:00:00.000Z",
+          },
+          { id: "other", title: "Other", preview: "Hidden inactive detail" },
+        ],
+        activeThreadId: "active",
+        onSelect: () => undefined,
+        onDelete: () => undefined,
+      }),
+    );
+
+    assert.match(html, /data-slot="aui_thread-sidebar-title"/);
+    assert.match(html, /overflow-hidden whitespace-nowrap/);
+    assert.match(html, /data-slot="aui_thread-sidebar-actions"/);
+    assert.match(html, /data-slot="aui_thread-sidebar-preview"/);
+    assert.match(html, /Selected conversation detail/);
+    assert.doesNotMatch(html, /Hidden inactive detail/);
+    assert.equal((html.match(/data-slot="aui_thread-sidebar-preview"/g) ?? []).length, 1);
+    assert.ok(
+      html.indexOf('aria-label="Conversation actions"') < html.indexOf("<time"),
+      "conversation actions render immediately before the activity timestamp",
+    );
+  });
+
+  it("reserves the selected history preview line before preview content arrives", () => {
+    const html = renderToStaticMarkup(
+      createElement(ThreadSidebar, {
+        threads: [
+          { id: "active", title: "Selected" },
+          { id: "other", title: "Other" },
+        ],
+        activeThreadId: "active",
+        onSelect: () => undefined,
+      }),
+    );
+
+    assert.equal((html.match(/data-slot="aui_thread-sidebar-preview"/g) ?? []).length, 1);
+    assert.match(html, /animate-spin/);
+  });
+
+  it("keeps compact sidebar history rows to one line", () => {
+    const html = renderToStaticMarkup(
+      createElement(ThreadSidebar, {
+        threads: [{ id: "active", title: "Selected", preview: "Secondary detail" }],
+        activeThreadId: "active",
+        showActivePreview: false,
+        onSelect: () => undefined,
+      }),
+    );
+
+    assert.doesNotMatch(html, /data-slot="aui_thread-sidebar-preview"/);
+    assert.doesNotMatch(html, /Secondary detail/);
+  });
+
+  it("uses the tab-style alpha fade and no row-button focus border", async () => {
+    const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+    assert.match(stylesheet, /aui_thread-sidebar-select[^}]+box-shadow: none/s);
+    assert.match(stylesheet, /aui_thread-sidebar-actions[^}]+opacity: 1/s);
+    assert.match(stylesheet, /aui_thread-sidebar-title[^}]+mask-image: linear-gradient/s);
   });
 });

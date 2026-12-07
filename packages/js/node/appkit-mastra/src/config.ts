@@ -14,8 +14,13 @@
  * @module
  */
 
-import { getExecutionContext, type BasePluginConfig, type ConfigSchema } from "@databricks/appkit";
-import { type ExecutionContextLike, type IdentityMode, IDENTITY_MODES } from "@dbx-tools/appkit";
+import {
+  getExecutionContext,
+  type BasePluginConfig,
+  type ConfigSchema,
+  type ExecutionContext,
+} from "@databricks/appkit";
+import { type IdentityMode, IDENTITY_MODES } from "@dbx-tools/appkit";
 import { configUtils, type ConfigOptions } from "@dbx-tools/core";
 import type { BrandContext } from "@dbx-tools/shared-core";
 import {
@@ -36,10 +41,19 @@ import type {
   WorkspaceToolsConfig,
 } from "@mastra/core/workspace";
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
+import { z } from "zod";
 
 import type { AnyMastraAgentDefinition, MastraTools } from "./agents.ts";
 import type { GenieSpacesConfig } from "./genie.ts";
 import type { LocalSkillMount, RemoteSkillsOption } from "./remote-skills.ts";
+
+/** Opt-in availability policy for request-scoped Genie One API tools. */
+export const GenieOneModeSchema = z
+  .union([z.boolean(), z.literal("auto")])
+  .default(false)
+  .describe(
+    'Genie One API tools. Defaults to false. "auto" checks API access with the caller\'s OBO identity once per workspace, user, and OAuth scope set; true enables tools without an availability probe. Requires genie OAuth scope. No service-principal fallback.',
+  );
 
 /** MLflow experiment resolved through the shared configuration sources. */
 export function configuredMlflowExperiment(options?: ConfigOptions): {
@@ -122,16 +136,16 @@ export const TRACE_REQUEST_CONTEXT_KEYS: readonly string[] = [
 /** AppKit execution context plus the canonical user id. */
 export interface User {
   id: string;
-  executionContext: ExecutionContextLike;
+  executionContext: ExecutionContext;
 }
 
 /**
  * Canonical identity for an AppKit execution context: the OBO user id on a
  * user-scoped call, the service principal id otherwise.
  */
-export function executionContextUserId(context: ExecutionContextLike): string {
+export function executionContextUserId(context: ExecutionContext): string {
   if ("principal" in context) return context.principal.userId;
-  if ("userId" in context && typeof context.userId === "string") return context.userId;
+  if ("userId" in context) return context.userId;
   return context.serviceUserId;
 }
 
@@ -151,7 +165,7 @@ export function executionContextUserId(context: ExecutionContextLike): string {
  * renders as an expired chart.
  */
 export function attributedUserId(
-  executionContext: ExecutionContextLike,
+  executionContext: ExecutionContext,
   forwardedUserId?: string,
 ): string {
   if ("principal" in executionContext || "isUserContext" in executionContext) {
@@ -481,6 +495,15 @@ export interface MastraPluginConfig extends BasePluginConfig {
    */
   genieSpaces?: GenieSpacesConfig;
   /**
+   * Add streaming Genie One API tools to agents that inherit ambient tools.
+   * Defaults to `false`. `"auto"` checks API access using the caller's OBO
+   * identity once per workspace, user, and OAuth scope set. `true` enables
+   * tools without an availability probe. No data question is submitted by
+   * the check, and no service-principal fallback
+   * is permitted, including when `genieIdentity` selects that identity.
+   */
+  genieOne?: z.input<typeof GenieOneModeSchema>;
+  /**
    * Use the streaming Genie Agent Mode API for `ask_genie`. Defaults to `true`.
    * Set `false` to force the legacy Conversation API polling driver. A
    * pre-stream feature-disabled or preview-toggle response falls back
@@ -803,6 +826,10 @@ export const MASTRA_CONFIG_SCHEMA: ConfigSchema = {
       description:
         "Genie spaces the agents can delegate to, keyed by alias (the tool-name suffix). Each value is a space id or `{ spaceId, hint }`. Falls back to the `genie` plugin's own `spaces` config, then DATABRICKS_GENIE_SPACE_ID under the `default` alias.",
     },
+    genieOne: z.toJSONSchema(GenieOneModeSchema, {
+      target: "draft-7",
+      io: "input",
+    }) as ConfigSchema,
     genieAgentMode: {
       type: "boolean",
       description:

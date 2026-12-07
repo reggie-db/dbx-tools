@@ -1,5 +1,5 @@
 /**
- * Shared helper for publishing Genie progress through Mastra's native
+ * Shared helper for publishing tool progress through Mastra's native
  * `ctx.writer.custom()` data-part surface.
  *
  * Failures are logged at `warn` (a persistently-closed writer is
@@ -11,7 +11,11 @@
  */
 
 import { toError, type Logger } from "@dbx-tools/shared-core";
-import { GENIE_PROGRESS_PART_TYPE, type GenieWriterEvent } from "@dbx-tools/shared-mastra";
+import {
+  GENIE_PROGRESS_PART_TYPE,
+  TOOL_PROGRESS_PART_TYPE,
+  type ToolProgressEvent,
+} from "@dbx-tools/shared-mastra";
 import type { ToolExecutionContext } from "@mastra/core/tools";
 
 /**
@@ -28,7 +32,7 @@ export async function safeWriteProgress(
   log: Logger,
   writer: ToolExecutionContext["writer"],
   toolCallId: string | undefined,
-  event: GenieWriterEvent,
+  event: ToolProgressEvent,
   context: Record<string, unknown> = {},
 ): Promise<void> {
   if (!writer || !toolCallId) {
@@ -37,7 +41,7 @@ export async function safeWriteProgress(
   }
   try {
     await writer.custom({
-      type: GENIE_PROGRESS_PART_TYPE,
+      type: event.type === "tool_status" ? TOOL_PROGRESS_PART_TYPE : GENIE_PROGRESS_PART_TYPE,
       data: { toolCallId, event },
     });
     log.debug("writer:ok", context);

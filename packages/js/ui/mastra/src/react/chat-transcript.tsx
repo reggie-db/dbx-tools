@@ -344,7 +344,7 @@ export const ChatTranscript = ({
         ref={controller.scrollRef}
         data-slot="aui_thread-viewport"
         onScroll={controller.handleScroll}
-        className="min-h-0 min-w-0 max-w-full flex-1 touch-pan-y overflow-x-hidden overflow-y-scroll overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
+        className="min-h-0 min-w-0 max-w-full flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
       >
         <div
           ref={controller.contentRef}

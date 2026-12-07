@@ -2,48 +2,45 @@
 
 ## Context
 
-See `proposal.md` for motivation. The current `MastraToolsFn` accepts only a plugin map; `buildAgents` awaits it before constructing a shared agent. Native Mastra request context already exists during model selection and execution, but the public AppKit definition has no authenticated tool-resolution or disposal hook. `server.ts` owns trusted identity stamping; incoming application context is not itself trusted identity.
+See `proposal.md` for motivation. Installed `@mastra/core` types `AgentConfig.tools` as a `DynamicArgument` and resolves it through `Agent.listTools({ requestContext })` during normal execution. AppKit-Mastra already passes the active request context through HTTP and programmatic calls and already uses native dynamic arguments for models, instructions, workspaces, and Code Mode.
 
-The existing `support-authenticated-tunnel-dev-obo-boundary` proposal concerns tunnel attribution, not Databricks credential delegation. An email-gated tunnel session alone cannot authorize Genie One. The existing watcher proposals also do not address this lifecycle.
+`tools(plugins)` is intentionally a one-time setup callback because the sibling-plugin index exists during plugin registration. AppKit toolkits normally have a stable definition catalog; each tool invocation dispatches through the owning plugin with the active execution context, preserving OBO authentication and telemetry.
 
 ## Goals / Non-Goals
 
-**Goals:** Introduce one owning public request-tool lifecycle and integrate it into the normal execution path, retaining native authorization and existing static tool behavior.
+**Goals:** Expose Mastra's existing dynamic-tools contract through the plugin-aware setup surface and compose it with ambient tools and Code Mode.
 
-**Non-Goals:** No consumer-side execution wrapper, eager discovery at startup, automatic credential fallback, persisted credential-bearing catalogs, or implicit enablement based on tunnel identity.
+**Non-Goals:** No new trusted-identity contract, request runner, disposal protocol, MCP client wrapper, permission cache, service-principal fallback, or diagnostic taxonomy.
 
 ## Decisions
 
-### Separate static registration from request resolution
+### Keep plugin setup and request resolution as two native stages
 
-Add an optional `requestTools` definition field rather than overloading `tools(plugins)` with optional identity. Its resolver receives the existing plugin map, trusted AppKit execution context, Mastra request context, and a turn-bound abort signal, and returns tools plus an optional asynchronous disposer. Behavioral interfaces stay plain TypeScript; any diagnostics crossing HTTP use the existing schema owners.
+Keep invoking `tools(plugins)` exactly once. Expand its return type so the callback may return either a tool record or the same dynamic tools value accepted by `AgentConfig.tools`. A returned resolver receives Mastra's native `{ requestContext, mastra, user }` arguments when Mastra resolves tools.
 
-This avoids a dangerous API where the same function sometimes runs authenticated and sometimes does not. Native AppKit remains the authority for caller and execution identity; client-provided request-context fields are not credentials.
+This avoids the ambiguous alternative of treating the `tools` field itself as both the existing plugin callback and a native dynamic resolver. It also avoids a second dbx-tools request abstraction.
 
-### Use native per-turn composition
+### Compose, do not wrap, native tools
 
-Use the installed Mastra dynamic-tools/per-turn toolsets extension, preserving the shared agent definition. Bind it at the authenticated execution boundary, including stream and internal calls; do not implement a parallel agent runner. Resolve once per turn, not per model step. A caller without trusted Databricks context gets no authenticated tools, while authorized static tools remain available.
+When the setup result is static, retain the current static merge. When it is dynamic, pass one composed dynamic resolver to `Agent` that resolves the caller's tools and merges the applicable ambient tools. The shared agent and setup result remain immutable.
 
-Before rollout, the focused integration must prove that tool-search/code-mode discovery, approval-gated tools, and metadata rendering cannot retain request catalogs globally. Keep native collision/approval semantics; do not silently overwrite tool identifiers. An unsupported native lifecycle is a release blocker, not permission to introduce an application wrapper.
+Code Mode receives the resolved tool record for the current request. Tool Search continues to use Mastra's resolved tools. Static approval-gated tools keep the existing startup storage check; request-resolved tools retain Mastra's native approval behavior and consumers remain responsible for configuring required storage.
 
-### Dispose through the owning execution lifecycle
+### Leave transport and resource lifecycle with their owners
 
-Connect request cancellation, response disconnect, normal finish, and errors to a single idempotent cleanup operation. Native MCP clients own their sessions; the resolver must register cleanup as resources are created so partial discovery also closes them. A new turn receives a fresh catalog/session. Do not memoize rejected discovery or share permission caches across turns.
+The resolver returns tools only. Tool execution already receives request context and an abort signal. MCP transport authentication and connection cleanup remain with `@mastra/mcp` or the consumer that creates the client. AppKit-Mastra does not invent a disposer contract that Mastra's tools API does not own.
 
-### Diagnose unavailability without weakening authorization
-
-Differentiate unauthenticated, denied, cancelled, discovery-failed, and available-empty states. Use existing redacted logging/tracing and tool error surfaces. Never log raw context, credentials, header maps, or MCP session secrets. Gateway scope configuration, deployed consent, and workspace-specific grants must be verified separately.
+For stable remote definitions, consumers should create lazy tools whose execution uses request-aware authentication. If tool definitions themselves vary by caller, the consumer may perform discovery inside the dynamic resolver and must own that client's lifecycle.
 
 ## Risks / Trade-offs
 
-- Per-turn discovery adds latency → accept correctness over a permission cache; measure discovery separately from model latency.
-- Aborted streams can bypass a normal model finish callback → attach cleanup to the owning request lifecycle and test partial discovery/disconnect.
-- Dynamic tools may interact with code mode or approval routing → require end-to-end isolation and approval regression tests before exposing the API.
-- Programmatic invocations can lack trusted callers → fail closed for request tools rather than borrowing the process credential.
+- A dynamic resolver may run whenever Mastra needs the tool list, not exactly once for an entire multi-step turn → document it as request-time resolution and keep resolvers side-effect-safe.
+- Dynamic approval-gated tools cannot be inspected by the existing startup storage check → preserve native behavior and document the storage prerequisite instead of adding eager discovery.
+- Request-time remote discovery can add latency → prefer stable lazy catalogs when permission filtering does not change definitions.
 
 ## Migration Plan
 
-1. Add the owner API and native lifecycle integration with fake MCP/identity isolation tests.
-2. Retain static consumer behavior and document unsupported caller contexts.
-3. Release through the normal dbx-tools workflow after validation. Move Lakespan discovery into `requestTools` only after that released contract is installed and required gateway consent/grants are verified.
-4. Roll back by removing consumer opt-in; request tools become unavailable without enabling a startup/SP fallback.
+1. Expand the plugin-aware tools type and compose its dynamic result through the existing agent construction path.
+2. Verify setup-once behavior, request isolation, static compatibility, and Code Mode visibility with focused tests.
+3. Document consumer usage and MCP ownership boundaries. Consumers opt in by returning a resolver from their existing `tools(plugins)` callback.
+4. Roll back by returning a static tool record again; no stored state or compatibility shim is involved.

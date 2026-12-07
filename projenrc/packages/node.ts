@@ -122,7 +122,7 @@ export const NODE_PACKAGE_SPECS = [
     identifier: "genie",
     tag: "node",
     description: "Server-side Databricks Genie chat drivers",
-    workspaceDeps: ["shared-core", "shared-genie", "appkit", "databricks"],
+    workspaceDeps: ["shared-core", "shared-genie", "appkit", "databricks", "auth-fetch"],
     catalogDeps: ["@databricks/appkit", "eventsource-parser"],
     optionalCatalogPeers: ["sharp"],
   },

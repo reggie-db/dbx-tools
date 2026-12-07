@@ -8,7 +8,12 @@ import {
   SelectValue,
   Textarea,
 } from "@databricks/appkit-ui/react";
-import { defaultBrandContext, errorMessage, type BrandContext } from "@dbx-tools/shared-core";
+import {
+  deepEqual,
+  defaultBrandContext,
+  errorMessage,
+  type BrandContext,
+} from "@dbx-tools/shared-core";
 import {
   BrandGenerationRequestSchema,
   type BrandGenerationProgressEvent,
@@ -98,6 +103,7 @@ export function BrandGenerator({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
   const selectionRef = useRef("");
+  const initialActiveBrand = useRef(activeBrand);
   const initializedHistory = useRef(false);
   const runControllers = useRef(new Map<string, AbortController>());
   const observedRuns = Object.values(runs);
@@ -118,10 +124,11 @@ export function BrandGenerator({
   const generated = selectedRun
     ? (selectedResult ?? selectedEntry?.package)
     : selectedEntry?.package;
-  const builtInSelected = !selectedRunId && !selectedHistory && composerMode !== "new";
+  const currentBrandSelected = !selectedRunId && !selectedHistory && composerMode !== "new";
+  const builtInSelected = currentBrandSelected && deepEqual(activeBrand, defaultBrandContext);
   const previewBrand = generated
     ? (selectedResult?.brand ?? activeBrand)
-    : builtInSelected
+    : currentBrandSelected
       ? activeBrand
       : undefined;
   const running = selectedRun?.status === "running";
@@ -144,7 +151,7 @@ export function BrandGenerator({
   );
 
   const selectEntry = useCallback(
-    (entry: BrandHistoryEntry | undefined) => {
+    (entry: BrandHistoryEntry | undefined, apply = true) => {
       selectionRef.current = entry ? historyValue(entry.id) : "new";
       setSelectedRunId("");
       setSelectedHistory(entry?.id ?? "");
@@ -157,7 +164,7 @@ export function BrandGenerator({
       setDeleteError(undefined);
       setConfirmDeleteId(undefined);
       setComposerMode(entry ? undefined : "new");
-      if (entry) onApply(entry.package.brand);
+      if (entry && apply) onApply(entry.package.brand);
     },
     [onApply],
   );
@@ -263,11 +270,21 @@ export function BrandGenerator({
   useEffect(() => {
     const controller = new AbortController();
     void refreshHistory(controller.signal)
-      .then(async () => {
+      .then(async (entries) => {
         if (controller.signal.aborted) return;
         if (!initializedHistory.current) {
           initializedHistory.current = true;
-          if (!selectionRef.current) selectBuiltInBrand();
+          if (!selectionRef.current) {
+            const selectedEntry = entries?.find(({ package: brandPackage }) =>
+              deepEqual(brandPackage.brand, initialActiveBrand.current),
+            );
+            if (selectedEntry) selectEntry(selectedEntry, false);
+            else {
+              selectionRef.current = deepEqual(initialActiveBrand.current, defaultBrandContext)
+                ? BUILT_IN_BRAND_VALUE
+                : "active";
+            }
+          }
         }
         setHistoryLoaded(true);
         const active = await client.brandRuns({ signal: controller.signal });

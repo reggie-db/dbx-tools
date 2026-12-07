@@ -22,6 +22,10 @@ Use the contracts for:
   terminal status into `GenieMessage`.
 - A flat `GenieChatEvent` vocabulary for thinking, SQL, rows, result, status,
   and error rendering.
+- Genie One request and Responses event schemas derived from the shared
+  Responses envelope, with public message phases, source citations, and
+  stored-response identifiers. These remain separate from space-specific
+  `GenieMessage` projections.
 - Snapshot diff helpers that emit only newly observed semantic events.
 - Attachment and status helpers for UI display logic.
 - Browser-safe types that allow clients to validate Genie payloads without

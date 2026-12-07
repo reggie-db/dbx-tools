@@ -1346,6 +1346,67 @@ describe("agent workspace selection", () => {
     assert.equal(await built.agents.analyst?.getWorkspace(), workspace);
   });
 
+  it("builds native Code Mode from request-resolved tools", async () => {
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        codeMode: "quickjs",
+        agents: {
+          analyst: {
+            instructions: "Answer directly.",
+            tools:
+              () =>
+              ({ requestContext }) => {
+                const scope = requestContext.get("scope") as string;
+                return {
+                  [`scoped_${scope}`]: createTool({
+                    id: `scoped_${scope}`,
+                    description: `Return ${scope}`,
+                    inputSchema: z.object({}),
+                    execute: async () => scope,
+                  }),
+                };
+              },
+          },
+        },
+        styleInstructions: false,
+      },
+      context: undefined,
+      log: logger("test/agents"),
+    });
+
+    const alphaContext = new RequestContext();
+    alphaContext.set("scope", "alpha");
+    const alphaInstructions = await built.agents.analyst?.getInstructions({
+      requestContext: alphaContext,
+    });
+    const alphaTools = await built.agents.analyst?.listTools({ requestContext: alphaContext });
+
+    assert.ok(typeof alphaInstructions === "string");
+    assert.match(alphaInstructions, /external_scoped_alpha/);
+    assert.doesNotMatch(alphaInstructions, /external_scoped_beta/);
+    assert.ok(alphaTools && "scoped_alpha" in alphaTools);
+    const codeModeTool = alphaTools?.execute_typescript;
+    assert.ok(codeModeTool && "execute" in codeModeTool);
+    const result = await codeModeTool.execute?.(
+      { code: "return await external_scoped_alpha({});" },
+      {
+        requestContext: alphaContext,
+        observe: {
+          span: (_name: string, execute: () => unknown) => execute(),
+          log: () => undefined,
+        },
+      } as never,
+    );
+    assert.deepEqual(result, { success: true, result: "alpha", logs: [] });
+
+    const betaContext = new RequestContext();
+    betaContext.set("scope", "beta");
+    const betaTools = await built.agents.analyst?.listTools({ requestContext: betaContext });
+    assert.ok(betaTools && "scoped_beta" in betaTools);
+    assert.ok(!("scoped_alpha" in betaTools));
+  });
+
   it("executes native Code Mode without using the workspace command sandbox", async () => {
     const workspace = databricksWorkspace({
       assistantPaths: false,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -17,6 +18,20 @@ from dbx_tools.node_runtime.runtime import (
 from pythonmonkey import SpiderMonkeyError, null
 
 FIXTURES = Path(__file__).with_name("fixtures")
+
+
+@pytest.mark.asyncio
+async def test_global_webcrypto_digest_supports_model_catalog_cache_keys() -> None:
+    fixture = load_bundle(FIXTURES / "first.js", bundle_id="first")
+    for algorithm in ("SHA-1", "SHA-256", "SHA-384", "SHA-512"):
+        expected = hashlib.new(algorithm.replace("-", "").lower(), b"catalog").hexdigest()
+        assert await fixture._exports["digest"](algorithm, "catalog") == expected
+    assert (
+        await fixture._exports["digest"]({"name": "sha-256"}, "XcatalogY", 1, 7)
+        == hashlib.sha256(b"catalog").hexdigest()
+    )
+    with pytest.raises(SpiderMonkeyError, match="Unsupported digest algorithm"):
+        await fixture._exports["digest"]("MD5", "catalog")
 
 
 def test_shared_runtime_and_bundle_registry() -> None:

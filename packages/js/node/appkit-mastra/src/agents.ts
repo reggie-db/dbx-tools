@@ -75,6 +75,7 @@ import {
   buildSuggestFollowUpsTool,
   resolveFollowUpSuggestionsConfig,
 } from "./follow-up-suggestions.ts";
+import { buildGenieOneTools } from "./genie-one.ts";
 import { buildGenieToolkitProvider, resolveGenieSpaces } from "./genie.ts";
 import { withRequestMemoryScope, type MemoryBuilder } from "./memory.ts";
 import { emitModelUsagePart } from "./model-usage.ts";
@@ -351,7 +352,13 @@ export interface MastraPluginToolkitProvider {
 export type MastraPlugins = Record<string, MastraPluginToolkitProvider>;
 
 /** Function form of {@link MastraAgentDefinition.tools}. */
-export type MastraToolsFn = (plugins: MastraPlugins) => MastraTools | Promise<MastraTools>;
+export type MastraAgentTools<TRequestContext extends Record<string, unknown> | unknown = unknown> =
+  NonNullable<AgentConfig<string, ToolsInput, undefined, TRequestContext>["tools"]>;
+
+/** One-time plugin-aware setup callback for static or Mastra-native dynamic tools. */
+export type MastraToolsFn<TRequestContext extends Record<string, unknown> | unknown = unknown> = (
+  plugins: MastraPlugins,
+) => MastraAgentTools<TRequestContext> | Promise<MastraAgentTools<TRequestContext>>;
 
 /** Function form of {@link MastraAgentDefinition.workspace}; `undefined` disables it for this agent. */
 export type MastraAgentWorkspaceResolver = () => Workspace | undefined;
@@ -397,12 +404,12 @@ export interface MastraAgentDefinition<
    */
   model?: AgentConfig<string, ToolsInput, undefined, TRequestContext>["model"] | string;
   /**
-   * Per-agent tool record. Either a plain map or a callback that
-   * receives the typed {@link MastraPlugins} sibling-plugin index and
-   * returns a map. The callback runs exactly once at agent setup; the
-   * result is cached for the agent's lifetime.
+   * Per-agent tool record. Either a plain map or a callback that receives the
+   * typed {@link MastraPlugins} sibling-plugin index. The callback runs exactly
+   * once at agent setup and may return a map or Mastra's native request-context
+   * resolver.
    */
-  tools?: MastraTools | MastraToolsFn;
+  tools?: MastraTools | MastraToolsFn<TRequestContext>;
   /** Inherit plugin-level built-in, skill, and ambient tools. Defaults to true. */
   ambientTools?: boolean;
   /** Per-agent Code Mode override. `false` disables inherited plugin Code Mode. */
@@ -828,14 +835,36 @@ async function resolveCodeModeConfig(
   return undefined;
 }
 
+type MastraToolsResolver<TRequestContext extends Record<string, unknown> | unknown = unknown> =
+  Extract<MastraAgentTools<TRequestContext>, (...args: never[]) => unknown>;
+
+type MastraToolsResolverArgs<TRequestContext extends Record<string, unknown> | unknown = unknown> =
+  Parameters<MastraToolsResolver<TRequestContext>>[0];
+
 type CodeModeResolver<TRequestContext extends Record<string, unknown> | unknown = unknown> = (
-  args: Parameters<
-    Exclude<
-      AgentConfig<string, ToolsInput, undefined, TRequestContext>["instructions"],
-      AgentInstructions
-    >
-  >[0],
+  args: MastraToolsResolverArgs<TRequestContext>,
+  resolvedTools?: MastraTools,
 ) => Promise<ReturnType<typeof createCodeMode> | undefined>;
+
+async function resolveMastraTools<
+  TRequestContext extends Record<string, unknown> | unknown = unknown,
+>(
+  tools: MastraAgentTools<TRequestContext>,
+  args: MastraToolsResolverArgs<TRequestContext>,
+): Promise<MastraTools> {
+  return typeof tools === "function" ? tools(args) : tools;
+}
+
+function composeMastraTools<TRequestContext extends Record<string, unknown> | unknown = unknown>(
+  staticTools: MastraTools,
+  configuredTools: MastraAgentTools<TRequestContext>,
+): MastraAgentTools<TRequestContext> {
+  if (typeof configuredTools !== "function") return { ...staticTools, ...configuredTools };
+  return async (args) => ({
+    ...staticTools,
+    ...(await configuredTools(args)),
+  });
+}
 
 /** Build request-scoped native Code Mode over all executable context tools. */
 async function buildCodeMode<TRequestContext extends Record<string, unknown> | unknown>(
@@ -882,15 +911,22 @@ async function buildCodeMode<TRequestContext extends Record<string, unknown> | u
 function codeModeResolver<TRequestContext extends Record<string, unknown> | unknown>(
   agentId: string,
   config: ResolvedCodeModeConfig | undefined,
-  tools: MastraTools,
+  tools: MastraAgentTools<TRequestContext>,
   workspace: Workspace | undefined,
 ): CodeModeResolver<TRequestContext> | undefined {
   if (!config) return undefined;
-  return ({ requestContext }) =>
+  return (args, resolvedTools) =>
     withMastraSpan(
       "mastra.agent.resolve_code_mode",
       { "appkit.mastra.agent.id": agentId },
-      async () => buildCodeMode(agentId, config, tools, workspace, requestContext),
+      async () =>
+        buildCodeMode(
+          agentId,
+          config,
+          resolvedTools ?? (await resolveMastraTools(tools, args)),
+          workspace,
+          args.requestContext,
+        ),
     );
 }
 
@@ -949,6 +985,7 @@ export async function buildAgents(opts: {
   const defaultAgentId = config.defaultAgent ?? ids[0] ?? FALLBACK_AGENT_ID;
 
   const plugins = buildPluginsMap(config, context);
+  const genieOneTools = buildGenieOneTools(config.genieOne);
   // System-default ambient tools every agent gets out of the box:
   // `render_data` for inline visualizations and `summarize` for
   // offloading text condensing to the fast / small chat tier. The
@@ -1002,8 +1039,18 @@ export async function buildAgents(opts: {
   const approvalGatedByAgent: Array<{ agentId: string; toolIds: string[] }> = [];
 
   for (const [id, def] of Object.entries(definitions)) {
-    const userTools = await resolveUserTools(def.tools, plugins);
-    const tools = def.ambientTools === false ? userTools : { ...ambientTools, ...userTools };
+    const configuredTools = await resolveUserTools(def.tools, plugins);
+    const staticTools = def.ambientTools === false ? {} : ambientTools;
+    const explicitTools = composeMastraTools(staticTools, configuredTools);
+    const tools: MastraAgentTools =
+      def.ambientTools !== false && typeof genieOneTools === "function"
+        ? async (args) => ({
+            ...(await genieOneTools(args)),
+            ...(await resolveMastraTools(explicitTools, args)),
+          })
+        : explicitTools;
+    const staticApprovalTools =
+      typeof configuredTools === "function" ? staticTools : { ...staticTools, ...configuredTools };
     let workspace = resolveAgentWorkspace(def.workspace);
     let skillSearchWorkspace = workspace;
     if ((def.workspace === undefined && !workspace) || isDefaultWorkspace(workspace)) {
@@ -1023,7 +1070,7 @@ export async function buildAgents(opts: {
       workspace = bindDatabricksWorkspaceContext(workspace, context, excludedWorkspaceSkillNames);
       skillSearchWorkspace = workspace;
     }
-    const gated = approvalGatedToolIds(tools);
+    const gated = approvalGatedToolIds(staticApprovalTools);
     if (gated.length > 0) approvalGatedByAgent.push({ agentId: id, toolIds: gated });
     const memory = memoryBuilder?.forAgent(id, def);
     const agentCodeModeConfig =
@@ -1067,17 +1114,21 @@ export async function buildAgents(opts: {
         };
         return withRequestMemoryScope(options, memory ? requestContext : undefined);
       },
-      tools: resolveCodeMode
-        ? (args) =>
-            withMastraSpan(
-              "mastra.agent.resolve_tools",
-              { "appkit.mastra.agent.id": id },
-              async () => {
-                const codeMode = await resolveCodeMode(args);
-                return codeMode ? { ...tools, [codeMode.tool.id]: codeMode.tool } : tools;
-              },
-            )
-        : tools,
+      tools:
+        resolveCodeMode || typeof tools === "function"
+          ? (args) =>
+              withMastraSpan(
+                "mastra.agent.resolve_tools",
+                { "appkit.mastra.agent.id": id },
+                async () => {
+                  const resolvedTools = await resolveMastraTools(tools, args);
+                  const codeMode = await resolveCodeMode?.(args, resolvedTools);
+                  return codeMode
+                    ? { ...resolvedTools, [codeMode.tool.id]: codeMode.tool }
+                    : resolvedTools;
+                },
+              )
+          : tools,
       ...(memory ? { memory } : {}),
       ...(workspace ? { workspace } : {}),
       inputProcessors: [
@@ -1114,7 +1165,12 @@ export async function buildAgents(opts: {
       name: def.name ?? id,
       defaultModel:
         defaultModel.kind === "configured" ? defaultModel.model : `<${defaultModel.kind}>`,
-      tools: [...Object.keys(tools), ...(resolveCodeMode ? ["<dynamic-code-mode>"] : [])],
+      tools: [
+        ...(typeof tools === "function"
+          ? [...Object.keys(staticTools), "<dynamic-tools>"]
+          : Object.keys(tools)),
+        ...(resolveCodeMode ? ["<dynamic-code-mode>"] : []),
+      ],
     });
   }
 
@@ -1329,10 +1385,12 @@ function resolveModel(
  * Callback errors propagate verbatim so the original stack survives - the
  * caller already knows which agent was registering.
  */
-async function resolveUserTools(
-  defTools: AnyMastraAgentDefinition["tools"],
+async function resolveUserTools<
+  TRequestContext extends Record<string, unknown> | unknown = unknown,
+>(
+  defTools: MastraAgentDefinition<TRequestContext>["tools"],
   plugins: MastraPlugins,
-): Promise<MastraTools> {
+): Promise<MastraAgentTools<TRequestContext>> {
   if (!defTools) return {};
   return typeof defTools === "function" ? defTools(plugins) : defTools;
 }

@@ -1,3 +1,11 @@
+import {
+  browserStorage,
+  readStoredItem,
+  removeStoredItem,
+  writeStoredItem,
+  type StorageLike,
+} from "@dbx-tools/ui/react";
+import { z } from "zod";
 import type { ThreadSummary } from "../react/types.ts";
 
 // Which conversations are open as tabs in the `top` thread placement, kept as
@@ -5,32 +13,72 @@ import type { ThreadSummary } from "../react/types.ts";
 //
 // A tab is an OPEN conversation, not the conversation itself: closing a tab
 // only takes it off the strip (the thread stays in history and in the list the
-// history menu shows), while deleting a thread removes it everywhere. The set
-// is session-scoped - the strip reseeds from the most recent conversations on
-// the next load - so a reload never resurrects a stale tab for a thread the
-// user has since deleted.
+// history menu shows), while deleting a thread removes it everywhere. The open
+// set is persisted independently from history and reconciled against the live
+// thread list so a reload restores actual tabs without resurrecting a deleted
+// conversation.
 
-/**
- * How many of the most recent conversations the strip opens as tabs the first
- * time the thread list arrives. Sized to fill a typical strip without pushing
- * the active tab off-screen behind horizontal scroll.
- */
-const THREAD_TAB_SEED_MAX = 5;
+const StoredThreadTabsSchema = z
+  .object({
+    version: z.literal(1).describe("Open conversation tab storage format version."),
+    threadIds: z
+      .array(z.string().min(1))
+      .describe("Ordered ids of conversations explicitly open as tabs."),
+  })
+  .strict()
+  .describe("Browser-persisted open Mastra conversation tabs.");
 
-/** Controls one reconciliation pass for the top conversation tabs. */
-interface SyncThreadTabsOptions {
-  /** Seed recent conversations when no tabs remain. Defaults to true. */
-  readonly seed?: boolean;
-  /** Maximum recent conversations included by an initial seed. */
-  readonly seedMax?: number;
+/** Build the browser storage key for one Mastra agent's open tabs. */
+export function threadTabsStorageKey(
+  basePath: string,
+  agentId: string,
+  resourceScope?: string,
+): string {
+  const prefix = `dbx-mastra-tabs:${basePath}:${agentId}`;
+  return resourceScope ? `${prefix}:${encodeURIComponent(resourceScope)}` : prefix;
+}
+
+/** Read the ordered open tab ids, dropping malformed browser storage. */
+export function readStoredThreadTabs(
+  key: string,
+  storage: StorageLike | undefined = browserStorage(),
+): string[] {
+  if (!storage) return [];
+  try {
+    const serialized = readStoredItem(key, storage);
+    if (!serialized) return [];
+    const { threadIds } = StoredThreadTabsSchema.parse(JSON.parse(serialized));
+    return [...new Set(threadIds)];
+  } catch {
+    removeStoredItem(key, storage);
+    return [];
+  }
+}
+
+/** Persist the ordered open tab ids independently from conversation history. */
+export function storeThreadTabs(
+  key: string,
+  threadIds: readonly string[],
+  storage: StorageLike | undefined = browserStorage(),
+): void {
+  if (!storage) return;
+  try {
+    writeStoredItem(
+      key,
+      JSON.stringify({ version: 1, threadIds: [...new Set(threadIds)] }),
+      storage,
+    );
+  } catch {
+    // Browser persistence is best-effort; the live open tabs remain valid.
+  }
 }
 
 /**
  * Reconcile the open tabs against the current thread list and selection:
- * drop tabs whose conversation no longer exists, seed from the newest
- * conversations while the strip is empty, and always keep a tab for the active
- * thread (a brand-new one isn't in the server list yet, so it's kept on the
- * strength of being active alone).
+ * drop tabs whose conversation no longer exists and always keep a tab for the
+ * active thread (a brand-new one isn't in the server list yet, so it's kept on
+ * the strength of being active alone). History entries never become tabs until
+ * the user selects them.
  *
  * Returns `openIds` itself when nothing changed, so a caller can drive this
  * from an effect without looping on a fresh array every render.
@@ -39,13 +87,9 @@ export function syncThreadTabs(
   openIds: string[],
   threads: ThreadSummary[],
   activeThreadId?: string,
-  options: SyncThreadTabsOptions = {},
 ): string[] {
   const known = new Set(threads.map((thread) => thread.id));
   let next = openIds.filter((id) => known.has(id) || id === activeThreadId);
-  if (next.length === 0 && (options.seed ?? true)) {
-    next = threads.slice(0, options.seedMax ?? THREAD_TAB_SEED_MAX).map((thread) => thread.id);
-  }
   if (activeThreadId && !next.includes(activeThreadId)) next = [...next, activeThreadId];
   const unchanged = next.length === openIds.length && next.every((id, i) => id === openIds[i]);
   return unchanged ? openIds : next;

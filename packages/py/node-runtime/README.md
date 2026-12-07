@@ -93,6 +93,8 @@ the same Python environment.
 - Bundles must use the same runtime ABI as the installed package.
 - The runtime doesn't provide a general Node package manager or a replacement
   for arbitrary Node applications.
+- Global `crypto.subtle.digest` supports SHA-1, SHA-256, SHA-384, and SHA-512,
+  including typed-array views, for shared model-catalog cache keys.
 
 ## Contribute runtime changes
 

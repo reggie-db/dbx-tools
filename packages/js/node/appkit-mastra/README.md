@@ -33,7 +33,15 @@ conversation and no supervising agent is required.
 
 The [AppKit and Mastra guide](../../../../docs/appkit-mastra.md) covers agent
 registration, workflows, memory, skills, Genie, charts, feedback, MCP, routes,
-and configuration.
+and configuration. Its [request-resolved tools](../../../../docs/appkit-mastra.md#request-resolved-tools)
+section shows how the one-time `tools(plugins)` setup callback can return
+Mastra's native request-context resolver without adding another request
+lifecycle.
+
+Genie One is opt-in with `genieOne: "auto"` or `true`; the default is `false`.
+Its [streaming tools](../../../../docs/appkit-mastra.md#genie-one) provide
+request-scoped OBO access, progress commentary, source citations, and recovery
+by response ID alongside the existing Genie space tools.
 
 ## Chat diagnostics
 

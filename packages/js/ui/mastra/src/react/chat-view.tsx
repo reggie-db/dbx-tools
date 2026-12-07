@@ -54,6 +54,7 @@ export const ChatView = ({
   onClear,
   threads,
   threadPlacement = "auto",
+  threadTabsStorageKey,
   threadBarActions,
   threadHistoryLeadingActions,
   threadSidebarHeaderActions,
@@ -112,6 +113,7 @@ export const ChatView = ({
       className={className}
       threads={threads}
       threadPlacement={threadPlacement}
+      threadTabsStorageKey={threadTabsStorageKey}
       threadBarActions={threadBarActions}
       threadHistoryLeadingActions={threadHistoryLeadingActions}
       threadSidebarHeaderActions={threadSidebarHeaderActions}

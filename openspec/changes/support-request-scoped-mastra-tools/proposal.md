@@ -2,29 +2,27 @@
 
 ## Why
 
-AppKit Mastra resolves `MastraAgentDefinition.tools(plugins)` during agent registration, before an authenticated request exists. Permission-sensitive MCP discovery, including Genie One, therefore cannot safely use that callback without either failing closed or accidentally discovering tools with a service principal.
+`@dbx-tools/appkit-mastra` already builds agents once and Mastra already resolves dynamic agent tools with the active request context. The remaining gap is that the plugin-aware `tools(plugins)` setup callback can return only a static tool record, so consumers cannot combine AppKit toolkits with Mastra's native request-time tool resolver without bypassing the owning API.
 
 ## What Changes
 
-- Add a separate owner-supported request-time tool resolver with trusted AppKit identity, Mastra request context, and the turn's cancellation signal. Keep static registration behavior unchanged.
-- Compose the resolved tools into only that turn through the installed Mastra runtime's supported extension point. Do not mutate the shared agent or cache permission-dependent catalogs across turns.
-- Own resource teardown on completion, cancellation, discovery failure, and client disconnection; expose actionable redacted diagnostics when authenticated tool discovery is unavailable.
-- Cover HTTP streaming and programmatic agent entrypoints explicitly. Entrypoints without a trusted authenticated caller must not discover user-scoped tools.
-- Document the consumer contract and a request-bound native MCP example. OAuth consent and required gateway grants remain deployment prerequisites, not consequences of tool registration.
+- Allow `tools(plugins)` to return either a static tool record or Mastra's native dynamic tools value.
+- Compose ambient and AppKit toolkit tools with request-resolved tools without mutating the shared agent or introducing a second request lifecycle.
+- Preserve static tools, approval behavior, tool search, Code Mode, and existing HTTP and programmatic request-context propagation.
+- Document the native pattern and the distinction between request-aware tool execution/authentication and genuinely request-filtered remote catalog discovery.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `request-scoped-agent-tools`: Resolves and disposes authenticated tool catalogs per agent turn without leaking identity, credentials, catalogs, or sessions across callers.
+- `request-scoped-agent-tools`: Plugin-aware agent definitions can opt into Mastra-native request-time tool resolution while retaining existing static tools.
 
 ### Modified Capabilities
 
-None. Direct Genie presentation and outbound auth-proxy behavior are unchanged. The existing tunnel identity proposal supplies caller attribution but does not provide a request-time tool-registration lifecycle.
+None.
 
 ## Impact
 
-- Primary owner: `packages/js/node/appkit-mastra/src/agents.ts`, `src/server.ts`, and the existing streaming/programmatic execution integration in `src/plugin.ts`, plus focused lifecycle/isolation tests and the package README.
-- Reuse native AppKit identity, `@dbx-tools/auth`/`auth-fetch`, Mastra dynamic tools or per-turn toolsets as supported by the installed version, and `@mastra/mcp` session lifecycle. No copied auth middleware, application execution wrapper, or global MCP catalog.
-- Lakespan currently leaves interactive Genie One unavailable at startup; its Python collection MCP flow is independent and does not need this runtime hook.
-- Out of scope: implementation in this planning change, tunnel startup or watcher behavior, credential grants, source queries, Graphiti authorization, deployment, and an upstream package release.
+- Primary owner: `packages/js/node/appkit-mastra/src/agents.ts`, focused tests, and the AppKit-Mastra guide.
+- Reuses `AgentConfig.tools` / `Agent.listTools({ requestContext })` from installed `@mastra/core`; no custom resolver lifecycle, runner, cache, auth middleware, disposer, or diagnostics surface.
+- AppKit toolkits retain their static catalog and request-aware `executeAgentTool` dispatch. Stable MCP catalogs should use lazy tools and request-aware transport authentication; catalogs whose definitions vary by caller still require consumer-owned request-time discovery.

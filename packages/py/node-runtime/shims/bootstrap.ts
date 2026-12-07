@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { installAbortGlobals } from "./abort.ts";
 import { PythonHeaders } from "./headers.ts";
 import { installPythonGlobals, pythonHost } from "./host.ts";
+import { webcrypto } from "./node___crypto.ts";
 
 installPythonGlobals();
 
@@ -20,8 +21,10 @@ const globals = globalThis as typeof globalThis & {
   URL?: typeof URL;
   URLSearchParams?: typeof URLSearchParams;
   fetch?: typeof fetch;
+  crypto?: typeof webcrypto;
 };
 installAbortGlobals(globals);
+globals.crypto ??= webcrypto as unknown as Crypto;
 
 globals.Headers ??= PythonHeaders as unknown as typeof Headers;
 

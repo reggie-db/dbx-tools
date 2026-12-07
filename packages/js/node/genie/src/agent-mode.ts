@@ -11,9 +11,8 @@
 
 import type { WorkspaceClient } from "@databricks/appkit";
 import { type ContextLike, toAbortSignal } from "@dbx-tools/databricks";
-import { log, errorContext, toError, parse, isRecord, deepEqual } from "@dbx-tools/shared-core";
+import { log, errorContext, toError, isRecord, deepEqual } from "@dbx-tools/shared-core";
 import {
-  type GenieAgentModeEvent,
   type GenieMessage,
   GenieAgentModeProjection,
   type GenieAgentOutputItem,
@@ -21,7 +20,7 @@ import {
   projectAgentModeConversation,
   GenieAgentModeEventSchema,
 } from "@dbx-tools/shared-genie";
-import { EventSourceParserStream } from "eventsource-parser/stream";
+import { parseSse } from "./_sse.ts";
 
 const logger = log.logger("genie/agent-mode");
 const CANCEL_TIMEOUT_MS = 5_000;
@@ -73,7 +72,7 @@ export async function* genieAgentModeChat(
 
     let previous: GenieMessage | undefined;
     for await (const event of parseSse(stream)) {
-      const message = projection.apply(event);
+      const message = projection.apply(GenieAgentModeEventSchema.parse(event));
       if (!message) continue;
       if (!deepEqual(message, previous)) {
         yield message;
@@ -161,26 +160,5 @@ async function cancelResponse(
     });
   } finally {
     clearTimeout(timeout);
-  }
-}
-
-async function* parseSse(
-  stream: ReadableStream<Uint8Array>,
-): AsyncGenerator<GenieAgentModeEvent, void, void> {
-  const reader = stream
-    .pipeThrough(new TextDecoderStream())
-    .pipeThrough(new EventSourceParserStream())
-    .getReader();
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value.data && value.data !== "[DONE]") {
-        yield GenieAgentModeEventSchema.parse(parse(value.data));
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
   }
 }

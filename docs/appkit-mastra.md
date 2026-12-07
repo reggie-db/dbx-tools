@@ -265,6 +265,58 @@ Tool calls dispatch back through the owning AppKit plugin, preserving
 on-behalf-of-user (OBO) authentication and AppKit telemetry behavior. Optional
 plugins should be guarded with `?.` when you spread their tools.
 
+### Request-resolved tools
+
+The plugin callback still runs once during agent setup, but it may return
+Mastra's native dynamic-tools resolver. Use that shape when the available tool
+record genuinely depends on the current `RequestContext`:
+
+```ts
+const agent = agents.createAgent<{ accountId: string }>({
+  instructions: "Use only tools available to the current account.",
+  async tools(plugins) {
+    const analyticsTools = await plugins.analytics.toolkit({ only: ["query"] });
+
+    return ({ requestContext }) => ({
+      ...analyticsTools,
+      ...resolveAccountTools(requestContext.get("accountId")),
+    });
+  },
+});
+```
+
+The outer callback receives the AppKit plugin index once. Mastra invokes the
+returned resolver with its standard `{ requestContext, mastra, user }` arguments
+whenever it resolves the agent's tools. A resolver can therefore run more than
+once during one turn; keep it side-effect-safe and do not use it as a turn
+lifecycle hook. Resolved records are merged with the agent's ambient tools and
+are visible to native Tool Search and Code Mode without mutating the shared
+agent.
+
+AppKit toolkit definitions usually do not need request-time rediscovery. Their
+catalog is stable, while each execution dispatches through
+`executeAgentTool(...)` with the active AppKit/Mastra execution context, abort
+signal, OBO credentials, and telemetry. Use the dynamic resolver only for tools
+whose definitions or availability actually change by request.
+
+Approval-gated dynamic tools still require Mastra storage for suspended runs.
+Static tools retain the startup storage check, but a dynamic record cannot be
+inspected until a request resolves it, so configure storage explicitly when the
+resolver may return `requireApproval: true` tools.
+
+For MCP, keep transport ownership with `@mastra/mcp`:
+
+- A custom server `fetch(url, init, requestContext)` can apply request-aware
+  authentication during tool execution. The context is `null` for a connection
+  opened by startup `listTools()` discovery.
+- Prefer cached serializable definitions plus `toolsFromDefinitions(...)` for a
+  stable catalog. Rebuilt tools connect lazily on first execution, when the
+  active request context is available to the transport.
+- If the remote server returns a different tool catalog per caller, discovery
+  and the `MCPClient.disconnect()` lifecycle remain consumer-owned. The agent
+  tools resolver returns tools only; it is not a disposer or request-lifecycle
+  API.
+
 ### Tools flow in, not out
 
 The plugin is a tool _consumer_, not an AppKit `ToolProvider`: it deliberately
@@ -770,6 +822,63 @@ const agent = agents.createAgent({
   },
 });
 ```
+
+### Genie One
+
+Genie One is separate from configured Genie spaces. Enable its streaming tools
+for agents that inherit ambient tools:
+
+```ts
+mastra({
+  genieOne: "auto",
+  agents: { analyst },
+});
+```
+
+The default is `false`, which registers no Genie One tools and makes no
+availability requests. `"auto"` checks API access once per workspace, user, and
+OAuth scope set with a read-only conversation-metadata request. Concurrent
+checks coalesce. The bounded process-memory cache retains success, permission
+denial, and disabled-preview results until eviction or restart; transient
+failures are retried on a later request. No questions are submitted by the
+check. `true` enables the tools without that preflight and surfaces API errors
+when invoked. `ambientTools: false` excludes them for an agent, and explicit
+same-named tools take precedence.
+
+The workspace must enable the Genie One API preview. Each request and tool
+execution requires the signed-in user's AppKit OBO identity and `genie` or
+`all-apis` OAuth scope. `genieIdentity: "service-principal"` does not change this
+requirement. Cached availability never substitutes for the current user's
+credentials; no client, token, answer, or conversation is cached by these tools.
+
+- `ask_genie_one` accepts `input`, optional `conversation_id`, `warehouse_id`,
+  and `user_timezone`. It streams public commentary into the existing tool
+  progress UI and returns the response, including Markdown, message phases,
+  citations, conversation ID, and response ID.
+- `get_genie_one_response` retrieves an accepted response by `conversation_id`
+  and `response_id` without creating another question. An `in_progress` result
+  can be retrieved again; `completed`, `failed`, and `incomplete` are terminal.
+
+Pass a returned conversation ID for related follow-ups; omit it for independent
+questions. A conversation accepts only one active response. Streamed output
+items are complete replacements, and citation numbers are one-based source
+references, not array offsets. Final answers remain in the tool result rather
+than being appended to progress messages.
+
+These tools use the direct Genie One API instead of flattening its MCP catalog:
+the API exposes public commentary, typed citations, and early response IDs for
+recovery. It does not expose internal reasoning, SQL/tool execution details,
+statement IDs, or visualization bytes. Existing Genie space tools retain their
+SQL, statement, and chart capabilities. No separate serving endpoint needs to
+be configured or discovered for Genie One.
+
+The driver never automatically repeats a POST after an ambiguous failure. If a
+stream drops after acceptance, it retrieves the stored response once with GET.
+If that GET also fails, `ask_genie_one` returns the accepted response IDs with
+`in_progress` so the agent can use `get_genie_one_response`. Aborting or closing
+the stream stops local consumption; it does not cancel Genie One's accepted
+execution. Stored response reads return historical content and do not recheck
+permissions on the underlying data.
 
 ### Follow-up suggestions
 

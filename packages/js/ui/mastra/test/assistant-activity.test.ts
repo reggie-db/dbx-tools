@@ -37,7 +37,7 @@ describe("assistant turn activity", () => {
       createElement(ThreadSidebar, { ...props, onCancel: () => undefined }),
     );
     assert.equal((sidebar.match(/animate-spin/g) ?? []).length, 1);
-    assert.match(sidebar, /Stop generating/);
+    assert.equal((sidebar.match(/aria-label="Conversation actions"/g) ?? []).length, 2);
   });
   for (const presentation of ["compact", "expanded", "separate"] as const) {
     it(`keeps one ${presentation} loading indicator across assistant segments`, () => {

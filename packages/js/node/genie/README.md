@@ -63,6 +63,42 @@ this package directly when custom backend code needs the lower-level stream:
 - You need the same driver to work inside AppKit with OBO auth and outside
   AppKit from scripts using normal Databricks SDK auth.
 
+## Stream Genie One
+
+Genie One answers across the caller's accessible data without a configured
+space. Its API requires the workspace preview and `genie` OAuth scope. Pass
+an AppKit workspace client authenticated for the intended caller:
+
+```ts
+import { genieOneChat, getGenieOneResponse } from "@dbx-tools/genie";
+
+for await (const event of genieOneChat(client, { input: "How did revenue change?" }, signal)) {
+  handleEvent(event);
+}
+
+const stored = await getGenieOneResponse(client, {
+  conversation_id: conversationId,
+  response_id: responseId,
+}, signal);
+```
+
+Save the IDs from `response.created` immediately. The stream includes public
+`commentary` and `final_answer` messages with source citations; each output item
+replaces the previous snapshot at its `output_index`. It does not include
+internal reasoning, SQL, tool calls, or chart payloads. Optional request fields
+are `conversation_id`, `warehouse_id`, and `user_timezone`; the text-only driver
+rejects unknown fields and questions over 25,000 UTF-8 bytes.
+
+No POST is automatically replayed. A dropped stream after acceptance triggers
+one stored-response GET, whose status can still be `in_progress`. Retrieve
+again with `getGenieOneResponse` rather than resubmitting the question. Breaking
+or aborting the stream closes local consumption without canceling server-side
+execution. Terminal states are `completed`, `failed`, and `incomplete`.
+Stored-response reads return saved content, not fresh permission checks on the
+underlying data. `genieOneAvailable` checks only metadata access and does not
+submit a billable question; the Mastra plugin owns its per-user availability
+cache and OBO enforcement.
+
 ## Handle semantic events
 
 ```ts

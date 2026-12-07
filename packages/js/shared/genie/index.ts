@@ -8,6 +8,7 @@ export * as agentMode from "./src/agent-mode.ts";
 export * as dashboards from "./src/dashboards.ts";
 export * as event from "./src/event.ts";
 export * as genieModel from "./src/genie-model.ts";
+export * as genieOne from "./src/genie-one.ts";
 export * as visualization from "./src/visualization.ts";
 export { GenieAgentContentSchema, GenieAgentOutputItemSchema, GenieAgentConversationItemsSchema, GenieAgentResponseSchema, GenieAgentModeEventSchema, GenieAgentModeProjection, projectAgentModeMessage, projectAgentModeConversation } from "./src/agent-mode.ts";
 export type { GenieAgentConversationItems, GenieAgentOutputItem, GenieAgentResponse, GenieAgentModeEvent } from "./src/agent-mode.ts";
@@ -16,5 +17,7 @@ export type { AuthorizationDetailsGrantRule, CronSchedule, LifecycleState, Dashb
 export { eventDetector, detectStatus, detectAttachmentAdded, detectThinking, detectText, detectQuery, detectStatement, detectRows, detectSuggestedQuestions, eventsFromMessage } from "./src/event.ts";
 export { MessageStatusSchema, GenieThoughtTypeSchema, GenieThoughtSchema, ATTACHMENT_TYPES, KnownAttachmentTypeSchema, AttachmentTypeSchema, GenieQueryAttachmentSchema, GenieTextAttachmentPurposeSchema, GenieTextAttachmentSchema, GenieVizAttachmentSchema, GenieAttachmentSchema, GenieMessageSchema, GenieResponseSchema, GenieSpaceSchema, CreateGenieSpaceRequestSchema, GenieMessageFeedbackRequestSchema, TERMINAL_STATUSES, TerminalStatusSchema, isTerminalStatus, humanizeStatus, detectAttachmentType, GenieChatLocationSchema, QuestionEventSchema, MessageEventSchema, StatusEventSchema, AttachmentEventSchema, ThinkingEventSchema, TextEventSchema, QueryEventSchema, StatementEventSchema, RowsEventSchema, SuggestedQuestionsEventSchema, ResultEventSchema, GenieChatEventSchema } from "./src/genie-model.ts";
 export type { MessageStatus, GenieThoughtType, GenieThought, KnownAttachmentType, AttachmentType, GenieQueryAttachment, GenieTextAttachmentPurpose, GenieTextAttachment, GenieVizAttachment, GenieAttachment, GenieMessage, GenieResponse, GenieSpace, CreateGenieSpaceRequest, GenieMessageFeedbackRequest, TerminalStatus, GenieChatLocation, QuestionEvent, MessageEvent, StatusEvent, AttachmentEvent, ThinkingEvent, TextEvent, QueryEvent, StatementEvent, RowsEvent, SuggestedQuestionsEvent, ResultEvent, GenieChatEvent, GenieChatEventType, GenieChatEventFields } from "./src/genie-model.ts";
+export { GENIE_ONE_API_PATH, GenieOneConversationIdSchema, GenieOneRequestSchema, GenieOneGetResponseRequestSchema, GenieOneConversationsSchema, GenieOneCitationSchema, GenieOneContentSchema, GenieOneOutputItemSchema, GenieOneResponseSchema, GenieOneEventSchema, genieOneResponsePath } from "./src/genie-one.ts";
+export type { GenieOneRequest, GenieOneGetResponseRequest, GenieOneResponse, GenieOneEvent } from "./src/genie-one.ts";
 export { GenieVisualizationRequestSchema, genieVisualizationDownloadPath } from "./src/visualization.ts";
 export type { GenieVisualizationRequest } from "./src/visualization.ts";

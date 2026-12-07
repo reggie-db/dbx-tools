@@ -473,6 +473,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
         activeThreadId={chatView.activeThreadId}
         streamingThreadIds={chatView.streamingThreadIds}
         isLoading={chatView.isLoadingThreads}
+        showActivePreview={false}
         onSelect={chatView.onSelectThread}
         onNew={chatView.onNewThread}
         onDelete={chatView.onDeleteThread}

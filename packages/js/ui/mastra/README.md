@@ -353,9 +353,10 @@ that only takes the tab off the strip (the conversation stays in history). A `+`
 starts a fresh conversation. The history button opens the full sidebar as a
 menu, so rename, delete, and cancel still work on conversations that aren't on
 the tab strip. Closing the active tab moves to a neighboring one, or
-starts a fresh conversation when it was the last tab open. The open set is
-session state. The strip reseeds from the most recent conversations on the next
-load.
+starts a fresh conversation when it was the last tab open. The ordered open set
+persists separately from history, so reload restores only the conversations the
+user actually left open. Selecting a history entry opens it as a tab; other
+recent conversations stay in history rather than being seeded into the strip.
 
 For agent-backed chat, selecting a conversation fetches only the newest 20
 native memory messages. Scrolling upward requests the next page and prepends it

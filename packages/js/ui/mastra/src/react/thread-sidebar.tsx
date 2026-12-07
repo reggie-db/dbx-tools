@@ -1,6 +1,16 @@
-import { Button, Input, Spinner, cn } from "@databricks/appkit-ui/react";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Input,
+  Spinner,
+  cn,
+} from "@databricks/appkit-ui/react";
 import { IconTooltipButton } from "@dbx-tools/ui/react";
 import {
+  EllipsisVerticalIcon,
   Loader2Icon,
   MessageSquarePlusIcon,
   PanelLeftIcon,
@@ -10,6 +20,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { OverflowFadeText } from "./_overflow-fade-text.tsx";
 import type { ThreadSummary } from "./types.ts";
 import { relativeTime, threadTitle } from "../support/thread-labels.ts";
 
@@ -29,11 +40,13 @@ export interface ThreadSidebarProps {
   streamingThreadIds?: string[];
   /** True while the initial list loads (shows a spinner in place of the list). */
   isLoading?: boolean;
+  /** Show selected-thread secondary context below its title. Defaults to true. */
+  showActivePreview?: boolean;
   /** Switch to a thread. */
   onSelect: (threadId: string) => void;
   /** Start a fresh conversation. Hidden when omitted. */
   onNew?: () => void;
-  /** Delete a thread. Per-row trash affordance hidden when omitted. */
+  /** Delete a thread after the row menu's second destructive selection. */
   onDelete?: (threadId: string) => void;
   /** Rename a thread. Per-row edit affordance (inline text field) hidden when omitted. */
   onRename?: (threadId: string, title: string) => void;
@@ -59,10 +72,10 @@ export interface ThreadSidebarProps {
 /**
  * Conversation sidebar: a "New chat" button over a scrollable list of
  * the caller's threads. Each row shows the thread title (or a
- * placeholder for an as-yet-untitled new thread) and a relative
- * last-activity hint, with a hover rename affordance (inline text field,
- * commit on Enter / blur, cancel on Escape) and a two-click delete latch
- * so a stray click can't drop a conversation. Pair with
+ * placeholder for an as-yet-untitled new thread) and a compact relative
+ * last-activity hint on one line. An understated row menu owns stop, rename,
+ * and two-step delete actions; rename still edits inline (commit on Enter /
+ * blur, cancel on Escape). Pair with
  * {@link ThreadSidebarProps} from the `useMastraChat` driver, which owns
  * the data and selection.
  */
@@ -71,6 +84,7 @@ export const ThreadSidebar = ({
   activeThreadId,
   streamingThreadIds = [],
   isLoading = false,
+  showActivePreview = true,
   onSelect,
   onNew,
   onDelete,
@@ -84,31 +98,15 @@ export const ThreadSidebar = ({
   // The collapse icon points at the edge the panel lives on, so the same
   // button reads as "tuck this away" on either side.
   const HideIcon = side === "right" ? PanelRightIcon : PanelLeftIcon;
-  // Thread id armed for deletion (first trash click). A second click on
-  // the same row confirms; clicking elsewhere / another row resets it.
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteThreadId, setDeleteThreadId] = useState<string | null>(null);
   // Thread id whose title is being edited inline, and the working draft
   // for that row's text field. Only ever one row edits at a time.
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
 
-  const handleDeleteClick = (e: React.MouseEvent, threadId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!onDelete) return;
-    if (confirmDeleteId !== threadId) {
-      setConfirmDeleteId(threadId);
-      return;
-    }
-    setConfirmDeleteId(null);
-    onDelete(threadId);
-  };
-
   // Enter edit mode for a row, seeding the draft with its current title
-  // (blank for an as-yet-untitled thread). Cancels any armed delete.
-  const startEdit = (e: React.MouseEvent, thread: ThreadSummary) => {
-    e.stopPropagation();
-    setConfirmDeleteId(null);
+  // (blank for an as-yet-untitled thread).
+  const startEdit = (thread: ThreadSummary) => {
     setEditingId(thread.id);
     setDraftTitle(thread.title?.trim() ?? "");
   };
@@ -174,12 +172,9 @@ export const ThreadSidebar = ({
             {threads.map((thread) => {
               const isActive = thread.id === activeThreadId;
               const isStreaming = streamingThreadIds.includes(thread.id);
-              const isConfirming = confirmDeleteId === thread.id;
               const isEditing = editingId === thread.id;
-              const actionCount =
-                Number(Boolean(isStreaming && onCancel)) +
-                Number(Boolean(onRename)) +
-                Number(Boolean(onDelete));
+              const hasActions = Boolean((isStreaming && onCancel) || onRename || onDelete);
+              const isConfirmingDelete = deleteThreadId === thread.id;
               if (isEditing) {
                 return (
                   <li key={thread.id}>
@@ -208,102 +203,125 @@ export const ThreadSidebar = ({
               return (
                 <li key={thread.id}>
                   <div
+                    data-slot="aui_thread-sidebar-row"
+                    data-has-menu-actions={hasActions || undefined}
                     className={cn(
-                      "group relative flex items-center rounded-md px-2 py-1.5 text-sm",
+                      "group relative flex flex-col rounded-md px-2 py-1.5 text-sm",
                       "hover:bg-accent hover:text-accent-foreground",
                       "focus-within:bg-accent focus-within:text-accent-foreground",
                       isActive && "bg-accent text-accent-foreground",
                     )}
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmDeleteId(null);
-                        onSelect(thread.id);
-                      }}
-                      aria-current={isActive ? "page" : undefined}
-                      className={cn(
-                        "min-w-0 flex-1 cursor-pointer text-left transition-[padding] duration-150",
-                        actionCount === 1 && "group-hover:pr-8 group-focus-within:pr-8",
-                        actionCount === 2 && "group-hover:pr-14 group-focus-within:pr-14",
-                        actionCount >= 3 && "group-hover:pr-20 group-focus-within:pr-20",
-                        (isStreaming || isConfirming) && actionCount === 1 && "pr-8",
-                        (isStreaming || isConfirming) && actionCount === 2 && "pr-14",
-                        (isStreaming || isConfirming) && actionCount >= 3 && "pr-20",
-                      )}
-                    >
-                      <div className="flex items-center gap-1.5 truncate">
-                        {isStreaming && !isActive && !onCancel ? (
-                          <Loader2Icon
-                            aria-label="Streaming"
-                            className="size-3 shrink-0 animate-spin text-primary"
-                          />
-                        ) : null}
-                        <span className="truncate">{threadTitle(thread)}</span>
-                      </div>
-                      {thread.updatedAt && (
-                        <div className="truncate text-xs text-foreground/70">
-                          {relativeTime(thread.updatedAt)}
-                        </div>
-                      )}
-                    </button>
-                    {actionCount > 0 && (
-                      <div
-                        className={cn(
-                          "pointer-events-none absolute inset-y-0 right-1 flex items-center gap-0.5",
-                          "bg-gradient-to-l from-accent via-accent to-transparent pl-3",
-                          "opacity-0 transition-opacity duration-150",
-                          "group-hover:pointer-events-auto group-hover:opacity-100",
-                          "group-focus-within:pointer-events-auto group-focus-within:opacity-100",
-                          (isStreaming || isConfirming) && "pointer-events-auto opacity-100",
-                        )}
+                    <div className="flex w-full min-w-0 items-center gap-2">
+                      {isStreaming && !isActive ? (
+                        <Loader2Icon
+                          aria-label="Streaming"
+                          className="size-3 shrink-0 animate-spin text-primary"
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        data-slot="aui_thread-sidebar-select"
+                        onClick={() => onSelect(thread.id)}
+                        aria-current={isActive ? "page" : undefined}
+                        className="min-w-0 flex-1 cursor-pointer text-left"
                       >
-                        {isStreaming && onCancel ? (
-                          <IconTooltipButton
-                            tooltip="Stop generating"
-                            onClick={() => onCancel(thread.id)}
-                            className="size-6 text-primary"
-                          >
-                            {!isActive ? (
-                              <Loader2Icon className="size-3 animate-spin group-hover:hidden" />
-                            ) : null}
-                            <SquareIcon
-                              className={cn(
-                                "size-3 fill-current",
-                                !isActive && "hidden group-hover:block",
-                              )}
-                            />
-                          </IconTooltipButton>
-                        ) : null}
-                        {onRename && (
-                          <IconTooltipButton
-                            tooltip="Rename conversation"
-                            onClick={(event) => startEdit(event, thread)}
-                            className="size-6"
-                          >
-                            <PencilIcon className="size-3.5" />
-                          </IconTooltipButton>
-                        )}
-                        {onDelete && (
-                          <IconTooltipButton
-                            tooltip={
-                              isConfirming
-                                ? "Click again to delete this conversation"
-                                : "Delete conversation"
-                            }
-                            variant={isConfirming ? "destructive" : "ghost"}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={(event) => handleDeleteClick(event, thread.id)}
-                            aria-label={
-                              isConfirming ? "Confirm delete conversation" : "Delete conversation"
-                            }
-                            className="size-6"
-                          >
-                            <Trash2Icon className="size-3.5" />
-                          </IconTooltipButton>
-                        )}
-                      </div>
-                    )}
+                        <OverflowFadeText
+                          data-slot="aui_thread-sidebar-title"
+                          actionInset={hasActions ? 22 : 0}
+                          className="block min-w-0 overflow-hidden whitespace-nowrap"
+                        >
+                          {threadTitle(thread)}
+                        </OverflowFadeText>
+                      </button>
+                      {thread.updatedAt || hasActions ? (
+                        <span className="relative flex shrink-0 items-center">
+                          {hasActions ? (
+                            <span
+                              data-slot="aui_thread-sidebar-actions"
+                              className="absolute inset-y-0 right-full flex items-center pr-0.5 opacity-0 transition-opacity"
+                            >
+                              <DropdownMenu
+                                onOpenChange={(open) => {
+                                  if (!open) {
+                                    setDeleteThreadId((current) =>
+                                      current === thread.id ? null : current,
+                                    );
+                                  }
+                                }}
+                              >
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Conversation actions"
+                                    className="size-5 shrink-0 text-muted-foreground/70 hover:text-foreground"
+                                  >
+                                    <EllipsisVerticalIcon className="size-3" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {isStreaming && onCancel ? (
+                                    <DropdownMenuItem onSelect={() => onCancel(thread.id)}>
+                                      <SquareIcon className="fill-current" />
+                                      Stop generating
+                                    </DropdownMenuItem>
+                                  ) : null}
+                                  {onRename ? (
+                                    <DropdownMenuItem onSelect={() => startEdit(thread)}>
+                                      <PencilIcon />
+                                      Rename conversation
+                                    </DropdownMenuItem>
+                                  ) : null}
+                                  {onDelete ? (
+                                    <DropdownMenuItem
+                                      variant="destructive"
+                                      onSelect={(event) => {
+                                        if (!isConfirmingDelete) {
+                                          event.preventDefault();
+                                          setDeleteThreadId(thread.id);
+                                          return;
+                                        }
+                                        setDeleteThreadId(null);
+                                        onDelete(thread.id);
+                                      }}
+                                    >
+                                      <Trash2Icon />
+                                      {isConfirmingDelete
+                                        ? "Confirm delete"
+                                        : "Delete conversation"}
+                                    </DropdownMenuItem>
+                                  ) : null}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </span>
+                          ) : null}
+                          {thread.updatedAt ? (
+                            <time
+                              dateTime={thread.updatedAt}
+                              className="relative shrink-0 text-xs tabular-nums text-muted-foreground"
+                            >
+                              {relativeTime(thread.updatedAt)}
+                            </time>
+                          ) : null}
+                        </span>
+                      ) : null}
+                    </div>
+                    {showActivePreview && isActive ? (
+                      <span
+                        aria-hidden="true"
+                        data-slot="aui_thread-sidebar-preview"
+                        className="flex h-4 w-full items-center truncate text-xs leading-4 text-muted-foreground"
+                      >
+                        {thread.preview ??
+                          (!isStreaming ? (
+                            <Loader2Icon className="size-2.5 animate-spin text-muted-foreground/50" />
+                          ) : (
+                            "\u00a0"
+                          ))}
+                      </span>
+                    ) : null}
                   </div>
                 </li>
               );

@@ -1,16 +1,23 @@
 import assert from "node:assert/strict";
-import { Plugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
+import {
+  Plugin,
+  createWorkspaceClient,
+  type BasePluginConfig,
+  type PluginManifest,
+} from "@databricks/appkit";
 import type { AgentToolDefinition, ToolkitEntry } from "@databricks/appkit/beta";
 import { createTestPluginContext } from "@databricks/appkit/testing";
 import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
 import { TOOL_PROGRESS_PART_TYPE } from "@dbx-tools/shared-mastra";
 import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-context";
-import { ToolStream, type Tool } from "@mastra/core/tools";
+import { createTool, ToolStream, type Tool } from "@mastra/core/tools";
 import { PostgresStore } from "@mastra/pg";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
+import { z } from "zod";
 
 import { buildAgents, type MastraTools } from "../src/agents.ts";
+import { DATABRICKS_OAUTH_SCOPES_KEY, MASTRA_USER_KEY, type User } from "../src/config.ts";
 import { createMemoryBuilder } from "../src/memory.ts";
 import { MASTRA_ORIGIN_KEY } from "../src/request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "../src/serving.ts";
@@ -100,6 +107,68 @@ class MemoryToolkitPlugin extends Plugin {
 }
 
 describe("AppKit toolkit adaptation", () => {
+  it("discovers Genie One through native request-resolved tools without startup probes or overriding explicit tools", async () => {
+    const fetcher = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json({ conversations: [] }));
+    try {
+      const built = await buildAgents({
+        config: {
+          genieOne: "auto",
+          backgroundTurns: false,
+          styleInstructions: false,
+          agents: {
+            analyst: { instructions: "Answer directly." },
+            isolated: { instructions: "Answer directly.", ambientTools: false },
+            custom: {
+              instructions: "Answer directly.",
+              tools: {
+                ask_genie_one: createTool({
+                  id: "ask_genie_one",
+                  description: "Explicit replacement",
+                  inputSchema: z.object({}),
+                  execute: async () => "custom",
+                }),
+              },
+            },
+          },
+        },
+        context: createTestPluginContext().ctx,
+        log: logger("test/toolkit"),
+      });
+      assert.equal(fetcher.mock.calls.length, 0);
+      const requestContext = new RequestContext();
+      requestContext.set(MASTRA_USER_KEY, {
+        id: "alice",
+        executionContext: {
+          client: createWorkspaceClient({
+            host: "https://workspace.example.com",
+            token: "alice-token",
+          }),
+          principal: { type: "user", userId: "alice" },
+          workspaceId: Promise.resolve("123"),
+        },
+      } satisfies User);
+      requestContext.set(DATABRICKS_OAUTH_SCOPES_KEY, ["genie"]);
+      const isolated = await built.agents.isolated!.listTools({ requestContext });
+      assert.ok(!("ask_genie_one" in isolated));
+      assert.equal(fetcher.mock.calls.length, 0);
+      const tools = await built.agents.analyst!.listTools({ requestContext });
+      assert.ok(tools.ask_genie_one);
+      assert.ok(tools.get_genie_one_response);
+      const custom = await built.agents.custom!.listTools({ requestContext });
+      assert.equal((custom.ask_genie_one as Tool).description, "Explicit replacement");
+      assert.equal(fetcher.mock.calls.length, 1);
+      const anonymous = await built.agents.analyst!.listTools({
+        requestContext: new RequestContext(),
+      });
+      assert.ok(!("ask_genie_one" in anonymous));
+      assert.ok(!("ask_genie_one" in built.ambientTools));
+    } finally {
+      fetcher.mockRestore();
+    }
+  });
+
   it("adapts native ToolProvider definitions with options and context", async () => {
     const calls: NonNullable<RecordsPluginConfig["calls"]> = [];
     const definitions: AgentToolDefinition[] = [
@@ -200,6 +269,74 @@ describe("AppKit toolkit adaptation", () => {
         },
       },
     ]);
+  });
+
+  it("resolves plugin-aware dynamic tools per request without re-running setup", async () => {
+    const fixture = createTestPluginContext();
+    await fixture.attach(
+      new RecordsPlugin({
+        definitions: [
+          {
+            name: "lookup",
+            description: "Look up a record",
+            parameters: { type: "object" },
+            annotations: { effect: "read" },
+          },
+        ],
+      }),
+    );
+    let setupCalls = 0;
+    const resolvedScopes: string[] = [];
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        styleInstructions: false,
+        agents: {
+          analyst: {
+            instructions: "Answer directly.",
+            tools: async (plugins) => {
+              setupCalls += 1;
+              const pluginTools = await plugins.records!.toolkit({ only: ["lookup"] });
+              return ({ requestContext }) => {
+                const scope = requestContext.get("scope") as string;
+                resolvedScopes.push(scope);
+                return {
+                  ...pluginTools,
+                  [`scoped_${scope}`]: createTool({
+                    id: `scoped_${scope}`,
+                    description: `Tool for ${scope}`,
+                    inputSchema: z.object({}),
+                    execute: async () => scope,
+                  }),
+                };
+              };
+            },
+          },
+        },
+      },
+      context: fixture.ctx,
+      log: logger("test/toolkit"),
+    });
+
+    assert.equal(setupCalls, 1);
+    assert.deepEqual(resolvedScopes, []);
+    const alphaContext = new RequestContext();
+    alphaContext.set("scope", "alpha");
+    const betaContext = new RequestContext();
+    betaContext.set("scope", "beta");
+    const [alphaTools, betaTools] = await Promise.all([
+      built.agents.analyst!.listTools({ requestContext: alphaContext }),
+      built.agents.analyst!.listTools({ requestContext: betaContext }),
+    ]);
+
+    assert.equal(setupCalls, 1);
+    assert.deepEqual(resolvedScopes.sort(), ["alpha", "beta"]);
+    assert.ok("records.lookup" in alphaTools);
+    assert.ok("records.lookup" in betaTools);
+    assert.ok("scoped_alpha" in alphaTools);
+    assert.ok(!("scoped_beta" in alphaTools));
+    assert.ok("scoped_beta" in betaTools);
+    assert.ok(!("scoped_alpha" in betaTools));
   });
 
   it("awaits asynchronous toolkit providers without gating routine writes", async () => {

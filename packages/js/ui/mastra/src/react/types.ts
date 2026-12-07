@@ -114,6 +114,8 @@ export type ThreadSummary = {
   id: string;
   /** Human-readable title; falls back to a placeholder when absent (new threads). */
   title?: string;
+  /** Optional secondary context shown only while this thread is selected. */
+  preview?: string;
   /** ISO-8601 last-activity timestamp, used to render a relative "time ago" hint. */
   updatedAt?: string;
 };
@@ -316,6 +318,12 @@ export type ChatViewProps = {
    * is too narrow for one. See {@link ThreadPlacement}.
    */
   threadPlacement?: ThreadPlacement;
+  /**
+   * Browser-storage key for the ordered open tabs in the `top` placement.
+   * Conversation history remains independent: only explicitly opened tabs are
+   * restored. `useMastraChat` provides a resource-scoped key automatically.
+   */
+  threadTabsStorageKey?: string;
   /**
    * Host-owned controls appended after the top tab strip's New and History
    * actions. The persistent assistant uses this for its panel Close button.

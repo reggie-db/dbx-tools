@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ConfigurationError } from "@databricks/appkit";
 
-import { MASTRA_CONFIG_SCHEMA } from "../src/config.ts";
+import { GenieOneModeSchema, MASTRA_CONFIG_SCHEMA } from "../src/config.ts";
 import { normalizeGenieSpaces } from "../src/genie.ts";
 import { invalidFields } from "../src/validation.ts";
 
@@ -24,6 +24,18 @@ describe("mastra config schema", () => {
       description:
         "Request and include model reasoning parts for supported models. Defaults to true.",
     });
+  });
+
+  it("defaults Genie One off and accepts only explicit boolean or auto modes", () => {
+    assert.equal(GenieOneModeSchema.parse(undefined), false);
+    assert.equal(
+      (MASTRA_CONFIG_SCHEMA.properties?.genieOne as { default?: unknown }).default,
+      false,
+    );
+    for (const mode of [false, true, "auto"]) assert.equal(GenieOneModeSchema.parse(mode), mode);
+    for (const mode of [null, 0, "true", "false", "AUTO", {}]) {
+      assert.equal(GenieOneModeSchema.safeParse(mode).success, false);
+    }
   });
 });
 

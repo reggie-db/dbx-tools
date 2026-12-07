@@ -17,6 +17,12 @@ const renderEmptyChat = (emptyState: false | ReturnType<typeof createElement>) =
   );
 
 describe("ChatView empty state", () => {
+  it("only shows a transcript scrollbar when content overflows", () => {
+    const html = renderEmptyChat(false);
+    assert.match(html, /overflow-y-auto/);
+    assert.doesNotMatch(html, /overflow-y-scroll/);
+  });
+
   it("can omit the welcome while retaining starter suggestions", () => {
     const html = renderEmptyChat(false);
     assert.doesNotMatch(html, /Start a conversation/);

@@ -42,6 +42,12 @@ module.exports = {
   },
   __pythonModule: (name) => modules[name](),
   abortGlobalsMatch: () => new AbortController().signal instanceof AbortSignal,
+  digest: async (algorithm, value, offset, length) => {
+    const bytes = new TextEncoder().encode(value);
+    const input = offset === undefined ? bytes.buffer : new Uint8Array(bytes.buffer, offset, length);
+    const digest = await globalThis.crypto.subtle.digest(algorithm, input);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  },
   headersBehave: () => {
     const headers = new Headers({ Authorization: "Bearer secret" });
     headers.append("set-cookie", "first=1");
