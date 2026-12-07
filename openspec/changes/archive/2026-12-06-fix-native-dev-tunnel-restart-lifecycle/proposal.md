@@ -1,5 +1,29 @@
 # Proposal
 
+## Final disposition: superseded on December 6, 2026
+
+The persistent standalone tunnel architecture replaces this proposal's
+backend-owned registration workflow. `dbx tunnel serve` owns the gate, loopback
+proxies, and one Portr supervisor independently of backend processes. Restarting
+an upstream no longer requires releasing and reacquiring its public hostname.
+The shipped contract is `openspec/specs/persistent-port-tunnels/spec.md`.
+
+Archive this proposal without syncing its delta requirements. Its unchecked
+tasks are not implementation or verification claims. Generic watcher shutdown
+and frontend reload work are covered by the completed
+`add-persistent-dev-watch-services` and `split-appkit-dev-reload` changes.
+
+The optional `@dbx-tools/appkit-tunnel` interceptor remains supported, but this
+closeout does not certify asynchronous cleanup under raw `bun --watch`, verified
+routing to a replacement backend, or the proposed live restart smoke. Generated
+AppKit `dev` tasks still use raw Bun watch. Use standalone tunnel ownership to
+keep registration independent of that lifecycle. Adapter identity, native OBO,
+ingress authorization, and late-initializer shutdown review remain separate in
+`support-authenticated-tunnel-dev-obo-boundary`; they are not fixed merely by
+moving tunnel ownership outside the watcher.
+
+The original proposal and task list below are retained as historical planning.
+
 ## Why
 
 A local development source reload can leave a previous Portr client or remote registration active while the replacement backend starts another client for the same public hostname. The installed owner stack schedules asynchronous tunnel cleanup from signals and process exit, but Bun's in-place watch reload does not await those promises; an ordinary backend save must not require manual tunnel cleanup.
