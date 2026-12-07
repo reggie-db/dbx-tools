@@ -79,12 +79,12 @@ try {
       entries: ["render/src/slide.ts", "render/src/standalone.ts", "viewer/src/Editor.tsx"],
       dependencies: {
         "@paper-design/shaders": "0.0.78",
-        react: "19.3.1",
-        "react-dom": "19.3.1",
         zod: "4.6.7",
       },
       peerDependencies: {
         "@dbx-tools/presentation-engine-schema": version,
+        react: "^19.0.0",
+        "react-dom": "^19.0.0",
       },
       external: [] as string[],
     },
@@ -121,7 +121,11 @@ try {
       format: "esm",
       splitting: true,
       minify: true,
-      external: [...Object.keys(group.dependencies), ...(group.external ?? [])],
+      external: [
+        ...Object.keys(group.dependencies),
+        ...Object.keys(group.peerDependencies ?? {}),
+        ...(group.external ?? []),
+      ],
       naming: "[dir]/[name].[ext]",
     });
     if (!result.success) {
