@@ -223,6 +223,24 @@ to avoid self-reference, while canonical source uses SHA-256.
 The deep-audit coverage tasks remain open; validated confirmed fixes do not
 establish a completed semantic review of every repository unit.
 
+## Deployment Runtime Regression
+
+Release 0.11.28 passed the root test gate, was tagged at
+`99046321629079cfef7640c8bb7059b59c563fe3`, and its standard demo deployment passed
+the root build gate. Deployment `01f1f1d3230a1fb98ede8a8029254ff5` reported
+`SUCCEEDED`, but the application state was `CRASHED`. Logs identify native email
+manifest parsing, not tunnel transport or the authentication pool, as the startup
+failure: `/tmp/dbx-demo-crash-release.log`.
+
+The newly added native plugin-import/discovery regression failed before the fix
+(`/tmp/dbx-email-manifest-before-fix.log`) and passes afterward through the public
+package entrypoint (`/tmp/dbx-email-public-manifest-regression.log`, 25 tests).
+Combined email config/sender checks pass 52 tests. Source and full test-project
+types, configured ESLint, and formatting pass. The hosted login client was rebuilt
+by its existing owner with pinned Bun; a second build has the same SHA-256.
+Repository and generated skill guidance now require real native registration
+coverage. See AUD-036; a corrective release remains required.
+
 ## Artifact Validation
 
 This artifact-only pass ran strict OpenSpec validation after adding eight

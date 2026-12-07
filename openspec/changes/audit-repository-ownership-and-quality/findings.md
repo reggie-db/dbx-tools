@@ -1,5 +1,22 @@
 # Findings
 
+## AUD-036: Native Email Manifest Registration
+
+The 0.11.28 demo deployment built successfully, then crashed while importing the
+email plugin. AppKit 0.106.0 documents `PluginManifest.config.schema` as
+`JSONSchema7`, but its optional `defineManifest()` parser accepts a narrower
+shape and rejects the generated sender union and schema metadata. Earlier tests
+compared generator output without importing the plugin, so they missed the real
+registration boundary. Severity: P1; confirmed by deployed logs and a failing
+local regression.
+
+The fix uses the existing public typed manifest API, as other schema-publishing
+plugins already do. It retains the owning Zod input schema and runtime parsing;
+it adds no converter, replacement validator, or upstream patch. Native discovery
+through the package root now passes, along with 52 focused email tests and source
+and full test-project typechecks. A subsequent release and live verification are
+required; 0.11.28's deployment-success status alone is not a healthy-app result.
+
 Snapshot: December 6, 2026. Evidence states and dispositions are separate.
 `implemented-local` means source and named regression evidence exist, not that
 the integrated snapshot has passed release validation or shipped. File/symbol

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { beforeEach, describe, it } from "node:test";
+import { getPluginManifest } from "@databricks/appkit";
 import { defaultEmailBrand } from "@dbx-tools/shared-email-template";
 import { z } from "zod";
 import {
@@ -187,6 +188,11 @@ describe("resolveEmailConfig sender policy", () => {
 });
 
 describe("email configuration boundary", () => {
+  it("publishes the complete input schema through native plugin discovery", async () => {
+    const { EmailPlugin } = await import("../index.ts");
+    assert.deepEqual(getPluginManifest(EmailPlugin).config?.schema, EMAIL_CONFIG_SCHEMA);
+  });
+
   it("generates the manifest from the accepted input contract", () => {
     assert.deepEqual(
       EMAIL_CONFIG_SCHEMA,

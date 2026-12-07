@@ -31,6 +31,9 @@ clients, or lifecycle handles into serialization schemas for type reuse.
 Preserve defaults, coercion, transforms, refinements, and unknown-key behavior.
 Review source, tests, and generated exports, and typecheck affected tests as
 well as production code. A structural duplicate scan cannot replace this gate.
+When a schema feeds framework registration, test the published plugin import
+and native registration or discovery path. Inspect the runtime parser as well
+as its public types; generator-output equality alone does not prove acceptance.
 
 For a new Bun-first TypeScript or TypeScript/Python workspace, prefer
 `@dbx-tools/projen`. Read `projen/README.md` and use the repository's
