@@ -15,9 +15,9 @@ configures reusable behavior through `projen/src/` and `projen/tasks/`.
 and documentation checks/tests in `docs/scripts/`. These are inspection and
 extension candidates, not authorization to create another validator framework.
 
-The [core-first duplication plan](../../../docs/enhancements/2026-11-10-core-dry-audit.md)
+The [core-first duplication plan](../../../../docs/enhancements/2026-11-10-core-dry-audit.md)
 still contains unresolved items. The
-[December 1 audit](../../../docs/archived/enhancements/2026-12-01-codebase-tidy-audit.md)
+[December 1 audit](../../../../docs/archived/enhancements/2026-12-01-codebase-tidy-audit.md)
 is historical evidence, not proof that the current tree is clean. Active OpenSpec
 changes cover development lifecycle, tunnel authentication, diagnostics, tool
 scoping, and Postgraph initialization. Their current status must be reconciled

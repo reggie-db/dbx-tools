@@ -88,5 +88,7 @@ including generator/brand work after the integrated owner's review/tests.
   byte fingerprints were lost before preservation; all recoverable tracked
   content is reconciled in `preservation.md`.
 - Record the implementation and verification disposition of each finding.
-- Archive the audit only after its deliverables satisfy the acceptance checks;
-  preserve unresolved follow-up owners and blockers in the handoff.
+- The user explicitly authorized archival on December 6, 2026 after the 39/40
+  status and original-fingerprint limitation were reported. Task 10.2 remains
+  unchecked; archival does not assert that missing evidence was recovered.
+  Unresolved follow-up owners and live/platform limits remain in the handoff.

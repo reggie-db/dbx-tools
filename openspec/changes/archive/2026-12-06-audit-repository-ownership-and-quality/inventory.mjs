@@ -1,13 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { format, resolveConfig } from "prettier";
 
 const root = process.cwd();
-const artifactRoot = "openspec/changes/audit-repository-ownership-and-quality";
+const output = dirname(fileURLToPath(import.meta.url));
+const artifactRoot = relative(root, output);
 const reviewFilename = "reviews.md";
-const output = resolve(root, artifactRoot);
 const markdownOptions = {
   ...(await resolveConfig(`${output}/coverage.md`)),
   parser: "markdown",
@@ -275,7 +276,7 @@ writeFileSync(
             .digest("hex")}\` |`,
       ),
       "",
-      "Reproduce from the checkout with `bun openspec/changes/audit-repository-ownership-and-quality/inventory.mjs`. Review dispositions and named depth now come from committed artifacts, not temporary reports. An optional `--baseline <snapshot.json>` accepts a separately preserved source snapshot. This only regenerates this change's inventory, owner graph and coverage; it is not a repository analyzer or a synthesis task.",
+      `Reproduce from the checkout with \`bun ${artifactRoot}/inventory.mjs\`. Review dispositions and named depth now come from committed artifacts, not temporary reports. An optional \`--baseline <snapshot.json>\` accepts a separately preserved source snapshot. This only regenerates this change's inventory, owner graph and coverage; it is not a repository analyzer or a synthesis task.`,
       "",
     ].join("\n"),
     markdownOptions,

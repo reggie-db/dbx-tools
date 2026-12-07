@@ -93,6 +93,7 @@ tests, documentation, and generated output are separate in the inventory and
 must remain separate if a LOC report is later requested. New adapter source is
 not a second tunnel implementation; it owns only framework integration.
 
-Do not archive this change until the promised coverage tasks are complete or the
-user explicitly approves a revised scope. A successful scoped release can ship
-the confirmed fixes without falsely marking all deep-audit tasks completed.
+The user explicitly authorized archival on December 6, 2026 with the reported
+39/40 task status and original untracked-fingerprint limitation. Task 10.2 stays
+unchecked. Remaining findings retain the owners and review triggers above;
+archival does not certify every line or declare every finding fixed.

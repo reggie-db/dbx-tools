@@ -449,3 +449,24 @@ disabled explicitly; publication and app health are still observed separately.
 - Original untracked fingerprints remain unrecoverable. Task 10.2 stays
   unchecked and the audit remains unarchived; final evidence does not erase
   that provenance limit or the explicitly deferred findings.
+
+## User-Authorized Archive
+
+On December 6, 2026, the user requested archival and push to main after the
+39/40 task status and missing original untracked fingerprints were reported.
+This explicitly supersedes the earlier decision to leave the change active.
+Task 10.2 remains unchecked, and all retained/deferred findings keep their
+documented owners. The archive is not an all-evidence-complete certification.
+
+The inventory, coverage, owner graph, review ledger, and preservation hashes
+remain the pre-archive snapshots; their original paths are historical evidence.
+They were not regenerated to hide the original provenance gap. The inventory
+script resolves its containing directory so it also works from the archive.
+
+The native OpenSpec archive command moved this change to
+`openspec/changes/archive/2026-12-06-audit-repository-ownership-and-quality` and
+synced eight capabilities into main specs with 17 added requirements. Existing
+auth-proxy requirements and Purpose remain intact; new capabilities retain
+their authored Purpose. Strict main-spec validation passes all 14 specs.
+Only archive/spec/link/format checks ran for this documentation-only follow-up;
+no application tests, release, or deployment were repeated.
