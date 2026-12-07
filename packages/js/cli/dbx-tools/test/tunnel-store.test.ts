@@ -32,7 +32,7 @@ describe("tunnel route storage", () => {
     );
   });
 
-  it("uses one client for multiple offline upstreams without requiring SMTP or AppKit setup", async () => {
+  it("supervises routes independently without requiring SMTP or AppKit setup", async () => {
     const directory = mkdtempSync(join(tmpdir(), "tunnel-managed-"));
     const variables = [
       "PORTR_TOKEN",
@@ -70,16 +70,18 @@ describe("tunnel route storage", () => {
         { homeDir: directory },
       );
       const configDirectory = join(directory, ".portr", "tunnels");
-      const files = readdirSync(configDirectory);
-      assert.equal(files.length, 1);
-      const config = parse(readFileSync(join(configDirectory, files[0]!), "utf8"));
-      assert.equal(config.server_url, "override.example.com");
-      assert.equal(config.ssh_url, "ssh.example.com:443");
+      const configs = readdirSync(configDirectory)
+        .map((file) => parse(readFileSync(join(configDirectory, file), "utf8")))
+        .sort((left, right) => left.tunnels[0].subdomain.localeCompare(right.tunnels[0].subdomain));
+      assert.equal(configs.length, 2);
+      assert.ok(configs.every((config) => config.server_url === "override.example.com"));
+      assert.ok(configs.every((config) => config.ssh_url === "ssh.example.com:443"));
       assert.deepEqual(
-        config.tunnels.map((route: { subdomain: string }) => route.subdomain),
+        configs.map((config) => config.tunnels[0].subdomain),
         ["alpha", "beta"],
       );
-      const [alpha, beta] = config.tunnels as Array<{ port: number }>;
+      const alpha = configs[0].tunnels[0] as { port: number };
+      const beta = configs[1].tunnels[0] as { port: number };
       assert.ok(alpha && beta);
       const alphaUrl = `http://127.0.0.1:${alpha.port}`;
       const betaUrl = `http://127.0.0.1:${beta.port}`;
@@ -155,7 +157,7 @@ describe("tunnel route storage", () => {
         portrServer: "apps.example.com",
         authAllow: "example.com",
       });
-      await first.put({ subdomain: "test", appPort: 8000, projectDir: directory });
+      await first.put({ subdomain: "test", appPort: 8000 });
       await first.close();
       assert.equal(statSync(join(directory, "private")).mode & 0o077, 0);
       assert.equal(statSync(file).mode & 0o077, 0);
@@ -166,6 +168,34 @@ describe("tunnel route storage", () => {
       assert.deepEqual(await second.routes(), []);
       await second.close();
     } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("strips the retired project directory from legacy route rows", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tunnel-store-legacy-project-"));
+    const file = join(directory, "routes.sqlite");
+    const store = await openTunnelStore(tunnelStoreConfig(file));
+    const database = new DatabaseSync(file);
+    try {
+      database
+        .prepare("INSERT INTO tunnel_routes (subdomain, value) VALUES (?, ?)")
+        .run(
+          "legacy",
+          JSON.stringify({
+            subdomain: "legacy",
+            appPort: 8000,
+            projectDir: "/tmp/unused-project",
+          }),
+        );
+
+      assert.deepEqual(await store.route("legacy"), {
+        subdomain: "legacy",
+        appPort: 8000,
+      });
+    } finally {
+      database.close();
+      await store.close();
       rmSync(directory, { recursive: true, force: true });
     }
   });

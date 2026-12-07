@@ -20,8 +20,8 @@ describe("email brand", () => {
     const ctx = parseBrandContext({
       assets: { logo: { light: "https://ex.com/l.svg", dark: "https://ex.com/d.svg" } },
     });
-    // Dark logo wins - the header band is dark.
     assert.equal(emailBrandFromContext(ctx).logoUrl, "https://ex.com/d.svg");
+    assert.equal(emailBrandFromContext(ctx).headerBackground, ctx.colors.primary);
   });
 
   it("does not add a tagline when the brand omits one", async () => {
@@ -47,6 +47,33 @@ describe("renderEmailHtml branding", () => {
     assert.ok((await renderEmailHtml({ subject: "S", body: "b", brand: b })).includes("<img"));
   });
 
+  it("renders a verified primary font with native React Email font declarations", async () => {
+    const brand = emailBrandFromContext(
+      parseBrandContext({
+        typography: {
+          sans: '"Brand Sans", Arial, sans-serif',
+          webFont: {
+            family: "Brand Sans",
+            url: "https://assets.example.com/brand.woff2",
+            format: "woff2",
+          },
+        },
+      }),
+    );
+    const html = await renderEmailHtml({ subject: "Status", body: "All clear.", brand });
+    assert.match(html, /<head>[\s\S]*@font-face[\s\S]*<\/head>/);
+    assert.match(html, /font-family:\s*'Brand Sans'/);
+    assert.match(
+      html,
+      /src: url\(https:\/\/assets\.example\.com\/brand\.woff2\) format\('woff2'\)/,
+    );
+    assert.match(html, /mso-font-alt:\s*'Arial'/);
+    assert.doesNotMatch(
+      await renderEmailHtml({ subject: "Status", body: "All clear." }),
+      /@font-face/,
+    );
+  });
+
   it("renders a matching plain-text alternative", async () => {
     const text = await renderEmailText({
       subject: "Status",
@@ -58,13 +85,42 @@ describe("renderEmailHtml branding", () => {
     assert.match(text, /All clear\./);
   });
 
-  it("uses the transport subject as the default body heading", async () => {
+  it("keeps the transport subject in the body and the brand name in the header", async () => {
     const html = await renderEmailHtml({
       subject: "Weekly digest",
       body: "Your pipelines finished cleanly.",
     });
     assert.match(html, /Weekly digest\s*<\/h1>/);
+    assert.match(
+      html,
+      new RegExp(`<h1[^>]*style="[^"]*color:${defaultBrandContext.colors.foreground}`),
+    );
+    assert.equal(html.match(/Weekly digest\s*<\/h1>/g)?.length, 1);
+    const bodyStart = html.indexOf("padding:38px 38px 28px");
+    assert.ok(html.search(/Weekly digest\s*<\/h1>/) > bodyStart);
+    assert.match(html.slice(0, bodyStart), /dbx tools\s*<\/p>/);
     assert.ok(html.includes("Your pipelines finished cleanly."));
+  });
+
+  it("uses the explicit heading instead of a notification-specific subject", async () => {
+    const html = await renderEmailHtml({
+      subject: "123456 is your verification code",
+      heading: "Your verification code",
+      body: "Enter 123456.",
+    });
+    assert.match(html, /Your verification code\s*<\/h1>/);
+    assert.doesNotMatch(html, /123456 is your verification code\s*<\/h1>/);
+  });
+
+  it("keeps the brand name visible with or without an image, without inventing a body title", async () => {
+    for (const logoUrl of ["https://example.com/logo.png", ""]) {
+      const html = await renderEmailHtml({
+        body: "All clear.",
+        brand: { accent: "#BF2919", fontFamily: "Arial", name: "Acme", logoUrl },
+      });
+      assert.match(html, /Acme\s*<\/p>/);
+      assert.doesNotMatch(html, /<h1\b/);
+    }
   });
 });
 

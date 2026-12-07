@@ -90,7 +90,6 @@ export type FeedbackValue = "up" | "down";
  */
 export type FeedbackSubmission = {
   value?: FeedbackValue;
-  request?: string;
   comment?: string;
 };
 

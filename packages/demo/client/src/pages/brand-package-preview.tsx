@@ -10,7 +10,7 @@ import type { BrandContext } from "@dbx-tools/shared-core";
 import type { BrandPackage, RepairBrandIconRequest } from "@dbx-tools/shared-generator";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 interface BrandAssetPreviewProps {
   source: string;
@@ -35,6 +35,8 @@ function BrandAssetPreview({ source, label, className }: BrandAssetPreviewProps)
 }
 
 interface BrandPackagePreviewProps {
+  /** Optional overview content rendered under the selected brand context. */
+  children?: ReactNode;
   brand: BrandContext;
   brandPackage?: BrandPackage;
   pending?: boolean;
@@ -44,6 +46,7 @@ interface BrandPackagePreviewProps {
 }
 
 export function BrandPackagePreview({
+  children,
   brand,
   brandPackage,
   pending,
@@ -81,13 +84,17 @@ export function BrandPackagePreview({
             Showing {brand.name} while research runs
           </p>
         ) : null}
-        <Tabs defaultValue="overview" className="gap-0">
+        <Tabs
+          key={brandPackage ? "generated" : "built-in"}
+          defaultValue="overview"
+          className="gap-0"
+        >
           <div className="brand-preview-toolbar">
             <TabsList className="brand-preview-tabs" aria-label="Brand details">
               <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="assets">Assets</TabsTrigger>
+              {brandPackage ? <TabsTrigger value="assets">Assets</TabsTrigger> : null}
               <TabsTrigger value="voice">Voice</TabsTrigger>
-              <TabsTrigger value="sources">Sources</TabsTrigger>
+              {brandPackage ? <TabsTrigger value="sources">Sources</TabsTrigger> : null}
             </TabsList>
           </div>
 
@@ -168,122 +175,120 @@ export function BrandPackagePreview({
               </section>
             </div>
 
-            {Object.keys(brand.links).length > 1 ? (
+            {brand.links.repository ? (
               <nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Brand links">
-                {Object.entries(brand.links)
-                  .filter(([label]) => label !== "website")
-                  .map(([label, href]) => (
-                    <a
-                      key={label}
-                      href={href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="brand-text-link inline-flex items-center gap-1 text-sm"
-                    >
-                      {formatLabel(label)} <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                    </a>
-                  ))}
+                <a
+                  href={brand.links.repository}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="brand-text-link inline-flex items-center gap-1 text-sm"
+                >
+                  Repository <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </a>
               </nav>
             ) : null}
+            {children}
           </TabsContent>
 
-          <TabsContent value="assets" className="brand-preview-panel">
-            <section className="space-y-4" aria-label="Brand artwork">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">Brand artwork</h3>
-                {onRepairIcon ? (
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={Boolean(repairingIcon)}
-                      onClick={() => onRepairIcon("repair")}
-                    >
-                      {repairingIcon === "repair" ? (
-                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                      ) : null}
-                      {repairingIcon === "repair" ? "Repairing icon…" : "Repair icon"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={Boolean(repairingIcon)}
-                      onClick={() => onRepairIcon("generate")}
-                    >
-                      {repairingIcon === "generate" ? (
-                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                      ) : null}
-                      {repairingIcon === "generate" ? "Generating icon…" : "Generate icon"}
-                    </Button>
-                  </div>
+          {brandPackage ? (
+            <TabsContent value="assets" className="brand-preview-panel">
+              <section className="space-y-4" aria-label="Brand artwork">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Brand artwork</h3>
+                  {onRepairIcon ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={Boolean(repairingIcon)}
+                        onClick={() => onRepairIcon("repair")}
+                      >
+                        {repairingIcon === "repair" ? (
+                          <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                        ) : null}
+                        {repairingIcon === "repair" ? "Repairing icon…" : "Repair icon"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={Boolean(repairingIcon)}
+                        onClick={() => onRepairIcon("generate")}
+                      >
+                        {repairingIcon === "generate" ? (
+                          <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                        ) : null}
+                        {repairingIcon === "generate" ? "Generating icon…" : "Generate icon"}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+                {repairIconError ? (
+                  <p className="text-sm text-destructive" role="alert">
+                    Could not repair icon: {repairIconError}
+                  </p>
                 ) : null}
-              </div>
-              {repairIconError ? (
-                <p className="text-sm text-destructive" role="alert">
-                  Could not repair icon: {repairIconError}
-                </p>
-              ) : null}
-              <div className="brand-showcase-assets">
-                {assets.map((asset) => (
-                  <figure key={asset.field} className="min-w-0 space-y-2">
-                    <div
-                      className="brand-artwork-frame"
-                      style={{
-                        background: asset.field.endsWith(".dark")
-                          ? brand.colors.primary
-                          : brand.colors.background,
-                      }}
-                    >
-                      <BrandAssetPreview
-                        source={asset.source}
-                        label={`${brand.name} ${asset.label}`}
-                      />
-                    </div>
-                    <figcaption className="text-sm">{asset.label}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </section>
-            {brandPackage?.visualReferences.length ? (
-              <section className="space-y-6" aria-label="Mobile app references">
-                <h3 className="text-sm font-semibold">Mobile app references</h3>
-                {brandPackage.visualReferences.map((reference) => (
-                  <div key={reference.pageUrl} className="min-w-0 space-y-3">
-                    <a
-                      href={reference.pageUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="brand-text-link inline-flex items-center gap-1.5 text-sm"
-                    >
-                      {reference.appName}
-                      <span className="text-muted-foreground">
-                        · {reference.platform === "ios" ? "iOS" : "Android"}
-                      </span>
-                      <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
-                    </a>
-                    <div
-                      className="brand-mobile-gallery"
-                      role="region"
-                      aria-label={`${reference.appName} ${reference.platform} images`}
-                      tabIndex={0}
-                    >
-                      {reference.images.map((image, index) => (
-                        <figure key={image.url} className="brand-mobile-reference">
-                          <BrandAssetPreview
-                            source={image.dataUrl ?? image.url}
-                            label={`${reference.appName} store reference ${index + 1}`}
-                            className="h-56 max-w-64 object-contain"
-                          />
-                        </figure>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                <div className="brand-showcase-assets">
+                  {assets.map((asset) => (
+                    <figure key={asset.field} className="min-w-0 space-y-2">
+                      <div
+                        className="brand-artwork-frame"
+                        style={{
+                          background: asset.field.endsWith(".dark")
+                            ? brand.colors.primary
+                            : brand.colors.background,
+                        }}
+                      >
+                        <BrandAssetPreview
+                          source={asset.source}
+                          label={`${brand.name} ${asset.label}`}
+                        />
+                      </div>
+                      <figcaption className="text-sm">{asset.label}</figcaption>
+                    </figure>
+                  ))}
+                </div>
               </section>
-            ) : null}
-          </TabsContent>
+              {brandPackage?.visualReferences.length ? (
+                <section className="space-y-6" aria-label="Mobile app references">
+                  <h3 className="text-sm font-semibold">Mobile app references</h3>
+                  {brandPackage.visualReferences.map((reference) => (
+                    <div key={reference.pageUrl} className="min-w-0 space-y-3">
+                      <a
+                        href={reference.pageUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="brand-text-link inline-flex items-center gap-1.5 text-sm"
+                      >
+                        {reference.appName}
+                        <span className="text-muted-foreground">
+                          · {reference.platform === "ios" ? "iOS" : "Android"}
+                        </span>
+                        <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
+                      </a>
+                      <div
+                        className="brand-mobile-gallery"
+                        role="region"
+                        aria-label={`${reference.appName} ${reference.platform} images`}
+                        tabIndex={0}
+                      >
+                        {reference.images.map((image, index) => (
+                          <figure key={image.url} className="brand-mobile-reference">
+                            <BrandAssetPreview
+                              source={image.dataUrl ?? image.url}
+                              label={`${reference.appName} store reference ${index + 1}`}
+                              className="h-56 max-w-64 object-contain"
+                            />
+                          </figure>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              ) : null}
+            </TabsContent>
+          ) : null}
 
           <TabsContent value="voice" className="brand-preview-panel">
             <dl className="brand-voice-grid">
@@ -311,8 +316,8 @@ export function BrandPackagePreview({
             </dl>
           </TabsContent>
 
-          <TabsContent value="sources" className="brand-preview-panel">
-            {brandPackage ? (
+          {brandPackage ? (
+            <TabsContent value="sources" className="brand-preview-panel">
               <section className="space-y-3" aria-label="Research sources">
                 <h3 className="text-sm font-semibold">
                   Research sources ({brandPackage.sources.length})
@@ -347,12 +352,8 @@ export function BrandPackagePreview({
                   <p className="text-sm text-muted-foreground">No research sources returned.</p>
                 )}
               </section>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Generate a brand to see its research sources.
-              </p>
-            )}
-          </TabsContent>
+            </TabsContent>
+          ) : null}
         </Tabs>
         <details
           className="brand-json-disclosure"

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 
 const READONLY = 0o444;
 const WRITABLE = 0o644;
@@ -65,9 +66,9 @@ const urlEntries = assets
     return `  ${camel(name)}: ${JSON.stringify(dataUrl)},`;
   })
   .join("\n");
-const emailLogoDataUrl = `data:image/png;base64,${fs
-  .readFileSync(path.join(sourceRoot, "logo-dark.png"))
-  .toString("base64")}`;
+const emailLogoDataUrl = `data:image/png;base64,${(
+  await sharp(Buffer.from(sourceByName["icon-dark.svg"])).png().toBuffer()
+).toString("base64")}`;
 
 if (
   writeReadonly(

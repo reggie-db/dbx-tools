@@ -171,6 +171,12 @@ const MARKDOWN_LINK_CLASSES = cn(
   "[&_[data-streamdown=link]]:focus-visible:ring-2 [&_[data-streamdown=link]]:focus-visible:ring-ring [&_[data-streamdown=link]]:focus-visible:ring-offset-2",
 );
 
+const MARKDOWN_THEME_CLASSES = cn(
+  "prose-headings:text-foreground prose-code:text-foreground",
+  "prose-blockquote:text-muted-foreground prose-blockquote:border-border prose-hr:border-border",
+  "prose-ul:list-outside prose-ol:list-outside",
+);
+
 /**
  * Markdown component map for the main assistant reply. Tables are
  * lifted out of the parsed `node` and rendered through the interactive
@@ -293,7 +299,6 @@ export const AssistantMarkdown = ({
   animate?: boolean;
 }) => (
   <Streamdown
-    data-slot="aui_assistant-markdown"
     components={animate ? STREAMING_MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS}
     plugins={SHIKI_PLUGIN}
     controls={false}
@@ -301,13 +306,15 @@ export const AssistantMarkdown = ({
     animated={animate ? ANIMATE_OPTIONS : false}
     isAnimating={animate}
     className={cn(
-      "prose prose-sm dark:prose-invert min-w-0 max-w-full overflow-x-hidden break-words",
+      "aui-assistant-markdown prose prose-sm dark:prose-invert min-w-0 max-w-full space-y-3 overflow-x-hidden break-words text-foreground",
       "leading-snug prose-p:my-1.5 prose-p:leading-snug sm:leading-relaxed sm:prose-p:leading-relaxed",
-      "prose-ul:my-1.5 prose-ol:my-1.5 prose-li:my-0.5",
+      "prose-ul:my-1.5 prose-ol:my-1.5 prose-li:my-0.5 prose-li:py-0",
       "prose-headings:font-semibold prose-headings:tracking-tight",
       "prose-h1:text-lg prose-h1:mt-4 prose-h1:mb-2",
       "prose-h2:text-base prose-h2:mt-4 prose-h2:mb-2",
-      "prose-h3:text-sm prose-h3:mt-3 prose-h3:mb-1.5 prose-h3:text-muted-foreground prose-h3:uppercase prose-h3:tracking-wider",
+      "prose-h3:text-sm prose-h3:mt-3 prose-h3:mb-1.5",
+      "prose-strong:text-foreground",
+      MARKDOWN_THEME_CLASSES,
       MARKDOWN_LINK_CLASSES,
     )}
   >
@@ -330,20 +337,20 @@ export const AssistantMarkdown = ({
  */
 export const ToolMarkdown = ({ children, className }: { children: string; className?: string }) => (
   <Streamdown
-    data-slot="aui_tool-markdown"
     components={TOOL_MARKDOWN_COMPONENTS}
     plugins={SHIKI_PLUGIN}
     controls={false}
     linkSafety={CHAT_LINK_SAFETY}
     className={cn(
-      "prose prose-sm dark:prose-invert min-w-0 max-w-full overflow-x-hidden break-words",
+      "aui-tool-markdown prose prose-sm dark:prose-invert min-w-0 max-w-full space-y-1 overflow-x-hidden break-words",
       "!text-xs leading-tight text-muted-foreground sm:leading-snug",
       "prose-p:my-0.5 prose-p:leading-tight [&_p]:!text-xs [&_p]:!leading-tight sm:prose-p:leading-snug sm:[&_p]:!leading-snug",
       "prose-ul:my-0.5 prose-ul:pl-4 prose-ol:my-0.5 prose-ol:pl-4",
-      "prose-li:my-0 prose-li:leading-tight prose-li:marker:text-muted-foreground/60 [&_li]:!text-xs sm:prose-li:leading-snug",
+      "prose-li:my-0 prose-li:py-0 prose-li:leading-tight prose-li:marker:text-muted-foreground/60 [&_li]:!text-xs sm:prose-li:leading-snug",
       "prose-headings:my-1 prose-headings:text-xs prose-headings:font-semibold",
       "prose-strong:text-foreground/90 prose-strong:font-medium [&_strong]:!text-xs",
       "prose-code:font-medium [&_code]:!text-xs [&_[data-streamdown=link]]:!text-xs",
+      MARKDOWN_THEME_CLASSES,
       MARKDOWN_LINK_CLASSES,
       className,
     )}

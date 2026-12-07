@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { MastraFeedbackRequestSchema } from "@dbx-tools/shared-mastra";
 import type { UIMessage } from "ai";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,32 +8,80 @@ import {
   genieFeedbackTarget,
   messageFeedbackDestination,
   mlflowTraceUrl,
+  useChatFeedback,
 } from "../src/react/chat-feedback.ts";
 import { FeedbackControls } from "../src/react/feedback-controls.tsx";
+import { MastraPluginClient } from "../src/support/mastra-client.ts";
+
+const genieMessage: UIMessage = {
+  id: "assistant-1",
+  role: "assistant",
+  parts: [
+    {
+      type: "dynamic-tool",
+      toolCallId: "tool-1",
+      toolName: "ask_genie",
+      state: "output-available",
+      input: { question: "What were sales?" },
+      output: {
+        message: {
+          id: "message-1",
+          message_id: "message-1",
+          conversation_id: "conversation-1",
+          space_id: "space-1",
+          content: "What were sales?",
+          status: "COMPLETED",
+        },
+      },
+    },
+  ],
+};
+
+function captureFeedback(
+  feedbackByMessage: Parameters<typeof useChatFeedback>[0]["feedbackByMessage"] = {},
+) {
+  const submissions: Parameters<MastraPluginClient["feedback"]>[0][] = [];
+  const mastraClient = new MastraPluginClient({
+    basePath: "/api/mastra",
+    defaultAgent: "support",
+    agents: ["support"],
+  });
+  mastraClient.feedback = async (input) => {
+    submissions.push(MastraFeedbackRequestSchema.parse(input));
+    return { ok: true };
+  };
+  let submit!: ReturnType<typeof useChatFeedback>;
+  function Probe() {
+    submit = useChatFeedback({
+      activeKey: "thread-1",
+      feedbackByMessage,
+      feedbackModes: ["genie", "mlflow"],
+      mastraClient,
+      updateSession: () => undefined,
+    });
+    return null;
+  }
+  renderToStaticMarkup(createElement(Probe));
+  return { submit, submissions };
+}
 
 describe("feedback controls", () => {
-  it("hides written Genie feedback until a rating is available", () => {
+  it("shows written feedback without requiring a prior rating or original request", () => {
     const html = renderToStaticMarkup(
       createElement(FeedbackControls, {
-        mode: "genie",
-        request: "What were sales?",
         onSubmit: () => undefined,
       }),
     );
     assert.match(html, /Good response/);
     assert.match(html, /Bad response/);
-    assert.doesNotMatch(
-      html,
-      /Leave written feedback|Rate the response first|\sdisabled(?:=|[ >])/,
-    );
+    assert.match(html, /aria-label="Leave written feedback"/);
+    assert.doesNotMatch(html, /Rate the response first|\sdisabled(?:=|[ >])/);
   });
 
-  it("shows written Genie feedback after either rating", () => {
+  it("keeps written feedback available after either rating", () => {
     for (const value of ["up", "down"] as const) {
       const html = renderToStaticMarkup(
         createElement(FeedbackControls, {
-          mode: "genie",
-          request: "What were sales?",
           value,
           onSubmit: () => undefined,
         }),
@@ -41,58 +90,61 @@ describe("feedback controls", () => {
       assert.doesNotMatch(html, /\sdisabled(?:=|[ >])/);
     }
   });
+});
 
-  it("omits Genie feedback when the required request is unavailable", () => {
-    for (const request of [undefined, "", "  "]) {
-      assert.equal(
-        renderToStaticMarkup(
-          createElement(FeedbackControls, {
-            mode: "genie",
-            request,
-            value: "up",
-            onSubmit: () => undefined,
-          }),
-        ),
-        "",
-      );
+describe("feedback submission", () => {
+  it("sends comment-only Genie feedback with a neutral rating", async () => {
+    const { submit, submissions } = captureFeedback();
+    await submit(genieMessage, { comment: "Please include the date range." });
+    assert.deepEqual(submissions, [
+      {
+        mode: "genie",
+        spaceId: "space-1",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        rating: "NONE",
+        comment: "Please include the date range.",
+      },
+    ]);
+  });
+
+  it("preserves either existing Genie vote when adding a comment", async () => {
+    for (const value of ["up", "down"] as const) {
+      const { submit, submissions } = captureFeedback({ [genieMessage.id]: { value } });
+      await submit(genieMessage, { comment: "More detail." });
+      assert.equal(submissions.length, 1);
+      const [submission] = submissions;
+      assert.ok(submission?.mode === "genie");
+      assert.equal(submission.rating, value === "up" ? "POSITIVE" : "NEGATIVE");
     }
   });
 
-  it("allows written MLflow feedback without requiring a rating", () => {
-    const html = renderToStaticMarkup(
-      createElement(FeedbackControls, { onSubmit: () => undefined }),
-    );
-    assert.match(html, /aria-label="Leave written feedback"/);
-    assert.doesNotMatch(html, /\sdisabled(?:=|[ >])/);
+  it("submits an explicit vote instead of the previous Genie vote", async () => {
+    const { submit, submissions } = captureFeedback({ [genieMessage.id]: { value: "up" } });
+    await submit(genieMessage, { value: "down" });
+    assert.deepEqual(submissions, [
+      {
+        mode: "genie",
+        spaceId: "space-1",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        rating: "NEGATIVE",
+      },
+    ]);
+  });
+
+  it("sends comment-only MLflow feedback without manufacturing a vote", async () => {
+    const traceId = `tr-${"a".repeat(32)}`;
+    const message: UIMessage = { id: "answer", role: "assistant", parts: [] };
+    const { submit, submissions } = captureFeedback({ [message.id]: { traceId } });
+    await submit(message, { comment: "More detail." });
+    assert.deepEqual(submissions, [{ mode: "mlflow", traceId, comment: "More detail." }]);
   });
 });
 
 describe("Genie Agent feedback target", () => {
   it("recovers the latest ask_genie message identity", () => {
-    const message: UIMessage = {
-      id: "assistant-1",
-      role: "assistant",
-      parts: [
-        {
-          type: "dynamic-tool",
-          toolCallId: "tool-1",
-          toolName: "ask_genie",
-          state: "output-available",
-          input: { question: "What were sales?" },
-          output: {
-            message: {
-              id: "message-1",
-              message_id: "message-1",
-              conversation_id: "conversation-1",
-              space_id: "space-1",
-              content: "What were sales?",
-              status: "COMPLETED",
-            },
-          },
-        },
-      ],
-    };
-    assert.deepEqual(genieFeedbackTarget(message), {
+    assert.deepEqual(genieFeedbackTarget(genieMessage), {
       spaceId: "space-1",
       conversationId: "conversation-1",
       messageId: "message-1",
@@ -100,33 +152,9 @@ describe("Genie Agent feedback target", () => {
   });
 
   it("routes Genie results to Genie before the enclosing MLflow trace", () => {
-    const message: UIMessage = {
-      id: "assistant-1",
-      role: "assistant",
-      parts: [
-        {
-          type: "dynamic-tool",
-          toolCallId: "tool-1",
-          toolName: "ask_genie",
-          state: "output-available",
-          input: { question: "What were sales?" },
-          output: {
-            message: {
-              id: "message-1",
-              message_id: "message-1",
-              conversation_id: "conversation-1",
-              space_id: "space-1",
-              content: "What were sales?",
-              status: "COMPLETED",
-            },
-          },
-        },
-      ],
-    };
-
     assert.deepEqual(
       messageFeedbackDestination(
-        message,
+        genieMessage,
         ["genie", "mlflow"],
         "tr-0123456789abcdef0123456789abcdef",
       ),

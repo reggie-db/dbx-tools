@@ -86,6 +86,7 @@ const root = new projectJs.DBXToolsNodeProject({
     "commander@catalog:",
     "marked@catalog:",
     "pynect@catalog:",
+    "sharp@catalog:",
     "whatwg-url@14.2.0",
     "yaml@catalog:",
     // The shared brand namespace is Zod-backed and loads during synthesis.

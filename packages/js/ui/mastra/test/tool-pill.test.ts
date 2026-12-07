@@ -83,8 +83,11 @@ describe("raw tool payload formatting", () => {
 
     assert.equal(structuredToolPayload(nested), nested);
     assert.deepEqual(structuredToolPayload(JSON.stringify(nested)), nested);
+    assert.deepEqual(structuredToolPayload(JSON.stringify(JSON.stringify(nested))), nested);
+    assert.deepEqual(structuredToolPayload(JSON.stringify(JSON.stringify([nested]))), [nested]);
     assert.equal(structuredToolPayload("not json"), undefined);
     assert.equal(structuredToolPayload("{ incomplete"), undefined);
+    assert.equal(structuredToolPayload(JSON.stringify("{ incomplete")), undefined);
   });
 
   it("highlights formatted payloads with the JSON grammar", async () => {

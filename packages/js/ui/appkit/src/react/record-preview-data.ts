@@ -39,16 +39,18 @@ export function formatRecordPreviewJson(value: unknown): string {
   }
 }
 
-/** Parse a string whose complete value is a serialized JSON object or array. */
+/** Parse complete JSON objects or arrays, unwrapping repeated JSON string encoding. */
 export function parseNestedJsonText(
   value: unknown,
 ): Record<string, unknown> | unknown[] | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return undefined;
-  const parsed = parse(trimmed);
-  if (Array.isArray(parsed)) return parsed;
-  return isRecord(parsed) ? parsed : undefined;
+  let candidate = value;
+  while (typeof candidate === "string") {
+    const trimmed = candidate.trim();
+    if (!/^[{["]/.test(trimmed)) return undefined;
+    candidate = parse(trimmed);
+    if (Array.isArray(candidate) || isRecord(candidate)) return candidate;
+  }
+  return undefined;
 }
 
 /** YAML document fence at the start of a markdown file (`---` ... `---`). */

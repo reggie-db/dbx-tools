@@ -31,6 +31,11 @@ const profile: GeneratedBrandProfile = {
   typography: {
     sans: "'Inter', ui-sans-serif, system-ui, sans-serif",
     mono: "'IBM Plex Mono', ui-monospace, monospace",
+    webFont: {
+      family: "Inter",
+      url: "https://acme.example/fonts/inter.woff2",
+      format: "woff2",
+    },
   },
   voice: {
     audience: ["application engineers", "platform teams"],
@@ -124,7 +129,7 @@ describe("brand package generation", () => {
             url: request.url,
             status: 200,
             contentType: "text/html",
-            content: "Acme source",
+            content: `Acme source. Font: ${profile.typography.webFont?.url}`,
             truncated: false,
           };
         },
@@ -156,6 +161,7 @@ describe("brand package generation", () => {
         },
       );
       assert.equal(result.brand.name, "Acme");
+      assert.deepEqual(result.brand.typography.webFont, profile.typography.webFont);
       if (failure === "artwork") {
         assert.match(result.brand.assets.icon.light, /^data:image\/png;base64,/);
         const metadata = await sharp(
@@ -282,6 +288,7 @@ describe("brand package generation", () => {
       assert.equal(metadata.format, "png");
     }
     assert.equal(generated.brand.links.documentation, "https://acme.example/docs");
+    assert.equal(generated.brand.typography.webFont, undefined);
     assert.equal(generated.brand.links.repository, undefined);
     assert.equal(generated.sources.length, 2);
     assert.ok(generated.sources.every((source) => source.fetched));

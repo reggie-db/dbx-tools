@@ -7,9 +7,12 @@ import getPort from "get-port";
 
 import { startProxy } from "../src/tunnel/proxy.ts";
 
-type ObservedHeaders = Partial<Pick<IncomingHttpHeaders, "host" | "x-forwarded-host">>;
+type ObservedHeaders = Partial<Pick<IncomingHttpHeaders, "host" | "origin" | "x-forwarded-host">>;
 
-async function observedHeaders(rewriteUpstreamHost?: boolean): Promise<ObservedHeaders> {
+async function observedHeaders(
+  rewriteUpstreamHost?: boolean,
+  origin = "https://demo.apps.dbx.tools",
+): Promise<ObservedHeaders> {
   let resolveHeaders: (headers: ObservedHeaders) => void;
   const headers = new Promise<ObservedHeaders>((resolve) => {
     resolveHeaders = resolve;
@@ -35,7 +38,7 @@ async function observedHeaders(rewriteUpstreamHost?: boolean): Promise<ObservedH
           host: "127.0.0.1",
           port: publicPort,
           path: "/",
-          headers: { host: "demo.apps.dbx.tools" },
+          headers: { host: "demo.apps.dbx.tools", origin },
         },
         (response) => {
           response.resume();
@@ -181,10 +184,11 @@ describe("tunnel proxy", () => {
     socket.resume();
     try {
       socket.write(
-        "GET /ws HTTP/1.1\r\nHost: demo.apps.dbx.tools\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+        "GET /ws HTTP/1.1\r\nHost: demo.apps.dbx.tools\r\nOrigin: https://demo.apps.dbx.tools\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
       );
       const incoming = await upgraded;
       assert.equal(incoming.headers.host, `127.0.0.1:${address.port}`);
+      assert.equal(incoming.headers.origin, `http://127.0.0.1:${address.port}`);
       assert.equal(incoming.headers["x-forwarded-host"], "demo.apps.dbx.tools");
       const closed = new Promise<void>((resolve) => socket.once("close", resolve));
       await stop();
@@ -209,12 +213,19 @@ describe("tunnel proxy", () => {
   it("rewrites the upstream Host while preserving the public host as forwarded metadata", async () => {
     const headers = await observedHeaders();
     assert.match(headers.host ?? "", /^127\.0\.0\.1:\d+$/);
+    assert.match(headers.origin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/);
     assert.equal(headers["x-forwarded-host"], "demo.apps.dbx.tools");
+  });
+
+  it("preserves foreign origins while rewriting same-origin tunnel requests", async () => {
+    const headers = await observedHeaders(undefined, "https://external.example.com");
+    assert.equal(headers.origin, "https://external.example.com");
   });
 
   it("can preserve the public Host for upstreams that require it", async () => {
     const headers = await observedHeaders(false);
     assert.equal(headers.host, "demo.apps.dbx.tools");
+    assert.equal(headers.origin, "https://demo.apps.dbx.tools");
     assert.equal(headers["x-forwarded-host"], "demo.apps.dbx.tools");
   });
 });

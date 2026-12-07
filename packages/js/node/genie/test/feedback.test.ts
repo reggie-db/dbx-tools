@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { WorkspaceClient } from "@databricks/appkit";
 import { sendGenieMessageFeedback } from "../src/feedback.ts";
 
 describe("Genie message feedback", () => {
@@ -33,5 +34,27 @@ describe("Genie message feedback", () => {
         signal: undefined,
       },
     ]);
+  });
+
+  it("posts a comment without a positive or negative vote", async () => {
+    let body: unknown;
+    await sendGenieMessageFeedback(
+      {
+        space_id: "space-1",
+        conversation_id: "conversation-1",
+        message_id: "message-1",
+        rating: "NONE",
+        comment: " More detail. ",
+      },
+      {
+        workspaceClient: {
+          request: async (request: Parameters<WorkspaceClient["request"]>[0]) => {
+            body = JSON.parse(String(request.body));
+            return Response.json({});
+          },
+        } as never,
+      },
+    );
+    assert.deepEqual(body, { rating: "NONE", comment: "More detail." });
   });
 });

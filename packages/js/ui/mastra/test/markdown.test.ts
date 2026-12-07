@@ -1,11 +1,38 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { compile } from "@tailwindcss/node";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { AssistantMarkdown, ToolMarkdown } from "../src/react/markdown.tsx";
 
 const TABLE = "| KPI | Latest week |\n| --- | ---: |\n| Sales per store per week | $48,138.36 |";
+
+describe("Markdown layout", () => {
+  it("puts the supported styling hooks on Streamdown's actual root", () => {
+    for (const [Component, className] of [
+      [AssistantMarkdown, "aui-assistant-markdown"],
+      [ToolMarkdown, "aui-tool-markdown"],
+    ] as const) {
+      const html = renderToStaticMarkup(createElement(Component, { children: "Paragraph." }));
+      assert.match(html, new RegExp(`^<div class="[^"]*\\b${className}\\b`));
+    }
+  });
+
+  it("compiles paragraph and heading rhythm from the published stylesheet", async () => {
+    const stylesheet = new URL("../src/styles.css", import.meta.url);
+    const compiler = await compile(await readFile(stylesheet, "utf8"), {
+      base: fileURLToPath(new URL(".", stylesheet)),
+      onDependency: () => undefined,
+    });
+    const css = compiler.build(["prose", "prose-sm", "prose-p:my-1.5", "prose-h3:mt-3"]);
+
+    assert.ok(css.includes(".prose-p\\:my-1\\.5"));
+    assert.ok(css.includes(".prose-h3\\:mt-3"));
+  });
+});
 
 describe("streaming Markdown tables", () => {
   it("defers table cells until the response settles", () => {

@@ -36,6 +36,33 @@ describe("brand context", () => {
     assert.equal(context.links.website, "https://example.com");
   });
 
+  it("keeps verified web-font assets optional and validates their serialized source", () => {
+    assert.equal(brandUtils.parseBrandContext().typography.webFont, undefined);
+    const webFont = {
+      family: "Brand Sans",
+      url: "https://assets.example.com/brand.woff2",
+      format: "woff2",
+    } as const;
+    const input = { typography: { sans: '"Brand Sans", Arial, sans-serif', webFont } };
+    assert.deepEqual(brandUtils.parseBrandContext(input).typography.webFont, webFont);
+    for (const override of [
+      { url: "javascript:alert(1)" },
+      { url: "http://assets.example.com/brand.woff2" },
+      { url: "not a URL" },
+      { url: "https://assets.example.com/font.woff2){}" },
+      { family: "Brand'; } </style>" },
+      { format: "css" },
+      { unknown: true },
+    ]) {
+      assert.equal(
+        brandUtils.BrandContextSchema.safeParse({
+          typography: { webFont: { ...webFont, ...override } },
+        }).success,
+        false,
+      );
+    }
+  });
+
   it("validates optional semantic typography, density, and chart colors", () => {
     const context = brandUtils.parseBrandContext({
       colors: {

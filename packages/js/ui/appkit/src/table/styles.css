@@ -182,13 +182,6 @@
   color: var(--foreground);
 }
 
-.dbx-data-table__drag-handle:focus-visible,
-.dbx-data-table__filter-trigger:focus-visible,
-.dbx-data-table__resizer:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 .dbx-data-table__drag-handle svg {
   width: 14px;
   height: 14px;

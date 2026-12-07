@@ -54,12 +54,77 @@ describe("email template brand", () => {
     assert.equal(defaultEmailBrand.logoUrl, dbxToolsEmailAssetDataUrls.logo);
   });
 
+  it("uses dark-surface artwork on the accent header without wrapping the logo", () => {
+    const brand = emailBrandFromContext(
+      parseBrandContext({
+        colors: { primary: "#BF2919" },
+        assets: {
+          logo: { light: "https://example.com/red.svg", dark: "https://example.com/white.svg" },
+        },
+      }),
+    );
+    assert.equal(brand.logoUrl, "https://example.com/white.svg");
+    assert.equal(brand.headerBackground, brand.accent);
+    assert.equal(brand.onAccent, "#ffffff");
+    assert.equal(resolveEmailBrand(brand).headerBackground, brand.headerBackground);
+    assert.equal(resolveEmailBrand().headerBackground, defaultEmailBrand.accent);
+    assert.equal(
+      resolveEmailBrand({ accent: "#BF2919", fontFamily: "Arial", logoUrl: brand.logoUrl })
+        .headerBackground,
+      "#BF2919",
+    );
+  });
+
+  it("uses a neutral header when only light-surface artwork exists", () => {
+    const context = parseBrandContext({
+      colors: { primary: "#BF2919" },
+      assets: { logo: { light: "https://example.com/red.svg" } },
+    });
+    const brand = emailBrandFromContext(context);
+    assert.equal(brand.logoUrl, context.assets.logo.light);
+    assert.equal(brand.headerBackground, context.colors.background);
+    assert.equal(brand.onAccent, context.colors.foreground);
+    assert.notEqual(brand.headerBackground, brand.accent);
+  });
+
+  it("selects the header surface from the supplied artwork variants", () => {
+    const context = parseBrandContext();
+    const brand = emailBrandFromContext(context, { light: "https://example.com/icon.png" });
+    assert.equal(brand.logoUrl, "https://example.com/icon.png");
+    assert.equal(brand.headerBackground, context.colors.background);
+    assert.equal(brand.onAccent, context.colors.foreground);
+  });
+
+  it("reuses the portable web-font contract without inserting a font asset default", () => {
+    const brand = emailBrandFromContext(
+      parseBrandContext({
+        typography: {
+          sans: '"Brand Sans", Arial, sans-serif',
+          webFont: {
+            family: "Brand Sans",
+            url: "https://assets.example.com/brand.woff2",
+            format: "woff2",
+          },
+        },
+      }),
+    );
+    assert.deepEqual(EmailBrandSchema.parse(brand).webFont, brand.webFont);
+    assert.deepEqual(resolveEmailBrand(brand).webFont, brand.webFont);
+    assert.equal(resolveEmailBrand().webFont, undefined);
+    assert.equal(
+      EmailBrandSchema.safeParse({ ...brand, webFont: { ...brand.webFont, format: "css" } })
+        .success,
+      false,
+    );
+  });
+
   it("embeds a transparent PNG for the dark email header", () => {
     const encoded = dbxToolsEmailAssetDataUrls.logo.split(",", 2)[1];
     assert.ok(encoded);
     const png = Buffer.from(encoded, "base64");
     assert.equal(png.subarray(1, 4).toString("ascii"), "PNG");
     assert.equal(png[25], 6, "PNG color type must be RGBA");
+    assert.equal(png.readUInt32BE(16), png.readUInt32BE(20), "header uses a square brand mark");
   });
 });
 

@@ -6,7 +6,7 @@
  * @module
  */
 
-import { toDescription } from "@dbx-tools/shared-core";
+import { BrandTypographySchema, toDescription } from "@dbx-tools/shared-core";
 import { type BrandGenerationRequest } from "@dbx-tools/shared-generator";
 import { z } from "zod";
 
@@ -78,13 +78,13 @@ export const GeneratedBrandProfileSchema = z
       })
       .strict()
       .describe("Usable interface palette based on the researched identity."),
-    typography: z
-      .object({
-        sans: nonBlankString.describe("CSS font-family stack for normal interface text."),
-        mono: nonBlankString.describe("CSS font-family stack for code and tabular text."),
+    typography: BrandTypographySchema.unwrap()
+      .pick({ sans: true, mono: true, webFont: true })
+      .extend({
+        sans: BrandTypographySchema.unwrap().shape.sans.removeDefault(),
+        mono: BrandTypographySchema.unwrap().shape.mono.removeDefault(),
       })
-      .strict()
-      .describe("Brand-compatible CSS font stacks."),
+      .describe("Brand-compatible CSS font stacks and optional verified primary font asset."),
     voice: z
       .object({
         audience: z

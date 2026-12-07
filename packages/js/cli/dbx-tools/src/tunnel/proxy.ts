@@ -109,8 +109,9 @@ async function handleAuthRoute(
  * decision function's contract satisfied without weakening it.
  */
 export async function startProxy(options: ProxyOptions): Promise<() => Promise<void>> {
+  const upstreamOrigin = `http://127.0.0.1:${options.appPort}`;
   const proxy = ProxyModule.createProxyServer({
-    target: `http://127.0.0.1:${options.appPort}`,
+    target: upstreamOrigin,
     changeOrigin: options.rewriteUpstreamHost !== false,
     ws: true,
     xfwd: true,
@@ -119,7 +120,25 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
   const gate = options.gate;
   const sockets = new Set<Socket>();
   let stopping: Promise<void> | undefined;
+  const rewriteSameOrigin = (
+    outgoing: { setHeader(name: string, value: string): void },
+    request: IncomingMessage,
+  ): void => {
+    if (options.rewriteUpstreamHost === false) return;
+    const origin = request.headers.origin;
+    const host = request.headers.host;
+    if (!origin || !host) return;
+    try {
+      if (new URL(origin).host.toLowerCase() === host.toLowerCase()) {
+        outgoing.setHeader("origin", upstreamOrigin);
+      }
+    } catch {
+      return;
+    }
+  };
+  proxy.on("proxyReq", rewriteSameOrigin);
   proxy.on("proxyReqWs", (outgoing, request) => {
+    rewriteSameOrigin(outgoing, request);
     if (request.headers.host) outgoing.setHeader("x-forwarded-host", request.headers.host);
   });
   proxy.on("open", (socket) => {

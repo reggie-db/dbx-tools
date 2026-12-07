@@ -149,7 +149,7 @@ describe("superviseProcessForever", () => {
     }
   });
 
-  it("does not restart after a parent shutdown signal", async () => {
+  it("terminates the child and does not restart after a parent shutdown signal", async () => {
     const children: FakeChild[] = [];
     const ignore = () => undefined;
     process.on("SIGINT", ignore);
@@ -166,7 +166,7 @@ describe("superviseProcessForever", () => {
       children[0]!.emit("exit", 0, null);
       await new Promise((resolve) => setTimeout(resolve, 20));
       assert.equal(children.length, 1);
-      assert.equal(children[0]!.shutdownCalls, 0);
+      assert.equal(children[0]!.shutdownCalls, 1);
     } finally {
       process.off("SIGINT", ignore);
       await supervisor.stop();

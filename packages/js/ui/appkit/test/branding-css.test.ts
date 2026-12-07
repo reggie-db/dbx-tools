@@ -8,6 +8,25 @@ import { applyBrandContext, brandCssVariables } from "../src/branding/browser.ts
 const styles = await readFile(new URL("../src/branding/styles.css", import.meta.url), "utf8");
 const bridge = await readFile(new URL("../src/branding/brand-bridge.css", import.meta.url), "utf8");
 
+describe("AppKit focus styling", () => {
+  it("does not stack custom activity outlines over AppKit focus indicators", async () => {
+    const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+    assert.doesNotMatch(stylesheet, /\.dbx-activity[^{}]*:focus-visible\s*\{[^}]*\boutline\s*:/);
+  });
+
+  it("keeps table row focus inset without adding outlines to native control rings", async () => {
+    const stylesheet = await readFile(new URL("../src/table/styles.css", import.meta.url), "utf8");
+    assert.match(
+      stylesheet,
+      /\.dbx-data-table__row--interactive:focus-visible\s*\{\s*box-shadow:\s*inset 0 0 0 2px var\(--ring\);/,
+    );
+    assert.doesNotMatch(
+      stylesheet,
+      /\.dbx-data-table__[^{}]*:focus-visible\s*\{[^}]*\boutline\s*:/,
+    );
+  });
+});
+
 describe("default brand CSS", () => {
   it("matches the canonical navy, blue, and green palette", () => {
     assert.match(styles, /--brand-color-primary:\s*#1b3139;/);

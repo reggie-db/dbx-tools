@@ -80,8 +80,11 @@ export const EmailPreview = ({ email, brand }: EmailPreviewProps) => {
       <div className="space-y-3 border-b border-border bg-background px-4 py-3">
         <div className="flex items-start gap-3">
           <div
-            className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/70 text-xs font-semibold"
-            style={{ backgroundColor: theme.accent, color: theme.onAccent }}
+            className="flex size-10 shrink-0 items-center justify-center text-xs font-semibold"
+            style={{
+              backgroundColor: theme.logoUrl ? undefined : theme.headerBackground,
+              color: theme.onAccent,
+            }}
           >
             {theme.logoUrl ? (
               <img

@@ -7,11 +7,16 @@
  *
  * @module
  */
-import { type BrandContext, defaultBrandContext } from "@dbx-tools/shared-core";
+import {
+  type BrandContext,
+  BrandTypographySchema,
+  defaultBrandContext,
+} from "@dbx-tools/shared-core";
 import {
   Body,
   Column,
   Container,
+  Font,
   Head,
   Heading,
   Hr,
@@ -30,12 +35,13 @@ import { dbxToolsEmailAssetDataUrls } from "./generated/assets.ts";
 
 export const EmailBrandSchema = z
   .object({
-    accent: z.string().describe("Header-band background and body link color."),
+    accent: z.string().describe("Body link color and default header-band background."),
     onAccent: z
       .string()
       .optional()
-      .describe("Text and logo color rendered on the accent band. Defaults to white."),
+      .describe("Header text color. Defaults to white; artwork retains its original colors."),
     fontFamily: z.string().describe("Body font stack used to render email content."),
+    webFont: BrandTypographySchema.unwrap().shape.webFont,
     monoFontFamily: z
       .string()
       .optional()
@@ -49,6 +55,12 @@ export const EmailBrandSchema = z
       .optional()
       .describe(
         "Logo image for the header band. SMTP delivery embeds supported data or HTTP(S) images as PNGs.",
+      ),
+    headerBackground: z
+      .string()
+      .optional()
+      .describe(
+        "Header-band surface, independent of link color; neutral when only light-surface artwork exists.",
       ),
     background: z.string().optional().describe("Inbox canvas color."),
     surface: z.string().optional().describe("Message-card color."),
@@ -71,6 +83,7 @@ export type ResolvedEmailBrand = Required<
     | "fontFamily"
     | "monoFontFamily"
     | "name"
+    | "headerBackground"
     | "background"
     | "surface"
     | "foreground"
@@ -78,19 +91,25 @@ export type ResolvedEmailBrand = Required<
     | "border"
   >
 > &
-  Pick<EmailBrand, "logoUrl" | "tagline" | "website">;
+  Pick<EmailBrand, "logoUrl" | "tagline" | "website" | "webFont">;
 
 function isRenderableImageUrl(value: string | undefined): value is string {
   return typeof value === "string" && /^(?:https?:|data:|cid:)/i.test(value);
 }
 
-/** Project a portable brand context into email-safe values. */
-export const emailBrandFromContext = (context: BrandContext): EmailBrand => {
-  const logo = context.assets.logo.dark ?? context.assets.logo.light;
+/** Project a portable brand context, optionally with resolved artwork variants, into email-safe values. */
+export const emailBrandFromContext = (
+  context: BrandContext,
+  artwork: BrandContext["assets"]["logo"] = context.assets.logo,
+): EmailBrand => {
+  const darkArtwork = artwork.dark;
+  const logo = darkArtwork ?? artwork.light;
   return {
     accent: context.colors.primary,
-    onAccent: "#ffffff",
+    headerBackground: darkArtwork ? context.colors.primary : context.colors.background,
+    onAccent: darkArtwork ? "#ffffff" : context.colors.foreground,
     fontFamily: context.typography.sans,
+    ...(context.typography.webFont ? { webFont: context.typography.webFont } : {}),
     monoFontFamily: context.typography.mono,
     name: context.name,
     background: context.colors.surface,
@@ -118,8 +137,10 @@ export const resolveEmailBrand = (input?: EmailBrand): ResolvedEmailBrand => {
     accent: merged.accent,
     onAccent: merged.onAccent ?? "#ffffff",
     fontFamily: merged.fontFamily,
+    ...(merged.webFont ? { webFont: merged.webFont } : {}),
     monoFontFamily: merged.monoFontFamily ?? defaultBrandContext.typography.mono,
     name: merged.name ?? defaultBrandContext.name,
+    headerBackground: input?.headerBackground ?? merged.accent,
     background: merged.background ?? defaultBrandContext.colors.surface,
     surface: merged.surface ?? defaultBrandContext.colors.background,
     foreground: merged.foreground ?? defaultBrandContext.colors.foreground,
@@ -220,7 +241,7 @@ export const EmailBody = ({ body, brand: brandInput }: EmailBodyProps) => {
 export interface EmailDocumentProps extends EmailBodyProps {
   subject?: string;
   /**
-   * Visible heading inside the email card. Defaults to the transport subject.
+   * Visible heading inside the email body. Defaults to the transport subject.
    * Pass a shorter heading when the subject carries notification-specific
    * details, such as a one-time code.
    */
@@ -256,32 +277,6 @@ export interface EmailDocumentProps extends EmailBodyProps {
    * the subject and this snippet, nothing more.
    */
   preview?: string;
-}
-
-function BrandMark({ theme }: { theme: ResolvedEmailBrand }): React.ReactNode {
-  if (theme.logoUrl) {
-    return (
-      <Img
-        src={theme.logoUrl}
-        alt={theme.name}
-        height="34"
-        style={{ display: "block", height: "34px", width: "auto" }}
-      />
-    );
-  }
-  return (
-    <Text
-      style={{
-        color: theme.onAccent,
-        fontSize: "20px",
-        fontWeight: 800,
-        letterSpacing: "-0.3px",
-        margin: 0,
-      }}
-    >
-      {theme.name}
-    </Text>
-  );
 }
 
 function EnvelopeHeaders({
@@ -353,7 +348,7 @@ export const EmailCard = ({
     >
       <Section
         style={{
-          backgroundColor: theme.accent,
+          backgroundColor: theme.headerBackground,
           // The corners are set on the band itself rather than clipped by the
           // container: React Email renders the container as a <table>, which
           // `overflow: hidden` does not reliably clip, so the band needs its own
@@ -363,7 +358,39 @@ export const EmailCard = ({
       >
         <Row>
           <Column style={{ padding: "26px 36px" }}>
-            <BrandMark theme={theme} />
+            <Row>
+              {theme.logoUrl ? (
+                <Column style={{ paddingRight: "16px", verticalAlign: "middle", width: "1%" }}>
+                  <Img
+                    src={theme.logoUrl}
+                    alt={theme.name}
+                    height="34"
+                    style={{
+                      display: "block",
+                      height: "34px",
+                      minWidth: "34px",
+                      maxWidth: "none",
+                      width: "auto",
+                    }}
+                  />
+                </Column>
+              ) : null}
+              <Column style={{ verticalAlign: "middle" }}>
+                <Text
+                  style={{
+                    color: theme.onAccent,
+                    fontSize: "20px",
+                    fontWeight: 800,
+                    letterSpacing: "-0.3px",
+                    lineHeight: "1.2",
+                    margin: 0,
+                    overflowWrap: "anywhere",
+                  }}
+                >
+                  {theme.name}
+                </Text>
+              </Column>
+            </Row>
           </Column>
         </Row>
       </Section>
@@ -378,6 +405,7 @@ export const EmailCard = ({
                   letterSpacing: "-0.5px",
                   lineHeight: "1.2",
                   margin: "0 0 24px",
+                  overflowWrap: "anywhere",
                 }}
               >
                 {visibleHeading}
@@ -431,7 +459,15 @@ export const EmailDocument = (props: EmailDocumentProps) => {
   };
   return (
     <Html lang="en">
-      <Head />
+      <Head>
+        {theme.webFont ? (
+          <Font
+            fontFamily={theme.webFont.family}
+            fallbackFontFamily="Arial"
+            webFont={{ url: theme.webFont.url, format: theme.webFont.format }}
+          />
+        ) : null}
+      </Head>
       <Preview>{props.preview ?? props.subject ?? "Message"}</Preview>
       <Body style={pageStyle}>
         <EmailCard {...props} />

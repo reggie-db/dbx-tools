@@ -47,7 +47,8 @@ import { EmailDocument } from "@dbx-tools/shared-email-template";
 Node runtimes should pass this component to `@react-email/render`.
 `@dbx-tools/email` does that automatically for SMTP and local outbox delivery.
 
-`heading` defaults to the MIME subject. Pass a shorter heading when the subject
+The header displays the logo followed by the brand name. The email title stays
+in the body. `heading` defaults to the MIME subject. Pass a shorter heading when the subject
 carries notification-specific details. One-time-code mail uses this to keep the
 code in notifications without repeating it inside the opened card:
 
@@ -112,6 +113,44 @@ const emailBrand = emailBrandFromContext(brandUtils.defaultBrandContext);
 Omitting `brand` uses the dbx-tools brand. A consumer may supply its own colors,
 font, name, tagline, website, and fetchable logo URL. The footer renders a
 tagline only when the supplied brand declares one.
+
+The logo renders without an added background, padding, or border. To avoid
+red-on-red artwork, `emailBrandFromContext` uses dark-surface artwork on the
+primary header when available, otherwise light-surface artwork on the brand's
+page background. `headerBackground` and `onAccent` can override the header
+surface and text colors independently of the accent used for links.
+
+### Web fonts
+
+Font stacks carry through to previews and delivered messages. To load an actual
+font file, provide a verified public HTTPS asset alongside the stack:
+
+```ts
+import { parseBrandContext } from "@dbx-tools/shared-core";
+import { emailBrandFromContext } from "@dbx-tools/shared-email-template";
+
+const brand = emailBrandFromContext(
+  parseBrandContext({
+    typography: {
+      sans: '"Brand Sans", Arial, sans-serif',
+      webFont: {
+        family: "Brand Sans",
+        url: "https://assets.example.com/fonts/brand-sans.woff2",
+        format: "woff2",
+      },
+    },
+  }),
+);
+```
+
+`EmailDocument` includes the primary font through React Email's `Font` component.
+Clients without web-font support use fallback fonts; Gmail and Outlook support
+varies by client. The file remains remotely hosted, not an email attachment.
+Only use font assets licensed for this delivery. Browser `BrandProvider`
+loads the same optional asset through the browser's font API. Existing brands
+without a verified font URL continue to use their configured font stacks.
+Generated brands retain a font asset only when its exact URL appears in fetched
+source content; model-suggested font URLs without that evidence are omitted.
 
 ## Package exports
 

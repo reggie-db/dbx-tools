@@ -122,6 +122,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "@databricks/appkit-ui",
       "@mastra/client-js",
       "@mastra/core",
+      "@tailwindcss/typography",
       "@tanstack/react-table",
       "ai",
       "echarts",
@@ -132,6 +133,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "streamdown",
       "zod",
     ],
+    devCatalogDeps: ["@tailwindcss/node"],
     optionalCatalogPeers: ["react-router-dom"],
   },
   {

@@ -13,8 +13,8 @@ import {
   type BrandPackage,
 } from "@dbx-tools/shared-generator";
 import type { ModelMessage } from "ai";
-import type { DiscoveredBrandAssets } from "./assets.ts";
 import { generateBrandArtwork, type BrandArtworkGenerator } from "./artwork.ts";
+import type { DiscoveredBrandAssets } from "./assets.ts";
 import { normalizeBrandImage } from "./images.ts";
 import { normalizeBrandPalette } from "./palette.ts";
 import {
@@ -80,6 +80,7 @@ export const BRAND_SYNTHESIS_INSTRUCTIONS = [
   "Use only source URLs supplied in the evidence for website, documentation,",
   "and repository links. Do not invent URLs, claims, taglines, or fonts.",
   "Use valid CSS font-family stacks and hex colors. Keep list entries concise.",
+  "Only include typography.webFont when sources verify a public HTTPS font-file URL and its family and format; otherwise omit it.",
   "Choose a short name and accessible colors that can also support a restrained",
   "fallback monogram when no official or app-store icon is reusable.",
 ].join(" ");
@@ -305,9 +306,20 @@ export async function synthesizeBrandPackage(
     });
   }
   const links = evidenceLinks(profile, research);
+  const { webFont, ...typography } = profile.typography;
+  const fontEvidence = [
+    research.officialPageHtml,
+    ...research.sources.map(({ content }) => content),
+  ];
   const brand = BrandContextSchema.parse({
     schemaVersion: "1",
     ...profile,
+    typography: {
+      ...typography,
+      ...(webFont && fontEvidence.some((content) => content?.includes(webFont.url))
+        ? { webFont }
+        : {}),
+    },
     assets,
     links: {
       ...links,

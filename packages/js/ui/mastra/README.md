@@ -40,8 +40,14 @@ Package contents:
   resumed-stream handling. An email-shaped input (the `send_email` tool)
   renders as a formatted To / Cc / Subject / Markdown-body preview rather than
   raw JSON.
-- Complete native tool input/results retained behind expandable,
-  syntax-highlighted JSON Request and Response rows in each tool pill.
+- Complete native tool input/results retained behind expandable Request and
+  Response rows in each tool pill. Structured payloads use the shared
+  `RecordPreview`, including recursively encoded JSON fields and embedded
+  Markdown, with an original JSON view available.
+- Streaming response Markdown uses Streamdown. The package stylesheet enables
+  Tailwind Typography for paragraph, heading, and list spacing; consuming apps
+  do not need to register that plugin separately. Scope app-specific Markdown
+  styling to `.aui-assistant-markdown` or `.aui-tool-markdown`.
 - Typed per-turn application context through Mastra's native `RequestContext`
   and server-side `requestContextSchema`.
 - Inline embed rendering for `[chart:<id>]` and `[data:<id>]` markers produced by
@@ -478,7 +484,10 @@ The UI understands the extra events produced by
   render AppKit UI's native Genie Chart/Table component.
 - MLflow trace headers enable per-message feedback controls when the server
   reports feedback is available. Unavailable actions are omitted. Genie written
-  feedback appears after a rating; MLflow comments do not require one.
+  feedback and MLflow comments are available before voting, with a text field and
+  Send feedback button in the dialog. Genie uses a neutral rating when no vote
+  exists and preserves an existing vote when adding a comment. Closing the
+  dialog discards the draft without submitting.
 
 ## Configure chart themes
 

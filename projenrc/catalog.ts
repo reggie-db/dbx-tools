@@ -60,6 +60,8 @@ export const CATALOG: Catalog = {
   "tw-shimmer": "^0.4.14",
   "lucide-react": "^0.554.0",
   "react-router-dom": "^7.6.2",
+  "@tailwindcss/node": "^4.3.3",
+  "@tailwindcss/typography": "^0.5.20",
   streamdown: "^2.5.0",
   "@mastra/client-js": "1.62.0",
   vitest: "3.2.4",

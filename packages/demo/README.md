@@ -91,8 +91,10 @@ The demo has the following pages:
   rail; expand **Activity** for every research event and warning. Cancel to keep
   the previous preview. New packages and saved-brand selections apply immediately.
   Switch saved brands while research continues without changing the selected brand
-  when that run completes. Theme settings and email previews stay expanded below
-  the showcase.
+  when that run completes. The built-in dbx-tools brand includes the same identity,
+  colors, typography, and voice preview without generated artwork or research
+  tabs. The showcase overview includes an always-visible email preview using the
+  selected brand.
 
 On desktop, each page includes a hideable guide pane with concrete use cases
 and links to the corresponding section of the dbx-tools documentation.

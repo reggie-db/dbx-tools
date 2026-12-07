@@ -353,11 +353,6 @@
   content: "−";
 }
 
-.brand-generator :is(button, summary, a, [tabindex="0"]):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-
 @container (max-width: 720px) {
   .brand-showcase-details,
   .brand-research-options-fields {

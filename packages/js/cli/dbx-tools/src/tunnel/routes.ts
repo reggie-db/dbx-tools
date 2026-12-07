@@ -69,7 +69,7 @@ export class RouteCoordinator {
   }
 }
 
-/** Bind a gate proxy for each upstream and register them in a single Portr client. */
+/** Bind one gate across upstreams while supervising each Portr route independently. */
 export async function startManagedRoutes(
   routes: readonly TunnelRoute[],
   settings: TunnelSettings,
@@ -79,15 +79,15 @@ export async function startManagedRoutes(
 ): Promise<ProcessSupervisor> {
   const proxyStops: Array<() => Promise<void>> = [];
   const configurations: PortrConfig[] = [];
+  const portrClients: ProcessSupervisor[] = [];
+  const configPaths: string[] = [];
   let gate: AuthGateApi | undefined;
-  let portr: ProcessSupervisor | undefined;
   let gateOptions: ResolvedTunnelOptions | undefined;
-  let configPath: string | undefined;
   let stopping: Promise<void> | undefined;
   const stop = (): Promise<void> => {
     stopping ??= (async () => {
       try {
-        await portr?.stop();
+        await Promise.allSettled(portrClients.map((client) => client.stop()));
       } finally {
         try {
           await Promise.all(proxyStops.map((close) => close()));
@@ -95,7 +95,7 @@ export async function startManagedRoutes(
           try {
             await gate?.close();
           } finally {
-            if (configPath) await rm(configPath, { force: true });
+            await Promise.all(configPaths.map((path) => rm(path, { force: true })));
           }
         }
       }
@@ -160,8 +160,10 @@ export async function startManagedRoutes(
       );
     }
     const env = await installPortr(installOptions);
-    configPath = await writePortrConfig(configurations, env);
-    portr = supervisePortr(configurations, env);
+    for (const configuration of configurations) {
+      configPaths.push(await writePortrConfig(configuration, env));
+      portrClients.push(supervisePortr(configuration, env));
+    }
     return { stop };
   } catch (error) {
     await stop();

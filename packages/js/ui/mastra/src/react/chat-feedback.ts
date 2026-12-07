@@ -131,14 +131,13 @@ export function useChatFeedback({
       try {
         let result;
         if (destination.mode === "genie") {
-          if (!submission.value || !submission.request) return;
+          const value = submission.value ?? feedbackByMessageRef.current[message.id]?.value;
           result = await mastraClient.feedback({
             mode: "genie",
             spaceId: destination.spaceId,
             conversationId: destination.conversationId,
             messageId: destination.messageId,
-            rating: submission.value === "up" ? "POSITIVE" : "NEGATIVE",
-            request: submission.request,
+            rating: value === "up" ? "POSITIVE" : value === "down" ? "NEGATIVE" : "NONE",
             ...(submission.comment ? { comment: submission.comment } : {}),
           });
         } else {

@@ -46,6 +46,16 @@ export function BrandProvider({
     if (applyToDocument) applyBrandContext(parsed, { resolveAsset });
   }, [applyToDocument, parsed, resolveAsset]);
 
+  const webFont = parsed.typography.webFont;
+  useEffect(() => {
+    if (!webFont || typeof FontFace === "undefined") return;
+    const font = new FontFace(webFont.family, `url("${webFont.url}") format("${webFont.format}")`);
+    document.fonts.add(font);
+    return () => {
+      document.fonts.delete(font);
+    };
+  }, [webFont]);
+
   return <BrandReactContext.Provider value={value}>{children}</BrandReactContext.Provider>;
 }
 

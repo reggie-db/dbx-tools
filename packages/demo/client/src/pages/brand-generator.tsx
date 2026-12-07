@@ -29,16 +29,23 @@ import {
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { BrandGenerationActivity } from "./brand-generation-activity.tsx";
 import { BrandPackagePreview } from "./brand-package-preview.tsx";
 import "./brand-generator.css";
 
-interface BrandGeneratorProps {
+interface BrandGeneratorProps extends Pick<ComponentProps<typeof BrandPackagePreview>, "children"> {
   client: GeneratorPluginClient;
   activeBrand: BrandContext;
   onApply: (brand: BrandContext) => void;
-  onPreviewAvailabilityChange?: (available: boolean) => void;
   editor?: ReactNode;
 }
 
@@ -67,7 +74,7 @@ export function BrandGenerator({
   client,
   activeBrand,
   onApply,
-  onPreviewAvailabilityChange,
+  children,
   editor,
 }: BrandGeneratorProps) {
   const componentId = useId();
@@ -111,10 +118,14 @@ export function BrandGenerator({
   const generated = selectedRun
     ? (selectedResult ?? selectedEntry?.package)
     : selectedEntry?.package;
-  const previewBrand = generated ? (selectedResult?.brand ?? activeBrand) : undefined;
+  const builtInSelected = !selectedRunId && !selectedHistory && composerMode !== "new";
+  const previewBrand = generated
+    ? (selectedResult?.brand ?? activeBrand)
+    : builtInSelected
+      ? activeBrand
+      : undefined;
   const running = selectedRun?.status === "running";
   const showingRun = Boolean(selectedRun);
-  const builtInSelected = !selectedRunId && !selectedHistory && composerMode !== "new";
   const selectedBrandUpdating = Boolean(
     selectedEntry &&
     activeRuns.some(({ snapshot }) => snapshot.request.historyId === selectedEntry.id),
@@ -131,11 +142,6 @@ export function BrandGenerator({
     generated &&
     JSON.stringify(generated.brand) !== JSON.stringify(activeBrand),
   );
-  const previewAvailable = !historyLoaded || builtInSelected || Boolean(previewBrand);
-
-  useEffect(() => {
-    onPreviewAvailabilityChange?.(previewAvailable);
-  }, [onPreviewAvailabilityChange, previewAvailable]);
 
   const selectEntry = useCallback(
     (entry: BrandHistoryEntry | undefined) => {
@@ -716,7 +722,7 @@ export function BrandGenerator({
           </Button>
         </div>
       ) : null}
-      {previewBrand && generated ? (
+      {previewBrand ? (
         <BrandPackagePreview
           brand={previewBrand}
           brandPackage={generated}
@@ -724,7 +730,9 @@ export function BrandGenerator({
           onRepairIcon={selectedEntry && !showingRun ? repairIcon : undefined}
           repairingIcon={repairingIcon}
           repairIconError={repairIconError}
-        />
+        >
+          {children}
+        </BrandPackagePreview>
       ) : null}
     </section>
   );

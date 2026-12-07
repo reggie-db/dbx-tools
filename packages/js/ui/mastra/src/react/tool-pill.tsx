@@ -1,9 +1,10 @@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@databricks/appkit-ui/react";
-import { capitalize, isRecord, parse, toLabel } from "@dbx-tools/shared-core";
+import { capitalize, isRecord, toLabel } from "@dbx-tools/shared-core";
 import { humanizeStatus } from "@dbx-tools/shared-genie";
 import {
   detectCodeLanguage,
   JsonBlock,
+  parseNestedJsonText,
   RecordPreview,
   type ActivityItem,
 } from "@dbx-tools/ui/react";
@@ -369,11 +370,7 @@ export function formatRawToolPayload(value: unknown): string {
 /** Return structured JSON from an object value or a complete JSON string. */
 export function structuredToolPayload(value: unknown): unknown | undefined {
   if (typeof value === "object" && value !== null) return value;
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return undefined;
-  const parsed = parse(trimmed);
-  return typeof parsed === "object" && parsed !== null ? parsed : undefined;
+  return parseNestedJsonText(value);
 }
 
 const RawToolPayload = ({

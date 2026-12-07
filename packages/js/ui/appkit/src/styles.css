@@ -53,12 +53,6 @@
   line-height: 1.5;
 }
 
-.dbx-activity :is(button, [tabindex="0"]):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-  border-radius: 0.375rem;
-}
-
 .dbx-activity :is([data-slot="activity-summary"], [data-slot="activity-row"]) {
   display: flex;
   align-items: flex-start;

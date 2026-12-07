@@ -41,6 +41,13 @@ fixed stages. Progress appears inside the expanded details; collapsed rows retai
 their latest headline and an issue count. Open-ended calls show their current
 status without a percentage.
 
+`RecordPreview` displays nested objects and arrays in one labeled table. It also
+expands complete JSON object or array strings, including repeated JSON string
+encoding, at each nested field. Markdown inside decoded fields keeps its
+headings, lists, and tables. The JSON toggle preserves the original payload.
+Malformed or truncated JSON remains text; the preview does not repair missing
+content.
+
 The same entrypoint exports `BrowserDebugCaptureButton` and
 `useBrowserDebugCapture`. They appear only when the AppKit server publishes the
 debug-capture plugin configuration. Pass named CSS selectors through `targets`

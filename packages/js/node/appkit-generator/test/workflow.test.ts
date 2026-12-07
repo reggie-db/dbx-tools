@@ -14,7 +14,7 @@ import { InMemoryStore } from "@mastra/core/storage";
 import { getWorkflowStepOutput } from "@mastra/core/workflows";
 import express from "express";
 import { brand, location, plan, request } from "./fixtures.ts";
-import { GeneratorPlugin } from "../src/plugin.ts";
+import { GeneratorPlugin } from "../index.ts";
 import type { BrandResearch } from "../src/research.ts";
 import {
   BRAND_WORKFLOW_KEY,

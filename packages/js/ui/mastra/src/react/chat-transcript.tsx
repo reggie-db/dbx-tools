@@ -22,7 +22,6 @@ import { messageFeedbackDestination, mlflowTraceUrl } from "./chat-feedback.ts";
 import { selectedModelActivity } from "./selected-model-pill.tsx";
 import { SuggestionPills } from "./suggestion-pills.tsx";
 import { isActiveChatStatus, type ChatViewProps, type ToolEvent } from "./types.ts";
-import { messageText } from "../support/export.ts";
 
 const BOTTOM_THRESHOLD_PX = 24;
 const TOP_LOAD_MORE_THRESHOLD_PX = 120;
@@ -409,10 +408,6 @@ export const ChatTranscript = ({
                           mlflowTracePrefix,
                         )
                       : undefined;
-                  const requestMessage = [...messages.slice(0, index)]
-                    .reverse()
-                    .find((candidate) => candidate.role === "user");
-                  const feedbackRequest = requestMessage ? messageText(requestMessage) : "";
                   return (
                     <AssistantBubble
                       key={message.id}
@@ -454,8 +449,6 @@ export const ChatTranscript = ({
                       {...(onFeedback && feedbackDestination
                         ? {
                             onFeedback: (submission) => onFeedback(message, submission),
-                            feedbackMode: feedbackDestination.mode,
-                            ...(feedbackRequest ? { feedbackRequest } : {}),
                             ...(messageFeedback?.value
                               ? { feedbackValue: messageFeedback.value }
                               : {}),

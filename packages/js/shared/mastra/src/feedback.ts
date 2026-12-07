@@ -14,6 +14,7 @@
  * @module
  */
 
+import { GenieMessageFeedbackRequestSchema } from "@dbx-tools/shared-genie";
 import { z } from "zod";
 
 /**
@@ -171,16 +172,17 @@ export type MlflowFeedbackRequest = z.infer<typeof MlflowFeedbackRequestSchema>;
 /** Feedback submitted directly to one Genie Agent message. */
 export const GenieFeedbackRequestSchema = z
   .object({
-    mode: z.literal("genie"),
-    spaceId: z.string().trim().min(1),
-    conversationId: z.string().trim().min(1).describe("Genie conversation identifier."),
-    messageId: z.string().trim().min(1),
-    rating: z.enum(["POSITIVE", "NEGATIVE"]),
-    request: z.string().trim().min(1).max(10_000),
-    comment: z.string().trim().max(5_000).optional(),
+    mode: z.literal("genie").describe("Genie message feedback destination."),
+    spaceId: GenieMessageFeedbackRequestSchema.shape.space_id,
+    conversationId: GenieMessageFeedbackRequestSchema.shape.conversation_id,
+    messageId: GenieMessageFeedbackRequestSchema.shape.message_id,
+    rating: GenieMessageFeedbackRequestSchema.shape.rating,
+    comment: GenieMessageFeedbackRequestSchema.shape.comment,
   })
   .strict()
-  .describe("Rating, request, and optional comment for one Genie Agent message.");
+  .describe(
+    "Rating and optional comment for one Genie message; NONE permits comment-only feedback.",
+  );
 
 /** Feedback submitted directly to one Genie Agent message. */
 export type GenieFeedbackRequest = z.infer<typeof GenieFeedbackRequestSchema>;

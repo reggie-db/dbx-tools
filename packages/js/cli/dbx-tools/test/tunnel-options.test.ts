@@ -320,7 +320,7 @@ describe("dbx tunnel status", () => {
     const database = join(directory, "private", "routes.sqlite");
     const store = await openTunnelStore(tunnelStoreConfig(database));
     await store.setSettings({ portrServer: "apps.example.com", authAllow: "example.com" });
-    await store.put({ subdomain: "preview", appPort: 8123, projectDir: directory });
+    await store.put({ subdomain: "preview", appPort: 8123 });
     await store.close();
     process.env.PORTR_TOKEN = "fixture-secret";
     const chunks: string[] = [];

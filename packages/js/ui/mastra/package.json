@@ -18,6 +18,7 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@tailwindcss/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "react": "catalog:",
@@ -46,6 +47,7 @@
     "@dbx-tools/ui": "workspace:*",
     "@mastra/client-js": "catalog:",
     "@mastra/core": "catalog:",
+    "@tailwindcss/typography": "catalog:",
     "@tanstack/react-table": "catalog:",
     "ai": "catalog:",
     "echarts": "catalog:",

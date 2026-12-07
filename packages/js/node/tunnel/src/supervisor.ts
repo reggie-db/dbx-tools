@@ -85,7 +85,7 @@ export function superviseProcessForever(options: ProcessSupervisorOptions): Proc
       try {
         child = options.start();
         stopping = undefined;
-        outcome = await processOutcome(child, controller.signal, options);
+        outcome = await processOutcome(child, controller.signal, options, terminateChild);
       } catch (error) {
         outcome = { error: toError(error) };
       }
@@ -116,6 +116,7 @@ function processOutcome(
   child: ChildProcessResult,
   signal: AbortSignal,
   options: ProcessSupervisorOptions,
+  terminateChild: () => Promise<void>,
 ): Promise<ProcessOutcome> {
   return new Promise((resolve) => {
     let settled = false;
@@ -137,7 +138,7 @@ function processOutcome(
       finishAfterShutdown({ error });
     };
     const onAbort = () => {
-      finish({ signal: "SIGTERM" });
+      void terminateChild().then(() => finish({ signal: "SIGTERM" }));
     };
 
     const scheduleHealthCheck = (delayMs: number) => {

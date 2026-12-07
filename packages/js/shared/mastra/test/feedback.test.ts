@@ -82,7 +82,7 @@ describe("Mastra feedback contracts", () => {
     assert.throws(() => FeedbackModeOptionSchema.parse(true));
   });
 
-  it("validates Genie rating, request, and comment", () => {
+  it("validates Genie rating and comment without requiring the original request", () => {
     assert.deepEqual(
       MastraFeedbackRequestSchema.parse({
         mode: "genie",
@@ -90,7 +90,6 @@ describe("Mastra feedback contracts", () => {
         conversationId: "conversation-1",
         messageId: "message-1",
         rating: "POSITIVE",
-        request: "What were sales?",
         comment: "Accurate.",
       }),
       {
@@ -99,9 +98,32 @@ describe("Mastra feedback contracts", () => {
         conversationId: "conversation-1",
         messageId: "message-1",
         rating: "POSITIVE",
-        request: "What were sales?",
         comment: "Accurate.",
       },
     );
+  });
+
+  it("accepts neutral Genie feedback using the owning comment validation", () => {
+    const input = {
+      mode: "genie",
+      spaceId: " space-1 ",
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      rating: "NONE",
+      comment: " More detail. ",
+    };
+    assert.deepEqual(MastraFeedbackRequestSchema.parse(input), {
+      ...input,
+      spaceId: "space-1",
+      comment: "More detail.",
+    });
+    for (const invalid of [
+      { ...input, rating: "UNKNOWN" },
+      { ...input, comment: "a".repeat(5_001) },
+      { ...input, request: "obsolete" },
+      { ...input, spaceId: " " },
+    ]) {
+      assert.equal(MastraFeedbackRequestSchema.safeParse(invalid).success, false);
+    }
   });
 });

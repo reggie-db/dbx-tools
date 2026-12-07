@@ -12,7 +12,6 @@ export const TunnelRouteSchema = z
       .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/)
       .describe("Public Portr subdomain."),
     appPort: tcpPortSchema.describe("Existing local application port."),
-    projectDir: z.string().min(1).optional().describe("Optional associated project directory."),
     publicDomain: PortrOptionsSchema.shape.publicDomain.describe("Optional Portr public hostname."),
     rewriteUpstreamHost: z
       .boolean()

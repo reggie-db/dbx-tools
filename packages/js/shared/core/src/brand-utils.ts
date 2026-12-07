@@ -41,6 +41,25 @@ export const BrandTypographySchema = z
     mono: nonBlankString
       .default("'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace")
       .describe("Monospace CSS font stack for code and tabular technical content."),
+    webFont: z
+      .object({
+        family: nonBlankString
+          .regex(/^[\p{L}\p{N} ._-]+$/u)
+          .describe("Font family provided by the asset and named in the sans-serif stack."),
+        url: z
+          .url({ protocol: /^https$/ })
+          .refine(
+            (value) => !/[\s'"()<>\\]/.test(value),
+            "Expected an HTTPS font-file URL safe for a CSS url().",
+          )
+          .describe("Public HTTPS URL of a font file verified from the brand's sources."),
+        format: z
+          .enum(["woff2", "woff", "truetype", "opentype"])
+          .describe("Format of the referenced primary font file."),
+      })
+      .strict()
+      .optional()
+      .describe("Optional primary web-font asset; unsupported clients keep the font stack."),
     body: BrandTextStyleSchema.optional().describe("Default prose and control-label typography."),
     title: BrandTextStyleSchema.optional().describe(
       "Compact section and embedded-surface title typography.",

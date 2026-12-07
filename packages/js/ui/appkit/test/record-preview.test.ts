@@ -93,6 +93,24 @@ describe("RecordPreview", () => {
     assert.match(html, /<li[^>]*>second<\/li>/);
   });
 
+  it("unwraps repeated JSON string encoding before rendering nested Markdown", () => {
+    const summary = JSON.stringify({
+      answer: "# Stale tables\n\n| Table | Days |\n| --- | ---: |\n| stores | 15 |",
+      details: JSON.stringify(JSON.stringify({ status: "**Needs refresh**" })),
+    });
+    const html = renderToStaticMarkup(
+      createElement(RecordPreview, {
+        value: { name: "scan_genie_responses", summary: JSON.stringify(summary) },
+      }),
+    );
+
+    assert.match(html, />Answer<\/div>/);
+    assert.match(html, /<h1[^>]*>Stale tables<\/h1>/);
+    assert.match(html, /data-streamdown="table"/);
+    assert.match(html, /data-streamdown="strong">Needs refresh<\/span>/);
+    assert.equal(html.match(/data-slot="table"/g)?.length, 1);
+  });
+
   it("renders emphasized text and GFM tables inside fields", () => {
     const html = renderToStaticMarkup(
       createElement(RecordPreview, {
@@ -175,6 +193,28 @@ describe("parseNestedJsonText", () => {
     assert.equal(parseNestedJsonText("plain text"), undefined);
     assert.equal(parseNestedJsonText("true"), undefined);
     assert.equal(parseNestedJsonText("{ incomplete"), undefined);
+  });
+
+  it("decodes repeatedly quoted objects and arrays without accepting quoted scalars", () => {
+    for (const value of [{ nested: true }, [{ id: 1 }]]) {
+      let encoded = JSON.stringify(value);
+      for (let depth = 0; depth < 4; depth += 1) {
+        assert.deepEqual(parseNestedJsonText(encoded), value);
+        encoded = JSON.stringify(encoded);
+      }
+    }
+    for (const value of ["plain text", "true", "null", "42"]) {
+      assert.equal(parseNestedJsonText(JSON.stringify(value)), undefined);
+    }
+  });
+
+  it("does not repair or strip wrappers from malformed or truncated JSON", () => {
+    const complete = JSON.stringify({ answer: "# Results\n\n**Needs refresh**" });
+    const truncated = complete.slice(0, -4);
+    assert.equal(parseNestedJsonText(truncated), undefined);
+    assert.equal(parseNestedJsonText(JSON.stringify(truncated)), undefined);
+    assert.equal(parseNestedJsonText(`Prefix ${complete}`), undefined);
+    assert.equal(formatRecordPreviewJson(truncated), truncated);
   });
 });
 

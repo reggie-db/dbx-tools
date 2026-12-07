@@ -1,13 +1,6 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  usePluginClientConfig,
-} from "@databricks/appkit-ui/react";
+import { usePluginClientConfig } from "@databricks/appkit-ui/react";
 import { defaultBrandContext, type BrandContext } from "@dbx-tools/shared-core";
-import { emailBrandFromContext, type EmailBrand } from "@dbx-tools/shared-email-template";
+import { emailBrandFromContext } from "@dbx-tools/shared-email-template";
 import {
   GENERATOR_PLUGIN_NAME,
   GeneratorPluginClient,
@@ -16,7 +9,7 @@ import {
 import { useBrand } from "@dbx-tools/ui/branding/react";
 import { EmailPreview } from "@dbx-tools/ui/email/react";
 import { BrandPicker, type BrandPreset } from "@dbx-tools/ui/react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { BrandGenerator } from "./brand-generator.tsx";
 
 const SITE_PRESETS: readonly BrandPreset[] = [
@@ -89,18 +82,27 @@ interface BrandPageProps {
   onChange: (value: BrandContext) => void;
 }
 
-const BrandPage = ({ value, onChange }: BrandPageProps) => {
+function BrandEmailPreview() {
   const { context, resolveAsset } = useBrand();
-  const [previewAvailable, setPreviewAvailable] = useState(true);
+  const icon = context.assets.icon;
+  const siteEmailBrand = emailBrandFromContext(context, {
+    light: resolveAsset(icon.light),
+    ...(icon.dark ? { dark: resolveAsset(icon.dark) } : {}),
+  });
+  return (
+    <section className="max-w-3xl space-y-3" aria-label="Example email">
+      <h3 className="text-sm font-semibold">Example email</h3>
+      <EmailPreview email={digestEmail} brand={siteEmailBrand} />
+    </section>
+  );
+}
+
+const BrandPage = ({ value, onChange }: BrandPageProps) => {
   const generatorConfig = usePluginClientConfig<GeneratorClientConfig>(GENERATOR_PLUGIN_NAME);
   const generatorClient = useMemo(
     () => new GeneratorPluginClient(generatorConfig),
     [generatorConfig.basePath],
   );
-  const siteEmailBrand = {
-    ...emailBrandFromContext(context),
-    logoUrl: resolveAsset(context.assets.icon.light),
-  } satisfies EmailBrand;
   return (
     <div className="brand-page min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-background">
       <div className="mx-auto max-w-6xl space-y-6 px-4 pb-6 md:px-6">
@@ -108,40 +110,10 @@ const BrandPage = ({ value, onChange }: BrandPageProps) => {
           client={generatorClient}
           activeBrand={value}
           onApply={onChange}
-          onPreviewAvailabilityChange={setPreviewAvailable}
           editor={<BrandPicker value={value} onChange={onChange} presets={SITE_PRESETS} />}
-        />
-
-        {previewAvailable ? (
-          <details open>
-            <summary className="cursor-pointer text-sm font-medium">Email preview</summary>
-            <div className="mt-5 space-y-6">
-              <section className="space-y-4">
-                <div>
-                  <h2 className="text-2xl font-semibold text-foreground">Rich email template</h2>
-                  <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-                    The preview inherits the brand selected above.
-                  </p>
-                </div>
-                <div className="max-w-3xl">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Operational digest</CardTitle>
-                      <CardDescription>
-                        Live site brand · received-mail chrome around the delivered card.
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="rounded-2xl border border-border/70 bg-muted/30 p-2 sm:p-3">
-                        <EmailPreview email={digestEmail} brand={siteEmailBrand} />
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-              </section>
-            </div>
-          </details>
-        ) : null}
+        >
+          <BrandEmailPreview />
+        </BrandGenerator>
       </div>
     </div>
   );
