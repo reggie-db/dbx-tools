@@ -1,11 +1,27 @@
-import { Button, Input } from "@databricks/appkit-ui/react";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Input,
+  usePluginClientConfig,
+} from "@databricks/appkit-ui/react";
 import {
   parsePresentationBrand,
+  PresentationRevisionSchema,
   resolvePresentationBrand,
   type PresentationDocument,
 } from "@dbx-tools/shared-presentation";
 import { PresentationEditor } from "@dbx-tools/ui-presentation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+
+import {
+  DBX_TOOLS_PRESENTATION,
+  DBX_TOOLS_PRESENTATION_ID,
+  PRESENTATION_DEMO_PLUGIN_NAME,
+  PresentationDemoClientConfigSchema,
+  presentationDocumentUrl,
+} from "../../../shared/presentation-demo.ts";
 
 const brands = {
   Databricks: parsePresentationBrand({
@@ -25,44 +41,41 @@ const brands = {
   }),
 } as const;
 
-const initialDocument: PresentationDocument = {
-  deck: {
-    schemaVersion: 1,
-    id: "roadmap",
-    title: "Data and AI roadmap",
-    theme: "simple",
-    sections: [{ id: "main", name: "Roadmap", slideIds: ["title", "architecture"] }],
-    assets: {},
-    revision: 0,
-    createdAt: "2026-12-07T00:00:00.000Z",
-    updatedAt: "2026-12-07T00:00:00.000Z",
-  },
-  slides: {
-    title: {
-      schemaVersion: 1,
-      id: "title",
-      kind: "content",
-      layout: { type: "stack" },
-      slots: {},
-      notes: "Open with the business objective.",
-    },
-    architecture: {
-      schemaVersion: 1,
-      id: "architecture",
-      kind: "content",
-      layout: { type: "stack" },
-      slots: {},
-      notes: "Explain the governed serving path.",
-    },
-  },
-};
-
 export default function Presentations() {
-  const [document, setDocument] = useState(initialDocument);
+  const config = PresentationDemoClientConfigSchema.parse(
+    usePluginClientConfig<unknown>(PRESENTATION_DEMO_PLUGIN_NAME),
+  );
+  const [searchParams] = useSearchParams();
+  const requestedId = searchParams.get("id") ?? DBX_TOOLS_PRESENTATION_ID;
+  const [document, setDocument] = useState<PresentationDocument>(DBX_TOOLS_PRESENTATION);
   const [activeSlide, setActiveSlide] = useState("title");
   const [brandName, setBrandName] = useState<keyof typeof brands>("Databricks");
   const [history, setHistory] = useState<PresentationDocument[]>([]);
   const [enabled, setEnabled] = useState(true);
+  const [loadError, setLoadError] = useState<string>();
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoadError(undefined);
+    fetch(presentationDocumentUrl(requestedId, config.basePath), {
+      signal: controller.signal,
+      credentials: "include",
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Presentation load failed with ${response.status}.`);
+        return PresentationRevisionSchema.parse(await response.json());
+      })
+      .then((revision) => {
+        setDocument(revision.document);
+        setActiveSlide(revision.document.deck.sections[0]?.slideIds[0] ?? "");
+        setHistory([]);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLoadError(error instanceof Error ? error.message : "Presentation load failed.");
+        }
+      });
+    return () => controller.abort();
+  }, [config.basePath, requestedId]);
   const resolved = useMemo(
     () =>
       resolvePresentationBrand(brands[brandName], {
@@ -95,6 +108,11 @@ export default function Presentations() {
   };
   return (
     <main className="flex h-full min-h-0 flex-col gap-3 p-3">
+      {loadError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Presentation title"

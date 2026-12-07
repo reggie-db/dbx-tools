@@ -24,17 +24,28 @@ export interface PresentationMCPServerOptions {
   readonly html: string;
   readonly store: PresentationStore;
   readonly services: PresentationOperationServices;
+  /** Host preparation before opening a referenced presentation, such as seeding a demo fixture. */
+  readonly prepareOpen?: (scope: string, id: string, signal?: AbortSignal) => Promise<void>;
+  /** Host-owned in-app link for the authorized presentation reference. */
+  readonly openHref?: (input: {
+    id: string;
+    mode: "edit" | "present";
+  }) => string | undefined;
   /** Presentation-only write tools exposed by explicit host choice. Defaults to none. */
   readonly writeTools?: readonly ("apply" | "generate" | "export")[];
 }
 
 /** Build one server whose tool and app resource use the official native APIs. */
 export function createPresentationMCPServer(options: PresentationMCPServerOptions): MCPServer {
-  const operationsFor = (context: { requestContext?: { get(key: string): unknown } }) => {
+  const scopeFor = (context: { requestContext?: { get(key: string): unknown } }): string => {
     const scope = context.requestContext?.get(MASTRA_RESOURCE_ID_KEY);
     if (typeof scope !== "string" || !scope) {
       throw new Error("Presentation MCP tool requires authorized caller context.");
     }
+    return scope;
+  };
+  const operationsFor = (context: { requestContext?: { get(key: string): unknown } }) => {
+    const scope = scopeFor(context);
     return createPresentationOperations(
       options.store,
       () => ({
@@ -53,12 +64,25 @@ export function createPresentationMCPServer(options: PresentationMCPServerOption
       _meta: { ui: { resourceUri: PRESENTATION_APP_RESOURCE_URI } },
     },
     execute: async (input, context) => {
+      await options.prepareOpen?.(
+        scopeFor(context ?? {}),
+        input.id,
+        context?.abortSignal,
+      );
       const operations = operationsFor(context ?? {});
       const result = PresentationOpenResultSchema.parse(
         await operations.presentation_open.execute(input, context?.abortSignal),
       );
+      const href = options.openHref?.({ id: input.id, mode: input.mode });
       return {
-        content: [{ type: "text" as const, text: `Opened ${result.revision.presentation.id}.` }],
+        content: [
+          {
+            type: "text" as const,
+            text: href
+              ? `Opened ${result.revision.document.deck.title}. [Open presentation](${href})`
+              : `Opened ${result.revision.presentation.id}.`,
+          },
+        ],
         structuredContent: result,
       };
     },
@@ -140,7 +164,7 @@ export function createPresentationMCPServer(options: PresentationMCPServerOption
       : {}),
   };
   return new MCPServer({
-    id: "presentation-app-server",
+    id: PRESENTATION_MCP_SERVER_KEY,
     name: "Presentation",
     version: options.version,
     tools,

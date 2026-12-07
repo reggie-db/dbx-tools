@@ -78,6 +78,7 @@ describe("presentation MCP App server", () => {
       store,
       services,
     });
+    expect(server.id).toBe(PRESENTATION_MCP_SERVER_KEY);
     expect(plugin.exports().listMCPServers()).toEqual([PRESENTATION_MCP_SERVER_KEY]);
     expect((await server.getToolListInfo()).tools[0]?._meta).toMatchObject({
       ui: { resourceUri: PRESENTATION_APP_RESOURCE_URI },
@@ -106,6 +107,36 @@ describe("presentation MCP App server", () => {
     expect(server.getToolInfo("presentation_open")).toBeDefined();
     expect(server.getToolInfo("presentation_apply")).toBeUndefined();
     expect(new MemoryFileSystem().backend).toBe("memory");
+  });
+
+  it("prepares an authorized deck and returns the host-owned open link", async () => {
+    const prepared: Array<{ scope: string; id: string }> = [];
+    const server = createPresentationMCPServer({
+      version: "0.0.0-test",
+      html: PRESENTATION_GUEST_HTML,
+      store,
+      services,
+      prepareOpen: async (scope, id) => {
+        prepared.push({ scope, id });
+      },
+      openHref: ({ id, mode }) => `/presentations?id=${id}&mode=${mode}`,
+    });
+    const requestContext = new RequestContext([[MASTRA_RESOURCE_ID_KEY, "alice"]]);
+    const opened = await server.executeTool(
+      "presentation_open",
+      { id: "sample", mode: "edit" },
+      { requestContext: requestContext as never },
+    );
+    expect(prepared).toEqual([{ scope: "alice", id: "sample" }]);
+    expect(opened.status === "completed" ? opened.output : undefined).toMatchObject({
+      content: [
+        {
+          text: expect.stringContaining(
+            "[Open presentation](/presentations?id=sample&mode=edit)",
+          ),
+        },
+      ],
+    });
   });
 
   it("exposes only explicitly selected presentation writes with structured results", async () => {

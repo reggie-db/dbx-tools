@@ -29,6 +29,7 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
 import { busDemo } from "./bus-demo.ts";
+import { createPresentationDemoComposition } from "./presentation-demo.ts";
 import { DEMO_AGENT_IDS } from "../shared/agent-ids.ts";
 
 /**
@@ -183,6 +184,7 @@ const memorySaveTurns = boolean(undefined, "MEMORY_SAVE_TURNS", ENV_ONLY);
 const busEnabled = boolean(undefined, "BUS_ENABLED", ENV_ONLY) ?? true;
 const appkitBodyLimit = string(undefined, "APPKIT_BODY_LIMIT", { sources: "env" }) ?? "100mb";
 const lakeboxRuntime = new LakeboxRuntime(resolveLakeboxPluginConfig());
+let presentationAgentTools: MastraTools = {};
 
 // AppKit demo wiring for `@dbx-tools/appkit-mastra`.
 //
@@ -274,6 +276,9 @@ function buildSupportDefinition(
     "the conversation itself.",
     "Durable memory tools are also available. Use them when the user",
     "asks to save or retrieve durable knowledge and preferences.",
+    "The presentation MCP is available through `presentation_open`.",
+    "Use it when the user asks to open a presentation, and include the",
+    "returned Open presentation link in your response.",
     "",
     GENIE_INSTRUCTIONS,
   ].join("\n");
@@ -301,6 +306,7 @@ function buildSupportDefinition(
         Object.assign(agentTools, await plugins["web-search"]?.toolkit({ prefix: "" }));
       }
       Object.assign(agentTools, await plugins.generator?.toolkit({ prefix: "" }));
+      Object.assign(agentTools, presentationAgentTools);
       Object.assign(agentTools, await plugins.search?.toolkit({ prefix: "" }));
       Object.assign(agentTools, {
         // Auto-discovered AppKit `ToolProvider` plugins. `plugins.<name>`
@@ -375,6 +381,30 @@ await bootTrace().step("demo: configureNativeHttpTelemetry", () =>
     exclude: [lakeboxRuntime.config.routePrefix, `${lakeboxRuntime.config.routePrefix}/*`],
   }),
 );
+
+const lakebasePlugin = lakebase({ pool: postgresConnectionOptions({}) });
+const mastraPlugin = mastra({
+  storage: mastraStorage,
+  memory: mastraMemory,
+  backgroundTurns: mastraBackgroundTurns,
+  codeMode: "auto",
+  feedbackMode: "auto",
+  followUpSuggestions: true,
+  agents: {
+    [DEMO_AGENT_IDS.support]: support,
+    [DEMO_AGENT_IDS.models]: modelComparison,
+  },
+  defaultAgent: DEMO_AGENT_IDS.support,
+  genieAgentMode: true,
+  workspaceFallbackToTmp: true,
+  brand: defaultBrandContext,
+  workspaceSkills: false,
+  skillTools: { search: false },
+  remoteSkills: "aitools",
+});
+const presentationDemo = createPresentationDemoComposition();
+presentationAgentTools = presentationDemo.tools;
+
 await createApp({
   disableInternalTelemetry: true,
   plugins: [
@@ -382,7 +412,7 @@ await createApp({
     // only extends its request filter for long-lived Lakebox proxy traffic.
     server({ host, bodyLimit: appkitBodyLimit }),
     genie(),
-    lakebase({ pool: postgresConnectionOptions({}) }),
+    lakebasePlugin,
     filesCache(),
     lakebox({ runtime: lakeboxRuntime }),
     ...(graphitiEnabled || databricksMemory !== false
@@ -437,45 +467,8 @@ await createApp({
       // documents are skipped on restart; search reports not-ready until this finishes.
       ingest: { documents: SEARCH_DOCUMENTS },
     }),
-    mastra({
-      storage: mastraStorage,
-      memory: mastraMemory,
-      backgroundTurns: mastraBackgroundTurns,
-      codeMode: "auto",
-      // Auto records traced Agent Mode feedback in MLflow and also sends it to
-      // the underlying Genie message when that identity is available.
-      feedbackMode: "auto",
-      // Prefer native Genie questions when available. Agent Mode currently emits
-      // none, so ChatFast generates grounded fallback questions after the answer.
-      followUpSuggestions: true,
-      agents: {
-        [DEMO_AGENT_IDS.support]: support,
-        [DEMO_AGENT_IDS.models]: modelComparison,
-      },
-      defaultAgent: DEMO_AGENT_IDS.support,
-      genieAgentMode: true,
-      workspaceFallbackToTmp: true,
-      // Chat runs on-behalf-of the signed-in user by default, so the caller must
-      // be a workspace member. Set MASTRA_GENIE_IDENTITY=service-principal (or
-      // genieIdentity: "service-principal" here) to run the agents' Databricks
-      // calls as the app service principal instead, so any account user who can
-      // open the app can chat even without workspace membership. The deployed
-      // demo uses `auto`: the Databricks Apps front door supplies OBO credentials,
-      // while the OTP tunnel supplies only caller identity and falls back to the
-      // app service principal.
-      // User attribution still partitions memory, cache, and traces.
-      // Themes charts from the `render_data` / `prepare_chart` tools with the
-      // same brand the client UI (`BrandProvider`) and email layouts use, so a
-      // generated chart matches the surrounding AppKit UI instead of falling
-      // back to Echarts' defaults.
-      brand: defaultBrandContext,
-      // Keep this demo's skills limited to the default Databricks AI Tools set.
-      // Workspace discovery and the process-memory search tool stay disabled;
-      // agents can activate a known skill and read its supporting files.
-      workspaceSkills: false,
-      skillTools: { search: false },
-      remoteSkills: "aitools",
-    }),
+    mastraPlugin,
+    presentationDemo.plugin,
     // Registered after Mastra so setup can add its workflow before Mastra's
     // deferred instance build. Brand-page generation uses the read-only route.
     generator({ timeoutMs: 240_000, embedFonts: true }),

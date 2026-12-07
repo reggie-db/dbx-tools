@@ -71,6 +71,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/appkit-presentation",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/appkit-tunnel",
       "version": "workspace:*",
       "type": "runtime"
@@ -101,7 +106,17 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/fs",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/postgres",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
+      "name": "@dbx-tools/presentation",
       "version": "workspace:*",
       "type": "runtime"
     },
