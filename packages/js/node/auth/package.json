@@ -24,6 +24,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "@dbx-tools/cache": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
@@ -45,7 +46,7 @@
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.34",
+  "version": "0.11.35",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [

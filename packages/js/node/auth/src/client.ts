@@ -1,7 +1,9 @@
+import { statSync } from "node:fs";
+
+import { createCache } from "@dbx-tools/cache";
 import type { DatabricksAuthClientInfo } from "@dbx-tools/shared-auth";
 import { AuthType, TargetKind } from "@dbx-tools/shared-auth";
 import { trimToUndefined, urlBuilder } from "@dbx-tools/shared-core";
-import { statSync } from "node:fs";
 import { z } from "zod";
 import { DatabricksCliProvider, resolveDatabricksCli } from "./_databricks-cli.ts";
 import { AuthError } from "./_errors.ts";
@@ -21,6 +23,7 @@ import {
 import { _databricksRuntimeAuthClient, createDatabricksRuntimeAuthClient } from "./runtime-auth.ts";
 
 const logger = authLogger("databricks");
+const PAT_CONFIG_CHECK_TTL = "5s";
 
 export const AccessTokenSchema = TokenSchema.omit({ refreshToken: true }).describe(
   "Public credential result with no refresh token.",
@@ -48,6 +51,10 @@ export interface DatabricksAuthDependencies {
   environment?: Readonly<Record<string, string | undefined>>;
   fetch?: typeof globalThis.fetch;
   resolveCli?: () => Promise<string | undefined>;
+  /** Override the memory cache used to throttle file-backed PAT checks. */
+  createPatConfigCache?: () => {
+    getOrSet<T>(key: string, load: () => Promise<T>): Promise<T | undefined>;
+  };
 }
 
 /** Default Databricks auth facade over the provider-neutral lifecycle. */
@@ -200,7 +207,7 @@ async function providerFor(
       logger.debug("selected personal access token provider", { profile: profile.name });
       return new DatabricksPersonalAccessTokenProvider(
         profile.accessToken!,
-        fileBackedPatResolver(profile, options, environment),
+        fileBackedPatResolver(profile, options, environment, dependencies),
       );
     case AuthType.OAuthM2M:
     case AuthType.AppServicePrincipal: {
@@ -229,6 +236,7 @@ function fileBackedPatResolver(
   profile: DatabricksProfile,
   options: DatabricksAuthOptions,
   environment: Readonly<Record<string, string | undefined>>,
+  dependencies: DatabricksAuthDependencies,
 ): (() => Promise<string>) | undefined {
   if (
     !profile.selectedProfile ||
@@ -238,29 +246,35 @@ function fileBackedPatResolver(
     return undefined;
   }
   const configFile = resolveConfigFile(options.configFile, environment);
+  const tokenCache =
+    dependencies.createPatConfigCache?.() ??
+    createCache({ maxEntries: 1, ttl: PAT_CONFIG_CHECK_TTL, useClone: false });
   let signature = configFileSignature(configFile);
   let accessToken = profile.accessToken!;
   let pending: Promise<string> | undefined;
-  return async () => {
-    const nextSignature = configFileSignature(configFile);
-    if (nextSignature === signature) return accessToken;
-    pending ??= Promise.resolve()
-      .then(() => {
-        const refreshed = resolveDatabricksProfile(
-          { ...options, profile: profile.selectedProfile },
-          environment,
-          true,
-        );
-        assertSamePatTarget(profile, refreshed);
-        accessToken = refreshed.accessToken!;
-        signature = nextSignature;
-        return accessToken;
+  return () =>
+    tokenCache
+      .getOrSet("access-token", async () => {
+        const nextSignature = configFileSignature(configFile);
+        if (nextSignature === signature) return accessToken;
+        pending ??= Promise.resolve()
+          .then(() => {
+            const refreshed = resolveDatabricksProfile(
+              { ...options, profile: profile.selectedProfile },
+              environment,
+              true,
+            );
+            assertSamePatTarget(profile, refreshed);
+            accessToken = refreshed.accessToken!;
+            signature = nextSignature;
+            return accessToken;
+          })
+          .finally(() => {
+            pending = undefined;
+          });
+        return pending;
       })
-      .finally(() => {
-        pending = undefined;
-      });
-    return pending;
-  };
+      .then((resolved) => resolved ?? accessToken);
 }
 
 function configFileSignature(path: string): string {

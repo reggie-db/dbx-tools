@@ -313,8 +313,9 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
     const rel = ($(element).attr("rel") ?? "").toLowerCase();
     if (rel.split(/\s+/).some((part) => part === "icon" || part === "apple-touch-icon")) {
       const href = assetUrl($(element).attr("href"), pageUrl);
-      if (!href || !isFirstPartyAsset(href, pageUrl) || icons.some(({ url }) => url === href))
+      if (!href || !isFirstPartyAsset(href, pageUrl) || icons.some(({ url }) => url === href)) {
         return;
+      }
       icons.push({
         url: href,
         resolution: declaredIconResolution(

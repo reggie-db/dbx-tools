@@ -32,7 +32,7 @@ export const NODE_PACKAGE_SPECS = [
     tag: "node",
     description:
       "Databricks profile resolution, token production, and authenticated requests for Node.js and Bun",
-    workspaceDeps: ["core", "shared-auth", "shared-core"],
+    workspaceDeps: ["cache", "core", "shared-auth", "shared-core"],
     catalogDeps: ["zod"],
     deps: ["ini@^6.0.0", "oauth4webapi@^3.8.8"],
     devDeps: ["@types/ini@^4.1.1"],

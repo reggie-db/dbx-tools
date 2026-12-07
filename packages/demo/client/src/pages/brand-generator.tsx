@@ -278,8 +278,9 @@ export function BrandGenerator({
             const selectedEntry = entries?.find(({ package: brandPackage }) =>
               deepEqual(brandPackage.brand, initialActiveBrand.current),
             );
-            if (selectedEntry) selectEntry(selectedEntry, false);
-            else {
+            if (selectedEntry) {
+              selectEntry(selectedEntry, false);
+            } else {
               selectionRef.current = deepEqual(initialActiveBrand.current, defaultBrandContext)
                 ? BUILT_IN_BRAND_VALUE
                 : "active";

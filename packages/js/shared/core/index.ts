@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-core";
-export const PACKAGE_VERSION = "0.11.34";
+export const PACKAGE_VERSION = "0.11.35";
 export * as asyncUtils from "./src/async-utils.ts";
 export * as bindings from "./src/bindings.ts";
 export * as brandUtils from "./src/brand-utils.ts";

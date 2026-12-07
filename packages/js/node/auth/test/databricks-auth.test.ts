@@ -13,6 +13,21 @@ import type { DatabricksAuthOptions } from "../src/config.ts";
 
 const APP_ENV = { DBX_TOOLS_DATABRICKS_APP_ENV: "true" };
 
+class TestPatConfigCache {
+  private value: unknown;
+
+  async getOrSet<T>(_key: string, load: () => Promise<T>): Promise<T> {
+    if (this.value !== undefined) return this.value as T;
+    const value = await load();
+    this.value = value;
+    return value;
+  }
+
+  expire(): void {
+    this.value = undefined;
+  }
+}
+
 async function withConfig(source: string, action: (path: string) => void | Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), "dbx-tools-auth-client-"));
   const path = join(directory, "config");
@@ -192,7 +207,11 @@ describe("Databricks provider construction", () => {
     await withConfig(
       "[PAT]\nhost=https://example.cloud.databricks.com\nauth_type=pat\ntoken=first-token\n",
       async (configFile) => {
-        const auth = await createAuthClient({ configFile, profile: "PAT" }, { environment: {} });
+        const cache = new TestPatConfigCache();
+        const auth = await createAuthClient(
+          { configFile, profile: "PAT" },
+          { environment: {}, createPatConfigCache: () => cache },
+        );
         assert.deepEqual(await auth.headers({ login: false }), {
           authorization: "Bearer first-token",
         });
@@ -202,6 +221,10 @@ describe("Databricks provider construction", () => {
           "[PAT]\nhost=https://example.cloud.databricks.com\nauth_type=pat\ntoken=replacement-token\n",
         );
 
+        assert.deepEqual(await auth.headers({ login: false }), {
+          authorization: "Bearer first-token",
+        });
+        cache.expire();
         assert.deepEqual(await auth.headers({ login: false }), {
           authorization: "Bearer replacement-token",
         });
@@ -238,12 +261,17 @@ describe("Databricks provider construction", () => {
     await withConfig(
       "[PAT]\nhost=https://first.cloud.databricks.com\nauth_type=pat\ntoken=first-token\n",
       async (configFile) => {
-        const auth = await createAuthClient({ configFile, profile: "PAT" }, { environment: {} });
+        const cache = new TestPatConfigCache();
+        const auth = await createAuthClient(
+          { configFile, profile: "PAT" },
+          { environment: {}, createPatConfigCache: () => cache },
+        );
         await auth.headers({ login: false });
         await writeFile(
           configFile,
           "[PAT]\nhost=https://second.cloud.databricks.com\nauth_type=pat\ntoken=replacement-token\n",
         );
+        cache.expire();
 
         await assert.rejects(
           auth.headers({ login: false }),
