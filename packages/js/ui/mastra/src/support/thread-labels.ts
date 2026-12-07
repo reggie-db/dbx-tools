@@ -21,18 +21,16 @@ const plainThreadPreview = (value: string): string =>
     .trim()
     .replace(/\s+/gu, " ");
 
-/** Latest useful response text for the selected conversation's secondary line. */
+/** Latest useful assistant response text for the selected conversation's secondary line. */
 export function threadPreview(messages: readonly UIMessage[], title?: string): string | undefined {
   const normalizedTitle = title ? plainThreadPreview(title).toLocaleLowerCase() : undefined;
 
-  for (const role of ["assistant", "user"] as const) {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
-      if (!message || message.role !== role) continue;
-      const text = plainThreadPreview(messageTextFromParts(message.parts));
-      if (!text || text.toLocaleLowerCase() === normalizedTitle) continue;
-      return text;
-    }
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (!message || message.role !== "assistant") continue;
+    const text = plainThreadPreview(messageTextFromParts(message.parts));
+    if (!text || text.toLocaleLowerCase() === normalizedTitle) continue;
+    return text;
   }
 
   return undefined;

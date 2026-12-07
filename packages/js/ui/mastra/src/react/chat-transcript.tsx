@@ -18,7 +18,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { flushSync } from "react-dom";
 import { AssistantActivity } from "./assistant-activity.tsx";
 import { AssistantBubble, UserBubble, assistantTurnActivities } from "./bubbles.tsx";
-import { messageFeedbackDestination, mlflowTraceUrl } from "./chat-feedback.ts";
+import { messageFeedbackDestinations, mlflowTraceUrl } from "./chat-feedback.ts";
 import { selectedModelActivity } from "./selected-model-pill.tsx";
 import { SuggestionPills } from "./suggestion-pills.tsx";
 import { isActiveChatStatus, type ChatViewProps, type ToolEvent } from "./types.ts";
@@ -395,7 +395,7 @@ export const ChatTranscript = ({
                       ? selectedModelActivity(message)
                       : undefined;
                   const messageFeedback = feedbackByMessage[message.id];
-                  const feedbackDestination = messageFeedbackDestination(
+                  const feedbackDestinations = messageFeedbackDestinations(
                     message,
                     feedbackModes,
                     messageFeedback?.traceId,
@@ -446,7 +446,7 @@ export const ChatTranscript = ({
                       {...(onExportMessage
                         ? { onExport: (format) => onExportMessage(message, format) }
                         : {})}
-                      {...(onFeedback && feedbackDestination
+                      {...(onFeedback && feedbackDestinations.length > 0
                         ? {
                             onFeedback: (submission) => onFeedback(message, submission),
                             ...(messageFeedback?.value

@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   genieFeedbackTarget,
-  messageFeedbackDestination,
+  messageFeedbackDestinations,
   mlflowTraceUrl,
   useChatFeedback,
 } from "../src/react/chat-feedback.ts";
@@ -39,6 +39,7 @@ const genieMessage: UIMessage = {
 
 function captureFeedback(
   feedbackByMessage: Parameters<typeof useChatFeedback>[0]["feedbackByMessage"] = {},
+  feedbackModes: Parameters<typeof useChatFeedback>[0]["feedbackModes"] = ["genie", "mlflow"],
 ) {
   const submissions: Parameters<MastraPluginClient["feedback"]>[0][] = [];
   const mastraClient = new MastraPluginClient({
@@ -55,7 +56,7 @@ function captureFeedback(
     submit = useChatFeedback({
       activeKey: "thread-1",
       feedbackByMessage,
-      feedbackModes: ["genie", "mlflow"],
+      feedbackModes,
       mastraClient,
       updateSession: () => undefined,
     });
@@ -93,7 +94,53 @@ describe("feedback controls", () => {
 });
 
 describe("feedback submission", () => {
-  it("sends comment-only Genie feedback with a neutral rating", async () => {
+  it("sends traced Genie feedback to MLflow and Genie", async () => {
+    const traceId = `tr-${"a".repeat(32)}`;
+    const { submit, submissions } = captureFeedback({ [genieMessage.id]: { traceId } });
+    await submit(genieMessage, { value: "up", comment: "great" });
+    assert.deepEqual(submissions, [
+      {
+        mode: "mlflow",
+        traceId,
+        value: true,
+        comment: "great",
+      },
+      {
+        mode: "genie",
+        spaceId: "space-1",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        rating: "POSITIVE",
+        comment: "great",
+      },
+    ]);
+  });
+
+  it("sends traced Genie feedback only to the available destination", async () => {
+    const traceId = `tr-${"a".repeat(32)}`;
+
+    const genieOnly = captureFeedback({ [genieMessage.id]: { traceId } }, ["genie"]);
+    await genieOnly.submit(genieMessage, { value: "up" });
+    assert.deepEqual(genieOnly.submissions, [
+      {
+        mode: "genie",
+        spaceId: "space-1",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        rating: "POSITIVE",
+      },
+    ]);
+
+    const mlflowOnly = captureFeedback({ [genieMessage.id]: { traceId } }, ["mlflow"]);
+    await mlflowOnly.submit(genieMessage, { value: "up" });
+    assert.deepEqual(mlflowOnly.submissions, [{ mode: "mlflow", traceId, value: true }]);
+
+    const unavailable = captureFeedback({ [genieMessage.id]: { traceId } }, []);
+    await unavailable.submit(genieMessage, { value: "up" });
+    assert.deepEqual(unavailable.submissions, []);
+  });
+
+  it("sends comment-only direct Genie feedback with a neutral rating", async () => {
     const { submit, submissions } = captureFeedback();
     await submit(genieMessage, { comment: "Please include the date range." });
     assert.deepEqual(submissions, [
@@ -151,20 +198,34 @@ describe("Genie Agent feedback target", () => {
     });
   });
 
-  it("routes Genie results to Genie before the enclosing MLflow trace", () => {
+  it("routes traced Genie results to MLflow and Genie", () => {
     assert.deepEqual(
-      messageFeedbackDestination(
+      messageFeedbackDestinations(
         genieMessage,
         ["genie", "mlflow"],
         "tr-0123456789abcdef0123456789abcdef",
       ),
+      [
+        { mode: "mlflow", traceId: "tr-0123456789abcdef0123456789abcdef" },
+        {
+          mode: "genie",
+          spaceId: "space-1",
+          conversationId: "conversation-1",
+          messageId: "message-1",
+        },
+      ],
+    );
+  });
+
+  it("routes direct Genie responses only to Genie", () => {
+    assert.deepEqual(messageFeedbackDestinations(genieMessage, ["genie"]), [
       {
         mode: "genie",
         spaceId: "space-1",
         conversationId: "conversation-1",
         messageId: "message-1",
       },
-    );
+    ]);
   });
 
   it("routes ordinary traced responses to MLflow", () => {
@@ -175,14 +236,14 @@ describe("Genie Agent feedback target", () => {
     };
 
     assert.deepEqual(
-      messageFeedbackDestination(
+      messageFeedbackDestinations(
         message,
         ["genie", "mlflow"],
         "tr-0123456789abcdef0123456789abcdef",
       ),
-      { mode: "mlflow", traceId: "tr-0123456789abcdef0123456789abcdef" },
+      [{ mode: "mlflow", traceId: "tr-0123456789abcdef0123456789abcdef" }],
     );
-    assert.equal(messageFeedbackDestination(message, ["genie"]), undefined);
+    assert.deepEqual(messageFeedbackDestinations(message, ["genie"]), []);
   });
 
   it("links the debug action to the captured trace", () => {

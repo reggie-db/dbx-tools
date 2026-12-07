@@ -199,6 +199,7 @@ describe("chat thread layout", () => {
     assert.match(html, /overflow-hidden whitespace-nowrap/);
     assert.match(html, /data-slot="aui_thread-sidebar-actions"/);
     assert.match(html, /data-slot="aui_thread-sidebar-preview"/);
+    assert.match(html, /grid-cols-\[minmax\(0,1fr\)_auto\]/);
     assert.match(html, /Selected conversation detail/);
     assert.doesNotMatch(html, /Hidden inactive detail/);
     assert.equal((html.match(/data-slot="aui_thread-sidebar-preview"/g) ?? []).length, 1);
@@ -208,7 +209,7 @@ describe("chat thread layout", () => {
     );
   });
 
-  it("reserves the selected history preview line before preview content arrives", () => {
+  it("does not render the selected history preview line before content arrives", () => {
     const html = renderToStaticMarkup(
       createElement(ThreadSidebar, {
         threads: [
@@ -220,8 +221,21 @@ describe("chat thread layout", () => {
       }),
     );
 
-    assert.equal((html.match(/data-slot="aui_thread-sidebar-preview"/g) ?? []).length, 1);
-    assert.match(html, /animate-spin/);
+    assert.doesNotMatch(html, /data-slot="aui_thread-sidebar-preview"/);
+    assert.doesNotMatch(html, /animate-spin/);
+  });
+
+  it("shows the processing spinner for the active conversation", () => {
+    const html = renderToStaticMarkup(
+      createElement(ThreadSidebar, {
+        threads: [{ id: "active", title: "Selected" }],
+        activeThreadId: "active",
+        streamingThreadIds: ["active"],
+        onSelect: () => undefined,
+      }),
+    );
+
+    assert.match(html, /aria-label="Streaming"/);
   });
 
   it("keeps compact sidebar history rows to one line", () => {
@@ -243,5 +257,6 @@ describe("chat thread layout", () => {
     assert.match(stylesheet, /aui_thread-sidebar-select[^}]+box-shadow: none/s);
     assert.match(stylesheet, /aui_thread-sidebar-actions[^}]+opacity: 1/s);
     assert.match(stylesheet, /aui_thread-sidebar-title[^}]+mask-image: linear-gradient/s);
+    assert.match(stylesheet, /aui_thread-sidebar-preview[^}]+mask-image: linear-gradient/s);
   });
 });

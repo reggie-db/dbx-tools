@@ -45,6 +45,14 @@ describe("brand context", () => {
     } as const;
     const input = { typography: { sans: '"Brand Sans", Arial, sans-serif', webFont } };
     assert.deepEqual(brandUtils.parseBrandContext(input).typography.webFont, webFont);
+    const embedded = {
+      ...webFont,
+      url: `data:font/woff2;base64,${Buffer.from("wOF2font").toString("base64")}`,
+    } as const;
+    assert.deepEqual(
+      brandUtils.parseBrandContext({ typography: { webFont: embedded } }).typography.webFont,
+      embedded,
+    );
     for (const override of [
       { url: "javascript:alert(1)" },
       { url: "http://assets.example.com/brand.woff2" },
@@ -61,6 +69,12 @@ describe("brand context", () => {
         false,
       );
     }
+    assert.equal(
+      brandUtils.BrandContextSchema.safeParse({
+        typography: { webFont: { ...embedded, format: "truetype" } },
+      }).success,
+      false,
+    );
   });
 
   it("validates optional semantic typography, density, and chart colors", () => {

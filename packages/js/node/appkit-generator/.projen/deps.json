@@ -81,6 +81,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/shared-model",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@mastra/core",
       "version": "catalog:",
       "type": "runtime"

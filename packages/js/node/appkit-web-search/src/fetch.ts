@@ -27,6 +27,7 @@ import type { WebFetchRequest, WebFetchResult } from "./schema.ts";
 
 const logger = log.logger("web-search/fetch");
 const DEFAULT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const DEFAULT_FONT_MAX_BYTES = 2 * 1024 * 1024;
 const DEFAULT_ASSET_PAGE_MAX_LENGTH = 1_500_000;
 
 /** Input for a policy-checked HTML fetch used by in-process asset discovery. */
@@ -52,6 +53,24 @@ export interface WebImageFetchResult {
   /** Image media type returned by the server. */
   contentType: string;
   /** Fetched image bytes. */
+  data: Uint8Array;
+}
+
+/** Input for a policy-checked binary font fetch. */
+export interface WebFontFetchRequest {
+  /** Public HTTPS font-file URL. */
+  url: string;
+  /** Maximum accepted response size. Defaults to 2 MiB. */
+  maxBytes?: number;
+}
+
+/** Binary font fetched through the web-search runtime's URL policy. */
+export interface WebFontFetchResult {
+  /** Final URL after redirects. */
+  url: string;
+  /** Font media type returned by the server. */
+  contentType: string;
+  /** Fetched font bytes. */
   data: Uint8Array;
 }
 
@@ -245,4 +264,53 @@ export async function runWebImageFetch(
   );
   await assertFetchUrlAllowed(page.url, config.allowList);
   return page;
+}
+
+/** Fetch one public font while preserving URL policy, timeout, and redirect checks. */
+export async function runWebFontFetch(
+  request: WebFontFetchRequest,
+  runtimeOrConfig: WebSearchRuntimeInput,
+  signal?: AbortSignal,
+): Promise<WebFontFetchResult> {
+  const runtime = toWebSearchRuntime(runtimeOrConfig);
+  const { config } = runtime;
+  const maxBytes = Math.max(1, request.maxBytes ?? DEFAULT_FONT_MAX_BYTES);
+  await assertFetchUrlAllowed(request.url, config.allowList);
+  const font = await executeRead(
+    runtime,
+    "font-fetch",
+    {
+      default: {
+        cache: { enabled: false },
+        retry: { enabled: true, attempts: 2 },
+        timeout: config.timeoutMs,
+      },
+    },
+    async (executeSignal) => {
+      const response = await readPublicWeb(request.url, {
+        allowList: config.allowList,
+        timeoutMs: config.timeoutMs,
+        signal: executeSignal,
+        maxBytes,
+        accept:
+          "font/woff2,font/woff,font/ttf,font/otf,application/font-woff,application/octet-stream;q=0.5,*/*;q=0.1",
+      });
+      const contentType = String(response.contentType ?? "")
+        .split(";")[0]!
+        .trim()
+        .toLowerCase();
+      if (response.body.byteLength > maxBytes) {
+        throw new RangeError(`Font response exceeds ${maxBytes} bytes`);
+      }
+      return {
+        url: response.url ?? request.url,
+        contentType,
+        data: new Uint8Array(response.body),
+      };
+    },
+    signal,
+    false,
+  );
+  await assertFetchUrlAllowed(font.url, config.allowList);
+  return font;
 }

@@ -1,13 +1,29 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { AuthType, databricksAuthClientInfoSchema, TargetKind } from "@dbx-tools/shared-auth";
 import * as publicAuth from "../index.ts";
+import { invalidateConfigFile } from "../src/_profile-config.ts";
 import { createAuthClient } from "../src/client.ts";
 import type { DatabricksAuthOptions } from "../src/config.ts";
 
 const APP_ENV = { DBX_TOOLS_DATABRICKS_APP_ENV: "true" };
+
+async function withConfig(source: string, action: (path: string) => void | Promise<void>) {
+  const directory = await mkdtemp(join(tmpdir(), "dbx-tools-auth-client-"));
+  const path = join(directory, "config");
+  try {
+    await writeFile(path, source);
+    await action(path);
+  } finally {
+    invalidateConfigFile(path);
+    await rm(directory, { recursive: true, force: true });
+  }
+}
 
 describe("Databricks provider construction", () => {
   it("keeps implementation helpers out of the package root", () => {
@@ -170,6 +186,71 @@ describe("Databricks provider construction", () => {
       authorization: "Bearer profile-token",
     });
     assert.equal(resolvedCli, false);
+  });
+
+  it("reloads a changed PAT from the selected config profile", async () => {
+    await withConfig(
+      "[PAT]\nhost=https://example.cloud.databricks.com\nauth_type=pat\ntoken=first-token\n",
+      async (configFile) => {
+        const auth = await createAuthClient({ configFile, profile: "PAT" }, { environment: {} });
+        assert.deepEqual(await auth.headers({ login: false }), {
+          authorization: "Bearer first-token",
+        });
+
+        await writeFile(
+          configFile,
+          "[PAT]\nhost=https://example.cloud.databricks.com\nauth_type=pat\ntoken=replacement-token\n",
+        );
+
+        assert.deepEqual(await auth.headers({ login: false }), {
+          authorization: "Bearer replacement-token",
+        });
+      },
+    );
+  });
+
+  it("keeps an explicit PAT immutable when the selected config profile changes", async () => {
+    await withConfig(
+      "[PAT]\nhost=https://example.cloud.databricks.com\nauth_type=pat\ntoken=file-token\n",
+      async (configFile) => {
+        const auth = await createAuthClient(
+          {
+            configFile,
+            profile: "PAT",
+            authType: AuthType.PersonalAccessToken,
+            accessToken: "explicit-token",
+          },
+          { environment: {} },
+        );
+        await writeFile(
+          configFile,
+          "[PAT]\nhost=https://example.cloud.databricks.com\nauth_type=pat\ntoken=replacement-token\n",
+        );
+
+        assert.deepEqual(await auth.headers({ login: false }), {
+          authorization: "Bearer explicit-token",
+        });
+      },
+    );
+  });
+
+  it("rejects a changed PAT profile target until the client is recreated", async () => {
+    await withConfig(
+      "[PAT]\nhost=https://first.cloud.databricks.com\nauth_type=pat\ntoken=first-token\n",
+      async (configFile) => {
+        const auth = await createAuthClient({ configFile, profile: "PAT" }, { environment: {} });
+        await auth.headers({ login: false });
+        await writeFile(
+          configFile,
+          "[PAT]\nhost=https://second.cloud.databricks.com\nauth_type=pat\ntoken=replacement-token\n",
+        );
+
+        await assert.rejects(
+          auth.headers({ login: false }),
+          /changed authentication type or Databricks target; recreate the client/,
+        );
+      },
+    );
   });
 
   it("uses client credentials when the CLI cannot expose an M2M token", async () => {

@@ -1,6 +1,7 @@
 import type { DatabricksAuthClientInfo } from "@dbx-tools/shared-auth";
 import { AuthType, TargetKind } from "@dbx-tools/shared-auth";
 import { trimToUndefined, urlBuilder } from "@dbx-tools/shared-core";
+import { statSync } from "node:fs";
 import { z } from "zod";
 import { DatabricksCliProvider, resolveDatabricksCli } from "./_databricks-cli.ts";
 import { AuthError } from "./_errors.ts";
@@ -197,7 +198,10 @@ async function providerFor(
     }
     case AuthType.PersonalAccessToken:
       logger.debug("selected personal access token provider", { profile: profile.name });
-      return new DatabricksPersonalAccessTokenProvider(profile.accessToken!);
+      return new DatabricksPersonalAccessTokenProvider(
+        profile.accessToken!,
+        fileBackedPatResolver(profile, options, environment),
+      );
     case AuthType.OAuthM2M:
     case AuthType.AppServicePrincipal: {
       logger.debug("selected service-principal provider", {
@@ -218,6 +222,70 @@ async function providerFor(
     }
     case AuthType.AppOnBehalfOf:
       throw new AuthError("config", "App OBO tokens do not use a token provider");
+  }
+}
+
+function fileBackedPatResolver(
+  profile: DatabricksProfile,
+  options: DatabricksAuthOptions,
+  environment: Readonly<Record<string, string | undefined>>,
+): (() => Promise<string>) | undefined {
+  if (
+    !profile.selectedProfile ||
+    trimToUndefined(options.accessToken) ||
+    trimToUndefined(environment.DATABRICKS_TOKEN)
+  ) {
+    return undefined;
+  }
+  const configFile = resolveConfigFile(options.configFile, environment);
+  let signature = configFileSignature(configFile);
+  let accessToken = profile.accessToken!;
+  let pending: Promise<string> | undefined;
+  return async () => {
+    const nextSignature = configFileSignature(configFile);
+    if (nextSignature === signature) return accessToken;
+    pending ??= Promise.resolve()
+      .then(() => {
+        const refreshed = resolveDatabricksProfile(
+          { ...options, profile: profile.selectedProfile },
+          environment,
+          true,
+        );
+        assertSamePatTarget(profile, refreshed);
+        accessToken = refreshed.accessToken!;
+        signature = nextSignature;
+        return accessToken;
+      })
+      .finally(() => {
+        pending = undefined;
+      });
+    return pending;
+  };
+}
+
+function configFileSignature(path: string): string {
+  try {
+    const stats = statSync(path, { bigint: true });
+    return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}`;
+  } catch {
+    return "missing";
+  }
+}
+
+function assertSamePatTarget(original: DatabricksProfile, refreshed: DatabricksProfile): void {
+  if (
+    refreshed.selectedProfile !== original.selectedProfile ||
+    refreshed.authType !== AuthType.PersonalAccessToken ||
+    refreshed.host !== original.host ||
+    refreshed.target !== original.target ||
+    refreshed.accountId !== original.accountId ||
+    refreshed.workspaceId !== original.workspaceId ||
+    !refreshed.accessToken
+  ) {
+    throw new AuthError(
+      "config",
+      `Profile ${original.name} changed authentication type or Databricks target; recreate the client`,
+    );
   }
 }
 

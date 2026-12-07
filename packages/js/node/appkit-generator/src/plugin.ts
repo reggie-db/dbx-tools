@@ -171,9 +171,10 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
 
   /** Capture sibling capabilities and register the workflow before Mastra boots. */
   override async setup(): Promise<void> {
+    const researchClient = this.researchClient();
     this.operations = new GeneratorOperations({
       config: this.resolved,
-      researchClient: this.researchClient(),
+      researchClient,
     });
     this.workflow = createGeneratorWorkflow(this.operations);
     this.brandWorkflow = createBrandGenerationWorkflow(
@@ -188,6 +189,8 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
       catalog: this.resolved.catalog ?? "brand-only",
       warehouse: this.resolved.warehouseId ?? "brand-only",
       workflow: WORKFLOW_KEY,
+      embedFonts: this.resolved.embedFonts,
+      fontFetch: Boolean(researchClient.fetchFont),
     });
   }
 
@@ -606,6 +609,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
       fetch: sibling.fetch,
       fetchAssetPage: sibling.fetchAssetPage,
       fetchImage: sibling.fetchImage,
+      fetchFont: sibling.fetchFont,
     };
   }
 

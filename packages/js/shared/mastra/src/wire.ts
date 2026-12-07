@@ -73,8 +73,8 @@ const CatalogPriceWireSchema = CatalogPriceSchema as unknown as z.ZodType<Price>
  *     doesn't name one.
  *   - `agents`: every registered agent id in registration order.
  *   - `feedbackModes`: every destination available for per-message routing.
- *     Genie-backed messages use Genie feedback; other traced responses use
- *     MLflow assessments.
+ *     Traced Genie-backed messages write both MLflow assessments and Genie
+ *     feedback; direct Genie messages use Genie feedback alone.
  *   - `chatAlwaysAvailable`: whether the agents' Databricks calls run as the
  *     app service principal rather than on-behalf-of the signed-in user. When
  *     `true` the chat works for any caller who can open the app, so a UI that

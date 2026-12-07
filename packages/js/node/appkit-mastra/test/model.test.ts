@@ -464,6 +464,23 @@ describe("Mastra serving API selection", () => {
     );
   });
 
+  it("does not select a text-only model for image understanding", async () => {
+    await closeModelCatalogs();
+    try {
+      await assert.rejects(
+        buildModel({}, undefined, {
+          modelClass: ModelClass.ChatThinking,
+          optimizeFor: "quality",
+          requiresImageInput: true,
+          workspaceClient: workspaceClient(["databricks-gpt-test"]),
+        }),
+        /model|endpoint|candidate/i,
+      );
+    } finally {
+      await closeModelCatalogs();
+    }
+  });
+
   it("reuses the credential-scoped catalogue for internal model classes", async () => {
     let catalogueCalls = 0;
     const identity = `user-${crypto.randomUUID()}`;

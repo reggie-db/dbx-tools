@@ -26,7 +26,7 @@ export * as token from "./src/token.ts";
 export { mapConcurrent, boundedRetryDelay, poll, tieAbortSignal, combineAbortSignals, sleep } from "./src/async-utils.ts";
 export type { ConcurrentErrorMode, MapConcurrentOptions, PollContext, PollProducer, PollOptions } from "./src/async-utils.ts";
 export { logActiveLevel, logLevelEnabled } from "./src/bindings.ts";
-export { BrandChartColorsSchema, BrandTypographySchema, BrandDensitySchema, DEFAULT_BRAND_ASSETS, BrandAssetSetSchema, BrandColorsSchema, BrandVoiceSchema, BrandContextSchema, parseBrandContext, defaultBrandContext } from "./src/brand-utils.ts";
+export { BrandFontFormatSchema, BrandRemoteWebFontSchema, BrandEmbeddedWebFontSchema, BrandWebFontSchema, BrandChartColorsSchema, BrandTypographySchema, BrandDensitySchema, DEFAULT_BRAND_ASSETS, BrandAssetSetSchema, BrandColorsSchema, BrandVoiceSchema, BrandContextSchema, parseBrandContext, defaultBrandContext } from "./src/brand-utils.ts";
 export type { BrandContext, BrandContextInput, BrandAssetSet } from "./src/brand-utils.ts";
 export { DatabricksAddressKindSchema, DatabricksTierSchema, WorkspaceObjectKindSchema, WorkspaceObjectSchema, DatabricksAddressSchema, databricksDomain, parseDatabricksAddress, isDatabricksAppAddress, workspaceObjectUrl } from "./src/databricks-address.ts";
 export type { DatabricksAddressKind, DatabricksTier, WorkspaceObjectKind, WorkspaceObject, DatabricksAddress, WorkspaceAddress, AppAddress, WorkspaceObjectUrlOptions } from "./src/databricks-address.ts";

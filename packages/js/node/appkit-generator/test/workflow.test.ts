@@ -227,6 +227,15 @@ describe("generator workflow", () => {
           });
           return {
             ...research,
+            officialIcon: {
+              url: "https://acme.example/favicon.png",
+              role: "icon",
+              contentType: "image/png",
+              data: imageBytes,
+              sourceWidth: 32,
+              sourceHeight: 32,
+              sourceHasAlpha: true,
+            },
             visualReferences: [
               {
                 platform: "ios",
@@ -237,6 +246,9 @@ describe("generator workflow", () => {
                     url: "https://acme.example/icon.png",
                     contentType: "image/png",
                     data: imageBytes,
+                    sourceWidth: 512,
+                    sourceHeight: 512,
+                    sourceHasAlpha: true,
                   },
                 ],
               },
@@ -285,7 +297,12 @@ describe("generator workflow", () => {
             throw new Error("Checkpointed research must not be repeated");
           },
           synthesizeBrand: async (_request, restoredResearch) => {
+            assert.deepEqual(restoredResearch.officialIcon?.data, imageBytes);
+            assert.equal(restoredResearch.officialIcon?.sourceWidth, 32);
+            assert.equal(restoredResearch.officialIcon?.sourceHasAlpha, true);
             assert.deepEqual(restoredResearch.visualReferences[0]?.images[0]?.data, imageBytes);
+            assert.equal(restoredResearch.visualReferences[0]?.images[0]?.sourceWidth, 512);
+            assert.equal(restoredResearch.visualReferences[0]?.images[0]?.sourceHasAlpha, true);
             return brand;
           },
         }),

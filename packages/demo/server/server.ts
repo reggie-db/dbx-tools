@@ -442,8 +442,8 @@ await createApp({
       memory: mastraMemory,
       backgroundTurns: mastraBackgroundTurns,
       codeMode: "auto",
-      // Agent Mode feedback goes directly to Genie. If Agent Mode is disabled,
-      // auto falls back to the deployed MLflow experiment and OTLP sidecar.
+      // Auto records traced Agent Mode feedback in MLflow and also sends it to
+      // the underlying Genie message when that identity is available.
       feedbackMode: "auto",
       // Prefer native Genie questions when available. Agent Mode currently emits
       // none, so ChatFast generates grounded fallback questions after the answer.
@@ -478,7 +478,7 @@ await createApp({
     }),
     // Registered after Mastra so setup can add its workflow before Mastra's
     // deferred instance build. Brand-page generation uses the read-only route.
-    generator({ timeoutMs: 240_000 }),
+    generator({ timeoutMs: 240_000, embedFonts: true }),
   ],
   // Local development uses an independently managed tunnel; deployed apps own
   // their tunnel client and gate in-process.

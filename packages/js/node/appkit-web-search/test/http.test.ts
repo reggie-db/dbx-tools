@@ -7,7 +7,12 @@ import { createServer as createTlsServer } from "node:tls";
 import { gotScraping, type GotOptionsInit } from "got-scraping";
 import { BROWSER_PROFILE, browserHttp, createBrowserHttp, readPublicWeb } from "../src/_http.ts";
 import { toUrlAllowList } from "../src/allowlist.ts";
-import { runWebAssetPageFetch, runWebFetch, runWebImageFetch } from "../src/fetch.ts";
+import {
+  runWebAssetPageFetch,
+  runWebFetch,
+  runWebFontFetch,
+  runWebImageFetch,
+} from "../src/fetch.ts";
 import { createWebSearchRuntime } from "../src/runtime.ts";
 import { runScrapeSearch } from "../src/scrape.ts";
 
@@ -38,7 +43,7 @@ function scriptedTransport(responses: Response[]) {
 }
 
 describe("browser HTTP transport", () => {
-  it("uses one browser transport for pages, expanded markup, images, and fallback search", async () => {
+  it("uses one browser transport for pages, expanded markup, images, fonts, and fallback search", async () => {
     const client = await browserHttp;
     const original = client.fetch;
     const targets: string[] = [];
@@ -46,9 +51,19 @@ describe("browser HTTP transport", () => {
       targets.push(url);
       assert.ok(init.signal);
       const image = url.endsWith(".ico");
-      const response = new Response(image ? new Uint8Array([0, 0, 1, 0]) : "<title>Brand</title>", {
-        headers: { "content-type": image ? "images/x-icon" : "text/html" },
-      });
+      const font = url.endsWith(".woff2");
+      const response = new Response(
+        image
+          ? new Uint8Array([0, 0, 1, 0])
+          : font
+            ? new TextEncoder().encode("wOF2font")
+            : "<title>Brand</title>",
+        {
+          headers: {
+            "content-type": image ? "images/x-icon" : font ? "font/woff2" : "text/html",
+          },
+        },
+      );
       return { url, status: 200, headers: response.headers, body: response.body! };
     };
     try {
@@ -58,14 +73,18 @@ describe("browser HTTP transport", () => {
       const image = await runWebImageFetch({ url: "https://1.1.1.1/favicon.ico" }, runtime);
       assert.equal(image.contentType, "image/x-icon");
       assert.deepEqual([...image.data], [0, 0, 1, 0]);
+      const font = await runWebFontFetch({ url: "https://1.1.1.1/brand.woff2" }, runtime);
+      assert.equal(font.contentType, "font/woff2");
+      assert.equal(new TextDecoder().decode(font.data), "wOF2font");
       await runScrapeSearch({ query: "brand" }, runtime);
-      assert.equal(targets.length, 4);
-      assert.deepEqual(targets.slice(0, 3), [
+      assert.equal(targets.length, 5);
+      assert.deepEqual(targets.slice(0, 4), [
         "https://1.1.1.1/page",
         "https://1.1.1.1/assets",
         "https://1.1.1.1/favicon.ico",
+        "https://1.1.1.1/brand.woff2",
       ]);
-      assert.equal(new URL(targets[3]!).hostname, "html.duckduckgo.com");
+      assert.equal(new URL(targets[4]!).hostname, "html.duckduckgo.com");
     } finally {
       client.fetch = original;
     }

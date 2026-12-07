@@ -12,6 +12,61 @@ const nonBlankString = z.string().trim().min(1);
 const color = z.string().regex(/^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i, "Expected a hex color.");
 const pixels = z.number().int().positive().max(256);
 const fontWeight = z.number().int().min(100).max(900);
+const embeddedFontDataUrl = nonBlankString
+  .max(3 * 1024 * 1024)
+  .regex(
+    /^data:font\/(?:woff2|woff|ttf|otf);base64,[A-Za-z\d+/]+={0,2}$/,
+    "Expected a base64-encoded font data URL.",
+  );
+
+/** Portable font formats supported by browser brand loading. */
+export const BrandFontFormatSchema = z.enum(["woff2", "woff", "truetype", "opentype"]);
+
+const BrandFontDescriptorSchema = z
+  .object({
+    family: nonBlankString
+      .regex(/^[\p{L}\p{N} ._-]+$/u)
+      .describe("Font family provided by the asset and named in the sans-serif stack."),
+    format: BrandFontFormatSchema.describe("Format of the referenced primary font file."),
+  })
+  .strict();
+
+/** Verified public font reference accepted from model-backed brand research. */
+export const BrandRemoteWebFontSchema = BrandFontDescriptorSchema.extend({
+  url: z
+    .url({ protocol: /^https$/ })
+    .refine(
+      (value) => !/[\s'"()<>\\]/.test(value),
+      "Expected an HTTPS font-file URL safe for a CSS url().",
+    )
+    .describe("Public HTTPS URL of a font file verified from the brand's sources."),
+})
+  .strict()
+  .describe("Verified public web-font asset eligible for bounded download.");
+
+/** Self-contained font asset embedded directly in a portable brand package. */
+export const BrandEmbeddedWebFontSchema = BrandFontDescriptorSchema.extend({
+  url: embeddedFontDataUrl.describe("Base64 font asset embedded in the brand JSON."),
+})
+  .strict()
+  .superRefine((font, context) => {
+    const mime = font.url.slice("data:font/".length, font.url.indexOf(";base64,"));
+    const expected =
+      font.format === "truetype" ? "ttf" : font.format === "opentype" ? "otf" : font.format;
+    if (mime !== expected) {
+      context.addIssue({
+        code: "custom",
+        path: ["url"],
+        message: `Expected a font/${expected} data URL for format ${font.format}.`,
+      });
+    }
+  })
+  .describe("Self-contained web-font asset embedded in the portable brand package.");
+
+/** Remote or embedded primary web-font asset. */
+export const BrandWebFontSchema = z
+  .union([BrandRemoteWebFontSchema, BrandEmbeddedWebFontSchema])
+  .describe("Optional remote or embedded primary web-font asset.");
 
 const BrandTextStyleSchema = z
   .object({
@@ -41,25 +96,9 @@ export const BrandTypographySchema = z
     mono: nonBlankString
       .default("'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace")
       .describe("Monospace CSS font stack for code and tabular technical content."),
-    webFont: z
-      .object({
-        family: nonBlankString
-          .regex(/^[\p{L}\p{N} ._-]+$/u)
-          .describe("Font family provided by the asset and named in the sans-serif stack."),
-        url: z
-          .url({ protocol: /^https$/ })
-          .refine(
-            (value) => !/[\s'"()<>\\]/.test(value),
-            "Expected an HTTPS font-file URL safe for a CSS url().",
-          )
-          .describe("Public HTTPS URL of a font file verified from the brand's sources."),
-        format: z
-          .enum(["woff2", "woff", "truetype", "opentype"])
-          .describe("Format of the referenced primary font file."),
-      })
-      .strict()
-      .optional()
-      .describe("Optional primary web-font asset; unsupported clients keep the font stack."),
+    webFont: BrandWebFontSchema.optional().describe(
+      "Optional remote or embedded primary font; unsupported clients keep the stack.",
+    ),
     body: BrandTextStyleSchema.optional().describe("Default prose and control-label typography."),
     title: BrandTextStyleSchema.optional().describe(
       "Compact section and embedded-surface title typography.",
@@ -103,6 +142,12 @@ export const BrandAssetSetSchema = z
   .object({
     light: nonBlankString.describe("Asset for light surfaces."),
     dark: nonBlankString.optional().describe("Asset for dark surfaces; light is the fallback."),
+    onPrimary: z
+      .enum(["direct", "backed"])
+      .optional()
+      .describe(
+        "Whether the asset can render directly on the primary color or needs the brand background behind it.",
+      ),
   })
   .strict()
   .describe("Theme-aware references to one visual asset.");

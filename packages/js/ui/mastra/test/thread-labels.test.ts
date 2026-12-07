@@ -42,4 +42,17 @@ describe("relativeTime", () => {
       "Sales improved across the latest period.",
     );
   });
+
+  it("does not repeat a user message as selected-thread context", () => {
+    assert.equal(
+      threadPreview([
+        {
+          id: "user",
+          role: "user",
+          parts: [{ type: "text", text: "Show sales" }],
+        },
+      ]),
+      undefined,
+    );
+  });
 });

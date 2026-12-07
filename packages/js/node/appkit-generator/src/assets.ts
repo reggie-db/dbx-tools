@@ -45,6 +45,183 @@ function appendCandidate(candidates: string[], value: string | undefined, baseUr
   if (resolved && !candidates.includes(resolved)) candidates.push(resolved);
 }
 
+function normalizedAssetHost(value: string): string {
+  return new URL(value).hostname.toLowerCase().replace(/^www\./, "");
+}
+
+/** Return whether an asset belongs to the official site's host family. */
+function isFirstPartyAsset(value: string, pageUrl: string): boolean {
+  const assetHost = normalizedAssetHost(value);
+  const pageHost = normalizedAssetHost(pageUrl);
+  return (
+    assetHost === pageHost ||
+    assetHost.endsWith(`.${pageHost}`) ||
+    pageHost.endsWith(`.${assetHost}`)
+  );
+}
+
+/** Add only assets owned by the official site, excluding edge-provider pages. */
+function appendFirstPartyCandidate(
+  candidates: string[],
+  value: string | undefined,
+  pageUrl: string,
+): void {
+  const resolved = assetUrl(value, pageUrl);
+  if (resolved && isFirstPartyAsset(resolved, pageUrl) && !candidates.includes(resolved)) {
+    candidates.push(resolved);
+  }
+}
+
+function declaredIconResolution(
+  href: string | undefined,
+  rel: string,
+  sizes: string | undefined,
+  type: string | undefined,
+): number {
+  if (type?.toLowerCase() === "image/svg+xml" || href?.toLowerCase().includes(".svg")) {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  if (sizes?.toLowerCase().split(/\s+/).includes("any")) return Number.MAX_SAFE_INTEGER;
+  const areas = [...(sizes ?? "").matchAll(/(\d+)x(\d+)/giu)].map(
+    ([, width, height]) => Number(width) * Number(height),
+  );
+  if (areas.length > 0) return Math.max(...areas);
+  if (rel.split(/\s+/).includes("apple-touch-icon")) return 180 * 180;
+  return href?.toLowerCase().includes(".ico") ? 32 * 32 : 0;
+}
+
+function srcsetCandidates(value: string | undefined): { url: string; score: number }[] {
+  if (!value) return [];
+  return value
+    .split(",")
+    .map((candidate) => {
+      const [url, descriptor] = candidate.trim().split(/\s+/, 2);
+      const width = descriptor?.match(/^(\d+)w$/u)?.[1];
+      const density = descriptor?.match(/^(\d+(?:\.\d+)?)x$/u)?.[1];
+      return {
+        url: url ?? "",
+        score: width ? Number(width) : density ? Number(density) * 1_000 : 0,
+      };
+    })
+    .filter(({ url }) => url.length > 0)
+    .sort((left, right) => right.score - left.score);
+}
+
+function isPlaceholderAsset(value: string): boolean {
+  try {
+    return /(?:^|\/)1x1\.gif$/iu.test(new URL(value, "https://placeholder.invalid").pathname);
+  } catch {
+    return false;
+  }
+}
+
+function appendResponsiveCandidates(
+  candidates: string[],
+  source: string | undefined,
+  srcset: string | undefined,
+  baseUrl: string,
+): void {
+  for (const candidate of [...srcsetCandidates(srcset).map(({ url }) => url), source]) {
+    if (!candidate || isPlaceholderAsset(candidate)) continue;
+    appendCandidate(candidates, candidate, baseUrl);
+  }
+}
+
+function appendAppleStoreVisuals(
+  $: ReturnType<typeof load>,
+  pageUrl: string,
+  iconImages: string[],
+  screenshotImages: string[],
+): void {
+  const iconPicture = $("picture")
+    .filter((_index, picture) => {
+      const container = $(picture).closest(".artwork-component");
+      const descriptor = [
+        container.attr("class"),
+        $(picture).find("img").first().attr("width"),
+        $(picture).find("img").first().attr("height"),
+        $(picture).find("source[srcset]").first().attr("srcset"),
+      ]
+        .filter(Boolean)
+        .join(" ");
+      return (
+        /artwork-component--orientation-square/i.test(descriptor) ||
+        /\b\d+x\d+Icon(?:\.|-)/i.test(descriptor)
+      );
+    })
+    .first();
+  iconPicture.find("source[srcset]").each((_index, source) => {
+    appendResponsiveCandidates(iconImages, undefined, $(source).attr("srcset"), pageUrl);
+  });
+
+  $(
+    ".artwork-component--orientation-portrait picture, .artwork-component--orientation-landscape picture",
+  )
+    .slice(0, 4)
+    .each((_index, picture) => {
+      $(picture)
+        .find("source[srcset]")
+        .each((_sourceIndex, source) => {
+          appendResponsiveCandidates(
+            screenshotImages,
+            undefined,
+            $(source).attr("srcset"),
+            pageUrl,
+          );
+        });
+    });
+}
+
+function appendGooglePlayVisuals(
+  $: ReturnType<typeof load>,
+  pageUrl: string,
+  iconImages: string[],
+  screenshotImages: string[],
+): void {
+  const icon = $('img[alt="Icon image"][itemprop="image"]').first();
+  appendResponsiveCandidates(
+    iconImages,
+    icon.attr("src") ?? icon.attr("data-src"),
+    icon.attr("srcset") ?? icon.attr("data-srcset"),
+    pageUrl,
+  );
+  $('img[alt^="Screenshot "][itemprop="image"]')
+    .slice(0, 4)
+    .each((_index, screenshot) => {
+      appendResponsiveCandidates(
+        screenshotImages,
+        $(screenshot).attr("src") ?? $(screenshot).attr("data-src"),
+        $(screenshot).attr("srcset") ?? $(screenshot).attr("data-srcset"),
+        pageUrl,
+      );
+    });
+}
+
+function appendGenericMobileVisuals(
+  $: ReturnType<typeof load>,
+  pageUrl: string,
+  iconImages: string[],
+  screenshotImages: string[],
+): void {
+  $("img").each((_index, element) => {
+    const descriptor = [$(element).attr("alt"), $(element).attr("aria-label")]
+      .filter(Boolean)
+      .join(" ");
+    const target = /\b(?:phone|screen|screenshot|tablet)\b/i.test(descriptor)
+      ? screenshotImages
+      : /\b(?:app icon|application icon)\b/i.test(descriptor)
+        ? iconImages
+        : undefined;
+    if (!target) return;
+    appendResponsiveCandidates(
+      target,
+      $(element).attr("src") ?? $(element).attr("data-src"),
+      $(element).attr("srcset") ?? $(element).attr("data-srcset"),
+      pageUrl,
+    );
+  });
+}
+
 /** Collapse CDN size and format variants of the same mobile artwork. */
 function mobileImageIdentity(value: string): string {
   const url = new URL(value);
@@ -113,7 +290,7 @@ function jsonLdMobileImageUrls(value: unknown, depth = 0, imageContext = false):
  */
 export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBrandAssets {
   const $ = load(html);
-  const icons: string[] = [];
+  const icons: { url: string; resolution: number; index: number }[] = [];
   const logos: string[] = [];
   const inlineLogos: string[] = [];
 
@@ -135,7 +312,19 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
   $("link[rel]").each((_index, element) => {
     const rel = ($(element).attr("rel") ?? "").toLowerCase();
     if (rel.split(/\s+/).some((part) => part === "icon" || part === "apple-touch-icon")) {
-      appendCandidate(icons, $(element).attr("href"), pageUrl);
+      const href = assetUrl($(element).attr("href"), pageUrl);
+      if (!href || !isFirstPartyAsset(href, pageUrl) || icons.some(({ url }) => url === href))
+        return;
+      icons.push({
+        url: href,
+        resolution: declaredIconResolution(
+          $(element).attr("href"),
+          rel,
+          $(element).attr("sizes"),
+          $(element).attr("type"),
+        ),
+        index: _index,
+      });
     }
   });
 
@@ -145,7 +334,7 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
     'meta[name="twitter:image"]',
   ]) {
     $(selector).each((_index, element) => {
-      appendCandidate(logos, $(element).attr("content"), pageUrl);
+      appendFirstPartyCandidate(logos, $(element).attr("content"), pageUrl);
     });
   }
 
@@ -159,7 +348,7 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
       .filter(Boolean)
       .join(" ");
     if (/\b(?:brand|logo|wordmark)\b/i.test(descriptor)) {
-      appendCandidate(logos, $(element).attr("src"), pageUrl);
+      appendFirstPartyCandidate(logos, $(element).attr("src"), pageUrl);
     }
   });
 
@@ -167,7 +356,7 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
     try {
       const value: unknown = JSON.parse($(element).text());
       for (const candidate of jsonLdAssetUrls(value)) {
-        appendCandidate(logos, candidate, pageUrl);
+        appendFirstPartyCandidate(logos, candidate, pageUrl);
       }
     } catch {
       return;
@@ -175,8 +364,11 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
   });
 
   const fallbackIcon = new URL("/favicon.ico", pageUrl).toString();
-  const icon = icons[0] ?? logos[0] ?? fallbackIcon;
-  const logo = inlineLogos[0] ?? logos[0] ?? icons[0] ?? fallbackIcon;
+  const highestResolutionIcon = icons.sort(
+    (left, right) => right.resolution - left.resolution || left.index - right.index,
+  )[0]?.url;
+  const icon = highestResolutionIcon ?? logos[0] ?? fallbackIcon;
+  const logo = inlineLogos[0] ?? logos[0] ?? highestResolutionIcon ?? fallbackIcon;
   return {
     icon: { light: icon },
     logo: { light: logo },
@@ -194,7 +386,6 @@ export function discoverMobileAppVisuals(
   const structuredImages: string[] = [];
   const screenshotImages: string[] = [];
   const iconImages: string[] = [];
-  const otherStoreImages: string[] = [];
   for (const selector of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) {
     $(selector).each((_index, element) => {
       appendCandidate(metadataImages, $(element).attr("content"), pageUrl);
@@ -210,45 +401,22 @@ export function discoverMobileAppVisuals(
       return;
     }
   });
-  $("img").each((_index, element) => {
-    const descriptor = [
-      $(element).attr("alt"),
-      $(element).attr("class"),
-      $(element).attr("aria-label"),
-    ]
-      .filter(Boolean)
-      .join(" ");
-    const source = $(element).attr("src") ?? $(element).attr("data-src");
-    const isStoreImageHost = /(?:mzstatic|ggpht|googleusercontent)\./i.test(source ?? "");
-    const target = /\b(?:phone|screen|screenshot|tablet)\b/i.test(descriptor)
-      ? screenshotImages
-      : /\b(?:app|icon)\b/i.test(descriptor)
-        ? iconImages
-        : isStoreImageHost
-          ? otherStoreImages
-          : undefined;
-    if (target) {
-      appendCandidate(target, source, pageUrl);
-      const srcset = ($(element).attr("srcset") ?? $(element).attr("data-srcset"))
-        ?.split(",")
-        .at(-1)
-        ?.trim()
-        .split(/\s+/)[0];
-      appendCandidate(target, srcset, pageUrl);
-    }
-  });
-  $("picture source[srcset]").each((_index, element) => {
-    const srcset = $(element).attr("srcset")?.split(",").at(-1)?.trim().split(/\s+/)[0];
-    appendCandidate(screenshotImages, srcset, pageUrl);
-  });
+  const hostname = new URL(pageUrl).hostname.toLowerCase();
+  if (hostname === "apps.apple.com") {
+    appendAppleStoreVisuals($, pageUrl, iconImages, screenshotImages);
+  } else if (hostname === "play.google.com") {
+    appendGooglePlayVisuals($, pageUrl, iconImages, screenshotImages);
+  }
+  if (iconImages.length === 0 && screenshotImages.length === 0) {
+    appendGenericMobileVisuals($, pageUrl, iconImages, screenshotImages);
+  }
   const images: string[] = [];
   const seenImages = new Set<string>();
   for (const candidate of [
-    ...metadataImages.slice(0, 1),
-    ...screenshotImages,
     ...iconImages,
+    ...(iconImages.length === 0 ? metadataImages.slice(0, 1) : []),
+    ...screenshotImages,
     ...structuredImages,
-    ...otherStoreImages,
   ]) {
     const resolved = assetUrl(candidate, pageUrl);
     if (!resolved) continue;
@@ -262,6 +430,6 @@ export function discoverMobileAppVisuals(
   const appName =
     rawName.replace(/\s+(?:on the App Store|- Apps on Google Play).*$/i, "").trim() ||
     new URL(pageUrl).hostname;
-  const iconUrl = assetUrl(metadataImages[0] ?? iconImages[0], pageUrl);
+  const iconUrl = assetUrl(iconImages[0] ?? metadataImages[0], pageUrl);
   return { appName, ...(iconUrl ? { iconUrl } : {}), imageUrls: images.slice(0, 6) };
 }

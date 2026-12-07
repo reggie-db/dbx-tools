@@ -8,8 +8,10 @@ describe("feedback mode", () => {
       "genie",
       "mlflow",
     ]);
+    assert.deepEqual(resolveFeedbackModes("auto", { genie: true, mlflow: false }), ["genie"]);
     assert.deepEqual(resolveFeedbackModes("auto", { genie: false, mlflow: true }), ["mlflow"]);
     assert.deepEqual(resolveFeedbackModes(undefined, { genie: false, mlflow: false }), []);
+    assert.deepEqual(resolveFeedbackModes("none", { genie: true, mlflow: true }), []);
   });
 
   it("fails an explicitly unavailable destination", () => {

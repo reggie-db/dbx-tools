@@ -56,6 +56,10 @@ export const EmailBrandSchema = z
       .describe(
         "Logo image for the header band. SMTP delivery embeds supported data or HTTP(S) images as PNGs.",
       ),
+    logoBackground: z
+      .string()
+      .optional()
+      .describe("Optional backing color used only when the logo cannot sit directly on the header."),
     headerBackground: z
       .string()
       .optional()
@@ -91,7 +95,7 @@ export type ResolvedEmailBrand = Required<
     | "border"
   >
 > &
-  Pick<EmailBrand, "logoUrl" | "tagline" | "website" | "webFont">;
+  Pick<EmailBrand, "logoUrl" | "logoBackground" | "tagline" | "website" | "webFont">;
 
 function isRenderableImageUrl(value: string | undefined): value is string {
   return typeof value === "string" && /^(?:https?:|data:|cid:)/i.test(value);
@@ -104,10 +108,12 @@ export const emailBrandFromContext = (
 ): EmailBrand => {
   const darkArtwork = artwork.dark;
   const logo = darkArtwork ?? artwork.light;
+  const primaryTreatment = artwork.onPrimary;
+  const usesPrimaryHeader = darkArtwork !== undefined || primaryTreatment !== undefined;
   return {
     accent: context.colors.primary,
-    headerBackground: darkArtwork ? context.colors.primary : context.colors.background,
-    onAccent: darkArtwork ? "#ffffff" : context.colors.foreground,
+    headerBackground: usesPrimaryHeader ? context.colors.primary : context.colors.background,
+    onAccent: usesPrimaryHeader ? "#ffffff" : context.colors.foreground,
     fontFamily: context.typography.sans,
     ...(context.typography.webFont ? { webFont: context.typography.webFont } : {}),
     monoFontFamily: context.typography.mono,
@@ -120,6 +126,7 @@ export const emailBrandFromContext = (
     ...(context.tagline ? { tagline: context.tagline } : {}),
     website: context.links.website,
     ...(isRenderableImageUrl(logo) ? { logoUrl: logo } : {}),
+    ...(primaryTreatment === "backed" ? { logoBackground: context.colors.background } : {}),
   };
 };
 
@@ -148,6 +155,7 @@ export const resolveEmailBrand = (input?: EmailBrand): ResolvedEmailBrand => {
     border: merged.border ?? defaultBrandContext.colors.border,
     ...(tagline ? { tagline } : {}),
     ...(merged.logoUrl ? { logoUrl: merged.logoUrl } : {}),
+    ...(merged.logoBackground ? { logoBackground: merged.logoBackground } : {}),
     ...(merged.website ? { website: merged.website } : {}),
   };
 };
@@ -366,6 +374,13 @@ export const EmailCard = ({
                     alt={theme.name}
                     height="34"
                     style={{
+                      ...(theme.logoBackground
+                        ? {
+                            backgroundColor: theme.logoBackground,
+                            borderRadius: "10px",
+                            padding: "8px",
+                          }
+                        : {}),
                       display: "block",
                       height: "34px",
                       minWidth: "34px",

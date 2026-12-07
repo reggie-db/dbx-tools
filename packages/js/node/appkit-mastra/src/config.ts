@@ -576,8 +576,9 @@ export interface MastraPluginConfig extends BasePluginConfig {
    */
   observability?: boolean;
   /**
-   * Feedback destinations. `auto` enables Genie for Genie-backed messages and
-   * MLflow for other traced agent responses when each capability is available.
+   * Feedback destinations. `auto` enables MLflow for traced agent responses and
+   * also Genie for responses backed by a Genie message when each capability is
+   * available.
    * Explicit `genie` or `mlflow` restricts feedback to that destination and
    * fails startup when unavailable.
    */
@@ -874,7 +875,7 @@ export const MASTRA_CONFIG_SCHEMA: ConfigSchema = {
       type: "string",
       enum: ["auto", "genie", "mlflow", "none"],
       description:
-        "Feedback destinations. Auto routes Genie-backed messages to Genie and other traced responses to MLflow when available. Explicit unavailable modes fail startup.",
+        "Feedback destinations. Auto writes traced agent feedback to MLflow and also to Genie when a response is backed by a Genie message. Explicit unavailable modes fail startup.",
     },
     mcp: {
       type: ["boolean", "object"],

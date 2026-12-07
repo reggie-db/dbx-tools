@@ -34,8 +34,11 @@ import {
 import {
   runWebAssetPageFetch,
   runWebFetch,
+  runWebFontFetch,
   runWebImageFetch,
   type WebAssetPageFetchRequest,
+  type WebFontFetchRequest,
+  type WebFontFetchResult,
   type WebImageFetchRequest,
   type WebImageFetchResult,
 } from "./fetch.ts";
@@ -250,6 +253,11 @@ export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
         request: WebImageFetchRequest,
         signal?: AbortSignal,
       ): Promise<WebImageFetchResult> => runWebImageFetch(request, this.runtime, signal),
+      /** Fetch one font for in-process portable brand packaging. */
+      fetchFont: (
+        request: WebFontFetchRequest,
+        signal?: AbortSignal,
+      ): Promise<WebFontFetchResult> => runWebFontFetch(request, this.runtime, signal),
     };
   }
 

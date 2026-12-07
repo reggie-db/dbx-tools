@@ -69,6 +69,7 @@ export class GeneratorOperations {
         ...(this.config.model ? { model: this.config.model } : {}),
         maxSources: this.config.maxSources,
         sourceMaxLength: this.config.sourceMaxLength,
+        embedFonts: this.config.embedFonts,
         ...(onProgress ? { onProgress } : {}),
       },
       signal ? AbortSignal.any([signal, timeout]) : timeout,
@@ -104,6 +105,8 @@ export class GeneratorOperations {
       normalizeBrandGenerationRequest(request),
       research,
       {
+        client: this.researchClient,
+        embedFonts: this.config.embedFonts,
         ...(this.config.model ? { model: this.config.model } : {}),
         ...(onProgress ? { onProgress } : {}),
       },

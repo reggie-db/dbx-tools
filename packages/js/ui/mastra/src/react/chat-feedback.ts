@@ -52,16 +52,19 @@ export function genieFeedbackTarget(message: UIMessage): GenieFeedbackTarget | u
   return undefined;
 }
 
-/** Select Genie for a Genie result, otherwise MLflow for a traced response. */
-export function messageFeedbackDestination(
+/** Select every enabled destination owned by one assistant response. */
+export function messageFeedbackDestinations(
   message: UIMessage,
   feedbackModes: readonly FeedbackDestination[],
   traceId?: string,
-): MessageFeedbackDestination | undefined {
+): MessageFeedbackDestination[] {
+  const destinations: MessageFeedbackDestination[] = [];
+  if (traceId && feedbackModes.includes("mlflow")) {
+    destinations.push({ mode: "mlflow", traceId });
+  }
   const genieTarget = feedbackModes.includes("genie") ? genieFeedbackTarget(message) : undefined;
-  if (genieTarget) return { mode: "genie", ...genieTarget };
-  if (traceId && feedbackModes.includes("mlflow")) return { mode: "mlflow", traceId };
-  return undefined;
+  if (genieTarget) destinations.push({ mode: "genie", ...genieTarget });
+  return destinations;
 }
 
 /** Build the Databricks MLflow detail URL for one captured UC trace. */
@@ -99,7 +102,7 @@ export function mlflowTraceUrl(
   return url.toString();
 }
 
-/** Submit feedback to the destination selected for the assistant message. */
+/** Submit feedback independently to every available destination for the assistant message. */
 export function useChatFeedback({
   activeKey,
   feedbackByMessage,
@@ -113,8 +116,8 @@ export function useChatFeedback({
   return useCallback(
     async (message: UIMessage, submission: FeedbackSubmission) => {
       const traceId = feedbackByMessageRef.current[message.id]?.traceId;
-      const destination = messageFeedbackDestination(message, feedbackModes, traceId);
-      if (!destination) return;
+      const destinations = messageFeedbackDestinations(message, feedbackModes, traceId);
+      if (destinations.length === 0) return;
 
       if (submission.value) {
         updateSession(activeKey, (session) => ({
@@ -128,39 +131,44 @@ export function useChatFeedback({
           },
         }));
       }
-      try {
-        let result;
-        if (destination.mode === "genie") {
-          const value = submission.value ?? feedbackByMessageRef.current[message.id]?.value;
-          result = await mastraClient.feedback({
-            mode: "genie",
-            spaceId: destination.spaceId,
-            conversationId: destination.conversationId,
-            messageId: destination.messageId,
-            rating: value === "up" ? "POSITIVE" : value === "down" ? "NEGATIVE" : "NONE",
-            ...(submission.comment ? { comment: submission.comment } : {}),
-          });
-        } else {
-          result = await mastraClient.feedback({
-            mode: "mlflow",
-            traceId: destination.traceId,
-            ...(submission.value !== undefined ? { value: submission.value === "up" } : {}),
-            ...(submission.comment ? { comment: submission.comment } : {}),
-          });
-        }
-        if (!result.ok) {
-          logger.warn("feedback not recorded", {
-            feedbackMode: destination.mode,
-            ...(traceId ? { traceId } : {}),
-          });
-        }
-      } catch (error) {
-        logger.error("feedback error", {
-          feedbackMode: destination.mode,
-          ...(traceId ? { traceId } : {}),
-          error: toError(error),
-        });
-      }
+      await Promise.all(
+        destinations.map(async (destination) => {
+          try {
+            let result;
+            if (destination.mode === "genie") {
+              const value = submission.value ?? feedbackByMessageRef.current[message.id]?.value;
+              result = await mastraClient.feedback({
+                mode: "genie",
+                spaceId: destination.spaceId,
+                conversationId: destination.conversationId,
+                messageId: destination.messageId,
+                rating:
+                  value === "up" ? "POSITIVE" : value === "down" ? "NEGATIVE" : "NONE",
+                ...(submission.comment ? { comment: submission.comment } : {}),
+              });
+            } else {
+              result = await mastraClient.feedback({
+                mode: "mlflow",
+                traceId: destination.traceId,
+                ...(submission.value !== undefined ? { value: submission.value === "up" } : {}),
+                ...(submission.comment ? { comment: submission.comment } : {}),
+              });
+            }
+            if (!result.ok) {
+              logger.warn("feedback not recorded", {
+                feedbackMode: destination.mode,
+                ...(traceId ? { traceId } : {}),
+              });
+            }
+          } catch (error) {
+            logger.error("feedback error", {
+              feedbackMode: destination.mode,
+              ...(traceId ? { traceId } : {}),
+              error: toError(error),
+            });
+          }
+        }),
+      );
     },
     [activeKey, feedbackModes, mastraClient, updateSession],
   );

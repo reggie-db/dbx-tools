@@ -31,7 +31,7 @@ export { AssistantActivity } from "./src/react/assistant-activity.tsx";
 export { assistantTurnActivities, AssistantBubble, UserBubble } from "./src/react/bubbles.tsx";
 export { resolveApprovalContinuation, useChatApprovals } from "./src/react/chat-approvals.ts";
 export { ChatComposer } from "./src/react/chat-composer.tsx";
-export { genieFeedbackTarget, messageFeedbackDestination, mlflowTraceUrl, useChatFeedback } from "./src/react/chat-feedback.ts";
+export { genieFeedbackTarget, messageFeedbackDestinations, mlflowTraceUrl, useChatFeedback } from "./src/react/chat-feedback.ts";
 export type { GenieFeedbackTarget, MessageFeedbackDestination } from "./src/react/chat-feedback.ts";
 export { traceFeedbackFromMessages, useChatHistory } from "./src/react/chat-history.ts";
 export { useChatSessions } from "./src/react/chat-sessions.ts";

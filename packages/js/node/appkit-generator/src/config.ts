@@ -5,7 +5,7 @@
  */
 
 import type { BasePluginConfig } from "@databricks/appkit";
-import { text, ENV_ONLY, positiveInt } from "@dbx-tools/core";
+import { text, ENV_ONLY, positiveInt, boolean } from "@dbx-tools/core";
 import { trimToNull } from "@dbx-tools/shared-core";
 import manifest from "./manifest.json" with { type: "json" };
 import {
@@ -26,6 +26,8 @@ export interface GeneratorPluginConfig extends BasePluginConfig {
   maxSources?: number;
   /** Maximum readable characters retained from each fetched page. */
   sourceMaxLength?: number;
+  /** Download and embed verified first-party fonts in portable brand JSON. */
+  embedFonts?: boolean;
   /** Overall operation timeout in milliseconds. */
   timeoutMs?: number;
   /** Unity Catalog containing all generated per-user schemas. */
@@ -42,6 +44,8 @@ export interface ResolvedGeneratorConfig {
   maxSources: number;
   /** Character cap per fetched source. */
   sourceMaxLength: number;
+  /** Whether verified first-party fonts are embedded in generated packages. */
+  embedFonts: boolean;
   /** Overall operation timeout in milliseconds. */
   timeoutMs: number;
   /** Unity Catalog containing generated schemas, when configured. */
@@ -77,6 +81,7 @@ export function resolveGeneratorConfig(
       ),
       MAX_SOURCE_MAX_LENGTH,
     ),
+    embedFonts: boolean(config.embedFonts, "GENERATOR_EMBED_FONTS", ENV_ONLY) ?? false,
     timeoutMs: positiveInt(
       config.timeoutMs,
       "GENERATOR_TIMEOUT_MS",

@@ -64,6 +64,15 @@ const BrandResearchSnapshotSchema = z
     officialPageUrl: z.string().url().describe("Canonical brand website."),
     officialPageHtml: z.string().optional().describe("Markup used for asset discovery."),
     assets: BrandContextSchema.shape.assets.optional().describe("Embedded official artwork."),
+    officialIcon: BrandVisualImageSchema.extend({
+      role: z.literal("icon").optional().describe("Official icon comparison role."),
+      data: z.base64().optional().describe("Base64 image bytes preserved across restarts."),
+      sourceWidth: z.number().int().positive().optional().describe("Original image width."),
+      sourceHeight: z.number().int().positive().optional().describe("Original image height."),
+      sourceHasAlpha: z.boolean().optional().describe("Original image alpha-channel presence."),
+    })
+      .optional()
+      .describe("Official-site icon retained for final comparison."),
     visualReferences: z
       .array(
         BrandVisualReferenceSchema.extend({
@@ -78,6 +87,9 @@ const BrandResearchSnapshotSchema = z
                   .base64()
                   .optional()
                   .describe("Base64 image bytes preserved across process restarts."),
+                sourceWidth: z.number().int().positive().optional().describe("Original width."),
+                sourceHeight: z.number().int().positive().optional().describe("Original height."),
+                sourceHasAlpha: z.boolean().optional().describe("Original alpha-channel presence."),
               }),
             )
             .describe("Serializable visual evidence."),
@@ -165,10 +177,19 @@ export function createBrandGenerationWorkflow(
             abortSignal,
             progress.onProgress,
           );
+          const { officialIcon: rawOfficialIcon, ...researchSnapshot } = research;
+          const officialIcon = rawOfficialIcon
+            ? (({ data, role: _role, ...image }) => ({
+                ...image,
+                role: "icon" as const,
+                ...(data ? { data: Buffer.from(data).toString("base64") } : {}),
+              }))(rawOfficialIcon)
+            : undefined;
           return {
             request: inputData,
             research: {
-              ...research,
+              ...researchSnapshot,
+              ...(officialIcon ? { officialIcon } : {}),
               visualReferences: research.visualReferences.map((reference) => ({
                 ...reference,
                 images: reference.images.map(({ data, ...image }) => ({
@@ -198,8 +219,21 @@ export function createBrandGenerationWorkflow(
               message: "Retrying brand synthesis using the completed research.",
             });
           }
+          const { officialIcon: serializedOfficialIcon, ...researchSnapshot } = inputData.research;
+          const officialIcon = serializedOfficialIcon
+            ? (({
+                data,
+                dataUrl: _dataUrl,
+                localPath: _localPath,
+                ...image
+              }): BrandResearch["officialIcon"] => ({
+                ...image,
+                ...(data ? { data: new Uint8Array(Buffer.from(data, "base64")) } : {}),
+              }))(serializedOfficialIcon)
+            : undefined;
           const research: BrandResearch = {
-            ...inputData.research,
+            ...researchSnapshot,
+            ...(officialIcon ? { officialIcon } : {}),
             visualReferences: inputData.research.visualReferences.map((reference) => ({
               ...reference,
               images: reference.images.map(({ data, ...image }) => ({

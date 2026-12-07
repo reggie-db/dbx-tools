@@ -22,8 +22,8 @@ export { ApprovalGateSchema, ApprovalPolicySchema, UrlPolicyModeSchema, MODEL_EN
 export type { ApprovalGate, ApprovalPolicy, UrlPolicyMode, ModelSource, WebSearchPluginOptions, WebSearchPluginConfig, ResolvedWebSearchConfig } from "./src/config.ts";
 export { SEARCH_CACHE_TTL_SECONDS, FETCH_CACHE_TTL_SECONDS, SERVING_RETRY_ATTEMPTS, WEB_RETRY_ATTEMPTS, webSearchExecuteDefaults, webFetchExecuteDefaults, scrapeSearchExecuteDefaults, toCallSettings } from "./src/defaults.ts";
 export type { WebSearchExecuteConfig, WebSearchExecutionSettings } from "./src/defaults.ts";
-export { runWebFetch, runWebAssetPageFetch, runWebImageFetch } from "./src/fetch.ts";
-export type { WebAssetPageFetchRequest, WebImageFetchRequest, WebImageFetchResult } from "./src/fetch.ts";
+export { runWebFetch, runWebAssetPageFetch, runWebImageFetch, runWebFontFetch } from "./src/fetch.ts";
+export type { WebAssetPageFetchRequest, WebImageFetchRequest, WebImageFetchResult, WebFontFetchRequest, WebFontFetchResult } from "./src/fetch.ts";
 export { decodeHtmlEntities, htmlFragmentToText, htmlToText } from "./src/html-text.ts";
 export { WebSearchPlugin, webSearch } from "./src/plugin.ts";
 export { WebSearchProviderSpecSchema, WEB_SEARCH_PROVIDERS, webSearchProviderForFamily, supportsWebSearch, webSearchToolSpec } from "./src/provider.ts";

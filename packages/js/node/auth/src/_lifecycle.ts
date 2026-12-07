@@ -67,7 +67,7 @@ export class TokenLifecycle {
 
   private async loadToken(login: boolean): Promise<AccessToken> {
     const existing = await this.store.load(this.key);
-    const reusable = Boolean(existing && this.canReuse(existing));
+    const reusable = Boolean(existing && (await this.canReuse(existing)));
     logger.debug("checked credential cache", {
       ...this.context(),
       login,
@@ -77,7 +77,7 @@ export class TokenLifecycle {
     if (existing && reusable) return publicToken(existing);
     return this.withLock(async () => {
       const current = await this.store.load(this.key);
-      const currentReusable = Boolean(current && this.canReuse(current));
+      const currentReusable = Boolean(current && (await this.canReuse(current)));
       logger.debug("rechecked credential cache after lock", {
         ...this.context(),
         reusable: currentReusable,
@@ -98,7 +98,11 @@ export class TokenLifecycle {
     const rejected = await this.store.load(this.key);
     return this.withLock(async () => {
       const current = await this.store.load(this.key);
-      if (current && current.accessToken !== rejected?.accessToken && this.canReuse(current)) {
+      if (
+        current &&
+        current.accessToken !== rejected?.accessToken &&
+        (await this.canReuse(current))
+      ) {
         logger.debug("reused credential refreshed while waiting for lock", {
           ...this.context(),
           token: tokenMetadata(current, this.now()),
@@ -165,10 +169,15 @@ export class TokenLifecycle {
     return publicToken(token);
   }
 
-  private canReuse(token: Token): boolean {
+  private async canReuse(token: Token): Promise<boolean> {
     if (!isValid(token, this.now())) return false;
-    if (!token.expiry) return true;
-    return Date.parse(token.expiry) - this.now().getTime() > this.options.refreshBufferMs;
+    if (
+      token.expiry &&
+      Date.parse(token.expiry) - this.now().getTime() <= this.options.refreshBufferMs
+    ) {
+      return false;
+    }
+    return (await this.provider.canReuse?.(token)) ?? true;
   }
 
   private async withLock<T>(action: () => Promise<T>): Promise<T> {

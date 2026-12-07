@@ -6,10 +6,11 @@ import {
   TabsList,
   TabsTrigger,
 } from "@databricks/appkit-ui/react";
-import type { BrandContext } from "@dbx-tools/shared-core";
+import { toSlugWithOptions, type BrandContext } from "@dbx-tools/shared-core";
 import type { BrandPackage, RepairBrandIconRequest } from "@dbx-tools/shared-generator";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
-import { ArrowUpRight, LoaderCircle } from "lucide-react";
+import { downloadFile } from "@dbx-tools/ui-mastra/support";
+import { ArrowUpRight, DownloadIcon, LoaderCircle } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 interface BrandAssetPreviewProps {
@@ -55,7 +56,6 @@ export function BrandPackagePreview({
   repairIconError,
 }: BrandPackagePreviewProps) {
   const titleId = useId();
-  const [jsonOpen, setJsonOpen] = useState(false);
   const assets = [
     { label: "Logo", field: "logo.light", source: brand.assets.logo.light },
     ...(brand.assets.logo.dark
@@ -72,6 +72,15 @@ export function BrandPackagePreview({
       ? [{ name, value }]
       : Object.entries(value).map(([role, color]) => ({ name: `${name}.${role}`, value: color })),
   );
+  const jsonLabel = brandPackage ? "package" : "brand";
+  const downloadJson = () => {
+    const stem = toSlugWithOptions({ maxLength: 60 }, brand.name) || "brand";
+    downloadFile(
+      `${stem}-${jsonLabel}.json`,
+      `${JSON.stringify(brandPackage ?? brand, null, 2)}\n`,
+      "application/json;charset=utf-8",
+    );
+  };
 
   return (
     <BrandProvider context={brand}>
@@ -96,6 +105,17 @@ export function BrandPackagePreview({
               <TabsTrigger value="voice">Voice</TabsTrigger>
               {brandPackage ? <TabsTrigger value="sources">Sources</TabsTrigger> : null}
             </TabsList>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="brand-json-download"
+              aria-label={`Download ${jsonLabel} JSON`}
+              title={`Download ${jsonLabel} JSON`}
+              onClick={downloadJson}
+            >
+              <DownloadIcon className="size-4" aria-hidden="true" />
+            </Button>
           </div>
 
           <TabsContent value="overview" className="brand-preview-panel">
@@ -130,12 +150,16 @@ export function BrandPackagePreview({
                 className="brand-identity-color"
                 style={{ background: brand.colors.primary, color: brand.colors.background }}
               >
-                <div
-                  className="flex size-14 items-center justify-center rounded-xl"
-                  style={{ background: brand.colors.background }}
-                >
-                  <BrandIcon mode="light" className="size-10 object-contain" />
-                </div>
+                {brand.assets.icon.onPrimary === "direct" ? (
+                  <BrandIcon mode="light" className="size-14 object-contain" />
+                ) : (
+                  <div
+                    className="flex size-14 items-center justify-center rounded-xl"
+                    style={{ background: brand.colors.background }}
+                  >
+                    <BrandIcon mode="light" className="size-10 object-contain" />
+                  </div>
+                )}
                 <div className="space-y-1 font-mono text-xs">
                   <p>Primary</p>
                   <p>{brand.colors.primary.toUpperCase()}</p>
@@ -355,19 +379,6 @@ export function BrandPackagePreview({
             </TabsContent>
           ) : null}
         </Tabs>
-        <details
-          className="brand-json-disclosure"
-          onToggle={(event) => setJsonOpen(event.currentTarget.open)}
-        >
-          <summary className="cursor-pointer font-medium">
-            {brandPackage ? "View package JSON" : "View brand JSON"}
-          </summary>
-          {jsonOpen ? (
-            <pre className="mt-3 max-h-96 overflow-auto rounded-lg bg-muted/40 p-4 text-xs">
-              <code>{JSON.stringify(brandPackage ?? brand, null, 2)}</code>
-            </pre>
-          ) : null}
-        </details>
       </section>
     </BrandProvider>
   );

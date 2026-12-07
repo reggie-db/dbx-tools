@@ -42,6 +42,7 @@ import {
   endpointCapabilities,
   image,
   modelCatalog,
+  modelCatalogPolicyRecordFor,
   policy,
   selection,
 } from "@dbx-tools/model";
@@ -202,6 +203,8 @@ export interface BuildModelOverrides {
   optimizeFor?: ModelOptimization;
   /** Require documented structured-output support for the selected endpoint. */
   requiresStructuredOutput?: boolean;
+  /** Require published support for image inputs. */
+  requiresImageInput?: boolean;
   /** Arbitrary request, messages, JSON, or text used to build Smart Router task context. */
   smartRouterInput?: unknown;
   /** Explicit workspace client for standalone callers such as CLIs. */
@@ -468,12 +471,19 @@ export async function buildModel(
     );
     return endpointsPromise;
   };
+  const loadEligibleEndpoints = async () => {
+    const endpoints = await loadEndpoints();
+    if (!overrides.requiresImageInput) return endpoints;
+    return endpoints.filter((endpoint) =>
+      modelCatalogPolicyRecordFor(endpoint)?.modalities.input.includes("image"),
+    );
+  };
   if (aiDecideRequested && overrides.modelClass === undefined && smartRouterInput !== undefined) {
     let pending = context.get(MASTRA_AI_DECIDE_RESOLUTION_KEY) as
       Promise<SmartRouterModelResolution> | undefined;
     if (!pending) {
       pending = (async () => {
-        const endpoints = await loadEndpoints();
+        const endpoints = await loadEligibleEndpoints();
         const selected = await withMastraSpan(
           "mastra.model.ai_decide.select",
           { "appkit.mastra.model.candidate_count": endpoints.length },
@@ -511,7 +521,7 @@ export async function buildModel(
       Promise<SmartRouterModelResolution> | undefined;
     if (!pending) {
       pending = (async () => {
-        const endpoints = await loadEndpoints();
+        const endpoints = await loadEligibleEndpoints();
         const candidates = smartRouterCandidates(
           endpoints.filter((endpoint) => endpointCapabilities(endpoint).tools),
           "codex",
@@ -563,7 +573,7 @@ export async function buildModel(
       throw error;
     }
   } else {
-    const endpoints = await loadEndpoints();
+    const endpoints = await loadEligibleEndpoints();
     const resolved = selection.resolveModel(
       endpoints,
       selectionInput(config, requested, overrides.modelClass, serving, overrides),

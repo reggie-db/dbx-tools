@@ -212,28 +212,30 @@ export const ThreadSidebar = ({
                       isActive && "bg-accent text-accent-foreground",
                     )}
                   >
-                    <div className="flex w-full min-w-0 items-center gap-2">
-                      {isStreaming && !isActive ? (
-                        <Loader2Icon
-                          aria-label="Streaming"
-                          className="size-3 shrink-0 animate-spin text-primary"
-                        />
-                      ) : null}
-                      <button
-                        type="button"
-                        data-slot="aui_thread-sidebar-select"
-                        onClick={() => onSelect(thread.id)}
-                        aria-current={isActive ? "page" : undefined}
-                        className="min-w-0 flex-1 cursor-pointer text-left"
-                      >
-                        <OverflowFadeText
-                          data-slot="aui_thread-sidebar-title"
-                          actionInset={hasActions ? 22 : 0}
-                          className="block min-w-0 overflow-hidden whitespace-nowrap"
+                    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        {isStreaming ? (
+                          <Loader2Icon
+                            aria-label="Streaming"
+                            className="size-3 shrink-0 animate-spin text-primary"
+                          />
+                        ) : null}
+                        <button
+                          type="button"
+                          data-slot="aui_thread-sidebar-select"
+                          onClick={() => onSelect(thread.id)}
+                          aria-current={isActive ? "page" : undefined}
+                          className="min-w-0 flex-1 cursor-pointer text-left"
                         >
-                          {threadTitle(thread)}
-                        </OverflowFadeText>
-                      </button>
+                          <OverflowFadeText
+                            data-slot="aui_thread-sidebar-title"
+                            actionInset={hasActions ? 22 : 0}
+                            className="block min-w-0 overflow-hidden whitespace-nowrap"
+                          >
+                            {threadTitle(thread)}
+                          </OverflowFadeText>
+                        </button>
+                      </div>
                       {thread.updatedAt || hasActions ? (
                         <span className="relative flex shrink-0 items-center">
                           {hasActions ? (
@@ -307,21 +309,16 @@ export const ThreadSidebar = ({
                           ) : null}
                         </span>
                       ) : null}
+                      {showActivePreview && isActive && thread.preview ? (
+                        <OverflowFadeText
+                          aria-hidden="true"
+                          data-slot="aui_thread-sidebar-preview"
+                          className="col-start-1 flex h-4 min-w-0 items-center overflow-hidden whitespace-nowrap text-xs leading-4 text-muted-foreground"
+                        >
+                          {thread.preview}
+                        </OverflowFadeText>
+                      ) : null}
                     </div>
-                    {showActivePreview && isActive ? (
-                      <span
-                        aria-hidden="true"
-                        data-slot="aui_thread-sidebar-preview"
-                        className="flex h-4 w-full items-center truncate text-xs leading-4 text-muted-foreground"
-                      >
-                        {thread.preview ??
-                          (!isStreaming ? (
-                            <Loader2Icon className="size-2.5 animate-spin text-muted-foreground/50" />
-                          ) : (
-                            "\u00a0"
-                          ))}
-                      </span>
-                    ) : null}
                   </div>
                 </li>
               );

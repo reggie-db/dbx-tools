@@ -5,13 +5,32 @@ import {
   type BrandGenerationProgressEvent,
 } from "@dbx-tools/shared-generator";
 import sharp from "sharp";
-import { generateBrandPackage, type BrandSynthesisInput } from "../src/generate.ts";
-import type { BrandResearchClient } from "../src/research.ts";
+import {
+  generateBrandPackage,
+  synthesizeBrandPackage,
+  type BrandSynthesisInput,
+} from "../src/generate.ts";
+import type { BrandResearch, BrandResearchClient } from "../src/research.ts";
 import type { GeneratedBrandProfile } from "../src/schema.ts";
 
 const artwork = Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="800"><rect width="1600" height="800" fill="red"/></svg>',
 );
+
+const unavailableClient: BrandResearchClient = {
+  async search() {
+    throw new Error("Unexpected search");
+  },
+  async fetch() {
+    throw new Error("Unexpected fetch");
+  },
+  async fetchAssetPage() {
+    throw new Error("Unexpected asset fetch");
+  },
+  async fetchImage() {
+    throw new Error("Unexpected image fetch");
+  },
+};
 
 const profile: GeneratedBrandProfile = {
   name: "Acme",
@@ -174,6 +193,292 @@ describe("brand package generation", () => {
       assert.ok(progress.some(({ status }) => status === "warning"));
       assert.ok(!progress.some(({ status }) => status === "error"));
       assert.equal(progress.at(-1)?.status, "complete");
+    });
+  }
+
+  it("embeds a verified custom web font in the portable brand JSON", async () => {
+    const fontBytes = new Uint8Array(Buffer.concat([Buffer.from("wOF2"), Buffer.alloc(32, 1)]));
+    const generated = await generateBrandPackage(
+      { name: "Acme", website: "https://acme.example/" },
+      {
+        client: {
+          async search(request) {
+            return {
+              query: request.query,
+              answer: "Acme uses Inter.",
+              model: "test-model",
+              citations: request.query.startsWith("site:")
+                ? []
+                : [{ url: "https://acme.example/" }],
+            };
+          },
+          async fetch(request) {
+            return {
+              url: request.url,
+              status: 200,
+              contentType: "text/html",
+              content: "Acme source.",
+              truncated: false,
+            };
+          },
+          async fetchAssetPage(request) {
+            return {
+              url: request.url,
+              status: 200,
+              contentType: "text/html",
+              content: "<html><body>Acme</body></html>",
+              truncated: false,
+            };
+          },
+          async fetchImage() {
+            throw new Error("No image expected");
+          },
+          async fetchFont(request) {
+            assert.equal(request.url, profile.typography.webFont?.url);
+            return {
+              url: request.url,
+              contentType: "font/woff2",
+              data: fontBytes,
+            };
+          },
+        },
+        synthesize: async () => profile,
+        generateArtwork: async () => undefined,
+        embedFonts: true,
+      },
+    );
+
+    const webFont = generated.brand.typography.webFont;
+    assert.equal(webFont?.family, "Inter");
+    assert.equal(webFont?.format, "woff2");
+    assert.match(webFont?.url ?? "", /^data:font\/woff2;base64,/);
+    assert.deepEqual(
+      Buffer.from(webFont!.url.slice(webFont!.url.indexOf(",") + 1), "base64"),
+      Buffer.from(fontBytes),
+    );
+  });
+
+  it("recovers and embeds a first-party font omitted by structured synthesis", async () => {
+    const fontBytes = new Uint8Array(Buffer.concat([Buffer.from("wOF2"), Buffer.alloc(32, 1)]));
+    const fontUrl = "https://www.aa.example/fonts/american-sans/AmericanSansVar.woff2";
+    const generated = await generateBrandPackage(
+      { name: "American", website: "https://www.aa.example/" },
+      {
+        client: {
+          async search(request) {
+            const mobile = request.query.startsWith("site:");
+            return {
+              query: request.query,
+              answer: mobile ? "No matching app." : `American uses American Sans from ${fontUrl}`,
+              model: "test-model",
+              citations: mobile ? [] : [{ url: "https://www.aa.example/" }],
+            };
+          },
+          async fetch(request) {
+            return {
+              url: request.url,
+              status: 200,
+              contentType: "text/html",
+              content: "American source.",
+              truncated: false,
+            };
+          },
+          async fetchAssetPage(request) {
+            return {
+              url: request.url,
+              status: 200,
+              contentType: "text/html",
+              content: "<html><body>American</body></html>",
+              truncated: false,
+            };
+          },
+          async fetchImage() {
+            throw new Error("No image expected");
+          },
+          async fetchFont(request) {
+            assert.equal(request.url, fontUrl);
+            return { url: request.url, contentType: "font/woff2", data: fontBytes };
+          },
+        },
+        synthesize: async () => ({
+          ...profile,
+          name: "American",
+          shortName: "American",
+          typography: {
+            sans: '"American Sans", "AmericanSans", Arial, sans-serif',
+            mono: profile.typography.mono,
+          },
+          links: { website: "https://www.aa.example/" },
+        }),
+        generateArtwork: async () => undefined,
+        embedFonts: true,
+      },
+    );
+
+    assert.equal(generated.brand.typography.webFont?.family, "American Sans");
+    assert.equal(generated.brand.typography.webFont?.format, "woff2");
+    assert.match(generated.brand.typography.webFont?.url ?? "", /^data:font\/woff2;base64,/);
+  });
+
+  it("compares official and mobile candidates before promoting the selected icon", async () => {
+    const officialSource = await sharp({
+      create: { width: 32, height: 32, channels: 4, background: "#ff0000" },
+    })
+      .png()
+      .toBuffer();
+    const mobileSource = await sharp({
+      create: { width: 512, height: 512, channels: 4, background: "#0000ff" },
+    })
+      .png()
+      .toBuffer();
+    const officialDataUrl = `data:image/png;base64,${officialSource.toString("base64")}`;
+    const research: BrandResearch = {
+      answer: "Acme brand evidence.",
+      model: "test-model",
+      sources: [
+        {
+          url: "https://acme.example/",
+          fetched: true,
+          content: `Acme ${profile.typography.webFont?.url}`,
+        },
+      ],
+      officialPageUrl: "https://acme.example/",
+      assets: {
+        logo: { light: officialDataUrl },
+        icon: { light: officialDataUrl },
+        favicon: officialDataUrl,
+      },
+      officialIcon: {
+        url: "https://acme.example/favicon-32.png",
+        role: "icon",
+        contentType: "image/png",
+        data: officialSource,
+        sourceWidth: 32,
+        sourceHeight: 32,
+        sourceHasAlpha: true,
+      },
+      visualReferences: [
+        {
+          platform: "ios",
+          appName: "Acme",
+          pageUrl: "https://apps.apple.com/acme",
+          images: [
+            {
+              url: "https://cdn.example/acme-512.png",
+              role: "icon",
+              contentType: "image/png",
+              data: mobileSource,
+              sourceWidth: 512,
+              sourceHeight: 512,
+              sourceHasAlpha: true,
+            },
+          ],
+        },
+      ],
+    };
+
+    const generated = await synthesizeBrandPackage(
+      { name: "Acme", website: "https://acme.example/" },
+      research,
+      {
+        client: unavailableClient,
+        synthesize: async () => profile,
+        generateArtwork: async () => undefined,
+        selectIcon: async ({ candidates }) => {
+          assert.deepEqual(
+            candidates.map(({ source, width, height, hasAlpha }) => ({
+              source,
+              width,
+              height,
+              hasAlpha,
+            })),
+            [
+              { source: "official", width: 32, height: 32, hasAlpha: true },
+              { source: "ios", width: 512, height: 512, hasAlpha: true },
+            ],
+          );
+          const image = candidates[1]?.image;
+          return image ? { image, onPrimary: "direct" } : undefined;
+        },
+      },
+    );
+
+    assert.equal(generated.brand.assets.logo.light, officialDataUrl);
+    assert.notEqual(generated.brand.assets.icon.light, officialDataUrl);
+    const selected = await sharp(
+      Buffer.from(generated.brand.assets.icon.light.split(",")[1]!, "base64"),
+    )
+      .resize(1, 1)
+      .raw()
+      .toBuffer();
+    assert.ok(selected[2]! > selected[0]!);
+  });
+
+  for (const outcome of ["reject", "error"] as const) {
+    it(`keeps official artwork when icon selection returns ${outcome}`, async () => {
+      const officialSource = await sharp({
+        create: { width: 64, height: 64, channels: 4, background: "#ff0000" },
+      })
+        .png()
+        .toBuffer();
+      const officialDataUrl = `data:image/png;base64,${officialSource.toString("base64")}`;
+      const research: BrandResearch = {
+        answer: "Acme brand evidence.",
+        model: "test-model",
+        sources: [
+          {
+            url: "https://acme.example/",
+            fetched: true,
+            content: `Acme ${profile.typography.webFont?.url}`,
+          },
+        ],
+        officialPageUrl: "https://acme.example/",
+        assets: {
+          logo: { light: officialDataUrl },
+          icon: { light: officialDataUrl },
+          favicon: officialDataUrl,
+        },
+        officialIcon: {
+          url: "https://acme.example/favicon.png",
+          role: "icon",
+          contentType: "image/png",
+          data: officialSource,
+          sourceWidth: 64,
+          sourceHeight: 64,
+        },
+        visualReferences: [
+          {
+            platform: "android",
+            appName: "Acme",
+            pageUrl: "https://play.google.com/store/apps/details?id=acme",
+            images: [
+              {
+                url: "https://cdn.example/android.png",
+                role: "icon",
+                contentType: "image/png",
+                data: officialSource,
+                sourceWidth: 512,
+                sourceHeight: 512,
+              },
+            ],
+          },
+        ],
+      };
+      const generated = await synthesizeBrandPackage(
+        { name: "Acme", website: "https://acme.example/" },
+        research,
+        {
+          client: unavailableClient,
+          synthesize: async () => profile,
+          generateArtwork: async () => undefined,
+          selectIcon: async () => {
+            if (outcome === "error") throw new Error("Image understanding unavailable");
+            return undefined;
+          },
+        },
+      );
+
+      assert.deepEqual(generated.brand.assets, research.assets);
     });
   }
 
@@ -455,14 +760,16 @@ describe("brand package generation", () => {
     );
     for (const reference of synthesisInput!.research.visualReferences) {
       const image = reference.images[0]!;
-      assert.equal(image.contentType, "image/jpeg");
+      assert.equal(image.contentType, "image/png");
+      assert.equal(image.sourceWidth, 1600);
+      assert.equal(image.sourceHeight, 800);
       const metadata = await sharp(image.data).metadata();
       assert.equal(metadata.width, 1024);
       assert.equal(metadata.height, 512);
       const packaged = generated.visualReferences.find(
         ({ platform }) => platform === reference.platform,
       )!.images[0]!;
-      assert.match(packaged.dataUrl!, /^data:image\/jpeg;base64,/);
+      assert.match(packaged.dataUrl!, /^data:image\/png;base64,/);
       assert.deepEqual(
         Buffer.from(packaged.dataUrl!.split(",")[1]!, "base64"),
         Buffer.from(image.data!),
@@ -474,8 +781,8 @@ describe("brand package generation", () => {
         contentType: images[0]?.contentType,
       })),
       [
-        { platform: "ios", contentType: "image/jpeg" },
-        { platform: "android", contentType: "image/jpeg" },
+        { platform: "ios", contentType: "image/png" },
+        { platform: "android", contentType: "image/png" },
       ],
     );
   });

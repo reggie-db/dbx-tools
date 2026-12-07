@@ -40,6 +40,21 @@ describe("brand asset discovery", () => {
     assert.equal(assets.favicon, "https://example.com/assets/icon.svg");
   });
 
+  it("selects the highest-resolution declared favicon", () => {
+    const assets = discoverBrandAssets(
+      `
+        <link rel="icon" sizes="16x16" href="/favicon-16.png">
+        <link rel="icon" sizes="32x32" href="/favicon-32.png">
+        <link rel="apple-touch-icon" sizes="180x180" href="/touch-icon.png">
+        <link rel="icon" sizes="192x192" href="/favicon-192.png">
+      `,
+      "https://example.com/",
+    );
+
+    assert.equal(assets.icon.light, "https://example.com/favicon-192.png");
+    assert.equal(assets.favicon, "https://example.com/favicon-192.png");
+  });
+
   it("falls back to the official origin favicon without dbx-tools artwork", () => {
     const assets = discoverBrandAssets("<html></html>", "https://example.com/about");
     assert.deepEqual(assets, {
@@ -56,6 +71,18 @@ describe("brand asset discovery", () => {
     );
     assert.equal(assets.icon.light, "https://example.com/assets/brand.png");
     assert.equal(assets.favicon, "https://example.com/assets/brand.png");
+  });
+
+  it("ignores cross-site edge-provider artwork from an official-page response", () => {
+    const assets = discoverBrandAssets(
+      '<meta property="og:image" content="https://www.akamai.com/site/logo.svg">',
+      "https://www.aa.com/homePage.do",
+    );
+    assert.deepEqual(assets, {
+      icon: { light: "https://www.aa.com/favicon.ico" },
+      logo: { light: "https://www.aa.com/favicon.ico" },
+      favicon: "https://www.aa.com/favicon.ico",
+    });
   });
 });
 
@@ -90,10 +117,51 @@ describe("mobile app visual discovery", () => {
     assert.equal(visuals.iconUrl, "https://apps.apple.com/icon.png");
     assert.deepEqual(visuals.imageUrls, [
       "https://apps.apple.com/icon.png",
-      "https://apps.apple.com/small.png",
       "https://apps.apple.com/large.png",
+      "https://apps.apple.com/small.png",
       "https://cdn.example/screen-one.webp",
       "https://cdn.example/screen-two.webp",
+    ]);
+  });
+
+  it("extracts the largest Apple picture icon instead of its placeholder image", () => {
+    const visuals = discoverMobileAppVisuals(
+      `
+        <meta property="og:title" content="American Airlines on the App Store">
+        <img alt="" class="capability-icon" src="/assets/images/supports/supports-Wallet@2x.png">
+        <picture class="artwork-component">
+          <source sizes="200px" srcset="https://is1-ssl.mzstatic.com/image/thumb/app/200x200Icon.webp 200w, https://is1-ssl.mzstatic.com/image/thumb/app/400x400Icon.webp 400w" type="image/webp">
+          <img alt="" class="artwork-component__image" src="/assets/artwork/1x1.gif" width="200" height="200">
+        </picture>
+      `,
+      "https://apps.apple.com/us/app/american-airlines/id382698565",
+    );
+
+    assert.equal(visuals.iconUrl, "https://is1-ssl.mzstatic.com/image/thumb/app/400x400Icon.webp");
+    assert.deepEqual(visuals.imageUrls, [
+      "https://is1-ssl.mzstatic.com/image/thumb/app/400x400Icon.webp",
+    ]);
+  });
+
+  it("keeps only the primary Google Play icon and labeled screenshots", () => {
+    const visuals = discoverMobileAppVisuals(
+      `
+        <meta property="og:title" content="American Airlines - Apps on Google Play">
+        <img alt="Icon image" itemprop="image" src="https://play-lh.googleusercontent.com/app=w480-h960-rw">
+        <img alt="Share icon" src="https://play-lh.googleusercontent.com/share=s40-rw">
+        <img alt="Icon image" src="https://play-lh.googleusercontent.com/related=s40-rw">
+        <img alt="Content rating" itemprop="image" src="https://play-lh.googleusercontent.com/rating=s76-rw">
+        <img alt="Screenshot 1 of 2" itemprop="image" src="https://play-lh.googleusercontent.com/screen-one=w1052-h592-rw">
+        <img alt="Screenshot 2 of 2" itemprop="image" src="https://play-lh.googleusercontent.com/screen-two=w1052-h592-rw">
+      `,
+      "https://play.google.com/store/apps/details?id=com.aa.android",
+    );
+
+    assert.equal(visuals.iconUrl, "https://play-lh.googleusercontent.com/app=w480-h960-rw");
+    assert.deepEqual(visuals.imageUrls, [
+      "https://play-lh.googleusercontent.com/app=w480-h960-rw",
+      "https://play-lh.googleusercontent.com/screen-one=w1052-h592-rw",
+      "https://play-lh.googleusercontent.com/screen-two=w1052-h592-rw",
     ]);
   });
 

@@ -37,6 +37,7 @@
     "@dbx-tools/shared-generator": "workspace:*",
     "@dbx-tools/shared-genie": "workspace:*",
     "@dbx-tools/shared-mastra": "workspace:*",
+    "@dbx-tools/shared-model": "workspace:*",
     "@mastra/core": "catalog:",
     "ai": "catalog:",
     "cheerio": "catalog:",

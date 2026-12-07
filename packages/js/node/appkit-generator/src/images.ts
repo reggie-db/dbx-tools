@@ -11,6 +11,7 @@ const IMAGE_BOUNDS = {
   logo: { width: 1200, height: 600 },
   icon: { width: 256, height: 256 },
   favicon: { width: 64, height: 64 },
+  iconReference: { width: 1024, height: 1024 },
   reference: { width: 1024, height: 1024 },
 } as const;
 

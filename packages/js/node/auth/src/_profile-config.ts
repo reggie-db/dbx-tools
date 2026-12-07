@@ -375,10 +375,11 @@ export function listDatabricksProfiles(
 export function resolveDatabricksProfile(
   options: DatabricksAuthOptions,
   environment: Environment = process.env,
+  refresh = false,
 ): DatabricksProfile {
   const inApp = isDatabricksAppEnv({ ...environment });
   const configPath = resolveConfigFile(options.configFile, environment);
-  const config = loadConfig(options.configFile, false, environment);
+  const config = loadConfig(options.configFile, refresh, environment);
   const optionProfile = stringUtils.trimToUndefined(options.profile);
   const configuredEnvironmentProfile = stringUtils.trimToUndefined(
     environment.DATABRICKS_CONFIG_PROFILE,

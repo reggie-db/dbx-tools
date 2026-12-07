@@ -88,6 +88,7 @@ function BrandEmailPreview() {
   const siteEmailBrand = emailBrandFromContext(context, {
     light: resolveAsset(icon.light),
     ...(icon.dark ? { dark: resolveAsset(icon.dark) } : {}),
+    ...(icon.onPrimary ? { onPrimary: icon.onPrimary } : {}),
   });
   return (
     <section className="max-w-3xl space-y-3" aria-label="Example email">

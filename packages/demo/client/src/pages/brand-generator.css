@@ -86,8 +86,7 @@
 }
 
 .brand-research-options summary,
-.brand-request-details summary,
-.brand-json-disclosure summary {
+.brand-request-details summary {
   display: flex;
   min-height: 2.75rem;
   align-items: center;
@@ -99,8 +98,7 @@
 }
 
 .brand-research-options summary::-webkit-details-marker,
-.brand-request-details summary::-webkit-details-marker,
-.brand-json-disclosure summary::-webkit-details-marker {
+.brand-request-details summary::-webkit-details-marker {
   display: none;
 }
 
@@ -204,6 +202,10 @@
   background: transparent;
   color: var(--foreground);
   box-shadow: inset 0 -2px 0 var(--foreground);
+}
+
+.brand-json-download {
+  flex: 0 0 auto;
 }
 
 .brand-preview-panel[data-state="active"] {
@@ -332,25 +334,9 @@
 
 .brand-text-link:hover,
 .brand-research-options summary:hover,
-.brand-request-details summary:hover,
-.brand-json-disclosure summary:hover {
+.brand-request-details summary:hover {
   color: var(--foreground);
   text-decoration-color: currentColor;
-}
-
-.brand-json-disclosure {
-  min-width: 0;
-  border-top: 1px solid var(--border);
-}
-
-.brand-json-disclosure summary::after {
-  content: "+";
-  margin-left: auto;
-  font-size: 1rem;
-}
-
-.brand-json-disclosure[open] summary::after {
-  content: "−";
 }
 
 @container (max-width: 720px) {

@@ -37,7 +37,7 @@ export { compileGeneratorTableSql, compileMetricValidationSql, executeGeneratorS
 export { BRAND_CACHE_TTL_SECONDS, BRAND_CACHE_VERSION, BRAND_HISTORY_LIMIT, BRAND_HISTORY_TTL_SECONDS, BRAND_HISTORY_VERSION, BRAND_GENERATION_ATTEMPTS, brandGenerationSettings } from "./src/defaults.ts";
 export type { BrandExecuteConfig, BrandExecutionSettings } from "./src/defaults.ts";
 export { BRAND_SYNTHESIS_INSTRUCTIONS, brandSynthesisPrompt, synthesizeBrandProfile, generateBrandPackage, synthesizeBrandPackage } from "./src/generate.ts";
-export type { BrandSynthesisInput, BrandSynthesizer, GenerateBrandPackageOptions } from "./src/generate.ts";
+export type { BrandIconCandidate, BrandIconSelectionInput, BrandIconSelector, BrandSynthesisInput, BrandSynthesizer, GenerateBrandPackageOptions } from "./src/generate.ts";
 export { buildGeneratorGenieSpace, createGeneratorGenieSpace } from "./src/genie.ts";
 export type { CreateGeneratorGenieInput } from "./src/genie.ts";
 export { normalizeBrandImage, normalizeGeneratedBrandIcon } from "./src/images.ts";

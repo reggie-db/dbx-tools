@@ -233,6 +233,7 @@ export const NODE_PACKAGE_SPECS = [
       "shared-generator",
       "shared-genie",
       "shared-mastra",
+      "shared-model",
     ],
     catalogDeps: [
       "@databricks/appkit",

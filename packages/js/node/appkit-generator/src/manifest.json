@@ -44,6 +44,10 @@
           "maximum": 20000,
           "description": "Maximum readable characters retained per source. Default 8000."
         },
+        "embedFonts": {
+          "type": "boolean",
+          "description": "Download and embed verified first-party web fonts in portable brand JSON. Default false. Env: GENERATOR_EMBED_FONTS."
+        },
         "timeoutMs": {
           "type": "integer",
           "minimum": 1,

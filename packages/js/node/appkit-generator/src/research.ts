@@ -7,6 +7,8 @@
 
 import type {
   WebAssetPageFetchRequest,
+  WebFontFetchRequest,
+  WebFontFetchResult,
   WebImageFetchRequest,
   WebImageFetchResult,
   WebFetchRequest,
@@ -29,6 +31,7 @@ import {
 } from "./assets.ts";
 import { normalizeBrandImage } from "./images.ts";
 import { brandRequestSubject } from "./schema.ts";
+import sharp from "sharp";
 
 const logger = log.logger("brand/research");
 
@@ -57,6 +60,8 @@ export interface BrandResearchClient {
   fetchAssetPage(request: WebAssetPageFetchRequest, signal?: AbortSignal): Promise<WebFetchResult>;
   /** Fetch one image for multimodal research and package export. */
   fetchImage(request: WebImageFetchRequest, signal?: AbortSignal): Promise<WebImageFetchResult>;
+  /** Fetch one verified public font for self-contained package export. */
+  fetchFont?(request: WebFontFetchRequest, signal?: AbortSignal): Promise<WebFontFetchResult>;
 }
 
 /** Research options controlling bounded page reads. */
@@ -112,6 +117,8 @@ export interface BrandResearch {
   officialPageHtml?: string;
   /** Downloaded, normalized official or app-store artwork stored as base64 data URLs. */
   assets?: DiscoveredBrandAssets;
+  /** Downloaded official-site icon retained for final visual comparison. */
+  officialIcon?: BrandResearchVisualImage;
   /** iOS and Android app-store references used as supplemental visual research. */
   visualReferences: BrandResearchVisualReference[];
 }
@@ -123,6 +130,12 @@ export interface BrandResearchVisualImage {
   role?: "icon" | "reference";
   contentType?: string;
   data?: Uint8Array;
+  /** Pixel width before bounded normalization, when readable. */
+  sourceWidth?: number;
+  /** Pixel height before bounded normalization, when readable. */
+  sourceHeight?: number;
+  /** Whether the downloaded source format exposed an alpha channel. */
+  sourceHasAlpha?: boolean;
 }
 
 /** Mobile-store page plus downloaded visual references. */
@@ -140,7 +153,9 @@ export function brandResearchQuery(request: BrandGenerationRequest): string {
     Prefer first-party sources and cite the official website first. Identify
     the canonical and short names, current tagline, plain-language
     description, audiences, writing tone, brand colors as hex values,
-    typography, documentation, source repository, logo, icon, and favicon.
+    typography, documentation, source repository, logo, icon, and favicon. If
+    the official site serves a custom web font, include its direct first-party
+    HTTPS WOFF2, WOFF, TTF, or OTF file URL plus the font family and format.
     Distinguish documented facts from reasonable visual inferences.
   `);
 }
@@ -215,11 +230,19 @@ async function researchMobileStore(
             url,
           });
           const image = await client.fetchImage({ url }, signal);
-          const normalized = await normalizeBrandImage(image.data, "reference", signal);
+          const metadata = await sharp(image.data).metadata();
+          const normalized = await normalizeBrandImage(
+            image.data,
+            role === "icon" ? "iconReference" : "reference",
+            signal,
+          );
           return {
             url: image.url,
             role,
             ...normalized,
+            ...(metadata.width ? { sourceWidth: metadata.width } : {}),
+            ...(metadata.height ? { sourceHeight: metadata.height } : {}),
+            ...(metadata.hasAlpha !== undefined ? { sourceHasAlpha: metadata.hasAlpha } : {}),
           };
         } catch (error) {
           signal?.throwIfAborted();
@@ -529,6 +552,21 @@ export async function researchBrand(
   const officialPageUrl = officialHtml?.url ?? official.url;
   const discovered = discoverBrandAssets(officialHtml?.content ?? "", officialPageUrl);
   const downloads = new Map<string, ReturnType<BrandResearchClient["fetchImage"]>>();
+  const downloaded = async (url: string): Promise<{ data: Uint8Array; resolvedUrl: string }> => {
+    if (url.startsWith("data:image/svg+xml;base64,")) {
+      return {
+        data: Buffer.from(url.slice(url.indexOf(",") + 1), "base64"),
+        resolvedUrl: officialPageUrl,
+      };
+    }
+    let download = downloads.get(url);
+    if (!download) {
+      download = client.fetchImage({ url }, signal);
+      downloads.set(url, download);
+    }
+    const image = await download;
+    return { data: image.data, resolvedUrl: image.url };
+  };
   const embedded = async (url: string, purpose: "logo" | "icon" | "favicon") => {
     const inline = url.startsWith("data:image/svg+xml;base64,");
     const progressUrl = inline ? officialPageUrl : url;
@@ -540,17 +578,7 @@ export async function researchBrand(
         message: `Downloading brand ${purpose}`,
         url: progressUrl,
       });
-      let data: Uint8Array;
-      if (inline) {
-        data = Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
-      } else {
-        let download = downloads.get(url);
-        if (!download) {
-          download = client.fetchImage({ url }, signal);
-          downloads.set(url, download);
-        }
-        data = (await download).data;
-      }
+      const { data } = await downloaded(url);
       const normalized = await normalizeBrandImage(data, purpose, signal);
       return `data:${normalized.contentType};base64,${Buffer.from(normalized.data).toString("base64")}`;
     } catch (error) {
@@ -570,10 +598,32 @@ export async function researchBrand(
       return undefined;
     }
   };
-  const [logo, icon, favicon] = await Promise.all([
+  const officialIcon = async (): Promise<BrandResearchVisualImage | undefined> => {
+    try {
+      const { data, resolvedUrl } = await downloaded(discovered.icon.light);
+      const metadata = await sharp(data)
+        .metadata()
+        .catch(() => undefined);
+      const normalized = await normalizeBrandImage(data, "iconReference", signal);
+      return {
+        url: resolvedUrl,
+        role: "icon",
+        ...normalized,
+        ...(metadata?.width ? { sourceWidth: metadata.width } : {}),
+        ...(metadata?.height ? { sourceHeight: metadata.height } : {}),
+        ...(metadata?.hasAlpha !== undefined ? { sourceHasAlpha: metadata.hasAlpha } : {}),
+      };
+    } catch (error) {
+      signal?.throwIfAborted();
+      logger.debug("official-icon-reference-unavailable", { error: toError(error) });
+      return undefined;
+    }
+  };
+  const [logo, icon, favicon, officialIconReference] = await Promise.all([
     embedded(discovered.logo.light, "logo"),
     embedded(discovered.icon.light, "icon"),
     embedded(discovered.favicon, "favicon"),
+    officialIcon(),
   ]);
   const appIcon = visualReferences
     .flatMap((reference) => reference.images)
@@ -618,6 +668,7 @@ export async function researchBrand(
     sources,
     officialPageUrl,
     ...(assets ? { assets } : {}),
+    ...(officialIconReference ? { officialIcon: officialIconReference } : {}),
     ...(officialHtml ? { officialPageHtml: officialHtml.content } : {}),
     visualReferences,
   };

@@ -46,4 +46,5 @@ export interface TokenProvider {
   login(timeoutMs: number): Promise<Token>;
   refresh(token: Token): Promise<Token>;
   canAuthenticateSilently(): boolean;
+  canReuse?(token: Token): boolean | Promise<boolean>;
 }
