@@ -63,7 +63,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "0.11.35",
+  "version": "0.11.36",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [
