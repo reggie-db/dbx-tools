@@ -2,10 +2,16 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { format, resolveConfig } from "prettier";
 
 const root = process.cwd();
 const artifactRoot = "openspec/changes/audit-repository-ownership-and-quality";
+const reviewFilename = "reviews.md";
 const output = resolve(root, artifactRoot);
+const markdownOptions = {
+  ...(await resolveConfig(`${output}/coverage.md`)),
+  parser: "markdown",
+};
 const git = (...arguments_) =>
   execFileSync("git", arguments_, { cwd: root, encoding: "utf8" }).trim();
 const tracked = git("ls-files", "-z").split("\0").filter(Boolean);
@@ -100,46 +106,49 @@ const dependencyList = (dependencies = {}) =>
     .join(", ") || "None";
 writeFileSync(
   `${output}/owners.md`,
-  [
-    "# Owner Graph",
-    "",
-    "Snapshot: December 6, 2026. Generated from the current tracked and untracked manifests, including the new AppKit tunnel adapter. Manifests are views of the named Projen owner, not independent configuration sources. Installed runtime/API details were inspected for findings, not exhaustively for every external dependency.",
-    "",
-    "| Package / root | Declaration owner | Runtime dependencies | Peer dependencies (optional marked) | Development dependencies | Published exports |",
-    "| --- | --- | --- | --- | --- | --- |",
-    ...packages.map(
-      (owner) =>
-        `| \`${owner.name}\` / \`${owner.path}\` | \`${sourceOwner(owner.path)}\` | ${dependencyList(owner.dependencies)} | ${
-          Object.entries(owner.peerDependencies ?? {})
-            .map(
-              ([name, version]) =>
-                `${name}@${version}${owner.peerDependenciesMeta?.[name]?.optional ? " (optional)" : ""}`,
-            )
-            .join(", ") || "None"
-        } | ${dependencyList(owner.devDependencies)} | ${
-          Object.keys(owner.publishConfig?.exports ?? owner.exports ?? {})
-            .map((key) => `\`${key}\``)
-            .join(", ") || "None"
-        } |`,
-    ),
-    "",
-    "## Non-JavaScript Owners",
-    "",
-    "- `packages/py/graphiti`: `projenrc/python.ts`, Graphiti patches, Python binding/sync owners; generated synced Graphiti and Postgraph boundaries remain distinct from repository compositions.",
-    "- `packages/py/node-runtime`: `projenrc/python.ts`, runtime bundle builder and shim sources; generated `runtime.js` is derived output.",
-    "- Root private package, task graph, catalog and uv workspace: `.projenrc.ts`, `projenrc/catalog.ts`, `projenrc/tasks.ts`, `projenrc/python.ts`; reusable behavior belongs to `projen/src` and `projen/tasks`.",
-    "- Root/package docs and generated CLI/API/agent references: `docs/scripts`, owning READMEs/parsers/schemas; active change lifecycle: `openspec`.",
-    "- `.github`/publication/deployment: `projenrc/release.ts` and existing reusable Projen release owners. Branding: `projenrc/branding.ts` and tracked branding inputs; the later user update includes dirty brand/generator work after owner review unless completely unfinished.",
-    "",
-    "## Contract Seams",
-    "",
-    "- Shared contracts -> runtime -> AppKit adapter -> UI/CLI consumers. Each producer schema/type owns its defaults, route strings and wire semantics; consumers derive subsets instead of mirroring it.",
-    "- Host processes/filesystem/configuration: `@dbx-tools/core`; dependency-free browser utilities: `@dbx-tools/shared-core`; credential lifecycle: auth; outbound credential application: auth-fetch.",
-    "- Tunnel transport/auth runtime: tunnel; native plugin/resource/cache mounting: appkit-tunnel; CLI route-store orchestration: consolidated CLI. Optional SMTP delivery does not make email a mandatory transport dependency.",
-    "",
-    "The graph accounts for declarations and exports; it does not claim every dependency edge has received behavioral or security review.",
-    "",
-  ].join("\n"),
+  await format(
+    [
+      "# Owner Graph",
+      "",
+      "Snapshot: December 6, 2026. Generated from the current tracked and untracked manifests, including the new AppKit tunnel adapter. Manifests are views of the named Projen owner, not independent configuration sources. Installed runtime/API details were inspected for findings, not exhaustively for every external dependency.",
+      "",
+      "| Package / root | Declaration owner | Runtime dependencies | Peer dependencies (optional marked) | Development dependencies | Published exports |",
+      "| --- | --- | --- | --- | --- | --- |",
+      ...packages.map(
+        (owner) =>
+          `| \`${owner.name}\` / \`${owner.path}\` | \`${sourceOwner(owner.path)}\` | ${dependencyList(owner.dependencies)} | ${
+            Object.entries(owner.peerDependencies ?? {})
+              .map(
+                ([name, version]) =>
+                  `${name}@${version}${owner.peerDependenciesMeta?.[name]?.optional ? " (optional)" : ""}`,
+              )
+              .join(", ") || "None"
+          } | ${dependencyList(owner.devDependencies)} | ${
+            Object.keys(owner.publishConfig?.exports ?? owner.exports ?? {})
+              .map((key) => `\`${key}\``)
+              .join(", ") || "None"
+          } |`,
+      ),
+      "",
+      "## Non-JavaScript Owners",
+      "",
+      "- `packages/py/graphiti`: `projenrc/python.ts`, Graphiti patches, Python binding/sync owners; generated synced Graphiti and Postgraph boundaries remain distinct from repository compositions.",
+      "- `packages/py/node-runtime`: `projenrc/python.ts`, runtime bundle builder and shim sources; generated `runtime.js` is derived output.",
+      "- Root private package, task graph, catalog and uv workspace: `.projenrc.ts`, `projenrc/catalog.ts`, `projenrc/tasks.ts`, `projenrc/python.ts`; reusable behavior belongs to `projen/src` and `projen/tasks`.",
+      "- Root/package docs and generated CLI/API/agent references: `docs/scripts`, owning READMEs/parsers/schemas; active change lifecycle: `openspec`.",
+      "- `.github`/publication/deployment: `projenrc/release.ts` and existing reusable Projen release owners. Branding: `projenrc/branding.ts` and tracked branding inputs; the later user update includes dirty brand/generator work after owner review unless completely unfinished.",
+      "",
+      "## Contract Seams",
+      "",
+      "- Shared contracts -> runtime -> AppKit adapter -> UI/CLI consumers. Each producer schema/type owns its defaults, route strings and wire semantics; consumers derive subsets instead of mirroring it.",
+      "- Host processes/filesystem/configuration: `@dbx-tools/core`; dependency-free browser utilities: `@dbx-tools/shared-core`; credential lifecycle: auth; outbound credential application: auth-fetch.",
+      "- Tunnel transport/auth runtime: tunnel; native plugin/resource/cache mounting: appkit-tunnel; CLI route-store orchestration: consolidated CLI. Optional SMTP delivery does not make email a mandatory transport dependency.",
+      "",
+      "The graph accounts for declarations and exports; it does not claim every dependency edge has received behavioral or security review.",
+      "",
+    ].join("\n"),
+    markdownOptions,
+  ),
 );
 const reviewedPaths = new Map();
 for (const line of readFileSync(`${output}/reviewed-paths.tsv`, "utf8")
@@ -151,7 +160,7 @@ for (const line of readFileSync(`${output}/reviewed-paths.tsv`, "utf8")
 }
 const units = [...new Set(rows.map((row) => row.unit))].sort();
 const reviews = new Map(
-  readFileSync(`${output}/reviews.md`, "utf8")
+  readFileSync(`${output}/${reviewFilename}`, "utf8")
     .split("\n")
     .filter((line) => line.startsWith("| `"))
     .map((line) => {
@@ -180,94 +189,97 @@ const sourceReviewed = [...reviewedPaths].filter(
     !path.includes("/tests/") &&
     record.depth === "full-body",
 ).length;
-const reportHashes = ["reviews.md", "reviewed-paths.tsv", "preservation.md"];
+const reportHashes = [reviewFilename, "reviewed-paths.tsv", "preservation.md"];
 writeFileSync(
   `${output}/coverage.md`,
-  [
-    "# Coverage",
-    "",
-    "Snapshot: December 6, 2026. Every repository unit now has a contract, behavior/security, and test/documentation disposition backed by the semantic reviews in reviews.md. Review depth is risk-focused, not an assertion that every source/test line or historical document body was reread. Generated and vendored code is reviewed through its owner and consumer boundaries.",
-    "",
-    `- Revision: \`${git("rev-parse", "HEAD")}\`. Inventory: **${tracked.length} tracked paths + ${untracked.length} relevant untracked paths = ${rows.length} uniquely mapped paths**, **${units.length} coverage units**, **${rootManifest.workspaces.length} declared JavaScript workspaces**, **two Python packages**. Unmapped paths: **0**. Missing workspace manifests: **0**.`,
-    `- \`packages/js/node/appkit-tunnel\` is included through its manifest/source and root workspace declaration. Deleted tracked source is retained as **${deleted.length} tombstones**, not silently omitted.`,
-    `- Reports explicitly identify **${sourceReviewed} full-body source file reads** and **${reviewedPaths.size} existing source/test/doc/manifest paths with named review depth**. Node and AppKit lists are conservatively targeted unless a report explicitly states full-body. This is a lower bound, not a line-by-line review count.`,
-    `- Unit review dispositions: **${reviews.size}/${units.length}**. This is not a count of exhaustive full-body units. Unimplemented findings and unverified live/platform scenarios remain explicit in findings.md and reviews.md.`,
-    "- Concurrent fixes were integrated and rereviewed. preservation.md reconstructs the original 36 tracked dirty files and records the unrecoverable initial untracked-content fingerprint gap. Audit artifacts use `-` fingerprints to avoid self-reference.",
-    "",
-    "## Dimension Legend",
-    "",
-    "- `targeted`: cited source-body sections/contracts were read; other sections remain pending.",
-    "- `screened`: manifests/exports/search/inventory only; not semantic review.",
-    "- `sampled`: named adjacent tests/docs were read or run, not every test/document.",
-    "- `blocked`: a named validation blocker exists; it does not erase source review.",
-    "- `pending`: no evidence for the whole required dimension. `not-applicable` is used only with a dimension-specific reason, never to exempt a package.",
-    "",
-    "## Unit Matrix",
-    "",
-    "The exact per-file mapping/fingerprint is in `inventory.tsv`; package/dependency/export and generation ownership is in `owners.md`. Counts include source, tests, docs, and derived output; no LOC reduction is inferred.",
-    "",
-    "| Unit | Paths | Contract / owner | Behavior / security | Tests / docs | Status / evidence |",
-    "| --- | --- | --- | --- | --- | --- |",
-    ...units.map((unit) => {
-      const unitRows = rows.filter((row) => row.unit === unit);
-      const review = reviews.get(unit);
-      return `| \`${unit}\` | ${unitRows.length} | ${review.contract} | ${review.behavior} | ${review.tests} | reviewed: ${review.evidence} |`;
-    }),
-    "",
-    "## Named File Review Depth",
-    "",
-    "Paths describe the extant source at this report snapshot. Moved/deleted old tunnel paths are tracked in the inventory and split report rather than counted as current full-body reads.",
-    "",
-    "| Path | Report | Depth |",
-    "| --- | --- | --- |",
-    ...[...reviewedPaths]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([path, record]) => `| \`${path}\` | ${record.report} | ${record.depth} |`),
-    "",
-    "## Changed Since Initial Inventory",
-    "",
-    baseline
-      ? `Compared with initial ${baseline.tracked}-tracked/${baseline.untracked}-untracked inventory at the same revision: **${changed.length} non-artifact paths changed or were added**. The baseline is local \`${baselineFilename}\`; it is not a durable external verification service. This comparison does not mark changed units re-reviewed.`
-      : "No baseline argument supplied; do not claim changed-since-review verification from this generation.",
-    "",
-    "| Unit | Changed/added paths |",
-    "| --- | --- |",
-    ...units
-      .map((unit) => [unit, changed.filter((row) => row.unit === unit).length])
-      .filter(([, count]) => count)
-      .map(([unit, count]) => `| \`${unit}\` | ${count} |`),
-    "",
-    "## Exclusions And Derived Ownership",
-    "",
-    "- Git-ignored dependency installs, caches, build output, credential files, local worktrees and user skill copies are excluded. Tracked generated files stay inventoried, but require owner/freshness review rather than pretending generated-body reading establishes source ownership.",
-    "- Generated `_generated` Python source and runtime bundles: generator/sync/shim owners; Postgraph vendor boundary: source provenance plus local adapters/tests. No blanket vendor correctness claim.",
-    "- Audit artifacts remain mapped but deliberately have no content fingerprint, avoiding recursive inventory/report fingerprint drift.",
-    "- Existing dirty AppKit-generator/brand files remain inventoried. The later user update includes all dirty work unless completely unfinished; their integrated owner reviews/tests them for release inclusion. Bounded worker edit exclusions do not automatically exclude those changes from release.",
-    "- The literal local `~/.codex` skill-copy paths reported by the initial slop scan are ignored (verified with git check-ignore), not tracked product findings. Final configured-scan scope needs rechecking in the validated release snapshot.",
-    "- `shared/genie-code` has no active manifest and no tracked source in this inventory; leftover generated/cache directories are not a new workspace or silent deletion target.",
-    "",
-    "## Explicit Review Limits",
-    "",
-    "- No assertion of every-line manual review, exhaustive test-body reading, complete third-party implementation review, or fresh live verification of all optional integrations.",
-    "- Windows ACL/native service-manager behavior, live Azure FRP, PostgreSQL replica rate limiting and authenticated multi-principal UI scenarios were not exercised in this follow-up.",
-    "- PythonMonkey fetch/subprocess gaps, broader config manifests, archive metadata, and candidate caches have explicit follow-up owners. Unit review completion does not mean these findings are fixed.",
-    "- Full root suites and release/deploy were already verified for 0.11.29. New follow-up changes use focused checks at the user's request; earlier release evidence is not validation or delivery of these new edits.",
-    "- Historical original untracked bytes cannot be reconstructed from the surviving initial status/patch. Both original untracked tunnel source/test paths are now tracked and reviewed; exact original-byte preservation is not claimed.",
-    "",
-    "## Consumed Report Fingerprints",
-    "",
-    "| Local report | SHA-256 |",
-    "| --- | --- |",
-    ...reportHashes.map(
-      (filename) =>
-        `| \`${filename}\` | \`${createHash("sha256")
-          .update(readFileSync(`${output}/${filename}`))
-          .digest("hex")}\` |`,
-    ),
-    "",
-    "Reproduce from the checkout with `bun openspec/changes/audit-repository-ownership-and-quality/inventory.mjs`. Review dispositions and named depth now come from committed artifacts, not temporary reports. An optional `--baseline <snapshot.json>` accepts a separately preserved source snapshot. This only regenerates this change's inventory, owner graph and coverage; it is not a repository analyzer or a synthesis task.",
-    "",
-  ].join("\n"),
+  await format(
+    [
+      "# Coverage",
+      "",
+      "Snapshot: December 6, 2026. Every repository unit now has a contract, behavior/security, and test/documentation disposition backed by the semantic reviews in reviews.md. Review depth is risk-focused, not an assertion that every source/test line or historical document body was reread. Generated and vendored code is reviewed through its owner and consumer boundaries.",
+      "",
+      `- Revision: \`${git("rev-parse", "HEAD")}\`. Inventory: **${tracked.length} tracked paths + ${untracked.length} relevant untracked paths = ${rows.length} uniquely mapped paths**, **${units.length} coverage units**, **${rootManifest.workspaces.length} declared JavaScript workspaces**, **two Python packages**. Unmapped paths: **0**. Missing workspace manifests: **0**.`,
+      `- \`packages/js/node/appkit-tunnel\` is included through its manifest/source and root workspace declaration. Deleted tracked source is retained as **${deleted.length} tombstones**, not silently omitted.`,
+      `- Reports explicitly identify **${sourceReviewed} full-body source file reads** and **${reviewedPaths.size} existing source/test/doc/manifest paths with named review depth**. Node and AppKit lists are conservatively targeted unless a report explicitly states full-body. This is a lower bound, not a line-by-line review count.`,
+      `- Unit review dispositions: **${reviews.size}/${units.length}**. This is not a count of exhaustive full-body units. Unimplemented findings and unverified live/platform scenarios remain explicit in findings.md and reviews.md.`,
+      "- Concurrent fixes were integrated and rereviewed. preservation.md reconstructs the original 36 tracked dirty files and records the unrecoverable initial untracked-content fingerprint gap. Audit artifacts use `-` fingerprints to avoid self-reference.",
+      "",
+      "## Dimension Legend",
+      "",
+      "- `targeted`: cited source-body sections/contracts were read; other sections remain pending.",
+      "- `screened`: manifests/exports/search/inventory only; not semantic review.",
+      "- `sampled`: named adjacent tests/docs were read or run, not every test/document.",
+      "- `blocked`: a named validation blocker exists; it does not erase source review.",
+      "- `pending`: no evidence for the whole required dimension. `not-applicable` is used only with a dimension-specific reason, never to exempt a package.",
+      "",
+      "## Unit Matrix",
+      "",
+      "The exact per-file mapping/fingerprint is in `inventory.tsv`; package/dependency/export and generation ownership is in `owners.md`. Counts include source, tests, docs, and derived output; no LOC reduction is inferred.",
+      "",
+      "| Unit | Paths | Contract / owner | Behavior / security | Tests / docs | Status / evidence |",
+      "| --- | --- | --- | --- | --- | --- |",
+      ...units.map((unit) => {
+        const unitRows = rows.filter((row) => row.unit === unit);
+        const review = reviews.get(unit);
+        return `| \`${unit}\` | ${unitRows.length} | ${review.contract} | ${review.behavior} | ${review.tests} | reviewed: ${review.evidence.replace("](#", `](${reviewFilename}#`)} |`;
+      }),
+      "",
+      "## Named File Review Depth",
+      "",
+      "Paths describe the extant source at this report snapshot. Moved/deleted old tunnel paths are tracked in the inventory and split report rather than counted as current full-body reads.",
+      "",
+      "| Path | Report | Depth |",
+      "| --- | --- | --- |",
+      ...[...reviewedPaths]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([path, record]) => `| \`${path}\` | ${record.report} | ${record.depth} |`),
+      "",
+      "## Changed Since Initial Inventory",
+      "",
+      baseline
+        ? `Compared with initial ${baseline.tracked}-tracked/${baseline.untracked}-untracked inventory at the same revision: **${changed.length} non-artifact paths changed or were added**. The baseline is local \`${baselineFilename}\`; it is not a durable external verification service. This comparison does not mark changed units re-reviewed.`
+        : "No baseline argument supplied; do not claim changed-since-review verification from this generation.",
+      "",
+      "| Unit | Changed/added paths |",
+      "| --- | --- |",
+      ...units
+        .map((unit) => [unit, changed.filter((row) => row.unit === unit).length])
+        .filter(([, count]) => count)
+        .map(([unit, count]) => `| \`${unit}\` | ${count} |`),
+      "",
+      "## Exclusions And Derived Ownership",
+      "",
+      "- Git-ignored dependency installs, caches, build output, credential files, local worktrees and user skill copies are excluded. Tracked generated files stay inventoried, but require owner/freshness review rather than pretending generated-body reading establishes source ownership.",
+      "- Generated `_generated` Python source and runtime bundles: generator/sync/shim owners; Postgraph vendor boundary: source provenance plus local adapters/tests. No blanket vendor correctness claim.",
+      "- Audit artifacts remain mapped but deliberately have no content fingerprint, avoiding recursive inventory/report fingerprint drift.",
+      "- Existing dirty AppKit-generator/brand files remain inventoried. The later user update includes all dirty work unless completely unfinished; their integrated owner reviews/tests them for release inclusion. Bounded worker edit exclusions do not automatically exclude those changes from release.",
+      "- The literal local `~/.codex` skill-copy paths reported by the initial slop scan are ignored (verified with git check-ignore), not tracked product findings. Final configured-scan scope needs rechecking in the validated release snapshot.",
+      "- `shared/genie-code` has no active manifest and no tracked source in this inventory; leftover generated/cache directories are not a new workspace or silent deletion target.",
+      "",
+      "## Explicit Review Limits",
+      "",
+      "- No assertion of every-line manual review, exhaustive test-body reading, complete third-party implementation review, or fresh live verification of all optional integrations.",
+      "- Windows ACL/native service-manager behavior, live Azure FRP, PostgreSQL replica rate limiting and authenticated multi-principal UI scenarios were not exercised in this follow-up.",
+      "- PythonMonkey fetch/subprocess gaps, broader config manifests, archive metadata, and candidate caches have explicit follow-up owners. Unit review completion does not mean these findings are fixed.",
+      "- Full root suites were verified for 0.11.29. Follow-up source uses focused checks at the user's request; evidence.md records its separate release/deployment results. Earlier broad-suite success is not attributed to the new edits.",
+      "- Historical original untracked bytes cannot be reconstructed from the surviving initial status/patch. Both original untracked tunnel source/test paths are now tracked and reviewed; exact original-byte preservation is not claimed.",
+      "",
+      "## Consumed Report Fingerprints",
+      "",
+      "| Local report | SHA-256 |",
+      "| --- | --- |",
+      ...reportHashes.map(
+        (filename) =>
+          `| \`${filename}\` | \`${createHash("sha256")
+            .update(readFileSync(`${output}/${filename}`))
+            .digest("hex")}\` |`,
+      ),
+      "",
+      "Reproduce from the checkout with `bun openspec/changes/audit-repository-ownership-and-quality/inventory.mjs`. Review dispositions and named depth now come from committed artifacts, not temporary reports. An optional `--baseline <snapshot.json>` accepts a separately preserved source snapshot. This only regenerates this change's inventory, owner graph and coverage; it is not a repository analyzer or a synthesis task.",
+      "",
+    ].join("\n"),
+    markdownOptions,
+  ),
 );
 console.log(
   JSON.stringify({

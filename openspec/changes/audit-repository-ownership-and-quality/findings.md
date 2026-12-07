@@ -25,6 +25,11 @@ references below are durable; original report line numbers described the earlier
 snapshot and may have moved. Raw local reports/logs are indexed in
 [evidence.md](evidence.md). Coverage limits are in [coverage.md](coverage.md).
 
+The initial table retains pre-integration verification notes. Its pending gates
+are historical: the confirmed initial fixes shipped in 0.11.29, followed by the
+separately identified 0.11.30 fixes below. Final delivery evidence supersedes
+those notes; retained constraints and deferred findings remain open.
+
 ## Confirmed Security And Correctness Findings
 
 | ID                                  | Severity / confidence | Owner, failure, and affected callers                                                                                                                                                                                                                                                               | Disposition / verification                                                                                                                                                                                                                                                                                                                                        |
@@ -117,8 +122,11 @@ is correct. The four source audit reports explicitly exclude exhaustive review.
 
 ## Audit Follow-up Findings
 
-These findings and AUD-016 were implemented after 0.11.29. Earlier release gates
-and deployment evidence do not establish validation or delivery of these edits.
+AUD-016 and AUD-037 through AUD-044 shipped in 0.11.30 after focused validation.
+Its normal demo deployment runs 0.11.30 and returns authenticated health HTTP 200;
+evidence.md records the separate publication and workflow outcomes. Earlier
+0.11.29 broad-suite results are not attributed to these edits. AUD-045 and AUD-046
+remain follow-ups with the dispositions below.
 
 | ID      | Severity / disposition      | Evidence, owner and verification                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

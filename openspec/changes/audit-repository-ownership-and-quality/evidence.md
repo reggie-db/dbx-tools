@@ -105,6 +105,10 @@ web-search README paragraph check before generated links are examined; see
 
 ## Validation Ownership And Pending Delivery
 
+This section records the initial handoff. Later verified-delivery and follow-up
+sections supersede its pending integration and delivery gates; live/platform
+limits are retained where they were not subsequently exercised.
+
 `.projen/tasks.json` was inspected, not changed here. `test` combines ESLint,
 nonmutating format, Python generated freshness/runtime checks, Python tests,
 grouped unit/integration runners, and source/README docs. `build` adds synthesis,
@@ -402,3 +406,46 @@ Per the user's request to reduce testing, no root test/build suite, broad
 test-project matrix, live Azure run or full browser audit was repeated. Any
 subsequent release uses the normal release/demo deployment path with validation
 disabled explicitly; publication and app health are still observed separately.
+
+## Follow-up Release And Normal Demo Deployment
+
+- Confirmed fixes commit `af7ab323b` and synchronized release commit
+  `d50b5c1952fd8ba9071303b5c22e29b61d95d65a` are pushed to `main`.
+  Annotated tag `v0.11.30` resolves to the release commit. No second release,
+  isolated deploy implementation, or version bump was used to finish evidence.
+- The existing root release command ran with `--no-validation`, `--demo-deploy`,
+  `--profile FEVM-REGGIE-PIERCE-AWS`, `--watch-github-actions`, and contextual notes
+  from `/tmp/dbx-audit-followup-release-notes.md`. Focused checks above validate
+  the changed source; skipping full release validation follows the user's
+  request and is not described as a fresh full-suite pass.
+- GitHub Actions run **47729810206** completed with **success**, including
+  npm publication, both PyPI publishers, docs build/deployment, and the shared
+  public-artifact verification barrier. Availability verification completed
+  successfully after approximately nine minutes. The watched release command
+  exited **0**; it was not abandoned while verification was still running.
+  Workflow evidence: `/tmp/dbx-audit-followup-gh-run.json`; release/deploy log:
+  `/tmp/dbx-audit-followup-release.log`.
+- Normal demo deployment `01f1f1de78421015b640d1faf76a9191` is **SUCCEEDED**;
+  app `dbx-tools-demo` is **RUNNING**, compute is **ACTIVE**, and authenticated
+  `/health` returns **HTTP 200**, `{"status":"ok"}`. Its immutable deployed
+  `package.json` confirms `@dbx-tools/demo` version **0.11.30**. The normal
+  deploy completed all four Lakebase grants. Profile resolution was checked
+  through `dbx auth profile`, not an implicit Databricks CLI default.
+- Deployment/version/health evidence is saved in
+  `/tmp/dbx-audit-followup-app-final.json`,
+  `/tmp/dbx-audit-followup-deployed-package.json`, and
+  `/tmp/dbx-audit-followup-demo-health.json`.
+- The existing local demo returns health HTTP 200. Both
+  `local-demo.apps.dbx.tools` and `local-lakespan.apps.dbx.tools` reach the
+  authentication gate and return the expected unauthenticated HTTP 401.
+  Exactly one existing Portr client manages the saved routes. No live service
+  was killed or replaced during final evidence reconciliation.
+- The final inventory contains **2,143 tracked paths**, **zero untracked or
+  unmapped paths**, **78 reviewed units**, **48 JavaScript workspaces**, and
+  both Python packages. It records **82 full-body source reads** and **256
+  named review paths**, not exhaustive every-line review. Coverage links now
+  address their actual `reviews.md` anchors. The generator uses installed
+  Prettier's public `format`/`resolveConfig` API for its Markdown outputs.
+- Original untracked fingerprints remain unrecoverable. Task 10.2 stays
+  unchecked and the audit remains unarchived; final evidence does not erase
+  that provenance limit or the explicitly deferred findings.

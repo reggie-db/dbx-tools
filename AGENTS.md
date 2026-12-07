@@ -131,6 +131,7 @@ Local Phoenix is the preferred way to understand Mastra chat events, span timing
 
 ## Validation
 
+- For resumed audits, preserve the original dirty/untracked baseline separately from regenerated coverage. Keep snapshot identities and review depths explicit; do not overwrite the original fingerprints or count inventory assignment as semantic review.
 - Start with focused tests for changed packages, then broaden to relevant workspace tests and builds.
 - `bun run test` runs ESLint, `format:check`, generated-artifact freshness, Python, unit, integration, and documentation lanes concurrently and reports every failing lane. `bun run build` adds the incremental TypeScript compile lane to the same group. Set `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` to run the identical lanes sequentially when local memory or CPU contention requires it.
 - Use `bun run format:check` for the non-mutating formatter gate. ESLint owns TypeScript rules but does not run Prettier rules; `bun run format` is the explicit mutating task.
