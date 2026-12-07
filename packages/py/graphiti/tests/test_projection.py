@@ -20,6 +20,7 @@ from dbx_tools.graphiti import (
 )
 from dbx_tools.graphiti.postgraph import PostGraphDriver
 from dbx_tools.graphiti.postgraph import driver as driver_module
+from dbx_tools.graphiti.postgraph import transaction as transaction_module
 from dbx_tools.graphiti.postgraph.operations.entity_edge_ops import TABLE as EDGE_TABLE
 from dbx_tools.graphiti.postgraph.operations.entity_node_ops import TABLE as NODE_TABLE
 from dbx_tools.graphiti.postgraph.operations.episode_node_ops import TABLE as EPISODE_TABLE
@@ -145,6 +146,8 @@ class _Pool:
 
 
 class _PostGraph:
+    schema_per_realm = False
+
     def __init__(self, connection):
         self.connection = connection
 
@@ -198,6 +201,7 @@ def database(monkeypatch):
         "AsyncPostGraph",
         lambda *, connection_or_pool=None, **_: _PostGraph(connection_or_pool or pool),
     )
+    monkeypatch.setattr(transaction_module, "AsyncPostGraph", driver_module.AsyncPostGraph)
     monkeypatch.setattr(
         EntityNode, "generate_name_embedding", AsyncMock(side_effect=AssertionError("model call"))
     )

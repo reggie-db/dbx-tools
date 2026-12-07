@@ -210,13 +210,19 @@ def test_postgraph_driver_defers_schema_initialization_to_graphiti_runtime() -> 
 
 
 @pytest.mark.asyncio
-async def test_postgraph_schema_initialization_surfaces_creation_failures() -> None:
-    client = SimpleNamespace(
-        create_vertex_table=AsyncMock(side_effect=RuntimeError("schema is not writable"))
+async def test_postgraph_schema_initialization_surfaces_creation_failures(
+    graph_driver, monkeypatch
+) -> None:
+    from post_graph import AsyncPostGraph
+
+    monkeypatch.setattr(
+        AsyncPostGraph,
+        "create_vertex_table",
+        AsyncMock(side_effect=RuntimeError("schema is not writable")),
     )
     operations = PGGraphMaintenanceOperations(768)
     with pytest.raises(RuntimeError, match="schema is not writable"):
-        await operations.build_indices_and_constraints_pg(client, 768)
+        await operations.build_indices_and_constraints_pg(graph_driver.client, 768)
 
 
 @pytest.mark.asyncio
@@ -489,7 +495,8 @@ def test_llm_client_normalizes_structured_content_before_json_parsing() -> None:
 
 
 @pytest.mark.asyncio
-async def test_runtime_clients_resolve_ranked_embedding_route(monkeypatch) -> None:
+@pytest.mark.parametrize("accounted", [False, True])
+async def test_runtime_clients_resolve_ranked_embedding_route(monkeypatch, accounted) -> None:
     auth = object()
 
     class Model:
@@ -528,7 +535,14 @@ async def test_runtime_clients_resolve_ranked_embedding_route(monkeypatch) -> No
     monkeypatch.setattr(graphiti_runtime, "create_auth_client", create_auth)
     monkeypatch.setattr(graphiti_runtime, "create_model_client", create_model)
 
-    runtime = await graphiti_runtime.create_runtime_clients(_resolved_options())
+    tracker = (
+        graphiti_runtime.RequestTracker(SimpleNamespace(admit=AsyncMock(), settle=AsyncMock()))
+        if accounted
+        else None
+    )
+    runtime = await graphiti_runtime.create_runtime_clients(
+        _resolved_options(), request_tracker=tracker
+    )
     class_runtime = None
     try:
         assert runtime.auth is auth
@@ -537,6 +551,12 @@ async def test_runtime_clients_resolve_ranked_embedding_route(monkeypatch) -> No
         assert runtime.embedder_model == "embedding-best"
         assert runtime.embedder_dimensions == 768
         assert runtime.embedder.config.embedding_model == "embedding-best"
+        if accounted:
+            assert runtime.llm.client.max_retries == 0
+            assert all(
+                adapter.request_tracker is tracker
+                for adapter in (runtime.llm, runtime.embedder, runtime.cross_encoder)
+            )
         assert model.searches == [
             {
                 "modelClass": "embedding",

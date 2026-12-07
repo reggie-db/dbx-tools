@@ -26,4 +26,7 @@ None. The current capability inventory does not contain a Graphiti/PostGraph pro
 
 The Python `dbx-tools-graphiti` driver and graph-maintenance operations own the public provisioning boundary. An upstream `post-graph` change may be needed for atomic trigger/function creation, rather than copying or patching its implementation in dbx-tools or consumers. Existing async initialization and provisioning APIs remain separate. No model calls, credential changes, graph-schema recreation, source-workspace changes, or application-specific concurrency wrappers are included.
 
-This is a planning-only change. The observed error and reviewed code support a concurrency-race hypothesis; an independently controlled reproduction remains an implementation prerequisite.
+The user authorized implementation together with the Graphiti lifecycle and
+request-accounting change. A disposable-database fixture now reproduces the
+native dependent-DDL race; `evidence.md` records the versions, limits, and
+validation. This does not independently reconstruct the historical incident.

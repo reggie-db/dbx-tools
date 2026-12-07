@@ -294,19 +294,213 @@ is the existing public async graph DDL operation; it connects when needed.
   the caller must enforce source ordering, stale-generation rejection, and
   bounded chunks. A receipt records that event's committed coverage, not a
   current inventory or immunity to later deletes. Omitted nodes/edges are not
-  deleted. This is not a distributed transaction with the caller's canonical
+  deleted by `upsert`; use `replace` for an authoritative projection scope.
+  This is not a distributed transaction with the caller's canonical
   store. Keep projection writers on this API: raw core writers/deleters do not
   acquire its realm lock. Do not share a driver transaction with spawned tasks.
-- **Paid enrichment:** this path makes zero model requests and provides no LLM
-  budget wrapper. Keep `Graphiti.add_episode` / `add_episode_bulk`, embeddings,
-  and reranking in a separate explicitly budgeted stage. Canonical coverage
+- **Paid enrichment:** this path makes zero model requests. Keep
+  `Graphiti.add_episode` / `add_episode_bulk`, embeddings, and reranking in a
+  separate stage with the optional request accountant described below. Canonical coverage
   must not depend on extraction recall. Exact-ID reads do not need embeddings;
   semantic/vector retrieval requires that separate embedding stage.
 
 Namespace selection and authorization remain the caller's responsibility.
 Do not expose a caller-controlled realm selector to an untrusted planner. This
-Python contract does not add HTTP ingestion routes, a durable remote job
-service, or generation/deletion administration.
+Python contract does not add HTTP administration routes or a durable remote job
+service.
+
+### Provision a shared schema safely
+
+`build_indices_and_constraints()` coordinates cooperating provisioners across
+processes by physical database and effective PostgreSQL schema. Graph realms
+and model profiles do not split this lock. The driver maintenance API, graph
+operations API, and raw-connection maintenance path use the same boundary.
+Lock acquisition, native PostGraph table/trigger/index provisioning, and the
+projection-control tables run on one pinned connection in one transaction.
+Cancellation, database timeouts, and connection loss fail provisioning; a later
+authorized attempt can reconcile without deleting graph rows or receipts.
+Different effective schemas have separate coordination keys.
+
+Prepare the target schema and pgvector extension first. The provisioner needs
+`USAGE` and `CREATE` on the target schema, ownership of existing graph tables
+and functions it alters, and permission to use the installed vector extension.
+Ordinary projection callers need graph and control-table read/write privileges,
+sequence privileges for inserts, and audit-table insert privileges. A reader
+needs only connection, schema usage, and table reads. Neither `initialize()`
+nor a lazy read performs DDL or model discovery.
+
+Edge deletion does not delete its endpoint vertices. Native foreign keys still
+delete incident edges when a vertex is removed. Reprovisioning updates older
+edge-trigger configuration through PostGraph's supported options and preserves
+existing data. External DDL that bypasses this owner does not participate in
+the advisory-lock contract. Use a dedicated graph schema; realm erasure also
+uses PostGraph's realm-wide cleanup of its data and audit tables.
+
+### Replace, remove, and erase known projections
+
+Provision once through the driver, then use the same direct, authenticated
+driver as the known-graph example. These operations do not construct model
+clients or invoke an accountant:
+
+```python
+from datetime import datetime
+
+from dbx_tools.graphiti import KnownGraphProjection
+from graphiti_core.nodes import EntityNode
+
+
+async def reconcile_inventory(driver):
+    projection = KnownGraphProjection(driver, group_id="tenant/estate/generation-1")
+    observed_at = datetime.fromisoformat("2026-12-01T10:00:00+00:00")
+    receipt = await projection.replace(
+        scope="inventory/current",
+        idempotency_key="inventory-v1",
+        reference_time=observed_at,
+        nodes=[EntityNode(
+            uuid="asset-1", group_id=projection.group_id,
+            name="sales", created_at=observed_at,
+        )],
+        provenance={"source_version": "v1"},
+    )
+    membership = await projection.get_membership("inventory/current")
+    assert membership.node_uuids == ["asset-1"]
+    await projection.remove(
+        scope="inventory/current",
+        idempotency_key="remove-asset-1",
+        reference_time=observed_at,
+        node_uuids=["asset-1"],
+    )
+    return receipt, await projection.get_lifecycle_receipt("remove-asset-1")
+
+
+async def erase_authorized_realm(driver, authorized_group):
+    projection = KnownGraphProjection(driver, group_id=authorized_group)
+    return await projection.erase(
+        idempotency_key="erasure-request-1",
+        reference_time=datetime.fromisoformat("2026-12-02T10:00:00+00:00"),
+        history_policy="purge",
+    )
+```
+
+`replace` accepts the same `nodes`, `edges`, stable `reference_time`, and
+`provenance` as `upsert`, with a required `scope`. Membership is many-to-many
+and separate from caller attributes. Omission removes only that scope's
+membership; physical deletion requires no remaining owner. Existing unmanaged
+objects are never deleted merely by omission. Explicitly including one adopts
+it. Shared objects retain last-authorized-upsert payload semantics; membership
+does not merge competing payloads.
+
+`remove` accepts exact `node_uuids` and `edge_uuids` for a required scope.
+Nonexistent IDs and empty requests are valid. Existing unmanaged exact targets
+require `allow_unmanaged=True`. A node with a surviving incident relation
+fails before mutation. Include owned incident entity edges in `edge_uuids`;
+authorize other relations explicitly through
+`dependencies={"episodic_edges": ["relation-uuid"]}`. Dependency keys are the
+driver's relation tables: `entity_edges`, `episodic_edges`, `community_edges`,
+`has_episode_edges`, and `next_episode_edges`. These authorizations never
+override another scope's ownership. Unknown foreign-key families fail closed
+for node removal. Edges are removed before nodes; endpoint checks, membership,
+graph writes, and the receipt share one realm-locked transaction with `upsert`.
+
+`get_membership(scope)` returns `ProjectionMembership`; replacement and removal
+return `LifecycleReceipt`, or `RedactedLifecycleReceipt` when replaying a
+receipt retained after erasure. Full lifecycle receipts contain the scope's
+resulting coverage and physical deletions by table. Their digest covers the
+versioned `LifecycleIntent`: operation, realm, scope, complete desired models
+or exact IDs, dependency/unmanaged/history policy, source time, and provenance.
+Model, ID, and dictionary ordering is normalized. Identical retry returns the
+original acknowledgement without applying the graph write again. Changed
+intent under the same lifecycle key raises `KnownGraphConflictError`. Upsert
+receipts keep their existing episode-backed format and separate key namespace.
+After an uncertain acknowledgement, recover with `get_lifecycle_receipt(key)`
+or retry the identical call.
+
+`erase` requires `history_policy`. Both policies delete all graph families,
+memberships, episode-backed upsert receipts, data histories, and audit copies
+for the realm without affecting another realm. `purge` removes prior lifecycle
+receipts and tombstones. `retain-digests` retains only version, operation,
+digest, status, and persistence time; it removes object lists, payloads,
+evidence, embeddings, scope, free-form keys, and provenance. Previous minimal
+erasure tombstones may also remain under `retain-digests`. Both policies store
+the current `ErasureReceipt` in a separate tombstone table keyed by hashed
+realm and event key. It contains only version, operation, digest, status,
+history policy, and persistence time. Digests can still be identifying; choose
+`purge` when earlier reconciliation history must not remain.
+
+Erasure does not revoke credentials or stop external producers. Stop writers
+and stale work before erasing. Purging history also removes earlier retry
+deduplication; callers must not resubmit those old writes. A new authorized
+write can populate the realm again. The library never restores erased content
+when recovering an erasure tombstone.
+
+## Account for model requests in Python
+
+Inject a Python `RequestAccountant` into `GraphitiRuntime`; it is not a shared
+option, environment variable, Node callback, or built-in pricing ledger:
+
+```python
+from dataclasses import dataclass
+
+from dbx_tools.graphiti import RequestIntent, RequestOutcome, RequestPermit
+from dbx_tools.graphiti.runtime import GraphitiRuntime
+
+
+@dataclass(frozen=True)
+class ObservationPermit:
+    id: str
+
+
+class Observer:
+    async def admit(self, intent: RequestIntent) -> RequestPermit:
+        print(intent.kind, intent.request_id, intent.item_count)
+        return ObservationPermit(intent.request_id)
+
+    async def settle(self, permit: RequestPermit, outcome: RequestOutcome) -> None:
+        print(permit.id, outcome.status, outcome.provider_status, outcome.usage)
+
+
+async def run_accounted(options):
+    async with GraphitiRuntime(options, accountant=Observer()) as runtime:
+        await runtime.wait_idle()
+```
+
+The observer example records metadata only; a consumer enforcing budgets must
+durably reserve in `admit` and reconcile by permit identity in `settle`.
+Admission failures raise `AccountingAdmissionError` before transport. Settlement
+is invoked once for each admitted attempt, including failures and cancellation.
+A settlement callback failure raises `AccountingSettlementError` with its
+permit and does not trigger another paid request. The library does not retry
+settlement; the caller owns ledger recovery. Preserve durable accounting
+outside this process if process termination must be reconciled.
+
+Native Graphiti clients still own prompt formatting, JSON parsing, embedding
+batching, and reranking. Accounting adds semantic operation/parse scopes and
+uses HTTPX's public transport extension for admission and provider observations.
+Native HTTPX still owns proxies, TLS, pooling, and transport execution. OpenAI
+SDK retries are disabled for accounted clients; Graphiti's bounded structured
+response retries remain, with a new admission and settlement for each actual
+attempt. Each reranker passage has a separate request identity and shares its
+parent operation identity. Embedding batches report one request and their item
+count. Without an accountant, existing client and retry behavior is unchanged.
+
+Intent contains operation/request IDs, kind, attempt number, selected model,
+route without URL credentials/query, optional prompt/group names, item count,
+and maximum output tokens. It excludes messages, documents, embedding inputs,
+and authorization headers. Keep prompt/group identifiers non-sensitive.
+`RequestOutcome` separates provider status from application status: successful
+provider responses followed by JSON parsing failure still retain observed
+usage. Missing or partial usage remains `None`, never synthetic zero. Usage
+fields are input, output, total, and cached input tokens; estimates are not
+reported as provider usage. Errors supplied to settlement are local exceptions
+and may contain provider diagnostics; redact them before external logging.
+
+Cancellation stops new admissions. Started requests with no observed response
+settle as indeterminate, with unknown usage; locally cancelled work is not proof
+that a remote provider stopped spending. `await runtime.wait_idle()` waits for
+active operations and settlement. Shutdown blocks admissions, cancels/drains
+local work and settlement, then closes the shared HTTP client. It cannot cancel
+remote work durably. Unstarted native reranker coroutines drain without model
+admission so cancellation does not abandon queued coroutine objects.
 
 ## Choose database persistence
 

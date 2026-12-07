@@ -60,6 +60,7 @@ from dbx_tools.graphiti.postgraph.operations.next_episode_edge_ops import (
 from dbx_tools.graphiti.postgraph.operations.saga_node_ops import PGSagaNodeOperations
 from dbx_tools.graphiti.postgraph.operations.search_ops import PGSearchOperations
 from graphiti_core.driver.query_executor import Transaction
+from dbx_tools.graphiti.postgraph.transaction import transaction_client
 
 logger = logging.getLogger(__name__)
 
@@ -269,12 +270,10 @@ class PostGraphDriver(GraphDriver):
         if self._transaction_client.get() is not None:
             raise RuntimeError('Nested PostGraph driver transactions are not supported')
         client = await self._ensure_client()
-        pool = client.connection
-        async with pool.acquire() as conn, conn.transaction(isolation='read_committed'):
-            scoped = AsyncPostGraph(connection_or_pool=conn)
+        async with transaction_client(client) as scoped:
             token = self._transaction_client.set(scoped)
             try:
-                yield _PGTransaction(conn)
+                yield _PGTransaction(scoped.connection)
             finally:
                 self._transaction_client.reset(token)
 

@@ -2,7 +2,8 @@
 
 ## Context
 
-See proposal.md for motivation. Evidence was inspected on December 6, 2026; this change is planning only.
+See proposal.md for motivation. Evidence was inspected on December 6, 2026.
+The user authorized combined implementation with the Graphiti lifecycle and accounting change.
 
 - Installed versions in Lakespan: `dbx-tools-graphiti==0.11.26`, `post-graph==1.18.1`, `graphiti-core==0.32.1`.
 - Lakespan's existing `.logs/knowledge-gateway-prod-20261206.out` records an `asyncpg.exceptions.UndefinedFunctionError` at logged timestamp `2026-12-06 10:07:20` (no explicit timezone on that log line): `function cascade_delete_func_episodic_edges() does not exist`. The traceback follows `PostGraphDriver.build_indices_and_constraints()` to graph maintenance, then `post_graph/client_asyncpg.py:1917` while creating the cascade trigger. The DEV and PROD workers were launched against the same `lakespan_knowledge` destination schema; this operational chronology was supplied by the coordinating agent and has not been independently reconstructed from process history.
@@ -62,3 +63,26 @@ Surface lock/provisioning failure as failure, never graph readiness. Redacted lo
 3. Verify connection-only initialization remains DDL/model free and existing single-worker provisioning/write/receipt behavior is unchanged.
 4. Release through the repository's normal lockstep workflow. Upgrade consumers through published packages, then run same-schema concurrent canaries over existing frozen collections with explicit authorization.
 5. If a rollout fails, stop new provisioners and return operationally to serialized explicit provisioning. Preserve graph data, immutable snapshots, pending ingestion work, and receipt history; do not roll back by recreating the graph schema.
+
+## Implementation decisions
+
+- The disposable fixture reproduces `UndefinedFunctionError` on installed
+  `post-graph==1.16.0` by pausing one native provisioner between function creation
+  and trigger creation while another drops the function. This confirms the
+  mechanism, not the precise historical Lakespan process interleaving.
+- The common maintenance boundary uses native `AsyncPostGraph` connection
+  binding, `advisory_xact_lock`, and table-creation APIs inside one asyncpg
+  transaction. It shares the driver's existing pinned transaction owner rather
+  than introducing a second pool or session lock. The installed native
+  `transaction()` generator was tested and releases a pooled connection before
+  exceptional-body rollback; it is not used for this boundary. No native DDL
+  lifecycle was copied or patched.
+- Native `cascade_delete_from/to=True` means deleting an edge deletes endpoint
+  vertices. That conflicts with shared projection ownership. Explicit
+  reprovisioning now configures both flags false atomically, removing those
+  reverse-cascade triggers through the native API. Native foreign keys still
+  remove incident edges when a vertex is deleted. Tests exercise both directions
+  and verify the required remaining trigger/function catalog dependencies.
+- Lifecycle control tables are provisioned under this same lock and transaction;
+  connection-only initialization remains unchanged. See `evidence.md` for the
+  joint implementation and validation record.

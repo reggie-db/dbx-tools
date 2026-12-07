@@ -12,6 +12,7 @@ from graphiti_core.driver.operations.graph_utils import Neighbor, label_propagat
 from graphiti_core.driver.query_executor import QueryExecutor
 from graphiti_core.helpers import parse_db_date
 from graphiti_core.nodes import CommunityNode, EntityNode, EpisodicNode
+from dbx_tools.graphiti.postgraph.transaction import transaction_client
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,22 @@ class PGGraphMaintenanceOperations(GraphMaintenanceOperations):
         client: AsyncPostGraph,
         embedding_dim: int,
     ) -> None:
+        """Provision one effective schema on a pinned, transaction-locked connection."""
+        async with transaction_client(client) as scoped:
+            target = await scoped.fetchrow(
+                'SELECT current_database() AS database, current_schema() AS schema'
+            )
+            if target['schema'] is None:
+                raise ValueError('PostGraph provisioning requires an existing effective schema')
+            await scoped.advisory_xact_lock(
+                'dbx_tools_graphiti_provisioning',
+                json.dumps([target['database'], target['schema']]),
+            )
+            await self._provision(scoped, embedding_dim)
+
+    async def _provision(self, client: AsyncPostGraph, embedding_dim: int) -> None:
         from post_graph.errors import TableExistsError
+        from dbx_tools.graphiti.projection_store import provision_projection_control
 
         for vt in VERTEX_TABLES:
             vdim = embedding_dim if vt in ('entity_nodes', 'community_nodes') else None
@@ -93,8 +109,8 @@ class PGGraphMaintenanceOperations(GraphMaintenanceOperations):
                     from_vertex_table=edef['from'],
                     to_vertex_table=edef['to'],
                     vector_dim=vdim,
-                    cascade_delete_from=True,
-                    cascade_delete_to=True,
+                    cascade_delete_from=False,
+                    cascade_delete_to=False,
                 )
 
         for stmt in _tsvector_ddl():
@@ -103,8 +119,12 @@ class PGGraphMaintenanceOperations(GraphMaintenanceOperations):
         for stmt in _extra_index_ddl():
             await client._execute(stmt)
 
-    async def build_indices_and_constraints_raw(self, _conn) -> None:
-        pass
+        await provision_projection_control(client)
+
+    async def build_indices_and_constraints_raw(self, conn) -> None:
+        await self.build_indices_and_constraints_pg(
+            AsyncPostGraph(connection_or_pool=conn), self._embedding_dim
+        )
 
     async def delete_all_indexes_raw(self, _conn) -> None:
         pass

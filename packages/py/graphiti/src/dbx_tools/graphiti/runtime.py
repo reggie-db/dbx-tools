@@ -16,6 +16,7 @@ from openai import AsyncOpenAI
 from ._generated.node.auth.bindings import AuthClient, create_auth_client
 from ._generated.node.model.bindings import ModelClient, create_model_client
 from ._generated.node.shared_model.openai_chat import chat_content_to_text
+from .accounting import AccountingTransport, RequestAccountant, RequestTracker, accounted
 from .database import _DatabaseRuntime, _start_database
 from .options import (
     GraphitiOptionsInput,
@@ -64,28 +65,51 @@ class _DatabricksRouteAuth(httpx.Auth):
 class _GraphitiOpenAIGenericClient(OpenAIGenericClient):
     """Normalize provider content parts before Graphiti parses structured JSON."""
 
+    request_tracker: RequestTracker | None = None
+    generate_response = accounted("llm", phase=False)(OpenAIGenericClient.generate_response)
+    _generate_response = accounted("llm", operation=False)(OpenAIGenericClient._generate_response)
+
     @staticmethod
     def _strip_code_fences(text: Any) -> str:
         """Flatten structured chat content through the shared model owner."""
         return OpenAIGenericClient._strip_code_fences(chat_content_to_text(text))
 
 
+class _AccountedEmbedder(OpenAIEmbedder):
+    request_tracker: RequestTracker | None = None
+    create = accounted("embedding")(OpenAIEmbedder.create)
+    create_batch = accounted("embedding")(OpenAIEmbedder.create_batch)
+
+
+class _AccountedReranker(OpenAIRerankerClient):
+    request_tracker: RequestTracker | None = None
+    rank = accounted("reranker", drain_native=True)(OpenAIRerankerClient.rank)
+
+
 class GraphitiRuntime(AbstractAsyncContextManager["GraphitiRuntime"]):
     """Start and stop a complete Graphiti runtime without a CLI or HTTP server."""
 
-    def __init__(self, options: GraphitiOptionsInput | None = None) -> None:
+    def __init__(
+        self,
+        options: GraphitiOptionsInput | None = None,
+        *,
+        accountant: RequestAccountant | None = None,
+    ) -> None:
         self.options = normalize_graphiti_options(options)
         self.clients: RuntimeClients | None = None
         self.database: _DatabaseRuntime | None = None
         self.graphiti: Graphiti | None = None
+        self.request_tracker = RequestTracker(accountant) if accountant is not None else None
 
     @classmethod
     def from_options(
         cls,
         options: GraphitiOptionsInput | None = None,
+        *,
+        accountant: RequestAccountant | None = None,
     ) -> "GraphitiRuntime":
         """Create a runtime from the same shared option contract used by Node and CLI."""
-        return cls(options)
+        return cls(options, accountant=accountant)
 
     async def __aenter__(self) -> Self:
         await self.start()
@@ -98,10 +122,16 @@ class GraphitiRuntime(AbstractAsyncContextManager["GraphitiRuntime"]):
         """Start model clients and initialize PostgreSQL-backed Graphiti."""
         if self.graphiti is not None:
             return self.graphiti
+        if self.request_tracker is not None and self.request_tracker.closed:
+            self.request_tracker = RequestTracker(self.request_tracker.accountant)
         started_at = perf_counter()
         database_mode = "external" if self.options.get("databaseUrl") else "embedded"
         _LOGGER.info("Graphiti runtime starting database=%s", database_mode)
-        self.clients = await create_runtime_clients(self.options)
+        self.clients = (
+            await create_runtime_clients(self.options, request_tracker=self.request_tracker)
+            if self.request_tracker is not None
+            else await create_runtime_clients(self.options)
+        )
         try:
             self.database = await _start_database(self.options)
             driver = PostGraphDriver(
@@ -132,18 +162,27 @@ class GraphitiRuntime(AbstractAsyncContextManager["GraphitiRuntime"]):
 
     async def close(self) -> None:
         """Close Graphiti and model transports."""
+        failure: BaseException | None = None
+        if self.request_tracker is not None:
+            try:
+                await self.request_tracker.close()
+            except BaseException as error:
+                failure = error
+                _LOGGER.exception("Graphiti model accounting cleanup failed")
         if self.graphiti is None and self.database is None and self.clients is None:
+            if failure is not None:
+                raise failure
             return
         started_at = perf_counter()
         _LOGGER.info("Graphiti runtime stopping")
-        failure: BaseException | None = None
         graphiti = self.graphiti
         self.graphiti = None
         if graphiti is not None:
             try:
                 await graphiti.close()
             except BaseException as error:
-                failure = error
+                if failure is None:
+                    failure = error
                 _LOGGER.exception("Graphiti client cleanup failed")
         database = self.database
         self.database = None
@@ -169,9 +208,16 @@ class GraphitiRuntime(AbstractAsyncContextManager["GraphitiRuntime"]):
         if failure is not None:
             raise failure
 
+    async def wait_idle(self) -> None:
+        """Await process-local model attempts and settlement, not remote provider cancellation."""
+        if self.request_tracker is not None:
+            await self.request_tracker.wait_idle()
+
 
 async def create_runtime_clients(
     options: ResolvedGraphitiOptionsResponse,
+    *,
+    request_tracker: RequestTracker | None = None,
 ) -> RuntimeClients:
     """Create authentication and routed OpenAI clients from shared options."""
     profile = options.get("profile")
@@ -201,6 +247,11 @@ async def create_runtime_clients(
     )
     dimensions = _required_embedding_dimensions(endpoint)
     http = httpx.AsyncClient(
+        transport=(
+            AccountingTransport(httpx.AsyncClient(), request_tracker)
+            if request_tracker is not None
+            else None
+        ),
         auth=_DatabricksRouteAuth(
             auth,
             {
@@ -211,7 +262,13 @@ async def create_runtime_clients(
         follow_redirects=True,
         timeout=60,
     )
-    openai = AsyncOpenAI(api_key="managed", base_url=chat_route["host"], http_client=http)
+    openai = AsyncOpenAI(
+        api_key="managed",
+        base_url=chat_route["host"],
+        http_client=http,
+    )
+    if request_tracker is not None:
+        openai = openai.with_options(max_retries=0)
     llm_config = LLMConfig(
         api_key="managed",
         base_url=chat_route["host"],
@@ -224,19 +281,22 @@ async def create_runtime_clients(
         client=openai,
         structured_output_mode=options["structuredOutputMode"],
     )
-    embedder = OpenAIEmbedder(
+    embedder = _AccountedEmbedder(
         config=OpenAIEmbedderConfig(
             embedding_model=embedding_route["modelId"],
             embedding_dim=dimensions,
         ),
         client=openai,
     )
+    cross_encoder = _AccountedReranker(config=llm_config, client=openai)
+    for adapter in (llm, embedder, cross_encoder):
+        adapter.request_tracker = request_tracker
     return RuntimeClients(
         auth=auth,
         model=model,
         llm=llm,
         embedder=embedder,
-        cross_encoder=OpenAIRerankerClient(config=llm_config, client=openai),
+        cross_encoder=cross_encoder,
         http=http,
         llm_model=chat_route["modelId"],
         embedder_model=embedding_route["modelId"],
