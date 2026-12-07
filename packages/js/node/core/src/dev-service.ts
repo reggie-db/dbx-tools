@@ -108,6 +108,7 @@ export function commandDevService(options: CommandDevServiceOptions): DevService
         stdout: "inherit",
         stderr: "inherit",
         check: false,
+        detached: false,
         ...options.termination,
       });
       let exited = false;

@@ -436,10 +436,25 @@ detached children, before exiting. A bounded shutdown deadline uses the same
 force-stop path if a service start or stop hook does not finish. If the demo
 launcher dies, the watcher detects parent loss and shuts down normally.
 
-Direct `kill -9` of the watcher cannot execute cleanup. No process IDs are saved
-for automatic killing on the next start. Services must stop any resources they
-create outside the local process tree, such as Docker containers; killing a
-Docker CLI process does not guarantee that its daemon-owned container stops.
+The watched backend and ordinary `commandDevService()` commands join the
+watcher's process group by default. Terminating the development launcher's
+process group therefore also stops those commands when the watcher cannot run
+cleanup. A child that deliberately starts a separate session does not share
+that protection; normal shutdown still discovers and stops its process tree.
+Direct `kill -9` of only the watcher cannot execute cleanup or stop an attached
+command by itself. For a Bun command that must stop when only its direct parent
+dies, opt into Bun's additional guard in the command argv:
+
+```bash
+bun run dev:watch bun --no-orphans server/server.ts
+```
+
+`--no-orphans` is a Bun CLI flag, not a watcher option or a requirement for
+Node or Python commands. It does not replace process-group termination or a
+service's stop hook. No process IDs are saved for automatic killing on the next
+start. Services must stop any resources they create outside the local process
+tree, such as Docker containers; killing a Docker CLI process does not guarantee
+that its daemon-owned container stops.
 
 A tag layers over a shared compiler floor that every package receives at
 construction: ES2022 plus the web-platform globals available in every runtime,

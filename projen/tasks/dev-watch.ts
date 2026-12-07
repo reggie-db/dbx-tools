@@ -495,6 +495,7 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       stderr: "inherit",
       check: false,
       forwardTerminationSignals: false,
+      detached: false,
     });
     child = current;
     const failTogether = (message: string, exitCode: number): void => {
