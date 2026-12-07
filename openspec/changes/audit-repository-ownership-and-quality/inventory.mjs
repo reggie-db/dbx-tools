@@ -184,7 +184,7 @@ const unitEvidence = (unit) => {
   if (unit === "packages/js/node/appkit-generator" || unit === "packages/js/shared/generator")
     return "generator fix checkpoint: 76 tests and source/full test-project types pass; wider review pending";
   if (unit.includes("appkit-tunnel") || unit.endsWith("/tunnel"))
-    return "split / transports; combined gate/runtime/adapter/CLI suite passes 143 tests with two opt-in installer skips; source/test types pass; final integration pending";
+    return "split / transports; combined gate/runtime/adapter/CLI suite passes 143 tests with two opt-in installer skips; source/test types and release test/build pass; live delivery verified in evidence; wider review pending";
   if (unit === "packages/js/node/auth-gate")
     return "native database-scoped rate limiter and storage types; combined 143-test suite and affected test compile pass; wider review pending";
   if (
@@ -229,10 +229,10 @@ writeFileSync(
     "Snapshot: December 6, 2026. This is a complete path/declaration mapping with targeted semantic audit and confirmed local fixes, not a completed top-to-bottom deep review. A path assignment, export scan, or passing suite does not satisfy an unreviewed behavioral/security dimension.",
     "",
     `- Revision: \`${git("rev-parse", "HEAD")}\`. Inventory: **${tracked.length} tracked paths + ${untracked.length} relevant untracked paths = ${rows.length} uniquely mapped paths**, **${units.length} coverage units**, **${rootManifest.workspaces.length} declared JavaScript workspaces**, **two Python packages**. Unmapped paths: **0**. Missing workspace manifests: **0**.`,
-    `- New \`packages/js/node/appkit-tunnel\` is included from its untracked manifest/source and root workspace declaration. Deleted tracked source is retained as **${deleted.length} tombstones**, not silently omitted.`,
+    `- \`packages/js/node/appkit-tunnel\` is included through its manifest/source and root workspace declaration. Deleted tracked source is retained as **${deleted.length} tombstones**, not silently omitted.`,
     `- Reports explicitly identify **${sourceReviewed} full-body source file reads** and **${reviewedPaths.size} existing source/test/doc/manifest paths with named review depth**. Node and AppKit lists are conservatively targeted unless a report explicitly states full-body. This is a lower bound, not a line-by-line review count.`,
-    `- Full unit-level contract + behavior/security + all tests/docs review: **0/${units.length} units claimed complete**. The large unit tasks remain unchecked. Earlier web/generator test-project and README blockers are resolved; final aggregate validation remains required. Remaining review dimensions stay pending rather than falsely passing.`,
-    "- Source/fix snapshots were concurrent. Content changes are re-review candidates; final release snapshot reconciliation remains an integration gate. Audit artifacts use `-` fingerprints to avoid self-reference.",
+    `- Full unit-level contract + behavior/security + all tests/docs review: **0/${units.length} units claimed complete**. The large unit tasks remain unchecked. Earlier web/generator blockers are resolved; release test/build and live delivery are verified in evidence. Remaining review dimensions stay pending rather than falsely passing.`,
+    "- Source/fix snapshots were concurrent. Content changes remain re-review candidates; original-content baseline comparison remains open. Audit artifacts use `-` fingerprints to avoid self-reference.",
     "",
     "## Dimension Legend",
     "",
@@ -262,7 +262,7 @@ writeFileSync(
           "docs/scripts",
           "docs/toolchain.json",
         ].includes(unit);
-      return `| \`${unit}\` | ${unitRows.length} | ${named ? `targeted (${named} named paths)` : "screened"} | ${isCode ? (named ? "targeted; remainder pending" : "pending") : "not-applicable to prose/assets; tooling/content review pending"} | ${named ? "sampled; final gates pending" : "pending"} | pending: ${unitEvidence(unit)} |`;
+      return `| \`${unit}\` | ${unitRows.length} | ${named ? `targeted (${named} named paths)` : "screened"} | ${isCode ? (named ? "targeted; remainder pending" : "pending") : "not-applicable to prose/assets; tooling/content review pending"} | ${named ? "sampled; release gates pass; semantic review pending" : "pending"} | pending: ${unitEvidence(unit)} |`;
     }),
     "",
     "## Named File Review Depth",

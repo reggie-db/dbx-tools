@@ -14,8 +14,9 @@ The fix uses the existing public typed manifest API, as other schema-publishing
 plugins already do. It retains the owning Zod input schema and runtime parsing;
 it adds no converter, replacement validator, or upstream patch. Native discovery
 through the package root now passes, along with 52 focused email tests and source
-and full test-project typechecks. A subsequent release and live verification are
-required; 0.11.28's deployment-success status alone is not a healthy-app result.
+and full test-project typechecks. Released in 0.11.29, with the deployed app
+RUNNING and authenticated native health returning HTTP 200. Version 0.11.28's
+deployment-success status alone was not a healthy-app result.
 
 Snapshot: December 6, 2026. Evidence states and dispositions are separate.
 `implemented-local` means source and named regression evidence exist, not that

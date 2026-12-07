@@ -239,7 +239,55 @@ Combined email config/sender checks pass 52 tests. Source and full test-project
 types, configured ESLint, and formatting pass. The hosted login client was rebuilt
 by its existing owner with pinned Bun; a second build has the same SHA-256.
 Repository and generated skill guidance now require real native registration
-coverage. See AUD-036; a corrective release remains required.
+coverage. See AUD-036; corrective release verification follows.
+
+## Verified Delivery
+
+- Release **0.11.29**, commit `9215c0afd38b9d14eca021347226c3c66dcc28a5`,
+  is pushed to `main` with annotated tag `v0.11.29`. The normal root release
+  transaction invoked the normal `demo:deploy` task with the explicit profile
+  `FEVM-REGGIE-PIERCE-AWS`; no separate deployment implementation was used.
+- Full root `test` and the deployment's normal root `build` gate pass, including
+  source compilation, configured ESLint (18 warnings, zero errors), formatting,
+  generated artifact checks, 114 Python tests, Bun/Vitest unit tests, integration
+  tests, and source/README documentation checks. The normal build repeats its
+  inherited test lanes; these are not independent counts. Log:
+  `/tmp/dbx-audit-release-deploy-0.11.29.log`. All 44 nonempty changed test projects
+  passed no-emit compilation before release; the changed email test project also
+  passes after AUD-036. Two empty generated test projects are not applicable.
+- GitHub Actions run **47722276371** is **completed/success**. Every job passes,
+  including npm/PyPI publishing, documentation deployment, and final public
+  publication verification. The earlier 0.11.28 run also completed successfully,
+  but that version's unhealthy demo startup is explicitly superseded by 0.11.29.
+- Final demo deployment `01f1f1d828cf11948ff8e60caf3b53e4` is **SUCCEEDED**;
+  application **RUNNING**, compute **ACTIVE**. An authenticated request to the
+  native `/health` endpoint returns HTTP **200**, `{"status":"ok"}`. Exporting
+  `package.json` from the deployment artifact's immutable source snapshot confirms
+  `@dbx-tools/demo` version **0.11.29**. Metadata and version evidence:
+  `/tmp/dbx-demo-deployment-final.json`,
+  `/tmp/dbx-deployed-demo-package-final.json`, and
+  `/tmp/dbx-demo-health-final.json`. RAW export was rejected for a FILE asset;
+  the supported AUTO export succeeded.
+- The Kanna restart interrupted the original local release wrapper during final
+  Lakebase grants, after deployment and validation had passed. The standard
+  `bun run demo:deploy -- --profile FEVM-REGGIE-PIERCE-AWS --no-validation` task
+  completed with exit zero on retry, including all four Lakebase grant targets.
+  The flag reuses the already-passed full validation for identical product source;
+  intervening edits were audit artifacts only. No second bump or custom deployment
+  was performed. Log: `/tmp/dbx-demo-deploy-final-resume.log`.
+- Kanna restarted during final verification. Its owned route service recovered
+  both saved routes through **one** Portr child. Both public health requests return
+  HTTP **401** at the authentication gate, rather than Portr's unregistered-route
+  response. The local demo was absent; starting the existing `bun run demo` task
+  restored the configured port **8585**, whose `/health` now returns HTTP **200**.
+  No routes, secrets, or Kanna lifecycle code were changed. Local log:
+  `/tmp/dbx-demo-local-restored.log`.
+
+Confirmed fixes with an `implemented-local` disposition in the findings are now
+included in 0.11.29; retained/deferred findings remain open. This delivery does
+not complete the repository-wide deep audit or the unavailable original-content
+fingerprint comparison. Those tasks remain unchecked and the change is not
+archived.
 
 ## Artifact Validation
 

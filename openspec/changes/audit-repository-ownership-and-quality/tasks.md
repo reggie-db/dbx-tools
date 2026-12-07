@@ -71,15 +71,15 @@ including generator/brand work after the integrated owner's review/tests.
 
 ## 10. Completion And Preservation Checks
 
-- [ ] 10.1 Run the non-duplicated validation lanes selected in group 7 for the final audited snapshot; verify `evidence.md` distinguishes passed, pre-existing failed, blocked, and skipped results without modifying unrelated files.
+- [x] 10.1 Run the non-duplicated validation lanes selected in group 7 for the final audited snapshot; verify `evidence.md` distinguishes passed, pre-existing failed, blocked, and skipped results without modifying unrelated files.
 - [ ] 10.2 Reconcile inventory and fingerprints again; verify zero unmapped files, report reviewed/total and blocked dimensions, re-review concurrent changes, and compare all pre-existing dirty/untracked content with the baseline.
-- [x] 10.3 Validate this OpenSpec change with `openspec validate audit-repository-ownership-and-quality --strict`; deliver the coverage, findings, evidence, and remediation summary and verify no claim implies that proposed fixes or live checks have already shipped.
+- [x] 10.3 Validate this OpenSpec change with `openspec validate audit-repository-ownership-and-quality --strict`; deliver the coverage, findings, evidence, and remediation summary and distinguish shipped fixes and verified live checks from open review and unimplemented remediation.
 
 ## 11. Authorized Fixes And Delivery
 
 - [x] 11.1 Implement confirmed owner-first fixes and their regression tests; preserve unrelated dirty work and document retained or deferred findings with evidence.
-- [ ] 11.2 Validate affected source and tests, regenerate owned artifacts, and run release-grade validation against the validated release snapshot.
-- [ ] 11.3 Run the repository release transaction with demo deployment and an explicit Databricks profile; verify publication, the complete GitHub workflow, and the deployed application state/version.
+- [x] 11.2 Validate affected source and tests, regenerate owned artifacts, and run release-grade validation against the validated release snapshot.
+- [x] 11.3 Run the repository release transaction with demo deployment and an explicit Databricks profile; verify publication, the complete GitHub workflow, and the deployed application state/version.
 
 ## Workflow Follow-up
 
