@@ -1,22 +1,22 @@
 /** Zod-owned operation contracts converted into native AppKit agent tools. */
 
-import { defineTool, type ToolRegistry } from "@databricks/appkit/beta";
+import {
+  defineTool,
+  type ToolAnnotations,
+  type ToolEntry,
+  type ToolRegistry,
+} from "@databricks/appkit/beta";
 import { z } from "zod";
 
 /** Metadata stored under `appkitTool` by a Zod schema's `.meta()` value. */
-export interface AppKitToolMeta {
+export interface AppKitToolMeta extends Readonly<
+  Pick<ToolAnnotations, "effect" | "requiresUserContext" | "idempotent"> &
+    Pick<ToolEntry, "autoInheritable">
+> {
   /** Opt in to exposing this operation as an agent tool. */
   readonly agentTool?: boolean;
-  /** Tool side-effect classification. Defaults to `write`. */
-  readonly effect?: "read" | "write" | "destructive";
   /** Require human approval before execution. */
   readonly approval?: boolean;
-  /** Whether execution requires an authenticated user context. */
-  readonly requiresUserContext?: boolean;
-  /** Whether repeated calls with the same input are safe. */
-  readonly idempotent?: boolean;
-  /** Whether AppKit may inherit the tool automatically. */
-  readonly autoInheritable?: boolean;
 }
 
 /** Shape placed in a Zod schema's `.meta()` value. */

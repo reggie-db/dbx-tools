@@ -13,6 +13,7 @@ import type { Notification, QueryResult } from "pg";
 
 import {
   decodePointer,
+  readPointer,
   messageBusGrantStatements,
   resolvePersistenceOptions,
   ttlMilliseconds,
@@ -217,9 +218,16 @@ describe("PostgresTopicBus persistence", () => {
   });
 
   it("pages history by an opaque cursor bound to its tier", async () => {
+    const envelope = {
+      topic: "orders",
+      type: "updated",
+      body: null,
+      metadata: {},
+      publishedAt: new Date().toISOString(),
+    };
     const rows = [
-      { sequence: "5", expires_at: null, envelope: { id: "a", topic: "orders" } },
-      { sequence: "6", expires_at: null, envelope: { id: "b", topic: "orders" } },
+      { sequence: "5", expires_at: null, envelope: { ...envelope, id: "a" } },
+      { sequence: "6", expires_at: null, envelope: { ...envelope, id: "b" } },
     ];
     const fix = fixture((text) => (text.startsWith("SELECT sequence") ? rows : []));
     const bus = new PostgresTopicBus(fix.pool, { persist: true });
@@ -232,6 +240,45 @@ describe("PostgresTopicBus persistence", () => {
     await assert.rejects(
       () => bus.history("orders", { after: page.nextCursor, scope: "restricted" }),
       TypeError,
+    );
+  });
+
+  it("rejects malformed replay cursors before querying history", async () => {
+    const fix = fixture();
+    const bus = new PostgresTopicBus(fix.pool, { persist: { provision: false } });
+    for (const cursor of [
+      ["open", {}],
+      ["open", "not-a-sequence"],
+      ["open"],
+      { 0: "open", 1: "1" },
+    ]) {
+      const after = Buffer.from(JSON.stringify(cursor)).toString("base64url");
+      await assert.rejects(bus.history("orders", { after }));
+    }
+    assert.equal(
+      fix.queries.some(({ text }) => text.startsWith("SELECT sequence")),
+      false,
+    );
+  });
+
+  it("rejects corrupt stored envelopes on history and pointer reads", async () => {
+    const fix = fixture((text) => {
+      if (text.startsWith("SELECT sequence")) {
+        return [{ sequence: "1", expires_at: null, envelope: { id: "bad" } }];
+      }
+      if (text.startsWith("SELECT envelope")) return [{ envelope: { id: "bad" } }];
+      return [];
+    });
+    const options = resolvePersistenceOptions({ provision: false });
+    const bus = new PostgresTopicBus(fix.pool, { persist: options });
+    await assert.rejects(bus.history("orders"));
+    await assert.rejects(
+      readPointer(
+        fix.pool,
+        "channel",
+        { scope: "open", topic: "orders", id: "bad", sequence: "1" },
+        options,
+      ),
     );
   });
 

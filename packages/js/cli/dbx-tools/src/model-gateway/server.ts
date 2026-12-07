@@ -15,6 +15,7 @@ import {
   sendInference,
   sendModels,
   smartRouterCandidates,
+  type ModelGatewayProfile,
 } from "@dbx-tools/appkit-model-gateway";
 import { listenerAccess } from "@dbx-tools/auth-fetch";
 import {
@@ -93,6 +94,9 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
   await createApp({
     client: profiles[0]!.client,
     plugins: [server(appKitServerOptions(resolved))],
+    interceptor: (context) => {
+      context.onLifecycle("shutdown", () => gateway.close());
+    },
     onPluginsReady(appkit) {
       appkit.server.extend((application) => {
         application.use(
@@ -119,6 +123,9 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
         }
       });
     },
+  }).catch(async (error: unknown) => {
+    await gateway.close();
+    throw error;
   });
 }
 
@@ -135,10 +142,6 @@ export async function selectSmartRouterModel(
     client,
     preferSystemModels: resolved.preferSystemModels,
   });
-  const targets = (await registry.list()).filter(
-    (target) => target.capabilities.chat && target.capabilities.aiGatewayCodex,
-  );
-  const candidates = smartRouterCandidates(targets, "codex");
   const service = new SmartRouterService({
     ...SMART_ROUTER_DEFAULT_SETTINGS,
     contextTokenBudget: resolved.smartRouterContextTokenBudget,
@@ -147,26 +150,31 @@ export async function selectSmartRouterModel(
     routeTtlSeconds: resolved.smartRouterRouteTtlSeconds,
     timeoutMs: resolved.smartRouterTimeoutMs,
   });
-  const selected = await service.select(input, candidates, { client });
-  return {
-    model: selected.value.id,
-    modelServiceName: selected.value.modelServiceName,
-    routeModel: selected.routeModel,
-    harness: selected.harness,
-    routerName: selected.routerName,
-    latencyMs: selected.latencyMs,
-    ...(selected.rationale ? { rationale: selected.rationale } : {}),
-    ...(selected.params ? { params: selected.params } : {}),
-  };
+  try {
+    const targets = (await registry.list()).filter(
+      (target) => target.capabilities.chat && target.capabilities.aiGatewayCodex,
+    );
+    const candidates = smartRouterCandidates(targets, "codex");
+    const selected = await service.select(input, candidates, { client });
+    return {
+      model: selected.value.id,
+      modelServiceName: selected.value.modelServiceName,
+      routeModel: selected.routeModel,
+      harness: selected.harness,
+      routerName: selected.routerName,
+      latencyMs: selected.latencyMs,
+      ...(selected.rationale ? { rationale: selected.rationale } : {}),
+      ...(selected.params ? { params: selected.params } : {}),
+    };
+  } finally {
+    service.dispose();
+    await registry.close();
+  }
 }
 
-async function createModelGatewayProfiles(profiles: readonly string[] | undefined): Promise<
-  readonly {
-    readonly profile?: string;
-    readonly workspace: string;
-    readonly client: Awaited<ReturnType<typeof createWorkspaceClient>>;
-  }[]
-> {
+async function createModelGatewayProfiles(
+  profiles: readonly string[] | undefined,
+): Promise<readonly ModelGatewayProfile[]> {
   const names = profiles && profiles.length > 0 ? profiles : [undefined];
   return Promise.all(
     names.map(async (profile) => {

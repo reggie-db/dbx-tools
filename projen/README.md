@@ -87,6 +87,11 @@ release packaging copies each project to an isolated directory and projects
 sibling registry requirements there with parsed TOML. Source manifests already
 carry the root `VERSION` and are never rewritten for publication.
 
+Packaging validates selected manifests before replacing an output directory.
+Explicit npm and Python output must stay inside the workspace, outside package
+source and Git metadata, and must not follow symlinks or contain tracked or
+non-ignored source. Use an ignored artifact directory for persistent output.
+
 ```ts
 import { projectJs, projectPy } from "@dbx-tools/projen";
 

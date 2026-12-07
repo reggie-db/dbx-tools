@@ -19,6 +19,7 @@ import type {
   ClientProtocol,
   GatewayRoute,
   ModelCapabilityOverride,
+  ModelGatewayOptions as GatewayServerOptions,
   ModelListResponse,
   SmartRouterObservation,
   SmartRouterMode,
@@ -73,21 +74,25 @@ interface GatewayRequestStats {
 }
 
 /** Model gateway runtime configuration. */
-export interface ModelGatewayOptions {
+export interface ModelGatewayOptions extends Readonly<
+  Pick<
+    GatewayServerOptions,
+    | "smartRouter"
+    | "smartRouterContextTokenBudget"
+    | "smartRouterProbeRefreshIntervalMs"
+    | "smartRouterProbeTtlMs"
+    | "smartRouterRouteTtlSeconds"
+    | "smartRouterTimeoutMs"
+    | "model"
+    | "modelClass"
+    | "preferSystemModels"
+  >
+> {
   readonly cacheTtlMs?: number;
-  readonly smartRouter?: SmartRouterMode;
-  readonly smartRouterContextTokenBudget?: number;
-  readonly smartRouterProbeRefreshIntervalMs?: number;
-  readonly smartRouterProbeTtlMs?: number;
-  readonly smartRouterRouteTtlSeconds?: number;
-  readonly smartRouterTimeoutMs?: number;
   readonly smartRouterService?: SmartRouterService;
   readonly smartRouterStore?: SmartRouterStore;
   readonly aiDecideService?: AiDecideRouterService;
   readonly overrides?: readonly ModelCapabilityOverride[];
-  readonly model?: string;
-  readonly modelClass?: ModelClassType;
-  readonly preferSystemModels?: boolean;
   readonly profiles?: readonly ModelGatewayProfile[];
 }
 
@@ -115,8 +120,15 @@ export class ModelGateway {
   private readonly preferSystemModels: boolean;
   private readonly profileFallback?: ProfileFallback;
   private readonly primaryProfile?: ModelGatewayProfile;
+  private readonly ownsRegistry: boolean;
+  private readonly ownsAiDecide: boolean;
+  private readonly ownsSmartRouter: boolean;
+  private closing?: Promise<void>;
 
   constructor(options: ModelGatewayOptions = {}, registry?: ModelRegistry) {
+    this.ownsRegistry = registry === undefined;
+    this.ownsAiDecide = options.aiDecideService === undefined;
+    this.ownsSmartRouter = options.smartRouterService === undefined;
     this.primaryProfile = options.profiles?.[0];
     this.profileFallback =
       options.profiles && options.profiles.length > 1
@@ -161,6 +173,22 @@ export class ModelGateway {
     this.modelClass = options.modelClass;
     this.preferSystemModels =
       options.preferSystemModels ?? MODEL_GATEWAY_DEFAULTS.preferSystemModels;
+  }
+
+  /** Release owned catalog and probe caches without closing injected services. */
+  close(): Promise<void> {
+    this.closing ??= Promise.all([
+      Promise.resolve().then(() => {
+        if (this.ownsSmartRouter) this.smartRouter?.service.dispose();
+      }),
+      Promise.resolve().then(() => {
+        if (this.ownsAiDecide) this.aiDecide.dispose();
+      }),
+      Promise.resolve().then(() => {
+        return this.ownsRegistry ? this.registry.close?.() : undefined;
+      }),
+    ]).then(() => undefined);
+    return this.closing;
   }
 
   /** Return the live OpenAI model list, including direct catalog records when requested. */

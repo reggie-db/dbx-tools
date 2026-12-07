@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { createMockRouter } from "@databricks/appkit/testing";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
+import { AiDecideRouterService } from "../src/ai-decide.ts";
+import { ModelGateway } from "../src/gateway.ts";
 import { ModelGatewayPlugin } from "../src/plugin.ts";
+import { DatabricksModelRegistry } from "../src/registry.ts";
+import { SmartRouterService } from "../src/smart-router.ts";
 
 describe("ModelGatewayPlugin", () => {
   it("registers every compatibility route through AppKit", () => {
@@ -36,5 +40,48 @@ describe("ModelGatewayPlugin", () => {
       required: [],
       optional: [],
     });
+  });
+
+  it("closes owned catalog and probe resources once during repeated shutdown", async () => {
+    const catalog = vi.spyOn(DatabricksModelRegistry.prototype, "close").mockResolvedValue();
+    const smartRouter = vi
+      .spyOn(SmartRouterService.prototype, "dispose")
+      .mockImplementation(() => {});
+    const aiDecide = vi
+      .spyOn(AiDecideRouterService.prototype, "dispose")
+      .mockImplementation(() => {});
+    try {
+      const plugin = new ModelGatewayPlugin({});
+      await Promise.all([plugin.shutdown(), plugin.shutdown()]);
+      assert.equal(catalog.mock.calls.length, 1);
+      assert.equal(smartRouter.mock.calls.length, 1);
+      assert.equal(aiDecide.mock.calls.length, 1);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("leaves injected services and registries under their caller's ownership", async () => {
+    const aiDecide = new AiDecideRouterService();
+    const service = new SmartRouterService();
+    const registry = new DatabricksModelRegistry();
+    const catalog = vi.spyOn(registry, "close");
+    const smartRouter = vi.spyOn(service, "dispose");
+    const aiDispose = vi.spyOn(aiDecide, "dispose");
+    try {
+      const gateway = new ModelGateway(
+        { aiDecideService: aiDecide, smartRouterService: service },
+        registry,
+      );
+      await gateway.close();
+      assert.equal(catalog.mock.calls.length, 0);
+      assert.equal(smartRouter.mock.calls.length, 0);
+      assert.equal(aiDispose.mock.calls.length, 0);
+    } finally {
+      vi.restoreAllMocks();
+      service.dispose();
+      aiDecide.dispose();
+      await registry.close();
+    }
   });
 });

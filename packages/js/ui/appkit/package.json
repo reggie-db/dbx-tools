@@ -41,7 +41,8 @@
     "lucide-react": "catalog:",
     "shiki": "catalog:",
     "streamdown": "catalog:",
-    "tailwindcss": "catalog:"
+    "tailwindcss": "catalog:",
+    "zod": "catalog:"
   },
   "main": "index.ts",
   "license": "Apache-2.0",

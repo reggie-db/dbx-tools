@@ -1,9 +1,10 @@
 ---
-status: resolved
+status: done
 created: 2026-12-04
 resolved: 2026-12-04
+closed: 2026-12-06
 severity: medium
-specs: []
+specs: [docs/appkit-mastra.md]
 decisions: []
 ---
 

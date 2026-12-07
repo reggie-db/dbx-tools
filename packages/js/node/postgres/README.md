@@ -293,9 +293,17 @@ means a subscriber without the tier's table grant learns that something happened
 without learning what. The cost is one read per notification. Listeners receive
 the same `TopicMessage` either way. The difference is invisible above `listen`.
 
-A pointer whose row is already gone (TTL cleanup won the race) or unreadable
-delivers nothing instead of raising, which is expected on the restricted tier. Use
-`decodePointer` if a non-bus consumer needs to read the raw notification.
+A pointer whose row is already gone (TTL cleanup won the race) delivers nothing.
+Permission failures and malformed stored envelopes reach the bus's `onError`
+handler; they never deliver message contents. Direct `readPointer` callers receive
+those failures as rejected promises. Use `decodePointer` if a non-bus consumer
+needs to read the raw notification.
+
+Live notifications and stored replay use the same exported `TopicMessageSchema`.
+Unknown envelope fields are stripped; metadata and body retain arbitrary values
+accepted by shared-core's lossless JSON validator. The generic body type is a
+caller assertion, not an application-specific payload validator. Replay cursors
+reject invalid scope/sequence tuples before querying PostgreSQL.
 
 ### Name a channel
 
@@ -341,13 +349,14 @@ message delivery on top of it.
 
 ## Module map
 
-| Module         | Purpose                                                                |
-| -------------- | ---------------------------------------------------------------------- |
-| `advisoryLock` | Stable lock IDs plus session- and transaction-scoped lock helpers.     |
-| `identity`     | Cross-runtime advisory-lock and channel identity policy.               |
-| `topicBus`     | Topic bus and message contracts.                                       |
-| `persistence`  | Stored-message schema, grants, TTL cleanup, history, and pointer wire. |
+| Module         | Purpose                                                                 |
+| -------------- | ----------------------------------------------------------------------- |
+| `advisoryLock` | Stable lock IDs plus session- and transaction-scoped lock helpers.      |
+| `identity`     | Cross-runtime advisory-lock and channel identity policy.                |
+| `contracts`    | Notification, pointer, and replay schemas with inferred data types.     |
+| `topicBus`     | Topic publishing, subscriptions, and connection lifecycle.              |
+| `persistence`  | Stored-message tables, grants, TTL cleanup, history, and pointer reads. |
 
-Both modules are also flattened onto the package root, so
+Conflict-free exports are also flattened onto the package root, so
 `import { withAdvisoryLock, PostgresTopicBus } from "@dbx-tools/postgres"` works
 without the namespace.

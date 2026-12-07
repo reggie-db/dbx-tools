@@ -35,6 +35,27 @@ describe("DataTable", () => {
 });
 
 describe("readDataTableState", () => {
+  it("salvages fields independently and discards unknown keys and missing filter values", () => {
+    const storage = {
+      getItem: () =>
+        JSON.stringify({
+          columnOrder: false,
+          columnSizing: { valid: 20, zero: 0, text: "20" },
+          columnFilters: [{ id: "missing" }, { id: "empty", value: null, extra: true }],
+          sorting: [{ id: "name", desc: true, extra: true }],
+          extra: "ignored",
+        }),
+    };
+    assert.deepEqual(readDataTableState(storage, "table"), {
+      columnSizing: { valid: 20 },
+      columnFilters: [{ id: "empty", value: null }],
+      sorting: [{ id: "name", desc: true }],
+    });
+    for (const value of ["null", "[]", '"text"', "{invalid"]) {
+      assert.deepEqual(readDataTableState({ getItem: () => value }, "table"), {});
+    }
+  });
+
   it("keeps valid persisted fields and rejects invalid field entries", () => {
     const storage = {
       getItem: () =>

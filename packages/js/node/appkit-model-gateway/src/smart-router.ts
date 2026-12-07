@@ -11,6 +11,7 @@ import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
 import {
   SMART_ROUTER_NAME,
+  MODEL_GATEWAY_DEFAULTS,
   SmartRouterObservationSchema,
   SmartRouterRequestSchema,
   SmartRouterResponseSchema,
@@ -43,12 +44,12 @@ export interface SmartRouterSettings {
 
 /** Defaults shared by gateway, Mastra, and CLI Smart Router callers. */
 export const SMART_ROUTER_DEFAULT_SETTINGS: SmartRouterSettings = Object.freeze({
-  contextTokenBudget: 4_096,
-  probeRefreshIntervalMs: 3_600_000,
-  probeTtlMs: 300_000,
-  routeTtlSeconds: 21_600,
+  contextTokenBudget: MODEL_GATEWAY_DEFAULTS.smartRouterContextTokenBudget,
+  probeRefreshIntervalMs: MODEL_GATEWAY_DEFAULTS.smartRouterProbeRefreshIntervalMs,
+  probeTtlMs: MODEL_GATEWAY_DEFAULTS.smartRouterProbeTtlMs,
+  routeTtlSeconds: MODEL_GATEWAY_DEFAULTS.smartRouterRouteTtlSeconds,
   routerName: SMART_ROUTER_NAME,
-  timeoutMs: 10_000,
+  timeoutMs: MODEL_GATEWAY_DEFAULTS.smartRouterTimeoutMs,
 });
 
 /** One route option associated with the caller-owned value it represents. */
@@ -298,7 +299,9 @@ export function smartRouterCandidates<T extends { readonly modelServiceName?: st
  * and tool arguments.
  */
 export class SmartRouterContextBuilder {
-  constructor(private readonly tokenBudget = 4_096) {}
+  constructor(
+    private readonly tokenBudget = MODEL_GATEWAY_DEFAULTS.smartRouterContextTokenBudget,
+  ) {}
 
   /** Return only the bounded task prompt required by routes:select. */
   async build(input: unknown): Promise<string> {

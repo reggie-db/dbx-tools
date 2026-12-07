@@ -297,3 +297,108 @@ the installed Prettier on only this change's files, local Markdown target checks
 and scoped `git diff --check`. All pass. The latter does not independently inspect
 untracked-file whitespace; formatting checked those new files explicitly.
 Source/release tasks remain unchecked until their integrated evidence exists.
+
+## Completed Unit Review Follow-up
+
+The user requested finishing the audit with less testing. The follow-up uses
+focused regressions, affected source/test types and documentation checks rather
+than repeating root test/build lanes. No earlier release result is relabeled as
+validation of the new source.
+
+- `reviews.md` records contract/owner, behavior/security and tests/docs
+  dispositions for all 78 units, including every shared/runtime/adapter/client,
+  both Python packages, Projen/delivery and documentation/guidance. It records
+  cross-layer producer/consumer traces and dimension-specific limits. Source
+  sections were reviewed semantically; every-line review is not claimed.
+- `reviewed-paths.tsv` preserves named path/depth evidence in the repository.
+  Inventory generation now consumes that ledger and `reviews.md`, rejects a
+  missing unit disposition, and no longer depends on temporary report files or
+  hard-codes every reviewed unit as pending. Every source path remains mapped.
+- Independent follow-up reviews covered runtime/foundations, CLI/UI/demo and
+  Python/delivery/docs; returned fixes were integrated and rereviewed by the
+  root. The runtime reviewer exceeded its original read-only boundary with
+  cohesive Postgres/search fixes; those writes were explicitly inventoried and
+  reviewed before inclusion. There were no conflicting edits to other workers'
+  owned production files.
+- Code Index discovery was used for AppKit metadata and table state ownership;
+  direct installed declarations and repository reads were authoritative because
+  the index's stored head lagged the checkout. Native AppKit tool annotations,
+  registry/probe shutdown methods and UI search result types were inspected.
+- Original tracked dirty content was reconstructed using a disposable Git index
+  at the original revision plus the surviving original patch. All 36 tracked
+  paths are compared in `preservation.md`: 14 identical, 22 reviewed updates or
+  the authorized adapter move. The live index was not used for reconstruction.
+  Exact original untracked bytes remain unavailable; task 10.2 stays open for
+  that historical evidence gap rather than inventing provenance.
+
+### Focused Runtime And Type Checks
+
+- Postgres notification/persistence/schema and search fixtures: **51 pass**;
+  Postgres and search source plus full test-project types pass. The malformed
+  cursor and stored-envelope boundaries are now exercised, not just schema
+  shape comparison. Log: `/tmp/dbx-audit-runtime-followup-tests.log`.
+- Packaging safety/selection/projection fixtures: **15 pass**; Projen source
+  and affected test types pass. Configured ESLint/format/whitespace pass.
+  Logs: `/tmp/dbx-audit-packaging-safety-focused.log`,
+  `/tmp/dbx-audit-packaging-types.log`,
+  `/tmp/dbx-audit-packaging-test-types.log`.
+- UI search and Lakebase proxy focused fixtures: **11 pass**; UI source types
+  pass. A disposable React/happy-dom deferred native-search smoke confirms
+  clear cannot be undone by an old completion. Demo SSE changes are
+  source-reviewed without a new runtime fixture; this limit is explicit.
+- Native AppKit metadata and managed-memory availability: **5 pass**. Real
+  native WorkspaceClient instances isolate workspace availability without a
+  handwritten module mock. AppKit and memory full test-project types pass.
+- Model-gateway native plugin fixtures: **4 pass**. Gateway source and full
+  test-project types pass; the latter uses `--rootDir .` because existing
+  cross-package catalog fixtures lie outside the generated package rootDir.
+  No generated compiler configuration was weakened. An introduced missing
+  return path was caught and corrected before the successful checks.
+- Table persistence fixtures: **4 pass**; UI source and full test-project types
+  pass. Existing partial salvage plus invalid roots/entries/unknown-key behavior
+  is verified at readDataTableState. Filters retain arbitrary JSON values.
+- Consolidated CLI source types pass after gateway/proxy changes. Existing
+  generated exports/manifests and Python bundle signatures updated through
+  their active generator, followed by one explicit integrated Projen synthesis.
+  There are no hand-edited generated bindings or export facades.
+
+An initial Vitest run from the repository root also discovered ignored scratch
+worktree copies, yielding unrelated old-suite errors despite the current four
+tests passing. The rerun scoped to the actual package root passes. Scratch
+worktrees were not modified. A first isolated-index command was rejected by the
+shell safety filter because it removed a temporary index file; reconstruction
+instead used a new temporary directory without removing anything.
+
+The previous 0.11.29 delivery remains verified in the earlier section. No new
+publication or deployment is implied by these focused checks.
+
+### Final Local Gates
+
+- One explicit integrated Projen synthesis passes. The lockfile-only install
+  adds only the two new direct Zod workspace dependencies. Its first check
+  correctly rejected private registry tarball URLs because install scripts were
+  intentionally disabled; running the existing bun-lockfile owner normalizes
+  them, and the subsequent `bun-lockfile --check` passes. No registry host is
+  hard-coded and the final lock diff contains only those two dependencies.
+- Version/workspace consistency, generated CLI references, source docs, README
+  freshness and generated Markdown link checks pass. The link checker validates
+  222 pages without a static-site build; generated agent guidance is current.
+- Changed-source/test ESLint initially caught two missing fixture braces and
+  two import-order warnings. Those four local findings were corrected; the
+  focused rerun passes. Other changed files passed in the first invocation.
+  Targeted Prettier checks and `git diff --check` pass. Demo source types also
+  pass after the SSE change.
+- Configured AI-SLOP review covers 1,127 files, reports 118 deficit files and
+  `should_fail_build: false`. This is structural screening, not proof of
+  semantic correctness or removal of every reported issue.
+- Strict OpenSpec validation passes. Apply instructions report 39/40 tasks
+  complete; only the historical untracked-fingerprint portion of 10.2 remains
+  unverifiable. The change is deliberately not archived as all-evidence-complete.
+- `dbx auth profile` resolves FEVM-REGGIE-PIERCE-AWS. The existing local demo
+  health returns HTTP 200 and the public tunnel returns the expected gate 401.
+  No replacement tunnel or isolated deployment was started.
+
+Per the user's request to reduce testing, no root test/build suite, broad
+test-project matrix, live Azure run or full browser audit was repeated. Any
+subsequent release uses the normal release/demo deployment path with validation
+disabled explicitly; publication and app health are still observed separately.

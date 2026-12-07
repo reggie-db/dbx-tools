@@ -54,6 +54,7 @@ import { isRecord, log, mapConcurrent, sequence } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { runTaskMain, taskCommand, taskOptions, taskPositionals, taskRoot } from "./cli.ts";
 import { publishNpmArchives } from "./publish-npm.ts";
+import { assertPackagingOutput } from "../src/_packaging-output.ts";
 import { runTaskCommand } from "../src/_task-command.ts";
 import { applyPublishConfig, packNpmPackage } from "../src/npm-packaging.ts";
 import { readNpmArchiveIdentity, verifyNpmArchiveRelativeImports } from "../src/npm-release.ts";
@@ -117,15 +118,6 @@ function enrichedPath(root: string): string {
   return current.split(delimiter).includes(binDir) ? current : `${binDir}${delimiter}${current}`;
 }
 
-function outputDirectory(root: string, value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  const output = resolve(root, value);
-  if (!relativePathWithin(root, output)) {
-    throw new Error("--output must be a non-root directory inside the workspace");
-  }
-  return output;
-}
-
 export const PublishOptionsSchema = z.object({
   root: z.string().trim().min(1).optional().describe("Repository or workspace root"),
   registry: z
@@ -154,14 +146,20 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const options = await taskOptions(command, PublishOptionsSchema, argv);
   const version = String(taskPositionals(command)[0]);
   const root = taskRoot(options.root);
-  const output = outputDirectory(root, options.output);
+  const output = options.output ? resolve(root, options.output) : undefined;
   const { registry, dryRun, skipCompile, concurrency } = options;
   const excluded = new Set(options.exclude);
 
   const path = enrichedPath(root);
-  const members = recordedPackages(root).filter(
-    ({ path: packagePath }) => !excluded.has(packagePath),
-  );
+  const workspaceMembers = recordedPackages(root);
+  if (output) {
+    assertPackagingOutput(
+      root,
+      output,
+      workspaceMembers.map((member) => member.dir),
+    );
+  }
+  const members = workspaceMembers.filter(({ path: packagePath }) => !excluded.has(packagePath));
 
   if (!manifestsMatchVersion(members, version)) {
     throw new Error(`workspace manifests do not match release ${version}; run projen`);

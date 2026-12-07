@@ -35,7 +35,8 @@
   "dependencies": {
     "@dbx-tools/lakebase": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
-    "pg": "catalog:"
+    "pg": "catalog:",
+    "zod": "catalog:"
   },
   "main": "index.ts",
   "license": "Apache-2.0",

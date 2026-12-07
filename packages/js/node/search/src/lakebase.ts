@@ -24,7 +24,11 @@
  */
 
 import { createLakebasePool, ExecutionError } from "@databricks/appkit";
-import { postgresConnectionOptions } from "@dbx-tools/postgres";
+import {
+  postgresConnectionOptions,
+  quotePostgresIdentifier,
+  type PgPoolLike,
+} from "@dbx-tools/postgres";
 import {
   log,
   sleep,
@@ -41,7 +45,8 @@ import type {
   SearchResult,
   UpsertResult,
 } from "@dbx-tools/shared-search";
-import type { Pool, PoolClient, PoolConfig } from "pg";
+import type { Pool, PoolConfig } from "pg";
+import type { SearchOptions } from "./client.ts";
 
 const logger = log.logger("search/lakebase");
 
@@ -84,13 +89,11 @@ export function toTsQuery(terms: readonly string[], operator: "&" | "|" = "&"): 
   return terms.map((term) => `${term}:*`).join(` ${operator} `);
 }
 
-/** Options for a single-index Lakebase search (mirrors the client's `SearchOptions`). */
-export interface LakebaseSearchOptions {
-  limit?: number;
-  filter?: SearchRequest["filter"];
-  scoreThreshold?: number;
-  signal?: AbortSignal;
-}
+/** Client-owned options supported by a single-index Lakebase search. */
+export type LakebaseSearchOptions = Pick<
+  SearchOptions,
+  "limit" | "filter" | "scoreThreshold" | "signal"
+>;
 
 /** One raw search row before it is shaped into a {@link SearchHit}. */
 interface SearchRow {
@@ -99,15 +102,10 @@ interface SearchRow {
   score: number;
 }
 
-/** The managed-pool surface needed by the search backend. */
-export interface LakebaseSearchPool {
-  connect(): Promise<PoolClient>;
-}
-
 type LakebasePoolSource =
   | (() => Promise<PoolConfig> | PoolConfig)
-  | LakebaseSearchPool
-  | { managedPool: () => LakebaseSearchPool | null | undefined };
+  | PgPoolLike
+  | { managedPool: () => PgPoolLike | null | undefined };
 
 /** Options for provisioning a Lakebase-backed index. */
 export interface LakebaseProvisionOptions {
@@ -123,8 +121,8 @@ export interface LakebaseProvisionOptions {
  * index maps to a table whose name is derived from the index reference.
  */
 export class LakebaseSearchBackend {
-  private pool: LakebaseSearchPool | undefined;
-  private poolPromise: Promise<LakebaseSearchPool> | undefined;
+  private pool: PgPoolLike | undefined;
+  private poolPromise: Promise<PgPoolLike> | undefined;
   private ownsPool = false;
   private readonly provisioned = new Set<string>();
 
@@ -136,7 +134,7 @@ export class LakebaseSearchBackend {
   ) {}
 
   /** Lazily build (and cache) the pg pool from the resolved Lakebase config. */
-  private async getPool(): Promise<LakebaseSearchPool> {
+  private async getPool(): Promise<PgPoolLike> {
     if (this.pool) return this.pool;
     if ("managedPool" in this.poolSource) {
       for (let attempt = 0; attempt < 200; attempt += 1) {
@@ -313,16 +311,17 @@ export class LakebaseSearchBackend {
   }
 
   /** Create the table + GIN index once per table (memoized across calls). */
-  private async ensureTable(
-    pool: LakebaseSearchPool,
-    table: string,
-    signal?: AbortSignal,
-  ): Promise<void> {
+  private async ensureTable(pool: PgPoolLike, table: string, signal?: AbortSignal): Promise<void> {
     if (this.provisioned.has(table)) return;
     // `document` holds the whole row; `search_text` is the indexed text; the
     // generated `search_vector` keeps the tsvector in lockstep with it so a
     // write never has to compute the vector by hand.
-    await this.query(pool, `CREATE SCHEMA IF NOT EXISTS ${this.ident(this.schema)}`, [], signal);
+    await this.query(
+      pool,
+      `CREATE SCHEMA IF NOT EXISTS ${quotePostgresIdentifier(this.schema)}`,
+      [],
+      signal,
+    );
     await this.query(
       pool,
       `CREATE TABLE IF NOT EXISTS ${table} (
@@ -344,7 +343,7 @@ export class LakebaseSearchBackend {
     );
     await this.query(
       pool,
-      `CREATE INDEX IF NOT EXISTS ${this.ident(`${this.bareName(table)}_fts`)}
+      `CREATE INDEX IF NOT EXISTS ${quotePostgresIdentifier(`${this.bareName(table)}_fts`)}
          ON ${table} USING gin (search_vector)`,
       [],
       signal,
@@ -355,7 +354,7 @@ export class LakebaseSearchBackend {
 
   /** Upsert rows: the whole document as jsonb + a flattened text blob to index. */
   private async upsert(
-    pool: LakebaseSearchPool,
+    pool: PgPoolLike,
     table: string,
     documents: SearchDocument[],
     textColumn: string,
@@ -426,7 +425,7 @@ export class LakebaseSearchBackend {
 
   /** The fully-qualified table name for an index reference. */
   private tableFor(index: string): string {
-    return `${this.ident(this.schema)}.${this.ident(this.bareName(index))}`;
+    return `${quotePostgresIdentifier(this.schema)}.${quotePostgresIdentifier(this.bareName(index))}`;
   }
 
   /** A safe bare table name derived from an index reference. */
@@ -436,14 +435,9 @@ export class LakebaseSearchBackend {
     return slug.length > 0 ? slug : "documents";
   }
 
-  /** Quote a Postgres identifier. */
-  private ident(name: string): string {
-    return `"${name.replace(/"/g, '""')}"`;
-  }
-
   /** Run one query under external cancellation. */
   private async query<T>(
-    pool: LakebaseSearchPool,
+    pool: PgPoolLike,
     sql: string,
     params: unknown[],
     signal?: AbortSignal,
@@ -458,6 +452,7 @@ export class LakebaseSearchBackend {
     };
     signal?.addEventListener("abort", onAbort, { once: true });
     try {
+      if (signal?.aborted) throw ExecutionError.canceled();
       const result = await client.query(sql, params);
       return { rows: result.rows as T[] };
     } finally {

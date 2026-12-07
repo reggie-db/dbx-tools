@@ -1,12 +1,12 @@
 # Coverage
 
-Snapshot: December 6, 2026. This is a complete path/declaration mapping with targeted semantic audit and confirmed local fixes, not a completed top-to-bottom deep review. A path assignment, export scan, or passing suite does not satisfy an unreviewed behavioral/security dimension.
+Snapshot: December 6, 2026. Every repository unit now has a contract, behavior/security, and test/documentation disposition backed by the semantic reviews in reviews.md. Review depth is risk-focused, not an assertion that every source/test line or historical document body was reread. Generated and vendored code is reviewed through its owner and consumer boundaries.
 
-- Revision: `9215c0afd38b9d14eca021347226c3c66dcc28a5`. Inventory: **2135 tracked paths + 0 relevant untracked paths = 2135 uniquely mapped paths**, **78 coverage units**, **48 declared JavaScript workspaces**, **two Python packages**. Unmapped paths: **0**. Missing workspace manifests: **0**.
-- `packages/js/node/appkit-tunnel` is included through its manifest/source and root workspace declaration. Deleted tracked source is retained as **0 tombstones**, not silently omitted.
-- Reports explicitly identify **82 full-body source file reads** and **226 existing source/test/doc/manifest paths with named review depth**. Node and AppKit lists are conservatively targeted unless a report explicitly states full-body. This is a lower bound, not a line-by-line review count.
-- Full unit-level contract + behavior/security + all tests/docs review: **0/78 units claimed complete**. The large unit tasks remain unchecked. Earlier web/generator blockers are resolved; release test/build and live delivery are verified in evidence. Remaining review dimensions stay pending rather than falsely passing.
-- Source/fix snapshots were concurrent. Content changes remain re-review candidates; original-content baseline comparison remains open. Audit artifacts use `-` fingerprints to avoid self-reference.
+- Revision: `a79444dc683f9d48046e890a6bcde9287ba05cf2`. Inventory: **2135 tracked paths + 8 relevant untracked paths = 2143 uniquely mapped paths**, **78 coverage units**, **48 declared JavaScript workspaces**, **two Python packages**. Unmapped paths: **0**. Missing workspace manifests: **0**.
+- `packages/js/node/appkit-tunnel` is included through its manifest/source and root workspace declaration. Deleted tracked source is retained as **1 tombstones**, not silently omitted.
+- Reports explicitly identify **82 full-body source file reads** and **256 existing source/test/doc/manifest paths with named review depth**. Node and AppKit lists are conservatively targeted unless a report explicitly states full-body. This is a lower bound, not a line-by-line review count.
+- Unit review dispositions: **78/78**. This is not a count of exhaustive full-body units. Unimplemented findings and unverified live/platform scenarios remain explicit in findings.md and reviews.md.
+- Concurrent fixes were integrated and rereviewed. preservation.md reconstructs the original 36 tracked dirty files and records the unrecoverable initial untracked-content fingerprint gap. Audit artifacts use `-` fingerprints to avoid self-reference.
 
 ## Dimension Legend
 
@@ -20,326 +20,356 @@ Snapshot: December 6, 2026. This is a complete path/declaration mapping with tar
 
 The exact per-file mapping/fingerprint is in `inventory.tsv`; package/dependency/export and generation ownership is in `owners.md`. Counts include source, tests, docs, and derived output; no LOC reduction is inferred.
 
-| Unit                                    | Paths | Contract / owner          | Behavior / security                                            | Tests / docs                                         | Status / evidence                                                                                                                                                                                                              |
-| --------------------------------------- | ----- | ------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `.github`                               | 3     | screened                  | pending                                                        | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `branding`                              | 7     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/README.md`                        | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/agent-skills`                     | 3     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/agents-and-genie.md`              | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/appkit-backend.md`                | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/appkit-mastra.md`                 | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/archived`                         | 56    | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/backlog`                          | 3     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/bugs`                             | 3     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/cli-and-local-services.md`        | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/data-and-files.md`                | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/email.md`                         | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/enhancements`                     | 2     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/get-started-appkit.md`            | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/lakebox.md`                       | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/memory-search-and-actions.md`     | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/model-gateway.md`                 | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/releases`                         | 160   | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/research`                         | 7     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/scripts`                          | 27    | screened                  | pending                                                        | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/shared-core.md`                   | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/source-doc-baseline.json`         | 1     | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `docs/toolchain.json`                   | 1     | screened                  | pending                                                        | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `openspec`                              | 92    | screened                  | not-applicable to prose/assets; tooling/content review pending | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `packages/demo`                         | 52    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: app-ui; sampled high-risk sections                                                                                                                                                                                    |
-| `packages/js/cli/args`                  | 13    | targeted (3 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: remaining; CLI tunnel separately owned                                                                                                                                                                                |
-| `packages/js/cli/dbx-tools`             | 93    | targeted (18 named paths) | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: remaining; CLI tunnel separately owned                                                                                                                                                                                |
-| `packages/js/cli/service`               | 35    | targeted (12 named paths) | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: service fix report: 52 tests and source/full test-project types pass; wider review pending                                                                                                                            |
-| `packages/js/node/appkit`               | 54    | targeted (4 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: app-ui; sampled high-risk sections                                                                                                                                                                                    |
-| `packages/js/node/appkit-generator`     | 43    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: generator fix checkpoint: 76 tests and source/full test-project types pass; wider review pending                                                                                                                      |
-| `packages/js/node/appkit-lakebox`       | 44    | targeted (5 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: app-ui; sampled high-risk sections                                                                                                                                                                                    |
-| `packages/js/node/appkit-mastra`        | 84    | targeted (6 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: app-ui; sampled high-risk sections                                                                                                                                                                                    |
-| `packages/js/node/appkit-memory`        | 27    | targeted (7 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: app-ui; sampled high-risk sections                                                                                                                                                                                    |
-| `packages/js/node/appkit-model-gateway` | 40    | targeted (5 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: app-ui; sampled high-risk sections                                                                                                                                                                                    |
-| `packages/js/node/appkit-tunnel`        | 18    | targeted (4 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: split / transports; combined gate/runtime/adapter/CLI suite passes 143 tests with two opt-in installer skips; source/test types and release test/build pass; live delivery verified in evidence; wider review pending |
-| `packages/js/node/appkit-web-search`    | 34    | targeted (9 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: 66 tests pass; full test-project types and README/link blockers resolved; wider review pending                                                                                                                        |
-| `packages/js/node/auth`                 | 33    | targeted (3 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/auth-fetch`           | 28    | targeted (8 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/auth-gate`            | 14    | targeted (4 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: native database-scoped rate limiter and storage types; combined 143-test suite and affected test compile pass; wider review pending                                                                                   |
-| `packages/js/node/cache`                | 15    | targeted (2 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/node/core`                 | 40    | targeted (12 named paths) | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/node/databricks`           | 21    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/databricks-zerobus`   | 12    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/email`                | 26    | targeted (4 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/fs`                   | 17    | targeted (4 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/node/genie`                | 20    | targeted (2 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/lakebase`             | 16    | targeted (3 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/lakebox`              | 24    | targeted (6 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/model`                | 42    | targeted (4 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/model-protocol`       | 19    | targeted (2 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/path`                 | 24    | targeted (3 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/node/postgres`             | 22    | targeted (6 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/node/search`               | 34    | targeted (4 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: node; targeted source/tests                                                                                                                                                                                           |
-| `packages/js/node/tunnel`               | 42    | targeted (12 named paths) | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: split / transports; combined gate/runtime/adapter/CLI suite passes 143 tests with two opt-in installer skips; source/test types and release test/build pass; live delivery verified in evidence; wider review pending |
-| `packages/js/shared/appkit`             | 14    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/auth`               | 19    | targeted (5 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/core`               | 43    | targeted (10 named paths) | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/email`              | 12    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/email-template`     | 15    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/fs`                 | 20    | targeted (3 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/generator`          | 16    | screened                  | pending                                                        | pending                                              | pending: generator fix checkpoint: 76 tests and source/full test-project types pass; wider review pending                                                                                                                      |
-| `packages/js/shared/genie`              | 19    | screened                  | pending                                                        | pending                                              | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/graphiti`           | 13    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/lakebox`            | 14    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/mastra`             | 25    | screened                  | pending                                                        | pending                                              | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/model`              | 17    | screened                  | pending                                                        | pending                                              | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/model-gateway`      | 23    | targeted (5 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/shared/search`             | 13    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: foundations; named fixes/tests only                                                                                                                                                                                   |
-| `packages/js/ui/appkit`                 | 69    | targeted (2 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: app-ui; sampled high-risk sections                                                                                                                                                                                    |
-| `packages/js/ui/lakebox`                | 22    | targeted (4 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: app-ui; sampled high-risk sections                                                                                                                                                                                    |
-| `packages/js/ui/mastra`                 | 101   | targeted (6 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: app-ui; sampled high-risk sections                                                                                                                                                                                    |
-| `packages/py/graphiti`                  | 76    | targeted (9 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: remaining; CLI tunnel separately owned                                                                                                                                                                                |
-| `packages/py/node-runtime`              | 31    | targeted (14 named paths) | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: remaining; CLI tunnel separately owned                                                                                                                                                                                |
-| `projen`                                | 153   | screened                  | pending                                                        | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `projenrc`                              | 13    | targeted (1 named paths)  | targeted; remainder pending                                    | sampled; release gates pass; semantic review pending | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `root`                                  | 33    | screened                  | pending                                                        | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
-| `scripts`                               | 11    | screened                  | pending                                                        | pending                                              | pending: integration/source discovery; deep review pending                                                                                                                                                                     |
+| Unit | Paths | Contract / owner | Behavior / security | Tests / docs | Status / evidence |
+| --- | --- | --- | --- | --- | --- |
+| `.github` | 3 | generated workflow source ownership | annotated tag/SHA/version, credentials, publication and docs jobs | release 0.11.29 workflow succeeded; new changes not yet published | reviewed: [Delivery](#delivery) |
+| `branding` | 7 | tracked design inputs versus generated output | asset generation and safe-area semantics; no code auth boundary | generator/preview regressions; no artwork regeneration claimed | reviewed: [Clients](#clients) |
+| `docs/README.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/agent-skills` | 3 | generated reuse skill and canonical skill contract gate | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/agents-and-genie.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/appkit-backend.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/appkit-mastra.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/archived` | 57 | owning README/parser/source links checked | n/a runtime; history retained; 53 metadata findings remain AUD032 | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/backlog` | 3 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/bugs` | 3 | owning README/parser/source links checked | n/a runtime; active Lakebase note retained; resolved latency archived | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/cli-and-local-services.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/data-and-files.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/email.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/enhancements` | 2 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/get-started-appkit.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/lakebox.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/memory-search-and-actions.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/model-gateway.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/releases` | 160 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/research` | 7 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/scripts` | 27 | README/parser/API/toolchain generators own derived docs | route/import validation and source documentation checks | existing doc tool tests; no new analyzer or full static-site build | reviewed: [Documentation](#documentation) |
+| `docs/shared-core.md` | 1 | owning README/parser/source links checked | n/a runtime; guide/lifecycle consistency reviewed | current guide/index content and links; historical bodies sampled, not revalidated | reviewed: [Documentation](#documentation) |
+| `docs/source-doc-baseline.json` | 1 | generated documentation baseline owner | n/a runtime; baseline is coverage debt, not proof of source review | source docs checker; no blanket baseline reset | reviewed: [Documentation](#documentation) |
+| `docs/toolchain.json` | 1 | installed Node documentation toolchain owner | Node-only TypeDoc/Astro execution preserved | toolchain scripts/types checked; no new documentation runtime | reviewed: [Documentation](#documentation) |
+| `openspec` | 95 | active changes and delta requirement ownership | n/a runtime; lifecycle and conflicting work owners reviewed | strict change validation; not closing other active work | reviewed: [Documentation](#documentation) |
+| `packages/demo` | 52 | published plugins/contracts and generated AppKit config | bus subscribe-before-replay cleanup; branding and stream consumers | brand/generator fixtures; SSE follow-up source-reviewed only | reviewed: [Clients](#clients) |
+| `packages/js/cli/args` | 13 | schema descriptions own Commander options | defaults, env resolution and forwarded option semantics | parser fixtures and generated help owner checked | reviewed: [Clients](#clients) |
+| `packages/js/cli/dbx-tools` | 93 | all command families mapped to capability/schema owners | service orchestration, secrets, tunnel independence and proxy shutdown | adjacent command/proxy fixtures; OS services not live installed | reviewed: [Clients](#clients) |
+| `packages/js/cli/service` | 35 | native runtime/installer slices; described control protocol | per-user endpoint, accepted sockets, stop/partial startup lifecycle | 52 prior service fixtures; Windows ACL remains unverified | reviewed: [Clients](#clients) |
+| `packages/js/node/appkit` | 54 | native metadata and context types; lifecycle handles remain TS | request identity, route mounting, SSE cleanup; native hooks checked | native discovery, execution and stream fixtures; AUD025 retained | reviewed: [AppKit](#appkit) |
+| `packages/js/node/appkit-generator` | 43 | shared generator wire schemas; workflows use native registration | namespace authorization, workflow storage and image lifecycle | generator/artwork fixtures; AUD030 manifest follow-up | reviewed: [AppKit](#appkit) |
+| `packages/js/node/appkit-lakebox` | 44 | shared routes/client config; capability owns SSH/REST | application identity and sidecar cleanup; native upgrade seam retained | service/identity/route fixtures; no new live sidecar run | reviewed: [AppKit](#appkit) |
+| `packages/js/node/appkit-mastra` | 84 | native CodeMode, processor, message and tool types | request context, agents, memory/workspace lifecycle and streaming | workspace/skills/agents fixtures; private storage seam retained | reviewed: [AppKit](#appkit) |
+| `packages/js/node/appkit-memory` | 28 | Graphiti schema composition; runtime options derive subsets | managed availability cache now includes workspace host | native WorkspaceClient A/B regression; no live service probe | reviewed: [AppKit](#appkit) |
+| `packages/js/node/appkit-model-gateway` | 40 | shared options/defaults, catalog and provider types | owned registries/probe caches close once; injected resources preserved | native plugin shutdown fixtures; prior routing/stream fixtures | reviewed: [AppKit](#appkit) |
+| `packages/js/node/appkit-tunnel` | 18 | runtime/auth owners reused; AppKit integration separate | gate route ordering, cache key persistence, plugin shutdown | native adapter fixtures; shared-secret replica constraint AUD028 | reviewed: [AppKit](#appkit) |
+| `packages/js/node/appkit-web-search` | 34 | composed config schema and native manifest import | connection-pinned DNS/TLS, redirect/abort and approval policy | egress and manifest fixtures; prior release regression evidence | reviewed: [AppKit](#appkit) |
+| `packages/js/node/auth` | 33 | SDK credential/profile schema ownership retained | check-lock-check refresh, PAT/OBO identity and storage | profile/environment/refresh fixtures; no credential values read | reviewed: [Runtime](#runtime) |
+| `packages/js/node/auth-fetch` | 28 | one outbound routing/credential owner | redirect body/header removal, request cancellation and ambiguity | route/redirect/principal fixtures already verified | reviewed: [Runtime](#runtime) |
+| `packages/js/node/auth-gate` | 14 | Better Auth/database models own auth storage and limits | database-scoped counters, migrations and SMTP boundary | native registration/SQLite isolation fixtures; replicas unverified | reviewed: [Runtime](#runtime) |
+| `packages/js/node/cache` | 15 | cache clients/lifecycle are in-process contracts | bounded persistence, coalesced loads, lock/error ownership | existing cache fixtures/README; no new stress benchmark | reviewed: [Foundations](#foundations) |
+| `packages/js/node/core` | 40 | shared utilities versus host-only process/filesystem owners | exec/tree shutdown, install locks, resolver and staged rollback | exec/dev-service/lock/install fixtures; named-source depth only | reviewed: [Foundations](#foundations) |
+| `packages/js/node/databricks` | 21 | SDK filesystem/workspace context; shared IP/path owner | DBFS cleanup/cancellation; public-IP fallback finding AUD045 deferred | existing context/SDK FS fixtures; no public network probe | reviewed: [Runtime](#runtime) |
+| `packages/js/node/databricks-zerobus` | 12 | native SDK stream/recovery options retained | credentials and cloud endpoint derivation; GCP unconfirmed | README checked; no package test or live stream coverage | reviewed: [Runtime](#runtime) |
+| `packages/js/node/email` | 26 | shared brand/input schema; native manifest input owner | approval/delivery, SMTP precedence and sender identity | public package discovery regression and sender fixtures | reviewed: [Runtime](#runtime) |
+| `packages/js/node/fs` | 17 | shared BaseFileSystem/core containment reused | OS root traversal rejected; rebuild rollback; symlink distinction | containment/rebuild fixtures; no gap-free atomicity claim | reviewed: [Foundations](#foundations) |
+| `packages/js/node/genie` | 20 | shared event/space contracts; SDK/parser owners | terminal event, stream cancellation/finally and visualization fallback | SSE/auth/PNG/cancel fixtures; no live Genie request | reviewed: [Runtime](#runtime) |
+| `packages/js/node/lakebase` | 16 | auth and resolved connection schemas reused | keyed/coalesced token refresh, pagination and resource ambiguity | refresh/pagination fixtures; expired-key growth noted | reviewed: [Runtime](#runtime) |
+| `packages/js/node/lakebox` | 24 | native SDK/ssh2 plus separate TOFU/routing policies | SSH verification, cancel, DNS bounds, close paths | host/command/cancel fixtures; private upstream gap AUD026 | reviewed: [Runtime](#runtime) |
+| `packages/js/node/model` | 42 | catalog/shared schemas and native clients retained | principal discovery, metadata/image/invoke/fallback paths | catalog/provider fixtures; learned-reasoning candidate AUD046 | reviewed: [Runtime](#runtime) |
+| `packages/js/node/model-protocol` | 19 | foreign provider wire semantics remain distinct | stream framing/abort/error translation; encoders sampled | provider/stream fixtures; no exhaustive provider conformance | reviewed: [Runtime](#runtime) |
+| `packages/js/node/path` | 24 | native ignore/minimatch syntax; host discovery distinct | scoped scan/watch/find and repository ignore behavior | scan/watch/ignore fixtures; platform distinctions retained | reviewed: [Foundations](#foundations) |
+| `packages/js/node/postgres` | 24 | described envelope/pointer/replay schemas; native pool slices | foreign traffic rejection, cursor/row validation, listener isolation | boundary/persistence/notification tests; no live DB needed | reviewed: [Foundations](#foundations) |
+| `packages/js/node/search` | 34 | shared wire schema; SearchOptions/PgPoolLike/quote owner reused | cancellation after pool checkout prevents SQL and releases client | deterministic checkout/identifier regressions; provisioning reviewed | reviewed: [Runtime](#runtime) |
+| `packages/js/node/tunnel` | 42 | framework-neutral transport/auth/runtime options owner | one Portr child, offline routes, private independent FRP sessions | runtime/proxy/consumer tests; no fresh live Azure verification | reviewed: [Runtime](#runtime) |
+| `packages/js/shared/appkit` | 14 | debug and browser client config -> AppKit/debug UI | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/auth` | 19 | status/logout/profile schemas -> auth runtime/browser client | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/core` | 43 | dependency-free parsing/serialization -> browser and Node callers | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/email` | 12 | email/sender/brand contracts -> email plugin/UI/CLI | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/email-template` | 15 | React email template props -> sender renderers | template rendering is in-process; no transport schema needed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/fs` | 20 | in-process filesystem/path contracts -> host filesystem implementations | behavioral host contracts stay TypeScript; no Zod for clients | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/generator` | 16 | brand/workflow wire schemas -> generator/plugin/demo | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/genie` | 19 | SDK/events/agent contracts -> Genie runtime and browser consumer | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/graphiti` | 13 | options/environment schemas -> CLI, memory and Python generator | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/lakebox` | 14 | routes/client config schemas -> plugin and browser client | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/mastra` | 25 | routes/resume/browser wire contracts -> Mastra plugin and UI | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/model` | 17 | catalog/OpenAI wire schemas -> model/protocol/gateway clients | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/model-gateway` | 23 | options/defaults/routes/provider schema -> gateway and CLI/browser | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/shared/search` | 13 | index/request/result schemas -> runtime/native and universal UI | boundary defaults, optional/null/unknown keys and browser safety reviewed | adjacent schemas/client fixtures and README exports sampled; generated bindings owner-reviewed | reviewed: [Contracts](#contracts) |
+| `packages/js/ui/appkit` | 69 | shared config/routes; native search response and table boundary schema | stale publication guarded; table partial salvage; accessible controls | table/hook fixtures and native-search smoke; no full browser audit | reviewed: [Clients](#clients) |
+| `packages/js/ui/lakebox` | 22 | shared config/routes and native request contract | client A/B cancellation and current-client-only publication | deterministic switch/disable/unmount fixtures already verified | reviewed: [Clients](#clients) |
+| `packages/js/ui/mastra` | 101 | native UIMessage and shared route/client config owners | streams, persistence, active runs, docking/focus source review | history/client/active-run fixtures; by-id cache AUD027 candidate | reviewed: [Clients](#clients) |
+| `packages/py/graphiti` | 76 | Pydantic/upstream and shared generated options remain owners | bearer all-path auth, realm scoping, transactions and DB cleanup | database/Graphiti/projection fixtures; existing Postgraph change retained | reviewed: [Python](#python) |
+| `packages/py/node-runtime` | 31 | bundle/shim generator and native PythonMonkey ABI owners | fail-closed bundle checks; HTTP/subprocess parity gaps AUD029 | runtime/shim fixtures mapped; generated-consumer impact not established | reviewed: [Python](#python) |
+| `projen` | 154 | native Projen APIs, packaging/parser/manifest ownership | npm/Python output deletion now rejects source overlap and symlinks | 15 focused packaging fixtures; component/consumer fixtures sampled | reviewed: [Delivery](#delivery) |
+| `projenrc` | 13 | declarative package/task/catalog ownership | generated export/dependency/docs/validation boundaries | one integrated synthesis; version and dependency policy checks | reviewed: [Delivery](#delivery) |
+| `root` | 33 | AGENTS, catalog, workspace/uv/lock and task ownership | dependency/credential boundaries and validation graph | prior full release gates; follow-up focused checks only | reviewed: [Delivery](#delivery) |
+| `scripts` | 11 | build/install/demo scripts delegate current owners | profiles, process lifecycle, registry and shutdown boundaries | script/task fixtures sampled; no custom deploy path introduced | reviewed: [Delivery](#delivery) |
 
 ## Named File Review Depth
 
 Paths describe the extant source at this report snapshot. Moved/deleted old tunnel paths are tracked in the inventory and split report rather than counted as current full-body reads.
 
-| Path                                                               | Report      | Depth     |
-| ------------------------------------------------------------------ | ----------- | --------- |
-| `packages/demo/server/server.ts`                                   | app-ui      | targeted  |
-| `packages/js/cli/args/package.json`                                | remaining   | full-body |
-| `packages/js/cli/args/src/args.ts`                                 | remaining   | full-body |
-| `packages/js/cli/args/test/args.test.ts`                           | remaining   | screened  |
-| `packages/js/cli/dbx-tools/src/_cli-main.ts`                       | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/auth-proxy/cli.ts`                  | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/bootstrap.ts`                       | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/genie-code/runner.ts`               | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/genie-code/runtime.ts`              | remaining   | screened  |
-| `packages/js/cli/dbx-tools/src/graphiti/cli.ts`                    | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/lakebase-proxy/cancellation.ts`     | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/lakebase-proxy/cli.ts`              | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/lakebase-proxy/options.ts`          | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/lakebase-proxy/protocol.ts`         | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/lakebase-proxy/proxy.ts`            | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/model-gateway/cli.ts`               | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/model-gateway/server.ts`            | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/root.ts`                            | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/service-auth.ts`                    | remaining   | full-body |
-| `packages/js/cli/dbx-tools/src/tunnel/app.ts`                      | node        | targeted  |
-| `packages/js/cli/dbx-tools/test/graphiti-cli.test.ts`              | remaining   | full-body |
-| `packages/js/cli/dbx-tools/test/lakebase-proxy-protocol.test.ts`   | remaining   | full-body |
-| `packages/js/cli/service/package.json`                             | remaining   | full-body |
-| `packages/js/cli/service/src/_compile.ts`                          | remaining   | full-body |
-| `packages/js/cli/service/src/_config.ts`                           | remaining   | full-body |
-| `packages/js/cli/service/src/_control.ts`                          | remaining   | full-body |
-| `packages/js/cli/service/src/_host.ts`                             | remaining   | full-body |
-| `packages/js/cli/service/src/_paths.ts`                            | remaining   | full-body |
-| `packages/js/cli/service/src/_runtime.ts`                          | remaining   | full-body |
-| `packages/js/cli/service/src/_startup.ts`                          | remaining   | full-body |
-| `packages/js/cli/service/src/definition.ts`                        | remaining   | full-body |
-| `packages/js/cli/service/src/service.ts`                           | remaining   | full-body |
-| `packages/js/cli/service/test/compile.test.ts`                     | remaining   | full-body |
-| `packages/js/cli/service/test/control.test.ts`                     | remaining   | full-body |
-| `packages/js/node/appkit-generator/src/config.ts`                  | app-ui      | targeted  |
-| `packages/js/node/appkit-lakebox/README.md`                        | app-ui      | targeted  |
-| `packages/js/node/appkit-lakebox/src/config.ts`                    | app-ui      | targeted  |
-| `packages/js/node/appkit-lakebox/src/plugin.ts`                    | app-ui      | targeted  |
-| `packages/js/node/appkit-lakebox/src/routes.ts`                    | app-ui      | targeted  |
-| `packages/js/node/appkit-lakebox/src/user.ts`                      | app-ui      | targeted  |
-| `packages/js/node/appkit-mastra/src/agents.ts`                     | app-ui      | targeted  |
-| `packages/js/node/appkit-mastra/src/chat.ts`                       | app-ui      | targeted  |
-| `packages/js/node/appkit-mastra/src/config.ts`                     | app-ui      | targeted  |
-| `packages/js/node/appkit-mastra/src/memory.ts`                     | app-ui      | targeted  |
-| `packages/js/node/appkit-mastra/src/plugin.ts`                     | app-ui      | targeted  |
-| `packages/js/node/appkit-mastra/src/server.ts`                     | app-ui      | targeted  |
-| `packages/js/node/appkit-memory/README.md`                         | app-ui      | targeted  |
-| `packages/js/node/appkit-memory/src/_contracts.ts`                 | app-ui      | targeted  |
-| `packages/js/node/appkit-memory/src/_mastra.ts`                    | app-ui      | targeted  |
-| `packages/js/node/appkit-memory/src/config.ts`                     | app-ui      | targeted  |
-| `packages/js/node/appkit-memory/src/databricks/_runtime.ts`        | app-ui      | targeted  |
-| `packages/js/node/appkit-memory/src/databricks/client.ts`          | app-ui      | targeted  |
-| `packages/js/node/appkit-memory/test/databricks.test.ts`           | app-ui      | targeted  |
-| `packages/js/node/appkit-model-gateway/README.md`                  | app-ui      | targeted  |
-| `packages/js/node/appkit-model-gateway/src/models.ts`              | app-ui      | targeted  |
-| `packages/js/node/appkit-model-gateway/src/plugin.ts`              | app-ui      | targeted  |
-| `packages/js/node/appkit-model-gateway/src/transport.ts`           | app-ui      | targeted  |
-| `packages/js/node/appkit-model-gateway/test/plugin.test.ts`        | app-ui      | targeted  |
-| `packages/js/node/appkit-tunnel/src/gate.ts`                       | split       | full-body |
-| `packages/js/node/appkit-tunnel/src/interceptor.ts`                | split       | full-body |
-| `packages/js/node/appkit-tunnel/src/plugin.ts`                     | split       | full-body |
-| `packages/js/node/appkit-tunnel/src/signing-key.ts`                | split       | full-body |
-| `packages/js/node/appkit-web-search/README.md`                     | app-ui      | targeted  |
-| `packages/js/node/appkit-web-search/src/_fetch-url.ts`             | app-ui      | targeted  |
-| `packages/js/node/appkit-web-search/src/_http.ts`                  | app-ui      | targeted  |
-| `packages/js/node/appkit-web-search/src/allowlist.ts`              | app-ui      | targeted  |
-| `packages/js/node/appkit-web-search/src/config.ts`                 | app-ui      | targeted  |
-| `packages/js/node/appkit-web-search/src/fetch.ts`                  | app-ui      | targeted  |
-| `packages/js/node/appkit-web-search/src/plugin.ts`                 | app-ui      | targeted  |
-| `packages/js/node/appkit-web-search/test/allowlist.test.ts`        | app-ui      | targeted  |
-| `packages/js/node/appkit-web-search/test/http.test.ts`             | app-ui      | targeted  |
-| `packages/js/node/appkit/README.md`                                | app-ui      | targeted  |
-| `packages/js/node/appkit/src/event-stream.ts`                      | app-ui      | targeted  |
-| `packages/js/node/appkit/src/identity.ts`                          | app-ui      | targeted  |
-| `packages/js/node/appkit/test/event-stream.test.ts`                | app-ui      | targeted  |
-| `packages/js/node/auth-fetch/src/databricks-fetch.ts`              | node        | targeted  |
-| `packages/js/node/auth-fetch/src/forward.ts`                       | node        | targeted  |
-| `packages/js/node/auth-fetch/src/handler.ts`                       | node        | targeted  |
-| `packages/js/node/auth-fetch/src/runtime.ts`                       | node        | targeted  |
-| `packages/js/node/auth-fetch/src/verify.ts`                        | node        | targeted  |
-| `packages/js/node/auth-fetch/src/workspace.ts`                     | node        | targeted  |
-| `packages/js/node/auth-fetch/test/fetch-forwarding.test.ts`        | node        | targeted  |
-| `packages/js/node/auth-fetch/test/fetch-helpers.ts`                | node        | targeted  |
-| `packages/js/node/auth-gate/src/auth-storage.ts`                   | node        | targeted  |
-| `packages/js/node/auth-gate/src/auth.ts`                           | node        | targeted  |
-| `packages/js/node/auth-gate/test/tsconfig.json`                    | node        | targeted  |
-| `packages/js/node/auth-gate/tsconfig.json`                         | node        | targeted  |
-| `packages/js/node/auth/src/_service-principal.ts`                  | node        | targeted  |
-| `packages/js/node/auth/src/client.ts`                              | node        | targeted  |
-| `packages/js/node/auth/src/runtime-auth.ts`                        | node        | targeted  |
-| `packages/js/node/cache`                                           | foundations | screened  |
-| `packages/js/node/cache/src/cache.ts`                              | foundations | full-body |
-| `packages/js/node/cache/src/loading-cache.ts`                      | foundations | full-body |
-| `packages/js/node/core`                                            | foundations | screened  |
-| `packages/js/node/core/src/bin.ts`                                 | foundations | screened  |
-| `packages/js/node/core/src/bundle.ts`                              | foundations | full-body |
-| `packages/js/node/core/src/config-utils.ts`                        | foundations | screened  |
-| `packages/js/node/core/src/dev-service.ts`                         | foundations | full-body |
-| `packages/js/node/core/src/exec.ts`                                | foundations | screened  |
-| `packages/js/node/core/src/file-lock.ts`                           | foundations | full-body |
-| `packages/js/node/core/src/file.ts`                                | foundations | full-body |
-| `packages/js/node/core/src/process-lock.ts`                        | foundations | screened  |
-| `packages/js/node/core/src/project-utils.ts`                       | foundations | screened  |
-| `packages/js/node/core/test/bundle.test.ts`                        | foundations | targeted  |
-| `packages/js/node/core/test/config-utils.test.ts`                  | foundations | targeted  |
-| `packages/js/node/core/test/fixtures/bundle-probe.ts`              | foundations | targeted  |
-| `packages/js/node/databricks-zerobus/src/zerobus.ts`               | node        | targeted  |
-| `packages/js/node/databricks/src/context.ts`                       | node        | targeted  |
-| `packages/js/node/email/src/config.ts`                             | node        | targeted  |
-| `packages/js/node/email/src/plugin.ts`                             | node        | targeted  |
-| `packages/js/node/email/src/transport.ts`                          | node        | targeted  |
-| `packages/js/node/email/test/config.test.ts`                       | node        | targeted  |
-| `packages/js/node/fs`                                              | foundations | screened  |
-| `packages/js/node/fs/src/local-fs.ts`                              | foundations | full-body |
-| `packages/js/node/fs/src/local-path.ts`                            | foundations | full-body |
-| `packages/js/node/fs/src/os-path.ts`                               | foundations | full-body |
-| `packages/js/node/fs/test/local-fs.test.ts`                        | foundations | targeted  |
-| `packages/js/node/genie/src/feedback.ts`                           | node        | targeted  |
-| `packages/js/node/genie/src/space.ts`                              | node        | targeted  |
-| `packages/js/node/lakebase/README.md`                              | node        | targeted  |
-| `packages/js/node/lakebase/src/address.ts`                         | node        | targeted  |
-| `packages/js/node/lakebase/src/client.ts`                          | node        | targeted  |
-| `packages/js/node/lakebox/index.ts`                                | node        | targeted  |
-| `packages/js/node/lakebox/README.md`                               | node        | targeted  |
-| `packages/js/node/lakebox/src/_ssh_ssh2.ts`                        | node        | targeted  |
-| `packages/js/node/lakebox/src/key-store.ts`                        | node        | targeted  |
-| `packages/js/node/lakebox/src/rest.ts`                             | node        | targeted  |
-| `packages/js/node/lakebox/src/ssh.ts`                              | node        | targeted  |
-| `packages/js/node/model-protocol/src/gateway-decode.ts`            | node        | targeted  |
-| `packages/js/node/model-protocol/src/serving-wire.ts`              | node        | targeted  |
-| `packages/js/node/model/src/model-catalog.ts`                      | node        | targeted  |
-| `packages/js/node/model/src/model-client.ts`                       | node        | targeted  |
-| `packages/js/node/model/src/reasoning-translation.ts`              | node        | targeted  |
-| `packages/js/node/model/src/resolve.ts`                            | node        | targeted  |
-| `packages/js/node/path`                                            | foundations | screened  |
-| `packages/js/node/path/src/find.ts`                                | foundations | full-body |
-| `packages/js/node/path/src/scan.ts`                                | foundations | full-body |
-| `packages/js/node/path/src/watch.ts`                               | foundations | full-body |
-| `packages/js/node/postgres`                                        | foundations | screened  |
-| `packages/js/node/postgres/src/advisory-lock.ts`                   | foundations | full-body |
-| `packages/js/node/postgres/src/bindings.ts`                        | foundations | full-body |
-| `packages/js/node/postgres/src/persistence.ts`                     | foundations | full-body |
-| `packages/js/node/postgres/src/session.ts`                         | foundations | full-body |
-| `packages/js/node/postgres/src/topic-bus.ts`                       | foundations | full-body |
-| `packages/js/node/postgres/test/topic-bus.test.ts`                 | foundations | targeted  |
-| `packages/js/node/search/src/client.ts`                            | node        | targeted  |
-| `packages/js/node/search/src/config.ts`                            | node        | targeted  |
-| `packages/js/node/search/src/lakebase.ts`                          | node        | targeted  |
-| `packages/js/node/search/test/lakebase-plugin.test.ts`             | node        | targeted  |
-| `packages/js/node/tunnel/index.ts`                                 | node        | targeted  |
-| `packages/js/node/tunnel/src/code-email.ts`                        | node        | targeted  |
-| `packages/js/node/tunnel/src/frp.ts`                               | node        | targeted  |
-| `packages/js/node/tunnel/src/gate.ts`                              | node        | targeted  |
-| `packages/js/node/tunnel/src/path-proxy.ts`                        | node        | targeted  |
-| `packages/js/node/tunnel/src/portr.ts`                             | node        | targeted  |
-| `packages/js/node/tunnel/src/request-context.ts`                   | node        | targeted  |
-| `packages/js/node/tunnel/src/send-code.ts`                         | node        | targeted  |
-| `packages/js/node/tunnel/src/signing-key.ts`                       | node        | targeted  |
-| `packages/js/node/tunnel/src/supervisor.ts`                        | node        | targeted  |
-| `packages/js/node/tunnel/test/frp.test.ts`                         | node        | targeted  |
-| `packages/js/node/tunnel/test/gate.test.ts`                        | node        | targeted  |
-| `packages/js/shared/appkit/src/debug/contracts.ts`                 | foundations | full-body |
-| `packages/js/shared/auth/src/auth.ts`                              | foundations | full-body |
-| `packages/js/shared/auth/src/browser.ts`                           | foundations | full-body |
-| `packages/js/shared/auth/src/client.ts`                            | foundations | full-body |
-| `packages/js/shared/auth/src/config.ts`                            | foundations | full-body |
-| `packages/js/shared/auth/src/profile.ts`                           | foundations | full-body |
-| `packages/js/shared/core/src/async-utils.ts`                       | foundations | full-body |
-| `packages/js/shared/core/src/environment-utils.ts`                 | foundations | full-body |
-| `packages/js/shared/core/src/execution.ts`                         | foundations | full-body |
-| `packages/js/shared/core/src/http.ts`                              | foundations | full-body |
-| `packages/js/shared/core/src/json.ts`                              | foundations | full-body |
-| `packages/js/shared/core/src/net.ts`                               | foundations | screened  |
-| `packages/js/shared/core/src/object.ts`                            | foundations | screened  |
-| `packages/js/shared/core/src/options.ts`                           | foundations | full-body |
-| `packages/js/shared/core/src/string-utils.ts`                      | foundations | screened  |
-| `packages/js/shared/core/src/token.ts`                             | foundations | full-body |
-| `packages/js/shared/email-template/src/template.tsx`               | node        | targeted  |
-| `packages/js/shared/email/src/email.ts`                            | foundations | full-body |
-| `packages/js/shared/fs/src/base-fs.ts`                             | foundations | screened  |
-| `packages/js/shared/fs/src/fs.ts`                                  | foundations | screened  |
-| `packages/js/shared/fs/src/posix-path.ts`                          | foundations | full-body |
-| `packages/js/shared/graphiti/src/options.ts`                       | foundations | full-body |
-| `packages/js/shared/lakebox/src/client.ts`                         | foundations | full-body |
-| `packages/js/shared/model-gateway/src/client.ts`                   | foundations | full-body |
-| `packages/js/shared/model-gateway/src/contracts.ts`                | foundations | full-body |
-| `packages/js/shared/model-gateway/src/options.ts`                  | foundations | screened  |
-| `packages/js/shared/model-gateway/src/routes.ts`                   | foundations | full-body |
-| `packages/js/shared/model-gateway/src/upstream.ts`                 | foundations | full-body |
-| `packages/js/shared/search/src/search-schemas.ts`                  | foundations | full-body |
-| `packages/js/ui/appkit/README.md`                                  | app-ui      | targeted  |
-| `packages/js/ui/appkit/src/react/storage.ts`                       | app-ui      | targeted  |
-| `packages/js/ui/lakebox/README.md`                                 | app-ui      | targeted  |
-| `packages/js/ui/lakebox/src/react/client.ts`                       | app-ui      | targeted  |
-| `packages/js/ui/lakebox/src/react/service-url.ts`                  | app-ui      | targeted  |
-| `packages/js/ui/lakebox/src/react/use-lakebox.ts`                  | app-ui      | targeted  |
-| `packages/js/ui/mastra/README.md`                                  | app-ui      | targeted  |
-| `packages/js/ui/mastra/src/react/_history-messages.ts`             | app-ui      | targeted  |
-| `packages/js/ui/mastra/src/support/active-runs.ts`                 | app-ui      | targeted  |
-| `packages/js/ui/mastra/src/support/mastra-client.ts`               | app-ui      | targeted  |
-| `packages/js/ui/mastra/src/support/request-context.ts`             | app-ui      | targeted  |
-| `packages/js/ui/mastra/src/support/thread-persistence.ts`          | app-ui      | targeted  |
-| `packages/py/graphiti/pyproject.toml`                              | remaining   | full-body |
-| `packages/py/graphiti/src/dbx_tools/graphiti/database.py`          | remaining   | full-body |
-| `packages/py/graphiti/src/dbx_tools/graphiti/main.py`              | remaining   | full-body |
-| `packages/py/graphiti/src/dbx_tools/graphiti/options.py`           | remaining   | full-body |
-| `packages/py/graphiti/src/dbx_tools/graphiti/postgraph/driver.py`  | remaining   | full-body |
-| `packages/py/graphiti/src/dbx_tools/graphiti/projection.py`        | remaining   | full-body |
-| `packages/py/graphiti/src/dbx_tools/graphiti/runtime.py`           | remaining   | full-body |
-| `packages/py/graphiti/tests/test_graphiti.py`                      | remaining   | screened  |
-| `packages/py/graphiti/tests/test_projection.py`                    | remaining   | screened  |
-| `packages/py/node-runtime/pyproject.toml`                          | remaining   | full-body |
-| `packages/py/node-runtime/README.md`                               | remaining   | full-body |
-| `packages/py/node-runtime/shims/abort.ts`                          | remaining   | full-body |
-| `packages/py/node-runtime/shims/bootstrap.ts`                      | remaining   | full-body |
-| `packages/py/node-runtime/shims/databricks-runtime-auth.ts`        | remaining   | full-body |
-| `packages/py/node-runtime/shims/host.ts`                           | remaining   | full-body |
-| `packages/py/node-runtime/shims/node___child_process.ts`           | remaining   | full-body |
-| `packages/py/node-runtime/shims/node___fs__promises.ts`            | remaining   | screened  |
-| `packages/py/node-runtime/src/dbx_tools/node_runtime/__init__.py`  | remaining   | full-body |
-| `packages/py/node-runtime/src/dbx_tools/node_runtime/__main__.py`  | remaining   | full-body |
-| `packages/py/node-runtime/src/dbx_tools/node_runtime/bootstrap.py` | remaining   | full-body |
-| `packages/py/node-runtime/src/dbx_tools/node_runtime/runtime.py`   | remaining   | full-body |
-| `packages/py/node-runtime/tests/test_runtime.py`                   | remaining   | screened  |
-| `packages/py/node-runtime/tests/test_shim_runtime.py`              | remaining   | screened  |
-| `projenrc/packages/node.ts`                                        | node        | targeted  |
+| Path | Report | Depth |
+| --- | --- | --- |
+| `docs/archived/bugs/README.md` | follow-up | targeted |
+| `docs/bugs/README.md` | follow-up | targeted |
+| `packages/demo/server/bus-demo.ts` | follow-up | targeted |
+| `packages/demo/server/server.ts` | app-ui | targeted |
+| `packages/js/cli/args/package.json` | remaining | full-body |
+| `packages/js/cli/args/src/args.ts` | remaining | full-body |
+| `packages/js/cli/args/test/args.test.ts` | remaining | screened |
+| `packages/js/cli/dbx-tools/src/_cli-main.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/auth-proxy/cli.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/bootstrap.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/genie-code/runner.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/genie-code/runtime.ts` | remaining | screened |
+| `packages/js/cli/dbx-tools/src/graphiti/cli.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/lakebase-proxy/cancellation.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/lakebase-proxy/cli.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/lakebase-proxy/options.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/lakebase-proxy/protocol.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/lakebase-proxy/proxy.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/model-gateway/cli.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/model-gateway/server.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/root.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/service-auth.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/src/tunnel/app.ts` | node | targeted |
+| `packages/js/cli/dbx-tools/test/graphiti-cli.test.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/test/lakebase-proxy-protocol.test.ts` | remaining | full-body |
+| `packages/js/cli/dbx-tools/test/lakebase-proxy-proxy.test.ts` | follow-up | targeted |
+| `packages/js/cli/service/package.json` | remaining | full-body |
+| `packages/js/cli/service/src/_compile.ts` | remaining | full-body |
+| `packages/js/cli/service/src/_config.ts` | remaining | full-body |
+| `packages/js/cli/service/src/_control.ts` | remaining | full-body |
+| `packages/js/cli/service/src/_host.ts` | remaining | full-body |
+| `packages/js/cli/service/src/_paths.ts` | remaining | full-body |
+| `packages/js/cli/service/src/_runtime.ts` | remaining | full-body |
+| `packages/js/cli/service/src/_startup.ts` | remaining | full-body |
+| `packages/js/cli/service/src/definition.ts` | remaining | full-body |
+| `packages/js/cli/service/src/service.ts` | remaining | full-body |
+| `packages/js/cli/service/test/compile.test.ts` | remaining | full-body |
+| `packages/js/cli/service/test/control.test.ts` | remaining | full-body |
+| `packages/js/node/appkit-generator/src/config.ts` | app-ui | targeted |
+| `packages/js/node/appkit-lakebox/README.md` | app-ui | targeted |
+| `packages/js/node/appkit-lakebox/src/config.ts` | app-ui | targeted |
+| `packages/js/node/appkit-lakebox/src/plugin.ts` | app-ui | targeted |
+| `packages/js/node/appkit-lakebox/src/routes.ts` | app-ui | targeted |
+| `packages/js/node/appkit-lakebox/src/user.ts` | app-ui | targeted |
+| `packages/js/node/appkit-mastra/src/agents.ts` | app-ui | targeted |
+| `packages/js/node/appkit-mastra/src/chat.ts` | app-ui | targeted |
+| `packages/js/node/appkit-mastra/src/config.ts` | app-ui | targeted |
+| `packages/js/node/appkit-mastra/src/memory.ts` | app-ui | targeted |
+| `packages/js/node/appkit-mastra/src/plugin.ts` | app-ui | targeted |
+| `packages/js/node/appkit-mastra/src/server.ts` | app-ui | targeted |
+| `packages/js/node/appkit-memory/README.md` | app-ui | targeted |
+| `packages/js/node/appkit-memory/src/_contracts.ts` | app-ui | targeted |
+| `packages/js/node/appkit-memory/src/_mastra.ts` | app-ui | targeted |
+| `packages/js/node/appkit-memory/src/config.ts` | app-ui | targeted |
+| `packages/js/node/appkit-memory/src/databricks/_runtime.ts` | app-ui | targeted |
+| `packages/js/node/appkit-memory/src/databricks/client.ts` | app-ui | targeted |
+| `packages/js/node/appkit-memory/test/availability.test.ts` | follow-up | targeted |
+| `packages/js/node/appkit-memory/test/databricks.test.ts` | app-ui | targeted |
+| `packages/js/node/appkit-model-gateway/README.md` | app-ui | targeted |
+| `packages/js/node/appkit-model-gateway/src/gateway.ts` | follow-up | targeted |
+| `packages/js/node/appkit-model-gateway/src/models.ts` | app-ui | targeted |
+| `packages/js/node/appkit-model-gateway/src/plugin.ts` | app-ui | targeted |
+| `packages/js/node/appkit-model-gateway/src/smart-router.ts` | follow-up | targeted |
+| `packages/js/node/appkit-model-gateway/src/transport.ts` | app-ui | targeted |
+| `packages/js/node/appkit-model-gateway/test/plugin.test.ts` | app-ui | targeted |
+| `packages/js/node/appkit-tunnel/src/gate.ts` | split | full-body |
+| `packages/js/node/appkit-tunnel/src/interceptor.ts` | split | full-body |
+| `packages/js/node/appkit-tunnel/src/plugin.ts` | split | full-body |
+| `packages/js/node/appkit-tunnel/src/signing-key.ts` | split | full-body |
+| `packages/js/node/appkit-web-search/README.md` | app-ui | targeted |
+| `packages/js/node/appkit-web-search/src/_fetch-url.ts` | app-ui | targeted |
+| `packages/js/node/appkit-web-search/src/_http.ts` | app-ui | targeted |
+| `packages/js/node/appkit-web-search/src/allowlist.ts` | app-ui | targeted |
+| `packages/js/node/appkit-web-search/src/config.ts` | app-ui | targeted |
+| `packages/js/node/appkit-web-search/src/fetch.ts` | app-ui | targeted |
+| `packages/js/node/appkit-web-search/src/plugin.ts` | app-ui | targeted |
+| `packages/js/node/appkit-web-search/test/allowlist.test.ts` | app-ui | targeted |
+| `packages/js/node/appkit-web-search/test/http.test.ts` | app-ui | targeted |
+| `packages/js/node/appkit/README.md` | app-ui | targeted |
+| `packages/js/node/appkit/src/event-stream.ts` | app-ui | targeted |
+| `packages/js/node/appkit/src/identity.ts` | app-ui | targeted |
+| `packages/js/node/appkit/src/tool-operations.ts` | follow-up | targeted |
+| `packages/js/node/appkit/test/event-stream.test.ts` | app-ui | targeted |
+| `packages/js/node/appkit/test/tool-operations.test.ts` | follow-up | targeted |
+| `packages/js/node/auth-fetch/src/databricks-fetch.ts` | node | targeted |
+| `packages/js/node/auth-fetch/src/forward.ts` | node | targeted |
+| `packages/js/node/auth-fetch/src/handler.ts` | node | targeted |
+| `packages/js/node/auth-fetch/src/runtime.ts` | node | targeted |
+| `packages/js/node/auth-fetch/src/verify.ts` | node | targeted |
+| `packages/js/node/auth-fetch/src/workspace.ts` | node | targeted |
+| `packages/js/node/auth-fetch/test/fetch-forwarding.test.ts` | node | targeted |
+| `packages/js/node/auth-fetch/test/fetch-helpers.ts` | node | targeted |
+| `packages/js/node/auth-gate/src/auth-storage.ts` | node | targeted |
+| `packages/js/node/auth-gate/src/auth.ts` | node | targeted |
+| `packages/js/node/auth-gate/test/tsconfig.json` | node | targeted |
+| `packages/js/node/auth-gate/tsconfig.json` | node | targeted |
+| `packages/js/node/auth/src/_service-principal.ts` | node | targeted |
+| `packages/js/node/auth/src/client.ts` | node | targeted |
+| `packages/js/node/auth/src/runtime-auth.ts` | node | targeted |
+| `packages/js/node/cache` | foundations | screened |
+| `packages/js/node/cache/src/cache.ts` | foundations | full-body |
+| `packages/js/node/cache/src/loading-cache.ts` | foundations | full-body |
+| `packages/js/node/core` | foundations | screened |
+| `packages/js/node/core/src/bin.ts` | foundations | screened |
+| `packages/js/node/core/src/bundle.ts` | foundations | full-body |
+| `packages/js/node/core/src/config-utils.ts` | foundations | screened |
+| `packages/js/node/core/src/dev-service.ts` | foundations | full-body |
+| `packages/js/node/core/src/exec.ts` | foundations | screened |
+| `packages/js/node/core/src/file-lock.ts` | foundations | full-body |
+| `packages/js/node/core/src/file.ts` | foundations | full-body |
+| `packages/js/node/core/src/process-lock.ts` | foundations | screened |
+| `packages/js/node/core/src/project-utils.ts` | foundations | screened |
+| `packages/js/node/core/test/bundle.test.ts` | foundations | targeted |
+| `packages/js/node/core/test/config-utils.test.ts` | foundations | targeted |
+| `packages/js/node/core/test/fixtures/bundle-probe.ts` | foundations | targeted |
+| `packages/js/node/databricks-zerobus/src/zerobus.ts` | node | targeted |
+| `packages/js/node/databricks/src/context.ts` | node | targeted |
+| `packages/js/node/email/src/config.ts` | node | targeted |
+| `packages/js/node/email/src/plugin.ts` | node | targeted |
+| `packages/js/node/email/src/transport.ts` | node | targeted |
+| `packages/js/node/email/test/config.test.ts` | node | targeted |
+| `packages/js/node/fs` | foundations | screened |
+| `packages/js/node/fs/src/local-fs.ts` | foundations | full-body |
+| `packages/js/node/fs/src/local-path.ts` | foundations | full-body |
+| `packages/js/node/fs/src/os-path.ts` | foundations | full-body |
+| `packages/js/node/fs/test/local-fs.test.ts` | foundations | targeted |
+| `packages/js/node/genie/src/feedback.ts` | node | targeted |
+| `packages/js/node/genie/src/space.ts` | node | targeted |
+| `packages/js/node/lakebase/README.md` | node | targeted |
+| `packages/js/node/lakebase/src/address.ts` | node | targeted |
+| `packages/js/node/lakebase/src/client.ts` | node | targeted |
+| `packages/js/node/lakebox/index.ts` | node | targeted |
+| `packages/js/node/lakebox/README.md` | node | targeted |
+| `packages/js/node/lakebox/src/_ssh_ssh2.ts` | node | targeted |
+| `packages/js/node/lakebox/src/key-store.ts` | node | targeted |
+| `packages/js/node/lakebox/src/rest.ts` | node | targeted |
+| `packages/js/node/lakebox/src/ssh.ts` | node | targeted |
+| `packages/js/node/model-protocol/src/gateway-decode.ts` | node | targeted |
+| `packages/js/node/model-protocol/src/serving-wire.ts` | node | targeted |
+| `packages/js/node/model/src/model-catalog.ts` | node | targeted |
+| `packages/js/node/model/src/model-client.ts` | node | targeted |
+| `packages/js/node/model/src/reasoning-translation.ts` | node | targeted |
+| `packages/js/node/model/src/resolve.ts` | node | targeted |
+| `packages/js/node/path` | foundations | screened |
+| `packages/js/node/path/src/find.ts` | foundations | full-body |
+| `packages/js/node/path/src/scan.ts` | foundations | full-body |
+| `packages/js/node/path/src/watch.ts` | foundations | full-body |
+| `packages/js/node/postgres` | foundations | screened |
+| `packages/js/node/postgres/index.ts` | follow-up | targeted |
+| `packages/js/node/postgres/README.md` | follow-up | targeted |
+| `packages/js/node/postgres/src/advisory-lock.ts` | foundations | full-body |
+| `packages/js/node/postgres/src/bindings.ts` | foundations | full-body |
+| `packages/js/node/postgres/src/contracts.ts` | follow-up | targeted |
+| `packages/js/node/postgres/src/persistence.ts` | foundations | full-body |
+| `packages/js/node/postgres/src/session.ts` | foundations | full-body |
+| `packages/js/node/postgres/src/topic-bus.ts` | foundations | full-body |
+| `packages/js/node/postgres/test/contracts.test.ts` | follow-up | targeted |
+| `packages/js/node/postgres/test/persistence.test.ts` | follow-up | targeted |
+| `packages/js/node/postgres/test/topic-bus.test.ts` | foundations | targeted |
+| `packages/js/node/search/index.ts` | follow-up | targeted |
+| `packages/js/node/search/src/client.ts` | node | targeted |
+| `packages/js/node/search/src/config.ts` | node | targeted |
+| `packages/js/node/search/src/lakebase.ts` | node | targeted |
+| `packages/js/node/search/test/lakebase-plugin.test.ts` | node | targeted |
+| `packages/js/node/search/test/lakebase.test.ts` | follow-up | targeted |
+| `packages/js/node/tunnel/index.ts` | node | targeted |
+| `packages/js/node/tunnel/src/code-email.ts` | node | targeted |
+| `packages/js/node/tunnel/src/frp.ts` | node | targeted |
+| `packages/js/node/tunnel/src/gate.ts` | node | targeted |
+| `packages/js/node/tunnel/src/path-proxy.ts` | node | targeted |
+| `packages/js/node/tunnel/src/portr.ts` | node | targeted |
+| `packages/js/node/tunnel/src/request-context.ts` | node | targeted |
+| `packages/js/node/tunnel/src/send-code.ts` | node | targeted |
+| `packages/js/node/tunnel/src/signing-key.ts` | node | targeted |
+| `packages/js/node/tunnel/src/supervisor.ts` | node | targeted |
+| `packages/js/node/tunnel/test/frp.test.ts` | node | targeted |
+| `packages/js/node/tunnel/test/gate.test.ts` | node | targeted |
+| `packages/js/shared/appkit/src/debug/contracts.ts` | foundations | full-body |
+| `packages/js/shared/auth/src/auth.ts` | foundations | full-body |
+| `packages/js/shared/auth/src/browser.ts` | foundations | full-body |
+| `packages/js/shared/auth/src/client.ts` | foundations | full-body |
+| `packages/js/shared/auth/src/config.ts` | foundations | full-body |
+| `packages/js/shared/auth/src/profile.ts` | foundations | full-body |
+| `packages/js/shared/core/src/async-utils.ts` | foundations | full-body |
+| `packages/js/shared/core/src/environment-utils.ts` | foundations | full-body |
+| `packages/js/shared/core/src/execution.ts` | foundations | full-body |
+| `packages/js/shared/core/src/http.ts` | foundations | full-body |
+| `packages/js/shared/core/src/json.ts` | foundations | full-body |
+| `packages/js/shared/core/src/net.ts` | foundations | screened |
+| `packages/js/shared/core/src/object.ts` | foundations | screened |
+| `packages/js/shared/core/src/options.ts` | foundations | full-body |
+| `packages/js/shared/core/src/string-utils.ts` | foundations | screened |
+| `packages/js/shared/core/src/token.ts` | foundations | full-body |
+| `packages/js/shared/email-template/src/template.tsx` | node | targeted |
+| `packages/js/shared/email/src/email.ts` | foundations | full-body |
+| `packages/js/shared/fs/src/base-fs.ts` | foundations | screened |
+| `packages/js/shared/fs/src/fs.ts` | foundations | screened |
+| `packages/js/shared/fs/src/posix-path.ts` | foundations | full-body |
+| `packages/js/shared/graphiti/src/options.ts` | foundations | full-body |
+| `packages/js/shared/lakebox/src/client.ts` | foundations | full-body |
+| `packages/js/shared/model-gateway/src/client.ts` | foundations | full-body |
+| `packages/js/shared/model-gateway/src/contracts.ts` | foundations | full-body |
+| `packages/js/shared/model-gateway/src/options.ts` | foundations | screened |
+| `packages/js/shared/model-gateway/src/routes.ts` | foundations | full-body |
+| `packages/js/shared/model-gateway/src/upstream.ts` | foundations | full-body |
+| `packages/js/shared/search/src/search-schemas.ts` | foundations | full-body |
+| `packages/js/ui/appkit/index.table.react.ts` | follow-up | targeted |
+| `packages/js/ui/appkit/README.md` | app-ui | targeted |
+| `packages/js/ui/appkit/src/react/storage.ts` | app-ui | targeted |
+| `packages/js/ui/appkit/src/search/react/use-search.ts` | follow-up | targeted |
+| `packages/js/ui/appkit/src/table/react/data-table-state.ts` | follow-up | targeted |
+| `packages/js/ui/appkit/src/table/react/data-table.tsx` | follow-up | targeted |
+| `packages/js/ui/appkit/test/data-table.test.ts` | follow-up | targeted |
+| `packages/js/ui/lakebox/README.md` | app-ui | targeted |
+| `packages/js/ui/lakebox/src/react/client.ts` | app-ui | targeted |
+| `packages/js/ui/lakebox/src/react/service-url.ts` | app-ui | targeted |
+| `packages/js/ui/lakebox/src/react/use-lakebox.ts` | app-ui | targeted |
+| `packages/js/ui/mastra/README.md` | app-ui | targeted |
+| `packages/js/ui/mastra/src/react/_history-messages.ts` | app-ui | targeted |
+| `packages/js/ui/mastra/src/support/active-runs.ts` | app-ui | targeted |
+| `packages/js/ui/mastra/src/support/mastra-client.ts` | app-ui | targeted |
+| `packages/js/ui/mastra/src/support/request-context.ts` | app-ui | targeted |
+| `packages/js/ui/mastra/src/support/thread-persistence.ts` | app-ui | targeted |
+| `packages/py/graphiti/pyproject.toml` | remaining | full-body |
+| `packages/py/graphiti/README.md` | follow-up | targeted |
+| `packages/py/graphiti/src/dbx_tools/graphiti/database.py` | remaining | full-body |
+| `packages/py/graphiti/src/dbx_tools/graphiti/main.py` | remaining | full-body |
+| `packages/py/graphiti/src/dbx_tools/graphiti/options.py` | remaining | full-body |
+| `packages/py/graphiti/src/dbx_tools/graphiti/postgraph/driver.py` | remaining | full-body |
+| `packages/py/graphiti/src/dbx_tools/graphiti/projection.py` | remaining | full-body |
+| `packages/py/graphiti/src/dbx_tools/graphiti/runtime.py` | remaining | full-body |
+| `packages/py/graphiti/tests/test_graphiti.py` | remaining | screened |
+| `packages/py/graphiti/tests/test_projection.py` | remaining | screened |
+| `packages/py/node-runtime/pyproject.toml` | remaining | full-body |
+| `packages/py/node-runtime/README.md` | remaining | full-body |
+| `packages/py/node-runtime/shims/abort.ts` | remaining | full-body |
+| `packages/py/node-runtime/shims/bootstrap.ts` | remaining | full-body |
+| `packages/py/node-runtime/shims/databricks-runtime-auth.ts` | remaining | full-body |
+| `packages/py/node-runtime/shims/host.ts` | remaining | full-body |
+| `packages/py/node-runtime/shims/node___child_process.ts` | remaining | full-body |
+| `packages/py/node-runtime/shims/node___fs__promises.ts` | remaining | screened |
+| `packages/py/node-runtime/src/dbx_tools/node_runtime/__init__.py` | remaining | full-body |
+| `packages/py/node-runtime/src/dbx_tools/node_runtime/__main__.py` | remaining | full-body |
+| `packages/py/node-runtime/src/dbx_tools/node_runtime/bootstrap.py` | remaining | full-body |
+| `packages/py/node-runtime/src/dbx_tools/node_runtime/runtime.py` | remaining | full-body |
+| `packages/py/node-runtime/tests/test_runtime.py` | remaining | screened |
+| `packages/py/node-runtime/tests/test_shim_runtime.py` | remaining | screened |
+| `projen/README.md` | follow-up | targeted |
+| `projen/src/_packaging-output.ts` | follow-up | targeted |
+| `projen/src/python-packaging.ts` | follow-up | targeted |
+| `projen/tasks/publish.ts` | follow-up | targeted |
+| `projen/test/publish-task.test.ts` | follow-up | targeted |
+| `projen/test/python-publish.test.ts` | follow-up | targeted |
+| `projenrc/packages/cli-ui.ts` | follow-up | targeted |
+| `projenrc/packages/node.ts` | node | targeted |
+| `README.md` | follow-up | targeted |
 
 ## Changed Since Initial Inventory
 
 No baseline argument supplied; do not claim changed-since-review verification from this generation.
 
 | Unit | Changed/added paths |
-| ---- | ------------------- |
+| --- | --- |
 
 ## Exclusions And Derived Ownership
 
@@ -350,27 +380,20 @@ No baseline argument supplied; do not claim changed-since-review verification fr
 - The literal local `~/.codex` skill-copy paths reported by the initial slop scan are ignored (verified with git check-ignore), not tracked product findings. Final configured-scan scope needs rechecking in the validated release snapshot.
 - `shared/genie-code` has no active manifest and no tracked source in this inventory; leftover generated/cache directories are not a new workspace or silent deletion target.
 
-## Unfinished Review Dimensions
+## Explicit Review Limits
 
-- Full core exec/process-tree shutdown, dependency resolver/installer, shared object/net algorithms, and all shared Genie/Mastra normalization contracts.
-- Full model metadata/image/invoke, search provisioning/ingest, Genie streaming/visualization, Databricks filesystem/path, and auth profile/storage internals.
-- All AppKit-Mastra and UI-Mastra bodies, every demo page/generator workflow, UI accessibility/live-browser behavior, and multi-principal authorization/cache scenarios.
-- All consolidated CLI commands, all Python/interop source/tests, generated consumer parity, supported OS/native service-manager behavior.
-- Full Projen/release/CI implementation review, every dependency/API edge, complete docs lifecycle/content review, and final package/README/CLI/API generation freshness.
-- Final source plus affected test compile, nonduplicated aggregate validation, preservation comparison, publication, complete GitHub workflow, deployed demo health/version, and live Azure/Portr verification.
+- No assertion of every-line manual review, exhaustive test-body reading, complete third-party implementation review, or fresh live verification of all optional integrations.
+- Windows ACL/native service-manager behavior, live Azure FRP, PostgreSQL replica rate limiting and authenticated multi-principal UI scenarios were not exercised in this follow-up.
+- PythonMonkey fetch/subprocess gaps, broader config manifests, archive metadata, and candidate caches have explicit follow-up owners. Unit review completion does not mean these findings are fixed.
+- Full root suites and release/deploy were already verified for 0.11.29. New follow-up changes use focused checks at the user's request; earlier release evidence is not validation or delivery of these new edits.
+- Historical original untracked bytes cannot be reconstructed from the surviving initial status/patch. Both original untracked tunnel source/test paths are now tracked and reviewed; exact original-byte preservation is not claimed.
 
 ## Consumed Report Fingerprints
 
-| Local report                               | SHA-256                                                            |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| `/tmp/dbx-audit-foundations.md`            | `addfeef790ae54a4ed014af584754ef87f36c42d23b9fdbd499eb6a304cb57b0` |
-| `/tmp/dbx-audit-node.md`                   | `77fb1f6f19c148406db1019bb19e43fee97aec2331dddcd544933ad85bfd14e1` |
-| `/tmp/dbx-audit-app-ui.md`                 | `980883eaa18a95d639e33b3b7bf8f0ce22fd3f31e647f674462a7132cbaa897c` |
-| `/tmp/dbx-audit-remaining.md`              | `8ea2f4f374da30a2904a0ff585760f10533378955e8aca5a61b90372ac14d83b` |
-| `/tmp/dbx-tunnel-split-report.md`          | `26329f658e2aaa63ba1763972d82d465ca1de725cbf7798e182c45a79a47ef34` |
-| `/tmp/dbx-fix-transports-report.md`        | `65ab7f1b7b43adccaafbdffe8956fa438514c21c1339a401ceecee3579af05c4` |
-| `/tmp/dbx-fix-web-http-integration.md`     | `c8c52033c813175cd86bb948ba17bb22e5e779109bc77afd2f11d117b46d3e6d` |
-| `/tmp/dbx-fix-fetch-owner-types-report.md` | `ebc5e7882e05c8dca77b6560574b7379c73c52d94e1d4c8dc0fd097211ffaf26` |
-| `/tmp/dbx-fix-cli-service-report.md`       | `24302d19acb05c38fd025cc4fa2deb38def82c0679bdd7f2ea10df286d186b9a` |
+| Local report | SHA-256 |
+| --- | --- |
+| `reviews.md` | `70d274abc582d079ce3b2387b38b0873eed0a448ec4ecd9c13ee7f77af064101` |
+| `reviewed-paths.tsv` | `410a352c136b81236c6b5d587999fdfd691e9454dd522c16925fa067c524dc8b` |
+| `preservation.md` | `3f3895e1986abd22c85743eb70b717c1fdb68d8d1cf4ef00e7fbc4f409f85580` |
 
-Reproduce from the checkout with `bun openspec/changes/audit-repository-ownership-and-quality/inventory.mjs`. An optional `--baseline <snapshot.json>` requires a separately preserved original snapshot; the earlier temporary JSON was overwritten and is not preservation evidence. Named review-depth counts require the consumed local path-list reports; absent reports are not silently counted as reviewed. This only regenerates this change's inventory, owner graph and coverage; it is not a new repository analyzer or a synthesis task.
+Reproduce from the checkout with `bun openspec/changes/audit-repository-ownership-and-quality/inventory.mjs`. Review dispositions and named depth now come from committed artifacts, not temporary reports. An optional `--baseline <snapshot.json>` accepts a separately preserved source snapshot. This only regenerates this change's inventory, owner graph and coverage; it is not a repository analyzer or a synthesis task.

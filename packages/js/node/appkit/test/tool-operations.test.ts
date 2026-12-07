@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { executeFromRegistry, toolsFromRegistry } from "@databricks/appkit/beta";
 import { z } from "zod";
-import { defineOperations, toolRegistryFromOperations } from "../src/tool-operations.ts";
+import {
+  defineOperations,
+  toolRegistryFromOperations,
+  type AppKitToolMeta,
+} from "../src/tool-operations.ts";
 
 describe("Zod AppKit operations", () => {
   it("derives tool definitions, validation, and approval annotations from one contract", async () => {
@@ -87,5 +91,19 @@ describe("Zod AppKit operations", () => {
     );
 
     assert.deepEqual(toolsFromRegistry(registry), []);
+  });
+
+  it("preserves the native update effect in metadata and tool discovery", () => {
+    const metadata = { agentTool: true, effect: "update" } satisfies AppKitToolMeta;
+    const registry = toolRegistryFromOperations(
+      defineOperations({
+        rename: {
+          schema: z.object({}).describe("Rename one record.").meta({ appkitTool: metadata }),
+          execute: () => undefined,
+        },
+      }),
+    );
+
+    assert.equal(toolsFromRegistry(registry)[0]?.annotations?.effect, metadata.effect);
   });
 });

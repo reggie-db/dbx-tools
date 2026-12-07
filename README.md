@@ -52,8 +52,8 @@ one native plugin, including:
 - Shared configuration, authentication, local services, and browser-safe
   contracts used across these capabilities.
 
-This repository tests `@databricks/appkit` and `@databricks/appkit-ui` 0.81 as
-an exact pair.
+This repository tests `@databricks/appkit` and `@databricks/appkit-ui` as an
+exact pair pinned in the root package catalog.
 
 ## What dbx-tools adds
 

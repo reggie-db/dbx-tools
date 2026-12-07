@@ -36,8 +36,27 @@ That does not authorize speculative unrelated rewrites.
   larger config-schema migrations with their current owners.
 - AUD-032: Repair archive metadata through the existing documentation lifecycle,
   separately from the current runtime release.
-- Deep review still outstanding is listed per unit/dimension in `coverage.md`.
-  A mapped directory or passing existing suite is not a completed deep review.
+- Every unit now has a semantic review disposition in `reviews.md` and
+  `coverage.md`. These are risk-focused source/contract reviews, not every-line
+  certification. Remaining runtime/platform scenarios are explicit limits.
+
+## Final Follow-up Handoff
+
+- AUD-016 and AUD-037 through AUD-044 are implemented in the follow-up, with
+  focused checks recorded in evidence.md. They are later than release 0.11.29.
+- AUD-028 is a retained documented shared-secret deployment constraint, not an
+  unfinished distributed lock. Revisit with a public atomic cache primitive.
+- AUD-045 belongs to the Databricks network helper: reproduce provider failure,
+  malformed address and cancellation/budget behavior before setting an explicit
+  timeout policy. Reuse shared parseIp and a described response schema.
+- AUD-046 belongs to model metadata integration: add process-restart hydration
+  evidence before changing synchronous metadata APIs. It remains a candidate.
+- AUD-027/029/030/032 and existing active OpenSpec work retain their original
+  owners and review triggers. These are the remaining implementation backlog;
+  they do not require rerepeating the completed unit review.
+- Preservation of all 36 initially dirty tracked files is reconstructable from
+  the original patch in an isolated index. Initial untracked bytes lack their
+  original saved fingerprints; preservation.md records the exact limitation.
 
 ## Nonduplicated Regression Owners
 

@@ -47,6 +47,7 @@ export class LakebaseProxy {
   private readonly client: LakebaseClient;
   private readonly options: ResolvedLakebaseProxyOptions;
   private readonly cancellations = new CancellationRegistry();
+  private readonly sockets = new Set<Socket>();
   private server?: Server;
   private statsTimer?: ReturnType<typeof setInterval>;
   private opened = 0;
@@ -62,17 +63,26 @@ export class LakebaseProxy {
   async listen(): Promise<{ host: string; port: number }> {
     if (this.server) throw new Error("Lakebase proxy is already listening");
     const host = this.options.listen.host;
-    const server = createServer((socket) => void this.handle(socket));
+    const server = createServer((socket) => {
+      this.sockets.add(socket);
+      socket.once("close", () => this.sockets.delete(socket));
+      void this.handle(socket);
+    });
     this.server = server;
     this.statsTimer = setInterval(() => this.reportStats(), 60_000);
     this.statsTimer.unref();
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(this.options.listen.port, host, () => {
-        server.off("error", reject);
-        resolve();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(this.options.listen.port, host, () => {
+          server.off("error", reject);
+          resolve();
+        });
       });
-    });
+    } catch (error) {
+      await this.close();
+      throw error;
+    }
     const address = server.address();
     if (!address || typeof address === "string") {
       throw new Error("Lakebase listener has no address");
@@ -87,6 +97,9 @@ export class LakebaseProxy {
     if (this.statsTimer) clearInterval(this.statsTimer);
     this.statsTimer = undefined;
     if (!server) return;
+    for (const socket of this.sockets) socket.destroy();
+    this.sockets.clear();
+    if (!server.listening) return;
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
@@ -128,6 +141,7 @@ export class LakebaseProxy {
       } catch (error) {
         throw new ProxyFailure(message(error), "28000", { cause: toError(error) });
       }
+      if (local.destroyed) return;
       let connected;
       try {
         connected = await connectUpstream(
@@ -139,6 +153,7 @@ export class LakebaseProxy {
         throw new ProxyFailure(message(error), "08001", { cause: toError(error) });
       }
       upstream = connected.socket;
+      if (local.destroyed) return;
       cancellation = this.cancellations.register({
         host: resolved.host,
         port: resolved.port,

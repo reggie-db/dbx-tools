@@ -252,7 +252,7 @@ export const NODE_PACKAGE_SPECS = [
     description:
       "Connection-correct PostgreSQL advisory locks and LISTEN/NOTIFY topic bus for Node.js",
     workspaceDeps: ["lakebase", "shared-core"],
-    catalogDeps: ["pg"],
+    catalogDeps: ["pg", "zod"],
     devCatalogDeps: ["@types/pg"],
     optionalCatalogPeers: ["@databricks/appkit"],
   },

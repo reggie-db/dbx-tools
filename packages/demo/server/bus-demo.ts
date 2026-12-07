@@ -23,7 +23,7 @@ import {
   type IAppRouter,
   type PluginManifest,
 } from "@databricks/appkit";
-import { bootTrace, require } from "@dbx-tools/appkit";
+import { bootTrace, openEventStream, require } from "@dbx-tools/appkit";
 import { getPublicIp } from "@dbx-tools/databricks";
 import { PostgresTopicBus, type TopicMessage, type TopicMetadata } from "@dbx-tools/postgres";
 import { log, toError, isRecord, isSerializableValue } from "@dbx-tools/shared-core";
@@ -198,43 +198,70 @@ class BusDemoPlugin extends Plugin {
       name: "events",
       method: "get",
       path: BUS_DEMO_ROUTES.events,
-      handler: async (req, res) => {
+      handler: async (_req, res) => {
         const bus = this.requireBus(res);
         if (!bus) return;
-        res.set({
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-          "Content-Type": "text/event-stream",
-          "X-Accel-Buffering": "no",
-        });
-        res.flushHeaders();
+        const signal = openEventStream(res);
+        let unsubscribe: Awaited<ReturnType<PostgresTopicBus["listen"]>> | undefined;
+        let heartbeat: ReturnType<typeof setInterval> | undefined;
+        let closed = false;
+        const cleanup = () => {
+          if (closed) return;
+          closed = true;
+          if (heartbeat) clearInterval(heartbeat);
+          const stop = unsubscribe;
+          unsubscribe = undefined;
+          if (stop) {
+            void Promise.resolve()
+              .then(stop)
+              .catch((error: unknown) =>
+                logger.warn("topic unsubscribe failed", { error: toError(error) }),
+              );
+          }
+          if (!res.destroyed && !res.writableEnded) res.end();
+        };
+        signal.addEventListener("abort", cleanup, { once: true });
+        if (signal.aborted) {
+          cleanup();
+          return;
+        }
 
         const writeMessage = (message: TopicMessage) => {
-          res.write(`id: ${message.id}\nevent: message\ndata: ${JSON.stringify(message)}\n\n`);
+          if (!closed) {
+            res.write(`id: ${message.id}\nevent: message\ndata: ${JSON.stringify(message)}\n\n`);
+          }
         };
         const buffered: TopicMessage[] = [];
         let replaying = true;
-        const unsubscribe = await bus.listen(TOPIC, (message) => {
-          if (replaying) buffered.push(message);
-          else writeMessage(message);
-        });
-        const history = await bus.history(TOPIC, { limit: HISTORY_LIMIT });
-        const replayed = new Set(history.messages.map(({ message }) => message.id));
-        for (const { message } of history.messages) writeMessage(message);
-        replaying = false;
-        for (const message of buffered) {
-          if (!replayed.has(message.id)) writeMessage(message);
-        }
-        res.write(`event: ready\ndata: ${JSON.stringify({ topic: TOPIC })}\n\n`);
+        try {
+          const stop = await bus.listen(TOPIC, (message) => {
+            if (closed) return;
+            if (replaying) buffered.push(message);
+            else writeMessage(message);
+          });
+          if (closed) {
+            await stop();
+            return;
+          }
+          unsubscribe = stop;
+          const history = await bus.history(TOPIC, { limit: HISTORY_LIMIT });
+          if (closed) return;
+          const replayed = new Set(history.messages.map(({ message }) => message.id));
+          for (const { message } of history.messages) writeMessage(message);
+          replaying = false;
+          for (const message of buffered) {
+            if (!replayed.has(message.id)) writeMessage(message);
+          }
+          buffered.length = 0;
+          res.write(`event: ready\ndata: ${JSON.stringify({ topic: TOPIC })}\n\n`);
 
-        // Comment-only frames keep proxies and load balancers from closing an idle
-        // stream, which is otherwise the failure mode of a demo nobody is typing in.
-        const heartbeat = setInterval(() => res.write(": heartbeat\n\n"), 15_000);
-        req.on("close", () => {
-          clearInterval(heartbeat);
-          void unsubscribe();
-          res.end();
-        });
+          heartbeat = setInterval(() => {
+            if (!closed) res.write(": heartbeat\n\n");
+          }, 15_000);
+        } catch (error) {
+          cleanup();
+          throw error;
+        }
       },
     });
   }

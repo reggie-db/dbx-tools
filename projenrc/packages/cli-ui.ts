@@ -96,6 +96,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "shiki",
       "tailwindcss",
       "streamdown",
+      "zod",
     ],
     exports: {
       "./branding/assets/icon-light.svg": "./src/branding/generated/icon-light.svg",

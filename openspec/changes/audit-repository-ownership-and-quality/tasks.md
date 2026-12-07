@@ -18,53 +18,53 @@ including generator/brand work after the integrated owner's review/tests.
 
 ## 2. Foundation And Contract Audit
 
-- [ ] 2.1 Review shared-core and Node core helpers, parsing/configuration, process/executable handling, locks, and shutdown behavior against current owner APIs; verify caller searches and adjacent tests support each ownership or lifecycle disposition.
-- [ ] 2.2 Review path, shared/Node filesystem, cache, and Postgres packages; verify containment semantics, lock/connection ownership, bounded persistence, error handling, cancellation, and platform distinctions with existing tests or isolated non-network fixtures.
-- [ ] 2.3 Review every shared package and serialized declaration outside shared packages; verify a producer/consumer map identifies canonical schemas/types, route constants, enums, defaults, and generated bindings for each contract family.
+- [x] 2.1 Review shared-core and Node core helpers, parsing/configuration, process/executable handling, locks, and shutdown behavior against current owner APIs; verify caller searches and adjacent tests support each ownership or lifecycle disposition.
+- [x] 2.2 Review path, shared/Node filesystem, cache, and Postgres packages; verify containment semantics, lock/connection ownership, bounded persistence, error handling, cancellation, and platform distinctions with existing tests or isolated non-network fixtures.
+- [x] 2.3 Review every shared package and serialized declaration outside shared packages; verify a producer/consumer map identifies canonical schemas/types, route constants, enums, defaults, and generated bindings for each contract family.
 - [x] 2.4 Trace mirrored type/schema/options candidates across source, test doubles, examples, and injected modules; verify each finding distinguishes schema values from schema objects, input from output, and in-process composition from wire validation.
-- [ ] 2.5 Inspect boundary parsing, coercion, transforms, refinements, optional/null and unknown-key policy; verify runtime/type tests cover the observed semantics and implement regression fixtures for confirmed fixes.
+- [x] 2.5 Inspect boundary parsing, coercion, transforms, refinements, optional/null and unknown-key policy; verify runtime/type tests cover the observed semantics and implement regression fixtures for confirmed fixes.
 
 ## 3. Runtime Capability Audit
 
-- [ ] 3.1 Review auth, auth-fetch, auth-gate, and Databricks integrations against their installed SDK/framework owners; verify profile/principal isolation, OBO/header trust, redirect/proxy handling, error redaction, and cancellation evidence without workspace access.
-- [ ] 3.2 Review Lakebase, Lakebox, and Zerobus capabilities; verify connection/credential lifecycle, SSH/process boundaries, retry/idempotency behavior, dependency reach, and test coverage against each current owner.
-- [ ] 3.3 Review model and model-protocol packages; verify catalog/discovery/routing ownership, cache scope, provider wire contracts, streaming/abort/error translation, and performance claims using existing fixtures and declarations.
-- [ ] 3.4 Review Genie, email, search, and tunnel capabilities; verify native API reuse, approval/identity boundaries, delivery and stream contracts, persistence, resource cleanup, and option/schema ownership against source and tests.
-- [ ] 3.5 Review every remaining Node capability discovered in the inventory; verify no package is omitted and record its contract, behavior/security, and test/docs disposition even when it produces no findings.
+- [x] 3.1 Review auth, auth-fetch, auth-gate, and Databricks integrations against their installed SDK/framework owners; verify profile/principal isolation, OBO/header trust, redirect/proxy handling, error redaction, and cancellation evidence without workspace access.
+- [x] 3.2 Review Lakebase, Lakebox, and Zerobus capabilities; verify connection/credential lifecycle, SSH/process boundaries, retry/idempotency behavior, dependency reach, and test coverage against each current owner.
+- [x] 3.3 Review model and model-protocol packages; verify catalog/discovery/routing ownership, cache scope, provider wire contracts, streaming/abort/error translation, and performance claims using existing fixtures and declarations.
+- [x] 3.4 Review Genie, email, search, and tunnel capabilities; verify native API reuse, approval/identity boundaries, delivery and stream contracts, persistence, resource cleanup, and option/schema ownership against source and tests.
+- [x] 3.5 Review every remaining Node capability discovered in the inventory; verify no package is omitted and record its contract, behavior/security, and test/docs disposition even when it produces no findings.
 
 ## 4. AppKit Adapter Audit
 
-- [ ] 4.1 Review the AppKit base adapter, model gateway, and Mastra integration against installed public hooks/types; verify plugin setup/shutdown, request-scoped identity/tools, published client configuration, routes, streaming, and diagnostic coverage without starting the demo.
-- [ ] 4.2 Review generator, Lakebox, memory, and web-search adapters; verify workflow/storage/transport ownership, trust boundaries, optional dependencies, sidecar lifecycle, and native fallback contracts through source and existing fixtures.
+- [x] 4.1 Review the AppKit base adapter, model gateway, and Mastra integration against installed public hooks/types; verify plugin setup/shutdown, request-scoped identity/tools, published client configuration, routes, streaming, and diagnostic coverage without starting the demo.
+- [x] 4.2 Review generator, Lakebox, memory, and web-search adapters; verify workflow/storage/transport ownership, trust boundaries, optional dependencies, sidecar lifecycle, and native fallback contracts through source and existing fixtures.
 - [x] 4.3 Audit capability-to-plugin seams, including the current tunnel adapter; verify findings distinguish framework startup independence from dependency-level independence and preserve standalone, Portr, and Azure FRP behavior as separate acceptance surfaces.
 
 ## 5. CLI, UI, And Demo Audit
 
-- [ ] 5.1 Review CLI args, service management, and every consolidated CLI command; verify parser/schema/default/env ownership, lifecycle orchestration, secret handling, help/docs generation, and standalone dependency behavior with existing test and task definitions.
-- [ ] 5.2 Review every UI package for shared contract/config/route consumption and native component reuse; verify state/error/cancellation paths, accessibility test coverage, browser-safe imports, and dependency/bundle boundaries without a live browser requirement.
-- [ ] 5.3 Review demo client/server entrypoints, pages, examples, and branding consumption; verify they use published owners and current generated configuration, preserve pre-existing generator/brand work, and review/test it for inclusion unless completely unfinished.
+- [x] 5.1 Review CLI args, service management, and every consolidated CLI command; verify parser/schema/default/env ownership, lifecycle orchestration, secret handling, help/docs generation, and standalone dependency behavior with existing test and task definitions.
+- [x] 5.2 Review every UI package for shared contract/config/route consumption and native component reuse; verify state/error/cancellation paths, accessibility test coverage, browser-safe imports, and dependency/bundle boundaries without a live browser requirement.
+- [x] 5.3 Review demo client/server entrypoints, pages, examples, and branding consumption; verify they use published owners and current generated configuration, preserve pre-existing generator/brand work, and review/test it for inclusion unless completely unfinished.
 
 ## 6. Python And Generated Interop Audit
 
-- [ ] 6.1 Review Graphiti composition and its imported/vendor boundaries; verify Pydantic/type ownership, REST/MCP contracts, principal/storage isolation, async initialization/concurrency, error handling, and existing Python test coverage.
-- [ ] 6.2 Review node-runtime, PythonMonkey integration, generated Node bindings, and build-time shims; verify source provenance, callable/thread boundaries, install/platform fallback behavior, and TypeScript/Python parity through current generator and consumer tests.
+- [x] 6.1 Review Graphiti composition and its imported/vendor boundaries; verify Pydantic/type ownership, REST/MCP contracts, principal/storage isolation, async initialization/concurrency, error handling, and existing Python test coverage.
+- [x] 6.2 Review node-runtime, PythonMonkey integration, generated Node bindings, and build-time shims; verify source provenance, callable/thread boundaries, install/platform fallback behavior, and TypeScript/Python parity through current generator and consumer tests.
 
 ## 7. Build, Packaging, And Delivery Audit
 
-- [ ] 7.1 Review `.projenrc.ts`, `projenrc/`, reusable Projen components/tasks, and root scripts; verify native Projen APIs own supported behavior and every generated configuration/task has one source owner and relevant test coverage.
-- [ ] 7.2 Review manifests, workspace/catalog locks, exports/barrels, optional peers, packaged assets, and Python distributions; verify packaging/consumer fixtures cover Node/Bun/browser/Python boundaries and implement authorized dependency-boundary corrections through their Projen owner.
-- [ ] 7.3 Review `.github/`, release/deploy commands, local install/build scripts, and registry/native build allowances; verify version/artifact integrity, secret boundaries, failure reporting, and portable fallback tests before the authorized publication and deployment.
+- [x] 7.1 Review `.projenrc.ts`, `projenrc/`, reusable Projen components/tasks, and root scripts; verify native Projen APIs own supported behavior and every generated configuration/task has one source owner and relevant test coverage.
+- [x] 7.2 Review manifests, workspace/catalog locks, exports/barrels, optional peers, packaged assets, and Python distributions; verify packaging/consumer fixtures cover Node/Bun/browser/Python boundaries and implement authorized dependency-boundary corrections through their Projen owner.
+- [x] 7.3 Review `.github/`, release/deploy commands, local install/build scripts, and registry/native build allowances; verify version/artifact integrity, secret boundaries, failure reporting, and portable fallback tests before the authorized publication and deployment.
 - [x] 7.4 Inspect the exact generated validation graph and source/test tsconfigs; record which existing lanes cover each unit and verify tests excluded from production builds have a separate typecheck path.
 
 ## 8. Documentation And Guidance Audit
 
-- [ ] 8.1 Review root/package READMEs, examples, API/CLI references, and documentation generators against current exports/parsers; run existing documentation checks where safe and record stale claims, option drift, or missing operational constraints with their owners.
-- [ ] 8.2 Review current, backlogged, archived, research, and OpenSpec documents plus tracked agent/editor guidance; verify lifecycle/link consistency and record conflicting owners or stale instructions without moving unrelated plans.
+- [x] 8.1 Review root/package READMEs, examples, API/CLI references, and documentation generators against current exports/parsers; run existing documentation checks where safe and record stale claims, option drift, or missing operational constraints with their owners.
+- [x] 8.2 Review current, backlogged, archived, research, and OpenSpec documents plus tracked agent/editor guidance; verify lifecycle/link consistency and record conflicting owners or stale instructions without moving unrelated plans.
 - [x] 8.3 Review the updated reuse/cleanup/TypeScript skills and generated dbx-tools guidance against realistic contract cases; verify existing-owner import, transformed schema input/output, callback/module derivation, and ordinary in-process options lead to the correct reuse decisions without blanket interface/typeof bans.
 
 ## 9. Cross-Layer Evidence And Regression Handoff
 
-- [ ] 9.1 Review shared/runtime/AppKit/client/CLI and generator/consumer seams end to end; verify each seam has producer-to-consumer evidence for contracts, defaults, authentication, failures, cancellation, and existing integration-test coverage rather than package-local scans alone.
+- [x] 9.1 Review shared/runtime/AppKit/client/CLI and generator/consumer seams end to end; verify each seam has producer-to-consumer evidence for contracts, defaults, authentication, failures, cancellation, and existing integration-test coverage rather than package-local scans alone.
 - [x] 9.2 Consolidate duplicate findings and challenge each proposed consolidation against distinct wire semantics, runtime boundaries, optional peers, and current upstream APIs; verify every retain/defer decision has evidence and a concrete reason or review trigger.
 - [x] 9.3 Map recurring findings to existing lint/compiler/policy/generator/docs test owners; specify a failing fixture, passing fixture, limitations, and integration cost for each proposed regression guard and verify no parallel analyzer is assumed necessary.
 - [x] 9.4 Produce `remediation.md` with severity-ordered, dependency-aware, bounded follow-up changes, affected consumers, observable tests/docs checks, and spec implications; verify it creates no duplicate work and separates source reductions from test/generated/documentation changes.
@@ -83,6 +83,10 @@ including generator/brand work after the integrated owner's review/tests.
 
 ## Workflow Follow-up
 
+- Unit-level review is complete with the risk-focused depth and platform limits
+  in `reviews.md`. Task 10.2 remains unchecked only because original untracked
+  byte fingerprints were lost before preservation; all recoverable tracked
+  content is reconciled in `preservation.md`.
 - Record the implementation and verification disposition of each finding.
 - Archive the audit only after its deliverables satisfy the acceptance checks;
   preserve unresolved follow-up owners and blockers in the handoff.

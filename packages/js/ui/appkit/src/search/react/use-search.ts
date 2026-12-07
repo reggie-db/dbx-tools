@@ -3,7 +3,11 @@
 // route and client config; universal queries use the dbx-tools extension route.
 
 import { usePluginClientConfig } from "@databricks/appkit-ui/react";
-import { useAiSearchQuery, type AiSearchRequest } from "@databricks/appkit-ui/react/beta";
+import {
+  useAiSearchQuery,
+  type AiSearchRequest,
+  type AiSearchResponse,
+} from "@databricks/appkit-ui/react/beta";
 import {
   SEARCH_DEFAULT_BASE_PATH,
   SEARCH_PLUGIN_NAME,
@@ -81,10 +85,7 @@ export function usesUniversalSearchRoute(
   return universal === true && indexCount !== 1;
 }
 
-function toHits(
-  results: Array<{ score: number; data: Record<string, unknown> }>,
-  index: string | null,
-): SearchHit[] {
+function toHits(results: AiSearchResponse["results"], index: string | null): SearchHit[] {
   return results.map((result, resultIndex) => ({
     id: String(result.data.id ?? Object.values(result.data)[0] ?? resultIndex),
     score: result.score,
@@ -94,9 +95,9 @@ function toHits(
 }
 
 /**
- * Search-as-you-type against AppKit AI Search. Debounces input, cancels stale
- * native queries, and exposes `{ query, setQuery, hits, loading, error }` for a
- * search box to render.
+ * Search-as-you-type against AppKit AI Search. Debounces input, ignores stale
+ * results, and exposes `{ query, setQuery, hits, loading, error }` for a search
+ * box to render. AppKit owns cancellation of native queries.
  */
 export function useSearch(options: UseSearchOptions = {}): UseSearchState {
   const native = useAiSearchQuery({ ...(options.index ? { alias: options.index } : {}) });
@@ -120,24 +121,38 @@ export function useSearch(options: UseSearchOptions = {}): UseSearchState {
 
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestRef = useRef(0);
+  const [nativeRequest, setNativeRequest] = useState<number | null>(null);
+
+  const invalidate = useCallback(() => {
+    requestRef.current += 1;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    abortRef.current?.abort();
+  }, []);
 
   const run = useCallback(
     async (text: string) => {
-      abortRef.current?.abort();
+      invalidate();
+      const request = requestRef.current;
       if (text.trim().length < minLength) {
         setHits([]);
         setUniversalLoading(false);
+        setUniversalError(null);
+        setNativeRequest(null);
         return;
       }
       if (!useUniversalRoute) {
+        setNativeRequest(request);
         const resolvedQueryType = toAiSearchQueryType(options.mode);
-        const request: AiSearchRequest = {
+        const input: AiSearchRequest = {
           queryText: text,
           ...(options.limit ? { numResults: options.limit } : {}),
           ...(resolvedQueryType ? { queryType: resolvedQueryType } : {}),
         };
-        const result = await native.search(request);
-        setHits(result ? toHits(result.results, native.alias) : []);
+        const result = await native.search(input);
+        if (request === requestRef.current) {
+          setHits(result ? toHits(result.results, native.alias) : []);
+        }
         return;
       }
       const controller = new AbortController();
@@ -159,16 +174,17 @@ export function useSearch(options: UseSearchOptions = {}): UseSearchState {
           throw new Error(`search failed (${response.status})`);
         }
         const result = parseUniversalSearchResult(await response.json());
-        setHits(result.hits);
+        if (request === requestRef.current) setHits(result.hits);
       } catch (err) {
-        if ((err as Error).name === "AbortError") return;
+        if (request !== requestRef.current || (err as Error).name === "AbortError") return;
         setUniversalError((err as Error).message);
         setHits([]);
       } finally {
-        if (abortRef.current === controller) setUniversalLoading(false);
+        if (request === requestRef.current) setUniversalLoading(false);
       }
     },
     [
+      invalidate,
       minLength,
       native.alias,
       native.search,
@@ -181,11 +197,11 @@ export function useSearch(options: UseSearchOptions = {}): UseSearchState {
 
   const setQuery = useCallback(
     (text: string) => {
+      invalidate();
       setQueryState(text);
-      if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => void run(text), debounceMs);
     },
-    [debounceMs, run],
+    [debounceMs, invalidate, run],
   );
 
   const submit = useCallback(() => {
@@ -194,24 +210,24 @@ export function useSearch(options: UseSearchOptions = {}): UseSearchState {
   }, [query, run]);
 
   const clear = useCallback(() => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    abortRef.current?.abort();
+    invalidate();
     setQueryState("");
     setHits([]);
     setUniversalError(null);
     setUniversalLoading(false);
-  }, []);
+    setNativeRequest(null);
+  }, [invalidate]);
 
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      abortRef.current?.abort();
-    },
-    [],
-  );
+  useEffect(() => {
+    setUniversalLoading(false);
+    setUniversalError(null);
+    setNativeRequest(null);
+    return invalidate;
+  }, [invalidate, run]);
 
-  const loading = useUniversalRoute ? universalLoading : native.loading;
-  const error = useUniversalRoute ? universalError : native.error;
+  const nativeCurrent = nativeRequest === requestRef.current;
+  const loading = useUniversalRoute ? universalLoading : nativeCurrent && native.loading;
+  const error = useUniversalRoute ? universalError : nativeCurrent ? native.error : null;
   return useMemo(
     () => ({ query, setQuery, hits, loading, error, config, submit, clear }),
     [query, setQuery, hits, loading, error, config, submit, clear],

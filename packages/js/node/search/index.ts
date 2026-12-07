@@ -26,7 +26,7 @@ export type { IngestState, IngestStateStore, IngestStatus, RunDocumentIngestOpti
 export { LakebaseAiSearchPlugin, lakebaseAiSearch } from "./src/lakebase-plugin.ts";
 export type { LakebaseAiSearchIndexConfig, LakebaseAiSearchConfig } from "./src/lakebase-plugin.ts";
 export { toSearchTerms, toTsQuery, LakebaseSearchBackend } from "./src/lakebase.ts";
-export type { LakebaseSearchOptions, LakebaseSearchPool, LakebaseProvisionOptions } from "./src/lakebase.ts";
+export type { LakebaseSearchOptions, LakebaseProvisionOptions } from "./src/lakebase.ts";
 export { nativeAiSearchBackend } from "./src/native.ts";
 export type { AiSearchProvider } from "./src/native.ts";
 export { SearchPlugin, search } from "./src/plugin.ts";

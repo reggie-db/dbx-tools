@@ -724,6 +724,7 @@
         "@dbx-tools/lakebase": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
         "pg": "catalog:",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@databricks/appkit": "catalog:",
@@ -972,6 +973,7 @@
         "shiki": "catalog:",
         "streamdown": "catalog:",
         "tailwindcss": "catalog:",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@types/react": "catalog:",

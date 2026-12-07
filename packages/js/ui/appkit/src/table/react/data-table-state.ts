@@ -1,28 +1,76 @@
-import { isRecord } from "@dbx-tools/shared-core";
-import type {
-  ColumnFiltersState,
-  ColumnOrderState,
-  ColumnSizingState,
-  SortingState,
-  VisibilityState,
-} from "@tanstack/react-table";
+import type { ColumnOrderState } from "@tanstack/react-table";
+import { z } from "zod";
 import { browserStorage, type StorageLike } from "../../react/storage.ts";
 
 /** Browser storage used for persisted table state. */
 export type DataTableStorage = "local" | "session";
 
 /** Table state fields that can be persisted between visits. */
-export type DataTablePersistedField =
-  "columnFilters" | "columnOrder" | "columnSizing" | "columnVisibility" | "sorting";
+export type DataTablePersistedField = keyof DataTableStateSnapshot;
 
-/** Persisted, JSON-safe table state. */
-export interface DataTableStateSnapshot {
-  columnFilters: ColumnFiltersState;
-  columnOrder: ColumnOrderState;
-  columnSizing: ColumnSizingState;
-  columnVisibility: VisibilityState;
-  sorting: SortingState;
-}
+const columnFilterSchema = z
+  .object({
+    id: z.string().describe("Column identifier."),
+    value: z.unknown().describe("Column-specific filter value retained from JSON storage."),
+  })
+  .refine((entry) => "value" in entry)
+  .describe("One persisted column filter with a present value.");
+
+const columnSortSchema = z
+  .object({
+    id: z.string().describe("Column identifier."),
+    desc: z.boolean().describe("Whether to sort in descending order."),
+  })
+  .describe("One persisted column sort.");
+
+/** Validated table persistence boundary; invalid individual entries are discarded. */
+export const DataTableStateSnapshotSchema = z
+  .object({
+    columnFilters: z
+      .array(columnFilterSchema.optional().catch(undefined))
+      .transform((entries) => entries.filter((entry) => entry !== undefined))
+      .describe("Saved column filters, excluding malformed entries."),
+    columnOrder: z
+      .array(z.string().optional().catch(undefined))
+      .transform((entries) => entries.filter((entry) => entry !== undefined))
+      .describe("Saved column identifiers in display order."),
+    columnSizing: z
+      .record(z.string(), z.number().positive().optional().catch(undefined))
+      .transform((entries) =>
+        Object.fromEntries<number>(
+          Object.entries(entries).filter(
+            (entry): entry is [string, number] => entry[1] !== undefined,
+          ),
+        ),
+      )
+      .describe("Positive finite widths indexed by column identifier."),
+    columnVisibility: z
+      .record(z.string(), z.boolean().optional().catch(undefined))
+      .transform((entries) =>
+        Object.fromEntries<boolean>(
+          Object.entries(entries).filter(
+            (entry): entry is [string, boolean] => entry[1] !== undefined,
+          ),
+        ),
+      )
+      .describe("Saved visibility indexed by column identifier."),
+    sorting: z
+      .array(columnSortSchema.optional().catch(undefined))
+      .transform((entries) => entries.filter((entry) => entry !== undefined))
+      .describe("Saved sort priority, excluding malformed entries."),
+  })
+  .describe("JSON-persisted table state; unknown snapshot and entry keys are discarded.");
+
+/** Persisted table state inferred from its boundary schema. */
+export type DataTableStateSnapshot = z.infer<typeof DataTableStateSnapshotSchema>;
+
+const partialSnapshotSchema = DataTableStateSnapshotSchema.partial().extend({
+  columnFilters: DataTableStateSnapshotSchema.shape.columnFilters.optional().catch(undefined),
+  columnOrder: DataTableStateSnapshotSchema.shape.columnOrder.optional().catch(undefined),
+  columnSizing: DataTableStateSnapshotSchema.shape.columnSizing.optional().catch(undefined),
+  columnVisibility: DataTableStateSnapshotSchema.shape.columnVisibility.optional().catch(undefined),
+  sorting: DataTableStateSnapshotSchema.shape.sorting.optional().catch(undefined),
+});
 
 /** Browser persistence configuration. Local storage and all fields are the defaults. */
 export interface DataTablePersistence {
@@ -35,55 +83,8 @@ export interface DataTablePersistence {
 }
 
 /** Default set of table fields saved between visits. */
-export const defaultDataTablePersistedFields: readonly DataTablePersistedField[] = [
-  "columnFilters",
-  "columnOrder",
-  "columnSizing",
-  "columnVisibility",
-  "sorting",
-];
-
-function stringArray(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return value.filter((entry): entry is string => typeof entry === "string");
-}
-
-function booleanRecord(value: unknown): VisibilityState | undefined {
-  if (!isRecord(value)) return undefined;
-  return Object.fromEntries(
-    Object.entries(value).filter(
-      (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
-    ),
-  );
-}
-
-function numberRecord(value: unknown): ColumnSizingState | undefined {
-  if (!isRecord(value)) return undefined;
-  return Object.fromEntries(
-    Object.entries(value).filter(
-      (entry): entry is [string, number] =>
-        typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0,
-    ),
-  );
-}
-
-function sortingState(value: unknown): SortingState | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return value.flatMap((entry) =>
-    isRecord(entry) && typeof entry.id === "string" && typeof entry.desc === "boolean"
-      ? [{ id: entry.id, desc: entry.desc }]
-      : [],
-  );
-}
-
-function filterState(value: unknown): ColumnFiltersState | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return value.flatMap((entry) =>
-    isRecord(entry) && typeof entry.id === "string" && "value" in entry
-      ? [{ id: entry.id, value: entry.value }]
-      : [],
-  );
-}
+export const defaultDataTablePersistedFields: readonly DataTablePersistedField[] =
+  DataTableStateSnapshotSchema.keyof().options;
 
 /** Read and validate a persisted table snapshot. */
 export function readDataTableState(
@@ -94,20 +95,11 @@ export function readDataTableState(
   try {
     const serialized = storage.getItem(key);
     if (!serialized) return {};
-    const value: unknown = JSON.parse(serialized);
-    if (!isRecord(value)) return {};
-    const columnFilters = filterState(value.columnFilters);
-    const columnOrder = stringArray(value.columnOrder);
-    const columnSizing = numberRecord(value.columnSizing);
-    const columnVisibility = booleanRecord(value.columnVisibility);
-    const sorting = sortingState(value.sorting);
-    return {
-      ...(columnFilters ? { columnFilters } : {}),
-      ...(columnOrder ? { columnOrder } : {}),
-      ...(columnSizing ? { columnSizing } : {}),
-      ...(columnVisibility ? { columnVisibility } : {}),
-      ...(sorting ? { sorting } : {}),
-    };
+    const snapshot = partialSnapshotSchema.safeParse(JSON.parse(serialized));
+    if (!snapshot.success) return {};
+    return Object.fromEntries(
+      Object.entries(snapshot.data).filter((entry) => entry[1] !== undefined),
+    );
   } catch {
     return {};
   }

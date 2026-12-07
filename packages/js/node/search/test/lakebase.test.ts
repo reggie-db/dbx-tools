@@ -262,6 +262,44 @@ describe("lakebase search backend", () => {
     await assert.rejects(pending, /query aborted/);
     assert.deepEqual(releases, [true]);
   });
+
+  it("does not execute SQL when canceled while waiting for checkout", async () => {
+    const fake = fakePool();
+    const client = await fake.pool.connect();
+    let releases = 0;
+    client.release = () => {
+      releases += 1;
+    };
+    const checkout = Promise.withResolvers<typeof client>();
+    const connected = Promise.withResolvers<void>();
+    const pool = new Proxy(fake.pool, {
+      get(target, property, receiver) {
+        if (property === "connect") {
+          return () => {
+            connected.resolve();
+            return checkout.promise;
+          };
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    const backend = new LakebaseSearchBackend(pool);
+    const controller = new AbortController();
+    const pending = backend.search("docs", "query", { signal: controller.signal });
+    await connected.promise;
+    controller.abort();
+    checkout.resolve(client);
+    await assert.rejects(pending);
+    assert.equal(fake.statements.length, 0);
+    assert.equal(releases, 1);
+  });
+
+  it("rejects NUL schema identifiers through the Postgres owner", async () => {
+    const fake = fakePool();
+    const backend = new LakebaseSearchBackend(fake.pool, "invalid\0schema");
+    await assert.rejects(backend.search("docs", "query"), /cannot contain NUL/);
+    assert.equal(fake.statements.length, 0);
+  });
 });
 
 describe("lakebase query compilation", () => {

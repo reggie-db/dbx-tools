@@ -141,33 +141,30 @@ writeFileSync(
     "",
   ].join("\n"),
 );
-const reports = [
-  ["foundations", "/tmp/dbx-audit-foundations-files.txt"],
-  ["node", "/tmp/dbx-audit-node-files.txt"],
-  ["app-ui", "/tmp/dbx-audit-app-ui-files.txt"],
-  ["remaining", "/tmp/dbx-audit-remaining-files.txt"],
-];
 const reviewedPaths = new Map();
-for (const [report, filename] of reports) {
-  if (!existsSync(filename)) continue;
-  let depth = "targeted";
-  for (const line of readFileSync(filename, "utf8").split("\n")) {
-    if (line.startsWith("FULL")) depth = "full-body";
-    if (/^(PARTIAL|MANIFEST|EXISTING|EXCLUDED)/.test(line)) depth = "screened";
-    if (line.startsWith("TARGETED")) depth = "targeted";
-    const path = line.match(/^((?:packages|projenrc|projen)\/[^\s(]+)/)?.[1];
-    if (!path || !existsSync(path)) continue;
-    const prior = reviewedPaths.get(path);
-    const ranks = { screened: 0, targeted: 1, "full-body": 2 };
-    if (!prior || ranks[depth] > ranks[prior.depth]) reviewedPaths.set(path, { report, depth });
-  }
-}
-for (const row of rows.filter((row) =>
-  row.path.startsWith("packages/js/node/appkit-tunnel/src/"),
-)) {
-  reviewedPaths.set(row.path, { report: "split", depth: "full-body" });
+for (const line of readFileSync(`${output}/reviewed-paths.tsv`, "utf8")
+  .trim()
+  .split("\n")
+  .slice(1)) {
+  const [path, report, depth] = line.split("\t");
+  if (existsSync(path)) reviewedPaths.set(path, { report, depth });
 }
 const units = [...new Set(rows.map((row) => row.unit))].sort();
+const reviews = new Map(
+  readFileSync(`${output}/reviews.md`, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("| `"))
+    .map((line) => {
+      const [unit, contract, behavior, tests, evidence] = line
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim());
+      return [unit.replaceAll("`", ""), { contract, behavior, tests, evidence }];
+    }),
+);
+for (const unit of units) {
+  if (!reviews.has(unit)) throw new Error(`Missing review disposition: ${unit}`);
+}
 const baselineArgument = process.argv.indexOf("--baseline");
 const baselineFilename = baselineArgument < 0 ? undefined : process.argv[baselineArgument + 1];
 const baseline = baselineFilename ? JSON.parse(readFileSync(baselineFilename, "utf8")) : undefined;
@@ -176,33 +173,6 @@ const changed = baseline
   ? rows.filter((row) => row.sha256 !== "-" && baselineRows.get(row.path)?.sha256 !== row.sha256)
   : [];
 const deleted = rows.filter((row) => row.state.endsWith("-deleted"));
-const unitEvidence = (unit) => {
-  if (unit === "packages/js/cli/service")
-    return "service fix report: 52 tests and source/full test-project types pass; wider review pending";
-  if (unit === "packages/js/node/appkit-web-search")
-    return "66 tests pass; full test-project types and README/link blockers resolved; wider review pending";
-  if (unit === "packages/js/node/appkit-generator" || unit === "packages/js/shared/generator")
-    return "generator fix checkpoint: 76 tests and source/full test-project types pass; wider review pending";
-  if (unit.includes("appkit-tunnel") || unit.endsWith("/tunnel"))
-    return "split / transports; combined gate/runtime/adapter/CLI suite passes 143 tests with two opt-in installer skips; source/test types and release test/build pass; live delivery verified in evidence; wider review pending";
-  if (unit === "packages/js/node/auth-gate")
-    return "native database-scoped rate limiter and storage types; combined 143-test suite and affected test compile pass; wider review pending";
-  if (
-    unit.startsWith("packages/js/shared/") ||
-    ["core", "path", "fs", "cache", "postgres"].some((name) => unit === `packages/js/node/${name}`)
-  )
-    return "foundations; named fixes/tests only";
-  if (
-    unit.startsWith("packages/js/ui/") ||
-    unit.startsWith("packages/js/node/appkit") ||
-    unit === "packages/demo"
-  )
-    return "app-ui; sampled high-risk sections";
-  if (unit.startsWith("packages/js/node/")) return "node; targeted source/tests";
-  if (unit.startsWith("packages/py/") || unit.startsWith("packages/js/cli/"))
-    return "remaining; CLI tunnel separately owned";
-  return "integration/source discovery; deep review pending";
-};
 const sourceReviewed = [...reviewedPaths].filter(
   ([path, record]) =>
     /\.(?:ts|tsx|py|mjs)$/.test(path) &&
@@ -210,29 +180,19 @@ const sourceReviewed = [...reviewedPaths].filter(
     !path.includes("/tests/") &&
     record.depth === "full-body",
 ).length;
-const reportHashes = [
-  "/tmp/dbx-audit-foundations.md",
-  "/tmp/dbx-audit-node.md",
-  "/tmp/dbx-audit-app-ui.md",
-  "/tmp/dbx-audit-remaining.md",
-  "/tmp/dbx-tunnel-split-report.md",
-  "/tmp/dbx-fix-transports-report.md",
-  "/tmp/dbx-fix-web-http-integration.md",
-  "/tmp/dbx-fix-fetch-owner-types-report.md",
-  "/tmp/dbx-fix-cli-service-report.md",
-];
+const reportHashes = ["reviews.md", "reviewed-paths.tsv", "preservation.md"];
 writeFileSync(
   `${output}/coverage.md`,
   [
     "# Coverage",
     "",
-    "Snapshot: December 6, 2026. This is a complete path/declaration mapping with targeted semantic audit and confirmed local fixes, not a completed top-to-bottom deep review. A path assignment, export scan, or passing suite does not satisfy an unreviewed behavioral/security dimension.",
+    "Snapshot: December 6, 2026. Every repository unit now has a contract, behavior/security, and test/documentation disposition backed by the semantic reviews in reviews.md. Review depth is risk-focused, not an assertion that every source/test line or historical document body was reread. Generated and vendored code is reviewed through its owner and consumer boundaries.",
     "",
     `- Revision: \`${git("rev-parse", "HEAD")}\`. Inventory: **${tracked.length} tracked paths + ${untracked.length} relevant untracked paths = ${rows.length} uniquely mapped paths**, **${units.length} coverage units**, **${rootManifest.workspaces.length} declared JavaScript workspaces**, **two Python packages**. Unmapped paths: **0**. Missing workspace manifests: **0**.`,
     `- \`packages/js/node/appkit-tunnel\` is included through its manifest/source and root workspace declaration. Deleted tracked source is retained as **${deleted.length} tombstones**, not silently omitted.`,
     `- Reports explicitly identify **${sourceReviewed} full-body source file reads** and **${reviewedPaths.size} existing source/test/doc/manifest paths with named review depth**. Node and AppKit lists are conservatively targeted unless a report explicitly states full-body. This is a lower bound, not a line-by-line review count.`,
-    `- Full unit-level contract + behavior/security + all tests/docs review: **0/${units.length} units claimed complete**. The large unit tasks remain unchecked. Earlier web/generator blockers are resolved; release test/build and live delivery are verified in evidence. Remaining review dimensions stay pending rather than falsely passing.`,
-    "- Source/fix snapshots were concurrent. Content changes remain re-review candidates; original-content baseline comparison remains open. Audit artifacts use `-` fingerprints to avoid self-reference.",
+    `- Unit review dispositions: **${reviews.size}/${units.length}**. This is not a count of exhaustive full-body units. Unimplemented findings and unverified live/platform scenarios remain explicit in findings.md and reviews.md.`,
+    "- Concurrent fixes were integrated and rereviewed. preservation.md reconstructs the original 36 tracked dirty files and records the unrecoverable initial untracked-content fingerprint gap. Audit artifacts use `-` fingerprints to avoid self-reference.",
     "",
     "## Dimension Legend",
     "",
@@ -250,19 +210,8 @@ writeFileSync(
     "| --- | --- | --- | --- | --- | --- |",
     ...units.map((unit) => {
       const unitRows = rows.filter((row) => row.unit === unit);
-      const named = unitRows.filter((row) => reviewedPaths.has(row.path)).length;
-      const isCode =
-        unit.startsWith("packages/") ||
-        [
-          "projen",
-          "projenrc",
-          "scripts",
-          ".github",
-          "root",
-          "docs/scripts",
-          "docs/toolchain.json",
-        ].includes(unit);
-      return `| \`${unit}\` | ${unitRows.length} | ${named ? `targeted (${named} named paths)` : "screened"} | ${isCode ? (named ? "targeted; remainder pending" : "pending") : "not-applicable to prose/assets; tooling/content review pending"} | ${named ? "sampled; release gates pass; semantic review pending" : "pending"} | pending: ${unitEvidence(unit)} |`;
+      const review = reviews.get(unit);
+      return `| \`${unit}\` | ${unitRows.length} | ${review.contract} | ${review.behavior} | ${review.tests} | reviewed: ${review.evidence} |`;
     }),
     "",
     "## Named File Review Depth",
@@ -297,14 +246,13 @@ writeFileSync(
     "- The literal local `~/.codex` skill-copy paths reported by the initial slop scan are ignored (verified with git check-ignore), not tracked product findings. Final configured-scan scope needs rechecking in the validated release snapshot.",
     "- `shared/genie-code` has no active manifest and no tracked source in this inventory; leftover generated/cache directories are not a new workspace or silent deletion target.",
     "",
-    "## Unfinished Review Dimensions",
+    "## Explicit Review Limits",
     "",
-    "- Full core exec/process-tree shutdown, dependency resolver/installer, shared object/net algorithms, and all shared Genie/Mastra normalization contracts.",
-    "- Full model metadata/image/invoke, search provisioning/ingest, Genie streaming/visualization, Databricks filesystem/path, and auth profile/storage internals.",
-    "- All AppKit-Mastra and UI-Mastra bodies, every demo page/generator workflow, UI accessibility/live-browser behavior, and multi-principal authorization/cache scenarios.",
-    "- All consolidated CLI commands, all Python/interop source/tests, generated consumer parity, supported OS/native service-manager behavior.",
-    "- Full Projen/release/CI implementation review, every dependency/API edge, complete docs lifecycle/content review, and final package/README/CLI/API generation freshness.",
-    "- Final source plus affected test compile, nonduplicated aggregate validation, preservation comparison, publication, complete GitHub workflow, deployed demo health/version, and live Azure/Portr verification.",
+    "- No assertion of every-line manual review, exhaustive test-body reading, complete third-party implementation review, or fresh live verification of all optional integrations.",
+    "- Windows ACL/native service-manager behavior, live Azure FRP, PostgreSQL replica rate limiting and authenticated multi-principal UI scenarios were not exercised in this follow-up.",
+    "- PythonMonkey fetch/subprocess gaps, broader config manifests, archive metadata, and candidate caches have explicit follow-up owners. Unit review completion does not mean these findings are fixed.",
+    "- Full root suites and release/deploy were already verified for 0.11.29. New follow-up changes use focused checks at the user's request; earlier release evidence is not validation or delivery of these new edits.",
+    "- Historical original untracked bytes cannot be reconstructed from the surviving initial status/patch. Both original untracked tunnel source/test paths are now tracked and reviewed; exact original-byte preservation is not claimed.",
     "",
     "## Consumed Report Fingerprints",
     "",
@@ -312,10 +260,12 @@ writeFileSync(
     "| --- | --- |",
     ...reportHashes.map(
       (filename) =>
-        `| \`${filename}\` | \`${existsSync(filename) ? createHash("sha256").update(readFileSync(filename)).digest("hex") : "unavailable-local-report"}\` |`,
+        `| \`${filename}\` | \`${createHash("sha256")
+          .update(readFileSync(`${output}/${filename}`))
+          .digest("hex")}\` |`,
     ),
     "",
-    "Reproduce from the checkout with `bun openspec/changes/audit-repository-ownership-and-quality/inventory.mjs`. An optional `--baseline <snapshot.json>` requires a separately preserved original snapshot; the earlier temporary JSON was overwritten and is not preservation evidence. Named review-depth counts require the consumed local path-list reports; absent reports are not silently counted as reviewed. This only regenerates this change's inventory, owner graph and coverage; it is not a new repository analyzer or a synthesis task.",
+    "Reproduce from the checkout with `bun openspec/changes/audit-repository-ownership-and-quality/inventory.mjs`. Review dispositions and named depth now come from committed artifacts, not temporary reports. An optional `--baseline <snapshot.json>` accepts a separately preserved source snapshot. This only regenerates this change's inventory, owner graph and coverage; it is not a repository analyzer or a synthesis task.",
     "",
   ].join("\n"),
 );

@@ -12,11 +12,19 @@ import { parseRecord, type SerializableValue, toDuration } from "@dbx-tools/shar
 import type { QueryResultRow } from "pg";
 import type { PgPoolLike, PgQueryable } from "./advisory-lock.ts";
 import { withAdvisoryTransactionLock } from "./advisory-lock.ts";
+import {
+  POINTER_VERSION,
+  TopicHistoryCursorSchema,
+  TopicMessageSchema,
+  TopicPointerSchema,
+  TopicPointerNotificationSchema,
+  type TopicMessage,
+  type TopicHistoryPage,
+  type TopicPointer,
+  type TopicPersistenceScope,
+} from "./contracts.ts";
 import { quotePostgresIdentifier } from "./session.ts";
-import type { TopicMessage } from "./topic-bus.ts";
 
-/** Storage and grant tier for persisted topic messages. */
-export type TopicPersistenceScope = "open" | "restricted";
 /** PostgreSQL interval text or millisecond duration accepted for message expiry. */
 export type DurationInput = string | number;
 /** Optional schema, table, expiry, payload, and provisioning settings for topic persistence. */
@@ -35,25 +43,8 @@ export type ResolvedTopicBusPersistenceOptions = Required<
 > & {
   tables: Required<NonNullable<TopicBusPersistenceOptions["tables"]>>;
 };
-/** Persisted topic message plus replay cursor, scope, and expiry metadata. */
-export interface StoredTopicMessage<TBody extends SerializableValue = SerializableValue> {
-  cursor: string;
-  expiresAt: string | null;
-  scope: TopicPersistenceScope;
-  message: TopicMessage<TBody>;
-}
-/** Ordered replay page and optional cursor for the next page. */
-export interface TopicHistoryPage<TBody extends SerializableValue = SerializableValue> {
-  messages: StoredTopicMessage<TBody>[];
-  nextCursor?: string;
-}
 
 const DEFAULT_TTL = "24 hours";
-/**
- * Pointer-payload version. A listener that does not recognize the version treats
- * the notification as foreign traffic rather than guessing at its shape.
- */
-export const POINTER_VERSION = 1;
 const table = (options: ResolvedTopicBusPersistenceOptions, scope: TopicPersistenceScope): string =>
   `${quotePostgresIdentifier(options.schema)}.${quotePostgresIdentifier(options.tables[scope])}`;
 
@@ -143,7 +134,9 @@ function cursor(scope: TopicPersistenceScope, sequence: string | number): string
 }
 function after(value: string | undefined, scope: TopicPersistenceScope): string {
   if (!value) return "0";
-  const decoded = JSON.parse(Buffer.from(value, "base64url").toString()) as [string, string];
+  const decoded = TopicHistoryCursorSchema.parse(
+    JSON.parse(Buffer.from(value, "base64url").toString()),
+  );
   if (decoded[0] !== scope) {
     throw new TypeError("History cursor belongs to another persistence scope");
   }
@@ -177,7 +170,7 @@ export async function cleanupExpired(
 type HistoryRow = QueryResultRow & {
   sequence: string;
   expires_at: Date | string | null;
-  envelope: TopicMessage;
+  envelope: unknown;
 };
 
 /** Read a cursor-paginated page of persisted topic history. */
@@ -198,7 +191,7 @@ export async function history<TBody extends SerializableValue>(
     cursor: cursor(scope, row.sequence),
     expiresAt: row.expires_at === null ? null : new Date(row.expires_at).toISOString(),
     scope,
-    message: row.envelope as TopicMessage<TBody>,
+    message: TopicMessageSchema.parse(row.envelope) as TopicMessage<TBody>,
   }));
   return {
     messages,
@@ -247,35 +240,20 @@ export function pointerPayload(
   return JSON.stringify({ v: POINTER_VERSION, scope, topic, id, sequence: String(sequence) });
 }
 
-/** A decoded pointer notification. */
-export interface TopicPointer {
-  scope: TopicPersistenceScope;
-  topic: string;
-  id: string;
-  sequence: string;
-}
-
 /**
  * Read a notification as a pointer, or `undefined` when it is not one. The channel
  * is shared, so an unrecognized payload is ordinary traffic rather than an error.
  */
 export function decodePointer(value: string | undefined): TopicPointer | undefined {
   if (!value) return undefined;
-  const candidate = parseRecord(value);
-  if (!candidate) return undefined;
-  if (candidate.v !== POINTER_VERSION) return undefined;
-  const { scope, topic, id, sequence } = candidate;
-  if (scope !== "open" && scope !== "restricted") return undefined;
-  if (typeof topic !== "string" || typeof id !== "string" || typeof sequence !== "string") {
-    return undefined;
-  }
-  return { scope, topic, id, sequence };
+  const candidate = TopicPointerNotificationSchema.safeParse(parseRecord(value));
+  return candidate.success ? TopicPointerSchema.parse(candidate.data) : undefined;
 }
 
 /**
  * Fetch the one stored envelope a pointer names. Returns `undefined` when the row
- * is gone (TTL cleanup won the race) or the reader lacks the table's grant, both
- * of which are expected on the `restricted` tier rather than errors.
+ * is gone (TTL cleanup won the race). Database permission and validation failures
+ * propagate to the bus error handler without delivering message contents.
  */
 export async function readPointer<TBody extends SerializableValue>(
   queryable: PgQueryable,
@@ -283,9 +261,10 @@ export async function readPointer<TBody extends SerializableValue>(
   pointer: TopicPointer,
   options: ResolvedTopicBusPersistenceOptions,
 ): Promise<TopicMessage<TBody> | undefined> {
-  const result = await queryable.query<QueryResultRow & { envelope: TopicMessage }>(
+  const result = await queryable.query<QueryResultRow & { envelope: unknown }>(
     `SELECT envelope FROM ${table(options, pointer.scope)} WHERE channel = $1 AND message_id = $2 AND (expires_at IS NULL OR expires_at > clock_timestamp())`,
     [channel, pointer.id],
   );
-  return result.rows[0]?.envelope as TopicMessage<TBody> | undefined;
+  const row = result.rows[0];
+  return row ? (TopicMessageSchema.parse(row.envelope) as TopicMessage<TBody>) : undefined;
 }

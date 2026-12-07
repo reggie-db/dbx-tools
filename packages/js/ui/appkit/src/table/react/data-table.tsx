@@ -85,13 +85,7 @@ export interface DataTableColumnMeta {
 }
 
 /** Initial controlled or uncontrolled table state. */
-export interface DataTableInitialState {
-  columnFilters?: ColumnFiltersState;
-  columnOrder?: ColumnOrderState;
-  columnSizing?: ColumnSizingState;
-  columnVisibility?: VisibilityState;
-  sorting?: SortingState;
-}
+export type DataTableInitialState = Partial<DataTableStateSnapshot>;
 
 /** Props for the reusable AppKit data table. */
 export interface DataTableProps<TData extends RowData> {

@@ -289,6 +289,7 @@ is the existing public async graph DDL operation; it connects when needed.
   `get_receipt(key)` or retry the exact event. Absent receipts are safe to retry;
   failed writes and receipts roll back together. No process-local queue is
   involved, and there is no separate acknowledgement checkpoint to lose.
+
 - **Ordering and coverage:** a new key intentionally upserts current values;
   the caller must enforce source ordering, stale-generation rejection, and
   bounded chunks. A receipt records that event's committed coverage, not a
@@ -306,31 +307,6 @@ Namespace selection and authorization remain the caller's responsibility.
 Do not expose a caller-controlled realm selector to an untrusted planner. This
 Python contract does not add HTTP ingestion routes, a durable remote job
 service, or generation/deletion administration.
-
-### Use the unpublished local checkout
-
-These projection additions are available in this working checkout; they have
-not been released to a package registry. A consumer with the existing Python
-dependencies installed can select this source tree for one worker process:
-
-```bash
-GRAPHITI_OWNER_SRC=/Users/reggie.pierce/Projects/github-reggie-db/dbx-tools/packages/py/graphiti/src
-PYTHONPATH="$GRAPHITI_OWNER_SRC${PYTHONPATH:+:$PYTHONPATH}" \
-  /path/to/consumer/.venv/bin/python -B /path/to/worker.py
-```
-
-The prefix changes import resolution only; it performs no install or download.
-Use the owner-compatible `graphiti-core` and `post-graph` dependencies already
-provisioned in that environment. Confirm the selected source before ingestion:
-
-```python
-import inspect
-from dbx_tools.graphiti import KnownGraphProjection
-
-print(inspect.getfile(KnownGraphProjection))
-```
-
-This does not change an existing Graphiti service or its installed version.
 
 ## Choose database persistence
 

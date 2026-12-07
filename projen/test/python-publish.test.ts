@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -72,6 +73,8 @@ describe("Python release packaging", () => {
         join(project, "pyproject.toml"),
         '[project]\nname = "fixture-core"\nversion = "1.2.3"\ndependencies = []\n',
       );
+      mkdirSync(output);
+      writeFileSync(join(output, "previous.whl"), "existing artifact");
       assert.throws(
         () =>
           buildPythonProjects({
@@ -82,6 +85,50 @@ describe("Python release packaging", () => {
           }),
         /Unknown Python packages: missing/,
       );
+      assert.equal(readFileSync(join(output, "previous.whl"), "utf8"), "existing artifact");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("validates all selected versions before replacing existing artifacts", () => {
+    const root = mkdtempSync(join(tmpdir(), "python-projects-"));
+    try {
+      writeFileSync(join(root, "package.json"), '{"name":"fixture"}\n');
+      const project = join(root, "core");
+      const output = join(root, "dist");
+      mkdirSync(project);
+      mkdirSync(output);
+      writeFileSync(join(output, "previous.whl"), "existing artifact");
+      writeFileSync(
+        join(project, "pyproject.toml"),
+        '[project]\nname = "fixture-core"\nversion = "0.0.0"\ndependencies = []\n',
+      );
+      assert.throws(
+        () => buildPythonProjects({ output, root, version: "1.2.3" }),
+        /does not match release/,
+      );
+      assert.equal(readFileSync(join(output, "previous.whl"), "utf8"), "existing artifact");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects output overlapping a Python package before removing source", () => {
+    const root = mkdtempSync(join(tmpdir(), "python-projects-"));
+    try {
+      writeFileSync(join(root, "package.json"), '{"name":"fixture"}\n');
+      const project = join(root, "packages/core");
+      mkdirSync(project, { recursive: true });
+      const manifest = join(project, "pyproject.toml");
+      writeFileSync(manifest, '[project]\nname = "fixture-core"\nversion = "1.2.3"\n');
+      for (const output of [project, join(project, "dist"), join(root, "packages")]) {
+        assert.throws(
+          () => buildPythonProjects({ output, root: join(root, "packages"), version: "1.2.3" }),
+          /overlaps source directory/,
+        );
+        assert.equal(existsSync(manifest), true);
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

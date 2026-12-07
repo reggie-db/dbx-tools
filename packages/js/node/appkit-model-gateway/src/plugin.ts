@@ -79,6 +79,11 @@ export class ModelGatewayPlugin extends Plugin<ModelGatewayPluginConfig> {
     await this.gateway.refresh();
   }
 
+  /** Close the gateway's owned resources during AppKit shutdown. */
+  async shutdown(): Promise<void> {
+    await this.gateway.close();
+  }
+
   override exports() {
     return {
       models: this.models,

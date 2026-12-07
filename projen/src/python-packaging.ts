@@ -10,17 +10,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { projectUtils, relativePathWithin, temporaryDirectorySync } from "@dbx-tools/core";
+import { projectUtils, temporaryDirectorySync } from "@dbx-tools/core";
 import { parse, stringify } from "smol-toml";
+import { assertPackagingOutput } from "./_packaging-output.ts";
 import { runTaskCommand } from "./_task-command.ts";
 import { preparePythonProjectForPublication, pythonProjectInfo } from "./python-release.ts";
 
-interface PythonProjectFile {
+interface PythonProjectFile extends ReturnType<typeof pythonProjectInfo> {
   readonly directory: string;
-  readonly name: string;
-  readonly version: string;
   readonly path: string;
-  readonly private: boolean;
   readonly source: string;
 }
 
@@ -117,10 +115,6 @@ function buildPythonProjectsInternal(
   const root = resolve(options.root);
   const output = resolve(options.output);
   const workspace = projectUtils.root(root) ?? dirname(root);
-  if (!allowOutputOutsideWorkspace && !relativePathWithin(workspace, output)) {
-    throw new Error("Python release output must be a non-root directory inside the workspace");
-  }
-  rmSync(output, { recursive: true, force: true });
   const allProjects = pythonProjects(root);
   const requested = new Set(options.packages ?? []);
   const missing = [...requested].filter(
@@ -130,28 +124,39 @@ function buildPythonProjectsInternal(
   const projects = allProjects.filter(
     (project) => !project.private && (requested.size === 0 || requested.has(project.directory)),
   );
-  if (projects.length === 0 && options.allowEmpty) {
+  if (projects.length === 0 && !options.allowEmpty) {
+    throw new Error(`No Python packages found under ${root}`);
+  }
+  const prepared = projects.map((project) => ({
+    project,
+    source: preparePythonProjectForPublication(project.source, {
+      packages: allProjects,
+      toml: { parse, stringify },
+      version: options.version,
+    }),
+  }));
+  if (!allowOutputOutsideWorkspace) {
+    assertPackagingOutput(
+      workspace,
+      output,
+      allProjects.map((project) => dirname(project.path)),
+    );
+  }
+  rmSync(output, { recursive: true, force: true });
+  if (projects.length === 0) {
     mkdirSync(output, { recursive: true });
     return;
   }
-  if (projects.length === 0) throw new Error(`No Python packages found under ${root}`);
 
   const temporaryRoot = temporaryDirectorySync("projen-python-release-");
   try {
     mkdirSync(output, { recursive: true });
-    for (const project of projects) {
+    for (const { project, source } of prepared) {
       const packageRoot = join(temporaryRoot, project.directory);
       cpSync(dirname(project.path), packageRoot, { recursive: true });
       const manifestPath = join(packageRoot, "pyproject.toml");
       chmodSync(manifestPath, 0o644);
-      writeFileSync(
-        manifestPath,
-        preparePythonProjectForPublication(project.source, {
-          packages: allProjects,
-          toml: { parse, stringify },
-          version: options.version,
-        }),
-      );
+      writeFileSync(manifestPath, source);
       const packageOutput = options.packageDirectories ? join(output, project.directory) : output;
       runTaskCommand(root, "uv", ["build", "--out-dir", packageOutput, packageRoot]);
       if (pythonDistributionPaths(packageOutput).length === 0) {

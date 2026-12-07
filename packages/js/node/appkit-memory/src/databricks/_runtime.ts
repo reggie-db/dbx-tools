@@ -33,9 +33,11 @@ export class DatabricksMemoryRuntime {
 
   async available(actorId: string, signal?: AbortSignal): Promise<boolean> {
     const request = this.requestClient(actorId);
+    const workspace = await request.workspaceClient.getHost();
     return (
-      (await getOrSet(accessCache, request.cacheKey, () => request.client.available(signal))) ??
-      false
+      (await getOrSet(accessCache, JSON.stringify([workspace.toString(), request.cacheKey]), () =>
+        request.client.available(signal),
+      )) ?? false
     );
   }
 
@@ -84,6 +86,7 @@ export class DatabricksMemoryRuntime {
 
   private requestClient(actorId: string): {
     client: ManagedAgentMemoryClient;
+    workspaceClient: WorkspaceClient;
     cacheKey: string;
   } {
     let workspaceClient = this.workspaceClient;
@@ -97,7 +100,8 @@ export class DatabricksMemoryRuntime {
     }
     return {
       client: new ManagedAgentMemoryClient(workspaceClient, this.options),
-      cacheKey: `${this.options.memoryStore}:${credentialId}:${actorId}`,
+      workspaceClient,
+      cacheKey: JSON.stringify([this.options.memoryStore, credentialId, actorId]),
     };
   }
 }
