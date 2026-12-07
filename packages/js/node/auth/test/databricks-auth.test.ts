@@ -281,6 +281,67 @@ describe("Databricks provider construction", () => {
     );
   });
 
+  it("reloads changed M2M credentials from the selected config profile", async () => {
+    const requests: string[] = [];
+    const server = createServer((request, response) => {
+      const authorization = request.headers.authorization ?? "";
+      requests.push(
+        decodeURIComponent(Buffer.from(authorization.slice("Basic ".length), "base64").toString()),
+      );
+      response.writeHead(200, {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+      });
+      response.end(
+        JSON.stringify({
+          access_token: requests.at(-1),
+          token_type: "Bearer",
+          expires_in: 3600,
+          scope: "all-apis",
+        }),
+      );
+    });
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("fixture did not bind");
+    try {
+      await withConfig(
+        `[SERVICE]\nhost=http://127.0.0.1:${address.port}\naccount_id=account-id\nauth_type=oauth-m2m\nclient_id=first-id\nclient_secret=first-secret\n`,
+        async (configFile) => {
+          const cache = new TestPatConfigCache();
+          const auth = await createAuthClient(
+            { configFile, profile: "SERVICE", target: TargetKind.Account },
+            { environment: {}, createPatConfigCache: () => cache },
+          );
+          assert.equal((await auth.token({ login: false })).accessToken, "first-id:first-secret");
+
+          await writeFile(
+            configFile,
+            `[SERVICE]\nhost=http://127.0.0.1:${address.port}\naccount_id=account-id\nauth_type=oauth-m2m\nclient_id=replacement-id\nclient_secret=replacement-secret\n`,
+          );
+
+          assert.equal((await auth.token({ login: false })).accessToken, "first-id:first-secret");
+          cache.expire();
+          assert.equal(
+            (await auth.token({ login: false })).accessToken,
+            "replacement-id:replacement-secret",
+          );
+          assert.deepEqual(requests, [
+            "first-id:first-secret",
+            "replacement-id:replacement-secret",
+          ]);
+        },
+      );
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  });
+
   it("uses client credentials when the CLI cannot expose an M2M token", async () => {
     const requests: string[] = [];
     const server = createServer(async (request, response) => {

@@ -23,7 +23,7 @@ import {
 import { _databricksRuntimeAuthClient, createDatabricksRuntimeAuthClient } from "./runtime-auth.ts";
 
 const logger = authLogger("databricks");
-const PAT_CONFIG_CHECK_TTL = "5s";
+const PROFILE_CONFIG_CHECK_TTL = "5s";
 
 export const AccessTokenSchema = TokenSchema.omit({ refreshToken: true }).describe(
   "Public credential result with no refresh token.",
@@ -51,7 +51,7 @@ export interface DatabricksAuthDependencies {
   environment?: Readonly<Record<string, string | undefined>>;
   fetch?: typeof globalThis.fetch;
   resolveCli?: () => Promise<string | undefined>;
-  /** Override the memory cache used to throttle file-backed PAT checks. */
+  /** Override the memory cache used to throttle file-backed profile checks. */
   createPatConfigCache?: () => {
     getOrSet<T>(key: string, load: () => Promise<T>): Promise<T | undefined>;
   };
@@ -225,6 +225,12 @@ async function providerFor(
         ...(profile.groupId ? { groupId: profile.groupId } : {}),
         allowInsecureRequests: isLoopbackHttp(profile.host),
         fetch: dependencies.fetch,
+        resolveCredentials: fileBackedServicePrincipalResolver(
+          profile,
+          options,
+          environment,
+          dependencies,
+        ),
       });
     }
     case AuthType.AppOnBehalfOf:
@@ -248,7 +254,7 @@ function fileBackedPatResolver(
   const configFile = resolveConfigFile(options.configFile, environment);
   const tokenCache =
     dependencies.createPatConfigCache?.() ??
-    createCache({ maxEntries: 1, ttl: PAT_CONFIG_CHECK_TTL, useClone: false });
+    createCache({ maxEntries: 1, ttl: PROFILE_CONFIG_CHECK_TTL, useClone: false });
   let signature = configFileSignature(configFile);
   let accessToken = profile.accessToken!;
   let pending: Promise<string> | undefined;
@@ -277,6 +283,59 @@ function fileBackedPatResolver(
       .then((resolved) => resolved ?? accessToken);
 }
 
+function fileBackedServicePrincipalResolver(
+  profile: DatabricksProfile,
+  options: DatabricksAuthOptions,
+  environment: Readonly<Record<string, string | undefined>>,
+  dependencies: DatabricksAuthDependencies,
+): (() => Promise<{ clientId: string; clientSecret: string }>) | undefined {
+  if (
+    !profile.selectedProfile ||
+    trimToUndefined(options.clientId) ||
+    trimToUndefined(options.clientSecret) ||
+    trimToUndefined(environment.DATABRICKS_CLIENT_ID) ||
+    trimToUndefined(environment.DATABRICKS_CLIENT_SECRET)
+  ) {
+    return undefined;
+  }
+  const configFile = resolveConfigFile(options.configFile, environment);
+  const profileCache =
+    dependencies.createPatConfigCache?.() ??
+    createCache({ maxEntries: 1, ttl: PROFILE_CONFIG_CHECK_TTL, useClone: false });
+  let signature = configFileSignature(configFile);
+  let credentials = {
+    clientId: profile.clientId,
+    clientSecret: profile.clientSecret!,
+  };
+  let pending: Promise<typeof credentials> | undefined;
+  return () =>
+    profileCache
+      .getOrSet("service-principal", async () => {
+        const nextSignature = configFileSignature(configFile);
+        if (nextSignature === signature) return credentials;
+        pending ??= Promise.resolve()
+          .then(() => {
+            const refreshed = resolveDatabricksProfile(
+              { ...options, profile: profile.selectedProfile },
+              environment,
+              true,
+            );
+            assertSameServicePrincipalTarget(profile, refreshed);
+            credentials = {
+              clientId: refreshed.clientId,
+              clientSecret: refreshed.clientSecret!,
+            };
+            signature = nextSignature;
+            return credentials;
+          })
+          .finally(() => {
+            pending = undefined;
+          });
+        return pending;
+      })
+      .then((resolved) => resolved ?? credentials);
+}
+
 function configFileSignature(path: string): string {
   try {
     const stats = statSync(path, { bigint: true });
@@ -295,6 +354,29 @@ function assertSamePatTarget(original: DatabricksProfile, refreshed: DatabricksP
     refreshed.accountId !== original.accountId ||
     refreshed.workspaceId !== original.workspaceId ||
     !refreshed.accessToken
+  ) {
+    throw new AuthError(
+      "config",
+      `Profile ${original.name} changed authentication type or Databricks target; recreate the client`,
+    );
+  }
+}
+
+function assertSameServicePrincipalTarget(
+  original: DatabricksProfile,
+  refreshed: DatabricksProfile,
+): void {
+  if (
+    refreshed.selectedProfile !== original.selectedProfile ||
+    refreshed.authType !== original.authType ||
+    refreshed.host !== original.host ||
+    refreshed.target !== original.target ||
+    refreshed.accountId !== original.accountId ||
+    refreshed.workspaceId !== original.workspaceId ||
+    refreshed.groupId !== original.groupId ||
+    refreshed.scopes.join("\0") !== original.scopes.join("\0") ||
+    !refreshed.clientId ||
+    !refreshed.clientSecret
   ) {
     throw new AuthError(
       "config",
