@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-tunnel";
-export const PACKAGE_VERSION = "0.11.27";
+export const PACKAGE_VERSION = "0.11.28";
 export * as gate from "./src/gate.ts";
 export * as interceptor from "./src/interceptor.ts";
 export * as plugin from "./src/plugin.ts";
