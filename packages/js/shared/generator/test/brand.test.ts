@@ -8,6 +8,7 @@ import {
   brandGenerateUrl,
   UpdateBrandHistoryRequestSchema,
   DeleteBrandHistoryRequestSchema,
+  RepairBrandIconRequestSchema,
 } from "../src/brand.ts";
 
 describe("brand generation browser contract", () => {
@@ -250,6 +251,31 @@ describe("brand generation browser contract", () => {
       },
     );
     assert.deepEqual(brands, []);
+  });
+
+  it("requests saved-icon repair or explicit image-model generation", async () => {
+    const client = new GeneratorPluginClient({ basePath: "/api/custom-generator" });
+    const entry = await client.repairBrandIcon(
+      { id: "brand-1", mode: "generate" },
+      {
+        fetch: async (input, init) => {
+          assert.equal(String(input), "/api/custom-generator/brand/icon/repair");
+          assert.equal(init?.method, "POST");
+          assert.deepEqual(JSON.parse(String(init?.body)), { id: "brand-1", mode: "generate" });
+          return Response.json({
+            id: "brand-1",
+            request: { name: "Original" },
+            generatedAt: "2026-10-20T12:00:00.000Z",
+            package: { brand: defaultBrandContext, sources: [] },
+          });
+        },
+      },
+    );
+    assert.equal(entry.id, "brand-1");
+    assert.equal(
+      RepairBrandIconRequestSchema.safeParse({ id: "brand-1", mode: "unknown" }).success,
+      false,
+    );
   });
 
   it("rejects invalid deletion requests and reports active-update conflicts", async () => {

@@ -24,6 +24,6 @@ describe("native AppKit code-agent example", () => {
     const config = appkitServerConfig({}, { cwd: fixtureRoot });
     assert.deepEqual(config.entry, ["server/server.ts", "server/agents/*/agent.ts"]);
     assert.equal(config.clean, true);
-    assert.equal(config.outExtensions?.({ format: "esm" } as never).js, ".js");
+    assert.equal(config.outExtensions?.().js, ".js");
   });
 });

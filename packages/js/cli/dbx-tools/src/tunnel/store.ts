@@ -1,17 +1,23 @@
 /** Storage-neutral tunnel route and credential repository. */
 import { chmodSync, lstatSync, mkdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { tcpPortSchema } from "@dbx-tools/shared-core";
+import { PortrOptionsSchema } from "@dbx-tools/tunnel";
 import { z } from "zod";
 
 export const TunnelRouteSchema = z
   .object({
-    subdomain: z
-      .string()
+    subdomain: PortrOptionsSchema.shape.subdomain
+      .unwrap()
       .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/)
       .describe("Public Portr subdomain."),
-    appPort: z.number().int().min(1).max(65535).describe("Existing local application port."),
-    projectDir: z.string().min(1).describe("Project directory where the tunnel runs."),
-    publicDomain: z.string().optional().describe("Optional Portr public hostname."),
+    appPort: tcpPortSchema.describe("Existing local application port."),
+    projectDir: z.string().min(1).optional().describe("Optional associated project directory."),
+    publicDomain: PortrOptionsSchema.shape.publicDomain.describe("Optional Portr public hostname."),
+    rewriteUpstreamHost: z
+      .boolean()
+      .optional()
+      .describe("Rewrite the upstream Host to loopback (default: true)."),
   })
   .describe("Standalone tunnel route.");
 export type TunnelRoute = z.infer<typeof TunnelRouteSchema>;
@@ -24,6 +30,7 @@ export const TunnelSettingsSchema = z
   .describe("Shared nonsecret tunnel settings.");
 export type TunnelSettings = z.infer<typeof TunnelSettingsSchema>;
 
+/** Persistent route and nonsecret settings operations shared by storage adapters. */
 export interface TunnelStore {
   settings(): Promise<TunnelSettings>;
   setSettings(settings: TunnelSettings): Promise<void>;
@@ -34,45 +41,53 @@ export interface TunnelStore {
   close(): Promise<void>;
 }
 
-export type TunnelStoreConfig =
-  { kind: "sqlite"; path: string } | { kind: "postgres"; connectionString: string };
+/** Explicit route-store backend and connection settings. */
+export const TunnelStoreConfigSchema = z
+  .discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("sqlite").describe("Local SQLite route store."),
+      path: z.string().min(1).describe("SQLite route database path."),
+    }),
+    z.object({
+      kind: z.literal("postgres").describe("PostgreSQL route store."),
+      connectionString: z.string().min(1).describe("PostgreSQL route database connection URL."),
+    }),
+  ])
+  .describe("Explicit route-store backend and connection settings.");
+
+export type TunnelStoreConfig = z.infer<typeof TunnelStoreConfigSchema>;
+
+const TunnelStoreRowSchema = z
+  .object({ value: z.string().describe("JSON-encoded tunnel route or settings.") })
+  .describe("SQLite tunnel-store value row.");
 
 /** Parse an explicit SQLite path or PostgreSQL URL without binding callers to either adapter. */
 export function tunnelStoreConfig(location: string): TunnelStoreConfig {
-  if (/^postgres(?:ql)?:\/\//i.test(location))
+  if (/^postgres(?:ql)?:\/\//i.test(location)) {
     return { kind: "postgres", connectionString: location };
+  }
   if (location.includes("://")) throw new TypeError("Unsupported tunnel store URL");
   return { kind: "sqlite", path: resolve(location) };
 }
 
 /** Use one table contract across both adapters; callers select storage explicitly. */
 export async function openTunnelStore(config: TunnelStoreConfig): Promise<TunnelStore> {
+  config = TunnelStoreConfigSchema.parse(config);
   if (config.kind === "sqlite") {
     mkdirSync(dirname(config.path), { recursive: true, mode: 0o700 });
-    const specifier = "bun:sqlite";
-    interface SqliteStatement {
-      get(...args: (string | number)[]): unknown;
-      all(...args: (string | number)[]): unknown[];
-      run(...args: (string | number)[]): unknown;
-    }
-    interface SqliteDatabase {
-      exec(sql: string): void;
-      query(sql: string): SqliteStatement;
-      close(): void;
-    }
-    const { Database } = (await import(specifier)) as {
-      Database: new (path: string, options: { create: boolean; strict: boolean }) => SqliteDatabase;
-    };
-    if (statSync(dirname(config.path)).mode & 0o077)
+    const { DatabaseSync } = await import("node:sqlite");
+    if (statSync(dirname(config.path)).mode & 0o077) {
       throw new Error("Tunnel store directory must be private (mode 0700)");
+    }
     try {
       const file = lstatSync(config.path);
-      if (!file.isFile() || file.mode & 0o077)
+      if (!file.isFile() || file.mode & 0o077) {
         throw new Error("Tunnel store must be a private regular file (mode 0600)");
+      }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     }
-    const database = new Database(config.path, { create: true, strict: true });
+    const database = new DatabaseSync(config.path);
     try {
       chmodSync(config.path, 0o600);
       database.exec(
@@ -84,41 +99,40 @@ export async function openTunnelStore(config: TunnelStoreConfig): Promise<Tunnel
     }
     return {
       async settings() {
-        const row = database.query("SELECT value FROM tunnel_settings WHERE id = 1").get() as {
-          value: string;
-        } | null;
+        const row = TunnelStoreRowSchema.nullish().parse(
+          database.prepare("SELECT value FROM tunnel_settings WHERE id = 1").get(),
+        );
         return TunnelSettingsSchema.parse(row ? JSON.parse(row.value) : {});
       },
       async setSettings(settings) {
         database
-          .query(
+          .prepare(
             "INSERT INTO tunnel_settings (id, value) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET value=excluded.value",
           )
           .run(JSON.stringify(TunnelSettingsSchema.parse(settings)));
       },
       async routes() {
-        return (
-          database.query("SELECT value FROM tunnel_routes ORDER BY subdomain").all() as {
-            value: string;
-          }[]
-        ).map((row) => TunnelRouteSchema.parse(JSON.parse(row.value)));
+        return database
+          .prepare("SELECT value FROM tunnel_routes ORDER BY subdomain")
+          .all()
+          .map((row) => TunnelRouteSchema.parse(JSON.parse(TunnelStoreRowSchema.parse(row).value)));
       },
       async route(subdomain) {
-        const row = database
-          .query("SELECT value FROM tunnel_routes WHERE subdomain = ?")
-          .get(subdomain) as { value: string } | null;
+        const row = TunnelStoreRowSchema.nullish().parse(
+          database.prepare("SELECT value FROM tunnel_routes WHERE subdomain = ?").get(subdomain),
+        );
         return row ? TunnelRouteSchema.parse(JSON.parse(row.value)) : undefined;
       },
       async put(route) {
         const parsed = TunnelRouteSchema.parse(route);
         database
-          .query(
+          .prepare(
             "INSERT INTO tunnel_routes (subdomain, value) VALUES (?, ?) ON CONFLICT(subdomain) DO UPDATE SET value=excluded.value",
           )
           .run(parsed.subdomain, JSON.stringify(parsed));
       },
       async delete(subdomain) {
-        database.query("DELETE FROM tunnel_routes WHERE subdomain = ?").run(subdomain);
+        database.prepare("DELETE FROM tunnel_routes WHERE subdomain = ?").run(subdomain);
       },
       async close() {
         database.close();

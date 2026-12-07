@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { before, describe, it } from "node:test";
-import { CacheManager } from "@databricks/appkit";
+import { describe, it } from "node:test";
 import { projectUtils } from "@dbx-tools/core";
 import { defaultBrandContext } from "@dbx-tools/shared-core";
 
 import { looksLikeEmail, matchesAllowlist } from "../src/allowlist.ts";
+import {
+  AuthGateConfigSchema,
+  ResolvedAuthGateConfigSchema,
+  resolveAuthGateConfig,
+} from "../src/auth.ts";
 import {
   codeEmailHtmlBody,
   codeEmailPreview,
@@ -12,8 +16,7 @@ import {
   codeEmailTextBody,
   expiresIn,
 } from "../src/code-email.ts";
-import { resolveAuthGateConfig } from "../src/plugin.ts";
-import { KEY_TTL_SECONDS, resetSigningKey, signingKey } from "../src/signing-key.ts";
+import { KEY_TTL_SECONDS } from "../src/signing-key.ts";
 
 describe("allowlist", () => {
   it("matches domain shortcut, glob, and regex patterns", () => {
@@ -29,24 +32,25 @@ describe("allowlist", () => {
   });
 });
 
-describe("cache-backed Better Auth secret", () => {
-  before(async () => {
-    await CacheManager.getInstance();
-    delete process.env.TUNNEL_AUTH_JWT_SECRET;
-    delete process.env.AUTH_JWT_SECRET;
-    resetSigningKey();
-  });
-
-  it("survives a process restart through AppKit cache", async () => {
-    const first = (await signingKey()).key;
-    resetSigningKey();
-    const second = (await signingKey()).key;
-    assert.deepEqual(first, second);
-    assert.equal(KEY_TTL_SECONDS, 30 * 24 * 60 * 60);
-  });
-});
-
 describe("gate config and email copy", () => {
+  it("composes storage policy and preserves list input, coercion, and strict validation", () => {
+    const parsed = AuthGateConfigSchema.parse({
+      allow: "example.com, admin@example.net",
+      storage: "sqlite",
+      sqlitePath: " ./fixture.sqlite ",
+      sessionTtlSeconds: "120",
+    });
+    assert.deepEqual(parsed.allow, ["example.com", "admin@example.net"]);
+    assert.equal(parsed.sqlitePath, "./fixture.sqlite");
+    assert.equal(parsed.sessionTtlSeconds, 120);
+    assert.equal(AuthGateConfigSchema.safeParse({ storage: "unknown" }).success, false);
+    assert.equal(AuthGateConfigSchema.safeParse({ maxAttempts: 0 }).success, false);
+    assert.equal(AuthGateConfigSchema.safeParse({ passkeys: "false" }).success, false);
+    assert.equal(AuthGateConfigSchema.safeParse({ unexpected: true }).success, false);
+    const resolved = resolveAuthGateConfig(parsed);
+    assert.deepEqual(ResolvedAuthGateConfigSchema.parse(resolved), resolved);
+  });
+
   it("uses shared brand and conventional OTP wording", () => {
     const resolved = resolveAuthGateConfig({});
     assert.equal(resolved.brandName, defaultBrandContext.name);
@@ -112,8 +116,8 @@ describe("gate config and email copy", () => {
     assert.equal(expiresIn(600), "10 minutes");
     assert.equal(expiresIn(90), "90 seconds");
     assert.match(codeEmailSubject("123456", "Your verification code"), /123456/);
-    assert.match(codeEmailPreview("123456", "Acme"), /123456/);
     const copy = { message: "Code:", codeTtlSeconds: 600 };
+    assert.match(codeEmailPreview("123456", copy), /123456/);
     assert.match(codeEmailTextBody("123456", copy), /10 minutes/);
     assert.match(codeEmailHtmlBody("123456", copy), /123456/);
   });

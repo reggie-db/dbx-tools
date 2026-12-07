@@ -46,7 +46,9 @@ export interface WorkspaceFetchOptions {
   /** Extra headers applied under the same policy as the credential. */
   readonly headers?: Readonly<Record<string, string>>;
   /** Fetch implementation. Defaults to the global `fetch`. */
-  readonly fetcher?: typeof globalThis.fetch;
+  readonly fetcher?: (
+    ...arguments_: Parameters<typeof globalThis.fetch>
+  ) => ReturnType<typeof globalThis.fetch>;
   /** Permit interactive login when an `AuthClient` has no usable token. Defaults to the client's own behavior. */
   readonly login?: boolean;
   /**

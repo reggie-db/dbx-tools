@@ -197,9 +197,9 @@ describe("lakebase search backend", () => {
       filter: { locale: "en", category: ["billing", "support"] },
     });
 
-    const query = fake.statements.findLast((statement) =>
-      statement.sql.includes("search_vector @@"),
-    );
+    const query = [...fake.statements]
+      .reverse()
+      .find((statement) => statement.sql.includes("search_vector @@"));
     assert.match(query?.sql ?? "", /document ->> \$2 = \$3/);
     assert.match(query?.sql ?? "", /document ->> \$4 = ANY\(\$5::text\[\]\)/);
     assert.deepEqual(query?.params, [

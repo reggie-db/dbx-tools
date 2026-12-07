@@ -2,8 +2,8 @@
 import type { IncomingMessage } from "node:http";
 import { ipInCidr } from "@dbx-tools/shared-core";
 
+import { resolveTunnelTransport } from "./clients.ts";
 import { resolveFrpConfig } from "./frp.ts";
-import { resolveTunnelTransport } from "./interceptor.ts";
 import { resolvePortrConfig } from "./portr.ts";
 
 /** MLflow trace tag identifying the tunnel transport. */

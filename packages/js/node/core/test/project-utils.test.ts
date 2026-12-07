@@ -138,23 +138,26 @@ describe("npmRegistry", () => {
         resolve(project, "pnpm-workspace.yaml"),
         "registry: https://pnpm.example.test/\n",
       );
-      assert.equal(
-        spawnRegistry(project, home).hostname,
-        "bun.example.test",
-        "bunfig wins over pnpm yaml",
-      );
+      const bunRegistry = spawnRegistry(project, home);
+      assert.ok(bunRegistry);
+      assert.equal(bunRegistry.hostname, "bun.example.test", "bunfig wins over pnpm yaml");
 
       writeFileSync(resolve(project, ".npmrc"), 'registry="https://npmrc.example.test/"\n');
-      assert.equal(spawnRegistry(project, home).hostname, "npmrc.example.test");
+      const npmrcRegistry = spawnRegistry(project, home);
+      assert.ok(npmrcRegistry);
+      assert.equal(npmrcRegistry.hostname, "npmrc.example.test");
 
-      assert.equal(
-        spawnRegistry(project, home, { npm_config_registry: "https://env.example.test/" }).hostname,
-        "env.example.test",
-      );
+      const envRegistry = spawnRegistry(project, home, {
+        npm_config_registry: "https://env.example.test/",
+      });
+      assert.ok(envRegistry);
+      assert.equal(envRegistry.hostname, "env.example.test");
 
       const empty = resolve(home, "empty");
       mkdirSync(empty);
-      assert.equal(spawnRegistry(empty, home).hostname, "registry.npmjs.org");
+      const defaultRegistry = spawnRegistry(empty, home);
+      assert.ok(defaultRegistry);
+      assert.equal(defaultRegistry.hostname, "registry.npmjs.org");
       assert.equal(spawnRegistry(empty, home, { overrideOnly: "1" }), null);
     } finally {
       rmSync(home, { force: true, recursive: true });

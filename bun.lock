@@ -47,6 +47,7 @@
         "@dbx-tools/appkit-lakebox": "workspace:*",
         "@dbx-tools/appkit-mastra": "workspace:*",
         "@dbx-tools/appkit-memory": "workspace:*",
+        "@dbx-tools/appkit-tunnel": "workspace:*",
         "@dbx-tools/appkit-web-search": "workspace:*",
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/databricks": "workspace:*",
@@ -391,6 +392,27 @@
         "vitest": "catalog:",
       },
     },
+    "packages/js/node/appkit-tunnel": {
+      "name": "@dbx-tools/appkit-tunnel",
+      "version": "0.11.27",
+      "dependencies": {
+        "@databricks/appkit": "catalog:",
+        "@dbx-tools/appkit": "workspace:*",
+        "@dbx-tools/auth-gate": "workspace:*",
+        "@dbx-tools/core": "workspace:*",
+        "@dbx-tools/shared-auth": "workspace:*",
+        "@dbx-tools/shared-core": "workspace:*",
+        "@dbx-tools/tunnel": "workspace:*",
+        "@types/express": "catalog:",
+        "pg": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/node": "catalog:",
+        "@types/pg": "catalog:",
+        "typescript": "^5.9.3",
+      },
+    },
     "packages/js/node/appkit-web-search": {
       "name": "@dbx-tools/appkit-web-search",
       "version": "0.11.27",
@@ -408,8 +430,8 @@
         "entities": "^4.5.0",
         "eventsource-parser": "catalog:",
         "got-scraping": "^4.2.1",
+        "header-generator": "^2.1.88",
         "html-to-text": "^9.0.5",
-        "impit": "^0.14.9",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -556,6 +578,7 @@
         "react": "catalog:",
         "react-dom": "catalog:",
         "sharp": "catalog:",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@types/express": "catalog:",
@@ -747,13 +770,10 @@
       "name": "@dbx-tools/tunnel",
       "version": "0.11.27",
       "dependencies": {
-        "@databricks/appkit": "catalog:",
-        "@dbx-tools/appkit": "workspace:*",
         "@dbx-tools/auth-gate": "workspace:*",
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-auth": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
-        "@types/express": "catalog:",
         "better-call": "catalog:",
         "http-proxy-3": "catalog:",
         "zod": "catalog:",
@@ -822,6 +842,7 @@
         "@dbx-tools/shared-core": "workspace:*",
         "@react-email/components": "catalog:",
         "react": "catalog:",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@types/react": "catalog:",
@@ -978,6 +999,7 @@
       "devDependencies": {
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",
+        "happy-dom": "^21.0.4",
         "react": "catalog:",
         "react-dom": "catalog:",
         "typescript": "^5.9.3",
@@ -1367,6 +1389,8 @@
     "@dbx-tools/appkit-memory": ["@dbx-tools/appkit-memory@workspace:packages/js/node/appkit-memory"],
 
     "@dbx-tools/appkit-model-gateway": ["@dbx-tools/appkit-model-gateway@workspace:packages/js/node/appkit-model-gateway"],
+
+    "@dbx-tools/appkit-tunnel": ["@dbx-tools/appkit-tunnel@workspace:packages/js/node/appkit-tunnel"],
 
     "@dbx-tools/appkit-web-search": ["@dbx-tools/appkit-web-search@workspace:packages/js/node/appkit-web-search"],
 
@@ -2350,6 +2374,10 @@
 
     "@types/unist": ["@types/unist@3.0.3", "", {}, "sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q=="],
 
+    "@types/whatwg-mimetype": ["@types/whatwg-mimetype@3.0.2", "", {}, "sha512-c2AKvDT8ToxLIOUlN51gTiHXflsfIFisS4pO7pDPoKouJCESkhZnEy623gwP9laCy5lnLDAw1vAzu2vM2YLOrA=="],
+
+    "@types/ws": ["@types/ws@8.18.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w=="],
+
     "@types/yauzl": ["@types/yauzl@2.10.3", "", { "dependencies": { "@types/node": "*" } }, "sha512-oJoftv0LSuaDZE3Le4DbKX+KS9G36NzOeSap90UIK0yMA/NhKJhqlSGtNDORNRaIbQfzjXDrQa0ytJ6mNRGz/Q=="],
 
     "@typescript-eslint/eslint-plugin": ["@typescript-eslint/eslint-plugin@8.71.0", "", { "dependencies": { "@eslint-community/regexpp": "^4.12.2", "@typescript-eslint/scope-manager": "8.71.0", "@typescript-eslint/type-utils": "8.71.0", "@typescript-eslint/utils": "8.71.0", "@typescript-eslint/visitor-keys": "8.71.0", "ignore": "^7.0.5", "natural-compare": "^1.4.0", "ts-api-utils": "^2.5.0" }, "peerDependencies": { "@typescript-eslint/parser": "^8.71.0", "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0", "typescript": ">=4.8.4 <6.1.0" } }, "sha512-pqcS9c1HxZTHt7End4nXqd0s5lJrrFzrgCkKFJrsbUnaL6M3+6oBFZaslg6Gjsl3argl2DDRFROnXARaZ2e4Nw=="],
@@ -2565,6 +2593,8 @@
     "buffer-crc32": ["buffer-crc32@0.2.13", "", {}, "sha512-VO9Ht/+p3SN7SKWqcrgEzjGbRSJYTx+Q1pTQC0wrWqHx0vpJraQ6GtHx8tvcg1rlK1byhU5gccxgOgj7B0TDkQ=="],
 
     "buffer-equal-constant-time": ["buffer-equal-constant-time@1.0.1", "", {}, "sha512-zRpUiDwd/xk6ADqPMATG8vc9VPrkck7T07OIx0gnjmJAnHnTVXNQG3vfvWNuiZIkwu9KrKdA1iJKfsfTVxE6NA=="],
+
+    "buffer-image-size": ["buffer-image-size@0.6.4", "", { "dependencies": { "@types/node": "*" } }, "sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ=="],
 
     "buffer-xor": ["buffer-xor@1.0.3", "", {}, "sha512-571s0T7nZWK6vB67HI5dyUF7wXiNcfaPPPTl6zYCNApANjIvYJTg7hlud/+cJpdAhS7dVzqMLmfhfHR3rAcOjQ=="],
 
@@ -3052,6 +3082,8 @@
 
     "graceful-fs": ["graceful-fs@4.2.11", "", {}, "sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ=="],
 
+    "happy-dom": ["happy-dom@21.0.4", "", { "dependencies": { "@types/node": ">=20.0.0", "@types/whatwg-mimetype": "^3.0.2", "@types/ws": "^8.18.1", "buffer-image-size": "^0.6.4", "entities": "^7.0.1", "whatwg-mimetype": "^3.0.0", "ws": "^8.21.0" } }, "sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw=="],
+
     "has-bigints": ["has-bigints@1.1.0", "", {}, "sha512-R3pbpkcIqv2Pm3dUwgjclDRVmWpTJW2DcMzcIhEXEx1oh/CEMObMm3KLmRJOdvhM7o4uQBnwr8pzRK2sJWIqfg=="],
 
     "has-flag": ["has-flag@4.0.0", "", {}, "sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ=="],
@@ -3137,24 +3169,6 @@
     "ieee754": ["ieee754@1.2.1", "", {}, "sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA=="],
 
     "ignore": ["ignore@7.0.12", "", {}, "sha512-/8UvqAPU9DGTI9k4mxtf49U37Isfwr8Uts96+SBHIkFxPJnHS0Ew4f00sM4Scd8V8EjM0jUNtVDdv1kPdt35lg=="],
-
-    "impit": ["impit@0.14.9", "", { "optionalDependencies": { "impit-darwin-arm64": "0.14.9", "impit-darwin-x64": "0.14.9", "impit-linux-arm64-gnu": "0.14.9", "impit-linux-arm64-musl": "0.14.9", "impit-linux-x64-gnu": "0.14.9", "impit-linux-x64-musl": "0.14.9", "impit-win32-arm64-msvc": "0.14.9", "impit-win32-x64-msvc": "0.14.9" } }, "sha512-vXnHi+8Tih1amM0GS3gu+tJS/H9U179OgKxSJEybK+pYB8T3pJGHstp1OWtFcM5qc/vGzClH4npVs1NkIsF98w=="],
-
-    "impit-darwin-arm64": ["impit-darwin-arm64@0.14.9", "", { "os": "darwin", "cpu": "arm64" }, "sha512-jUFN+S3X9OzQgcVMHjrhCAizJtNwP1MbYUe2+Y48HFpwVlc4mW+9jBu0xMR68vQJg7l0cpeVC4pJTAtsw3laPQ=="],
-
-    "impit-darwin-x64": ["impit-darwin-x64@0.14.9", "", { "os": "darwin", "cpu": "x64" }, "sha512-Qxj0jQl0DZWU0nkR+IDLf0kltJqvcvtCaqKiL6ZhKouGdbFHKZHjzBwL+jAQSjiIF8x7O3DKKNf3VyLraN78bQ=="],
-
-    "impit-linux-arm64-gnu": ["impit-linux-arm64-gnu@0.14.9", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-rcjpzOuweA+3FJsHAawM/driBtCyuxgyGIbO5zJ1KH62Qqnk9Z+B5UrBBJqsLdgpTrZ6ueZ2SuBsWB8iMXw84w=="],
-
-    "impit-linux-arm64-musl": ["impit-linux-arm64-musl@0.14.9", "", { "os": "linux", "cpu": "arm64", "libc": "musl" }, "sha512-EdQDSuyM28USb6WDH16k/UMQbBQI/MkEB5QcJ6YKaC7SemwMIZZBNpAE+fnEV6uPEcZl5ZmAL4cC1sb0Dy+Rcg=="],
-
-    "impit-linux-x64-gnu": ["impit-linux-x64-gnu@0.14.9", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-G8yPPToii/Clbl9cJ8EtSZ/iXBV9O9SDbT+Cn9L1etLle8T+47vq45iZ++M8t8AXnzmP0S+Vmojd3y8Co+IrEQ=="],
-
-    "impit-linux-x64-musl": ["impit-linux-x64-musl@0.14.9", "", { "os": "linux", "cpu": "x64", "libc": "musl" }, "sha512-Uk3OF+Up2WFk1E2xupkXNVyYrK1E/XwDD1RNX40kQuOTOiFKVb0yT+R5okNmRzQEYvY6q4vO3Xyoy92Tc71sAg=="],
-
-    "impit-win32-arm64-msvc": ["impit-win32-arm64-msvc@0.14.9", "", { "os": "win32", "cpu": "arm64" }, "sha512-revggTn2zIGPv61XIM9Qc7NHDtU8R2I7E0YsbjUhb8J4kACTezpN+326BxoOud7in9WgKQheB2tBw3d4w6KYhg=="],
-
-    "impit-win32-x64-msvc": ["impit-win32-x64-msvc@0.14.9", "", { "os": "win32", "cpu": "x64" }, "sha512-Ob1My2vzT64i1/1GlIp7cIXQ74ia8x3z56IYPmq6B2ltnBmSqjFh9lcOliSi7SWvhXlpaB5uKz6DphKj27nQ4Q=="],
 
     "import-fresh": ["import-fresh@3.3.1", "", { "dependencies": { "parent-module": "^1.0.0", "resolve-from": "^4.0.0" } }, "sha512-TR3KfrTZTYLPB6jUjfx6MF9WcWrHL9su5TObK4ZkYgBdWKPOFoSoQIdEuTuR82pmtxH2spWG9h6etwfr1pLBqQ=="],
 
@@ -4955,6 +4969,12 @@
     "form-data/mime-types": ["mime-types@2.1.35", "", { "dependencies": { "mime-db": "1.52.0" } }, "sha512-ZDY+bPm5zTTF+YpCrAU9nK0UgICYPT0QtT1NZWFv4s++TNkcgVaT0g6+4R2uI4MjQjzysHB1zxuWL50hzaeXiw=="],
 
     "gaxios/node-fetch": ["node-fetch@3.3.2", "", { "dependencies": { "data-uri-to-buffer": "^4.0.0", "fetch-blob": "^3.1.4", "formdata-polyfill": "^4.0.10" } }, "sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA=="],
+
+    "happy-dom/entities": ["entities@7.0.1", "", {}, "sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA=="],
+
+    "happy-dom/whatwg-mimetype": ["whatwg-mimetype@3.0.0", "", {}, "sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q=="],
+
+    "happy-dom/ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
 
     "header-generator/ow": ["ow@0.28.2", "", { "dependencies": { "@sindresorhus/is": "^4.2.0", "callsites": "^3.1.0", "dot-prop": "^6.0.1", "lodash.isequal": "^4.5.0", "vali-date": "^1.0.0" } }, "sha512-dD4UpyBh/9m4X2NVjA+73/ZPBRF+uF4zIMFvvQsabMiEK8x41L3rQ8EENOi35kyyoaJwNxEeJcP6Fj1H4U409Q=="],
 

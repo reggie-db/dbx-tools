@@ -1,8 +1,15 @@
-import { formatLabel, Tabs, TabsContent, TabsList, TabsTrigger } from "@databricks/appkit-ui/react";
+import {
+  Button,
+  formatLabel,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@databricks/appkit-ui/react";
 import type { BrandContext } from "@dbx-tools/shared-core";
-import type { BrandPackage } from "@dbx-tools/shared-generator";
+import type { BrandPackage, RepairBrandIconRequest } from "@dbx-tools/shared-generator";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, LoaderCircle } from "lucide-react";
 import { useId, useState } from "react";
 
 interface BrandAssetPreviewProps {
@@ -31,9 +38,19 @@ interface BrandPackagePreviewProps {
   brand: BrandContext;
   brandPackage?: BrandPackage;
   pending?: boolean;
+  onRepairIcon?: (mode: RepairBrandIconRequest["mode"]) => void;
+  repairingIcon?: RepairBrandIconRequest["mode"];
+  repairIconError?: string;
 }
 
-export function BrandPackagePreview({ brand, brandPackage, pending }: BrandPackagePreviewProps) {
+export function BrandPackagePreview({
+  brand,
+  brandPackage,
+  pending,
+  onRepairIcon,
+  repairingIcon,
+  repairIconError,
+}: BrandPackagePreviewProps) {
   const titleId = useId();
   const [jsonOpen, setJsonOpen] = useState(false);
   const assets = [
@@ -172,7 +189,42 @@ export function BrandPackagePreview({ brand, brandPackage, pending }: BrandPacka
 
           <TabsContent value="assets" className="brand-preview-panel">
             <section className="space-y-4" aria-label="Brand artwork">
-              <h3 className="text-sm font-semibold">Brand artwork</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Brand artwork</h3>
+                {onRepairIcon ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(repairingIcon)}
+                      onClick={() => onRepairIcon("repair")}
+                    >
+                      {repairingIcon === "repair" ? (
+                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                      ) : null}
+                      {repairingIcon === "repair" ? "Repairing icon…" : "Repair icon"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(repairingIcon)}
+                      onClick={() => onRepairIcon("generate")}
+                    >
+                      {repairingIcon === "generate" ? (
+                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                      ) : null}
+                      {repairingIcon === "generate" ? "Generating icon…" : "Generate icon"}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              {repairIconError ? (
+                <p className="text-sm text-destructive" role="alert">
+                  Could not repair icon: {repairIconError}
+                </p>
+              ) : null}
               <div className="brand-showcase-assets">
                 {assets.map((asset) => (
                   <figure key={asset.field} className="min-w-0 space-y-2">

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type WorkspaceClientLike } from "@dbx-tools/appkit";
 import { MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
@@ -204,7 +204,7 @@ describe("Databricks Apps MLflow trace-info promotion", () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4314";
     let requests = 0;
-    globalThis.fetch = async () => {
+    mock.method(globalThis, "fetch", async () => {
       requests += 1;
       if (requests === 1) return new Response("forbidden", { status: 403 });
       return Response.json({
@@ -219,7 +219,7 @@ describe("Databricks Apps MLflow trace-info promotion", () => {
           },
         },
       });
-    };
+    });
 
     assert.equal(await initializeAppMlflowTraceInfo(workspaceClient()), false);
     assert.equal(await initializeRequestMlflowTraceInfo(workspaceClient()), true);
@@ -232,27 +232,31 @@ describe("Databricks Apps MLflow trace-info promotion", () => {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4314";
     const urls: string[] = [];
     const bodies: unknown[] = [];
-    globalThis.fetch = async (input, init) => {
-      const url = String(input);
-      urls.push(url);
-      if (url.includes("/api/2.0/mlflow/experiments/get?")) {
-        return Response.json({
-          experiment: {
-            experiment_id: "123",
-            trace_location: {
-              uc_trace_location: {
-                catalog: "cat",
-                schema: "schema",
-                table_prefix: "demo",
-                effective_table_prefix: "demo",
+    mock.method(
+      globalThis,
+      "fetch",
+      async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+        const url = String(input);
+        urls.push(url);
+        if (url.includes("/api/2.0/mlflow/experiments/get?")) {
+          return Response.json({
+            experiment: {
+              experiment_id: "123",
+              trace_location: {
+                uc_trace_location: {
+                  catalog: "cat",
+                  schema: "schema",
+                  table_prefix: "demo",
+                  effective_table_prefix: "demo",
+                },
               },
             },
-          },
-        });
-      }
-      bodies.push(JSON.parse(String(init?.body ?? "{}")));
-      return Response.json({});
-    };
+          });
+        }
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return Response.json({});
+      },
+    );
 
     assert.equal(await initializeAppMlflowTraceInfo(workspaceClient()), true);
     persistAppMlflowTraceInfo({
@@ -313,25 +317,29 @@ describe("Databricks Apps MLflow trace-info promotion", () => {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4314";
     const urls: string[] = [];
     const bodies: Array<Record<string, unknown>> = [];
-    globalThis.fetch = async (input, init) => {
-      const url = String(input);
-      urls.push(url);
-      if (url.includes("/api/2.0/mlflow/experiments/get?")) {
-        return Response.json({
-          experiment: {
-            experiment_id: "123",
-            tags: [
-              {
-                key: "mlflow.experiment.databricksTraceDestinationPath",
-                value: "cat.schema.demo",
-              },
-            ],
-          },
-        });
-      }
-      bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-      return Response.json({});
-    };
+    mock.method(
+      globalThis,
+      "fetch",
+      async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+        const url = String(input);
+        urls.push(url);
+        if (url.includes("/api/2.0/mlflow/experiments/get?")) {
+          return Response.json({
+            experiment: {
+              experiment_id: "123",
+              tags: [
+                {
+                  key: "mlflow.experiment.databricksTraceDestinationPath",
+                  value: "cat.schema.demo",
+                },
+              ],
+            },
+          });
+        }
+        bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        return Response.json({});
+      },
+    );
     assert.equal(await initializeAppMlflowTraceInfo(workspaceClient()), true);
 
     const provider = new NodeTracerProvider({
@@ -470,27 +478,32 @@ describe("logFeedback", () => {
     process.env.DATABRICKS_WAREHOUSE_ID = "warehouse-1";
     const urls: string[] = [];
     const bodies: unknown[] = [];
-    globalThis.fetch = async (input, init) => {
-      urls.push(String(input));
-      if (String(input).includes("/api/2.0/mlflow/experiments/get?")) {
-        return Response.json({
-          experiment: {
-            experiment_id: "123",
-            tags: [
-              {
-                key: "mlflow.experiment.databricksTraceDestinationPath",
-                value: "cat.schema.prefix",
-              },
-            ],
-          },
-        });
-      }
-      bodies.push(JSON.parse(String(init?.body ?? "{}")));
-      return Response.json({ assessment_id: "a-1" });
-    };
+    mock.method(
+      globalThis,
+      "fetch",
+      async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+        urls.push(String(input));
+        if (String(input).includes("/api/2.0/mlflow/experiments/get?")) {
+          return Response.json({
+            experiment: {
+              experiment_id: "123",
+              tags: [
+                {
+                  key: "mlflow.experiment.databricksTraceDestinationPath",
+                  value: "cat.schema.prefix",
+                },
+              ],
+            },
+          });
+        }
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return Response.json({ assessment_id: "a-1" });
+      },
+    );
 
     assert.equal(
       await logFeedback(workspaceClient(), {
+        mode: "mlflow",
         traceId: "tr-abc",
         value: true,
         sourceId: "ada@example.com",
@@ -537,16 +550,21 @@ describe("logFeedback", () => {
     process.env.DBX_TOOLS_CONFIG_BUNDLE = "false";
     process.env.DBX_TOOLS_CONFIG_APP = "false";
     const requests: Array<{ url: string; body: unknown }> = [];
-    globalThis.fetch = async (input, init) => {
-      requests.push({
-        url: String(input),
-        body: JSON.parse(String(init?.body ?? "{}")),
-      });
-      return Response.json({ assessment: { assessment_id: "a-2" } });
-    };
+    mock.method(
+      globalThis,
+      "fetch",
+      async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+        requests.push({
+          url: String(input),
+          body: JSON.parse(String(init?.body ?? "{}")),
+        });
+        return Response.json({ assessment: { assessment_id: "a-2" } });
+      },
+    );
 
     assert.equal(
       await logFeedback(workspaceClient(), {
+        mode: "mlflow",
         traceId: "tr-def",
         value: false,
         sourceId: "ada@example.com",
@@ -572,12 +590,12 @@ describe("logFeedback", () => {
 describe("MLflow experiment manager link", () => {
   it("returns the experiment URL when the OBO client can read it", async () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
-    globalThis.fetch = async (input) => {
+    mock.method(globalThis, "fetch", async (...[input]: Parameters<typeof globalThis.fetch>) => {
       if (String(input).endsWith("/api/2.0/mlflow/experiments/get?experiment_id=123")) {
         return Response.json({ experiment: { experiment_id: "123", name: "demo" } });
       }
       return new Response(null, { status: 404 });
-    };
+    });
 
     assert.equal(
       await mlflowExperimentViewerUrl(workspaceClient()),
@@ -587,14 +605,14 @@ describe("MLflow experiment manager link", () => {
 
   it("omits the experiment URL when the OBO client cannot read it", async () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
-    globalThis.fetch = async () => new Response(null, { status: 403 });
+    mock.method(globalThis, "fetch", async () => new Response(null, { status: 403 }));
 
     assert.equal(await mlflowExperimentViewerUrl(workspaceClient()), undefined);
   });
 
   it("returns the experiment URL for a manager through group permissions", async () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
-    globalThis.fetch = async (input) => {
+    mock.method(globalThis, "fetch", async (...[input]: Parameters<typeof globalThis.fetch>) => {
       const url = String(input);
       if (url.endsWith("/api/2.0/preview/scim/v2/Me")) {
         return Response.json({
@@ -613,7 +631,7 @@ describe("MLflow experiment manager link", () => {
         });
       }
       return new Response(null, { status: 404 });
-    };
+    });
 
     assert.equal(
       await mlflowExperimentManagerUrl(workspaceClient()),
@@ -623,7 +641,7 @@ describe("MLflow experiment manager link", () => {
 
   it("omits the link when effective view access cannot be established", async () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
-    globalThis.fetch = async (input) => {
+    mock.method(globalThis, "fetch", async (...[input]: Parameters<typeof globalThis.fetch>) => {
       const url = String(input);
       if (url.endsWith("/api/2.0/preview/scim/v2/Me")) {
         return Response.json({ userName: "viewer@example.com", groups: [] });
@@ -636,14 +654,14 @@ describe("MLflow experiment manager link", () => {
           },
         ],
       });
-    };
+    });
 
     assert.equal(await mlflowExperimentManagerUrl(workspaceClient()), undefined);
   });
 
   it("uses the forwarded viewer identity when it has read access", async () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
-    globalThis.fetch = async (input) => {
+    mock.method(globalThis, "fetch", async (...[input]: Parameters<typeof globalThis.fetch>) => {
       const url = String(input);
       if (url.endsWith("/api/2.0/preview/scim/v2/Me")) {
         return new Response(null, { status: 403 });
@@ -659,7 +677,7 @@ describe("MLflow experiment manager link", () => {
         });
       }
       return new Response(null, { status: 404 });
-    };
+    });
 
     assert.equal(
       await mlflowExperimentManagerUrl(workspaceClient(), { userName: "viewer@example.com" }),
@@ -669,7 +687,7 @@ describe("MLflow experiment manager link", () => {
 
   it("resolves a forwarded viewer id before checking experiment permissions", async () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
-    globalThis.fetch = async (input) => {
+    mock.method(globalThis, "fetch", async (...[input]: Parameters<typeof globalThis.fetch>) => {
       const url = String(input);
       if (url.endsWith("/api/2.0/preview/scim/v2/Users/4739182178671968")) {
         return Response.json({
@@ -689,7 +707,7 @@ describe("MLflow experiment manager link", () => {
         });
       }
       return new Response(null, { status: 404 });
-    };
+    });
 
     assert.equal(
       await mlflowExperimentManagerUrl(workspaceClient(), { userId: "4739182178671968" }),
@@ -699,7 +717,7 @@ describe("MLflow experiment manager link", () => {
 
   it("resolves a forwarded viewer's workspace groups through SCIM", async () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
-    globalThis.fetch = async (input) => {
+    mock.method(globalThis, "fetch", async (...[input]: Parameters<typeof globalThis.fetch>) => {
       const url = String(input);
       if (url.includes("/api/2.0/preview/scim/v2/Users?filter=")) {
         return Response.json({
@@ -722,7 +740,7 @@ describe("MLflow experiment manager link", () => {
         });
       }
       return new Response(null, { status: 403 });
-    };
+    });
 
     assert.equal(
       await mlflowExperimentManagerUrl(workspaceClient(), { userName: "viewer@example.com" }),
@@ -732,7 +750,7 @@ describe("MLflow experiment manager link", () => {
 
   it("does not infer workspace users access for an unverified tunnel identity", async () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
-    globalThis.fetch = async (input) => {
+    mock.method(globalThis, "fetch", async (...[input]: Parameters<typeof globalThis.fetch>) => {
       const url = String(input);
       if (url.endsWith("/api/2.0/permissions/experiments/123")) {
         return Response.json({
@@ -745,7 +763,7 @@ describe("MLflow experiment manager link", () => {
         });
       }
       return new Response(null, { status: 403 });
-    };
+    });
 
     assert.equal(
       await mlflowExperimentManagerUrl(workspaceClient(), {
@@ -757,7 +775,7 @@ describe("MLflow experiment manager link", () => {
 
   it("uses the built-in users group only for a platform-authenticated workspace user", async () => {
     process.env.MLFLOW_EXPERIMENT_ID = "123";
-    globalThis.fetch = async (input) => {
+    mock.method(globalThis, "fetch", async (...[input]: Parameters<typeof globalThis.fetch>) => {
       const url = String(input);
       if (url.endsWith("/api/2.0/permissions/experiments/123")) {
         return Response.json({
@@ -770,7 +788,7 @@ describe("MLflow experiment manager link", () => {
         });
       }
       return new Response(null, { status: 403 });
-    };
+    });
 
     assert.equal(
       await mlflowExperimentManagerUrl(workspaceClient(), {

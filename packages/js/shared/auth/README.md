@@ -51,7 +51,7 @@ starts passkey sign-in or enrollment, manages enrolled passkeys, reads gate
 status, and logs out through the server-provided same-origin redirect.
 
 ```ts
-import { requestEmailOtp, verifyEmailOtp } from "@dbx-tools/shared-auth/browser";
+import { requestEmailOtp, verifyEmailOtp } from "@dbx-tools/shared-auth";
 
 export async function requestCode(email: string) {
   return requestEmailOtp(email);

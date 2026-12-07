@@ -4,13 +4,14 @@ Add `web_search` and `web_fetch` to an AppKit or Mastra backend. `web_search`
 runs on the
 [Databricks Model Serving native web-search tool](https://docs.databricks.com/aws/en/machine-learning/model-serving/web-search):
 the model searches the web server-side and returns a synthesized answer plus the
-sources it used without a third-party search API key. `web_fetch` reads a single page
-with Chrome TLS and HTTP impersonation through [impit](https://github.com/apify/impit).
+sources it used without a third-party search API key.
+
+`web_fetch` reads a single page through `got-scraping` with browser-like headers
+from `header-generator`.
 Page reads, asset markup, image downloads, and DuckDuckGo fallback GETs all use
-the same transport. If the optional native binary cannot load, requests retain
-browser-like Chrome headers through `got-scraping`; this fallback does not provide
-the same native TLS fingerprint. Neither transport executes page JavaScript or
-solves interactive bot challenges.
+the same transport. Requests verify TLS certificates and pin connections to the
+public DNS addresses checked by the URL policy. The transport does not execute
+page JavaScript or solve interactive bot challenges.
 
 ## Quick start
 
@@ -262,8 +263,11 @@ URL's hostname, and a bare host also matches its subdomains. A path entry
 design: `web_search` citations are silently filtered to the permitted set (the
 model never surfaces a source it then can't fetch), while an explicit `web_fetch`
 of a disallowed URL is refused with an error (a visible, correctable mistake).
+
 `web_fetch` accepts only HTTPS targets that resolve to public addresses, and
-reapplies both checks before every redirect request.
+reapplies both checks before every redirect request. A hostname must resolve only
+to public addresses; the connection uses that checked address set while retaining
+the original HTTP Host and TLS server name.
 
 Non-success HTTP responses fail the read instead of becoming cached page evidence.
 Response bodies are bounded while streaming, with an 8 MiB page limit and a
@@ -271,9 +275,7 @@ Response bodies are bounded while streaming, with an 8 MiB page limit and a
 media-type prefix used by some favicon servers, then verify image decoding during
 brand conversion.
 
-`impit` installs prebuilt binaries through optional packages for supported macOS,
-Linux, and Windows architectures. No install or native-build scripts are required;
-unsupported hosts use the portable `got-scraping` fallback.
+Page transport is portable JavaScript and requires no optional native impersonation binary.
 
 Which of the two modes is in force is named by `urlPolicy`, and the effective
 mode is in the boot log:

@@ -95,11 +95,7 @@ const QUICKJS_PACKAGE = "@mastra/quickjs";
 let isolatedVmDependency: Promise<typeof import("@mastra/isolated-vm")> | undefined;
 let quickJsDependency: Promise<typeof import("@mastra/quickjs")> | undefined;
 
-type NormalizedCodeModeConfig = MastraCodeModeConfig;
-
-interface ResolvedCodeModeConfig {
-  readonly id?: string;
-  readonly timeout?: number;
+interface ResolvedCodeModeConfig extends Readonly<Pick<MastraCodeModeConfig, "id" | "timeout">> {
   readonly provider: Exclude<MastraCodeModeTransport, "auto">;
   readonly transport: CodeModeTransport;
 }
@@ -713,7 +709,7 @@ function appendInstructionBlock(instructions: AgentInstructions, block: string):
 /** Normalize the public Code Mode shorthand into one startup configuration. */
 function normalizeCodeModeConfig(
   codeMode: MastraPluginConfig["codeMode"],
-): NormalizedCodeModeConfig | undefined {
+): MastraCodeModeConfig | undefined {
   if (codeMode === undefined || codeMode === false) return undefined;
   return typeof codeMode === "string" ? { transport: codeMode } : codeMode;
 }

@@ -116,6 +116,7 @@ export async function createPasswordlessAuth(
     },
     rateLimit: {
       enabled: true,
+      storage: "database",
       window: 15 * 60,
       max: 10,
       customRules: {

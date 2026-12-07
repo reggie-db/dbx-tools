@@ -73,21 +73,8 @@ const MAX_NOTIFY_BYTES = 7_900;
 const MIN_RECONNECT_DELAY_MS = 250;
 const MAX_RECONNECT_DELAY_MS = 5_000;
 
-/**
- * The subset of AppKit's per-request execution context the bus reads for sender
- * identity. Fields are `unknown` because this is a structural view of an OPTIONAL
- * peer: the values are trimmed and validated rather than trusted.
- */
-type AppKitExecutionContext = {
-  userEmail?: unknown;
-  userId?: unknown;
-  userName?: unknown;
-};
-
-/** Structural view of `@databricks/appkit`, imported lazily and never required. */
-type AppKitModule = {
-  getExecutionContext(): AppKitExecutionContext;
-};
+/** Native optional-peer module slice, imported lazily and never required. */
+type AppKitModule = Pick<typeof import("@databricks/appkit"), "getExecutionContext">;
 
 /**
  * Cached result of the one optional-peer import, resolved to `undefined` when
@@ -262,13 +249,12 @@ function machineMetadata(): TopicMetadata {
  * result is empty metadata rather than a failed broadcast.
  */
 async function senderMetadata(): Promise<TopicMetadata> {
-  appKitModule ??= import("@databricks/appkit")
-    .then((module) => module as AppKitModule)
-    .catch(() => undefined);
+  appKitModule ??= import("@databricks/appkit").catch(() => undefined);
   const appkit = await appKitModule;
   if (!appkit) return {};
   try {
     const context = appkit.getExecutionContext();
+    if (!("userId" in context)) return {};
     return definedMetadata({
       senderId: trimToNull(context.userId) ?? undefined,
       senderName: trimToNull(context.userName) ?? undefined,
@@ -626,7 +612,9 @@ export class PostgresTopicBus {
   /** Hand one decoded message to the topic's listeners. */
   private deliver(message: TopicMessage): void {
     for (const listener of this.listeners.get(message.topic) ?? []) {
-      Promise.resolve(listener(message)).catch(this.onError);
+      Promise.resolve()
+        .then(() => listener(message))
+        .catch(this.onError);
     }
   }
 

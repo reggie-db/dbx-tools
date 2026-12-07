@@ -9,7 +9,7 @@ class FakeLakebasePlugin extends Plugin {
     name: "lakebase",
     displayName: "Fake Lakebase",
     description: "Test fixture",
-    stability: "stable",
+    stability: "ga",
     resources: { required: [], optional: [] },
   } satisfies PluginManifest<"lakebase">;
 
@@ -23,7 +23,7 @@ const fakeLakebase = toPlugin(FakeLakebasePlugin);
 function fakeFactory(name: string, calls: { count: number }) {
   return () => {
     calls.count += 1;
-    return { plugin: FakeLakebasePlugin, name };
+    return { ...fakeLakebase(), name };
   };
 }
 
@@ -38,7 +38,8 @@ describe("plugin lookup", () => {
 
   it("returns the registered instance, or undefined without a context", async () => {
     const fixture = createTestPluginContext();
-    const registered = await fixture.attach(createTestPlugin(fakeLakebase));
+    const registered = createTestPlugin(fakeLakebase);
+    await fixture.attach(registered);
     assert.equal(instance(fixture.ctx, fakeLakebase), registered);
     assert.equal(instance(createTestPluginContext().ctx, fakeLakebase), undefined);
     assert.equal(instance(undefined, fakeLakebase), undefined);
@@ -46,7 +47,8 @@ describe("plugin lookup", () => {
 
   it("require returns the instance when registered", async () => {
     const fixture = createTestPluginContext();
-    const registered = await fixture.attach(createTestPlugin(fakeLakebase));
+    const registered = createTestPlugin(fakeLakebase);
+    await fixture.attach(registered);
     assert.equal(requirePlugin(fixture.ctx, fakeLakebase), registered);
   });
 

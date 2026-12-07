@@ -72,7 +72,7 @@ const skills = await localFS.rebuildFS("agent-skills", async (scratch) => {
 | `LocalFileSystemOptions`           | Constructor options                                         |
 | `localFS.homeFS` / `localFS.tmpFS` | `LocalFileSystem` under resolved home / temp                |
 | `localFS.scratchFS`                | `tmpFS` on a `<prefix>-<id>` root unique per call           |
-| `localFS.rebuildFS`                | Serialized stable temp rebuild using an atomic scratch swap |
+| `localFS.rebuildFS`                | Serialized temp rebuild with rollback on failed replacement |
 | `osPath.resolveLocalHome`          | Home: `homedir` → `HOME` → `/home/app` → `./.home`          |
 | `osPath.resolveLocalTemp`          | Temp: `tmpdir` → `TMPDIR`/`TMP`/`TEMP` → `<home>/.tmp`      |
 | `localPath.expandLocalHomePath`    | Expand `~` against a home dir                               |

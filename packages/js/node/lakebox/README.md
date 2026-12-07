@@ -6,8 +6,7 @@ Connect to, provision, and run commands on Databricks Lakeboxes.
 
 ```ts
 import { client as authClient } from "@dbx-tools/auth";
-import { LakeboxClient } from "@dbx-tools/lakebox/rest";
-import { ensureLakeboxRunning } from "@dbx-tools/lakebox/lifecycle";
+import { LakeboxClient, ensureLakeboxRunning } from "@dbx-tools/lakebox";
 
 const auth = await authClient.createAuthClient({ profile: "MY-PROFILE" });
 const api = new LakeboxClient({
@@ -36,9 +35,8 @@ Create or load an SSH key, register it with the workspace, verify the gateway
 host key, and close the session when work finishes:
 
 ```ts
-import { SshKeyStore } from "@dbx-tools/lakebox/key-store";
-import type { LakeboxClient, LakeboxEntry } from "@dbx-tools/lakebox/rest";
-import { SshSession } from "@dbx-tools/lakebox/session";
+import { SshKeyStore, SshSession } from "@dbx-tools/lakebox";
+import type { LakeboxClient, LakeboxEntry } from "@dbx-tools/lakebox";
 
 export async function runCommand(
   api: LakeboxClient,
@@ -105,8 +103,8 @@ connection.
 Use lifecycle convergence when you need to wait for a terminal state:
 
 ```ts
-import { ensureLakeboxStopped } from "@dbx-tools/lakebox/lifecycle";
-import type { LakeboxClient, LakeboxEntry } from "@dbx-tools/lakebox/rest";
+import { ensureLakeboxStopped } from "@dbx-tools/lakebox";
+import type { LakeboxClient, LakeboxEntry } from "@dbx-tools/lakebox";
 
 export async function stopAndDelete(api: LakeboxClient, running: LakeboxEntry): Promise<void> {
   const stopped = await ensureLakeboxStopped(api, running);

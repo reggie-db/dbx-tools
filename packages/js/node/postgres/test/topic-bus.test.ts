@@ -33,7 +33,11 @@ function fixture() {
       return { rows: [], command: "", rowCount: 0, oid: 0, fields: [] } as QueryResult;
     },
   };
-  return { client, pool, queries };
+  return {
+    client,
+    pool: pool as unknown as ConstructorParameters<typeof PostgresTopicBus>[0],
+    queries,
+  };
 }
 
 describe("channelName", () => {
@@ -116,11 +120,14 @@ describe("PostgresTopicBus", () => {
     const bus = new PostgresTopicBus(pool);
     const channel = bus.channelName;
     const received: unknown[] = [];
-    const unsubscribe = await bus.listen("orders", (message) => received.push(message.body));
+    const unsubscribe = await bus.listen("orders", (message) => {
+      received.push(message.body);
+    });
     assert.equal(client.queries[0]?.text, `LISTEN "${channel}"`);
 
     client.emit("notification", {
       channel,
+      processId: process.pid,
       payload: JSON.stringify({
         id: "event-1",
         topic: "orders",
@@ -132,6 +139,7 @@ describe("PostgresTopicBus", () => {
     } satisfies Notification);
     client.emit("notification", {
       channel,
+      processId: process.pid,
       payload: JSON.stringify({
         id: "event-2",
         topic: "other",
@@ -171,6 +179,44 @@ describe("PostgresTopicBus", () => {
     );
   });
 
+  for (const mode of ["throw", "reject"] as const) {
+    it(`isolates listeners that ${mode} without skipping later subscribers`, async () => {
+      const { client, pool } = fixture();
+      const errors: unknown[] = [];
+      const received: unknown[] = [];
+      const failure = new Error(`subscriber ${mode}`);
+      const bus = new PostgresTopicBus(pool, { onError: (cause) => errors.push(cause) });
+      await bus.listen("orders", () => {
+        if (mode === "throw") throw failure;
+        return Promise.reject(failure);
+      });
+      await bus.listen("orders", (message) => {
+        received.push(message.body);
+      });
+      try {
+        assert.doesNotThrow(() =>
+          client.emit("notification", {
+            channel: bus.channelName,
+            processId: process.pid,
+            payload: JSON.stringify({
+              id: "event-listener-failure",
+              topic: "orders",
+              type: "order.updated",
+              metadata: {},
+              body: { id: 7 },
+              publishedAt: new Date().toISOString(),
+            }),
+          } satisfies Notification),
+        );
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.deepEqual(received, [{ id: 7 }]);
+        assert.deepEqual(errors, [failure]);
+      } finally {
+        await bus.close();
+      }
+    });
+  }
+
   it("reconnects after PostgreSQL administratively terminates the listener", async () => {
     const first = new FakeClient();
     const second = new FakeClient();
@@ -181,9 +227,14 @@ describe("PostgresTopicBus", () => {
     };
     const errors: unknown[] = [];
     const received: unknown[] = [];
-    const bus = new PostgresTopicBus(pool, { onError: (cause) => errors.push(cause) });
+    const bus = new PostgresTopicBus(
+      pool as unknown as ConstructorParameters<typeof PostgresTopicBus>[0],
+      { onError: (cause) => errors.push(cause) },
+    );
     const channel = bus.channelName;
-    await bus.listen("orders", (message) => received.push(message.body));
+    await bus.listen("orders", (message) => {
+      received.push(message.body);
+    });
 
     const connectionError = Object.assign(
       new Error("terminating connection due to administrator command"),
@@ -197,6 +248,7 @@ describe("PostgresTopicBus", () => {
     assert.equal(second.queries[0]?.text, `LISTEN "${channel}"`);
     second.emit("notification", {
       channel,
+      processId: process.pid,
       payload: JSON.stringify({
         id: "event-reconnected",
         topic: "orders",

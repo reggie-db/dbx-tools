@@ -52,9 +52,12 @@ const root = new projectJs.DBXToolsNodeProject({
   releasePythonRoot: PYTHON_ROOT,
   releaseValidationTasks: [...RELEASE_VALIDATION_TASKS],
   serialTestFiles: [
+    "packages/js/cli/args/test/args.test.ts",
     "packages/js/node/email/test/transport.test.ts",
     "packages/js/node/appkit-memory/test/mastra.test.ts",
     "packages/js/node/appkit-mastra/test/remote-skills.test.ts",
+    "packages/js/node/appkit-model-gateway/test/gateway.test.ts",
+    "packages/js/node/appkit-model-gateway/test/registry.test.ts",
     "packages/js/node/appkit-model-gateway/test/smart-router.test.ts",
     "packages/js/node/core/test/exec.test.ts",
     "packages/js/node/core/test/file-lock.test.ts",
@@ -63,6 +66,7 @@ const root = new projectJs.DBXToolsNodeProject({
     "projen/test/external-project.test.ts",
     "projen/test/package-metadata.test.ts",
     "projen/test/python-node-bindings-generator.test.ts",
+    "projen/test/task-cli.test.ts",
   ],
   // The generator synthesizes itself, so it joins as an external workspace member.
   extraWorkspaceMembers: ["projen"],

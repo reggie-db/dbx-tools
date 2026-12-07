@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import { clearOsPathsCache } from "@dbx-tools/fs";
 
 import {
@@ -14,7 +14,19 @@ import {
   provisionRemoteSkills,
   type LocalSkillMount,
   type RemoteSkillsMetadata,
+  type RemoteSkillsOption,
 } from "../src/_remote-skills.ts";
+
+const originalDoNotTrack = process.env.DO_NOT_TRACK;
+
+before(() => {
+  process.env.DO_NOT_TRACK = "1";
+});
+
+after(() => {
+  if (originalDoNotTrack === undefined) delete process.env.DO_NOT_TRACK;
+  else process.env.DO_NOT_TRACK = originalDoNotTrack;
+});
 
 async function withWorkspaceApi<T>(
   handler: (request: Request) => Response | Promise<Response>,
@@ -28,7 +40,11 @@ async function withWorkspaceApi<T>(
       new URL(incoming.url ?? "/", `http://${incoming.headers.host}`).toString(),
       {
         method: incoming.method,
-        headers: incoming.headers as HeadersInit,
+        headers: Object.entries(incoming.headers).flatMap(([key, value]) =>
+          value === undefined
+            ? []
+            : (Array.isArray(value) ? value : [value]).map((entry) => [key, entry]),
+        ),
         ...(body.length ? { body } : {}),
       },
     );
@@ -57,10 +73,16 @@ function directoryRoot(mount: LocalSkillMount | undefined): string {
 }
 
 describe("normalizeRemoteSkillsOption", () => {
-  it("returns undefined for missing / empty input", () => {
+  it("returns undefined for missing input", () => {
     assert.equal(normalizeRemoteSkillsOption(undefined), undefined);
-    assert.equal(normalizeRemoteSkillsOption([]), undefined);
-    assert.equal(normalizeRemoteSkillsOption({ sources: [] }), undefined);
+  });
+
+  it("ignores empty lists received from untyped callers", () => {
+    assert.equal(Reflect.apply(normalizeRemoteSkillsOption, undefined, [[]]), undefined);
+    assert.equal(
+      Reflect.apply(normalizeRemoteSkillsOption, undefined, [{ sources: [] }]),
+      undefined,
+    );
   });
 
   it("wraps a bare source string into a single-source bag", () => {
@@ -108,7 +130,7 @@ describe("normalizeRemoteSkillsOption", () => {
     const originalFetch = globalThis.fetch;
     const ref = `test-${Date.now()}-${Math.random()}`;
     let requests = 0;
-    globalThis.fetch = async (input) => {
+    mock.method(globalThis, "fetch", async (...[input]: Parameters<typeof globalThis.fetch>) => {
       requests += 1;
       const url = String(input);
       if (url.endsWith("/manifest.json")) {
@@ -128,13 +150,13 @@ describe("normalizeRemoteSkillsOption", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    };
+    });
 
     try {
       const options = {
         sources: [{ source: AITOOLS_SOURCE, ref }],
         client: undefined,
-      } as const;
+      } satisfies RemoteSkillsOption;
       const first = await provisionRemoteSkills(options);
       const requestCount = requests;
       const mount = first.localSkillMounts[0];

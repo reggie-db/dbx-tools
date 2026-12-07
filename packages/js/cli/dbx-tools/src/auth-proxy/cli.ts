@@ -41,7 +41,7 @@ import { databricksServiceAuthCommand } from "../service-auth.ts";
 /** Injectable boundaries for CLI tests and embedding. */
 export interface AuthProxyCliDependencies {
   /** Start the proxy and resolve when it stops. */
-  start(options: DatabricksFetchOptions): Promise<void>;
+  start: typeof runAuthProxy;
   /** Read the `--config` file. */
   readConfig?(path: string): Promise<string>;
   /** Service CLI boundary. */

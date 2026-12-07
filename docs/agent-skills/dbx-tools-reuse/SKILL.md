@@ -1,6 +1,6 @@
 ---
 name: dbx-tools-reuse
-description: Enforce owning-library-first reuse of current @dbx-tools packages, Projen, and installed frameworks before adding or reviewing generators, wrappers, helpers, dependencies, workflows, or Databricks integration code. Use for work in github-reggie-db and for new Bun-first TypeScript or polyglot repositories.
+description: Enforce owning-library-first reuse of current @dbx-tools packages, Projen, and installed frameworks before adding or reviewing types, schemas, options, generators, wrappers, helpers, dependencies, workflows, or Databricks integration code. Use for work in github-reggie-db and for new Bun-first TypeScript or polyglot repositories.
 metadata:
   version: "0.11.27"
 ---
@@ -19,6 +19,18 @@ removed. Existing ownership is a hard stop for local wrappers, subclasses,
 facades, copied algorithms, parallel configuration, generated-output patches,
 or fallback implementations. Documented configuration and extension points are
 library use, not customization.
+
+Apply the Contract Ownership Gate in `reggie-reuse-first-development` when
+available. For types, schemas, options, callbacks, and module surfaces, import
+the owner or derive a subset/extension instead of repeating its fields. Compose
+schema-owned data with the installed Zod public APIs and derive value types with
+`z.input`, `z.output`, or `z.infer`; `typeof XSchema` is the schema object.
+Use plain TypeScript composition for in-process contracts and
+`typeof import("package")` for an actual module surface. Do not put callbacks,
+clients, or lifecycle handles into serialization schemas for type reuse.
+Preserve defaults, coercion, transforms, refinements, and unknown-key behavior.
+Review source, tests, and generated exports, and typecheck affected tests as
+well as production code. A structural duplicate scan cannot replace this gate.
 
 For a new Bun-first TypeScript or TypeScript/Python workspace, prefer
 `@dbx-tools/projen`. Read `projen/README.md` and use the repository's

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type {
-  CatalogModel,
-  CatalogModelRecord,
-  EffectiveModelCatalog,
+import {
+  type CatalogModel,
+  type CatalogModelRecord,
+  type EffectiveModelCatalog,
+  EFFECTIVE_CATALOG_CONTRACT_VERSION,
+  parseEffectiveModelCatalog,
+  PUBLISHED_CATALOG_SCHEMA_VERSION,
 } from "@dbx-tools/dbx-model-catalog";
 
 import { imageGenerationModelCandidates, supportsImageGeneration } from "../src/image.ts";
@@ -32,16 +35,16 @@ function effectiveCatalog(
   records: readonly CatalogModelRecord[],
   endpoints: EffectiveModelCatalog["endpoints"] = {},
 ): EffectiveModelCatalog {
-  return {
-    contract_version: 1,
+  return parseEffectiveModelCatalog({
+    contract_version: EFFECTIVE_CATALOG_CONTRACT_VERSION,
     catalog: {
-      schema_version: 16,
+      schema_version: PUBLISHED_CATALOG_SCHEMA_VERSION,
       updated_at: "2026-12-05T00:00:00Z",
       models: Object.fromEntries(records.map((record) => [record.id, catalogModel(record)])),
     },
-    workspace: { status: "ready", persistent: false },
+    workspace: { status: "current", persistent: false },
     endpoints,
-  };
+  });
 }
 
 describe("image-generation model selection", () => {
@@ -69,7 +72,7 @@ describe("image-generation model selection", () => {
     });
     const inactive = imageRecord("databricks-inactive-image", {
       availability: {
-        aws: { status: "unavailable", serving_modes: ["pay_per_token"] },
+        aws: { status: "retired", serving_modes: ["pay_per_token"] },
       },
     });
     const effective = effectiveCatalog([publicLive, endpointLive, editable, azureOnly, inactive], {

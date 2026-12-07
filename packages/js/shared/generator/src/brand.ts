@@ -20,6 +20,7 @@ export const GENERATOR_BASE_PATH = `/api/${GENERATOR_PLUGIN_NAME}`;
 export const GENERATOR_ROUTES = {
   generateBrand: "/brand/generate",
   brandHistory: "/brand/history",
+  repairBrandIcon: "/brand/icon/repair",
   brandRun: "/brand/run",
   brandRuns: "/brand/runs",
   cancelBrandRun: "/brand/run/cancel",
@@ -166,6 +167,23 @@ export const DeleteBrandHistoryRequestSchema = z
 
 /** Identifier of one current-user saved brand to remove. */
 export type DeleteBrandHistoryRequest = z.infer<typeof DeleteBrandHistoryRequestSchema>;
+
+/** Identifier of a saved brand whose icon needs cleaning or replacement. */
+export const RepairBrandIconRequestSchema = z
+  .object({
+    id: nonBlankString.describe("Identifier of the current user's saved brand."),
+    mode: z
+      .enum(["repair", "generate"])
+      .default("repair")
+      .describe(
+        "Clean saved artwork or explicitly generate a new icon with an available image model.",
+      ),
+  })
+  .strict()
+  .describe("Repair saved brand icon artwork, generating a replacement when it cannot be reused.");
+
+/** Saved brand icon repair request. */
+export type RepairBrandIconRequest = z.infer<typeof RepairBrandIconRequestSchema>;
 
 /** Browser response containing the current user's generated brands. */
 export const BrandHistoryResponseSchema = z
@@ -318,7 +336,9 @@ export interface BrandGenerationStreamOptions {
   /** Stops observing; background runs require explicit cancellation. */
   signal?: AbortSignal;
   /** Fetch implementation. Defaults to the browser global. */
-  fetch?: typeof globalThis.fetch;
+  fetch?: (
+    ...arguments_: Parameters<typeof globalThis.fetch>
+  ) => ReturnType<typeof globalThis.fetch>;
   /** Reads one known run instead of the current user's latest run. */
   runId?: string;
   /** Reports a recoverable loss of the background run's observation connection. */
@@ -333,6 +353,11 @@ export function brandGenerateUrl(basePath: string = GENERATOR_BASE_PATH): string
 /** Build the generated-brand history endpoint from the published base path. */
 export function brandHistoryUrl(basePath: string = GENERATOR_BASE_PATH): string {
   return `${basePath.replace(/\/+$/, "")}${GENERATOR_ROUTES.brandHistory}`;
+}
+
+/** Build the saved-brand icon repair endpoint from the published base path. */
+export function brandIconRepairUrl(basePath: string = GENERATOR_BASE_PATH): string {
+  return `${basePath.replace(/\/+$/, "")}${GENERATOR_ROUTES.repairBrandIcon}`;
 }
 
 /** Build the background run endpoint from the published plugin configuration. */
@@ -520,6 +545,22 @@ export class GeneratorPluginClient {
       method: "PUT",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    if (!response.ok) throw new Error(await responseError(response));
+    return BrandHistoryEntrySchema.parse(await response.json());
+  }
+
+  /** Clean an existing icon, or ask an image model for a replacement if it is unusable. */
+  async repairBrandIcon(
+    input: z.input<typeof RepairBrandIconRequestSchema>,
+    options: BrandGenerationStreamOptions = {},
+  ): Promise<BrandHistoryEntry> {
+    const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const response = await fetcher(brandIconRepairUrl(this.config.basePath), {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(RepairBrandIconRequestSchema.parse(input)),
       ...(options.signal ? { signal: options.signal } : {}),
     });
     if (!response.ok) throw new Error(await responseError(response));

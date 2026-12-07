@@ -212,6 +212,30 @@ describe("homeFS / tmpFS", () => {
       await rm(cwd, { recursive: true, force: true });
     }
   });
+
+  it("rejects traversal outside the OS base with either separator", async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "dbx-home-fs-traversal-"));
+    const os: ResolveOsPathsOptions = {
+      cwd,
+      env: {},
+      homeDir: () => path.join(cwd, "home"),
+      tmpDir: () => path.join(cwd, "tmp"),
+    };
+    clearOsPathsCache();
+    try {
+      for (const factory of [homeFS, tmpFS]) {
+        for (const root of ["../escape", "nested/../../escape", "..\\escape"]) {
+          assert.throws(() => factory(root, { os }), /must stay under its OS base/);
+        }
+        const fs = factory("nested\\inside", { os });
+        assert.equal(fs.root, `${factory(".", { os }).root}/nested/inside`);
+        assert.equal(factory("~/nested", { os }).root, `${factory(".", { os }).root}/nested`);
+      }
+    } finally {
+      clearOsPathsCache();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("scratchFS / rebuildFS", () => {
@@ -299,6 +323,47 @@ describe("scratchFS / rebuildFS", () => {
       );
 
       assert.equal(await good.readFile("v.txt", { encoding: "utf8" }), "1");
+    });
+  });
+
+  it("restores the previous tree when replacing it fails", async () => {
+    await withOsRoot("rebuild-swap-failure", async (os) => {
+      const good = await rebuildFS("tools", (scratch) => scratch.writeFile("v.txt", "1"), { os });
+
+      await assert.rejects(() =>
+        rebuildFS("tools", (scratch) => rm(scratch.root, { recursive: true }), { os }),
+      );
+
+      assert.equal(await good.readFile("v.txt", { encoding: "utf8" }), "1");
+    });
+  });
+
+  it("normalizes the key before choosing a sibling scratch root", async () => {
+    await withOsRoot("rebuild-normalized", async (os) => {
+      await rebuildFS("tools", (scratch) => scratch.writeFile("v.txt", "1"), { os });
+      const rebuilt = await rebuildFS("tools/", (scratch) => scratch.writeFile("v.txt", "2"), {
+        os,
+      });
+
+      assert.equal(await rebuilt.readFile("v.txt", { encoding: "utf8" }), "2");
+    });
+  });
+
+  it("refuses to replace the OS temp root itself", async () => {
+    await withOsRoot("rebuild-base", async (os) => {
+      let materialized = false;
+      for (const key of [".", "/", "nested/..", "../escape"]) {
+        await assert.rejects(() =>
+          rebuildFS(
+            key,
+            async () => {
+              materialized = true;
+            },
+            { os },
+          ),
+        );
+      }
+      assert.equal(materialized, false);
     });
   });
 

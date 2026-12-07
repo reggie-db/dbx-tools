@@ -212,12 +212,14 @@ export class MastraPluginClient extends MastraClient {
       ...(reconnect
         ? { prepareReconnectToStreamRequest: ({ api }: { api: string }) => ({ api }) }
         : {}),
-      fetch: async (input, init) => {
-        const response = await fetch(input, init);
-        headers = new Headers(response.headers);
-        await assertChatResponse(response);
-        return response;
-      },
+      fetch: new Proxy(globalThis.fetch, {
+        apply: async (_target, _receiver, args: Parameters<typeof fetch>) => {
+          const response = await fetch(...args);
+          headers = new Headers(response.headers);
+          await assertChatResponse(response);
+          return response;
+        },
+      }),
     });
     return { transport, headers: () => headers };
   }

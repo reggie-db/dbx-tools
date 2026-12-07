@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { runtime as graphitiRuntime } from "@dbx-tools/appkit-memory/graphiti";
 import type { CliServiceDefinition, CliServiceLifecycle } from "@dbx-tools/cli-service";
 import { serviceTrayIcon } from "@dbx-tools/cli-service";
-import { GRAPHITI_DEFAULTS } from "@dbx-tools/shared-graphiti";
+import { GRAPHITI_DEFAULTS, graphitiOptionsEnvironment } from "@dbx-tools/shared-graphiti";
 import { PACKAGE_VERSION } from "../index.ts";
 import { buildProgram, graphitiServiceDefinition } from "../src/graphiti/cli.ts";
 
@@ -63,8 +63,30 @@ describe("Graphiti CLI", () => {
       python: "3.11",
       dependencies: [],
     });
-    assert.ok(definition.command?.arguments?.includes("GRAPHITI-PROFILE"));
-    assert.ok(definition.command?.arguments?.includes(join(homedir(), ".dbx-tools", "graphiti")));
+    assert.deepEqual(definition.command?.environment, {
+      NODE_ENV: "production",
+      ...graphitiOptionsEnvironment({
+        profile: "GRAPHITI-PROFILE",
+        graphitiHome: join(homedir(), ".dbx-tools", "graphiti"),
+      }),
+    });
+    assert.equal(definition.command?.arguments, undefined);
+  });
+
+  it("keeps credentials out of process arguments using the owning environment mapping", () => {
+    const options = {
+      bearer: "fixture-bearer-secret",
+      databaseUrl: "postgresql://localhost/graphiti",
+    };
+    const definition = graphitiServiceDefinition(options);
+    assert.equal(definition.command?.arguments, undefined);
+    assert.deepEqual(definition.command?.environment, {
+      NODE_ENV: "production",
+      ...graphitiOptionsEnvironment({
+        ...options,
+        graphitiHome: join(homedir(), ".dbx-tools", "graphiti"),
+      }),
+    });
   });
 
   it("installs no embedded database extra for external PostgreSQL", () => {

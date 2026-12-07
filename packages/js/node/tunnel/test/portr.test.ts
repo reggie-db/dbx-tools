@@ -73,7 +73,7 @@ describe("writePortrConfig", () => {
         { HOME: homeDir },
       );
       const rendered = await readFile(path, "utf8");
-      assert.match(rendered, /^ssh_url: portr-ssh\.apps\.dbx\.tools:443$/m);
+      assert.match(rendered, /^ssh_url: "portr-ssh\.apps\.dbx\.tools:443"$/m);
       assert.equal((await stat(path)).mode & 0o777, 0o600);
       const other = await writePortrConfig(
         {
@@ -87,6 +87,40 @@ describe("writePortrConfig", () => {
       );
       assert.notEqual(path, other);
       assert.equal(await readFile(path, "utf8"), rendered);
+    } finally {
+      await rm(homeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("registers multiple ports in one Portr client configuration", async () => {
+    const homeDir = await mkdtemp(join(os.tmpdir(), "portr-multi-config-"));
+    const first = {
+      subdomain: "alpha",
+      server: "apps.dbx.tools",
+      sshUrl: "apps.dbx.tools:4444",
+      token: "portr-secret",
+      port: 8080,
+    };
+    const second = { ...first, subdomain: "beta", port: 8686 };
+    try {
+      const path = await writePortrConfig([first, second], { HOME: homeDir });
+      const rendered = await readFile(path, "utf8");
+      assert.match(rendered, /- name: "alpha"\n    subdomain: "alpha"\n    port: 8080/);
+      assert.match(rendered, /- name: "beta"\n    subdomain: "beta"\n    port: 8686/);
+      const special = "token: value # comment\nother: config";
+      const escaped = await writePortrConfig({ ...first, token: special }, { HOME: homeDir });
+      const secretLine = (await readFile(escaped, "utf8")).match(/^secret_key: (.*)$/m);
+      assert.ok(secretLine?.[1]);
+      assert.equal(JSON.parse(secretLine[1]), special);
+      await assert.rejects(writePortrConfig([], { HOME: homeDir }), /at least one route/);
+      await assert.rejects(
+        writePortrConfig([first, first], { HOME: homeDir }),
+        /unique subdomains/,
+      );
+      await assert.rejects(
+        writePortrConfig([first, { ...second, token: "different" }], { HOME: homeDir }),
+        /share a server, SSH endpoint, and token/,
+      );
     } finally {
       await rm(homeDir, { recursive: true, force: true });
     }
@@ -109,11 +143,13 @@ describe("normalizePortrOutput", () => {
 describe("probePortrPublicUrl", () => {
   it("treats an unregistered subdomain as unhealthy", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () =>
-      new Response(null, {
-        status: 404,
-        headers: { "x-portr-error": "true", "x-portr-error-reason": "unregistered-subdomain" },
-      })) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async () =>
+        new Response(null, {
+          status: 404,
+          headers: { "x-portr-error": "true", "x-portr-error-reason": "unregistered-subdomain" },
+        }),
+    });
     try {
       assert.equal(await probePortrPublicUrl("https://lensiq.apps.dbx.tools"), false);
     } finally {
@@ -128,14 +164,16 @@ describe("probePortrPublicUrl", () => {
   ] as const) {
     it(`treats x-portr-error reason ${reason ?? "(missing)"} as ${healthy ? "healthy" : "unhealthy"}`, async () => {
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = (async () =>
-        new Response(null, {
-          status: 502,
-          headers: {
-            "x-portr-error": "true",
-            ...(reason ? { "x-portr-error-reason": reason } : {}),
-          },
-        })) as typeof fetch;
+      globalThis.fetch = new Proxy(originalFetch, {
+        apply: async () =>
+          new Response(null, {
+            status: 502,
+            headers: {
+              "x-portr-error": "true",
+              ...(reason ? { "x-portr-error-reason": reason } : {}),
+            },
+          }),
+      });
       try {
         assert.equal(await probePortrPublicUrl("https://lensiq.apps.dbx.tools"), healthy);
       } finally {
@@ -146,11 +184,13 @@ describe("probePortrPublicUrl", () => {
 
   it("treats an auth challenge as healthy (tunnel is registered)", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () =>
-      new Response(null, {
-        status: 401,
-        headers: { "content-type": "text/html" },
-      })) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async () =>
+        new Response(null, {
+          status: 401,
+          headers: { "content-type": "text/html" },
+        }),
+    });
     try {
       assert.equal(await probePortrPublicUrl("https://lensiq.apps.dbx.tools"), true);
     } finally {

@@ -119,7 +119,7 @@ describe("raw tool payload formatting", () => {
       "github-light-high-contrast",
       "github-dark-high-contrast",
     ]);
-    assert.match(result.rootStyle ?? "", /--shiki-dark:#/);
+    assert.match(result.rootStyle || "", /--shiki-dark:#/);
     assert.equal(
       result.tokens
         .flat()
@@ -268,7 +268,7 @@ describe("streaming web-search progress", () => {
     const [legacy] = webSearchProgressGroups({
       id: "web-search-1",
       toolName: "web_search",
-      status: "complete",
+      status: "done",
       progress: [
         {
           type: "tool_status",
@@ -288,7 +288,7 @@ describe("streaming web-search progress", () => {
     const [current] = webSearchProgressGroups({
       id: "web-search-2",
       toolName: "web_search",
-      status: "complete",
+      status: "done",
       progress: [
         {
           type: "tool_status",

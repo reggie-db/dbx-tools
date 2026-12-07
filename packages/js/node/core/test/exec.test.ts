@@ -370,7 +370,7 @@ describe("parent signal forwarding", () => {
       await childExit(parent);
       const lines = await signalLines(signalPath, 2);
 
-      assert.deepEqual(lines.toSorted(), ["0:SIGTERM", "1:SIGTERM"]);
+      assert.deepEqual([...lines].sort(), ["0:SIGTERM", "1:SIGTERM"]);
       assert.equal(
         state.pids.every((pid) => !processExists(pid)),
         true,
@@ -493,7 +493,7 @@ describe("parent signal forwarding", () => {
         await childExit(parent);
         const lines = await signalLines(signalPath, 2);
 
-        assert.deepEqual(lines.toSorted(), ["0:SIGINT", "1:SIGINT"]);
+        assert.deepEqual([...lines].sort(), ["0:SIGINT", "1:SIGINT"]);
         assert.doesNotMatch(stderr, /failed to forward parent signal/);
         assert.equal(
           state.pids.every((pid) => !processExists(pid)),
@@ -612,7 +612,7 @@ process.stdout.write(String(child.signalCode));`,
 
         assert.equal(child.signalCode, "SIGKILL");
         assert.equal(processExists(descendantPid), false);
-        assert.deepEqual(gracefulSignals.toSorted(), ["child", "parent"]);
+        assert.deepEqual([...gracefulSignals].sort(), ["child", "parent"]);
       } finally {
         forceKill(descendantPid);
         forceKill(child.pid);

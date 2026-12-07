@@ -1,24 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { RequestContext } from "@mastra/client-js";
 
 import { resolveApprovalContinuation } from "../src/react/chat-approvals.ts";
 import { createThreadSession } from "../src/support/thread-sessions.ts";
 
 describe("approval continuation context", () => {
   it("uses the context captured by the approval run instead of the latest run", () => {
+    const oldContext = new RequestContext<unknown>([["storeId", "store-old"]]);
+    const newContext = new RequestContext<unknown>([["storeId", "store-new"]]);
     const session = {
       ...createThreadSession(),
       assistantId: "assistant-new",
       runId: "run-new",
-      runRequestContext: { storeId: "store-new" },
+      runRequestContext: newContext,
       runs: {
         "run-old": {
           assistantId: "assistant-old",
-          requestContext: { storeId: "store-old" },
+          requestContext: oldContext,
         },
         "run-new": {
           assistantId: "assistant-new",
-          requestContext: { storeId: "store-new" },
+          requestContext: newContext,
         },
       },
     };
@@ -35,7 +38,7 @@ describe("approval continuation context", () => {
       {
         assistantId: "assistant-old",
         runId: "run-old",
-        requestContext: { storeId: "store-old" },
+        requestContext: oldContext,
       },
     );
   });

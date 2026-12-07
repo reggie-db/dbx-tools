@@ -72,7 +72,7 @@ export class ManagedAgentMemoryClient {
 
   constructor(
     private readonly client: WorkspaceClient,
-    options: ResolvedDatabricksMemoryOptions,
+    options: Pick<ResolvedDatabricksMemoryOptions, "memoryStore">,
   ) {
     this.memoryStore = options.memoryStore;
   }

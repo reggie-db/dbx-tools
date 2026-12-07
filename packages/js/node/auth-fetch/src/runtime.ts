@@ -25,7 +25,7 @@ export interface DatabricksFetchDependencies {
   /** Configured profiles. Defaults to the Databricks config file through `@dbx-tools/auth`. */
   readonly profiles?: ProfileSource;
   /** Upstream fetch implementation. */
-  readonly fetcher?: typeof globalThis.fetch;
+  readonly fetcher?: ForwardContext["fetcher"];
 }
 
 /** Resolved options plus the decision and forwarding contexts built from them. */

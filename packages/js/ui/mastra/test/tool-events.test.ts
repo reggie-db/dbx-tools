@@ -152,7 +152,9 @@ describe("native persisted tool events", () => {
         output: { ok: true },
       },
     ];
-    const progress = [{ type: "started" as const, content: "Looking up store" }];
+    const progress = [
+      { type: "question" as const, space_id: "space-1", content: "Looking up store" },
+    ];
 
     assert.deepEqual(
       mergeToolEvents(persisted, [
@@ -183,7 +185,7 @@ describe("native persisted tool events", () => {
             id: "tool-1",
             toolName: "lookup_store",
             status: "running",
-            progress: [{ type: "started", content: "Looking up store" }],
+            progress: [{ type: "question", space_id: "space-1", content: "Looking up store" }],
           },
         ],
       ),
@@ -193,7 +195,7 @@ describe("native persisted tool events", () => {
           toolName: "lookup_store",
           status: "done",
           output: { ok: true },
-          progress: [{ type: "started", content: "Looking up store" }],
+          progress: [{ type: "question", space_id: "space-1", content: "Looking up store" }],
         },
       ],
     );
@@ -337,7 +339,14 @@ describe("native persisted tool events", () => {
           id: "tool-1",
           toolName: "ask_genie",
           status: "done",
-          progress: [{ type: "thinking", text: "Checking the latest complete week." }],
+          progress: [
+            {
+              type: "thinking",
+              space_id: "space-1",
+              thought_type: "THOUGHT_TYPE_STEPS",
+              text: "Checking the latest complete week.",
+            },
+          ],
           output: {
             message: {
               id: "message-1",
@@ -374,6 +383,8 @@ describe("native persisted tool events", () => {
           progress: [
             {
               type: "thinking",
+              space_id: "space-1",
+              thought_type: "THOUGHT_TYPE_STEPS",
               text: "Sampling the view.\n\n| store | sales |\n| --- | --- |\n| 1003 | 9407 |\n\nBeer leads.",
             },
           ],
@@ -393,10 +404,14 @@ describe("native persisted tool events", () => {
           progress: [
             {
               type: "thinking",
+              space_id: "space-1",
+              thought_type: "THOUGHT_TYPE_STEPS",
               text: "First sentence.\n\n   \nSecond sentence.",
             },
             {
               type: "thinking",
+              space_id: "space-1",
+              thought_type: "THOUGHT_TYPE_STEPS",
               text: "\n\nAnother thought.\n",
             },
           ],

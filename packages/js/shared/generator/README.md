@@ -10,7 +10,7 @@ import {
   GENERATOR_PLUGIN_NAME,
   GeneratorPluginClient,
   type GeneratorClientConfig,
-} from "@dbx-tools/shared-generator/brand";
+} from "@dbx-tools/shared-generator";
 
 const config: GeneratorClientConfig = { basePath: "/api/generator" };
 const client = new GeneratorPluginClient(config);

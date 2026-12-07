@@ -25,24 +25,42 @@ import {
   Text,
 } from "@react-email/components";
 import * as React from "react";
+import { z } from "zod";
 import { dbxToolsEmailAssetDataUrls } from "./generated/assets.ts";
 
-/** Email-safe brand values used by the React Email template. */
-export interface EmailBrand {
-  accent: string;
-  onAccent?: string;
-  fontFamily: string;
-  monoFontFamily?: string;
-  name?: string;
-  logoUrl?: string;
-  background?: string;
-  surface?: string;
-  foreground?: string;
-  muted?: string;
-  border?: string;
-  tagline?: string;
-  website?: string;
-}
+export const EmailBrandSchema = z
+  .object({
+    accent: z.string().describe("Header-band background and body link color."),
+    onAccent: z
+      .string()
+      .optional()
+      .describe("Text and logo color rendered on the accent band. Defaults to white."),
+    fontFamily: z.string().describe("Body font stack used to render email content."),
+    monoFontFamily: z
+      .string()
+      .optional()
+      .describe("Monospace font stack for inline code and code blocks."),
+    name: z
+      .string()
+      .optional()
+      .describe("Product display name used for the header text and logo alternative text."),
+    logoUrl: z
+      .string()
+      .optional()
+      .describe(
+        "Logo image for the header band. SMTP delivery embeds supported data or HTTP(S) images as PNGs.",
+      ),
+    background: z.string().optional().describe("Inbox canvas color."),
+    surface: z.string().optional().describe("Message-card color."),
+    foreground: z.string().optional().describe("Primary text color."),
+    muted: z.string().optional().describe("Secondary text color."),
+    border: z.string().optional().describe("Border and divider color."),
+    tagline: z.string().optional().describe("Footer product line."),
+    website: z.string().optional().describe("Footer website URL."),
+  })
+  .describe("Email-safe brand values used by the React Email template.");
+
+export type EmailBrand = z.infer<typeof EmailBrandSchema>;
 
 /** Complete values after applying the dbx-tools default brand. */
 export type ResolvedEmailBrand = Required<

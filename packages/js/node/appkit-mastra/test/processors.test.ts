@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 
 import { createDatabricksLanguageModel } from "@dbx-tools/model-protocol";
+import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import { MessageList } from "@mastra/core/agent";
 import type { ProcessInputStepResult } from "@mastra/core/processors";
 import { RequestContext } from "@mastra/core/request-context";
 import { Workspace } from "@mastra/core/workspace";
-import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import { generateText } from "ai";
 
 import {
@@ -56,7 +56,7 @@ describe("blocking skill discovery progress", () => {
     const test = setup();
     try {
       const pending = test.processor.processInputStep!(test.args as never);
-      assert.deepEqual(test.updates, []);
+      assert.equal(test.updates.length, 0);
       mock.timers.tick(SKILL_DISCOVERY_PROGRESS_DELAY_MS);
       await Promise.resolve();
       assert.equal(test.updates[0]?.type, AGENT_STATUS_PART_TYPE);
@@ -238,10 +238,16 @@ describe("Responses provider options", () => {
       providerName: "databricks",
       host: "https://example.cloud.databricks.com",
       headers: { authorization: "Bearer test" },
-      fetch: async (input, init) => {
-        received = new Request(input, init);
-        return Response.json({ error: { message: "stop after request capture" } }, { status: 400 });
-      },
+      fetch: new Proxy(globalThis.fetch, {
+        async apply(_target, _thisArg, [input, init]: Parameters<typeof globalThis.fetch>) {
+          received =
+            input instanceof Request ? new Request(input, init) : new Request(String(input), init);
+          return Response.json(
+            { error: { message: "stop after request capture" } },
+            { status: 400 },
+          );
+        },
+      }),
     });
     const result = buildResponsesProviderOptionsProcessor(true).processInputStep!({
       model,

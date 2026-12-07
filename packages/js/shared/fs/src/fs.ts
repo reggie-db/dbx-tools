@@ -48,7 +48,7 @@ export interface ReadFileOptions {
    * Return decoded text using this encoding.
    * Without an encoding, readFile returns Uint8Array.
    */
-  encoding?: string;
+  encoding?: ConstructorParameters<typeof TextDecoder>[0];
 }
 
 /** Existing-file behavior for a filesystem write. */
@@ -141,7 +141,10 @@ export interface FileSystem<TBackend extends string = string> {
   readFile(inputPath: string): Promise<Uint8Array>;
 
   /** Read and decode a file as text. */
-  readFile(inputPath: string, options: ReadFileOptions & { encoding: string }): Promise<string>;
+  readFile(
+    inputPath: string,
+    options: ReadFileOptions & Required<Pick<ReadFileOptions, "encoding">>,
+  ): Promise<string>;
 
   writeFile(inputPath: string, content: FileContent, options?: WriteFileOptions): Promise<void>;
 

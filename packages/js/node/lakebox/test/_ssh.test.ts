@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Duplex, PassThrough } from "node:stream";
-import { exec, spawn } from "@dbx-tools/core";
+import { spawn } from "@dbx-tools/core";
 import type { Client as Ssh2Client, ClientChannel } from "ssh2";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {

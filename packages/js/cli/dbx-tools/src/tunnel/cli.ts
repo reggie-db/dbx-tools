@@ -1,74 +1,103 @@
 /**
- * `dbx tunnel` - front a command with a public portr tunnel and passwordless gate.
- *
- * This is the WRAPPER path, and it exists for one case: a project that does not
- * use `@dbx-tools/appkit`'s `createApp`, and therefore cannot register
- * `tunnelInterceptor()` + the `authGate` plugin in-process. An AppKit app should
- * still take the plugin path - one process, no proxy hop, no duplicated header
- * handling.
- *
- * The wrapper claims the PUBLIC port (`DATABRICKS_APP_PORT`, the port the
- * platform and portr route to), moves the wrapped app to a private one, and
- * reverse-proxies between them so the gate sits in front of traffic it would
- * otherwise have no way to intercept. Everything else is delegated: the gate
- * config comes from `plugin.resolveAuthGateConfig`, the portr lifecycle from
- * `portr.*` - both the same functions the in-process path uses.
- *
- * Ships no bin. `@dbx-tools/cli` mounts `buildProgram()` as `dbx tunnel` lazily,
- * so `dbx dev` pays for none of this, and `--insecure` / `status` / `install`
- * never load AppKit or the SMTP stack either (the gate app is behind a dynamic
- * import).
+ * Expose an existing HTTP port or wrap a command without starting an AppKit app.
+ * Authentication policy, transport configuration, and client supervision come
+ * from the same tunnel package used by the optional in-process AppKit adapter.
  *
  * @module
  */
 
-import { createServer } from "node:net";
+import { rm } from "node:fs/promises";
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
-import { spawn } from "@dbx-tools/core";
+import { onParentTerminationSignal, spawn } from "@dbx-tools/core";
 import type { ChildProcessResult } from "@dbx-tools/core";
 import { log } from "@dbx-tools/shared-core";
 import {
+  startFrpTunnel,
   installFrp,
-  writeFrpConfig,
-  startFrp,
+  resolveFrpConfig,
+  TunnelInterceptorOptionsSchema,
   TunnelTransportSchema,
   installPortr,
   writePortrConfig,
-  startPortr,
+  supervisePortr,
+  type ProcessSupervisor,
+  type AuthGateApi,
 } from "@dbx-tools/tunnel";
 import { Command, CommanderError } from "commander";
+import getPort from "get-port";
+import { z } from "zod";
 
-import { resolveTunnelOptions, TunnelOptionsSchema, type TunnelOptions } from "./options.ts";
+import { resolveTunnelOptions, TunnelOptionsSchema } from "./options.ts";
 import { startProxy } from "./proxy.ts";
-import { openTunnelStore, tunnelStoreConfig } from "./store.ts";
+import { openTunnelStore, tunnelStoreConfig, TunnelRouteSchema } from "./store.ts";
 
 const logger = log.logger("tunnel");
+const RouteStoreOptionsSchema = TunnelOptionsSchema.pick({ routeStore: true });
+const RegisterOptionsSchema = RouteStoreOptionsSchema.extend({
+  publicDomain: TunnelOptionsSchema.shape.publicDomain.meta({ env: [] }),
+  ...TunnelRouteSchema.pick({ rewriteUpstreamHost: true }).shape,
+});
+const ServeOptionsSchema = TunnelOptionsSchema.omit({
+  port: true,
+  appPort: true,
+  bindHosts: true,
+  gatePaths: true,
+  subdomain: true,
+  publicDomain: true,
+  frpServer: true,
+  frpPublicDomain: true,
+  frpServerPort: true,
+  frpProtocol: true,
+  frpToken: true,
+  frpProxyName: true,
+});
+const CommandOptionsSchema = TunnelOptionsSchema.extend({
+  ...TunnelRouteSchema.pick({ rewriteUpstreamHost: true }).shape,
+  ...TunnelInterceptorOptionsSchema.pick({ frpPath: true, frpStripPrefix: true }).shape,
+});
+type CommandOptions = z.output<typeof CommandOptionsSchema>;
 
-async function savedOptions(raw: TunnelOptions): Promise<TunnelOptions> {
-  if (!raw.routeStore) return raw;
-  if (!raw.subdomain)
-    throw new CommanderError(
-      1,
-      "tunnel.route-required",
-      "--subdomain is required with --route-store",
-    );
+function resolveCommandOptions(options: CommandOptions) {
+  const resolved = resolveTunnelOptions(options);
+  if (resolved.frp) {
+    resolved.frp = resolveFrpConfig({
+      ...resolved.frp,
+      path: options.frpPath,
+      stripPrefix: options.frpStripPrefix,
+    });
+  }
+  return resolved;
+}
+
+function requiredRouteStore(location: string | undefined): string {
+  if (location) return location;
+  throw new CommanderError(1, "tunnel.route-store-required", "--route-store is required");
+}
+
+async function savedOptions(raw: CommandOptions): Promise<CommandOptions> {
+  if (!raw.routeStore || !raw.subdomain) return raw;
   const store = await openTunnelStore(tunnelStoreConfig(raw.routeStore));
   try {
     const route = await store.route(raw.subdomain);
-    if (!route)
+    if (!route) {
+      if (raw.appPort !== undefined) return raw;
       throw new CommanderError(
         1,
         "tunnel.route-not-found",
         `No stored tunnel route for ${raw.subdomain}`,
       );
+    }
     const settings = await store.settings();
     return {
       ...raw,
+      rewriteUpstreamHost: raw.rewriteUpstreamHost ?? route.rewriteUpstreamHost,
       appPort: raw.appPort ?? route.appPort,
       publicDomain:
         raw.publicDomain ??
         route.publicDomain ??
-        (settings.portrServer ? `${route.subdomain}.${settings.portrServer}` : undefined),
+        (raw.portrServer || settings.portrServer
+          ? `${route.subdomain}.${raw.portrServer ?? settings.portrServer}`
+          : undefined),
       allow: raw.allow ?? (settings.authAllow ? [settings.authAllow] : undefined),
       portrServer: raw.portrServer ?? settings.portrServer,
     };
@@ -77,123 +106,114 @@ async function savedOptions(raw: TunnelOptions): Promise<TunnelOptions> {
   }
 }
 
-/**
- * A free loopback port, from the OS rather than a random guess: binding `0` and
- * reading back what was assigned is the only way to know the port is actually
- * available, so two tunnels can run side by side without colliding.
- */
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.on("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      const port = typeof address === "object" && address ? address.port : 0;
-      probe.close(() => (port > 0 ? resolve(port) : reject(new Error("no free port"))));
-    });
-  });
-}
-
-/**
- * Tie the wrapper's lifetime to its children: a child that exits takes the
- * wrapper down with its code. Core exec owns parent termination forwarding for
- * every spawned child. Without this a crashed app leaves a portr tunnel serving
- * a dead port, which looks like a hang rather than a failure.
- */
-function supervise(children: readonly ChildProcessResult[]): void {
-  let stopping = false;
-  const stop = (code: number): void => {
-    if (stopping) return;
-    stopping = true;
-    void Promise.allSettled(children.map((child) => child.shutdown())).then(() => {
-      process.exit(code);
-    });
-  };
-  for (const child of children) {
-    void child.on("exit", (code) => stop(code ?? 1));
-  }
-}
-
-async function run(raw: TunnelOptions, command: readonly string[]): Promise<void> {
+async function run(raw: CommandOptions, command: readonly string[]): Promise<void> {
   const [executable, ...args] = command;
-  const resolved = resolveTunnelOptions(await savedOptions(raw));
-  const children: ChildProcessResult[] = [];
-
-  // Two upstream modes:
-  //   - WRAP: a command after `--`. The wrapper spawns it on a private loopback
-  //     port and is the only thing that talks to it.
-  //   - ATTACH: no command, but `--app-port` names an already-running upstream
-  //     (e.g. a local reverse proxy). The gate fronts it without spawning a
-  //     child. This is what lets the gate sit on an interface in front of a
-  //     separately-supervised stack.
-  let appPort: number;
-  if (executable) {
-    appPort = resolved.appPort ?? (await freePort());
-    const app = spawn(executable, args, {
-      env: {
-        ...process.env,
-        DATABRICKS_APP_PORT: String(appPort),
-        PORT: String(appPort),
-        HOST: "127.0.0.1",
-      },
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-      terminateTimeout: 10_000,
-    });
-    children.push(app);
-  } else if (resolved.appPort) {
-    appPort = resolved.appPort;
-    logger.info("attaching gate to existing upstream", { appPort });
-  } else {
-    throw new CommanderError(
-      1,
-      "tunnel.no-upstream",
-      "no command given (pass it after `--`) and no --app-port to attach to",
-    );
-  }
-
-  // Dynamic import: the gate is the only thing here that needs AppKit + SMTP, so
-  // an `--insecure` run never loads either.
-  const gate = resolved.gate.insecure
-    ? undefined
-    : await (
-        await import("./app.ts")
-      ).startGateApp({
-        ...resolved.gateConfig,
-        publicDomain: resolved.gate.publicDomain ?? `localhost:${resolved.publicPort}`,
-      });
-  if (!gate) logger.warn("running OPEN - no gate is in front of this tunnel");
-
-  await startProxy({
-    publicPort: resolved.publicPort,
-    appPort,
-    gate,
-    forwardHeaders: resolved.gate.forwardHeaders,
-    gatePaths: resolved.gate.gatePaths,
-    brandName: resolved.gate.brandName,
-    passkeyNamePrefix: resolved.gate.passkeyNamePrefix,
-    bindHosts: resolved.bindHosts,
+  const options = await savedOptions(raw);
+  const resolved = resolveCommandOptions(options);
+  const clients: ProcessSupervisor[] = [];
+  let app: ChildProcessResult | undefined;
+  let gate: AuthGateApi | undefined;
+  let stopProxy: (() => Promise<void>) | undefined;
+  let portrConfigPath: string | undefined;
+  let resolveDone!: () => void;
+  const done = new Promise<void>((resolve) => {
+    resolveDone = resolve;
   });
+  const unsubscribe = onParentTerminationSignal(() => resolveDone());
+  try {
+    // Two upstream modes:
+    //   - WRAP: a command after `--`. The wrapper spawns it on a private loopback
+    //     port and is the only thing that talks to it.
+    //   - ATTACH: no command, but `--app-port` names an already-running upstream
+    //     (e.g. a local reverse proxy). The gate fronts it without spawning a
+    //     child. This is what lets the gate sit on an interface in front of a
+    //     separately-supervised stack.
+    let appPort: number;
+    if (executable) {
+      appPort =
+        resolved.appPort ?? (await getPort({ host: "127.0.0.1", exclude: [resolved.publicPort] }));
+      app = spawn(executable, args, {
+        env: {
+          ...process.env,
+          DATABRICKS_APP_PORT: String(appPort),
+          PORT: String(appPort),
+          HOST: "127.0.0.1",
+        },
+        stdin: "inherit",
+        stdout: "inherit",
+        stderr: "inherit",
+        terminateTimeout: 10_000,
+      });
+      void app.on("exit", (code) => {
+        process.exitCode = code ?? 1;
+        resolveDone();
+      });
+      void app.on("error", () => {
+        process.exitCode = 1;
+        resolveDone();
+      });
+    } else if (resolved.appPort) {
+      appPort = resolved.appPort;
+      logger.info("attaching gate to existing upstream", { appPort });
+    } else {
+      throw new CommanderError(
+        1,
+        "tunnel.no-upstream",
+        "no command given (pass it after `--`) and no --app-port to attach to",
+      );
+    }
 
-  if ((resolved.transport === "portr" || resolved.transport === "both") && resolved.portr) {
-    const portrEnv = await installPortr();
-    await writePortrConfig(resolved.portr, portrEnv);
-    children.push(startPortr(resolved.portr, portrEnv));
-  }
-  if ((resolved.transport === "frp" || resolved.transport === "both") && resolved.frp) {
-    const frpEnv = await installFrp();
-    const configPath = await writeFrpConfig(resolved.frp, frpEnv);
-    children.push(startFrp(resolved.frp, frpEnv, configPath));
-  }
-  const activeTunnelCount = children.length - (executable ? 1 : 0);
-  if (!activeTunnelCount) {
-    logger.info("no selected public tunnel is configured", {
-      transport: resolved.transport,
+    if (appPort === resolved.publicPort) throw new Error("Upstream and proxy ports must differ");
+    gate = resolved.gate.insecure
+      ? undefined
+      : await (
+          await import("./app.ts")
+        ).startGateApp({
+          ...resolved.gateConfig,
+          publicDomain:
+            resolved.gate.publicDomain ??
+            resolved.frp?.publicDomain ??
+            `localhost:${resolved.publicPort}`,
+          publicDomains: [
+            ...resolved.gate.publicDomains,
+            ...(resolved.frp ? [resolved.frp.publicDomain] : []),
+          ],
+        });
+    if (!gate) logger.warn("running OPEN - no gate is in front of this tunnel");
+
+    stopProxy = await startProxy({
       publicPort: resolved.publicPort,
+      appPort,
+      gate,
+      forwardHeaders: resolved.gate.forwardHeaders,
+      gatePaths: executable ? resolved.gate.gatePaths : ["/", ...resolved.gate.gatePaths],
+      brandName: resolved.gate.brandName,
+      passkeyNamePrefix: resolved.gate.passkeyNamePrefix,
+      bindHosts: resolved.bindHosts,
+      rewriteUpstreamHost: options.rewriteUpstreamHost,
     });
+
+    if ((resolved.transport === "portr" || resolved.transport === "both") && resolved.portr) {
+      const portrEnv = await installPortr();
+      portrConfigPath = await writePortrConfig(resolved.portr, portrEnv);
+      clients.push(supervisePortr(resolved.portr, portrEnv));
+    }
+    if ((resolved.transport === "frp" || resolved.transport === "both") && resolved.frp) {
+      clients.push(await startFrpTunnel(resolved.frp));
+    }
+    if (!clients.length) {
+      logger.info("no selected public tunnel is configured", {
+        transport: resolved.transport,
+        publicPort: resolved.publicPort,
+      });
+    }
+    await done;
+  } finally {
+    unsubscribe();
+    await Promise.allSettled(clients.map((client) => client.stop()));
+    await Promise.allSettled([stopProxy?.(), gate?.close(), app?.shutdown()]);
+    if (portrConfigPath) await rm(portrConfigPath, { force: true });
   }
-  supervise(children);
 }
 
 /** The `dbx tunnel` program. No side effects until parsed. */
@@ -202,8 +222,10 @@ export function buildProgram(name = "dbx tunnel"): Command {
     new Command()
       .name(name)
       .enablePositionalOptions()
-      .description("Front a command with a public tunnel and passwordless auth"),
-    TunnelOptionsSchema,
+      .description(
+        "Expose a local HTTP port or command through a public tunnel and passwordless auth",
+      ),
+    CommandOptionsSchema,
   );
 
   // `run` is the DEFAULT action as well as a named subcommand, preserving the old
@@ -212,33 +234,119 @@ export function buildProgram(name = "dbx tunnel"): Command {
   program
     .argument("[command...]", "the command to wrap, after `--`")
     .action(async (command: string[]) => {
-      await run(parseArgs(program, TunnelOptionsSchema), command);
+      await run(parseArgs(program, CommandOptionsSchema), command);
     });
 
   const runCommand = addArgs(
     program.command("run").description("Wrap a command (the default action)"),
-    TunnelOptionsSchema,
+    CommandOptionsSchema,
   );
   runCommand
     .argument("<command...>", "the command to wrap, after `--`")
     .action(async (command: string[]) => {
-      await run(parseArgs(runCommand, TunnelOptionsSchema), command);
+      await run(parseArgs(runCommand, CommandOptionsSchema), command);
     });
+
+  const httpCommand = addArgs(
+    program
+      .command("http")
+      .description("Expose an existing HTTP or WebSocket port without starting its application"),
+    CommandOptionsSchema,
+  );
+  httpCommand.argument("<app-port>", "Local upstream port").action(async (appPort: string) => {
+    const options = parseArgs(httpCommand, CommandOptionsSchema);
+    const upstreamPort = TunnelRouteSchema.shape.appPort.parse(Number(appPort));
+    await run(
+      {
+        ...options,
+        appPort: upstreamPort,
+        port: options.port ?? (await getPort({ host: "127.0.0.1", exclude: [upstreamPort] })),
+      },
+      [],
+    );
+  });
 
   // Worth its own command: the most common failure is a tunnel that silently
   // does nothing because no token or domain resolved, and this prints exactly
   // what would happen without starting anything.
   const statusCommand = addArgs(
     program.command("status").description("Resolve the configuration and print it"),
-    TunnelOptionsSchema,
+    CommandOptionsSchema,
   );
   statusCommand.action(async () => {
-    const resolved = resolveTunnelOptions(
-      await savedOptions(parseArgs(statusCommand, TunnelOptionsSchema)),
+    const resolved = resolveCommandOptions(
+      await savedOptions(parseArgs(statusCommand, CommandOptionsSchema)),
     );
     process.stdout.write(
       `${JSON.stringify({ ...resolved, portr: resolved.portr ? { ...resolved.portr, tokenConfigured: !!resolved.portr.token, token: undefined } : undefined, frp: resolved.frp ? { ...resolved.frp, tokenConfigured: !!resolved.frp.token, token: undefined } : undefined }, null, 2)}\n`,
     );
+  });
+
+  const registerCommand = addArgs(
+    program
+      .command("register")
+      .description("Save an upstream port for the multi-route tunnel service")
+      .argument("<subdomain>", "Portr subdomain")
+      .argument("<app-port>", "Local upstream port"),
+    RegisterOptionsSchema,
+  );
+  registerCommand.action(async (subdomain: string, appPort: string) => {
+    const options = parseArgs(registerCommand, RegisterOptionsSchema);
+    const store = await openTunnelStore(tunnelStoreConfig(requiredRouteStore(options.routeStore)));
+    try {
+      await store.put(
+        TunnelRouteSchema.parse({
+          subdomain,
+          appPort: Number(appPort),
+          publicDomain: options.publicDomain,
+          rewriteUpstreamHost: options.rewriteUpstreamHost,
+        }),
+      );
+    } finally {
+      await store.close();
+    }
+  });
+
+  const unregisterCommand = addArgs(
+    program
+      .command("unregister")
+      .description("Remove a saved Portr route")
+      .argument("<subdomain>", "Portr subdomain"),
+    RouteStoreOptionsSchema,
+  );
+  unregisterCommand.action(async (subdomain: string) => {
+    const options = parseArgs(unregisterCommand, RouteStoreOptionsSchema);
+    const store = await openTunnelStore(tunnelStoreConfig(requiredRouteStore(options.routeStore)));
+    try {
+      await store.delete(TunnelRouteSchema.shape.subdomain.parse(subdomain));
+    } finally {
+      await store.close();
+    }
+  });
+
+  const routesCommand = addArgs(
+    program.command("routes").description("List saved Portr routes"),
+    RouteStoreOptionsSchema,
+  );
+  routesCommand.action(async () => {
+    const options = parseArgs(routesCommand, RouteStoreOptionsSchema);
+    const store = await openTunnelStore(tunnelStoreConfig(requiredRouteStore(options.routeStore)));
+    try {
+      process.stdout.write(`${JSON.stringify(await store.routes(), null, 2)}\n`);
+    } finally {
+      await store.close();
+    }
+  });
+
+  const serveCommand = addArgs(
+    program.command("serve").description("Keep every saved Portr route registered and retried"),
+    ServeOptionsSchema,
+  );
+  serveCommand.action(async () => {
+    const options = parseArgs(serveCommand, ServeOptionsSchema);
+    await (
+      await import("./routes.ts")
+    ).serveRoutes(requiredRouteStore(options.routeStore), undefined, options);
   });
 
   program

@@ -139,6 +139,7 @@ export const CLI_UI_PACKAGE_SPECS = [
     description: "React controls for the app Lakebox, user services, and metrics",
     workspaceDeps: ["shared-core", "shared-lakebox", "ui"],
     catalogDeps: ["@databricks/appkit-ui", "eventsource-parser", "lucide-react"],
+    devDeps: ["happy-dom@^21.0.4"],
   },
   {
     identifier: "demo",
@@ -149,6 +150,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "appkit-lakebox",
       "appkit-mastra",
       "appkit-memory",
+      "appkit-tunnel",
       "appkit-web-search",
       "core",
       "databricks",

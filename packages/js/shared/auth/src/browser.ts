@@ -16,6 +16,8 @@ import { emailOTPClient } from "better-auth/client/plugins";
 import {
   AUTH_BASE_PATH,
   type AuthStatus,
+  authLogoutResultSchema,
+  authStatusSchema,
   passkeyDisplayName as formatPasskeyDisplayName,
 } from "./auth.ts";
 
@@ -43,35 +45,6 @@ function browserClient(signal?: AbortSignal) {
 }
 
 const client = browserClient();
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
-function authStatus(value: unknown): AuthStatus {
-  const item = record(value);
-  if (
-    !item ||
-    typeof item.authenticated !== "boolean" ||
-    typeof item.enabled !== "boolean" ||
-    (item.email !== undefined && typeof item.email !== "string") ||
-    (item.passkeysEnabled !== undefined && typeof item.passkeysEnabled !== "boolean") ||
-    (item.passkeyNamePrefix !== undefined && typeof item.passkeyNamePrefix !== "string")
-  ) {
-    throw new Error("Auth status returned an invalid response");
-  }
-  return {
-    authenticated: item.authenticated,
-    enabled: item.enabled,
-    ...(typeof item.email === "string" ? { email: item.email } : {}),
-    ...(typeof item.passkeysEnabled === "boolean" ? { passkeysEnabled: item.passkeysEnabled } : {}),
-    ...(typeof item.passkeyNamePrefix === "string"
-      ? { passkeyNamePrefix: item.passkeyNamePrefix }
-      : {}),
-  };
-}
 
 /** A cancellable passkey request and WebAuthn ceremony. */
 export interface PasskeyOperation {
@@ -171,7 +144,9 @@ export function cancelPasskeyOperation(): void {
 export async function getAuthStatus(): Promise<AuthStatus> {
   const response = await fetch(`${AUTH_BASE_PATH}/status`, { credentials: "include" });
   if (!response.ok) throw new Error(`Auth status failed with ${response.status}`);
-  return authStatus(await response.json());
+  const result = authStatusSchema.safeParse(await response.json());
+  if (!result.success) throw new Error("Auth status returned an invalid response");
+  return result.data;
 }
 
 /** End the current browser session and follow the server's same-origin redirect. */
@@ -180,9 +155,9 @@ export async function logout(): Promise<boolean> {
     method: "POST",
     credentials: "include",
   });
-  const result = record(await response.json());
-  if (!response.ok || result?.ok !== true || typeof result.redirectTo !== "string") return false;
-  browserLocation()?.assign(result.redirectTo);
+  const result = authLogoutResultSchema.safeParse(await response.json());
+  if (!response.ok || !result.success || !result.data.ok) return false;
+  browserLocation()?.assign(result.data.redirectTo);
   return true;
 }
 

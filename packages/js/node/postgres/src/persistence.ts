@@ -30,15 +30,11 @@ export interface TopicBusPersistenceOptions {
   provision?: boolean;
 }
 /** Complete persistence settings after defaults are applied. */
-export interface ResolvedTopicBusPersistenceOptions {
-  schema: string;
-  scope: TopicPersistenceScope;
-  tables: Record<TopicPersistenceScope, string>;
-  ttl: DurationInput | false;
-  payload: "envelope" | "pointer";
-  cleanupBatchSize: number;
-  provision: boolean;
-}
+export type ResolvedTopicBusPersistenceOptions = Required<
+  Omit<TopicBusPersistenceOptions, "tables">
+> & {
+  tables: Required<NonNullable<TopicBusPersistenceOptions["tables"]>>;
+};
 /** Persisted topic message plus replay cursor, scope, and expiry metadata. */
 export interface StoredTopicMessage<TBody extends SerializableValue = SerializableValue> {
   cursor: string;

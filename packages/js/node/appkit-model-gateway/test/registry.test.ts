@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { WorkspaceClient } from "@databricks/appkit";
 
 import { DatabricksModelRegistry } from "../src/registry.ts";
+
+const previousCatalogPath = process.env.DBX_MODEL_CATALOG_PATH;
+before(() => {
+  process.env.DBX_MODEL_CATALOG_PATH = fileURLToPath(
+    new URL("../../model/test/fixtures/model-catalog/catalog.json", import.meta.url),
+  );
+});
+after(() => {
+  if (previousCatalogPath === undefined) delete process.env.DBX_MODEL_CATALOG_PATH;
+  else process.env.DBX_MODEL_CATALOG_PATH = previousCatalogPath;
+});
 
 describe("DatabricksModelRegistry system-model preference", () => {
   it("prefers system endpoints only for non-exact resolution when enabled", async () => {

@@ -154,6 +154,7 @@ function probe(
     }
     delete env.DBX_TOOLS_CONFIG_BUNDLE;
     delete env.NODE_ENV;
+    env.DBX_TOOLS_DATABRICKS_APP_ENV = "false";
     if (options.ambientProfile) env.DATABRICKS_CONFIG_PROFILE = options.ambientProfile;
     if (options.profile) env.PROBE_BUNDLE_PROFILE = options.profile;
     env.PATH = `${bin}:${process.env.PATH ?? ""}`;

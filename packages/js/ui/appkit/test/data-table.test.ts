@@ -16,7 +16,7 @@ describe("DataTable", () => {
       { accessorKey: "status", header: "Status" },
     ];
     const html = renderToStaticMarkup(
-      createElement(DataTable, {
+      createElement(DataTable<{ id: string; name: string; status: string }>, {
         id: "test",
         columns,
         data: [{ id: "one", name: "First", status: "Ready" }],

@@ -4,12 +4,27 @@ import { defaultBrandContext, parseBrandContext } from "@dbx-tools/shared-core";
 import { dbxToolsEmailAssetDataUrls } from "../src/generated/assets.ts";
 import {
   defaultEmailBrand,
+  EmailBrandSchema,
   emailBrandFromContext,
   normalizeEmailMarkdown,
   resolveEmailBrand,
 } from "../src/template.tsx";
 
 describe("email template brand", () => {
+  it("validates the serialized brand without inserting render-time defaults", () => {
+    assert.deepEqual(
+      EmailBrandSchema.parse({ accent: "#123456", fontFamily: "Arial", extra: "ignored" }),
+      { accent: "#123456", fontFamily: "Arial" },
+    );
+    assert.deepEqual(EmailBrandSchema.parse(defaultEmailBrand), defaultEmailBrand);
+    assert.equal(EmailBrandSchema.safeParse({ accent: "#123456" }).success, false);
+    assert.equal(
+      EmailBrandSchema.safeParse({ accent: "#123456", fontFamily: "Arial", monoFontFamily: 7 })
+        .success,
+      false,
+    );
+  });
+
   it("projects the repository brand into email-safe defaults", () => {
     assert.equal(defaultEmailBrand.accent, defaultBrandContext.colors.primary);
     assert.equal(defaultEmailBrand.background, defaultBrandContext.colors.surface);

@@ -7,7 +7,7 @@ import path, { join } from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import type { Span, TracerProvider } from "@opentelemetry/api";
+import { INVALID_SPAN_CONTEXT, trace, type Span, type TracerProvider } from "@opentelemetry/api";
 
 import {
   applyConfiguredOtlpEndpoints,
@@ -93,12 +93,11 @@ describe("AppKit HTTP telemetry", () => {
 
   it("stamps forwarded email or user id onto native request spans", () => {
     const attributes = new Map<string, unknown>();
-    const span = {
-      setAttribute(name: string, value: unknown) {
-        attributes.set(name, value);
-        return span;
-      },
-    } as Span;
+    const span = trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
+    span.setAttribute = (name, value) => {
+      attributes.set(name, value);
+      return span;
+    };
 
     stampHttpTraceUser(span, {
       headers: {
@@ -115,7 +114,8 @@ describe("AppKit HTTP telemetry", () => {
 
   it("excludes only outgoing requests without a recording parent span", () => {
     assert.equal(excludeUnparentedOutgoingHttpTelemetry(), true);
-    const span = { isRecording: () => true } as Span;
+    const span = trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
+    span.isRecording = () => true;
     assert.equal(excludeUnparentedOutgoingHttpTelemetry(undefined, span), false);
   });
 
@@ -158,18 +158,12 @@ describe("AppKit HTTP telemetry", () => {
       assert.equal(filter(request("/api/mastra/chat/support")), false);
       assert.equal(outgoingFilter({ path: "/telemetry-ext" }), true);
       assert.equal(outgoingFilter({ path: "/api/2.0/serving-endpoints" }), false);
-      spanHook(
-        {
-          updateName() {
-            return this;
-          },
-          setAttribute(name: string, value: unknown) {
-            attributes.set(name, value);
-            return this;
-          },
-        } as Span,
-        request("/api/chat"),
-      );
+      const span = trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
+      span.setAttribute = (name, value) => {
+        attributes.set(name, value);
+        return span;
+      };
+      spanHook(span, request("/api/chat"));
       assert.equal(attributes.get("test.user"), "ada");
     } finally {
       instrumentation.setConfig(original);
@@ -189,12 +183,14 @@ describe("AppKit HTTP telemetry", () => {
     };
     const manager = loaded.TelemetryManager.getInstance();
     const original = manager.tracerProvider;
-    const expected = {} as Span;
+    const expected = trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
     try {
       const provider = await deferredNativeTracerProvider();
       const tracer = provider.getTracer("test");
+      const delegate = trace.getTracer("test-delegate");
+      delegate.startSpan = () => expected;
       manager.tracerProvider = {
-        getTracer: () => ({ startSpan: () => expected }) as never,
+        getTracer: () => delegate,
       };
       assert.equal(tracer.startSpan("span"), expected);
     } finally {

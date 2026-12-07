@@ -18,6 +18,8 @@ describe("task CLI integration", () => {
     fixtures.push(cwd);
     writeFileSync(join(cwd, ".env"), "DBX_TOOLS_PROJEN_FIXTURE_TASK_WATCH=true\n");
     const previous = process.cwd();
+    const previousAppEnv = process.env.DBX_TOOLS_DATABRICKS_APP_ENV;
+    process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "false";
     process.chdir(cwd);
     try {
       const schema = z.object({
@@ -28,6 +30,8 @@ describe("task CLI integration", () => {
       assert.deepEqual(await taskOptions(command, schema, []), { watch: true });
     } finally {
       process.chdir(previous);
+      if (previousAppEnv === undefined) delete process.env.DBX_TOOLS_DATABRICKS_APP_ENV;
+      else process.env.DBX_TOOLS_DATABRICKS_APP_ENV = previousAppEnv;
     }
   });
 

@@ -30,7 +30,7 @@ export type DatabricksImageModel = Extract<ImageModel, { readonly specificationV
 
 /** Inputs required to construct one request-scoped Databricks language model. */
 export interface DatabricksLanguageModelOptions {
-  /** Resolved Databricks serving endpoint id. */
+  /** Resolved Databricks serving endpoint or Unity Gateway model-service id. */
   modelId: string;
   /** Native protocol used to invoke the endpoint. */
   protocol: DatabricksLanguageModelProtocol;
@@ -41,22 +41,13 @@ export interface DatabricksLanguageModelOptions {
   /** Provider-options namespace. Defaults to `openai` or `anthropic`. */
   providerName?: string;
   /** Fetch implementation used by the provider. */
-  fetch?: typeof globalThis.fetch;
+  fetch?: (
+    ...arguments_: Parameters<NonNullable<Parameters<typeof createOpenResponses>[0]["fetch"]>>
+  ) => ReturnType<NonNullable<Parameters<typeof createOpenResponses>[0]["fetch"]>>;
 }
 
 /** Inputs required to construct one request-scoped Databricks image model. */
-export interface DatabricksImageModelOptions {
-  /** Resolved Databricks endpoint or Unity Gateway model-service id. */
-  modelId: string;
-  /** Databricks workspace host. */
-  host: string;
-  /** Fresh request-scoped Databricks authentication headers. */
-  headers: Readonly<Record<string, string>>;
-  /** Provider namespace used for telemetry. */
-  providerName?: string;
-  /** Fetch implementation used by the provider. */
-  fetch?: typeof globalThis.fetch;
-}
+export type DatabricksImageModelOptions = Omit<DatabricksLanguageModelOptions, "protocol">;
 
 const GeminiInlineDataSchema = z
   .object({
@@ -263,7 +254,7 @@ function greatestCommonDivisor(left: number, right: number): number {
 
 async function imageFileData(
   file: NonNullable<Parameters<DatabricksImageModel["doGenerate"]>[0]["files"]>[number],
-  fetcher: typeof globalThis.fetch,
+  fetcher: NonNullable<DatabricksImageModelOptions["fetch"]>,
   signal: AbortSignal | undefined,
 ): Promise<z.infer<typeof GeminiInlineDataSchema>> {
   if (file.type === "file") {
@@ -366,26 +357,30 @@ const emptyToolInputMiddleware: LanguageModelMiddleware = {
 
 /** Build a provider-local fetch that materializes empty Anthropic tool arguments. */
 export function createDatabricksAnthropicFetch(
-  fetcher: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
+  fetcher: NonNullable<DatabricksLanguageModelOptions["fetch"]> = globalThis.fetch,
 ): typeof globalThis.fetch {
-  return (async (input, init) => {
-    const response = await fetcher(input, init);
-    const contentType = response.headers.get("content-type") ?? "";
-    if (!contentType.includes("text/event-stream") || !response.body) return response;
-    return rebuildServingResponse(response, repairAnthropicResponseStream(response.body));
-  }) as typeof globalThis.fetch;
+  return new Proxy(globalThis.fetch, {
+    apply: async (_target, _receiver, [input, init]: Parameters<typeof globalThis.fetch>) => {
+      const response = await fetcher(input, init);
+      const contentType = response.headers.get("content-type") ?? "";
+      if (!contentType.includes("text/event-stream") || !response.body) return response;
+      return rebuildServingResponse(response, repairAnthropicResponseStream(response.body));
+    },
+  });
 }
 
 /** Build a provider-local fetch that repairs completed Responses streams. */
 export function createDatabricksResponsesFetch(
-  fetcher: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
+  fetcher: NonNullable<DatabricksLanguageModelOptions["fetch"]> = globalThis.fetch,
 ): typeof globalThis.fetch {
-  return (async (input, init) => {
-    const response = await fetcher(input, init);
-    const contentType = response.headers.get("content-type") ?? "";
-    if (!contentType.includes("text/event-stream") || !response.body) return response;
-    return rebuildServingResponse(response, repairResponsesResponseStream(response.body));
-  }) as typeof globalThis.fetch;
+  return new Proxy(globalThis.fetch, {
+    apply: async (_target, _receiver, [input, init]: Parameters<typeof globalThis.fetch>) => {
+      const response = await fetcher(input, init);
+      const contentType = response.headers.get("content-type") ?? "";
+      if (!contentType.includes("text/event-stream") || !response.body) return response;
+      return rebuildServingResponse(response, repairResponsesResponseStream(response.body));
+    },
+  });
 }
 
 /**
@@ -393,16 +388,18 @@ export function createDatabricksResponsesFetch(
  * requests and responses without patching `globalThis.fetch`.
  */
 export function createDatabricksServingFetch(
-  fetcher: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
+  fetcher: NonNullable<DatabricksLanguageModelOptions["fetch"]> = globalThis.fetch,
   host?: string,
   modelId?: string,
 ): typeof globalThis.fetch {
-  return (async (input, init) => {
-    const rewritten = await rewriteServingRequest(input, init, modelId);
-    const routed = routeServingChatRequest(rewritten, host, modelId);
-    const response = await fetcher(routed.input, routed.init);
-    return repairServingResponse(response);
-  }) as typeof globalThis.fetch;
+  return new Proxy(globalThis.fetch, {
+    apply: async (_target, _receiver, [input, init]: Parameters<typeof globalThis.fetch>) => {
+      const rewritten = await rewriteServingRequest(input, init, modelId);
+      const routed = routeServingChatRequest(rewritten, host, modelId);
+      const response = await fetcher(routed.input, routed.init);
+      return repairServingResponse(response);
+    },
+  });
 }
 
 function routeServingChatRequest(
@@ -411,7 +408,13 @@ function routeServingChatRequest(
   configuredModelId: string | undefined,
 ): Pick<Awaited<ReturnType<typeof rewriteServingRequest>>, "input" | "init"> {
   if (!host) return request;
-  const current = new Request(request.input, request.init);
+  const current =
+    request.input instanceof Request
+      ? new Request(request.input, request.init)
+      : new Request(
+          request.input instanceof URL ? request.input.href : request.input,
+          request.init,
+        );
   if (!current.url.endsWith(`/${invoke.CHAT_COMPLETIONS_PATH}`)) return request;
   const model = trimToNull(parseRecord(request.body)?.model) ?? trimToNull(configuredModelId);
   if (!model) return request;

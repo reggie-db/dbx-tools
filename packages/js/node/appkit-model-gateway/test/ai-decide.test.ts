@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import type { WorkspaceClient } from "@databricks/appkit";
+import { createWorkspaceClient, type WorkspaceClient } from "@databricks/appkit";
 import { ModelClass, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
@@ -315,8 +315,12 @@ describe("AiDecideRouterService", () => {
     const first = new AiDecideRouterService(invoke, probeStore);
     const second = new AiDecideRouterService(invoke, probeStore);
 
-    assert.equal(await first.isEnabled(endpoints, { config: {} } as WorkspaceClient), true);
-    assert.equal(await second.isEnabled(endpoints, { config: {} } as WorkspaceClient), true);
+    const client = createWorkspaceClient({
+      host: "https://ai-decide-cache.example.com",
+      token: "test-token",
+    });
+    assert.equal(await first.isEnabled(endpoints, client), true);
+    assert.equal(await second.isEnabled(endpoints, client), true);
     assert.equal(calls, 2);
     first.dispose();
     second.dispose();

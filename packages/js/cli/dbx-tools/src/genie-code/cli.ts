@@ -7,16 +7,12 @@
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import { Command } from "commander";
 
-import { GenieCodeOptionsSchema, type GenieCodeOptions } from "./options.ts";
+import { GenieCodeOptionsSchema } from "./options.ts";
 import { runGenieCode } from "./runtime.ts";
 
 /** Injectable managed Genie execution boundary for parser tests and embedding. */
 export interface GenieCodeCliDependencies {
-  run(input: {
-    cwd: string;
-    genieArgs: readonly string[];
-    options: GenieCodeOptions;
-  }): Promise<void>;
+  run: typeof runGenieCode;
 }
 
 const DEFAULT_DEPENDENCIES: GenieCodeCliDependencies = {

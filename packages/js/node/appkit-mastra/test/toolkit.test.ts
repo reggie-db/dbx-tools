@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { Plugin, toPlugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
+import { Plugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
 import type { AgentToolDefinition, ToolkitEntry } from "@databricks/appkit/beta";
-import { createTestPlugin, createTestPluginContext } from "@databricks/appkit/testing";
+import { createTestPluginContext } from "@databricks/appkit/testing";
 import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
 import { TOOL_PROGRESS_PART_TYPE } from "@dbx-tools/shared-mastra";
 import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-context";
-import type { Tool } from "@mastra/core/tools";
+import { ToolStream, type Tool } from "@mastra/core/tools";
+import { PostgresStore } from "@mastra/pg";
 import { describe, it } from "vitest";
 
 import { buildAgents, type MastraTools } from "../src/agents.ts";
+import { createMemoryBuilder } from "../src/memory.ts";
 import { MASTRA_ORIGIN_KEY } from "../src/request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "../src/serving.ts";
 
@@ -29,7 +31,7 @@ class RecordsPlugin extends Plugin<RecordsPluginConfig> {
     name: "records",
     displayName: "Records",
     description: "Toolkit test fixture",
-    stability: "stable",
+    stability: "ga",
     resources: { required: [], optional: [] },
   } satisfies PluginManifest<"records">;
 
@@ -67,7 +69,7 @@ class MemoryToolkitPlugin extends Plugin {
     name: "memory",
     displayName: "Memory",
     description: "Async toolkit test fixture",
-    stability: "stable",
+    stability: "ga",
     resources: { required: [], optional: [] },
   } satisfies PluginManifest<"memory">;
 
@@ -97,18 +99,9 @@ class MemoryToolkitPlugin extends Plugin {
   }
 }
 
-const recordsPlugin = toPlugin(RecordsPlugin);
-const memoryPlugin = toPlugin(MemoryToolkitPlugin);
-
 describe("AppKit toolkit adaptation", () => {
   it("adapts native ToolProvider definitions with options and context", async () => {
-    const calls: Array<{
-      name: string;
-      args: unknown;
-      model?: string;
-      origin?: string;
-      resourceId?: string;
-    }> = [];
+    const calls: NonNullable<RecordsPluginConfig["calls"]> = [];
     const definitions: AgentToolDefinition[] = [
       {
         name: "lookup",
@@ -134,7 +127,7 @@ describe("AppKit toolkit adaptation", () => {
       },
     ];
     const fixture = createTestPluginContext();
-    await fixture.attach(createTestPlugin(recordsPlugin, { definitions, calls }));
+    await fixture.attach(new RecordsPlugin({ definitions, calls }));
     let tools: MastraTools = {};
 
     await buildAgents({
@@ -153,10 +146,7 @@ describe("AppKit toolkit adaptation", () => {
         },
       },
       context: fixture.ctx,
-      memoryBuilder: {
-        forAgent: () => undefined,
-        instanceStorage: () => ({}),
-      } as never,
+      memoryBuilder: createMemoryBuilder({}),
       log: logger("test/toolkit"),
     });
 
@@ -168,16 +158,23 @@ describe("AppKit toolkit adaptation", () => {
     requestContext.set(MASTRA_RESOLVED_MODEL_KEY, "databricks-gpt-6-1-sol");
     requestContext.set(MASTRA_ORIGIN_KEY, "https://dbx-tools-demo.example.databricksapps.com");
     const progress: unknown[] = [];
+    assert.ok(tool.execute);
     await tool.execute(
       { id: "record-1" },
       {
-        agent: { toolCallId: "tool-7" },
+        agent: {
+          agentId: "analyst",
+          toolCallId: "tool-7",
+          messages: [],
+          suspend: async () => {},
+        },
         requestContext,
-        writer: {
-          async custom(part: unknown) {
+        writer: new ToolStream(
+          { prefix: "tool", callId: "tool-7", name: "find_record", runId: "run-7" },
+          async (part) => {
             progress.push(part);
           },
-        },
+        ),
       },
     );
     assert.deepEqual(calls, [
@@ -207,7 +204,7 @@ describe("AppKit toolkit adaptation", () => {
 
   it("awaits asynchronous toolkit providers without gating routine writes", async () => {
     const fixture = createTestPluginContext();
-    await fixture.attach(createTestPlugin(memoryPlugin));
+    await fixture.attach(new MemoryToolkitPlugin({}));
     let tools: MastraTools = {};
 
     await buildAgents({
@@ -223,20 +220,24 @@ describe("AppKit toolkit adaptation", () => {
         },
       },
       context: fixture.ctx,
-      memoryBuilder: {
-        forAgent: () => undefined,
-        instanceStorage: () => ({}),
-      } as never,
+      memoryBuilder: createMemoryBuilder({}),
       log: logger("test/toolkit"),
     });
 
     assert.notEqual((tools.save as Tool).requireApproval, true);
   });
 
-  it("requires approval for explicit destructive annotations", async () => {
+  it("requires approval for explicit destructive annotations", async (test) => {
+    const storage = new PostgresStore({
+      id: "toolkit-approval",
+      connectionString: "postgresql://127.0.0.1:1/test",
+    });
+    test.onTestFinished(() => storage.close());
+    const memoryBuilder = createMemoryBuilder({});
+    memoryBuilder.instanceStorage = () => storage;
     const fixture = createTestPluginContext();
     await fixture.attach(
-      createTestPlugin(recordsPlugin, {
+      new RecordsPlugin({
         definitions: [
           {
             name: "delete",
@@ -268,10 +269,7 @@ describe("AppKit toolkit adaptation", () => {
         },
       },
       context: fixture.ctx,
-      memoryBuilder: {
-        forAgent: () => undefined,
-        instanceStorage: () => ({}),
-      } as never,
+      memoryBuilder,
       log: logger("test/toolkit"),
     });
 

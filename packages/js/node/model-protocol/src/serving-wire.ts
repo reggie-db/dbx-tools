@@ -71,7 +71,10 @@ export async function rewriteServingRequest(
   init?: Parameters<typeof fetch>[1],
   configuredModelId?: string,
 ): Promise<RewrittenServingRequest> {
-  const request = new Request(input, init);
+  const request =
+    input instanceof Request
+      ? new Request(input, init)
+      : new Request(input instanceof URL ? input.href : input, init);
   const body = await request.clone().text();
   const rewritten = rewriteServingBody(body, configuredModelId);
   if (rewritten === body) return { input, init, body };

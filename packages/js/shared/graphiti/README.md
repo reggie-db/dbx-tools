@@ -7,7 +7,7 @@ defaults, and environment parser without loading the Graphiti runtime.
 ## Resolve runtime options
 
 ```ts
-import { resolveGraphitiOptions } from "@dbx-tools/shared-graphiti/options";
+import { resolveGraphitiOptions } from "@dbx-tools/shared-graphiti";
 
 const options = resolveGraphitiOptions({
   profile: "MY-PROFILE",
@@ -24,7 +24,7 @@ and dimensions from live model metadata.
 Resolve supported environment names without reading global process state:
 
 ```ts
-import { graphitiOptionsFromEnvironment } from "@dbx-tools/shared-graphiti/options";
+import { graphitiOptionsFromEnvironment } from "@dbx-tools/shared-graphiti";
 
 const options = graphitiOptionsFromEnvironment({
   DATABRICKS_CONFIG_PROFILE: "MY-PROFILE",

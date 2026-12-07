@@ -21,7 +21,7 @@ import { sleep } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { compileWithBun } from "./_compile.ts";
 import { readServiceDefinition, writeServiceDefinition } from "./_config.ts";
-import { requestServiceControl } from "./_control.ts";
+import { requestServiceControl, ServiceControlResponseSchema } from "./_control.ts";
 import { resolveServicePackage, type ServicePackage } from "./_package.ts";
 import {
   defaultRuntimeContext,
@@ -54,42 +54,20 @@ const POLL_INTERVAL_MILLISECONDS = 100;
 
 /** Compile one TypeScript or JavaScript entrypoint into a standalone executable. */
 export type CliServiceCompiler = (
-  entrypoint: string,
-  output: string,
-  workingDirectory: string,
-  external?: readonly string[],
-) => Promise<void>;
+  entrypoint: Parameters<typeof compileWithBun>[1],
+  output: Parameters<typeof compileWithBun>[2],
+  workingDirectory: Parameters<typeof compileWithBun>[3],
+  external?: Parameters<typeof compileWithBun>[4],
+) => ReturnType<typeof compileWithBun>;
 
 /** Install one service's exact external runtime dependencies into the dbx-tools home. */
-export type CliServiceRuntimeInstaller = (
-  bunExecutable: string,
-  directory: string,
-  dependencies: Readonly<Record<string, string>>,
-  owner: string,
-) => Promise<void>;
+export type CliServiceRuntimeInstaller = typeof installServiceRuntime;
 
 /** Install a Python package into a service-owned uv environment. */
-export type CliServicePythonInstaller = (
-  uvExecutable: string,
-  directory: string,
-  packageSpecifiers: readonly string[],
-  python: string,
-  platform: NodeJS.Platform,
-  offline: boolean,
-) => Promise<string>;
+export type CliServicePythonInstaller = typeof installServicePythonPackage;
 
 /** Host runtime overrides for tests, embedded distributions, and nonstandard homes. */
-export interface CliServiceRuntimeOptions {
-  /** Operating system used for configuration and startup registration. */
-  readonly platform?: NodeJS.Platform;
-  /** Environment used to locate platform configuration directories. */
-  readonly environment?: Readonly<NodeJS.ProcessEnv>;
-  /** Home directory used when platform environment variables are absent. */
-  readonly homeDirectory?: string;
-  /** Temporary directory used for the local control socket. */
-  readonly temporaryDirectory?: string;
-  /** Current user ID used for platform login registration. */
-  readonly userId?: number;
+export interface CliServiceRuntimeOptions extends Partial<ServiceRuntimeContext> {
   /** Shared dbx-tools home containing installed service binaries. */
   readonly globalHomeDirectory?: string;
   /** Package-provided Bun executable override. */
@@ -134,38 +112,26 @@ export const CliServiceInstallOptionsSchema = z
 /** Options controlling service installation. */
 export type CliServiceInstallOptions = z.input<typeof CliServiceInstallOptionsSchema>;
 
+export const CliServiceStatusSchema = ServiceControlResponseSchema.unwrap()
+  .partial({ pid: true })
+  .extend({
+    installed: z.boolean().describe("Whether the serialized service definition exists."),
+    running: z.boolean().describe("Whether the tray host answered its local control socket."),
+  })
+  .readonly()
+  .describe("Current installation and process state for a system-tray service.");
+
 /** Current installation and process state for a system-tray service. */
-export interface CliServiceStatus {
-  /** Whether the serialized service definition exists. */
-  readonly installed: boolean;
-  /** Whether the tray host answered its local control socket. */
-  readonly running: boolean;
-  /** Tray host process ID when running. */
-  readonly pid?: number;
-  /** Managed child process ID when the definition includes a command. */
-  readonly servicePid?: number;
-}
+export type CliServiceStatus = z.infer<typeof CliServiceStatusSchema>;
 
 /** Lifecycle contract consumed by CLI command builders. */
-export interface CliServiceLifecycle {
-  /** Install the login entry and optionally start the service. */
-  install(options?: CliServiceInstallOptions): Promise<void>;
-  /** Start the installed service when it is not already running. */
-  start(): Promise<void>;
-  /** Stop the running tray host and its managed child process. */
-  stop(): Promise<void>;
-  /** Stop and start the installed service. */
-  restart(): Promise<void>;
-  /** Return the managed service process log path. */
-  logPath(): string;
-  /** Stop the service and remove its login entry and package-owned state. */
-  uninstall(): Promise<void>;
-  /** Read the current installation and process state. */
-  status(): Promise<CliServiceStatus>;
-}
+export type CliServiceLifecycle = Pick<
+  CliService,
+  "install" | "start" | "stop" | "restart" | "logPath" | "uninstall" | "status"
+>;
 
 /** Cross-platform lifecycle manager for one system-tray user service. */
-export class CliService implements CliServiceLifecycle {
+export class CliService {
   readonly definition: CliServiceDefinition;
 
   private readonly runtime: ServiceRuntimeContext;
@@ -349,7 +315,7 @@ export class CliService implements CliServiceLifecycle {
     const paths = resolveServicePaths(this.definition, this.runtime);
     const installed = existsSync(paths.configFile);
     const response = await requestServiceControl(paths.controlAddress, "status");
-    return {
+    return CliServiceStatusSchema.parse({
       installed,
       running: response !== undefined,
       ...(response
@@ -358,7 +324,7 @@ export class CliService implements CliServiceLifecycle {
             ...(response.servicePid ? { servicePid: response.servicePid } : {}),
           }
         : {}),
-    };
+    });
   }
 
   private launch(executable: string, configFile: string): ServiceLaunch {

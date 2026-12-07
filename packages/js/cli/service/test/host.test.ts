@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { chmod, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -353,7 +355,7 @@ describe("CLI service host", () => {
     assert.equal((await readFile(runs, "utf8")).split("\n").filter(Boolean).length, 1);
   });
 
-  it("stops the managed command and its descendants", async () => {
+  it("stops the managed command and its descendants with an idle control peer", async () => {
     const root = await mkdtemp(join(tmpdir(), "dbx-tools-cli-service-host-"));
     const statePath = join(root, "process-tree.json");
     const runtime = {
@@ -384,17 +386,24 @@ describe("CLI service host", () => {
     );
 
     let tree: { parentPid: number; childPid: number } | undefined;
+    let idle: Socket | undefined;
     try {
       await host.start();
       tree = await readProcessTree(statePath);
       assert.equal(processExists(tree.parentPid), true);
       assert.equal(processExists(tree.childPid), true);
 
+      idle = connect(paths.controlAddress);
+      await once(idle, "connect");
+      const idleClosed = once(idle, "close");
       await host.stop();
+      await idleClosed;
 
+      assert.equal(idle.destroyed, true);
       assert.equal(processExists(tree.parentPid), false);
       assert.equal(processExists(tree.childPid), false);
     } finally {
+      idle?.destroy();
       forceKill(tree?.childPid);
       forceKill(tree?.parentPid);
     }

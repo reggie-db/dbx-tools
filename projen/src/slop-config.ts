@@ -17,8 +17,11 @@ interface IgnoreFileState {
 }
 
 function detectorPattern(pattern: string): string {
+  const anchored = pattern.startsWith("/");
   const normalized = pattern.replace(/^\//, "");
-  return normalized.endsWith("/") ? `${normalized}**` : normalized;
+  const directory = normalized.endsWith("/");
+  const anywhere = !anchored && !normalized.replace(/\/$/, "").includes("/");
+  return `${anywhere ? "**/" : ""}${normalized}${directory ? "**" : ""}`;
 }
 
 /** Generate `.slopconfig.yaml` while mirroring the final in-memory `.gitignore`. */

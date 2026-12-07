@@ -47,23 +47,24 @@ describe("GenieChatClient", () => {
 
   test("adopts the announced conversation and continues it on the next turn", async () => {
     const bodies: unknown[] = [];
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body)));
-      return sseResponse([
-        { type: "start" },
-        {
-          type: GENIE_CONVERSATION_PART_TYPE,
-          data: { conversationId: "conv-1", messageId: "msg-1" },
-          transient: true,
-        },
-        { type: "finish" },
-      ]);
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [_input, init]: Parameters<typeof originalFetch>) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return sseResponse([
+          { type: "start" },
+          {
+            type: GENIE_CONVERSATION_PART_TYPE,
+            data: { conversationId: "conv-1", messageId: "msg-1" },
+            transient: true,
+          },
+          { type: "finish" },
+        ]);
+      },
+    });
     const client = new GenieChatClient(CONFIG, "default");
-    const requestContext = new RequestContext<{ storeId: string }>([["storeId", "store-1"]]);
+    const requestContext = new RequestContext<unknown>([["storeId", "store-1"]]);
 
     const first = await client.streamAgent({
-      agentId: "genie:default",
       messages: [question("Top stores?")],
       runId: "run-1",
       threadId: "local-1",
@@ -78,7 +79,6 @@ describe("GenieChatClient", () => {
     expect(bodies[0]).not.toHaveProperty("conversationId");
 
     const second = await client.streamAgent({
-      agentId: "genie:default",
       messages: [question("And last year?")],
       runId: "run-2",
       threadId: "conv-1",
@@ -89,22 +89,23 @@ describe("GenieChatClient", () => {
 
   test("passes the selected visualization renderer through turns and history", async () => {
     const requests: Request[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(new URL(String(input), "http://localhost"), init);
-      requests.push(request);
-      if (request.method === "POST") {
-        return sseResponse([{ type: "start" }, { type: "finish" }]);
-      }
-      return Response.json({
-        messages: [
-          { id: "assistant-1", role: "assistant", parts: [{ type: "text", text: "Answer" }] },
-        ],
-      });
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        const request = new Request(new URL(String(input), "http://localhost"), init);
+        requests.push(request);
+        if (request.method === "POST") {
+          return sseResponse([{ type: "start" }, { type: "finish" }]);
+        }
+        return Response.json({
+          messages: [
+            { id: "assistant-1", role: "assistant", parts: [{ type: "text", text: "Answer" }] },
+          ],
+        });
+      },
+    });
     const client = new GenieChatClient(CONFIG, "default", "image");
 
     const turn = await client.streamAgent({
-      agentId: "genie:default",
       messages: [question("Top stores?")],
       runId: "run-1",
       threadId: "conv-1",
@@ -123,14 +124,15 @@ describe("GenieChatClient", () => {
 
   test("keeps the default renderer implicit", async () => {
     let body: unknown;
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      body = JSON.parse(String(init?.body));
-      return sseResponse([{ type: "start" }, { type: "finish" }]);
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [_input, init]: Parameters<typeof originalFetch>) => {
+        body = JSON.parse(String(init?.body));
+        return sseResponse([{ type: "start" }, { type: "finish" }]);
+      },
+    });
     const client = new GenieChatClient(CONFIG, "default");
 
     const turn = await client.streamAgent({
-      agentId: "genie:default",
       messages: [question("Top stores?")],
       runId: "run-1",
       threadId: "conv-1",
@@ -143,21 +145,22 @@ describe("GenieChatClient", () => {
 
   test("continues an announced conversation before the local thread id is adopted", async () => {
     const bodies: unknown[] = [];
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body)));
-      return sseResponse([
-        { type: "start" },
-        {
-          type: GENIE_CONVERSATION_PART_TYPE,
-          data: { conversationId: "conv-1", messageId: "msg-1" },
-          transient: true,
-        },
-        { type: "finish" },
-      ]);
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [_input, init]: Parameters<typeof originalFetch>) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return sseResponse([
+          { type: "start" },
+          {
+            type: GENIE_CONVERSATION_PART_TYPE,
+            data: { conversationId: "conv-1", messageId: "msg-1" },
+            transient: true,
+          },
+          { type: "finish" },
+        ]);
+      },
+    });
     const client = new GenieChatClient(CONFIG, "default");
     const first = await client.streamAgent({
-      agentId: "genie:default",
       messages: [question("Top stores?")],
       runId: "run-1",
       threadId: "local-1",
@@ -168,7 +171,6 @@ describe("GenieChatClient", () => {
     expect(first.threadId?.()).toBe("conv-1");
 
     const steer = await client.streamAgent({
-      agentId: "genie:default",
       messages: [question("And last year?")],
       runId: "run-2",
       threadId: "local-1",
@@ -181,23 +183,24 @@ describe("GenieChatClient", () => {
 
   test("deletes only Genie messages it can map", async () => {
     const urls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "DELETE") {
-        urls.push(String(input));
-        return new Response(null, { status: 204 });
-      }
-      return sseResponse([
-        {
-          type: GENIE_CONVERSATION_PART_TYPE,
-          data: { conversationId: "conv-1", messageId: "msg-1" },
-          transient: true,
-        },
-        { type: "finish" },
-      ]);
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        if (init?.method === "DELETE") {
+          urls.push(String(input));
+          return new Response(null, { status: 204 });
+        }
+        return sseResponse([
+          {
+            type: GENIE_CONVERSATION_PART_TYPE,
+            data: { conversationId: "conv-1", messageId: "msg-1" },
+            transient: true,
+          },
+          { type: "finish" },
+        ]);
+      },
+    });
     const client = new GenieChatClient(CONFIG, "default");
     const turn = await client.streamAgent({
-      agentId: "genie:default",
       messages: [question("Top stores?")],
       runId: "run-1",
       threadId: "local-1",
@@ -209,17 +212,19 @@ describe("GenieChatClient", () => {
   });
 
   test("validates projected history with the AI SDK", async () => {
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith("/threads")) {
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) => {
+        const url = String(input);
+        if (url.endsWith("/threads")) {
+          return Response.json({
+            threads: [{ id: "conv-1", title: "Conversation", createdAt: "2026-10-14T00:00:00Z" }],
+          });
+        }
         return Response.json({
-          threads: [{ id: "conv-1", title: "Conversation", createdAt: "2026-10-14T00:00:00Z" }],
+          messages: [{ id: "bad", role: "invalid", parts: [] }],
         });
-      }
-      return Response.json({
-        messages: [{ id: "bad", role: "invalid", parts: [] }],
-      });
-    }) as typeof fetch;
+      },
+    });
     const client = new GenieChatClient(CONFIG, "default");
     await client.threads();
 
@@ -227,13 +232,15 @@ describe("GenieChatClient", () => {
   });
 
   test("loads a deep-linked conversation that is absent from the first thread page", async () => {
-    globalThis.fetch = (async () =>
-      Response.json({
-        messages: [
-          { id: "user-1", role: "user", parts: [{ type: "text", text: "Question" }] },
-          { id: "assistant-1", role: "assistant", parts: [{ type: "text", text: "Answer" }] },
-        ],
-      })) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async () =>
+        Response.json({
+          messages: [
+            { id: "user-1", role: "user", parts: [{ type: "text", text: "Question" }] },
+            { id: "assistant-1", role: "assistant", parts: [{ type: "text", text: "Answer" }] },
+          ],
+        }),
+    });
     const client = new GenieChatClient(CONFIG, "default");
 
     const history = await client.history({ threadId: "older-conversation" });

@@ -7,7 +7,7 @@ persistence, and shutdown can drain tracked writes.
 ## Cache project data
 
 ```ts
-import { closeCache, getOrSet, projectCache } from "@dbx-tools/cache/cache";
+import { closeCache, getOrSet, projectCache } from "@dbx-tools/cache";
 
 const cache = projectCache("models", { ttl: "5m" });
 const models = await getOrSet(cache, "catalog", loadModels, {
@@ -66,7 +66,7 @@ Use `createCache` without persistence levels when values should remain local to
 the current process:
 
 ```ts
-import { closeCache, createCache } from "@dbx-tools/cache/cache";
+import { closeCache, createCache } from "@dbx-tools/cache";
 
 const cache = createCache({ maxEntries: 250, ttl: "30s" });
 await cache.set("health", { status: "ready" });

@@ -162,6 +162,7 @@ describe("AssistantResponseSpinner", () => {
       },
       messages: [user],
       status: "streaming",
+      activityPresentation: "compact",
       error: null,
       suggestions: [],
       emptyState: false,

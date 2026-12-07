@@ -48,10 +48,9 @@ export type AuthStorageMode = z.infer<typeof AuthStorageModeSchema>;
 export type AuthStorageConfig = z.input<typeof AuthStorageConfigSchema>;
 
 /** Authentication storage configuration after defaults and path resolution. */
-export interface ResolvedAuthStorageConfig {
-  mode: AuthStorageMode;
-  sqlitePath: string;
-  schemaName?: string;
+export interface ResolvedAuthStorageConfig
+  extends Required<Pick<AuthStorageConfig, "sqlitePath">>, Pick<AuthStorageConfig, "schemaName"> {
+  mode: NonNullable<AuthStorageConfig["storage"]>;
 }
 
 /** Database adapter value accepted by Better Auth. */
@@ -59,21 +58,12 @@ export type AuthDatabase = NonNullable<BetterAuthOptions["database"]>;
 
 /** Open authentication storage backend and its cleanup lifecycle. */
 export interface AuthStorage {
-  kind: "lakebase" | "sqlite";
-  database: AuthDatabase;
-  pool?: PgPoolLike;
+  kind: Exclude<AuthStorageMode, "auto">;
+  database: Exclude<AuthDatabase, (...arguments_: never[]) => unknown>;
+  pool?: PgPoolLike & Extract<AuthDatabase, { connect: unknown }>;
   path?: string;
   fallback?: () => Promise<AuthStorage>;
   close(): Promise<void>;
-}
-
-interface SqliteDatabase {
-  exec(sql: string): unknown;
-  close(): void;
-}
-
-interface BunSqliteModule {
-  Database: new (path: string, options?: { create?: boolean; strict?: boolean }) => SqliteDatabase;
 }
 
 const MIGRATION_LOCK = ["auth", "better-auth", "migrations"] as const;
@@ -107,11 +97,11 @@ export function shouldUseLakebase(config: AuthStorageConfig = {}): boolean {
 /** Create the configured Better Auth storage backend. */
 export async function createAuthStorage(
   config: AuthStorageConfig,
-  pool?: PgPoolLike,
+  pool?: AuthStorage["pool"],
 ): Promise<AuthStorage> {
   const resolved = resolveAuthStorageConfig(config);
   if (pool && resolved.mode !== "sqlite") {
-    let database: AuthDatabase = pool;
+    let database: AuthStorage["database"] = pool;
     if (resolved.schemaName) {
       const { kysely } = await createKyselyAdapter({ database: pool });
       if (!kysely) throw new Error("Better Auth could not initialize PostgreSQL storage");
@@ -187,11 +177,16 @@ export async function migrateAuth(
   return storage;
 }
 
-async function openSqlite(path: string): Promise<AuthDatabase & { close(): void }> {
+async function openSqlite(
+  path: string,
+): Promise<Extract<AuthDatabase, { exec: unknown; close: unknown }>> {
   if (process.versions.bun) {
     const specifier = "bun:sqlite";
-    const { Database } = (await import(specifier)) as BunSqliteModule;
-    const database = new Database(path, { create: true, strict: true });
+    const { Database } = await import(specifier);
+    const database: Awaited<ReturnType<typeof openSqlite>> = new Database(path, {
+      create: true,
+      strict: true,
+    });
     database.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON");
     return database;
   }

@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { runtime as graphitiRuntime } from "@dbx-tools/appkit-memory/graphiti";
-import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
+import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import {
   buildConfiguredServiceCommand,
   type CliServiceCliDependencies,
@@ -23,6 +23,7 @@ import { serviceTrayIcon } from "@dbx-tools/cli-service";
 import {
   GraphitiCliOptionsSchema,
   GraphitiOptionsSchema,
+  graphitiOptionsEnvironment,
   type GraphitiOptions,
 } from "@dbx-tools/shared-graphiti";
 import { Command } from "commander";
@@ -32,22 +33,18 @@ import { databricksServiceAuthCommand } from "../service-auth.ts";
 
 const DEFAULT_SERVICE_DIRECTORY = join(homedir(), ".dbx-tools", "services", "graphiti");
 const DEFAULT_SERVICE_HOME = join(homedir(), ".dbx-tools", "graphiti");
-type GraphitiRuntimeOptions = graphitiRuntime.GraphitiRuntimeOptions;
 
 /** Injectable runtime and service lifecycle boundaries for CLI callers. */
 export interface GraphitiCliDependencies {
   /** Run the Graphiti stack through the Node runtime owner. */
-  run(options: GraphitiRuntimeOptions): Promise<void>;
+  run: typeof graphitiRuntime.runGraphiti;
   /** Shared service command dependencies for tests and embedding. */
   readonly service?: CliServiceCliDependencies;
 }
 
-/** Runtime options persisted when installing the Graphiti desktop service. */
-export type GraphitiServiceOptions = GraphitiOptions;
-
 /** Define a Graphiti service without duplicating installation or lifecycle policy. */
 export function graphitiServiceDefinition(
-  options: GraphitiServiceOptions = {},
+  options: GraphitiOptions = {},
   serviceOptions: Pick<CliServiceInstallOptions, "waitForAuth"> = {},
 ): CliServiceDefinition {
   const resolved = GraphitiOptionsSchema.parse({
@@ -67,7 +64,7 @@ export function graphitiServiceDefinition(
     },
     command: {
       binName: "dbx-graphiti",
-      arguments: serializeArgs(resolved),
+      environment: graphitiOptionsEnvironment(resolved),
     },
   });
 }

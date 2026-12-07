@@ -34,6 +34,7 @@ import {
   BrandPackageSchema,
   CancelBrandGenerationRequestSchema,
   DeleteBrandHistoryRequestSchema,
+  RepairBrandIconRequestSchema,
   UpdateBrandHistoryRequestSchema,
   type BrandGenerationEvent,
   type BrandGenerationProgressEvent,
@@ -59,6 +60,7 @@ import {
 import type { Mastra } from "@mastra/core/mastra";
 import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import { getWorkflowStepOutput } from "@mastra/core/workflows";
+import { repairBrandArtwork } from "./artwork.ts";
 import { editBrandHistory, updateBrandHistory } from "./brand-history.ts";
 import {
   resolveGeneratorConfig,
@@ -301,6 +303,45 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           return;
         }
         res.json(entry);
+      },
+    });
+    this.route(router, {
+      name: "repairBrandIcon",
+      method: "post",
+      path: GENERATOR_ROUTES.repairBrandIcon,
+      handler: async (req, res) => {
+        const parsed = RepairBrandIconRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: "A saved brand identifier is required." });
+          return;
+        }
+        const userKey = this.brandHistoryUser(req);
+        const entry = (await this.readBrandHistory(userKey)).find(
+          ({ id }) => id === parsed.data.id,
+        );
+        if (!entry) {
+          res.status(404).json({ error: "Saved brand not found." });
+          return;
+        }
+        const assets = await repairBrandArtwork(entry.package, {
+          fetchImage: this.researchClient().fetchImage,
+          mode: parsed.data.mode,
+        });
+        const brands = await this.writeBrandHistory(userKey, (current) => {
+          const latest = current.find(({ id }) => id === parsed.data.id);
+          return latest
+            ? editBrandHistory(current, {
+                id: latest.id,
+                brand: { ...latest.package.brand, assets },
+              })!
+            : current;
+        });
+        const repaired = brands.find(({ id }) => id === parsed.data.id);
+        if (!repaired) {
+          res.status(404).json({ error: "Saved brand not found." });
+          return;
+        }
+        res.json(repaired);
       },
     });
     this.route(router, {

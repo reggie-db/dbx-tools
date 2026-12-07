@@ -29,10 +29,13 @@ export const DatabricksServiceAuthOptionsSchema = z
   .describe("Databricks authentication preflight options for an installed CLI service.");
 
 /** Options accepted by the installed service authentication preflight. */
-export interface DatabricksServiceAuthOptions {
-  readonly waitForAuth: CliServiceWaitForAuth;
-  readonly profile?: string | readonly string[];
-}
+export type DatabricksServiceAuthOptions = Readonly<
+  Omit<z.output<typeof DatabricksServiceAuthOptionsSchema>, "profile"> & {
+    profile?:
+      | NonNullable<z.output<typeof DatabricksServiceAuthOptionsSchema>["profile"]>[number]
+      | Readonly<z.output<typeof DatabricksServiceAuthOptionsSchema>["profile"]>;
+  }
+>;
 
 /** Injectable authentication and workspace boundaries for the service preflight. */
 export interface DatabricksServiceAuthDependencies {
@@ -50,7 +53,7 @@ const DEFAULT_DEPENDENCIES: DatabricksServiceAuthDependencies = {
 /** Build the optional preflight compiled beside an installed service command. */
 export function databricksServiceAuthCommand(
   waitForAuth: CliServiceWaitForAuth,
-  profile?: string | readonly string[],
+  profile?: DatabricksServiceAuthOptions["profile"],
 ): CliServiceCommand | undefined {
   if (waitForAuth === "false") return undefined;
   const profiles = profile === undefined ? [] : Array.isArray(profile) ? profile : [profile];

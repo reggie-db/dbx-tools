@@ -2,29 +2,24 @@
  * Network policy for page fetches.
  *
  * Every request, including redirects, is HTTPS, matches the configured URL
- * allow-list, and resolves only to public addresses. Resolution happens in the
- * request hook immediately before I/O so a redirect cannot bypass the policy.
+ * allow-list, and resolves only to public addresses. The HTTP transport pins
+ * these validated addresses for the connection, including after redirects.
  *
  * @module
  */
 
+import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { ValidationError } from "@databricks/appkit";
 
 import { assertUrlAllowed, type UrlAllowList } from "./allowlist.ts";
 
-/** DNS result shape used by Node and by deterministic tests. */
-export interface ResolvedAddress {
-  address: string;
-  family: number;
-}
-
 /** Injectable DNS resolver for fetch-policy tests. */
-export type ResolveAddresses = (hostname: string) => Promise<readonly ResolvedAddress[]>;
+export type ResolveAddresses = typeof resolveAddresses;
 
 /** Resolve all addresses for a hostname without changing their family. */
-async function resolveAddresses(hostname: string): Promise<readonly ResolvedAddress[]> {
+async function resolveAddresses(hostname: string): Promise<LookupAddress[]> {
   return lookup(hostname, { all: true, verbatim: true });
 }
 
@@ -65,8 +60,12 @@ function isBlockedIpv6(address: string): boolean {
 }
 
 /** Whether an address is globally routable enough for an outbound page fetch. */
-function isPublicAddress(address: ResolvedAddress): boolean {
-  return address.family === 6 ? !isBlockedIpv6(address.address) : !isBlockedIpv4(address.address);
+function isPublicAddress(address: LookupAddress): boolean {
+  if (address.family !== 4 && address.family !== 6) return false;
+  if (isIP(address.address) !== address.family) return false;
+  return address.family === 6
+    ? !isBlockedIpv6(new URL(`https://[${address.address}]`).hostname.slice(1, -1))
+    : !isBlockedIpv4(address.address);
 }
 
 /**
@@ -80,7 +79,7 @@ export async function assertFetchUrlAllowed(
   value: string,
   allowList: UrlAllowList,
   resolve: ResolveAddresses = resolveAddresses,
-): Promise<void> {
+): Promise<LookupAddress[]> {
   let url: URL;
   try {
     url = new URL(value);
@@ -96,10 +95,11 @@ export async function assertFetchUrlAllowed(
   }
   assertUrlAllowed(url.href, allowList);
 
-  const literalFamily = isIP(url.hostname);
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  const literalFamily = isIP(hostname);
   const addresses = literalFamily
-    ? [{ address: url.hostname, family: literalFamily }]
-    : await resolve(url.hostname);
+    ? [{ address: hostname, family: literalFamily }]
+    : await resolve(hostname);
   if (addresses.length === 0 || addresses.some((address) => !isPublicAddress(address))) {
     throw ValidationError.invalidValue(
       "url",
@@ -107,4 +107,5 @@ export async function assertFetchUrlAllowed(
       "a URL that resolves only to public addresses",
     );
   }
+  return addresses;
 }

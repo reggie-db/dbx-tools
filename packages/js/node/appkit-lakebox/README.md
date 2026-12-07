@@ -9,7 +9,7 @@ Databricks Lakebox.
 ```ts
 import { createApp, lakebase, server } from "@databricks/appkit";
 import { lakebox, LakeboxRuntime } from "@dbx-tools/appkit-lakebox";
-import { resolveLakeboxPluginConfig } from "@dbx-tools/appkit-lakebox/config";
+import { resolveLakeboxPluginConfig } from "@dbx-tools/appkit-lakebox";
 
 const runtime = new LakeboxRuntime(resolveLakeboxPluginConfig({ idleTimeoutSeconds: 1_800 }));
 
@@ -32,9 +32,11 @@ Lakebox:
 ```ts
 import { createApp, lakebase, server } from "@databricks/appkit";
 import { lakebox, LakeboxRuntime } from "@dbx-tools/appkit-lakebox";
-import { resolveLakeboxPluginConfig } from "@dbx-tools/appkit-lakebox/config";
-import { lakeboxSkillMounts } from "@dbx-tools/appkit-lakebox/skills";
-import { lakeboxWorkspaceSandbox } from "@dbx-tools/appkit-lakebox/workspace";
+import {
+  resolveLakeboxPluginConfig,
+  lakeboxSkillMounts,
+  lakeboxWorkspaceSandbox,
+} from "@dbx-tools/appkit-lakebox";
 import { agents, mastra } from "@dbx-tools/appkit-mastra";
 
 const runtime = new LakeboxRuntime(resolveLakeboxPluginConfig());

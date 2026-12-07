@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { resolvePackageTypeScriptExports } from "./package-exports.mjs";
+import { discoverJavaScriptPackages } from "./repository-docs.mjs";
 
 const temporaryDirectories = [];
 
@@ -26,6 +27,34 @@ function packageFixture(manifest, files = []) {
 }
 
 describe("resolvePackageTypeScriptExports", () => {
+  test("package README code imports address published package exports", () => {
+    const packages = discoverJavaScriptPackages(process.cwd());
+    const exportsByPackage = new Map(
+      packages.map((pkg) => [
+        pkg.name,
+        new Set(resolvePackageTypeScriptExports(pkg.manifest).map((entry) => entry.importPath)),
+      ]),
+    );
+    for (const pkg of packages) {
+      const markdown = fs.readFileSync(pkg.readme, "utf8");
+      const code = [...markdown.matchAll(/^```[^\n]*\n([\s\S]*?)^```/gm)]
+        .map((match) => match[1])
+        .join("\n");
+      for (const match of code.matchAll(
+        /(?:from\s*|import\s*\(|require\s*\()\s*["'](@dbx-tools\/[^"']+)["']/g,
+      )) {
+        const importPath = match[1];
+        const owner = importPath.split("/").slice(0, 2).join("/");
+        const exports = exportsByPackage.get(owner);
+        if (!exports || /\.(?:css|svg|json)$/.test(importPath)) continue;
+        expect(
+          exports.has(importPath),
+          `${pkg.relDir}/README.md imports unexported ${importPath}`,
+        ).toBe(true);
+      }
+    }
+  });
+
   test("resolves root, subpath, and conditional TypeScript targets", () => {
     const manifest = packageFixture(
       {

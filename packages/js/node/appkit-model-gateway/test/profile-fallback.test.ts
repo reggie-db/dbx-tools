@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { WorkspaceClient } from "@databricks/appkit";
+import { createWorkspaceClient } from "@databricks/appkit";
 
 import {
   modelGatewayRateLimit,
@@ -118,7 +118,7 @@ describe("model gateway profile fallback", () => {
   });
 
   it("rehosts and reauthenticates translated requests before canceling a 429 body", async () => {
-    let canceled = false;
+    let rateLimitedResponse: Response | undefined;
     const requests: { readonly url: string; readonly authorization: string | null }[] = [];
     const profiles = [
       authenticatedProfile("PRIMARY", "https://workspace-a.example", "primary-token"),
@@ -132,16 +132,11 @@ describe("model gateway profile fallback", () => {
           authorization: headers.get("authorization"),
         });
         if (requests.length === 1) {
-          return {
-            status: 429,
-            headers: new Headers({ "retry-after": "30" }),
-            clone: () => Response.json({ message: "Rate limit exceeded" }, { status: 429 }),
-            body: {
-              async cancel() {
-                canceled = true;
-              },
-            },
-          } as unknown as Response;
+          rateLimitedResponse = Response.json(
+            { message: "Rate limit exceeded" },
+            { status: 429, headers: { "retry-after": "30" } },
+          );
+          return rateLimitedResponse;
         }
         return Response.json({ ok: true });
       },
@@ -160,7 +155,7 @@ describe("model gateway profile fallback", () => {
     );
 
     assert.equal(response.status, 200);
-    assert.equal(canceled, true);
+    assert.equal(rateLimitedResponse?.bodyUsed, true);
     assert.deepEqual(requests, [
       {
         url: "https://workspace-a.example/serving-endpoints/model-a/invocations?stream=true",
@@ -171,6 +166,29 @@ describe("model gateway profile fallback", () => {
         authorization: "Bearer secondary-token",
       },
     ]);
+  });
+
+  it("accepts URL inputs and preserves native fetch APIs", async () => {
+    let received: string | undefined;
+    const fallback = new ProfileFallback(
+      [
+        authenticatedProfile("PRIMARY", "https://workspace-a.example", "primary-token"),
+        authenticatedProfile("SECONDARY", "https://workspace-b.example", "secondary-token"),
+      ],
+      {
+        fetch: async (input) => {
+          received = input instanceof Request ? input.url : input.toString();
+          return Response.json({ ok: true });
+        },
+      },
+    );
+    const wrapped = fallback.createFetch("model-a");
+    for (const key of Reflect.ownKeys(globalThis.fetch)) {
+      assert.equal(Reflect.get(wrapped, key), Reflect.get(globalThis.fetch, key));
+    }
+
+    await wrapped(new URL("https://provider.example/model-a?stream=true"));
+    assert.equal(received, "https://workspace-a.example/model-a?stream=true");
   });
 
   it("waits for the earliest existing cooldown when every profile is paused", async () => {
@@ -215,20 +233,14 @@ function profile(
   name: string,
   workspace = `https://${name.toLowerCase()}.example`,
 ): ModelGatewayProfile {
-  return { profile: name, workspace, client: {} as WorkspaceClient };
+  return authenticatedProfile(name, workspace, `${name}-token`);
 }
 
 function authenticatedProfile(name: string, workspace: string, token: string): ModelGatewayProfile {
   return {
     profile: name,
     workspace,
-    client: {
-      config: {
-        async authenticate(headers: Headers) {
-          headers.set("authorization", `Bearer ${token}`);
-        },
-      },
-    } as unknown as WorkspaceClient,
+    client: createWorkspaceClient({ host: workspace, token }),
   };
 }
 

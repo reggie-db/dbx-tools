@@ -146,20 +146,93 @@ dbx tunnel --allow example.com -- bun src/server.ts
 `graphiti` provides graph memory for agents. `tunnel` adds a public URL with
 passwordless access to an existing process.
 
-For multiple standalone routes, point `dbx tunnel` at a private SQLite file or
-PostgreSQL URL and select a saved subdomain:
+### Expose an existing port
+
+```sh
+dbx tunnel http 5173 --subdomain my-app --portr-server apps.example.com --allow example.com
+```
+
+The upstream can be any local HTTP or WebSocket application. The CLI starts
+its own proxy and tunnel client without booting AppKit, starting the upstream,
+or requesting Databricks credentials. It protects all upstream paths and
+returns HTTP 502 while the upstream is offline. Restarting the upstream does
+not unregister the public route.
+
+The proxy rewrites the upstream Host to loopback so Vite accepts requests,
+while retaining the public hostname in `x-forwarded-host`. For an upstream
+that requires its public Host, preserve it explicitly:
+
+```sh
+dbx tunnel http 5173 --subdomain my-app --no-rewrite-upstream-host --allow example.com
+```
+
+### Keep multiple Portr routes registered
+
+Point the CLI at a private SQLite file or PostgreSQL URL. Inspect or start a
+single saved route by selecting its subdomain:
 
 ```sh
 dbx tunnel status --route-store "$HOME/.local/share/dbx.tools/tunnels/routes.sqlite" --subdomain my-app
 dbx tunnel --route-store "$HOME/.local/share/dbx.tools/tunnels/routes.sqlite" --subdomain my-app
 ```
 
+To keep multiple routes registered independently of their upstream apps, run
+one long-lived service and add or remove routes from another terminal:
+
+```sh
+dbx tunnel serve --route-store "$HOME/.local/share/dbx.tools/tunnels/routes.sqlite" --portr-server apps.example.com --allow example.com
+dbx tunnel register my-app 8686 --route-store "$HOME/.local/share/dbx.tools/tunnels/routes.sqlite"
+dbx tunnel unregister my-app --route-store "$HOME/.local/share/dbx.tools/tunnels/routes.sqlite"
+```
+
+The foreground service polls the route store and runs one supervised Portr
+client for all saved routes. Changing a registration restarts that client;
+upstream restarts do not. It retries failed starts and dropped registrations.
+Only one service can own a given route store on the same machine. Saved routes
+must share a Portr server, SSH endpoint, and token. The multi-route service is
+Portr-only; individual tunnels also support FRP.
+
+Standalone authentication uses SQLite and a private signing-key file beside
+the authentication database, so sessions survive proxy restarts. A PostgreSQL
+route store stores registrations, not authentication sessions. Standalone mode
+does not discover an AppKit Lakebase pool; explicit Lakebase authentication
+storage requires the in-process plugin. The passwordless gate needs SMTP
+delivery. Portr registration also requires `PORTR_TOKEN`, including when the
+gate is disabled.
+
 The route store holds the local app port, optional public domain, Portr server,
 and authentication allow-list. Supply `PORTR_TOKEN` from the environment or a
 secret manager, never from the route database. Keep the SQLite directory private (0700)
 and file private (0600), or restrict PostgreSQL access to the local operator.
-`status` reports whether a token is configured without printing it. AppKit apps
-should continue using the in-process tunnel interceptor rather than the wrapper.
+`status` reports whether a token is configured without printing it. A configured
+route store does not require a saved subdomain for a direct port or FRP tunnel.
+
+Programmatic callers can validate route registrations and storage configuration
+with `TunnelRouteSchema` and `TunnelStoreConfigSchema` from
+`@dbx-tools/cli/tunnel`. `TunnelOptionsSchema` reuses the authentication and
+transport schemas; `ResolvedTunnelOptionsSchema` validates resolved settings.
+The exported contract types are inferred from those schemas.
+
+### Use an existing Azure FRP endpoint
+
+```sh
+dbx tunnel http 5173 --transport frp --frp-public-domain tunnel.example.com --frp-path / --allow example.com
+```
+
+The CLI uses the existing FRP resolver, installer, path proxy, and supervisor.
+Existing WSS control endpoints, authentication tokens, and path-prefix settings
+remain valid. For a path-based deployment, the edge must also route the absolute
+`/api/email/auth` endpoints to this listener for passwordless sign-in; use a
+dedicated root-path host when that routing is unavailable. Applications with
+root-relative asset URLs also need their own base-path configuration.
+
+### Keep the AppKit plugin
+
+AppKit apps can continue using the in-process tunnel interceptor and auth-gate
+plugin. The plugin and standalone CLI share transport, authentication, and
+supervision implementations in `@dbx-tools/tunnel`; the CLI does not create an
+AppKit application. Use the external CLI when the tunnel should outlive the
+application process.
 
 ## Export AppKit configuration
 
@@ -212,7 +285,7 @@ dbx [command]
 | `auth [options]`                 | Authenticate to Databricks with user or machine OAuth                              |
 | `auth-proxy [options]`           | Run a local proxy that adds Databricks credentials to upstream requests            |
 | `brand [options] <prompt>`       | Research a brand brief and export brand.yaml with web and mobile visual references |
-| `tunnel [options] [command...]`  | Front a command with a public tunnel and passwordless auth                         |
+| `tunnel [options] [command...]`  | Expose a local HTTP port or command through a public tunnel and passwordless auth  |
 | `lakebase-proxy [options]`       | Run a loopback PostgreSQL proxy for Databricks Lakebase                            |
 | `model-gateway [options]`        | Run or manage the AppKit Databricks model gateway                                  |
 | `genie [options] [genieArgs...]` | Run Genie Code through an authenticated local Databricks model gateway             |
@@ -515,7 +588,7 @@ dbx brand [options] <prompt>
 
 ### `dbx tunnel`
 
-Front a command with a public tunnel and passwordless auth
+Expose a local HTTP port or command through a public tunnel and passwordless auth
 
 ```sh
 dbx tunnel [options] [command] [command...]
@@ -534,8 +607,8 @@ dbx tunnel [options] [command] [command...]
 | `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)                    |
 | `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                                    |
 | `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                                    |
-| `-r, --route-store <value>`      | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
-| `--portr-token <value>`          | Portr token supplied by a saved route store. (env: PORTR_TOKEN)                                      |
+| `--route-store <value>`          | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+| `--portr-token <value>`          | Portr token supplied by a secret manager or environment. (env: PORTR_TOKEN)                          |
 | `--portr-server <value>`         | Portr server supplied by a saved route store. (env: PORTR_SERVER)                                    |
 | `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                     |
 | `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                             |
@@ -563,14 +636,24 @@ dbx tunnel [options] [command] [command...]
 | `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                          |
 | `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                           |
 | `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                                   |
+| `--rewrite-upstream-host`        | Rewrite the upstream Host to loopback (default: true). (env: REWRITE_UPSTREAM_HOST)                  |
+| `--no-rewrite-upstream-host`     | Disable rewrite the upstream host to loopback (default: true).                                       |
+| `--frp-path <value>`             | FRP path location. (env: FRP_PATH)                                                                   |
+| `--frp-strip-prefix`             | Strip the FRP path before forwarding. (env: FRP_STRIP_PREFIX)                                        |
+| `--no-frp-strip-prefix`          | Disable strip the frp path before forwarding.                                                        |
 
 #### Commands
 
-| Command                      | Description                                    |
-| ---------------------------- | ---------------------------------------------- |
-| `run [options] <command...>` | Wrap a command (the default action)            |
-| `status [options]`           | Resolve the configuration and print it         |
-| `install [transport]`        | Install public tunnel client binaries and exit |
+| Command                                     | Description                                                                |
+| ------------------------------------------- | -------------------------------------------------------------------------- |
+| `run [options] <command...>`                | Wrap a command (the default action)                                        |
+| `http [options] <app-port>`                 | Expose an existing HTTP or WebSocket port without starting its application |
+| `status [options]`                          | Resolve the configuration and print it                                     |
+| `register [options] <subdomain> <app-port>` | Save an upstream port for the multi-route tunnel service                   |
+| `unregister [options] <subdomain>`          | Remove a saved Portr route                                                 |
+| `routes [options]`                          | List saved Portr routes                                                    |
+| `serve [options]`                           | Keep every saved Portr route registered and retried                        |
+| `install [transport]`                       | Install public tunnel client binaries and exit                             |
 
 ### `dbx tunnel run`
 
@@ -593,8 +676,8 @@ dbx tunnel run [options] <command...>
 | `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)                    |
 | `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                                    |
 | `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                                    |
-| `-r, --route-store <value>`      | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
-| `--portr-token <value>`          | Portr token supplied by a saved route store. (env: PORTR_TOKEN)                                      |
+| `--route-store <value>`          | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+| `--portr-token <value>`          | Portr token supplied by a secret manager or environment. (env: PORTR_TOKEN)                          |
 | `--portr-server <value>`         | Portr server supplied by a saved route store. (env: PORTR_SERVER)                                    |
 | `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                     |
 | `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                             |
@@ -622,6 +705,67 @@ dbx tunnel run [options] <command...>
 | `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                          |
 | `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                           |
 | `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                                   |
+| `--rewrite-upstream-host`        | Rewrite the upstream Host to loopback (default: true). (env: REWRITE_UPSTREAM_HOST)                  |
+| `--no-rewrite-upstream-host`     | Disable rewrite the upstream host to loopback (default: true).                                       |
+| `--frp-path <value>`             | FRP path location. (env: FRP_PATH)                                                                   |
+| `--frp-strip-prefix`             | Strip the FRP path before forwarding. (env: FRP_STRIP_PREFIX)                                        |
+| `--no-frp-strip-prefix`          | Disable strip the frp path before forwarding.                                                        |
+
+### `dbx tunnel http`
+
+Expose an existing HTTP or WebSocket port without starting its application
+
+```sh
+dbx tunnel http [options] <app-port>
+```
+
+#### Arguments
+
+| Argument   | Description         |
+| ---------- | ------------------- |
+| `app-port` | Local upstream port |
+
+#### Options
+
+| Option                           | Description                                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)                    |
+| `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                                    |
+| `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                                    |
+| `--route-store <value>`          | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+| `--portr-token <value>`          | Portr token supplied by a secret manager or environment. (env: PORTR_TOKEN)                          |
+| `--portr-server <value>`         | Portr server supplied by a saved route store. (env: PORTR_SERVER)                                    |
+| `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                     |
+| `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                             |
+| `--allow <value>`                | Email allow-list patterns. (env: TUNNEL_AUTH_ALLOW)                                                  |
+| `--subject <value>`              | Verification email subject. (env: TUNNEL_AUTH_SUBJECT)                                               |
+| `--brand-name <value>`           | Verification email brand name. (env: TUNNEL_AUTH_BRAND_NAME)                                         |
+| `--passkeys`                     | Passkey sign-in and enrollment. (env: TUNNEL_AUTH_PASSKEYS)                                          |
+| `--no-passkeys`                  | Disable passkey sign-in and enrollment.                                                              |
+| `--passkey-name-prefix <value>`  | Prefix for humanized tunnel passkey names. (env: TUNNEL_AUTH_PASSKEY_NAME_PREFIX)                    |
+| `-m, --message <value>`          | Verification email message. (env: TUNNEL_AUTH_MESSAGE)                                               |
+| `--session-ttl-seconds <value>`  | Session lifetime in seconds. (env: TUNNEL_AUTH_SESSION_TTL)                                          |
+| `-c, --code-ttl-seconds <value>` | One-time-code lifetime in seconds. (env: TUNNEL_AUTH_CODE_TTL)                                       |
+| `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                      |
+| `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE)      |
+| `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                     |
+| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)                |
+| `--forward-headers <value>`      | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                          |
+| `-g, --gate-paths <value>`       | Additional path prefixes requiring authentication. (env: TUNNEL_GATE_PATHS)                          |
+| `--bind-hosts <value>`           | Interface IPs the gate listens on. (env: BIND_HOSTS)                                                 |
+| `-i, --insecure`                 | Run without an authentication gate. (env: TUNNEL_INSECURE)                                           |
+| `--no-insecure`                  | Disable run without an authentication gate.                                                          |
+| `--frp-server <value>`           | FRP control host. (env: FRP_SERVER)                                                                  |
+| `--frp-public-domain <value>`    | FRP public HTTP domain. (env: TUNNEL_FRP_PUBLIC_DOMAIN)                                              |
+| `--frp-server-port <value>`      | FRP control port. (env: FRP_SERVER_PORT)                                                             |
+| `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                          |
+| `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                           |
+| `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                                   |
+| `--rewrite-upstream-host`        | Rewrite the upstream Host to loopback (default: true). (env: REWRITE_UPSTREAM_HOST)                  |
+| `--no-rewrite-upstream-host`     | Disable rewrite the upstream host to loopback (default: true).                                       |
+| `--frp-path <value>`             | FRP path location. (env: FRP_PATH)                                                                   |
+| `--frp-strip-prefix`             | Strip the FRP path before forwarding. (env: FRP_STRIP_PREFIX)                                        |
+| `--no-frp-strip-prefix`          | Disable strip the frp path before forwarding.                                                        |
 
 ### `dbx tunnel status`
 
@@ -638,8 +782,8 @@ dbx tunnel status [options]
 | `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)                    |
 | `--public-domain <value>`        | Public tunnel domain. (env: TUNNEL_PUBLIC_DOMAIN)                                                    |
 | `--subdomain <value>`            | Portr subdomain. (env: SUBDOMAIN)                                                                    |
-| `-r, --route-store <value>`      | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
-| `--portr-token <value>`          | Portr token supplied by a saved route store. (env: PORTR_TOKEN)                                      |
+| `--route-store <value>`          | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+| `--portr-token <value>`          | Portr token supplied by a secret manager or environment. (env: PORTR_TOKEN)                          |
 | `--portr-server <value>`         | Portr server supplied by a saved route store. (env: PORTR_SERVER)                                    |
 | `--port <value>`                 | Public listener port. (env: DATABRICKS_APP_PORT)                                                     |
 | `--app-port <value>`             | Private wrapped application port. (env: TUNNEL_APP_PORT)                                             |
@@ -667,6 +811,102 @@ dbx tunnel status [options]
 | `--frp-protocol <value>`         | FRP transport protocol. (env: FRP_PROTOCOL)                                                          |
 | `--frp-token <value>`            | FRP authentication token. (env: FRP_TOKEN)                                                           |
 | `--frp-proxy-name <value>`       | FRP proxy registration name. (env: FRP_PROXY_NAME)                                                   |
+| `--rewrite-upstream-host`        | Rewrite the upstream Host to loopback (default: true). (env: REWRITE_UPSTREAM_HOST)                  |
+| `--no-rewrite-upstream-host`     | Disable rewrite the upstream host to loopback (default: true).                                       |
+| `--frp-path <value>`             | FRP path location. (env: FRP_PATH)                                                                   |
+| `--frp-strip-prefix`             | Strip the FRP path before forwarding. (env: FRP_STRIP_PREFIX)                                        |
+| `--no-frp-strip-prefix`          | Disable strip the frp path before forwarding.                                                        |
+
+### `dbx tunnel register`
+
+Save an upstream port for the multi-route tunnel service
+
+```sh
+dbx tunnel register [options] <subdomain> <app-port>
+```
+
+#### Arguments
+
+| Argument    | Description         |
+| ----------- | ------------------- |
+| `subdomain` | Portr subdomain     |
+| `app-port`  | Local upstream port |
+
+#### Options
+
+| Option                        | Description                                                                                          |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--route-store <value>`       | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+| `-p, --public-domain <value>` | Public tunnel domain.                                                                                |
+| `--rewrite-upstream-host`     | Rewrite the upstream Host to loopback (default: true). (env: REWRITE_UPSTREAM_HOST)                  |
+| `--no-rewrite-upstream-host`  | Disable rewrite the upstream host to loopback (default: true).                                       |
+
+### `dbx tunnel unregister`
+
+Remove a saved Portr route
+
+```sh
+dbx tunnel unregister [options] <subdomain>
+```
+
+#### Arguments
+
+| Argument    | Description     |
+| ----------- | --------------- |
+| `subdomain` | Portr subdomain |
+
+#### Options
+
+| Option                      | Description                                                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `-r, --route-store <value>` | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+
+### `dbx tunnel routes`
+
+List saved Portr routes
+
+```sh
+dbx tunnel routes [options]
+```
+
+#### Options
+
+| Option                      | Description                                                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `-r, --route-store <value>` | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+
+### `dbx tunnel serve`
+
+Keep every saved Portr route registered and retried
+
+```sh
+dbx tunnel serve [options]
+```
+
+#### Options
+
+| Option                           | Description                                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `-t, --transport <value>`        | Public tunnel transport. (choices: "portr", "frp", "both", env: TUNNEL_TRANSPORT)                    |
+| `-r, --route-store <value>`      | SQLite database path or PostgreSQL connection URL for saved tunnel routes. (env: TUNNEL_ROUTE_STORE) |
+| `--portr-token <value>`          | Portr token supplied by a secret manager or environment. (env: PORTR_TOKEN)                          |
+| `--portr-server <value>`         | Portr server supplied by a saved route store. (env: PORTR_SERVER)                                    |
+| `-a, --allow <value>`            | Email allow-list patterns. (env: TUNNEL_AUTH_ALLOW)                                                  |
+| `--subject <value>`              | Verification email subject. (env: TUNNEL_AUTH_SUBJECT)                                               |
+| `-b, --brand-name <value>`       | Verification email brand name. (env: TUNNEL_AUTH_BRAND_NAME)                                         |
+| `--passkeys`                     | Passkey sign-in and enrollment. (env: TUNNEL_AUTH_PASSKEYS)                                          |
+| `--no-passkeys`                  | Disable passkey sign-in and enrollment.                                                              |
+| `--passkey-name-prefix <value>`  | Prefix for humanized tunnel passkey names. (env: TUNNEL_AUTH_PASSKEY_NAME_PREFIX)                    |
+| `-m, --message <value>`          | Verification email message. (env: TUNNEL_AUTH_MESSAGE)                                               |
+| `--session-ttl-seconds <value>`  | Session lifetime in seconds. (env: TUNNEL_AUTH_SESSION_TTL)                                          |
+| `-c, --code-ttl-seconds <value>` | One-time-code lifetime in seconds. (env: TUNNEL_AUTH_CODE_TTL)                                       |
+| `--session-cutoff <value>`       | Invalidate sessions issued before this value. (env: TUNNEL_AUTH_SESSION_CUTOFF)                      |
+| `--storage <value>`              | Authentication database mode. (choices: "auto", "lakebase", "sqlite", env: TUNNEL_AUTH_STORAGE)      |
+| `--sqlite-path <value>`          | Local authentication SQLite file. (env: TUNNEL_AUTH_SQLITE_PATH)                                     |
+| `--schema-name <value>`          | PostgreSQL schema for authentication tables and migrations. (env: TUNNEL_AUTH_SCHEMA)                |
+| `-f, --forward-headers <value>`  | Additional forwarded request header patterns. (env: TUNNEL_FORWARD_HEADERS)                          |
+| `-i, --insecure`                 | Run without an authentication gate. (env: TUNNEL_INSECURE)                                           |
+| `--no-insecure`                  | Disable run without an authentication gate.                                                          |
 
 ### `dbx tunnel install`
 

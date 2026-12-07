@@ -6,14 +6,16 @@ import {
   MODEL_ROUTE_PART_TYPE,
   MODEL_USAGE_PART_TYPE,
   RESPONSE_COMPLETE_PART_TYPE,
-  type ModelUsagePartData,
+  ModelUsagePartDataSchema,
 } from "@dbx-tools/shared-mastra";
+import { isDurableAgent } from "@mastra/core/agent/durable";
 import {
   MASTRA_RESOURCE_ID_KEY,
   MASTRA_THREAD_ID_KEY,
   RequestContext,
 } from "@mastra/core/request-context";
-import type { ChunkType } from "@mastra/core/stream";
+import { ChunkFrom, type ChunkType } from "@mastra/core/stream";
+import { Memory } from "@mastra/memory";
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
@@ -28,7 +30,7 @@ import {
   CHAT_RUN_OBSERVE_IDLE_TIMEOUT_MS,
   startThreadTitle,
 } from "../src/chat.ts";
-import { withRequestMemoryScope, type MemoryBuilder } from "../src/memory.ts";
+import { withRequestMemoryScope, MemoryBuilder } from "../src/memory.ts";
 import { MASTRA_MODEL_ROUTE_KEY } from "../src/serving.ts";
 
 const GPT_5_4_CATALOG = fixtureCatalogRecord("databricks-gpt-5-4");
@@ -58,14 +60,14 @@ describe("background chat routes", () => {
     const finalStep = {
       type: "step-finish",
       runId: "run-1",
-      from: "agent",
+      from: ChunkFrom.AGENT,
       payload: {
         totalUsage: { inputTokens: 400, outputTokens: 100, totalTokens: 500 },
         stepResult: { reason: "stop" },
-        output: { usage: {}, toolCalls: [] },
+        output: { usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, toolCalls: [] },
         metadata: {},
       },
-    } as unknown as ChunkType;
+    } satisfies ChunkType;
     const stream = new ReadableStream<ChunkType>({
       start(controller) {
         controller.enqueue(finalStep);
@@ -115,28 +117,28 @@ describe("background chat routes", () => {
     const toolStep = {
       type: "step-finish",
       runId: "run-1",
-      from: "agent",
+      from: ChunkFrom.AGENT,
       payload: {
         totalUsage: { inputTokens: 200, outputTokens: 50, totalTokens: 250 },
         stepResult: { reason: "tool-calls" },
         output: {
-          usage: {},
-          toolCalls: [{ toolCallId: "tool-1", toolName: "lookup", input: {} }],
+          usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          toolCalls: [{ type: "tool-call", toolCallId: "tool-1", toolName: "lookup", input: {} }],
         },
         metadata: {},
       },
-    } as unknown as ChunkType;
+    } satisfies ChunkType;
     const responseStep = {
       type: "step-finish",
       runId: "run-1",
-      from: "agent",
+      from: ChunkFrom.AGENT,
       payload: {
         totalUsage: { inputTokens: 500, outputTokens: 150, totalTokens: 650 },
         stepResult: { reason: "stop" },
-        output: { usage: {}, toolCalls: [] },
+        output: { usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, toolCalls: [] },
         metadata: {},
       },
-    } as unknown as ChunkType;
+    } satisfies ChunkType;
     const stream = new ReadableStream<ChunkType>({
       start(controller) {
         controller.enqueue(toolStep);
@@ -150,7 +152,10 @@ describe("background chat routes", () => {
     const usageParts = transformed.filter((chunk) => chunk.type === MODEL_USAGE_PART_TYPE);
     assert.equal(usageParts.length, 2);
     assert.deepEqual(
-      usageParts.map((chunk) => (chunk as { data: ModelUsagePartData }).data.usage.totalTokens),
+      usageParts.map((chunk) => {
+        assert.ok("data" in chunk);
+        return ModelUsagePartDataSchema.parse(chunk.data).usage.totalTokens;
+      }),
       [250, 650],
     );
   });
@@ -159,26 +164,26 @@ describe("background chat routes", () => {
     const toolStep = {
       type: "step-finish",
       runId: "run-1",
-      from: "agent",
+      from: ChunkFrom.AGENT,
       payload: {
         stepResult: { reason: "tool-calls" },
         output: {
-          usage: {},
-          toolCalls: [{ toolCallId: "tool-1", toolName: "lookup", input: {} }],
+          usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          toolCalls: [{ type: "tool-call", toolCallId: "tool-1", toolName: "lookup", input: {} }],
         },
         metadata: {},
       },
-    } as unknown as ChunkType;
+    } satisfies ChunkType;
     const finalStep = {
       type: "step-finish",
       runId: "run-1",
-      from: "agent",
+      from: ChunkFrom.AGENT,
       payload: {
         stepResult: { reason: "stop" },
-        output: { usage: {}, toolCalls: [] },
+        output: { usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, toolCalls: [] },
         metadata: {},
       },
-    } as unknown as ChunkType;
+    } satisfies ChunkType;
 
     const transformed = await transformResponseChunks([toolStep, finalStep]);
 
@@ -197,13 +202,13 @@ describe("background chat routes", () => {
     const continuedStep = {
       type: "step-finish",
       runId: "run-1",
-      from: "agent",
+      from: ChunkFrom.AGENT,
       payload: {
         stepResult: { reason: "stop", isContinued: true },
-        output: { usage: {}, toolCalls: [] },
+        output: { usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, toolCalls: [] },
         metadata: {},
       },
-    } as unknown as ChunkType;
+    } satisfies ChunkType;
 
     const transformed = await transformResponseChunks([continuedStep]);
 
@@ -221,18 +226,43 @@ describe("background chat routes", () => {
     });
     const stream = new ReadableStream<ChunkType>({
       start(controller) {
-        controller.enqueue({ type: RESPONSE_COMPLETE_PART_TYPE } as ChunkType);
-        controller.enqueue({ type: "finish" } as ChunkType);
+        controller.enqueue({
+          type: "step-finish",
+          runId: "run-1",
+          from: ChunkFrom.AGENT,
+          payload: {
+            stepResult: { reason: "stop" },
+            output: {
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              toolCalls: [],
+            },
+            metadata: {},
+          },
+        });
+        controller.enqueue({
+          type: "finish",
+          runId: "run-1",
+          from: ChunkFrom.AGENT,
+          payload: {
+            stepResult: { reason: "stop" },
+            output: { usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } },
+            metadata: {},
+            messages: { all: [], user: [], nonUser: [] },
+          },
+        });
         controller.close();
       },
-    }).pipeThrough(
-      buildThreadTitleTransform(() => {
-        started += 1;
-        return titleSettled;
-      })(),
-    );
+    })
+      .pipeThrough(buildResponseCompleteTransform()())
+      .pipeThrough(
+        buildThreadTitleTransform(() => {
+          started += 1;
+          return titleSettled;
+        })(),
+      );
     const reader = stream.getReader();
 
+    assert.equal((await reader.read()).value?.type, "step-finish");
     assert.equal((await reader.read()).value?.type, RESPONSE_COMPLETE_PART_TYPE);
     assert.equal(started, 1);
     assert.equal((await reader.read()).value?.type, "finish");
@@ -333,6 +363,7 @@ describe("background chat routes", () => {
       log: logger("test/chat"),
     });
     const agent = built.agents.analyst;
+    assert.ok(isDurableAgent(agent));
     let observeOptions: Parameters<typeof agent.observe>[1];
     let detached = 0;
     let markSourceReady!: () => void;
@@ -367,14 +398,17 @@ describe("background chat routes", () => {
     const route = agentChatRoutes().find(
       (candidate) => candidate.method === "GET" && candidate.path.includes("/runs/"),
     );
-    assert.ok(route);
+    assert.ok(route && "handler" in route);
 
-    const response = (await route.handler({
-      get: (key: string) => (key === "mastra" ? { getAgentById: () => agent } : undefined),
-      req: {
-        param: (key: string) => (key === "agentId" ? "analyst" : "run-7"),
-      },
-    } as never)) as Response;
+    const response = (await route.handler(
+      {
+        get: (key: string) => (key === "mastra" ? { getAgentById: () => agent } : undefined),
+        req: {
+          param: (key: string) => (key === "agentId" ? "analyst" : "run-7"),
+        },
+      } as never,
+      async () => {},
+    )) as Response;
     const reader = response.body!.getReader();
     const first = new TextDecoder().decode((await reader.read()).value);
     const second = new TextDecoder().decode((await reader.read()).value);
@@ -458,14 +492,17 @@ describe("background chat routes", () => {
     const route = agentChatRoutes().find(
       (candidate) => candidate.method === "GET" && candidate.path.includes("/runs/"),
     );
-    assert.ok(route);
+    assert.ok(route && "handler" in route);
 
-    const response = (await route.handler({
-      get: (key: string) => (key === "mastra" ? { getAgentById: () => agent } : undefined),
-      req: {
-        param: (key: string) => (key === "agentId" ? "analyst" : "run-orphaned"),
-      },
-    } as never)) as Response;
+    const response = (await route.handler(
+      {
+        get: (key: string) => (key === "mastra" ? { getAgentById: () => agent } : undefined),
+        req: {
+          param: (key: string) => (key === "agentId" ? "analyst" : "run-orphaned"),
+        },
+      } as never,
+      async () => {},
+    )) as Response;
     const body = await response.text();
 
     assert.match(body, /data-stream-heartbeat/);
@@ -480,7 +517,7 @@ describe("background chat routes", () => {
     const built = await buildAgents({
       config: { agents: { analyst: { instructions: "Answer directly." } } },
       context: undefined,
-      memoryBuilder: { forAgent: () => ({}) } as unknown as MemoryBuilder,
+      memoryBuilder: Object.assign(new MemoryBuilder({}), { forAgent: () => new Memory() }),
       log: logger("test/chat"),
     });
 

@@ -13,6 +13,7 @@ import {
 } from "@dbx-tools/model-protocol";
 import {
   createDatabricksLanguageModel,
+  type DatabricksLanguageModelOptions,
   type DatabricksLanguageModelProtocol,
 } from "@dbx-tools/model-protocol";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
@@ -28,7 +29,7 @@ export async function translateGatewayRequest(
   signal: AbortSignal,
   options: {
     readonly client?: WorkspaceClient;
-    readonly fetch?: typeof globalThis.fetch;
+    readonly fetch?: DatabricksLanguageModelOptions["fetch"];
   } = {},
 ): Promise<Response> {
   const decoded = decodeGatewayRequest(route.clientProtocol, body);
@@ -192,7 +193,7 @@ function translationErrorResponse(error: unknown): Response {
 async function translationModel(
   route: GatewayRoute,
   client: WorkspaceClient = getExecutionContext().client,
-  fetcher?: typeof globalThis.fetch,
+  fetcher?: DatabricksLanguageModelOptions["fetch"],
 ): Promise<LanguageModel> {
   const host = await client.getHost();
   const headers = await invoke.authHeaders(client);

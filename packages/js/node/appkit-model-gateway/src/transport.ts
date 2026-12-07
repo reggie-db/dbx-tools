@@ -152,12 +152,16 @@ export async function repairDatabricksResponse(
 }
 
 async function logUpstreamFailureBody(
-  response: Response,
+  response: ReturnType<Response["clone"]>,
   url: string,
   details: Record<string, unknown>,
 ): Promise<void> {
   try {
-    const body = await readResponseWithSizeLimit({ response, url, maxBytes: ERROR_PREVIEW_BYTES });
+    const body = await readResponseWithSizeLimit({
+      response: new Response(response.body, response),
+      url,
+      maxBytes: ERROR_PREVIEW_BYTES,
+    });
     logger.warn("upstream error body", {
       ...details,
       preview: new TextDecoder().decode(body),

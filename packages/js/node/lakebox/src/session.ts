@@ -342,7 +342,7 @@ export class SshSession {
  */
 export async function resolvePublicGatewayAddresses(
   host: string,
-  fetcher: typeof fetch = fetch,
+  fetcher: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch> = fetch,
 ): Promise<string[]> {
   if (!host.toLowerCase().endsWith(SERVICE_DIRECT_SUFFIX)) return [];
   const response = await fetcher(

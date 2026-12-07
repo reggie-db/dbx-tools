@@ -38,7 +38,7 @@ if (mode === "child") {
     });
   }
   const pids: number[] = [];
-  const children = [];
+  const children: ReturnType<typeof exec.spawn>[] = [];
   const ready = Array.from({ length: count }, (_, index) => {
     return new Promise<void>((resolve) => {
       const child = exec.spawn(

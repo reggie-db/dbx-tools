@@ -76,7 +76,7 @@ export const SHARED_PACKAGE_SPECS = [
     description:
       "Universal React Email presentation shared by dbx-tools server and browser surfaces",
     workspaceDeps: ["shared-core"],
-    catalogDeps: ["@react-email/components", "react"],
+    catalogDeps: ["@react-email/components", "react", "zod"],
     devCatalogDeps: ["@types/react"],
   },
   {

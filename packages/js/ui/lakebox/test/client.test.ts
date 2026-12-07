@@ -19,10 +19,12 @@ describe("LakeboxClient", () => {
 
   it("derives endpoints from shared routes and surfaces server errors", async () => {
     const requests: string[] = [];
-    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-      requests.push(`${init?.method ?? "GET"} ${String(input)}`);
-      return Response.json({ error: "Lakebox is busy" }, { status: 409 });
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof fetch>) => {
+        requests.push(`${init?.method ?? "GET"} ${String(input)}`);
+        return Response.json({ error: "Lakebox is busy" }, { status: 409 });
+      },
+    });
     const client = new LakeboxClient();
 
     await assert.rejects(client.startService("desktop"), /Lakebox is busy/);
@@ -35,10 +37,12 @@ describe("LakeboxClient", () => {
 
   it("parses metrics streamed over server-sent events", async () => {
     const payload = { status: "running", series: [] };
-    globalThis.fetch = (async () =>
-      new Response(
-        `: keepalive\r\ndata: {"status":"running",\r\ndata: "series":[]}\r\n\r\ndata: ${JSON.stringify(payload)}\n\n`,
-      )) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async () =>
+        new Response(
+          `: keepalive\r\ndata: {"status":"running",\r\ndata: "series":[]}\r\n\r\ndata: ${JSON.stringify(payload)}\n\n`,
+        ),
+    });
     const received: unknown[] = [];
     for await (const response of new LakeboxClient().metricsStream()) received.push(response);
     assert.equal(received.length, 2);

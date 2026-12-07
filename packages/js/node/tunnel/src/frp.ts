@@ -1,15 +1,15 @@
 /**
  * Install and run an frp client (`frpc`) for a public HTTP tunnel.
  *
- * The defaults match the deployment shape used by inspire-mediamix: a single
- * TLS-terminating host is both the WSS control endpoint and the HTTP custom
- * domain. Callers may point `server` somewhere else when frps is exposed on a
+ * By default, one TLS-terminating host is both the WSS control endpoint and the
+ * HTTP custom domain. Callers may point `server` somewhere else when frps is exposed on a
  * separate control host.
  *
  * @module
  */
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { delimiter, join } from "node:path";
 
@@ -17,7 +17,8 @@ import { exec, ensure, parseVersion, string, port, boolean } from "@dbx-tools/co
 import type { ChildProcessResult, ChildProcessTerminationOptions } from "@dbx-tools/core";
 import { log, tcpPortOrZeroSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
-import { TUNNEL_CONFIG } from "./_config.ts";
+import { TUNNEL_CONFIG } from "./config.ts";
+import { startPathProxy } from "./path-proxy.ts";
 import { superviseProcessForever, type ProcessSupervisor } from "./supervisor.ts";
 
 const logger = log.logger("tunnel:frp");
@@ -169,14 +170,15 @@ function tomlString(value: string): string {
   return JSON.stringify(value);
 }
 
-/** Render `~/.frpc/frpc.toml` for the resolved tunnel. */
+/** Render a private per-client FRP configuration; the owning client removes it on shutdown. */
 export async function writeFrpConfig(
   resolved: FrpConfig,
   childEnv: NodeJS.ProcessEnv,
 ): Promise<string> {
-  const directory = join(childEnv.HOME ?? os.homedir(), ".frpc");
-  const path = join(directory, "frpc.toml");
-  await mkdir(directory, { recursive: true });
+  const directory = join(childEnv.HOME ?? os.homedir(), ".frpc", "tunnels");
+  const path = join(directory, `${process.pid}-${randomUUID()}.toml`);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await chmod(directory, 0o700);
   const lines = [
     `serverAddr = ${tomlString(resolved.server)}`,
     `serverPort = ${resolved.serverPort}`,
@@ -194,7 +196,14 @@ export async function writeFrpConfig(
     ...(resolved.path === "/" ? [] : [`locations = [${tomlString(resolved.path)}]`]),
     "",
   );
-  await writeFile(path, lines.join("\n"));
+  try {
+    await writeFile(path, lines.join("\n"), { mode: 0o600, flag: "wx" });
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) {
+      await rm(path, { force: true });
+    }
+    throw error;
+  }
   return path;
 }
 
@@ -228,4 +237,44 @@ export function superviseFrp(
     logger,
     start: () => startFrp(resolved, childEnv, configPath),
   });
+}
+
+const FRP_RUNTIME = { installFrp, startPathProxy, superviseFrp, writeFrpConfig };
+
+/** Start one FRP client with its optional path proxy and private configuration lifecycle. */
+export async function startFrpTunnel(
+  config: FrpConfig,
+  runtime: typeof FRP_RUNTIME = FRP_RUNTIME,
+): Promise<ProcessSupervisor> {
+  let pathProxy: Awaited<ReturnType<typeof startPathProxy>> | undefined;
+  let configPath: string | undefined;
+  let supervisor: ProcessSupervisor | undefined;
+  let stopping: Promise<void> | undefined;
+  const stop = (): Promise<void> => {
+    stopping ??= (async () => {
+      try {
+        await supervisor?.stop();
+      } finally {
+        try {
+          await pathProxy?.close();
+        } finally {
+          if (configPath) await rm(configPath, { force: true });
+        }
+      }
+    })();
+    return stopping;
+  };
+  try {
+    if (config.stripPrefix && config.path !== "/") {
+      pathProxy = await runtime.startPathProxy(config.targetPort, config.path);
+    }
+    const resolved = pathProxy ? { ...config, targetPort: pathProxy.port } : config;
+    const environment = await runtime.installFrp();
+    configPath = await runtime.writeFrpConfig(resolved, environment);
+    supervisor = runtime.superviseFrp(resolved, environment, configPath);
+    return { stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
 }

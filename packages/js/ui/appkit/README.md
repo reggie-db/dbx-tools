@@ -62,8 +62,8 @@ viewport variables in each browser event snapshot.
 
 ```tsx
 import { BrandProvider, BrandLogo } from "@dbx-tools/ui/branding/react";
-import { applyBrandContext } from "@dbx-tools/ui/branding/browser";
-import { dbxToolsAssetDataUrls } from "@dbx-tools/ui/branding/assets";
+import { applyBrandContext } from "@dbx-tools/ui/branding";
+import { dbxToolsAssetDataUrls } from "@dbx-tools/ui/branding/generated";
 ```
 
 Import `@dbx-tools/ui/branding/styles.css` for default brand variables. Static

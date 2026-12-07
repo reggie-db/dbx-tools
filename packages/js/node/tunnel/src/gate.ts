@@ -1,43 +1,18 @@
-/**
- * The tunnel's in-app AUTH GATE - Express middleware + login routes the
- * {@link AuthGatePlugin} registers on the app's OWN server via `this.context`.
- *
- * The gate is MIDDLEWARE, not a reverse proxy - the app is the process, so there is
- * nothing to forward to. It either short-circuits (401, or answers the open login
- * routes) or calls `next()` to let the app's real handlers run. It is the
- * "stands in for AppKit auth" path:
- * a portr caller authenticates with Better Auth OTP or a passkey, and on
- * success the gate injects the identity headers AppKit reads.
- *
- * WHICH TRAFFIC IS GATED - the `Host` header, not the socket. portr's client
- * forwards with Go's `httputil.NewSingleHostReverseProxy` and a `Director` that
- * PRESERVES the original `Host`, so tunnel requests arrive with
- * `Host: <subdomain>.<server>` (the public domain). A local process hitting the
- * app directly sends `Host: 127.0.0.1:<port>` / `localhost`. So ONLY requests whose
- * `Host` matches the configured public domain are gated; the platform front door
- * and any other local client pass through untouched. There is no portr-injected
- * identifying header, so tunnel context requires both the configured public Host
- * and the tunnel client's loopback connection. A matching Host from a non-loopback
- * peer is ignored.
- *
- * @module
- */
+/** Framework-neutral request authorization, header policy, and Node HTTP adapters. */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { injectRequestTags } from "@dbx-tools/appkit";
 import { AUTH_BASE_PATH, isAuthPath } from "@dbx-tools/shared-auth";
 import { log, USER_ID_HEADER, USER_EMAIL_HEADER } from "@dbx-tools/shared-core";
 import { getRequest, setResponse } from "better-call/node";
-import type { RequestHandler } from "express";
+import type { AuthGateApi, ResolvedAuthGateConfig } from "./auth.ts";
 import { toHeaderPolicy, type HeaderPolicy } from "./headers.ts";
-import { loginPageHtml } from "./login-page.ts";
-import type { AuthGateApi } from "./plugin.ts";
-import { requestTunnelTraceTags } from "./request-context.ts";
 
 const logger = log.logger("tunnel:gate");
 
-/** Options for {@link mountGate}. */
-export interface GateOptions {
+/** Shared authentication policy and hosted-login settings for tunnel requests. */
+export interface GateOptions extends Partial<
+  Pick<ResolvedAuthGateConfig, "brandName" | "passkeyNamePrefix">
+> {
   /** The in-process gate API (session/request/verify/status). */
   gate: AuthGateApi;
   /**
@@ -46,12 +21,13 @@ export interface GateOptions {
    * inert (everything passes through) - a tunnel with no public domain gates
    * nothing.
    */
-  publicDomain?: string | readonly string[];
+  publicDomain?:
+    ResolvedAuthGateConfig["publicDomain"] | Readonly<ResolvedAuthGateConfig["publicDomains"]>;
   /**
    * Extra `x-` request headers tunnel traffic may forward (unioned with the
    * built-in allow-list). Every other `x-` header is stripped from tunnel traffic.
    */
-  forwardHeaders?: readonly string[];
+  forwardHeaders?: Readonly<ResolvedAuthGateConfig["forwardHeaders"]>;
   /**
    * Path prefixes that require a valid session, beyond the built-in `/api/`.
    * The default gating model assumes a self-protecting SPA: static loads freely
@@ -59,11 +35,7 @@ export interface GateOptions {
    * surface is NOT under `/api/` (e.g. a WebSocket at `/ws`) lists those prefixes
    * here so they are gated too. Login routes (`AUTH_BASE_PATH`) are always open.
    */
-  gatePaths?: readonly string[];
-  /** Product name displayed by the hosted login page. */
-  brandName?: string;
-  /** Prefix added before the humanized tunnel subdomain in new passkey names. */
-  passkeyNamePrefix?: string;
+  gatePaths?: Readonly<ResolvedAuthGateConfig["gatePaths"]>;
 }
 
 /**
@@ -73,7 +45,7 @@ export interface GateOptions {
  */
 export function isTunnelHost(
   req: IncomingMessage,
-  publicDomain: string | readonly string[] | undefined,
+  publicDomain: GateOptions["publicDomain"],
 ): boolean {
   if (!publicDomain) return false;
   const host = (req.headers.host ?? "").toLowerCase().split(":")[0];
@@ -313,77 +285,4 @@ export function wantsLoginPage(req: IncomingMessage): boolean {
   if (isAuthPath(path)) return false;
   const accept = String(req.headers.accept ?? "");
   return accept.includes("text/html");
-}
-
-/**
- * Register the login routes and the gating middleware on the app's Express
- * instance. Called from {@link AuthGatePlugin} with the router AppKit hands
- * `injectRoutes`, plus `this.context.addMiddleware` for the global gate.
- *
- * `addRoute`/`addMiddleware` are used (via the passed callbacks) because the login
- * routes live at an ABSOLUTE path (`/api/email/auth/*`, the client's contract),
- * not under the plugin's `/api/authGate` base.
- */
-export function mountGate(
-  opts: GateOptions,
-  _addRoute: (method: "get" | "post", path: string, handler: RequestHandler) => void,
-  addMiddleware: (path: string, handler: RequestHandler) => void,
-): void {
-  const { gate, publicDomain, forwardHeaders, gatePaths, brandName, passkeyNamePrefix } = opts;
-  const headerPolicy = toHeaderPolicy(forwardHeaders);
-  logger.debug("gate mounted", { publicDomain, forward: headerPolicy.patterns, gatePaths });
-
-  // Better Auth and the compatibility routes share one fetch-compatible
-  // handler in both hosting modes.
-  const authHandler = (async (req, res) => {
-    if (!isTunnelHost(req, publicDomain)) {
-      const path = (req.url ?? "/").split("?")[0] ?? "/";
-      if (path.endsWith("/status")) {
-        res.status(200).json({ authenticated: false, enabled: false, passkeysEnabled: false });
-      } else {
-        res.status(404).json({ error: "not found" });
-      }
-      return;
-    }
-    if (wantsHostedLogin(req)) {
-      res
-        .status(200)
-        .type("html")
-        .send(
-          loginPageHtml({
-            brandName: brandName ?? "Databricks App",
-            passkeyNamePrefix,
-            returnTo: loginReturnTo(req),
-          }),
-        );
-      return;
-    }
-    await sendWebResponse(res, await gate.handler(webRequest(req)));
-  }) as RequestHandler;
-  addMiddleware(AUTH_BASE_PATH, authHandler);
-
-  // --- The gate middleware (runs before static + the app's /api handlers) ---
-
-  const gateMiddleware = (async (req, res, next) => {
-    injectRequestTags(req, requestTunnelTraceTags(req));
-    const action = await gateRequest(req, { gate, publicDomain, headerPolicy, gatePaths });
-    if (action === "deny" && wantsLoginPage(req)) {
-      res
-        .status(401)
-        .type("html")
-        .send(
-          loginPageHtml({
-            brandName: brandName ?? "Databricks App",
-            passkeyNamePrefix,
-            returnTo: requestReturnTo(req),
-          }),
-        );
-    } else if (action === "deny") {
-      res.status(401).json(unauthorizedBody(req));
-    } else {
-      next();
-    }
-  }) as RequestHandler;
-
-  addMiddleware("/", gateMiddleware);
 }

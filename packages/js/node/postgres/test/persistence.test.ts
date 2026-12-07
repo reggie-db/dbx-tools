@@ -53,7 +53,12 @@ function fixture(answer: (text: string) => Rows = () => []) {
       return { rows, command: "", rowCount: rows.length, oid: 0, fields: [] } as QueryResult;
     },
   };
-  return { pool, queries, clients, listenClient };
+  return {
+    pool: pool as unknown as ConstructorParameters<typeof PostgresTopicBus>[0],
+    queries,
+    clients,
+    listenClient,
+  };
 }
 
 /** The SQL a persisted publish ran, across the pool and its checked-out clients. */
@@ -174,9 +179,12 @@ describe("PostgresTopicBus persistence", () => {
     );
     const bus = new PostgresTopicBus(fix.pool, { persist: { payload: "pointer" } });
     const received: unknown[] = [];
-    await bus.listen("orders", (message) => received.push(message.body));
+    await bus.listen("orders", (message) => {
+      received.push(message.body);
+    });
 
     fix.listenClient.emit("notification", {
+      processId: 1,
       channel: bus.channelName,
       payload: JSON.stringify({
         v: 1,

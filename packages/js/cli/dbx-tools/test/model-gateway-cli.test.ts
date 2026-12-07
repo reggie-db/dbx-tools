@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import type { CliServiceDefinition, CliServiceLifecycle } from "@dbx-tools/cli-service";
+import { resolveModelGatewayCliOptions } from "@dbx-tools/shared-model-gateway";
 import {
   buildProgram,
   modelGatewayServiceDefinition,
@@ -294,7 +295,7 @@ describe("model gateway CLI", () => {
     await buildProgram("dbx model-gateway", dependencies).parseAsync(["--listen", "0.0.0.0:4000"], {
       from: "user",
     });
-    assert.equal(calls[0]?.listen.host, "0.0.0.0");
+    assert.equal(resolveModelGatewayCliOptions(calls[0]).listen.host, "0.0.0.0");
     await assert.rejects(
       () =>
         buildProgram("dbx model-gateway", dependencies)

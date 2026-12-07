@@ -39,7 +39,7 @@ describe("downloadGenieVisualization", () => {
     assert.equal(received?.path, genieVisualizationDownloadPath(input));
     assert.equal(received?.path.includes("space%2F1"), true);
     assert.equal(received?.method, "GET");
-    assert.equal(received?.headers.get("accept"), "image/png");
+    assert.equal(received?.headers?.get("accept"), "image/png");
     assert.equal(received?.signal, undefined);
   });
 

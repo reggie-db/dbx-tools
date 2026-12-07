@@ -17,7 +17,7 @@
  * @module
  */
 
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { isAuthPath } from "@dbx-tools/shared-auth";
 import { log, toError } from "@dbx-tools/shared-core";
@@ -28,6 +28,7 @@ import {
   webRequest,
   sendWebResponse,
   type GateAction,
+  type GateOptions,
   gateRequest,
   wantsLoginPage,
   requestReturnTo,
@@ -36,27 +37,18 @@ import {
   loginPageHtml,
 } from "@dbx-tools/tunnel";
 import ProxyModule from "http-proxy-3";
+import type { TunnelRoute } from "./store.ts";
 
 const logger = log.logger("tunnel:proxy");
 
-type UpgradeSocket = Socket & { destroySoon?: () => void };
-
 /** Listener, upstream application, and optional authentication settings for the wrapper proxy. */
-export interface ProxyOptions {
+export interface ProxyOptions
+  extends
+    Omit<GateOptions, "publicDomain" | "gate">,
+    Partial<Pick<GateOptions, "gate">>,
+    Pick<TunnelRoute, "appPort" | "rewriteUpstreamHost"> {
   /** The port this proxy listens on - the port portr and the platform route to. */
   publicPort: number;
-  /** The private loopback port the wrapped app listens on. */
-  appPort: number;
-  /** The gate handlers. Omitted (an `--insecure` run) forwards everything. */
-  gate?: AuthGateApi;
-  /** Extra `x-` headers tunnel traffic may forward. */
-  forwardHeaders?: readonly string[];
-  /** Path prefixes to gate beyond `/api/` (e.g. `/ws` for a WebSocket app). */
-  gatePaths?: readonly string[];
-  /** Brand name for the hosted login page shown on a denied browser navigation. */
-  brandName?: string;
-  /** Prefix added before the humanized tunnel subdomain in new passkey names. */
-  passkeyNamePrefix?: string;
   /**
    * Addresses to listen on. Defaults to a single `0.0.0.0` (every interface),
    * the portr/platform case. Pass specific interface IPs to expose the gate on
@@ -116,14 +108,37 @@ async function handleAuthRoute(
  * to tell them apart by `Host`. Passing the request's own host keeps the shared
  * decision function's contract satisfied without weakening it.
  */
-export async function startProxy(options: ProxyOptions): Promise<void> {
+export async function startProxy(options: ProxyOptions): Promise<() => Promise<void>> {
   const proxy = ProxyModule.createProxyServer({
     target: `http://127.0.0.1:${options.appPort}`,
+    changeOrigin: options.rewriteUpstreamHost !== false,
     ws: true,
     xfwd: true,
   });
   const headerPolicy = toHeaderPolicy(options.forwardHeaders);
   const gate = options.gate;
+  const sockets = new Set<Socket>();
+  let stopping: Promise<void> | undefined;
+  proxy.on("proxyReqWs", (outgoing, request) => {
+    if (request.headers.host) outgoing.setHeader("x-forwarded-host", request.headers.host);
+  });
+  proxy.on("open", (socket) => {
+    if (stopping) {
+      socket.destroy();
+    } else {
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
+    }
+  });
+  proxy.on("error", (error, _request, response) => {
+    logger.debug("upstream unavailable", { error: toError(error) });
+    if ("writeHead" in response) {
+      if (!response.headersSent) sendJson(response, 502, { error: "upstream unavailable" });
+      else response.end();
+    } else {
+      response.destroy();
+    }
+  });
 
   const decide = (request: IncomingMessage): Promise<GateAction> =>
     gate
@@ -174,19 +189,18 @@ export async function startProxy(options: ProxyOptions): Promise<void> {
   // destroyed - the client sees the handshake fail, which is what a browser's
   // WebSocket error handler expects.
   const onUpgrade = (request: IncomingMessage, socket: Socket, head: Buffer): void => {
-    const upgradeSocket = socket as UpgradeSocket;
-    upgradeSocket.destroySoon ??= () => upgradeSocket.end();
+    socket.destroySoon ??= () => socket.end();
     const path = (request.url ?? "/").split("?", 1)[0] ?? "/";
     if (isAuthPath(path)) {
-      upgradeSocket.destroy();
+      socket.destroy();
       return;
     }
     void decide(request)
       .then((action) => {
-        if (action === "deny") upgradeSocket.destroy();
-        else proxy.ws(request, upgradeSocket, head);
+        if (action === "deny") socket.destroy();
+        else proxy.ws(request, socket, head);
       })
-      .catch(() => upgradeSocket.destroy());
+      .catch(() => socket.destroy());
   };
 
   // One net.Server binds one address, so listen each host on its own server that
@@ -194,21 +208,43 @@ export async function startProxy(options: ProxyOptions): Promise<void> {
   // default 0.0.0.0) is what lets the gate front an overlay/LAN address while
   // loopback reaches the upstream ungated.
   const hosts = options.bindHosts?.length ? options.bindHosts : ["0.0.0.0"];
-  await Promise.all(
-    hosts.map(
-      (host) =>
-        new Promise<void>((resolve) => {
-          const server = createServer(onRequest);
-          server.on("upgrade", onUpgrade);
-          server.listen(options.publicPort, host, () => {
-            logger.info("proxy listening", {
-              host,
-              publicPort: options.publicPort,
-              appPort: options.appPort,
-            });
-            resolve();
+  const servers: Server[] = [];
+  const stop = (): Promise<void> => {
+    stopping ??= (async () => {
+      const closed = servers.map(
+        (server) => new Promise<void>((resolve) => server.close(() => resolve())),
+      );
+      for (const socket of sockets) socket.destroy();
+      await Promise.all(closed);
+      proxy.close();
+    })();
+    return stopping;
+  };
+  try {
+    for (const host of hosts) {
+      const server = createServer(onRequest);
+      server.on("connection", (socket) => {
+        sockets.add(socket);
+        socket.once("close", () => sockets.delete(socket));
+      });
+      server.on("upgrade", onUpgrade);
+      servers.push(server);
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(options.publicPort, host, () => {
+          server.off("error", reject);
+          logger.info("proxy listening", {
+            host,
+            publicPort: options.publicPort,
+            appPort: options.appPort,
           });
-        }),
-    ),
-  );
+          resolve();
+        });
+      });
+    }
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return stop;
 }

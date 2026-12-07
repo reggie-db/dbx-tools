@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MODEL_USAGE_PART_TYPE } from "@dbx-tools/shared-mastra";
+import type { UIMessage } from "ai";
 import {
   browserTranscriptStorageKey,
   readBrowserMessageTimestamps,
@@ -31,7 +32,7 @@ describe("browser transcript persistence", () => {
       key,
       "dbx-mastra-transcript:/api/mastra:models:thread%2Fone:reggie.pierce%2Btest%40databricks.com",
     );
-    const messages = [
+    const messages: UIMessage[] = [
       { id: "user", role: "user" as const, parts: [{ type: "text", text: "hello" }] },
       {
         id: "assistant",

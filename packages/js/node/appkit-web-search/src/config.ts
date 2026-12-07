@@ -47,36 +47,44 @@
 import { ConfigurationError, type BasePluginConfig } from "@databricks/appkit";
 import { configUtils, text, ENV_ONLY, boolean, positiveNumber, positiveInt } from "@dbx-tools/core";
 import { DEFAULT_FUZZY_THRESHOLD } from "@dbx-tools/model";
-import { type OneOrMany, parseRecord, isRecord, trimToNull } from "@dbx-tools/shared-core";
+import { parseRecord, trimToNull } from "@dbx-tools/shared-core";
+import { z } from "zod";
 import type { JSONSchema7 } from "json-schema";
 import { parseAllowedUrls, toUrlAllowList, type UrlAllowList } from "./allowlist.ts";
 
-/**
- * A URL-pattern gate for per-tool approval. `true` gates every call; a
- * pattern (or list of patterns, in the {@link OneOrMany} shape used across
- * the repo) gates only calls whose URL matches. Patterns use the same glob
- * syntax as the allow-list (see `allowlist.ts`). Omit / `false` for no
- * approval. Normalized to an {@link ApprovalPolicy} before use.
- */
-export type ApprovalGate = boolean | OneOrMany<string> | string;
+const ApprovalPatternsSchema = z
+  .array(z.string().describe("URL glob or hostname pattern."))
+  .readonly()
+  .describe("URL patterns whose matching calls require approval.");
 
-/**
- * The normalized form of an {@link ApprovalGate}: which calls pause for a
- * human. `"none"` runs every call straight through, `"always"` gates all of
- * them, and `"urls"` gates only calls whose URL matches one of `patterns`.
- */
-export type ApprovalPolicy =
-  | { readonly mode: "none" }
-  | { readonly mode: "always" }
-  | { readonly mode: "urls"; readonly patterns: readonly string[] };
+export const ApprovalGateSchema = z
+  .union([z.boolean(), z.string(), ApprovalPatternsSchema])
+  .describe("Require approval for every call, no calls, or calls matching URL patterns.");
 
-/**
- * Which URLs the tools may reach. `"allowlist"` permits only the configured
- * entries; `"unrestricted"` names the permissive mode explicitly, so an
- * unrestricted deployment is a stated choice visible in the boot log rather
- * than an empty list nobody noticed.
- */
-export type UrlPolicyMode = "unrestricted" | "allowlist";
+export type ApprovalGate = z.output<typeof ApprovalGateSchema>;
+
+export const ApprovalPolicySchema = z
+  .discriminatedUnion("mode", [
+    z.object({ mode: z.literal("none").describe("Run calls without approval.") }),
+    z.object({ mode: z.literal("always").describe("Require approval for every call.") }),
+    z.object({
+      mode: z.literal("urls").describe("Require approval for matching URLs."),
+      patterns: ApprovalPatternsSchema,
+    }),
+  ])
+  .describe("Explicit approval policy; URL mode requires its pattern list.");
+
+export type ApprovalPolicy = z.output<typeof ApprovalPolicySchema>;
+
+const ApprovalSchema = z
+  .union([ApprovalGateSchema, ApprovalPolicySchema])
+  .describe("Approval gate shorthand or an explicit mode policy.");
+
+export const UrlPolicyModeSchema = z
+  .enum(["unrestricted", "allowlist"])
+  .describe("Permit public URLs generally or only configured URL patterns.");
+
+export type UrlPolicyMode = z.infer<typeof UrlPolicyModeSchema>;
 
 /** Dedicated override for the web-search endpoint id. */
 export const MODEL_ENV = "WEB_SEARCH_MODEL";
@@ -103,109 +111,110 @@ export const DEFAULT_FETCH_MAX_LENGTH = 50_000;
 /** Default per-request network timeout (ms) for search + fetch. */
 export const DEFAULT_TIMEOUT_MS = 60_000;
 
-/** AppKit config accepted by the web-search plugin. */
-export interface WebSearchPluginConfig extends BasePluginConfig {
-  /**
-   * GPT preference used when no capable Gemini is available. Accepts a
-   * Databricks serving endpoint name or loose family search and falls back to
-   * `WEB_SEARCH_MODEL`, then `DATABRICKS_SERVING_ENDPOINT_NAME`.
-   */
-  model?: string;
-  /**
-   * Priority-ordered web-search model candidates tried when {@link model} is
-   * unset, each fuzzy-matched and checked for web-search support. Falls back
-   * to `WEB_SEARCH_MODEL_FALLBACKS` (comma/space-separated), then
-   * {@link DEFAULT_MODEL_FALLBACKS} (Gemini, then GPT).
-   */
-  modelFallbacks?: string | string[];
-  /**
-   * Provider -> request-fragment override map, merged over the built-in
-   * {@link WEB_SEARCH_PROVIDERS} defaults. Keyed by provider family
-   * (`"openai"`, `"gemini"`); each value may override the `request` fragment
-   * and/or the `api` surface. Use to change the tool shape as the platform
-   * evolves without a code change. Falls back to `WEB_SEARCH_TOOLS` parsed as
-   * JSON. This is the `WEB_SEARCH_TOOLS` setting.
-   */
-  webSearchTools?: Record<string, unknown>;
-  /**
-   * Enable fuzzy matching of loose model names against the catalogue.
-   * Defaults to `true`; falls back to `WEB_SEARCH_FUZZY`.
-   */
-  modelFuzzyMatch?: boolean;
-  /** Fuse.js fuzzy threshold. Falls back to `WEB_SEARCH_FUZZY_THRESHOLD`, then the shared default. */
-  modelFuzzyThreshold?: number;
-  /**
-   * Hard cap on the number of citations a single search returns. Falls back
-   * to `WEB_SEARCH_MAX_CITATIONS`, then {@link DEFAULT_MAX_CITATIONS}.
-   */
-  maxCitations?: number;
-  /**
-   * Hard cap on the character length of a single `web_fetch` result. Falls
-   * back to `WEB_SEARCH_FETCH_MAX_LENGTH`, then {@link DEFAULT_FETCH_MAX_LENGTH}.
-   */
-  fetchMaxLength?: number;
-  /**
-   * Per-request network timeout in ms for search + fetch. Falls back to
-   * `WEB_SEARCH_TIMEOUT_MS`, then {@link DEFAULT_TIMEOUT_MS}.
-   */
-  timeoutMs?: number;
-  /**
-   * Fall back to a DuckDuckGo scrape when the workspace has NO deployed
-   * web-search-capable model (no GPT / Gemini serving endpoint). The native
-   * Databricks tool is always preferred; this only kicks in when there is no
-   * native option, so the tool still returns results instead of erroring.
-   * Defaults to `true`; set `false` (or `WEB_SEARCH_SCRAPE_FALLBACK=0`) to
-   * require a native model and error otherwise.
-   */
-  scrapeFallback?: boolean;
-  /**
-   * Which URLs the tools may reach ({@link UrlPolicyMode}). Falls back to
-   * `WEB_SEARCH_URL_POLICY`, then to `"allowlist"` when {@link allowedUrls}
-   * has entries and `"unrestricted"` when it does not. Naming the mode
-   * explicitly is the way to state that an open deployment is intended;
-   * `"allowlist"` with no entries, or `"unrestricted"` alongside entries, is
-   * a contradiction and fails at resolution.
-   */
-  urlPolicy?: UrlPolicyMode;
-  /**
-   * Optional URL allow-list. Each entry is a glob (or bare host) tested
-   * against a URL's full `href`. When set, `web_search` silently filters
-   * citations to the permitted set and `web_fetch` refuses a disallowed URL.
-   * Accepts a `string[]` or a comma-/whitespace-separated string; falls back
-   * to `WEB_SEARCH_ALLOWED_URLS`. Omit (or leave empty) for no restriction.
-   * See `allowlist.ts`.
-   */
-  allowedUrls?: string | string[];
-  /**
-   * Approval gate applied to BOTH tools (per-tool overrides via
-   * {@link WebSearchToolOptions.approval} win). `true` gates every call;
-   * a URL-pattern (or list) gates only matching calls; an
-   * {@link ApprovalPolicy} states the mode directly. Omit for no approval.
-   */
-  approval?: ApprovalGate | ApprovalPolicy;
-}
+export const WebSearchPluginOptionsSchema = z
+  .object({
+    model: z
+      .string()
+      .optional()
+      .describe(
+        "Web-search endpoint or family. Env: WEB_SEARCH_MODEL, then DATABRICKS_SERVING_ENDPOINT_NAME.",
+      ),
+    modelFallbacks: z
+      .union([z.string(), z.array(z.string())])
+      .optional()
+      .describe(
+        "Ordered model candidates, as a list or comma/space-separated string. Env: WEB_SEARCH_MODEL_FALLBACKS; default Gemini then GPT.",
+      ),
+    webSearchTools: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe("Provider request-fragment overrides. Env: WEB_SEARCH_TOOLS (JSON)."),
+    modelFuzzyMatch: z
+      .boolean()
+      .optional()
+      .describe("Fuzzy-match model names. Env: WEB_SEARCH_FUZZY; default true."),
+    modelFuzzyThreshold: z
+      .number()
+      .positive()
+      .max(1)
+      .optional()
+      .describe(
+        "Positive Fuse.js threshold up to 1. Env: WEB_SEARCH_FUZZY_THRESHOLD; default shared model threshold.",
+      ),
+    maxCitations: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe("Positive citation cap. Env: WEB_SEARCH_MAX_CITATIONS; default 10."),
+    fetchMaxLength: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "Positive web-fetch character cap. Env: WEB_SEARCH_FETCH_MAX_LENGTH; default 50000.",
+      ),
+    timeoutMs: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "Positive network timeout in milliseconds. Env: WEB_SEARCH_TIMEOUT_MS; default 60000.",
+      ),
+    scrapeFallback: z
+      .boolean()
+      .optional()
+      .describe(
+        "Scrape DuckDuckGo if no native web-search model exists. Env: WEB_SEARCH_SCRAPE_FALLBACK; default true.",
+      ),
+    urlPolicy: UrlPolicyModeSchema.optional().describe(
+      "URL policy. Env: WEB_SEARCH_URL_POLICY; default allowlist when patterns are configured, otherwise unrestricted.",
+    ),
+    allowedUrls: z
+      .union([z.string(), z.array(z.string())])
+      .optional()
+      .describe(
+        "URL globs or hosts, as a list or comma/space-separated string. Env: WEB_SEARCH_ALLOWED_URLS; empty means unrestricted.",
+      ),
+    approval: ApprovalSchema.optional().describe(
+      "Approval policy shared by both tools unless overridden per tool. Default none.",
+    ),
+  })
+  .strip()
+  .describe("Serialized web-search plugin options; unrelated AppKit configuration is ignored.");
+
+export type WebSearchPluginOptions = z.input<typeof WebSearchPluginOptionsSchema>;
+
+/** AppKit base settings plus schema-owned web-search options. */
+export type WebSearchPluginConfig = BasePluginConfig & WebSearchPluginOptions;
 
 /** Concrete, validated config the runtime + tools read. */
-export interface ResolvedWebSearchConfig {
-  /** Pinned web-search model, when configured (else undefined - use fallbacks). */
-  model?: string;
+export interface ResolvedWebSearchConfig
+  extends
+    Readonly<
+      Required<
+        Pick<
+          WebSearchPluginOptions,
+          | "webSearchTools"
+          | "maxCitations"
+          | "fetchMaxLength"
+          | "timeoutMs"
+          | "scrapeFallback"
+          | "urlPolicy"
+        >
+      >
+    >,
+    Pick<WebSearchPluginOptions, "model"> {
   /** Where {@link model} came from, which decides whether an unsupported pin is fatal. */
   modelSource: ModelSource;
   /** Ordered fallback model candidates (Gemini, then GPT, then a floor). */
-  modelFallbacks: readonly string[];
-  /** Provider -> request-fragment override map, merged over the built-in defaults. */
-  webSearchTools: Record<string, unknown>;
+  modelFallbacks: Readonly<Exclude<WebSearchPluginOptions["modelFallbacks"], string | undefined>>;
   /** Whether to fuzzy-match loose model names. */
-  fuzzy: boolean;
+  fuzzy: NonNullable<WebSearchPluginOptions["modelFuzzyMatch"]>;
   /** Fuse.js fuzzy threshold. */
-  fuzzyThreshold: number;
-  maxCitations: number;
-  fetchMaxLength: number;
-  timeoutMs: number;
-  /** Whether to scrape-fallback when no native web-search model is deployed. */
-  scrapeFallback: boolean;
-  /** The named URL policy in force. */
-  urlPolicy: UrlPolicyMode;
+  fuzzyThreshold: NonNullable<WebSearchPluginOptions["modelFuzzyThreshold"]>;
   /** Compiled allow-list (permit-all under the `unrestricted` policy). */
   allowList: UrlAllowList;
   /** Default per-tool approval policy. */
@@ -213,83 +222,10 @@ export interface ResolvedWebSearchConfig {
 }
 
 /** JSON Schema published on the manifest's `config.schema`. */
-export const WEB_SEARCH_CONFIG_SCHEMA: JSONSchema7 = {
-  type: "object",
-  properties: {
-    model: {
-      type: "string",
-      description:
-        "Default web-search model (endpoint name, loose name, or class). Fuzzy-matched. Env: WEB_SEARCH_MODEL, then DATABRICKS_SERVING_ENDPOINT_NAME.",
-    },
-    modelFallbacks: {
-      type: "array",
-      items: { type: "string" },
-      description:
-        "Ordered web-search model candidates when `model` is unset (Gemini, then GPT). Env: WEB_SEARCH_MODEL_FALLBACKS.",
-    },
-    webSearchTools: {
-      type: "object",
-      description:
-        'Provider -> request-fragment override map merged over the built-in defaults (openai -> {"tools":[{"type":"web_search"}]}, gemini -> {"google_search":{}}). Env: WEB_SEARCH_TOOLS (JSON).',
-    },
-    modelFuzzyMatch: {
-      type: "boolean",
-      description:
-        "Fuzzy-match loose model names against the live catalogue. Default true (env: WEB_SEARCH_FUZZY).",
-    },
-    modelFuzzyThreshold: {
-      type: "number",
-      description:
-        "Fuse.js score threshold below which a fuzzy model match is accepted (env: WEB_SEARCH_FUZZY_THRESHOLD).",
-    },
-    maxCitations: {
-      type: "number",
-      description: "Hard cap on citations returned (env: WEB_SEARCH_MAX_CITATIONS).",
-    },
-    fetchMaxLength: {
-      type: "number",
-      description: "Hard cap on web_fetch content length (env: WEB_SEARCH_FETCH_MAX_LENGTH).",
-    },
-    timeoutMs: {
-      type: "number",
-      description: "Per-request network timeout in ms (env: WEB_SEARCH_TIMEOUT_MS).",
-    },
-    scrapeFallback: {
-      type: "boolean",
-      description:
-        "Fall back to a DuckDuckGo scrape when no web-search-capable model is deployed. Default true (env: WEB_SEARCH_SCRAPE_FALLBACK).",
-    },
-    urlPolicy: {
-      type: "string",
-      enum: ["unrestricted", "allowlist"],
-      description:
-        "Which URLs the tools may reach. Defaults to allowlist when allowedUrls has entries, else unrestricted (env: WEB_SEARCH_URL_POLICY).",
-    },
-    allowedUrls: {
-      type: "array",
-      items: { type: "string" },
-      description:
-        'URL allow-list of globs / bare hosts (e.g. "*.databricks.com", "docs.example.com"). Also accepts a comma/space-separated string. Falls back to WEB_SEARCH_ALLOWED_URLS. Empty = unrestricted.',
-    },
-    approval: {
-      description:
-        'Approval gate for both tools: true gates every call, a glob (or list of globs) gates only matching URLs, or state the mode directly as {"mode":"none"|"always"|"urls"}. Default none.',
-      oneOf: [
-        { type: "boolean" },
-        { type: "string" },
-        { type: "array", items: { type: "string" } },
-        {
-          type: "object",
-          properties: {
-            mode: { type: "string", enum: ["none", "always", "urls"] },
-            patterns: { type: "array", items: { type: "string" } },
-          },
-          required: ["mode"],
-        },
-      ],
-    },
-  },
-};
+export const WEB_SEARCH_CONFIG_SCHEMA = z.toJSONSchema(WebSearchPluginOptionsSchema, {
+  target: "draft-7",
+  io: "input",
+}) as JSONSchema7;
 
 /**
  * Parse the `WEB_SEARCH_TOOLS` env var (JSON object), else `{}`. A value that
@@ -360,20 +296,16 @@ function resolveUrlPolicy(
  * approval nobody configured.
  */
 export function toApprovalPolicy(gate: ApprovalGate | ApprovalPolicy | undefined): ApprovalPolicy {
-  if (gate === undefined || gate === false) return { mode: "none" };
-  if (gate === true) return { mode: "always" };
-  if (isRecord(gate) && "mode" in gate) {
-    if (gate.mode === "urls") {
-      const patterns = parseAllowedUrls([...gate.patterns]);
-      return patterns.length > 0 ? { mode: "urls", patterns } : { mode: "none" };
-    }
-    if (gate.mode === "always" || gate.mode === "none") return { mode: gate.mode };
-    throw new ConfigurationError('approval mode must be "none", "always" or "urls"', {
-      context: { field: "approval" },
-    });
+  const parsed = ApprovalSchema.optional().parse(gate);
+  if (parsed === undefined || parsed === false) return { mode: "none" };
+  if (parsed === true) return { mode: "always" };
+  if (typeof parsed === "object" && !Array.isArray(parsed) && "mode" in parsed) {
+    if (parsed.mode !== "urls") return { mode: parsed.mode };
+    const patterns = parseAllowedUrls([...parsed.patterns]);
+    return patterns.length ? { mode: "urls", patterns } : { mode: "none" };
   }
-  const patterns = parseAllowedUrls(typeof gate === "string" ? gate : [...gate]);
-  return patterns.length > 0 ? { mode: "urls", patterns } : { mode: "none" };
+  const patterns = parseAllowedUrls(typeof parsed === "string" ? parsed : [...parsed]);
+  return patterns.length ? { mode: "urls", patterns } : { mode: "none" };
 }
 
 /**
@@ -384,9 +316,8 @@ export function toApprovalPolicy(gate: ApprovalGate | ApprovalPolicy | undefined
  * unknown URL policy, a policy that disagrees with its allow-list) throws a
  * {@link ConfigurationError} naming the field and the environment variable.
  */
-export function resolveWebSearchConfig(
-  config: WebSearchPluginConfig = {},
-): ResolvedWebSearchConfig {
+export function resolveWebSearchConfig(input: WebSearchPluginConfig = {}): ResolvedWebSearchConfig {
+  const config = WebSearchPluginOptionsSchema.parse(input);
   const patterns = parseAllowedUrls(
     config.allowedUrls ?? text("WEB_SEARCH_ALLOWED_URLS", ENV_ONLY),
   );

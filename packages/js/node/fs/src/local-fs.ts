@@ -421,7 +421,8 @@ export function scratchFS(prefix: string, options: OsFileSystemOptions = {}): Lo
  *   the previous one intact.
  *
  * Rebuilds targeting the same stable tree are serialized across processes.
- * The swap is a `rename` within the same temp root, so it is atomic.
+ * The previous tree is retained until replacement succeeds and restored if the
+ * replacement fails. Readers can observe a missing path between the renames.
  *
  * @param key - Stable temp-relative path. May be nested (`"skills/abc123"`)
  *   to give each input its own directory.
@@ -438,7 +439,11 @@ export async function rebuildFS(
   materialize: (scratch: LocalFileSystem) => Promise<void>,
   options: OsFileSystemOptions = {},
 ): Promise<LocalFileSystem> {
-  const scratch = scratchFS(key, options);
+  const stable = tmpFS(key, options);
+  const stableHost = path.resolve(stable.root);
+  const relativeKey = relativePathWithin(resolveLocalTemp(options.os), stableHost);
+  if (!relativeKey) throw new RangeError("Rebuild key must name a directory below temp");
+  const scratch = scratchFS(relativeKey, options);
   await scratch.init();
 
   try {
@@ -448,14 +453,29 @@ export async function rebuildFS(
     throw err;
   }
 
-  const stable = tmpFS(key, options);
-  const stableHost = path.resolve(stable.root);
-  return withFileLock(["rebuildFS", stableHost], async () => {
-    await rm(stableHost, { recursive: true, force: true });
-    await mkdir(path.dirname(stableHost), { recursive: true });
-    await rename(path.resolve(scratch.root), stableHost);
-    return stable;
-  });
+  try {
+    return await withFileLock(["rebuildFS", stableHost], async () => {
+      const backupHost = `${path.resolve(scratch.root)}.previous`;
+      let backedUp = false;
+      await mkdir(path.dirname(stableHost), { recursive: true });
+      try {
+        await rename(stableHost, backupHost);
+        backedUp = true;
+      } catch (error) {
+        if (!isErrno(error, "ENOENT")) throw error;
+      }
+      try {
+        await rename(path.resolve(scratch.root), stableHost);
+      } catch (error) {
+        if (backedUp) await rename(backupHost, stableHost);
+        throw error;
+      }
+      if (backedUp) await rm(backupHost, { recursive: true, force: true });
+      return stable;
+    });
+  } finally {
+    await rm(scratch.root, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -464,5 +484,9 @@ export async function rebuildFS(
  */
 function joinUnderBase(base: string, relativeRoot: string): string {
   const rest = toRelativeSegment(relativeRoot);
-  return rest ? path.resolve(base, rest) : base;
+  const root = path.resolve(base, toHost(toPosix(rest), path.sep));
+  if (relativePathWithin(base, root) === undefined) {
+    throw new RangeError("Filesystem root must stay under its OS base");
+  }
+  return root;
 }

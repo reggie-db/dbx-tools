@@ -28,6 +28,7 @@ const events: ToolEvent[] = [
     progress: [
       {
         type: "suggested_questions",
+        space_id: "space-1",
         questions: ["Show revenue by region", "How did margin change this quarter?"],
       },
     ],

@@ -154,7 +154,9 @@ function workspaceFetchState(): WorkspaceFetchState {
     proxies: new WeakMap<object, object>(),
     callerContextPatched: false,
   } as WorkspaceFetchState;
-  state.wrapper = (input, init) => authenticatedFetch(state, input, init);
+  state.wrapper = new Proxy(state.fetch, {
+    apply: (_target, _receiver, [input, init]) => authenticatedFetch(state, input, init),
+  });
   target[WORKSPACE_FETCH_STATE] = state;
   globalThis.fetch = state.wrapper;
   installCallerContextPatch(state);
@@ -169,7 +171,10 @@ async function authenticatedFetch(
   const context = state.storage.getStore();
   if (!context) return state.fetch(input, init);
 
-  const request = new Request(input, init);
+  const request =
+    input instanceof Request
+      ? new Request(input, init)
+      : new Request(input instanceof URL ? input.href : input, init);
   if (workspaceOrigin(request.url) !== (await context.origin())) {
     return state.fetch(input, init);
   }

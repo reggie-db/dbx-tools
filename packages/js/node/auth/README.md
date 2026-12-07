@@ -75,7 +75,7 @@ Use the headers in an HTTP request, or inject the token and host into an AppKit
 or Databricks SDK workspace client.
 
 This package authenticates outbound Databricks calls. It doesn't protect an
-HTTP route or public tunnel. Use [@dbx-tools/tunnel](../tunnel) with its
+HTTP route or public tunnel. Use [@dbx-tools/appkit-tunnel](../appkit-tunnel) with its
 passwordless gate when application visitors need access control.
 
 ## Send authenticated requests

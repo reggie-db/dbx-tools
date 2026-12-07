@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { InterceptorContext } from "@dbx-tools/appkit";
+import type { ProcessSupervisor } from "@dbx-tools/tunnel";
 import { tunnelInterceptor } from "../src/interceptor.ts";
 
 /** A recording {@link InterceptorContext} double - no real AppKit needed. */
@@ -64,7 +64,7 @@ describe("tunnelInterceptor with portr configured", () => {
     process.env.TUNNEL_PUBLIC_DOMAIN = "lakespan.apps.dbx.tools";
     const ctx = fakeContext();
     let initializeCalled = false;
-    const never = new Promise<{ stop(): void }>(() => {});
+    const never = new Promise<ProcessSupervisor>(() => {});
 
     await tunnelInterceptor(
       {},

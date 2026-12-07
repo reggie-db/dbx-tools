@@ -11,6 +11,11 @@
       "type": "build"
     },
     {
+      "name": "happy-dom",
+      "version": "^21.0.4",
+      "type": "build"
+    },
+    {
       "name": "react-dom",
       "version": "catalog:",
       "type": "build"

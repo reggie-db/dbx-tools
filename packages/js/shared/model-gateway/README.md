@@ -73,7 +73,7 @@ for foreground and service commands:
 import {
   ModelGatewayOptionsSchema,
   resolveModelGatewayOptions,
-} from "@dbx-tools/shared-model-gateway/options";
+} from "@dbx-tools/shared-model-gateway";
 
 const options = resolveModelGatewayOptions({
   smartRouter: "auto",

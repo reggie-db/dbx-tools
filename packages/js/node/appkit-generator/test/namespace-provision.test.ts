@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { describe, it } from "node:test";
-import type { WorkspaceClient } from "@databricks/appkit";
 import { provisionGeneratorSchemaWithIdentity, type GeneratorIdentity } from "../src/namespace.ts";
 
 async function withCatalogClient<T>(
   catalog: string,
   onRequest: () => void,
-  run: (client: WorkspaceClient) => Promise<T>,
+  run: (client: GeneratorIdentity["userClient"]) => Promise<T>,
 ): Promise<T> {
   const server = createServer((_request, response) => {
     onRequest();
@@ -19,7 +18,7 @@ async function withCatalogClient<T>(
   const client = {
     getHost: async () => new URL(`http://127.0.0.1:${port}`),
     authenticate: async () => {},
-  } as unknown as WorkspaceClient;
+  } as unknown as GeneratorIdentity["userClient"];
   try {
     return await run(client);
   } finally {
@@ -33,10 +32,7 @@ describe("generator schema provisioning", () => {
   it("uses SP for schema/grants and OBO only for catalog preflight", async () => {
     const calls: string[] = [];
     let schema:
-      | {
-          properties?: Record<string, string>;
-        }
-      | undefined;
+      Awaited<ReturnType<GeneratorIdentity["serviceClient"]["schemas"]["get"]>> | undefined;
     const serviceClient = {
       schemas: {
         get: async () => {
@@ -46,14 +42,18 @@ describe("generator schema provisioning", () => {
           }
           return schema;
         },
-        create: async (request: { properties?: Record<string, string> }) => {
+        create: async (
+          request: Parameters<GeneratorIdentity["serviceClient"]["schemas"]["create"]>[0],
+        ) => {
           calls.push("sp:schema:create");
           schema = { properties: request.properties };
           return schema;
         },
       },
       grants: {
-        update: async (request: { changes?: Array<{ principal?: string; add?: string[] }> }) => {
+        update: async (
+          request: Parameters<GeneratorIdentity["serviceClient"]["grants"]["update"]>[0],
+        ) => {
           calls.push("sp:grants:update");
           assert.deepEqual(request.changes, [
             {
@@ -64,7 +64,7 @@ describe("generator schema provisioning", () => {
           return {};
         },
       },
-    } as unknown as WorkspaceClient;
+    } as unknown as GeneratorIdentity["serviceClient"];
     const location = await withCatalogClient(
       "reggie_pierce_aws_catalog",
       () => calls.push("obo:catalog"),
@@ -108,7 +108,7 @@ describe("generator schema provisioning", () => {
           throw new Error("grant should not run");
         },
       },
-    } as unknown as WorkspaceClient;
+    } as unknown as GeneratorIdentity["serviceClient"];
 
     await assert.rejects(
       withCatalogClient(

@@ -1124,7 +1124,7 @@ attributes remain on a child span.
 - `obo_auth=true` and `sp_auth=true` independently record which Databricks
   authentication modes ran. A mixed-auth turn retains both tags.
 - `local=true` is added when `environmentUtils.isDatabricksAppEnv()` is false.
-- `@dbx-tools/tunnel` adds `tunnel=portr|frp` and
+- `@dbx-tools/appkit-tunnel` injects `tunnel=portr|frp` and
   `tunnel_subdomain=<name>` when the public host matches its tunnel config.
 - Other AppKit plugins can call `injectRequestTag()` or `injectRequestTags()`.
   Direct middleware callers can seed `ChatTurnTelemetryOptions.tags`.

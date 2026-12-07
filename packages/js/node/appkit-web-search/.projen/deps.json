@@ -91,13 +91,13 @@
       "type": "runtime"
     },
     {
-      "name": "html-to-text",
-      "version": "^9.0.5",
+      "name": "header-generator",
+      "version": "^2.1.88",
       "type": "runtime"
     },
     {
-      "name": "impit",
-      "version": "^0.14.9",
+      "name": "html-to-text",
+      "version": "^9.0.5",
       "type": "runtime"
     },
     {

@@ -12,6 +12,7 @@ const memoryStorage = () => {
   return {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
   };
 };
 
@@ -47,6 +48,9 @@ describe("model selection persistence", () => {
         throw new Error("blocked");
       },
       setItem: () => {
+        throw new Error("blocked");
+      },
+      removeItem: () => {
         throw new Error("blocked");
       },
     };

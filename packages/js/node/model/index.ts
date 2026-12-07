@@ -38,6 +38,5 @@ export { ModelFamily, modelFamily, modelFamilyRank, modelSearchQuery, inheritsNa
 export { ReasoningLevel, REASONING_LEVELS, parseReasoning, parseReasoningEffort, parseReasoningLevels, parseReasoningEfforts, documentedReasoningLevels, defaultReasoningLevels, formatReasoning, remapReasoning, adaptRequestReasoningEffort, adaptRequestReasoning, normalizeReasoningToken, uniqueReasoningLevels } from "./src/reasoning-translation.ts";
 export type { ReasoningModelCatalogue, AdaptedRequestReasoning } from "./src/reasoning-translation.ts";
 export { searchModels, selectModel } from "./src/resolve.ts";
-export type { SelectModelInput, SearchModelsInput } from "./src/resolve.ts";
 export { lookupModels, rankModelId, resolveModel } from "./src/selection.ts";
 export type { ModelSelectionPolicyOptions } from "./src/selection.ts";

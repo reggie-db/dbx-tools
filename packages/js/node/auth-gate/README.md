@@ -5,13 +5,13 @@ one-time passwords, passkeys, caller-provided identity policy, and persistent
 storage.
 
 For a Databricks App behind a public tunnel, use the higher-level
-`authGate()` plugin from `@dbx-tools/tunnel`:
+`authGate()` plugin from `@dbx-tools/appkit-tunnel`:
 
 ```ts
 import { server } from "@databricks/appkit";
 import { appkit } from "@dbx-tools/appkit";
 import { email } from "@dbx-tools/email";
-import { authGate, tunnelInterceptor } from "@dbx-tools/tunnel";
+import { authGate, tunnelInterceptor } from "@dbx-tools/appkit-tunnel";
 
 await appkit.createApp({
   plugins: [server(), email(), authGate({ allow: ["example.com"] })],
@@ -79,7 +79,7 @@ Use AppKit execution context for traffic that enters through the Databricks
 Apps front door. That front door supplies platform identity and can supply an
 on-behalf-of token.
 
-Use `@dbx-tools/tunnel` when an AppKit application also has a public Portr or
+Use `@dbx-tools/appkit-tunnel` when an AppKit application also has a public Portr or
 FRP entrance. Its `authGate()` plugin:
 
 - Classifies tunnel traffic by the configured `Host` header.
@@ -118,7 +118,8 @@ Explicit `storage: "lakebase"` fails instead of falling back. If SQLite cannot
 open, startup fails rather than silently keeping credentials only in memory.
 
 Better Auth migrations run under a PostgreSQL advisory lock for Lakebase or a
-file lock for SQLite.
+file lock for SQLite. Native rate-limit records are migrated into the selected
+authentication database alongside users, sessions, and verification records.
 
 For a hosted app, use Lakebase rather than a container-local SQLite file. Set
 `schemaName` to isolate the native Better Auth tables and migrations from
@@ -155,7 +156,11 @@ path.
 - `authorizeIdentity` runs for normalized lowercase email addresses. An
   unauthorized code request doesn't reveal whether the address is allowed.
 - The runtime stores OTP values as hashes and limits code attempts and request
-  rates through Better Auth.
+  rates through Better Auth. Request counters use its native database storage,
+  so separate authentication databases do not share process-global limits.
+  Runtimes and replicas using the same database and schema share counters,
+  including after restart. Budgets remain per client IP and endpoint; use
+  separate databases or schemas when independent gates require separate budgets.
 - `baseURL` determines secure-cookie behavior, the WebAuthn relying-party ID,
   and the expected passkey origin. The relying-party ID is the exact hostname,
   so sibling tunnel hosts use separate passkeys. Configure the external browser

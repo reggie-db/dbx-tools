@@ -64,7 +64,7 @@ describe("Genie Agent Mode contracts", () => {
     assert.equal(message.attachments?.[0]?.query?.title, "Top customers");
     assert.equal(message.attachments?.[0]?.query?.query, "SELECT 1");
     assert.equal(message.attachments?.[0]?.query?.statement_id, "statement-1");
-    assert.equal(message.attachments?.[1]?.text?.content.includes("| value |"), true);
+    assert.equal(message.attachments?.[1]?.text?.content?.includes("| value |"), true);
     assert.deepEqual(message.attachments?.[2]?.viz, {
       title: "Top customers",
       query_attachment_id: "call-1",

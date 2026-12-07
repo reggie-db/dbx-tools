@@ -24,9 +24,11 @@ import {
   GenieVisualizationModeSchema,
 } from "@dbx-tools/shared-mastra";
 import type { AgentConfig } from "@mastra/core/agent";
+import type { SkillSearchProcessorOptions } from "@mastra/core/processors";
 import type { RequestContext } from "@mastra/core/request-context";
 import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
 import type { ServerMCPConfig } from "@mastra/core/server";
+import type { CodeModeConfig } from "@mastra/core/tools";
 import type { AnyWorkflow } from "@mastra/core/workflows";
 import type {
   WorkspaceSandbox,
@@ -179,14 +181,12 @@ export type MastraMemoryConfig = PgVectorConfig & {
   id?: string;
 };
 
-/** Mastra native workspace skill-search configuration. */
-export interface MastraWorkspaceSkillsConfig {
-  /** Maximum skill matches returned by one search. Defaults to 5. */
-  topK?: number;
-  /** Minimum BM25 relevance score. Defaults to 0.1. */
-  minScore?: number;
+/** Native skill-search options with defaults of 5 matches and a 0.1 minimum score. */
+export interface MastraWorkspaceSkillsConfig extends NonNullable<
+  SkillSearchProcessorOptions["search"]
+> {
   /** Loaded-skill thread-state TTL in milliseconds. Defaults to one hour. */
-  ttlMs?: number;
+  ttlMs?: SkillSearchProcessorOptions["ttl"];
 }
 
 /** Standard process-memory skill tools exposed alongside configured skills. */
@@ -201,13 +201,9 @@ export interface MastraSkillToolsConfig {
 export type MastraCodeModeTransport = "auto" | "isolated-vm" | "quickjs";
 
 /** Native Mastra Code Mode settings for sandboxed multi-tool orchestration. */
-export interface MastraCodeModeConfig {
+export interface MastraCodeModeConfig extends Pick<CodeModeConfig, "id" | "timeout"> {
   /** Code Mode execution transport. */
   transport: MastraCodeModeTransport;
-  /** Generated orchestration tool id. Defaults to `execute_typescript`. */
-  id?: string;
-  /** Maximum orchestration program runtime in milliseconds. Defaults to 30 seconds. */
-  timeout?: number;
 }
 
 /** Built-in Mastra MCP endpoint settings. */

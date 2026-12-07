@@ -154,12 +154,12 @@ function processOutcome(
       try {
         healthy = await options.isHealthy();
       } catch (error) {
-        // Probe errors (DNS blips, timeouts) are not proof the tunnel is dead;
-        // only an explicit unhealthy result triggers a restart.
-        options.logger.debug(`${options.name} health probe errored; ignoring`, {
+        // A single probe error stays below the failure threshold, while repeated
+        // timeouts still recover a child that is alive but no longer connected.
+        options.logger.debug(`${options.name} health probe errored`, {
           error: toError(error),
         });
-        healthy = true;
+        healthy = false;
       }
       if (settled || signal.aborted) return;
       if (healthy) {

@@ -117,7 +117,9 @@ describe("cache()", () => {
     assert.ok(storage.invalidations.some((key) => key.endsWith("_/cached")));
     assert.ok(storage.invalidations.some((key) => key.endsWith("_/cached/old")));
     assert.ok(storage.invalidations.some((key) => key.endsWith("_/cached/old/nested/note.txt")));
-    assert.ok([...storage.keys()].some((key) => key.endsWith("_/cached/unrelated.txt")));
+    const remainingKeys: string[] = [];
+    for await (const key of storage.keys()) remainingKeys.push(key);
+    assert.ok(remainingKeys.some((key) => key.endsWith("_/cached/unrelated.txt")));
   });
 
   it("invalidates both directory trees when a directory is moved", async () => {

@@ -71,6 +71,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/appkit-tunnel",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/appkit-web-search",
       "version": "workspace:*",
       "type": "runtime"

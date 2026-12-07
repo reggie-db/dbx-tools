@@ -225,7 +225,7 @@ Search and page reads keep the independent cache, retry, timeout, and URL-policy
 Apply the generated context with the shared React branding provider:
 
 ```tsx
-import type { BrandContext } from "@dbx-tools/shared-core/brand-utils";
+import type { BrandContext } from "@dbx-tools/shared-core";
 import { BrandProvider } from "@dbx-tools/ui/branding/react";
 
 export function App({ brand }: { brand: BrandContext }) {

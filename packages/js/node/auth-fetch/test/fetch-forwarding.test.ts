@@ -20,6 +20,96 @@ const AWS_HOST = new URL(AWS_WORKSPACE).host;
 const APP_HOST = new URL(AITR_APP).host;
 
 describe("createDatabricksFetch", () => {
+  it("accepts native URL inputs without requiring Request URL overloads", async () => {
+    const { fetcher, seen } = recordingFetch();
+    await createDatabricksFetch({}, dependencies(fetcher))(new URL(`${AWS_WORKSPACE}/api`));
+    assert.equal(seen[0]?.url, `${AWS_WORKSPACE}/api`);
+    assert.equal(seen[0]?.headers.get("authorization"), "Bearer aws-1");
+  });
+
+  for (const status of [301, 302, 303]) {
+    it(`removes the POST body and body headers on ${status}`, async () => {
+      const { fetcher, seen } = recordingFetch((_request, index) =>
+        index === 0
+          ? new Response(null, { status, headers: { location: "/destination" } })
+          : new Response("ok"),
+      );
+      await createDatabricksFetch({}, dependencies(fetcher))(`${AWS_WORKSPACE}/start`, {
+        method: "post",
+        body: "private payload",
+        headers: { "content-type": "text/plain", "content-language": "en" },
+      });
+      assert.equal(seen[0]?.method, "POST");
+      assert.equal(seen[1]?.method, "GET");
+      assert.equal(seen[1]?.body, undefined);
+      assert.equal(seen[1]?.headers.has("content-type"), false);
+      assert.equal(seen[1]?.headers.has("content-language"), false);
+    });
+  }
+
+  it("preserves HEAD on a 303 redirect", async () => {
+    const { fetcher, seen } = recordingFetch((_request, index) =>
+      index === 0
+        ? new Response(null, { status: 303, headers: { location: "/destination" } })
+        : new Response(null),
+    );
+    await createDatabricksFetch({}, dependencies(fetcher))(`${AWS_WORKSPACE}/start`, {
+      method: "HEAD",
+    });
+    assert.deepEqual(
+      seen.map(({ method }) => method),
+      ["HEAD", "HEAD"],
+    );
+  });
+
+  it("rejects redirect:error before making another request and cancels its body", async () => {
+    let calls = 0;
+    let cancelled = false;
+    const fetcher: typeof globalThis.fetch = Object.assign(
+      async () => {
+        calls += 1;
+        return new Response(
+          new ReadableStream({
+            cancel: () => {
+              cancelled = true;
+            },
+          }),
+          {
+            status: 302,
+            headers: { location: "/destination" },
+          },
+        );
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    );
+    const request = new Request(`${AWS_WORKSPACE}/start`, { redirect: "error" });
+    await assert.rejects(createDatabricksFetch({}, dependencies(fetcher))(request), /Redirects/);
+    assert.equal(calls, 1);
+    assert.equal(cancelled, true);
+  });
+
+  it("forwards the source Request signal and honors an explicit override", async () => {
+    const source = new AbortController();
+    const override = new AbortController();
+    const signals: Array<RequestInit["signal"]> = [];
+    const fetcher: typeof globalThis.fetch = Object.assign(
+      async (_input: unknown, init?: RequestInit) => {
+        signals.push(init?.signal);
+        return new Response("ok");
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    );
+    const authFetch = createDatabricksFetch({}, dependencies(fetcher));
+    const request = new Request(`${AWS_WORKSPACE}/api`, { signal: source.signal });
+    await authFetch(request);
+    await authFetch(request, { signal: override.signal });
+    source.abort();
+    assert.equal(signals[0]?.aborted, true);
+    assert.equal(signals[1]?.aborted, false);
+    override.abort();
+    assert.equal(signals[1]?.aborted, true);
+  });
+
   it("injects the matched profile's credential", async () => {
     const { fetcher, seen } = recordingFetch();
     const authFetch = createDatabricksFetch({}, dependencies(fetcher));
@@ -326,7 +416,7 @@ describe("startAuthProxyServer", () => {
   });
 
   it("relays WebSocket upgrades to a fallback route", async () => {
-    const echo = Bun.serve({
+    const echo = Bun.serve<string | null>({
       port: 0,
       hostname: "127.0.0.1",
       fetch(request, bunServer) {

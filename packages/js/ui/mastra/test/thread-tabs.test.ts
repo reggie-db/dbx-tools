@@ -19,7 +19,7 @@ describe("syncThreadTabs", () => {
   it("keeps the active thread even when the server list has not caught up", () => {
     // A brand-new conversation is client-minted, so it only exists as the
     // selection until the first turn materializes it server-side.
-    assert.deepEqual(syncThreadTabs([], [thread("a")], "new", 5), ["a", "new"]);
+    assert.deepEqual(syncThreadTabs([], [thread("a")], "new", { seedMax: 5 }), ["a", "new"]);
   });
 
   it("drops tabs whose conversation was deleted", () => {

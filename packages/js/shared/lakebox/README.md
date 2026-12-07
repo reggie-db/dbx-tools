@@ -30,7 +30,7 @@ route from the shared constants:
 
 ```ts
 import { LAKEBOX_ROUTES, lakeboxRoute, type LakeboxClientConfig } from "@dbx-tools/shared-lakebox";
-import { lakeboxServicePath } from "@dbx-tools/shared-lakebox/client";
+import { lakeboxServicePath } from "@dbx-tools/shared-lakebox";
 
 export function lakeboxUrls(config: LakeboxClientConfig, userHash: string, serviceName: string) {
   return {

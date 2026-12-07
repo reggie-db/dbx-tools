@@ -4,4 +4,4 @@
 
 export * as cli from "./src/graphiti/cli.ts";
 export { graphitiServiceDefinition, buildProgram } from "./src/graphiti/cli.ts";
-export type { GraphitiCliDependencies, GraphitiServiceOptions } from "./src/graphiti/cli.ts";
+export type { GraphitiCliDependencies } from "./src/graphiti/cli.ts";

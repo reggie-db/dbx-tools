@@ -1,64 +1,58 @@
 import { once } from "node:events";
 import { Readable } from "node:stream";
-import { log } from "@dbx-tools/shared-core";
-import { gotScraping, type Response as GotResponse } from "got-scraping";
-import type { ImpitResponse, RequestInit as ImpitRequestInit } from "impit";
-import { assertFetchUrlAllowed } from "./_fetch-url.ts";
+import { gotScraping, type GotOptionsInit, type Response as GotResponse } from "got-scraping";
+import { HeaderGenerator } from "header-generator";
+import { assertFetchUrlAllowed, type ResolveAddresses } from "./_fetch-url.ts";
 import type { UrlAllowList } from "./allowlist.ts";
 
-const logger = log.logger("web-search/http");
 export const BROWSER_PROFILE = "chrome";
 const MAX_REDIRECTS = 10;
 const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
 
-type BrowserResponse = Pick<ImpitResponse, "status" | "headers" | "url" | "body">;
-type BrowserRequestOptions = Pick<ImpitRequestInit, "signal" | "timeout" | "headers">;
+type BrowserResponse = Pick<Response, "status" | "headers" | "url"> & {
+  body: NonNullable<Response["body"]>;
+};
+type BrowserRequestOptions = Pick<GotOptionsInit, "signal" | "timeout" | "headers"> &
+  Required<Pick<GotOptionsInit, "dnsLookup">>;
 
-interface BrowserHttp {
-  fetch(url: string, options: BrowserRequestOptions): Promise<BrowserResponse>;
-}
-
-/** Load native browser impersonation, retaining browser-like GETs on unsupported hosts. */
-export async function createBrowserHttp(
-  load: () => Promise<typeof import("impit")> = () => import("impit"),
-): Promise<BrowserHttp> {
-  try {
-    const { Impit } = await load();
-    return new Impit({ browser: BROWSER_PROFILE, followRedirects: false });
-  } catch {
-    logger.warn("native-browser-transport-unavailable", {
-      fallback: "got-scraping",
-      browser: BROWSER_PROFILE,
-    });
-    return {
-      async fetch(url, options) {
-        const request = gotScraping.stream({
-          url,
-          http2: false,
-          useHeaderGenerator: true,
-          headerGeneratorOptions: { browsers: [{ name: BROWSER_PROFILE }], devices: ["desktop"] },
-          followRedirect: false,
-          throwHttpErrors: false,
-          retry: { limit: 0 },
-          timeout: { request: options.timeout ?? undefined },
-          headers: options.headers ? Object.fromEntries(new Headers(options.headers)) : {},
-          ...(options.signal ? { signal: options.signal } : {}),
-        });
-        const [response] = (await once(request, "response")) as [GotResponse];
-        const headers = new Headers();
-        for (const [name, value] of Object.entries(response.headers)) {
-          if (Array.isArray(value)) value.forEach((entry) => headers.append(name, entry));
-          else if (value !== undefined) headers.set(name, value);
-        }
-        return {
-          status: response.statusCode,
-          headers,
-          url: response.url,
-          body: Readable.toWeb(request) as ReadableStream<Uint8Array>,
-        };
-      },
-    };
-  }
+/** Use portable Chrome headers with one DNS-pinned HTTP/1.1 connection per request. */
+export async function createBrowserHttp(stream: typeof gotScraping.stream = gotScraping.stream) {
+  const headerGenerator = new HeaderGenerator({
+    browsers: [{ name: BROWSER_PROFILE }],
+    devices: ["desktop"],
+    httpVersion: "1",
+  });
+  return {
+    async fetch(url: string, options: BrowserRequestOptions): Promise<BrowserResponse> {
+      const request = stream({
+        url,
+        http2: false,
+        useHeaderGenerator: false,
+        followRedirect: false,
+        throwHttpErrors: false,
+        retry: { limit: 0 },
+        https: { rejectUnauthorized: true },
+        dnsLookup: options.dnsLookup,
+        dnsCache: false,
+        agent: { http: false, https: false },
+        timeout: options.timeout,
+        headers: { ...headerGenerator.getHeaders(), ...options.headers },
+        ...(options.signal ? { signal: options.signal } : {}),
+      });
+      const [response] = (await once(request, "response")) as [GotResponse];
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(response.headers)) {
+        if (Array.isArray(value)) value.forEach((entry) => headers.append(name, entry));
+        else if (value !== undefined) headers.set(name, value);
+      }
+      return {
+        status: response.statusCode,
+        headers,
+        url: response.url,
+        body: Readable.toWeb(request) as ReadableStream<Uint8Array>,
+      };
+    },
+  };
 }
 
 export const browserHttp = createBrowserHttp();
@@ -70,6 +64,8 @@ export interface PublicWebReadOptions {
   signal?: AbortSignal;
   maxBytes?: number;
   accept?: string;
+  /** Resolve addresses once for validation and connection pinning. */
+  resolve?: ResolveAddresses;
 }
 
 /** Read public web content without forwarding application credentials or cookies. */
@@ -86,10 +82,40 @@ export async function readPublicWeb(
   let target = url;
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     signal.throwIfAborted();
-    await assertFetchUrlAllowed(target, options.allowList);
+    const resolutionComplete = new AbortController();
+    let addresses: Awaited<ReturnType<typeof assertFetchUrlAllowed>>;
+    try {
+      addresses = await Promise.race([
+        once(signal, "abort", { signal: resolutionComplete.signal }).then(() => {
+          throw signal.reason;
+        }),
+        assertFetchUrlAllowed(target, options.allowList, options.resolve),
+      ]);
+    } finally {
+      resolutionComplete.abort();
+    }
+    signal.throwIfAborted();
+    const hostname = new URL(target).hostname.replace(/^\[|\]$/g, "");
     const response = await client.fetch(target, {
       signal,
-      timeout: options.timeoutMs,
+      timeout: { request: options.timeoutMs },
+      dnsLookup(lookupHostname, lookupOptions, callback) {
+        if (signal.aborted) {
+          callback(signal.reason, "");
+          return;
+        }
+        const matches = addresses.filter(
+          ({ family }) => !lookupOptions.family || family === lookupOptions.family,
+        );
+        const first = matches[0];
+        if (lookupHostname !== hostname || !first) {
+          callback(new Error("No validated public address for the requested hostname"), "");
+        } else if (lookupOptions.all) {
+          callback(null, matches);
+        } else {
+          callback(null, first.address, first.family);
+        }
+      },
       ...(options.accept ? { headers: { accept: options.accept } } : {}),
     });
     const location = response.headers.get("location");

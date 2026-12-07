@@ -65,7 +65,11 @@ async function startWorkspaceApi(handler: (request: Request) => Response | Promi
       new URL(incoming.url ?? "/", `http://${incoming.headers.host}`).toString(),
       {
         method: incoming.method,
-        headers: incoming.headers as HeadersInit,
+        headers: Object.entries(incoming.headers).flatMap(([key, value]) =>
+          value === undefined
+            ? []
+            : (Array.isArray(value) ? value : [value]).map((entry) => [key, entry]),
+        ),
         ...(body.length ? { body } : {}),
       },
     );
@@ -1275,7 +1279,7 @@ describe("agent workspace selection", () => {
     });
 
     const instructions = await built.agents.analyst?.getInstructions();
-    assert.equal(typeof instructions, "string");
+    assert.ok(typeof instructions === "string");
     assert.match(instructions, /call multiple tools in the same turn/i);
     assert.match(instructions, /later input depends on an earlier result/i);
   });
@@ -1316,7 +1320,7 @@ describe("agent workspace selection", () => {
     const instructions = await built.agents.analyst?.getInstructions({ requestContext });
     const tools = await built.agents.analyst?.listTools({ requestContext });
 
-    assert.equal(typeof instructions, "string");
+    assert.ok(typeof instructions === "string");
     assert.equal(typeof tools, "object");
     assert.match(instructions, /external_read_url/);
     assert.match(instructions, /external_write_url/);
@@ -1374,7 +1378,7 @@ describe("agent workspace selection", () => {
     const instructions = await built.agents.analyst?.getInstructions({ requestContext });
     const tools = await built.agents.analyst?.listTools({ requestContext });
 
-    assert.equal(typeof instructions, "string");
+    assert.ok(typeof instructions === "string");
     assert.match(instructions, /external_read_url/);
     assert.ok(tools && "execute_typescript" in tools);
     assert.ok(
@@ -1578,8 +1582,8 @@ describe("agent workspace selection", () => {
         requestContext: allowed,
       });
 
-      assert.equal(typeof deniedInstructions, "string");
-      assert.equal(typeof allowedInstructions, "string");
+      assert.ok(typeof deniedInstructions === "string");
+      assert.ok(typeof allowedInstructions === "string");
       assert.doesNotMatch(deniedInstructions, /external_mastra_workspace_read_file/);
       assert.match(allowedInstructions, /external_mastra_workspace_read_file/);
     } finally {
@@ -1614,7 +1618,7 @@ describe("agent workspace selection", () => {
     const instructions = await built.agents.analyst?.getInstructions();
     const tools = built.agents.analyst?.__getOverridableFields().tools;
 
-    assert.equal(typeof instructions, "string");
+    assert.ok(typeof instructions === "string");
     assert.doesNotMatch(instructions, /external_read_url/);
     assert.ok(tools && !("execute_typescript" in tools));
   });
@@ -1650,7 +1654,7 @@ describe("agent workspace selection", () => {
     const instructions = await built.agents.analyst?.getInstructions();
     const tools = built.agents.analyst?.__getOverridableFields().tools;
 
-    assert.equal(typeof instructions, "string");
+    assert.ok(typeof instructions === "string");
     assert.doesNotMatch(instructions, /external_read_url/);
     assert.ok(tools && !("execute_typescript" in tools));
   });
@@ -1687,7 +1691,7 @@ describe("agent workspace selection", () => {
     const instructions = await agent?.getInstructions();
     assert.deepEqual(tools, {});
     assert.equal(await agent?.getWorkspace(), undefined);
-    assert.equal(typeof instructions, "string");
+    assert.ok(typeof instructions === "string");
     assert.doesNotMatch(instructions, /Code Mode|ambient_tool|render_data|summarize/);
   });
 

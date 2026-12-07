@@ -216,7 +216,7 @@ interface DeferredChatStreamSource {
 }
 
 function deferredChatStream(open: () => Promise<DeferredChatStreamSource>): Response {
-  let reader: ReadableStreamDefaultReader<ChatStreamChunk> | undefined;
+  let reader: ReturnType<ChatStream["getReader"]> | undefined;
   let detach: (() => void) | undefined;
   let settled = false;
 

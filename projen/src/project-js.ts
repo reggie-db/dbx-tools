@@ -906,6 +906,13 @@ export class DBXToolsTypeScriptProject
           incremental: options.tsconfig?.compilerOptions?.incremental ?? true,
         },
       },
+      tsconfigDev: {
+        ...options.tsconfigDev,
+        compilerOptions: {
+          ...options.tsconfigDev?.compilerOptions,
+          types: options.tsconfigDev?.compilerOptions?.types ?? ["node", "bun"],
+        },
+      },
     });
     this.tsconfig?.file.addOverride(
       "compilerOptions.tsBuildInfoFile",
@@ -1146,7 +1153,7 @@ class WorkspaceValidationTasks extends Component {
       const bunTask = project.addTask("test:unit:bun", {
         description: "Run parallel-safe Bun tests followed by serial-only files",
       });
-      const parallelCommand = `[ -z "\${CI:-}" ] && timing_args='--timings .tmp/bun-test-timings.json --update-timings' || timing_args=''; parallel_status=0; bun test --parallel $timing_args ${parallelFiles} || parallel_status=$?`;
+      const parallelCommand = `[ -z "\${CI:-}" ] && timing_args='--timings .tmp/bun-test-timings.json --update-timings' || timing_args=''; parallel_args='--parallel'; if [ "\${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}" = "1" ]; then parallel_args='--parallel=1'; fi; parallel_status=0; bun test $parallel_args $timing_args ${parallelFiles} || parallel_status=$?`;
       const serialCommand = serialFiles
         ? `serial_status=0; bun test ${serialFiles} || serial_status=$?`
         : "serial_status=0";

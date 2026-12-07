@@ -121,6 +121,34 @@ describe("superviseProcessForever", () => {
     }
   });
 
+  it("restarts a child after consecutive public liveness probe errors", async () => {
+    const children: FakeChild[] = [];
+    let probes = 0;
+    const supervisor = superviseProcessForever({
+      name: "test-client",
+      logger: logger("test:supervisor"),
+      retryDelaysMs: [0],
+      healthCheckGraceMs: 1,
+      healthCheckIntervalMs: 1,
+      healthCheckFailures: 2,
+      isHealthy: () => {
+        probes += 1;
+        throw new Error("probe timed out");
+      },
+      start: () => startChild(children),
+    });
+
+    try {
+      await waitFor(() => children.length === 1);
+      await waitFor(() => probes >= 2);
+      await waitFor(() => children[0]!.shutdownCalls === 1);
+      children[0]!.emit("exit", 1, "SIGTERM");
+      await waitFor(() => children.length === 2);
+    } finally {
+      await supervisor.stop();
+    }
+  });
+
   it("does not restart after a parent shutdown signal", async () => {
     const children: FakeChild[] = [];
     const ignore = () => undefined;

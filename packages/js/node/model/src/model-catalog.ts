@@ -16,6 +16,7 @@ import {
   type EffectiveModelCatalog,
   type ModelCatalogClient,
   type ModelServingClientOption,
+  type ModelServingSdkClientLike,
   type WorkspaceClientLike as CatalogWorkspaceClient,
 } from "@dbx-tools/dbx-model-catalog";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
@@ -41,20 +42,13 @@ export interface LegacyModelServingClient {
   };
 }
 
-interface ModelServingApi {
-  readonly listInferenceEndpoints: (request: { readonly pageToken?: string }) => Promise<{
-    readonly endpoints?: readonly object[];
-    readonly nextPageToken?: string;
-  }>;
-}
-
 /** Modular Model Serving SDK paired with or hosted by an authenticated invocation transport. */
 export type ModularModelServingClient =
   | (WorkspaceFetchClient & {
-      readonly modelServing: ModelServingApi;
+      readonly modelServing: ModelServingSdkClientLike;
     })
   | {
-      readonly modelServing: ModelServingApi;
+      readonly modelServing: ModelServingSdkClientLike;
       readonly fetch: WorkspaceFetchClient;
     };
 

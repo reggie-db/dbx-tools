@@ -23,7 +23,7 @@ it("mirrors final in-memory gitignore patterns and repository overrides", () => 
     name: "fixture",
     outdir,
   });
-  project.gitignore.addPatterns("before/", "!before/keep.txt");
+  project.gitignore.addPatterns("before/", "!before/keep.txt", ".codex/", "/branding/*/");
   new SlopConfig(project, {
     ignore: ["generated/**"],
     phantomImportAllowlist: ["fixture"],
@@ -35,8 +35,12 @@ it("mirrors final in-memory gitignore patterns and repository overrides", () => 
     ignore: string[];
     phantom_import_allowlist: string[];
   };
-  assert.ok(config.ignore.includes("before/**"));
-  assert.ok(config.ignore.includes("after/**"));
+  assert.ok(config.ignore.includes("**/before/**"));
+  assert.ok(config.ignore.includes("**/after/**"));
+  assert.ok(config.ignore.includes("**/.codex/**"));
+  assert.ok(!config.ignore.includes(".codex/**"));
+  assert.ok(config.ignore.includes("branding/*/**"));
+  assert.ok(!config.ignore.includes("**/branding/*/**"));
   assert.ok(config.ignore.includes("generated/**"));
   assert.ok(!config.ignore.some((pattern) => pattern.startsWith("!")));
   assert.deepEqual(config.phantom_import_allowlist, ["fixture"]);

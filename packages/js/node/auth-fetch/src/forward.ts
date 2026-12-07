@@ -15,7 +15,7 @@ import type { CredentialPool } from "./credentials.ts";
 import type { CredentialedDecision, UncredentialedDecision } from "./decide.ts";
 import type { HostOverride } from "./options.ts";
 import { classifyUpstream } from "./upstream.ts";
-import { fetchWorkspace } from "./workspace.ts";
+import { fetchWorkspace, type WorkspaceFetchOptions } from "./workspace.ts";
 
 const logger = log.logger("auth:fetch:forward");
 
@@ -50,11 +50,10 @@ const HOP_BY_HOP_RESPONSE = [
 export type ForwardDecision = CredentialedDecision | UncredentialedDecision;
 
 /** Runtime collaborators for forwarding. */
-export interface ForwardContext {
+export interface ForwardContext extends Pick<WorkspaceFetchOptions, "fetcher"> {
   readonly credentials: CredentialPool;
   readonly login: boolean;
   readonly hosts: readonly HostOverride[];
-  readonly fetcher?: typeof globalThis.fetch;
 }
 
 /** Remove hop-by-hop request headers, returning a copy. */

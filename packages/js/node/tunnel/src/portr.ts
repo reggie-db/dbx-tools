@@ -10,14 +10,14 @@
  * @module
  */
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { delimiter, join } from "node:path";
 import { ensure, parseVersion, string, text, spawn } from "@dbx-tools/core";
 import type { ChildProcessResult, ChildProcessTerminationOptions } from "@dbx-tools/core";
-import { log, tcpPortOrZeroSchema, dedent } from "@dbx-tools/shared-core";
+import { log, tcpPortOrZeroSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
-import { TUNNEL_CONFIG } from "./_config.ts";
+import { TUNNEL_CONFIG } from "./config.ts";
 import { superviseProcessForever, type ProcessSupervisor } from "./supervisor.ts";
 
 const logger = log.logger("tunnel:portr");
@@ -127,49 +127,83 @@ export async function installPortr(options: PortrInstallOptions = {}): Promise<N
   };
 }
 
-function portrConfigPath(config: PortrConfig, childEnv: NodeJS.ProcessEnv): string {
+function portrConfigs(config: PortrConfig | readonly PortrConfig[]): readonly PortrConfig[] {
+  const configs = (Array.isArray(config) ? config : [config]).map((entry) =>
+    PortrConfigSchema.parse(entry),
+  );
+  if (!configs.length) throw new Error("Portr needs at least one route");
+  const [first] = configs;
+  if (
+    !first ||
+    configs.some(
+      (entry) =>
+        entry.server !== first.server ||
+        entry.sshUrl !== first.sshUrl ||
+        entry.token !== first.token,
+    )
+  ) {
+    throw new Error("Portr routes in one client must share a server, SSH endpoint, and token");
+  }
+  if (new Set(configs.map((entry) => entry.subdomain)).size !== configs.length) {
+    throw new Error("Portr routes must have unique subdomains");
+  }
+  return configs;
+}
+
+function portrConfigPath(
+  config: PortrConfig | readonly PortrConfig[],
+  childEnv: NodeJS.ProcessEnv,
+): string {
   const key = createHash("sha256")
-    .update(JSON.stringify([process.pid, config.server, config.subdomain, config.port]))
+    .update(
+      JSON.stringify([
+        process.pid,
+        portrConfigs(config).map(({ server, subdomain, port }) => [server, subdomain, port]),
+      ]),
+    )
     .digest("hex");
   return join(childEnv.HOME ?? os.homedir(), ".portr", "tunnels", `${key}.yaml`);
 }
 
 /** Render a private config for this process and tunnel; return its path. */
 export async function writePortrConfig(
-  config: PortrConfig,
+  config: PortrConfig | readonly PortrConfig[],
   childEnv: NodeJS.ProcessEnv,
 ): Promise<string> {
+  const configs = portrConfigs(config);
+  const [first] = configs;
+  if (!first) throw new Error("Portr needs at least one route");
   const directory = join(childEnv.HOME ?? os.homedir(), ".portr", "tunnels");
   const path = portrConfigPath(config, childEnv);
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  // prettier-ignore
-  const template = (
-    // ============================================================================
-    /*yaml*/`
-    server_url: ${config.server}
-    ssh_url: ${config.sshUrl}
-    secret_key: ${config.token}
-    disable_dashboard: true
-    disable_tui: true
-    tunnels:
-      - name: ${config.subdomain}
-        subdomain: ${config.subdomain}
-        port: ${config.port}
-    `
-    // ============================================================================
-  );
-  const contents = dedent(template, { trimEnd: false });
+  const contents = [
+    `server_url: ${JSON.stringify(first.server)}`,
+    `ssh_url: ${JSON.stringify(first.sshUrl)}`,
+    `secret_key: ${JSON.stringify(first.token)}`,
+    "disable_dashboard: true",
+    "disable_tui: true",
+    "tunnels:",
+    ...configs.flatMap((entry) => [
+      `  - name: ${JSON.stringify(entry.subdomain)}`,
+      `    subdomain: ${JSON.stringify(entry.subdomain)}`,
+      `    port: ${entry.port}`,
+    ]),
+    "",
+  ].join("\n");
   await writeFile(path, contents, { mode: 0o600 });
+  await chmod(path, 0o600);
   return path;
 }
 
 /** Launch `portr start` as a child process (caller supervises + kills it). */
 export function startPortr(
-  config: PortrConfig,
+  config: PortrConfig | readonly PortrConfig[],
   childEnv: NodeJS.ProcessEnv,
   options: ChildProcessTerminationOptions = {},
 ): ChildProcessResult {
-  logger.info(`portr tunneling https://${config.subdomain}.${config.server} -> :${config.port}`);
+  for (const route of portrConfigs(config)) {
+    logger.info(`portr tunneling https://${route.subdomain}.${route.server} -> :${route.port}`);
+  }
   return spawn("portr", ["--config", portrConfigPath(config, childEnv), "start"], {
     ...options,
     env: childEnv,
@@ -212,10 +246,12 @@ export async function probePortrPublicUrl(publicUrl: string): Promise<boolean> {
 
 /** Supervise the Portr client for a resolved tunnel configuration. */
 export function supervisePortr(
-  config: PortrConfig,
+  config: PortrConfig | readonly PortrConfig[],
   childEnv: NodeJS.ProcessEnv,
 ): ProcessSupervisor {
-  const publicUrl = `https://${config.subdomain}.${config.server}`;
+  const publicUrls = portrConfigs(config).map(
+    (entry) => `https://${entry.subdomain}.${entry.server}`,
+  );
   return superviseProcessForever({
     name: "portr",
     logger,
@@ -223,6 +259,6 @@ export function supervisePortr(
     // Kill + restart when the edge drops the registration while the local
     // process is still alive. Without this, lensiq.apps.dbx.tools (and any
     // other in-process tunnel) stays unregistered until a full app bounce.
-    isHealthy: () => probePortrPublicUrl(publicUrl),
+    isHealthy: async () => (await Promise.all(publicUrls.map(probePortrPublicUrl))).every(Boolean),
   });
 }

@@ -225,7 +225,7 @@ of the prompt line, and a styled `<h2>` code renders two blank lines below the
 prompt, so autofill stops being offered even though the HTML renders correctly.
 Keep the same information in both parts. Spam filters can treat a text
 alternative that disagrees with the HTML as phishing. See
-[@dbx-tools/tunnel](../packages/js/node/tunnel) for a gate that does this.
+[@dbx-tools/appkit-tunnel](../packages/js/node/appkit-tunnel) for an AppKit gate that does this.
 
 ### Control the preheader (and the push notification)
 

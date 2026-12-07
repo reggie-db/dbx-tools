@@ -7,11 +7,12 @@
 import type { WorkspaceClient } from "@databricks/appkit";
 import { buildImageModels } from "@dbx-tools/appkit-mastra";
 import { log, toError } from "@dbx-tools/shared-core";
+import type { BrandPackage, RepairBrandIconRequest } from "@dbx-tools/shared-generator";
 import { generateImage } from "ai";
 import type { DiscoveredBrandAssets } from "./assets.ts";
-import { normalizeGeneratedBrandIcon } from "./images.ts";
-import type { BrandProgressReporter, BrandResearch } from "./research.ts";
-import type { GeneratedBrandProfile } from "./schema.ts";
+import { normalizeBrandImage, normalizeGeneratedBrandIcon } from "./images.ts";
+import type { BrandProgressReporter, BrandResearch, BrandResearchClient } from "./research.ts";
+import { GeneratedBrandProfileSchema, type GeneratedBrandProfile } from "./schema.ts";
 
 const logger = log.logger("generator/artwork");
 
@@ -176,4 +177,84 @@ function decodeImageDataUrl(value: string): BrandIconCandidate | undefined {
 
 function imageDataUrl(image: { data: Uint8Array; contentType: string }): string {
   return `data:${image.contentType};base64,${Buffer.from(image.data).toString("base64")}`;
+}
+
+/** Repair saved artwork without changing its brand profile or research history. */
+export async function repairBrandArtwork(
+  brandPackage: BrandPackage,
+  options: {
+    fetchImage?: BrandResearchClient["fetchImage"];
+    generateArtwork?: BrandArtworkGenerator;
+    mode?: RepairBrandIconRequest["mode"];
+  } = {},
+  signal?: AbortSignal,
+): Promise<DiscoveredBrandAssets> {
+  signal?.throwIfAborted();
+  const { brand } = brandPackage;
+  const source = brand.assets.icon.light;
+  if (options.mode !== "generate") {
+    try {
+      const downloaded =
+        decodeImageDataUrl(source)?.data ??
+        (options.fetchImage && new URL(source).protocol === "https:"
+          ? (await options.fetchImage({ url: source }, signal)).data
+          : undefined);
+      if (downloaded) {
+        const [icon, favicon] = await Promise.all([
+          normalizeBrandImage(downloaded, "icon", signal),
+          normalizeBrandImage(downloaded, "favicon", signal),
+        ]);
+        const repaired = imageDataUrl(icon);
+        return {
+          logo: brand.assets.logo.light === source ? { light: repaired } : brand.assets.logo,
+          icon: { light: repaired },
+          favicon: imageDataUrl(favicon),
+        };
+      }
+    } catch (cause) {
+      signal?.throwIfAborted();
+      logger.warn("saved-icon-repair-failed", { error: toError(cause) });
+    }
+  }
+
+  const profile = GeneratedBrandProfileSchema.parse({
+    name: brand.name,
+    shortName: brand.shortName,
+    tagline: brand.tagline ?? brand.name,
+    description: brand.description,
+    colors: brand.colors,
+    typography: brand.typography,
+    voice: brand.voice,
+    links: brand.links,
+  });
+  const research: BrandResearch = {
+    answer: "",
+    model: "",
+    sources: [],
+    officialPageUrl: brand.links.website,
+    assets: brand.assets,
+    visualReferences: brandPackage.visualReferences.map((reference) => ({
+      platform: reference.platform,
+      appName: reference.appName,
+      pageUrl: reference.pageUrl,
+      images: reference.images.map((image, index) => ({
+        url: image.url,
+        role: index === 0 ? "icon" : "reference",
+        ...(image.dataUrl ? decodeImageDataUrl(image.dataUrl) : {}),
+      })),
+    })),
+  };
+  const generated = await (options.generateArtwork ?? generateBrandArtwork)(
+    { profile, research },
+    signal,
+  );
+  if (!generated) {
+    throw new Error(
+      "No image-generation model is available. Try repairing the saved icon instead.",
+    );
+  }
+  return {
+    ...generated,
+    logo: brand.assets.logo.light === source ? { light: generated.icon.light } : brand.assets.logo,
+  };
 }

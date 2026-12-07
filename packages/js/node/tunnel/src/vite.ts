@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { resolveAuthGateConfig, type AuthGateConfig } from "./plugin.ts";
+import { resolveAuthGateConfig, type AuthGateConfig } from "./auth.ts";
 
 /** Hostnames Vite should accept for configured public tunnel domains. */
 export function tunnelAllowedHosts(config: AuthGateConfig = {}): string[] {

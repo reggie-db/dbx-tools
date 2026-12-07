@@ -30,8 +30,8 @@ import { databricksServiceAuthCommand } from "../service-auth.ts";
 
 /** Injectable foreground gateway boundary for CLI tests. */
 export interface ModelGatewayCliDependencies {
-  start(options: ModelGatewayOptions): Promise<void>;
-  select?(options: ModelGatewayOptions, input: unknown): Promise<Readonly<Record<string, unknown>>>;
+  start: typeof startModelGateway;
+  select?: typeof selectSmartRouterModel;
   /** Optional bearer-token generator for tests and embedding. */
   createToken?(): string;
   /** Optional bearer-token output boundary for tests and embedding. */

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { WorkspaceClient } from "@databricks/appkit";
 import type { ModelTarget } from "@dbx-tools/shared-model-gateway";
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
@@ -23,6 +24,17 @@ const SMART_ROUTER_SETTINGS = {
   routerName: "task_v3",
   timeoutMs: 1_000,
 } as const;
+
+const previousCatalogPath = process.env.DBX_MODEL_CATALOG_PATH;
+before(() => {
+  process.env.DBX_MODEL_CATALOG_PATH = fileURLToPath(
+    new URL("../../model/test/fixtures/model-catalog/catalog.json", import.meta.url),
+  );
+});
+after(() => {
+  if (previousCatalogPath === undefined) delete process.env.DBX_MODEL_CATALOG_PATH;
+  else process.env.DBX_MODEL_CATALOG_PATH = previousCatalogPath;
+});
 
 describe("ModelGateway model discovery", () => {
   it("uses registry search for the optional models query", async () => {
@@ -64,7 +76,7 @@ describe("ModelGateway model discovery", () => {
       async refresh() {},
     };
     const service = new (class extends SmartRouterService {
-      override isEnabled<T>(): Promise<boolean> {
+      override isEnabled(): Promise<boolean> {
         return Promise.resolve(true);
       }
     })(SMART_ROUTER_SETTINGS);
@@ -92,7 +104,7 @@ describe("ModelGateway model discovery", () => {
       async refresh() {},
     };
     const service = new (class extends SmartRouterService {
-      override isEnabled<T>(): Promise<boolean> {
+      override isEnabled(): Promise<boolean> {
         return Promise.resolve(false);
       }
     })(SMART_ROUTER_SETTINGS);

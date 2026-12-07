@@ -63,7 +63,7 @@ Use these helpers for:
 - An interceptor context on `createApp` (`interceptor?: Interceptor | Interceptor[]`)
   that hands add-ons the computed env, AppKit lifecycle hooks (`onLifecycle`, using
   AppKit's own `setup:complete` / `server:ready` / `shutdown` vocabulary).
-  `@dbx-tools/tunnel` consumes this surface for auxiliary startup and shutdown.
+  `@dbx-tools/appkit-tunnel` consumes this surface for auxiliary startup and shutdown.
 
 ## Use with native AppKit
 
@@ -163,7 +163,7 @@ pool. AppKit's persistent cache is the common case: it builds its own pool from
 env, and `createLakebasePool()` throws unless `LAKEBASE_ENDPOINT`, `PGHOST`,
 `PGDATABASE`, and a username are all present. A Databricks App `postgres`
 resource binding supplies only the first. If one is missing, the cache degrades silently
-to in-memory. `@dbx-tools/tunnel`'s OTP gate calls this for exactly that
+to in-memory. `@dbx-tools/appkit-tunnel`'s OTP gate calls this for exactly that
 reason.
 
 ## Configuration
@@ -431,7 +431,7 @@ behavior depends entirely on `NODE_ENV`:
 That throw is right for an app behind the front door, where a missing token
 means something is broken. It is fatal for an app whose traffic legitimately
 arrives without one, such as a public tunnel where callers authenticate by email
-code ([@dbx-tools/tunnel](../packages/js/node/tunnel)) or an authenticated webhook or bot
+code ([@dbx-tools/appkit-tunnel](../packages/js/node/appkit-tunnel)) or an authenticated webhook or bot
 channel. Those apps must not run with `NODE_ENV=development` only to get the
 fallback, because that flag also relaxes secure cookies and unlocks other
 dev-only escape hatches.

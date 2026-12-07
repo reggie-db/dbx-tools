@@ -188,10 +188,8 @@ export class MastraFileSystemAdapter extends MastraFilesystem {
       if (/(?:^|\/)SKILL\.md$/.test(inputPath)) {
         await this.fs.stat(inputPath).catch(() => undefined);
       }
-      if (options?.encoding) {
-        return this.fs.readFile(inputPath, { encoding: options.encoding });
-      }
-      return Buffer.from(await this.fs.readFile(inputPath));
+      const content = Buffer.from(await this.fs.readFile(inputPath));
+      return options?.encoding ? content.toString(options.encoding) : content;
     });
   }
 

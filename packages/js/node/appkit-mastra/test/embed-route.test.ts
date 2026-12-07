@@ -6,12 +6,29 @@ import {
   getListeningPort,
   runWithRequestContext,
 } from "@databricks/appkit/testing";
-import { MASTRA_ROUTES } from "@dbx-tools/shared-mastra";
-import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
+import {
+  ServingEndpointsResponseSchema,
+  StatementDataSchema,
+  MASTRA_ROUTES,
+} from "@dbx-tools/shared-mastra";
 import express from "express";
-import { describe, it } from "vitest";
+import { afterAll, beforeAll, describe, it } from "vitest";
 
 import { mastra, MastraPlugin } from "../src/plugin.ts";
+
+const originalModelCatalogPath = process.env.DBX_MODEL_CATALOG_PATH;
+
+beforeAll(() => {
+  process.env.DBX_MODEL_CATALOG_PATH = new URL(
+    "../../model/test/fixtures/model-catalog/catalog.json",
+    import.meta.url,
+  ).pathname;
+});
+
+afterAll(() => {
+  if (originalModelCatalogPath === undefined) delete process.env.DBX_MODEL_CATALOG_PATH;
+  else process.env.DBX_MODEL_CATALOG_PATH = originalModelCatalogPath;
+});
 
 async function withEmbedServer(
   plugin: MastraPlugin,
@@ -89,7 +106,7 @@ describe("Mastra embed routes", () => {
             },
           });
           assert.equal(response.status, 200);
-          const body = (await response.json()) as { endpoints: ServingEndpointSummary[] };
+          const body = ServingEndpointsResponseSchema.parse(await response.json());
           assert.deepEqual(
             body.endpoints.map(({ name }) => name),
             ["databricks-gpt-5-4"],
@@ -178,7 +195,7 @@ describe("Mastra embed routes", () => {
             },
           });
           assert.equal(response.status, 200);
-          const body = await response.json();
+          const body = StatementDataSchema.parse(await response.json());
           assert.deepEqual(body.rows, [{ value: 42 }]);
           assert.equal(body.rowCount, 1);
         },

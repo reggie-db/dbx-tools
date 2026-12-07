@@ -1,5 +1,5 @@
 /**
- * The default `sendCode` for the {@link AuthGatePlugin}: deliver the OTP through
+ * The default `sendCode` for the passwordless gate: deliver the OTP through
  * the host app's ALREADY-PRIMED `@dbx-tools/email` transport, as the system
  * sender (a verification code is machine-generated and unanswerable, so it must
  * not arrive from a person's address inviting a reply).
@@ -12,6 +12,7 @@
  * @module
  */
 
+import type { AuthEmailOptions, PasswordlessAuthOptions } from "@dbx-tools/auth-gate";
 import { log } from "@dbx-tools/shared-core";
 import {
   codeEmailHtmlBody,
@@ -19,23 +20,11 @@ import {
   codeEmailSubject,
   codeEmailTextBody,
 } from "./code-email.ts";
-import type { AuthGateConfig, SendCodeOptions } from "./plugin.ts";
 
 const logger = log.logger("tunnel:send-code");
 
 /** The slice of `@dbx-tools/email` the gate uses, resolved lazily. */
-interface EmailModule {
-  sender: { resolveSystemSenderAddress: (config: unknown) => string };
-  transport: {
-    getEmailRuntime: () => { config: { mode: string } };
-    sendEmail: (
-      message: { to: string[]; subject: string; body: string },
-      from: string,
-      onBehalfOf: undefined,
-      extra: { heading: string; text: string; preview: string },
-    ) => Promise<void>;
-  };
-}
+type EmailModule = Pick<typeof import("@dbx-tools/email"), "sender" | "transport">;
 
 let cached: EmailModule | undefined;
 
@@ -47,7 +36,7 @@ let cached: EmailModule | undefined;
 async function loadEmail(): Promise<EmailModule> {
   if (cached) return cached;
   try {
-    const mod = (await import("@dbx-tools/email")) as unknown as EmailModule;
+    const mod = await import("@dbx-tools/email");
     cached = mod;
     return mod;
   } catch (cause) {
@@ -81,25 +70,25 @@ export async function ensureEmailAvailable(): Promise<void> {
  * for mobile autofill; see `codeEmailSubject`) and send it through the shared
  * transport as the system sender.
  */
-export const sendCode: NonNullable<AuthGateConfig["sendCode"]> = async (
+export const sendCode: PasswordlessAuthOptions["sendCode"] = async (
   to: string,
   code: string,
-  opts: SendCodeOptions,
+  opts: AuthEmailOptions,
 ): Promise<void> => {
   const { sender, transport } = await loadEmail();
   const from = sender.resolveSystemSenderAddress(transport.getEmailRuntime().config);
   await sendEmailWith(transport, to, code, opts, from);
 };
 
-function sendEmailWith(
+async function sendEmailWith(
   transport: EmailModule["transport"],
   to: string,
   code: string,
-  opts: SendCodeOptions,
+  opts: AuthEmailOptions,
   from: string,
 ): Promise<void> {
   logger.debug("sending code email", { to });
-  return transport.sendEmail(
+  await transport.sendEmail(
     {
       to: [to],
       subject: codeEmailSubject(code, opts.subject),

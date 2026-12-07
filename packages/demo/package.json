@@ -38,6 +38,7 @@
     "@dbx-tools/appkit-lakebox": "workspace:*",
     "@dbx-tools/appkit-mastra": "workspace:*",
     "@dbx-tools/appkit-memory": "workspace:*",
+    "@dbx-tools/appkit-tunnel": "workspace:*",
     "@dbx-tools/appkit-web-search": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/databricks": "workspace:*",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
+import { WorkspaceClient } from "@dbx-tools/databricks";
 
 import { resolveServiceAuthEntrypoint } from "../src/_service-auth-entrypoint.ts";
 import { databricksServiceAuthCommand, runDatabricksServiceAuth } from "../src/service-auth.ts";
@@ -23,24 +24,27 @@ describe("Databricks service authentication", () => {
 
   it("preflights every configured profile in order", async () => {
     const created: Array<string | undefined> = [];
+    const clients: WorkspaceClient[] = [];
     const waited: unknown[] = [];
     await runDatabricksServiceAuth(
       { waitForAuth: "true", profile: ["ONE", "TWO"] },
       {
         resolveProfile: () => null,
-        createWorkspaceClient: async (options) => {
+        createWorkspaceClient: async (options = {}) => {
           created.push(options.profile);
-          return { profile: options.profile } as never;
+          const client = new WorkspaceClient({ host: "https://example.com", token: "test-token" });
+          clients.push(client);
+          return client;
         },
         waitForWorkspaceAuth: async (client) => {
           waited.push(client);
-          return {} as never;
+          return {};
         },
       },
     );
 
     assert.deepEqual(created, ["ONE", "TWO"]);
-    assert.deepEqual(waited, [{ profile: "ONE" }, { profile: "TWO" }]);
+    assert.deepEqual(waited, clients);
   });
 
   it("selects the packaged JavaScript bin from compiled modules", () => {
@@ -62,9 +66,9 @@ describe("Databricks service authentication", () => {
         resolveProfile: () => null,
         createWorkspaceClient: async () => {
           clientCreated = true;
-          return {} as never;
+          return new WorkspaceClient({ host: "https://example.com", token: "test-token" });
         },
-        waitForWorkspaceAuth: async () => ({}) as never,
+        waitForWorkspaceAuth: async () => ({}),
       },
     );
 
@@ -73,7 +77,7 @@ describe("Databricks service authentication", () => {
   });
 
   it("waits for current-user readiness with the resolved auto profile", async () => {
-    const client = { client: true } as never;
+    const client = new WorkspaceClient({ host: "https://example.com", token: "test-token" });
     let selectedProfile: string | undefined;
     let waitedClient: unknown;
     const waited = await runDatabricksServiceAuth(
@@ -86,13 +90,13 @@ describe("Databricks service authentication", () => {
           authType: "databricks-cli",
           principal: "user",
         }),
-        createWorkspaceClient: async (options) => {
+        createWorkspaceClient: async (options = {}) => {
           selectedProfile = options.profile;
           return client;
         },
         waitForWorkspaceAuth: async (value) => {
           waitedClient = value;
-          return {} as never;
+          return {};
         },
       },
     );
@@ -113,13 +117,13 @@ describe("Databricks service authentication", () => {
             resolved = true;
             return null;
           },
-          createWorkspaceClient: async (options) => {
+          createWorkspaceClient: async (options = {}) => {
             assert.equal(options.profile, "EXPLICIT");
-            return {} as never;
+            return new WorkspaceClient({ host: "https://example.com", token: "test-token" });
           },
           waitForWorkspaceAuth: async () => {
             waited = true;
-            return {} as never;
+            return {};
           },
         },
       ),

@@ -173,10 +173,7 @@ describe("resolvePublicGatewayAddresses", () => {
     };
 
     await expect(
-      resolvePublicGatewayAddresses(
-        "us-east-2.service-direct.cloud.databricks.com",
-        fetcher as typeof fetch,
-      ),
+      resolvePublicGatewayAddresses("us-east-2.service-direct.cloud.databricks.com", fetcher),
     ).resolves.toEqual(["18.97.131.216", "18.97.131.214"]);
     expect(requests).toHaveLength(1);
   });
@@ -188,9 +185,7 @@ describe("resolvePublicGatewayAddresses", () => {
       return new Response();
     };
 
-    await expect(
-      resolvePublicGatewayAddresses("example.com", fetcher as typeof fetch),
-    ).resolves.toEqual([]);
+    await expect(resolvePublicGatewayAddresses("example.com", fetcher)).resolves.toEqual([]);
     expect(called).toBe(false);
   });
 

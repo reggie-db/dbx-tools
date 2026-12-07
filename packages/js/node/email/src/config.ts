@@ -28,8 +28,9 @@ import { resolve } from "node:path";
 import { ConfigurationError, ValidationError, type BasePluginConfig } from "@databricks/appkit";
 import { configUtils, boolean, ENV_ONLY, text, string } from "@dbx-tools/core";
 import { optional } from "@dbx-tools/shared-core";
-import { defaultEmailBrand, type EmailBrand } from "@dbx-tools/shared-email-template";
+import { defaultEmailBrand, EmailBrandSchema } from "@dbx-tools/shared-email-template";
 import type { JSONSchema7 } from "json-schema";
+import { z } from "zod";
 import { isSenderAllowed, parseAllowedSenders, systemSenderAddress } from "./sender.ts";
 
 /** SMTP submission port used when none is configured. */
@@ -38,236 +39,115 @@ export const DEFAULT_SMTP_PORT = 587;
 /** SMTP port that implies a TLS-on-connect socket rather than STARTTLS. */
 export const IMPLICIT_TLS_SMTP_PORT = 465;
 
-/**
- * How the sender (`From`) address is restricted.
- *
- * `"allowlist"` is the default and the deny-by-default posture: a send is
- * permitted only from an address the configuration names, either through
- * {@link EmailPluginConfig.allowedSenders} or, when that is empty, through
- * the configured sender source ({@link EmailPluginConfig.from} as an exact
- * address, {@link EmailPluginConfig.domain} as a `*@domain` wildcard).
- *
- * `"unrestricted"` is the explicit opt-out: any `From` a caller supplies is
- * accepted. Only reach for it when an upstream system already vets the
- * sender.
- */
-export type SenderPolicy = "allowlist" | "unrestricted";
+export const SenderPolicySchema = z
+  .enum(["allowlist", "unrestricted"])
+  .describe(
+    'How senders are restricted when allowedSenders is empty (EMAIL_SENDER_POLICY). "allowlist" defaults to the configured sender source; "unrestricted" accepts any From address.',
+  );
 
-/** SMTP connection + credentials. All fields fall back to env when unset. */
-export interface SmtpConfig {
-  /** SMTP server hostname (`SMTP_HOST`). */
-  host?: string;
-  /** SMTP server port (`SMTP_PORT`). Defaults to {@link DEFAULT_SMTP_PORT}. */
-  port?: number;
-  /**
-   * Use a TLS-on-connect socket (`SMTP_SECURE`). Defaults to
-   * `port === ` {@link IMPLICIT_TLS_SMTP_PORT}.
-   */
-  secure?: boolean;
-  /** SMTP auth username (`SMTP_USER`). */
-  user?: string;
-  /** SMTP auth password / API key (`SMTP_PASSWORD`). */
-  password?: string;
-}
+export type SenderPolicy = z.infer<typeof SenderPolicySchema>;
 
-/** AppKit config accepted by the email plugin. */
-export interface EmailPluginConfig extends BasePluginConfig {
-  /** SMTP connection + credentials. Omit to run in file/outbox mode. */
-  smtp?: SmtpConfig;
-  /**
-   * Domain used to build the sender address from the on-behalf-of user
-   * (`<local-part>@<domain>`). Falls back to `EMAIL_DOMAIN`. Required in
-   * SMTP mode unless {@link from} is set; optional in file mode (the
-   * outbox falls back to the user's own email address).
-   */
-  domain?: string;
-  /**
-   * Explicit `From` address, OPTIONAL. When set, the sender is used verbatim
-   * and the per-user derivation is skipped. Falls back to `EMAIL_FROM`.
-   *
-   * Leave it unset in most deployments: {@link domain} alone is enough, and
-   * mail then comes from the address of the person who caused it, which is what
-   * a recipient expects to be able to reply to.
-   */
-  from?: string;
-  /**
-   * `From` for SYSTEM mail - a send with no on-behalf-of user, such as a
-   * sign-in code or a password reset. Falls back to `EMAIL_SYSTEM_FROM`, then
-   * to `no-reply@<domain>`, then to {@link from}.
-   *
-   * Machine mail gets a do-not-reply address by default because a reply to it
-   * reaches nobody. Set this to route those replies somewhere real (a monitored
-   * `support@`) or to spell the local part differently (`donotreply@`).
-   */
-  systemFrom?: string;
-  /**
-   * Directory for the file/outbox fallback. Falls back to
-   * `EMAIL_OUTBOX_DIR`, then `<cwd>/tmp`. Only used when SMTP
-   * credentials are absent.
-   */
-  outDir?: string;
-  /**
-   * Allow-list restricting the sender (`From`) address. Each entry is an
-   * exact address (`user@domain.com`), a domain wildcard (`*@domain.com`
-   * or the bare `domain.com`, matching any local part on that domain), or
-   * `*` (any). A resolved / chosen sender that matches no entry is
-   * rejected at send time. Accepts a `string[]` or a single comma- /
-   * whitespace-separated string; falls back to `EMAIL_ALLOWED_SENDERS`.
-   * When empty, the {@link senderPolicy} decides what is permitted.
-   */
-  allowedSenders?: string | string[];
-  /**
-   * How the sender address is restricted when {@link allowedSenders} is
-   * empty (`EMAIL_SENDER_POLICY`). Defaults to `"allowlist"`, which
-   * narrows sends to the configured sender source. See
-   * {@link SenderPolicy}.
-   */
-  senderPolicy?: SenderPolicy;
-  /**
-   * Optional brand styling applied to every rendered message. Omit to use the
-   * repository's dbx-tools brand. Pass {@link emailBrandFromContext} to derive
-   * a custom value from a shared `BrandContext`.
-   */
-  brand?: EmailBrand;
-}
+export const SmtpConfigSchema = z
+  .object({
+    host: z.string().optional().describe("SMTP server hostname (SMTP_HOST)."),
+    port: z
+      .number()
+      .optional()
+      .describe(`SMTP server port (SMTP_PORT). Defaults to ${DEFAULT_SMTP_PORT}.`),
+    secure: z
+      .boolean()
+      .optional()
+      .describe(
+        `TLS-on-connect socket (SMTP_SECURE). Defaults to port === ${IMPLICIT_TLS_SMTP_PORT}.`,
+      ),
+    user: z.string().optional().describe("SMTP auth username (SMTP_USER)."),
+    password: z.string().optional().describe("SMTP auth password or API key (SMTP_PASSWORD)."),
+  })
+  .describe(
+    "SMTP connection and credentials. Unset values fall back to SMTP_* environment variables.",
+  );
 
-/** Config shared by both resolved modes. */
-export interface ResolvedSender {
-  /** Sender domain; present whenever {@link from} is absent. */
-  domain?: string;
-  /** Explicit sender override; present skips per-user derivation. */
-  from?: string;
-  /**
-   * Explicit do-not-reply sender for system mail. Absent means it is derived -
-   * see {@link systemSenderAddress}.
-   */
-  systemFrom?: string;
-  /**
-   * Effective sender allow-list: the configured patterns when any were
-   * given, else the patterns implied by the sender source under an
-   * `"allowlist"` policy. Empty means unenforceable (an `"unrestricted"`
-   * policy, or an outbox with no sender source to narrow to).
-   */
-  allowedSenders: string[];
-  /** The restriction mode the allow-list was resolved under. */
-  senderPolicy: SenderPolicy;
-  /** Brand styling applied to rendered HTML. */
-  brand: EmailBrand;
-}
+export type SmtpConfig = z.input<typeof SmtpConfigSchema>;
+
+export const EmailPluginOptionsSchema = z
+  .object({
+    smtp: SmtpConfigSchema.optional().describe(
+      "SMTP connection and credentials. Omit only when EMAIL_OUTBOX_MODE explicitly enables local file delivery.",
+    ),
+    domain: z
+      .string()
+      .optional()
+      .describe(
+        "Domain for derived sender addresses (<user-local-part>@<domain>). Falls back to EMAIL_DOMAIN. SMTP requires domain, from, or systemFrom; outbox delivery can use the caller's email.",
+      ),
+    from: z
+      .string()
+      .optional()
+      .describe(
+        "Optional explicit From address, used instead of deriving the caller's address. Falls back to EMAIL_FROM.",
+      ),
+    systemFrom: z
+      .string()
+      .optional()
+      .describe(
+        "From address for system mail without an on-behalf-of user. Falls back to EMAIL_SYSTEM_FROM, then no-reply@<domain>, then from.",
+      ),
+    outDir: z
+      .string()
+      .optional()
+      .describe(
+        "Directory for opted-in file delivery when SMTP is absent. Falls back to EMAIL_OUTBOX_DIR, then <cwd>/tmp.",
+      ),
+    allowedSenders: z
+      .union([z.string(), z.array(z.string())])
+      .optional()
+      .describe(
+        'Permitted From patterns: exact addresses, domain wildcards ("*@domain.com" or "domain.com"), or "*". Accepts an array or a comma/whitespace-separated string. Falls back to EMAIL_ALLOWED_SENDERS. Empty values defer to senderPolicy.',
+      ),
+    senderPolicy: SenderPolicySchema.optional().describe(
+      "Sender restriction policy when allowedSenders is empty. Falls back to EMAIL_SENDER_POLICY, then allowlist.",
+    ),
+    brand: EmailBrandSchema.optional().describe(
+      "Brand styling applied to every rendered message. Omit to use the dbx-tools brand; emailBrandFromContext projects a shared BrandContext.",
+    ),
+  })
+  .describe("Serialized SMTP, sender-policy, outbox, and branding options for email delivery.");
+
+export type EmailPluginOptions = z.input<typeof EmailPluginOptionsSchema>;
+
+/** AppKit runtime configuration combined with the serialized email options. */
+export type EmailPluginConfig = BasePluginConfig & EmailPluginOptions;
+
+/** Sender configuration after environment resolution and allow-list normalization. */
+export type ResolvedSender = Pick<EmailPluginOptions, "domain" | "from" | "systemFrom"> &
+  Required<Pick<EmailPluginOptions, "brand" | "senderPolicy">> & {
+    allowedSenders: Extract<NonNullable<EmailPluginOptions["allowedSenders"]>, string[]>;
+  };
 
 /** Resolved config for real SMTP delivery. */
-export interface ResolvedSmtpConfig extends ResolvedSender {
+export interface ResolvedSmtpConfig
+  extends ResolvedSender, Required<Pick<SmtpConfig, "host" | "port" | "secure">> {
   mode: "smtp";
-  host: string;
-  port: number;
-  secure: boolean;
-  auth: { user: string; pass: string };
+  auth: {
+    user: NonNullable<SmtpConfig["user"]>;
+    pass: NonNullable<SmtpConfig["password"]>;
+  };
 }
 
 /** Resolved config for the file/outbox fallback (no SMTP credentials). */
-export interface ResolvedFileConfig extends ResolvedSender {
+export interface ResolvedFileConfig
+  extends ResolvedSender, Required<Pick<EmailPluginOptions, "outDir">> {
   mode: "file";
-  /** Absolute directory messages are written under. */
-  outDir: string;
 }
 
 /** Concrete, validated config the runtime dispatches through. */
 export type ResolvedEmailConfig = ResolvedSmtpConfig | ResolvedFileConfig;
 
-/** JSON Schema published on the manifest's `config.schema`. */
-export const EMAIL_CONFIG_SCHEMA: JSONSchema7 = {
-  type: "object",
-  properties: {
-    smtp: {
-      type: "object",
-      description: "SMTP connection and credentials (env fallbacks: SMTP_*).",
-      properties: {
-        host: { type: "string", description: "SMTP server hostname (SMTP_HOST)." },
-        port: {
-          type: "number",
-          description: `SMTP server port (SMTP_PORT). Defaults to ${DEFAULT_SMTP_PORT}.`,
-        },
-        secure: {
-          type: "boolean",
-          description: `TLS-on-connect socket (SMTP_SECURE). Defaults to port === ${IMPLICIT_TLS_SMTP_PORT}.`,
-        },
-        user: { type: "string", description: "SMTP auth username (SMTP_USER)." },
-        password: {
-          type: "string",
-          description: "SMTP auth password / API key (SMTP_PASSWORD).",
-        },
-      },
-    },
-    domain: {
-      type: "string",
-      description:
-        "Domain for the derived sender address (<user-local-part>@<domain>). Falls back to EMAIL_DOMAIN.",
-    },
-    from: {
-      type: "string",
-      description:
-        "Optional explicit From address; skips per-user derivation. Falls back to EMAIL_FROM.",
-    },
-    systemFrom: {
-      type: "string",
-      description:
-        "From for system mail (no on-behalf-of user, e.g. a sign-in code). Falls back to EMAIL_SYSTEM_FROM, then no-reply@<domain>, then from.",
-    },
-    outDir: {
-      type: "string",
-      description:
-        "Directory for the file/outbox fallback when SMTP is unconfigured. Falls back to EMAIL_OUTBOX_DIR, then <cwd>/tmp.",
-    },
-    allowedSenders: {
-      type: "array",
-      items: { type: "string" },
-      description:
-        'Allow-list of permitted sender (From) patterns: exact addresses ("user@domain.com"), domain wildcards ("*@domain.com"), or "*". Also accepts a comma/space-separated string. Falls back to EMAIL_ALLOWED_SENDERS. When empty, senderPolicy decides.',
-    },
-    senderPolicy: {
-      type: "string",
-      enum: ["allowlist", "unrestricted"],
-      description:
-        'How the sender is restricted when allowedSenders is empty (EMAIL_SENDER_POLICY). "allowlist" (default) narrows sends to the configured sender source; "unrestricted" accepts any From.',
-    },
-    brand: {
-      type: "object",
-      description:
-        "Brand styling applied to every React Email message. Omit to use the dbx-tools brand.",
-      properties: {
-        accent: {
-          type: "string",
-          description: 'Header-band background and body link color (e.g. "#FF3621").',
-        },
-        onAccent: {
-          type: "string",
-          description: "Text and logo color rendered on the accent band. Defaults to white.",
-        },
-        fontFamily: {
-          type: "string",
-          description: 'Body font stack (e.g. "Inter, ui-sans-serif, system-ui, sans-serif").',
-        },
-        name: {
-          type: "string",
-          description: "Product / display name used as the header text and the logo alt text.",
-        },
-        logoUrl: {
-          type: "string",
-          description:
-            "Logo image for the header band. SMTP delivery converts supported data or HTTP(S) images to an embedded PNG.",
-        },
-        background: { type: "string", description: "Inbox canvas color." },
-        surface: { type: "string", description: "Message-card color." },
-        foreground: { type: "string", description: "Primary text color." },
-        muted: { type: "string", description: "Secondary text color." },
-        border: { type: "string", description: "Border and divider color." },
-        tagline: { type: "string", description: "Footer product line." },
-        website: { type: "string", description: "Optional footer website URL." },
-      },
-      required: ["accent", "fontFamily"],
-    },
-  },
-};
+/** Input JSON Schema published on the manifest's `config.schema`. */
+export const EMAIL_CONFIG_SCHEMA = z.toJSONSchema(EmailPluginOptionsSchema, {
+  target: "draft-07",
+  io: "input",
+}) as JSONSchema7;
 
 /** Parse the `SMTP_SECURE` env / config flag, defaulting by port. */
 function resolveSecure(flag: boolean | undefined, port: number): boolean {
@@ -277,9 +157,13 @@ function resolveSecure(flag: boolean | undefined, port: number): boolean {
 /** Parse the `EMAIL_SENDER_POLICY` env / config value, defaulting to deny-by-default. */
 function resolveSenderPolicy(policy: SenderPolicy | undefined): SenderPolicy {
   const raw = policy ?? text("EMAIL_SENDER_POLICY", ENV_ONLY)?.toLowerCase();
-  if (raw === "unrestricted") return "unrestricted";
-  if (raw === undefined || raw === "" || raw === "allowlist") return "allowlist";
-  throw ValidationError.invalidValue("senderPolicy", raw, '"allowlist" or "unrestricted"');
+  const result = SenderPolicySchema.safeParse(raw || "allowlist");
+  if (result.success) return result.data;
+  throw ValidationError.invalidValue(
+    "senderPolicy",
+    raw,
+    SenderPolicySchema.options.map((option) => `"${option}"`).join(" or "),
+  );
 }
 
 /**
@@ -289,11 +173,9 @@ function resolveSenderPolicy(policy: SenderPolicy | undefined): SenderPolicy {
  * which only happens in outbox mode (where the sender falls back to the
  * on-behalf-of user's own address and cannot be enumerated up front).
  */
-function impliedSenderPatterns(sender: {
-  domain?: string;
-  from?: string;
-  systemFrom?: string;
-}): string[] {
+function impliedSenderPatterns(
+  sender: Pick<ResolvedSender, "domain" | "from" | "systemFrom">,
+): string[] {
   const patterns: string[] = [];
   if (sender.from) patterns.push(sender.from.trim().toLowerCase());
   if (sender.domain) patterns.push(`*@${sender.domain.trim().toLowerCase()}`);
@@ -344,16 +226,17 @@ function missingSmtpFields(
  * any other domain. See {@link SenderPolicy}.
  */
 export function resolveEmailConfig(config: EmailPluginConfig = {}): ResolvedEmailConfig {
-  const smtp = config.smtp ?? {};
+  const parsed = EmailPluginOptionsSchema.parse(config);
+  const smtp = parsed.smtp ?? {};
   const host = string(smtp.host, "SMTP_HOST", ENV_ONLY);
   const user = string(smtp.user, "SMTP_USER", ENV_ONLY);
   const pass = string(smtp.password, "SMTP_PASSWORD", ENV_ONLY);
-  const domain = string(config.domain, "EMAIL_DOMAIN", ENV_ONLY);
-  const from = string(config.from, "EMAIL_FROM", ENV_ONLY);
-  const systemFrom = string(config.systemFrom, "EMAIL_SYSTEM_FROM", ENV_ONLY);
-  const senderPolicy = resolveSenderPolicy(config.senderPolicy);
+  const domain = string(parsed.domain, "EMAIL_DOMAIN", ENV_ONLY);
+  const from = string(parsed.from, "EMAIL_FROM", ENV_ONLY);
+  const systemFrom = string(parsed.systemFrom, "EMAIL_SYSTEM_FROM", ENV_ONLY);
+  const senderPolicy = resolveSenderPolicy(parsed.senderPolicy);
   const configuredSenders = parseAllowedSenders(
-    config.allowedSenders ?? text("EMAIL_ALLOWED_SENDERS", ENV_ONLY),
+    parsed.allowedSenders ?? text("EMAIL_ALLOWED_SENDERS", ENV_ONLY),
   );
   const allowedSenders =
     configuredSenders.length > 0 || senderPolicy === "unrestricted"
@@ -365,7 +248,7 @@ export function resolveEmailConfig(config: EmailPluginConfig = {}): ResolvedEmai
     ...optional("systemFrom", systemFrom),
     allowedSenders,
     senderPolicy,
-    brand: config.brand ?? defaultEmailBrand,
+    brand: parsed.brand ?? defaultEmailBrand,
   };
 
   const hasAllSmtp = Boolean(host && user && pass);
@@ -401,7 +284,7 @@ export function resolveEmailConfig(config: EmailPluginConfig = {}): ResolvedEmai
   }
 
   const outDir = resolve(
-    string(config.outDir, "EMAIL_OUTBOX_DIR", ENV_ONLY) ?? resolve(process.cwd(), "tmp"),
+    string(parsed.outDir, "EMAIL_OUTBOX_DIR", ENV_ONLY) ?? resolve(process.cwd(), "tmp"),
   );
   return { mode: "file", outDir, ...sender };
 }

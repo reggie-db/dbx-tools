@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getRequestTags } from "@dbx-tools/appkit";
 import { AUTH_BASE_PATH, SESSION_COOKIE_NAME } from "@dbx-tools/shared-auth";
-import type { Request, RequestHandler, Response } from "express";
 import {
   isTunnelHost,
-  mountGate,
+  loginPageHtml,
   normalizeReturnTo,
   webHeaders,
+  type AuthGateApi,
   type GateOptions,
-} from "../src/gate.ts";
-import { loginPageHtml } from "../src/login-page.ts";
-import { mountGateOnContext, type AuthGateApi } from "../src/plugin.ts";
+} from "@dbx-tools/tunnel";
+import type { Request, RequestHandler, Response } from "express";
+import { mountGate } from "../src/gate.ts";
+import { mountGateOnContext } from "../src/plugin.ts";
 
 const PUBLIC_DOMAIN = "demo.apps.dbx.tools";
 
@@ -47,24 +48,18 @@ function fakeGate(overrides: Partial<AuthGateApi> = {}): AuthGateApi {
 
 /** Capture what `mountGate` registers so tests can drive handlers directly. */
 function mount(opts: Partial<GateOptions> = {}): {
-  routes: Map<string, RequestHandler>;
   authMiddleware: RequestHandler;
   middleware: RequestHandler;
 } {
-  const routes = new Map<string, RequestHandler>();
   let authMiddleware: RequestHandler | undefined;
   let middleware: RequestHandler | undefined;
-  mountGate(
-    { gate: fakeGate(), publicDomain: PUBLIC_DOMAIN, ...opts },
-    (method, path, handler) => routes.set(`${method} ${path}`, handler),
-    (path, handler) => {
-      if (path === AUTH_BASE_PATH) authMiddleware = handler;
-      else middleware = handler;
-    },
-  );
+  mountGate({ gate: fakeGate(), publicDomain: PUBLIC_DOMAIN, ...opts }, (path, handler) => {
+    if (path === AUTH_BASE_PATH) authMiddleware = handler;
+    else middleware = handler;
+  });
   assert.ok(authMiddleware, "auth middleware was registered");
   assert.ok(middleware, "gate middleware was registered");
-  return { routes, authMiddleware, middleware };
+  return { authMiddleware, middleware };
 }
 
 /** Minimal Express req/res doubles. */
@@ -414,8 +409,7 @@ describe("gate middleware", () => {
   });
 
   it("registers one Better Auth middleware for every auth route", () => {
-    const { routes, authMiddleware } = mount();
-    assert.equal(routes.size, 0);
+    const { authMiddleware } = mount();
     assert.ok(authMiddleware);
   });
 
@@ -518,9 +512,6 @@ describe("gate context mounting", () => {
               },
             ],
           ]),
-        addRoute: () => {
-          buffered = true;
-        },
         addMiddleware: () => {
           buffered = true;
         },

@@ -70,6 +70,7 @@ describe("CLI service lifecycle", () => {
       },
     );
 
+    assert.deepEqual(await service.status(), { installed: false, running: false });
     await service.install({ start: false });
 
     assert.equal(service.logPath(), join(dataDirectory, "service.log"));

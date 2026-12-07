@@ -25,7 +25,8 @@
   "dependencies": {
     "@dbx-tools/shared-core": "workspace:*",
     "@react-email/components": "catalog:",
-    "react": "catalog:"
+    "react": "catalog:",
+    "zod": "catalog:"
   },
   "main": "index.ts",
   "license": "Apache-2.0",

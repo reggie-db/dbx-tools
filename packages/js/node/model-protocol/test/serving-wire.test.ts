@@ -195,32 +195,33 @@ describe("serving request sanitize", () => {
     let received: Request | undefined;
     const wrapped = createDatabricksServingFetch(
       async (input, init) => {
-        received = new Request(input, init);
+        received =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
         return Response.json({});
       },
       "https://example.com/",
       "databricks-gemini-3-8-flash",
     );
 
-    await wrapped(
-      new Request("https://example.com/serving-endpoints/chat/completions", {
-        method: "POST",
-        body: JSON.stringify({
-          tools: [
-            {
-              type: "function",
-              function: {
-                name: "write_file",
-                parameters: {
-                  $schema: "https://json-schema.org/draft/2020-12/schema",
-                  type: "object",
-                },
+    await wrapped(new URL("https://example.com/serving-endpoints/chat/completions"), {
+      method: "POST",
+      body: JSON.stringify({
+        tools: [
+          {
+            type: "function",
+            function: {
+              name: "write_file",
+              parameters: {
+                $schema: "https://json-schema.org/draft/2020-12/schema",
+                type: "object",
               },
             },
-          ],
-        }),
+          },
+        ],
       }),
-    );
+    });
 
     assert.ok(received);
     const rewritten = JSON.parse(await received.text());
@@ -256,12 +257,15 @@ describe("serving request sanitize", () => {
 
   it("intercepts Request-owned bodies without an init object", async () => {
     let received: Request | undefined;
-    const original = (async (input, init) => {
-      received = new Request(input, init);
+    const original: Parameters<typeof createDatabricksServingFetch>[0] = async (input, init) => {
+      received =
+        input instanceof Request
+          ? new Request(input, init)
+          : new Request(input instanceof URL ? input.href : input, init);
       return new Response("{}", {
         headers: { "content-type": "application/json" },
       });
-    }) as typeof fetch;
+    };
     const wrapped = createDatabricksServingFetch(original);
     const request = new Request("https://example.com/serving-endpoints/chat/completions", {
       method: "POST",
@@ -281,7 +285,10 @@ describe("serving request sanitize", () => {
     let received: Request | undefined;
     const wrapped = createDatabricksServingFetch(
       async (input, init) => {
-        received = new Request(input, init);
+        received =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
         return Response.json({});
       },
       "https://example.com/",
@@ -303,12 +310,15 @@ describe("serving request sanitize", () => {
 
   it("does not apply Chat Completions mutations to Responses requests", async () => {
     let received: Request | undefined;
-    const original = (async (input, init) => {
-      received = new Request(input, init);
+    const original: Parameters<typeof createDatabricksServingFetch>[0] = async (input, init) => {
+      received =
+        input instanceof Request
+          ? new Request(input, init)
+          : new Request(input instanceof URL ? input.href : input, init);
       return new Response("{}", {
         headers: { "content-type": "application/json" },
       });
-    }) as typeof fetch;
+    };
     const wrapped = createDatabricksServingFetch(original);
     const body = JSON.stringify({
       model: "databricks-gpt-6-astra",

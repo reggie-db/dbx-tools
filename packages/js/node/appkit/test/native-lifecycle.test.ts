@@ -8,7 +8,7 @@ import {
   type BasePluginConfig,
   type PluginManifest,
 } from "@databricks/appkit";
-import { createTestApp } from "@databricks/appkit/testing";
+import { createMockRequest, createTestApp } from "@databricks/appkit/testing";
 import { describe, it } from "vitest";
 import { asServicePrincipal, runAsServicePrincipal } from "../src/identity.ts";
 
@@ -21,7 +21,7 @@ class ShutdownProbePlugin extends Plugin<ShutdownProbeConfig> {
     name: "shutdownProbe",
     displayName: "Shutdown Probe",
     description: "Native lifecycle test fixture",
-    stability: "stable",
+    stability: "ga",
     resources: { required: [], optional: [] },
   } satisfies PluginManifest<"shutdownProbe">;
 
@@ -29,7 +29,7 @@ class ShutdownProbePlugin extends Plugin<ShutdownProbeConfig> {
     this.config.calls?.push("setup");
   }
 
-  override async shutdown() {
+  async shutdown() {
     this.config.calls?.push("shutdown");
   }
 }
@@ -41,7 +41,7 @@ class AppOnlyProbePlugin extends Plugin {
     name: "appOnlyProbe",
     displayName: "App-only Probe",
     description: "App-level caller-scope guard fixture",
-    stability: "stable",
+    stability: "ga",
     resources: {
       required: [
         {
@@ -54,7 +54,6 @@ class AppOnlyProbePlugin extends Plugin {
             instance_name: { env: "LAKEBASE_INSTANCE_NAME" },
             database_name: { env: "PGDATABASE" },
           },
-          required: true,
         },
       ],
       optional: [],
@@ -107,16 +106,9 @@ describe("AppKit native lifecycle compatibility", () => {
       },
     });
     try {
-      const request = {
-        header(name: string) {
-          return {
-            "x-forwarded-access-token": "test-token",
-            "x-forwarded-user": "test-user",
-          }[name.toLowerCase()];
-        },
-      };
+      const request = createMockRequest({ obo: true });
       assert.throws(
-        () => app.plugins.asUser(request as never).appOnlyProbe.ping(),
+        () => app.plugins.asUser(request).appOnlyProbe.ping(),
         /app-only.*does not support OBO/i,
       );
     } finally {
@@ -137,7 +129,7 @@ describe("AppKit native lifecycle compatibility", () => {
       const probe = app.plugins.appOnlyProbe;
       const owned = asServicePrincipal(probe);
       const caller = {
-        client: {} as never,
+        client: app.client,
         principal: { type: "user", userId: "test-user" },
         workspaceId: Promise.resolve("123"),
       } as const;

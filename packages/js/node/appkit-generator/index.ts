@@ -24,7 +24,7 @@ export * as research from "./src/research.ts";
 export * as schema from "./src/schema.ts";
 export * as structured from "./src/structured.ts";
 export * as workflow from "./src/workflow.ts";
-export { generateBrandArtwork, collectBrandIconCandidates } from "./src/artwork.ts";
+export { generateBrandArtwork, collectBrandIconCandidates, repairBrandArtwork } from "./src/artwork.ts";
 export type { BrandArtworkInput, BrandArtworkGenerator } from "./src/artwork.ts";
 export { discoverBrandAssets, discoverMobileAppVisuals } from "./src/assets.ts";
 export type { DiscoveredBrandAssets, DiscoveredMobileAppVisuals } from "./src/assets.ts";

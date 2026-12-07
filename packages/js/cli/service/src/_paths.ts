@@ -5,10 +5,15 @@ import { isAbsolute, join, resolve } from "node:path";
 import type { CliServiceDefinition } from "./definition.ts";
 
 export interface ServiceRuntimeContext {
+  /** Operating system used for configuration and startup registration. */
   readonly platform: NodeJS.Platform;
+  /** Environment used to locate platform configuration directories. */
   readonly environment: Readonly<NodeJS.ProcessEnv>;
+  /** Configuration home and user identity fallback when no numeric user ID is available. */
   readonly homeDirectory: string;
+  /** Temporary directory used for the current user's local control socket. */
   readonly temporaryDirectory: string;
+  /** Current user ID used for control identity and platform login registration. */
   readonly userId?: number;
 }
 
@@ -65,7 +70,10 @@ function configurationRoot(runtime: ServiceRuntimeContext): string {
 }
 
 function controlAddress(id: string, runtime: ServiceRuntimeContext): string {
-  const token = createHash("sha256").update(id).digest("hex").slice(0, 16);
+  const token = createHash("sha256")
+    .update(JSON.stringify([runtime.userId ?? runtime.homeDirectory, id]))
+    .digest("hex")
+    .slice(0, 16);
   if (runtime.platform === "win32") {
     return `\\\\.\\pipe\\dbx-tools-cli-service-${token}`;
   }

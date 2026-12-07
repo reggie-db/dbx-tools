@@ -118,7 +118,12 @@ describe("workspace validation tasks", () => {
     assert.match(unitCommand, /bun run --parallel --no-exit-on-error test:unit:bun/);
     const bunUnitCommand = tasks.root.tasks["test:unit:bun"]?.steps?.[0]?.exec ?? "";
     assert.deepEqual(tasks.root.tasks["test:unit:bun"]?.steps?.[0]?.shell, ["sh", "-c"]);
-    assert.match(bunUnitCommand, /bun test --parallel .*"test\/root\.test\.ts"/);
+    assert.match(bunUnitCommand, /bun test \$parallel_args .*"test\/root\.test\.ts"/);
+    assert.match(bunUnitCommand, /parallel_args='--parallel'/);
+    assert.match(
+      bunUnitCommand,
+      /DBX_TOOLS_SEQUENTIAL_VALIDATION[^;]*; then parallel_args='--parallel=1'; fi/,
+    );
     assert.match(bunUnitCommand, /--timings \.tmp\/bun-test-timings\.json --update-timings/);
     assert.match(bunUnitCommand, /\[ -z "\$\{CI:-\}" \]/);
     assert.deepEqual(tasks.root.tasks["test:integration"]?.steps?.[0]?.execArgs, [

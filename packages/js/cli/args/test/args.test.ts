@@ -76,8 +76,10 @@ describe("addArgs", () => {
     const cwd = mkdtempSync(join(tmpdir(), "cli-args-"));
     const previousPort = process.env.PORT;
     const previousDebug = process.env.DEBUG;
+    const previousAppEnv = process.env.DBX_TOOLS_DATABRICKS_APP_ENV;
     delete process.env.PORT;
     delete process.env.DEBUG;
+    process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "false";
     try {
       writeFileSync(join(cwd, ".env"), "PORT=4123\nDEBUG=true\n");
       const help = addArgs(new Command("demo"), schema, { ...isolated, cwd }).helpInformation();
@@ -86,6 +88,7 @@ describe("addArgs", () => {
     } finally {
       restoreEnvironment("PORT", previousPort);
       restoreEnvironment("DEBUG", previousDebug);
+      restoreEnvironment("DBX_TOOLS_DATABRICKS_APP_ENV", previousAppEnv);
       rmSync(cwd, { recursive: true, force: true });
     }
   });

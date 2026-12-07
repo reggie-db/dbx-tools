@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { RequestContext } from "@mastra/client-js";
 
 import { MastraChatRequestError, MastraPluginClient } from "../src/support/mastra-client.ts";
 
@@ -12,14 +13,16 @@ afterEach(() => {
 describe("MastraPluginClient AI SDK transport", () => {
   it("reconnects to and aborts a durable run through run-scoped routes", async () => {
     const received: Request[] = [];
-    globalThis.fetch = (async (input, init) => {
-      const request = new Request(input, init);
-      received.push(request);
-      if (request.method === "POST") return Response.json({ aborted: true });
-      return new Response(": keepalive\n\ndata: [DONE]\n\n", {
-        headers: { "content-type": "text/event-stream" },
-      });
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        const request = new Request(input, init);
+        received.push(request);
+        if (request.method === "POST") return Response.json({ aborted: true });
+        return new Response(": keepalive\n\ndata: [DONE]\n\n", {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
     const client = new MastraPluginClient({
       basePath: "/api/mastra",
       defaultAgent: "support",
@@ -49,12 +52,14 @@ describe("MastraPluginClient AI SDK transport", () => {
 
   it("uses the official chat route with isolated routing and request context", async () => {
     let received!: Request;
-    globalThis.fetch = (async (input, init) => {
-      received = new Request(input, init);
-      return new Response("data: [DONE]\n\n", {
-        headers: { "content-type": "text/event-stream" },
-      });
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        received = new Request(input, init);
+        return new Response("data: [DONE]\n\n", {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
     const client = new MastraPluginClient({
       basePath: "/api/mastra",
       defaultAgent: "support",
@@ -71,7 +76,7 @@ describe("MastraPluginClient AI SDK transport", () => {
       model: "model-1",
       aiDecideStrategy: "cost",
       reasoningEffort: "high",
-      requestContext: { storeId: "store-1" },
+      requestContext: new RequestContext<unknown>([["storeId", "store-1"]]),
     });
     await response.stream.cancel();
 
@@ -89,11 +94,13 @@ describe("MastraPluginClient AI SDK transport", () => {
   });
 
   it("rejects non-streaming chat errors instead of leaving the turn pending", async () => {
-    globalThis.fetch = (async () =>
-      Response.json(
-        { error: { message: "No Databricks Sandbox exists for this user." } },
-        { status: 500 },
-      )) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async () =>
+        Response.json(
+          { error: { message: "No Databricks Sandbox exists for this user." } },
+          { status: 500 },
+        ),
+    });
     const client = new MastraPluginClient({
       basePath: "/api/mastra",
       defaultAgent: "support",
@@ -117,12 +124,14 @@ describe("MastraPluginClient AI SDK transport", () => {
 
   it("reuses the run context for approval continuation", async () => {
     let received!: Request;
-    globalThis.fetch = (async (input, init) => {
-      received = new Request(input, init);
-      return new Response("data: [DONE]\n\n", {
-        headers: { "content-type": "text/event-stream" },
-      });
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        received = new Request(input, init);
+        return new Response("data: [DONE]\n\n", {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
     const client = new MastraPluginClient({
       basePath: "/api/mastra",
       defaultAgent: "support",
@@ -135,7 +144,7 @@ describe("MastraPluginClient AI SDK transport", () => {
       runId: "run-1",
       toolCallId: "tool-1",
       threadId: "thread-1",
-      requestContext: { storeId: "store-1" },
+      requestContext: new RequestContext<unknown>([["storeId", "store-1"]]),
     });
     await response.stream.cancel();
 
@@ -148,12 +157,14 @@ describe("MastraPluginClient AI SDK transport", () => {
 
   it("forwards a native tool-decline reason", async () => {
     let received!: Request;
-    globalThis.fetch = (async (input, init) => {
-      received = new Request(input, init);
-      return new Response("data: [DONE]\n\n", {
-        headers: { "content-type": "text/event-stream" },
-      });
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        received = new Request(input, init);
+        return new Response("data: [DONE]\n\n", {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
     const client = new MastraPluginClient({
       basePath: "/api/mastra",
       defaultAgent: "support",
@@ -179,17 +190,19 @@ describe("MastraPluginClient AI SDK transport", () => {
 describe("MastraPluginClient memory history", () => {
   it("requests one native page with descending message order", async () => {
     let received!: Request;
-    globalThis.fetch = (async (input, init) => {
-      received = new Request(input, init);
-      return Response.json({
-        messages: [],
-        uiMessages: null,
-        total: 45,
-        page: 2,
-        perPage: 20,
-        hasMore: true,
-      });
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        received = new Request(input, init);
+        return Response.json({
+          messages: [],
+          uiMessages: null,
+          total: 45,
+          page: 2,
+          perPage: 20,
+          hasMore: true,
+        });
+      },
+    });
     const client = new MastraPluginClient({
       basePath: "/api/mastra",
       defaultAgent: "support",
@@ -220,8 +233,9 @@ describe("MastraPluginClient memory history", () => {
 
 describe("MastraPluginClient embeds", () => {
   it("keeps a missing embed local by returning undefined for 404", async () => {
-    globalThis.fetch = (async () =>
-      Response.json({ error: "chart not found" }, { status: 404 })) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async () => Response.json({ error: "chart not found" }, { status: 404 }),
+    });
     const client = new MastraPluginClient({
       basePath: "/api/mastra",
       defaultAgent: "support",
@@ -233,19 +247,21 @@ describe("MastraPluginClient embeds", () => {
 
   it("loads native Genie visualization data from its OBO-only embed type", async () => {
     let received = "";
-    globalThis.fetch = (async (input) => {
-      received = String(input);
-      return Response.json({
-        columns: ["value"],
-        rows: [{ value: 1 }],
-        rowCount: 1,
-        truncated: false,
-        visualization: {
-          manifest: { schema: { columns: [{ name: "value", type_name: "BIGINT" }] } },
-          result: { data_array: [["1"]] },
-        },
-      });
-    }) as typeof fetch;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) => {
+        received = String(input);
+        return Response.json({
+          columns: ["value"],
+          rows: [{ value: 1 }],
+          rowCount: 1,
+          truncated: false,
+          visualization: {
+            manifest: { schema: { columns: [{ name: "value", type_name: "BIGINT" }] } },
+            result: { data_array: [["1"]] },
+          },
+        });
+      },
+    });
     const client = new MastraPluginClient({
       basePath: "/api/mastra",
       defaultAgent: "support",

@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { beforeEach, describe, it } from "node:test";
 import { defaultEmailBrand } from "@dbx-tools/shared-email-template";
+import { z } from "zod";
 import {
   DEFAULT_SMTP_PORT,
+  EMAIL_CONFIG_SCHEMA,
+  EmailPluginOptionsSchema,
   IMPLICIT_TLS_SMTP_PORT,
   resolveEmailConfig,
-  type ResolvedSmtpConfig,
-  type SenderPolicy,
 } from "../src/config.ts";
 
 /** Every env var {@link resolveEmailConfig} reads, cleared between cases. */
@@ -56,7 +57,7 @@ describe("resolveEmailConfig modes", () => {
     const config = resolveEmailConfig({
       smtp: SMTP_CREDENTIALS,
       domain: "mail.example.com",
-    }) as ResolvedSmtpConfig;
+    });
     assert.equal(config.mode, "smtp");
     assert.equal(config.port, DEFAULT_SMTP_PORT);
     assert.equal(config.secure, false);
@@ -68,7 +69,8 @@ describe("resolveEmailConfig modes", () => {
     const config = resolveEmailConfig({
       smtp: { ...SMTP_CREDENTIALS, port: IMPLICIT_TLS_SMTP_PORT },
       domain: "mail.example.com",
-    }) as ResolvedSmtpConfig;
+    });
+    assert.equal(config.mode, "smtp");
     assert.equal(config.secure, true);
   });
 
@@ -81,7 +83,8 @@ describe("resolveEmailConfig modes", () => {
     const config = resolveEmailConfig({
       smtp: SMTP_CREDENTIALS,
       domain: "mail.example.com",
-    }) as ResolvedSmtpConfig;
+    });
+    assert.equal(config.mode, "smtp");
     assert.equal(config.host, "smtp.example.com");
     assert.equal(config.domain, "mail.example.com");
     // The port has no explicit value, so the env var still wins over the default.
@@ -142,9 +145,16 @@ describe("resolveEmailConfig sender policy", () => {
   });
 
   it("rejects an unrecognized policy", () => {
-    const senderPolicy = "open" as SenderPolicy;
     assert.throws(
-      () => resolveEmailConfig({ smtp: SMTP_CREDENTIALS, domain: "d.com", senderPolicy }),
+      () =>
+        Reflect.apply(resolveEmailConfig, undefined, [
+          { smtp: SMTP_CREDENTIALS, domain: "d.com", senderPolicy: "open" },
+        ]),
+      z.ZodError,
+    );
+    process.env.EMAIL_SENDER_POLICY = "open";
+    assert.throws(
+      () => resolveEmailConfig({ smtp: SMTP_CREDENTIALS, domain: "d.com" }),
       /Invalid value for senderPolicy/,
     );
   });
@@ -173,6 +183,81 @@ describe("resolveEmailConfig sender policy", () => {
       systemFrom: "no-reply@other.example.com",
     });
     assert.deepEqual(config.allowedSenders, ["*@mail.example.com", "no-reply@other.example.com"]);
+  });
+});
+
+describe("email configuration boundary", () => {
+  it("generates the manifest from the accepted input contract", () => {
+    assert.deepEqual(
+      EMAIL_CONFIG_SCHEMA,
+      z.toJSONSchema(EmailPluginOptionsSchema, { target: "draft-07", io: "input" }),
+    );
+    const input = EmailPluginOptionsSchema.parse({
+      smtp: { host: "smtp.example.com", extra: "ignored" },
+      allowedSenders: ["A@Example.com", "*@other.example.com"],
+      brand: { accent: "#123456", fontFamily: "Arial", monoFontFamily: "Courier New" },
+      name: "renamed-plugin",
+      telemetry: { traces: true },
+    });
+    assert.deepEqual(input.smtp, { host: "smtp.example.com" });
+    assert.equal(input.senderPolicy, undefined);
+    assert.equal(input.brand?.monoFontFamily, "Courier New");
+    assert.equal("telemetry" in input, false);
+    assert.equal("name" in input, false);
+    const allowed = EMAIL_CONFIG_SCHEMA.properties?.allowedSenders;
+    assert.ok(allowed && typeof allowed !== "boolean");
+    assert.deepEqual(
+      allowed.anyOf?.map((option) => typeof option !== "boolean" && option.type),
+      ["string", "array"],
+    );
+  });
+
+  it("rejects malformed serialized options at the resolver boundary", () => {
+    process.env.EMAIL_OUTBOX_MODE = "1";
+    for (const invalid of [
+      { smtp: { host: 123 } },
+      { smtp: { port: "587" } },
+      { smtp: { secure: "false" } },
+      { allowedSenders: ["allowed@example.com", 7] },
+      { brand: { accent: "#123456" } },
+      { brand: { accent: "#123456", fontFamily: "Arial", monoFontFamily: 7 } },
+    ]) {
+      assert.throws(() => Reflect.apply(resolveEmailConfig, undefined, [invalid]), z.ZodError);
+    }
+  });
+
+  it("preserves environment fallback until resolution and normalizes sender arrays", () => {
+    process.env.EMAIL_OUTBOX_MODE = "1";
+    process.env.EMAIL_SENDER_POLICY = "unrestricted";
+    process.env.EMAIL_ALLOWED_SENDERS = "env@example.com";
+    process.env.SMTP_SECURE = "true";
+    const fromEnvironment = resolveEmailConfig({ name: "email-renamed" });
+    assert.equal(fromEnvironment.senderPolicy, "unrestricted");
+    assert.deepEqual(fromEnvironment.allowedSenders, ["env@example.com"]);
+    const configured = resolveEmailConfig({
+      senderPolicy: "allowlist",
+      allowedSenders: ["A@Example.com", "*@Other.Example.com"],
+      brand: { accent: "#123456", fontFamily: "Arial", monoFontFamily: "Courier New" },
+    });
+    assert.equal(configured.senderPolicy, "allowlist");
+    assert.deepEqual(configured.allowedSenders, ["a@example.com", "*@other.example.com"]);
+    assert.equal(configured.brand.monoFontFamily, "Courier New");
+    const smtp = resolveEmailConfig({
+      smtp: { ...SMTP_CREDENTIALS, secure: false },
+      domain: "example.com",
+    });
+    assert.equal(smtp.mode, "smtp");
+    assert.equal(smtp.secure, false);
+  });
+
+  it("leaves numeric SMTP port fallback to the shared configuration resolver", () => {
+    process.env.SMTP_PORT = "2525";
+    const config = resolveEmailConfig({
+      smtp: { ...SMTP_CREDENTIALS, port: 0 },
+      domain: "example.com",
+    });
+    assert.equal(config.mode, "smtp");
+    assert.equal(config.port, 2525);
   });
 });
 

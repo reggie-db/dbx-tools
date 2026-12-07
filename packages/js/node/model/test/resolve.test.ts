@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { createWorkspaceClient } from "@databricks/appkit";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { parseModelCatalog } from "@dbx-tools/dbx-model-catalog/browser";
 import { type ServingEndpointSummary, ModelClass } from "@dbx-tools/shared-model";
@@ -10,7 +11,6 @@ import {
   modelServingClientOption,
   resolveModelId,
   searchServingEndpoints,
-  type WorkspaceClientLike,
 } from "../src/model-catalog.ts";
 import { selectModel } from "../src/resolve.ts";
 import { lookupModels, resolveModel } from "../src/selection.ts";
@@ -402,11 +402,11 @@ describe("lookupModels", () => {
   });
 
   it("prefers a non-reasoning high-throughput model for speed-sensitive work", () => {
-    const models = [
+    const models: ServingEndpointSummary[] = [
       {
         ...chat("databricks-gemini-3-8-flash"),
         profile: { quality: 35, speed: 167.1, cost: 1.13 },
-        reasoningEfforts: ["minimal", "low", "medium", "high"] as const,
+        reasoningEfforts: ["minimal", "low", "medium", "high"],
       },
       {
         ...chat("databricks-meta-llama-3-1-8b-instruct"),
@@ -507,9 +507,9 @@ describe("lookupModels", () => {
   });
 
   it("combines exact name, task, dimension range, and feature filters", () => {
-    const endpoint = {
+    const endpoint: ServingEndpointSummary = {
       ...embedding(GTE, 1024),
-      reasoningEfforts: ["low", "high"] as const,
+      reasoningEfforts: ["low", "high"],
     };
     assert.deepEqual(
       names(
@@ -639,17 +639,21 @@ describe("resolveModel", () => {
 
 describe("selectModel", () => {
   it("checks tool support for an explicit non-fuzzy model", async () => {
-    const client = {
-      servingEndpoints: {
-        async *list() {
-          yield { name: "custom-no-tools", task: CHAT_TASK };
-        },
-      },
-    } as WorkspaceClientLike;
+    const host = "https://tools.example.com";
+    const client = createWorkspaceClient({ host, token: "test-token" });
     await using catalog = await createModelCatalogClient(CATALOG_SOURCE, {
-      modelServingClient: modelServingClientOption(client, "https://tools.example.com"),
+      modelServingClient: modelServingClientOption(client, host),
+      fetch: new Proxy(globalThis.fetch, {
+        apply: () =>
+          Promise.resolve(
+            Response.json({ endpoints: [{ name: "custom-no-tools", task: CHAT_TASK }] }),
+          ),
+      }),
       workspaceCache: { persistent: false },
     });
+    assert.deepEqual(Object.keys((await catalog.effectiveCatalog()).endpoints), [
+      "custom-no-tools",
+    ]);
 
     await assert.rejects(
       () =>

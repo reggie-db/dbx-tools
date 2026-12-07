@@ -1,0 +1,233 @@
+# Evidence
+
+## Snapshot And Safety
+
+- Date: December 6, 2026. Source checkout revision at handoff:
+  `f7ed7466915c33b9c68cc6e44e4d13e0a778c5fa`.
+- Shell Bun: 1.4.4; workspace-owned `bun run bun --version`: 1.4.5;
+  Node: v25.9.0; OpenSpec: 2.2.0. Prefer the workspace binary for final gates.
+- Initial tracked/dirty baseline was captured by the integrated owner in
+  `/tmp/dbx-audit-start-status.bin`, `/tmp/dbx-audit-start.patch`, and
+  `/tmp/dbx-audit-status-current.txt`. These are local recovery evidence, not
+  release artifacts. Current inventory includes relevant untracked tunnel and
+  adapter source, and deleted tracked source as tombstones.
+- No secret file contents, credentials, or real secret-bearing argv were read
+  by this audit-artifact pass. Reproductions use fixture credentials and isolated
+  local homes, directories, sockets, and fake transports. No live tunnel, service,
+  or user process was stopped by the artifact pass.
+- The user-owned sync watcher can regenerate the original dirty checkout.
+  Source/fix reports describe different concurrent local snapshots; their passing
+  counts are not added together or treated as final integrated release evidence.
+  The parent owns the validated release snapshot and one coordinated synthesis;
+  the existing root checkout may be used once all owner changes are stable.
+- `inventory.tsv` maps every tracked and relevant untracked path to one unit.
+  Audit artifacts have a `self-audit-artifact` content fingerprint deliberately: recursively
+  hashing the inventory into itself cannot produce a stable digest. Other files
+  use SHA-256; missing tracked paths hash a deleted tombstone. No credentials,
+  ignored dependencies/caches/build trees, or local agent worktrees are scanned.
+
+## Source Reports
+
+Reports were read in full and consolidated into the stable finding IDs. The raw
+files below are ephemeral local paths; essential findings, reproductions, limits,
+and dispositions are preserved in this change so those paths are not required
+to understand the handoff. Source path lists support exact review-depth counts
+in `coverage.md`; a listed bounded section is not full-body review.
+
+| Report                                           | Owner/scope                                       | Evidence used                                                                                                                                                                    |
+| ------------------------------------------------ | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/tmp/dbx-audit-foundations.md` and `-files.txt` | Shared, core/path/fs/cache/Postgres               | Six original findings, full-versus-partial source classifications, deterministic failure probes, baseline tests and honest gaps.                                                 |
+| `/tmp/dbx-audit-node.md` and `-files.txt`        | Auth/Databricks/data/model/transport capabilities | Ten original findings; installed native declarations, runtime reproductions, corrected runner ownership and deep-review gaps.                                                    |
+| `/tmp/dbx-audit-app-ui.md` and `-files.txt`      | AppKit/UI/demo                                    | Five original findings; schema/Ajv mismatch, native hooks, DNS enforcement, current-client stale state, scoped tests and gaps.                                                   |
+| `/tmp/dbx-audit-remaining.md` and `-files.txt`   | Python, CLI args/services/commands                | Four confirmed service findings, four fixture booleans, full/partial source path classification, unproven shim candidates.                                                       |
+| `/tmp/dbx-fix-transports-report.md`              | FRP/proxy owner                                   | Private independent config, HTTP/WS cleanup/recovery, one managed startup owner, parent integration requirements.                                                                |
+| `/tmp/dbx-fix-web-http-integration.md`           | HTTP transport owner                              | Got DNS pinning, unchecked ALPN discovery, direct HeaderGenerator/TLS, current source/test validation and unrelated type blockers.                                               |
+| `/tmp/dbx-fix-fetch-owner-types-report.md`       | Fetch/native AppKit contract owner                | Call-only injected fetch contract derivation, native callable Proxy preserving Bun static fetch API, URL/Request overloads and owner-patch integration requirement.              |
+| `/tmp/dbx-tunnel-split-report.md`                | Runtime/adapter split owner                       | New package/caller/dependency owner map; schema/type derivation; consumer regression; retained native mounting gap.                                                              |
+| `/tmp/dbx-fix-cli-service-report.md`             | CLI service control/runtime owner                 | Accepted-socket closure with response flush; user-scoped endpoint identity; owner-derived runtime slices; described protocol/status schemas and source/full test-project checks. |
+
+## Validation Record
+
+These results retain their actual scope and runner. A reported pass refers only
+to the source at the time of that command. Initial mistakes and later corrections
+remain visible rather than being relabeled product failures or silently erased.
+
+| Command or lane                                       | Result / scope                                                                                                                                                  | Local raw log / limitation                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run slop:review` (configured `.slopconfig.yaml`) | Nonblocking warning; reported 1,124 analyzed files, not the full Git inventory. Three warnings were literal `~/` local skill-script paths, not product sources. | `/tmp/dbx-audit-slop-before.log`; do not count scan output as semantic coverage. Projen exclusion owner changed later; rerun in final snapshot.                                                                                                                                         |
+| Bun shared + core/path/fs/cache/Postgres tests        | 536 pass, one skip, six config fixture failures / 64 files, 543 tests                                                                                           | `/tmp/dbx-audit-foundations-tests.log`; isolated initial rerun 11 pass/six fail.                                                                                                                                                                                                        |
+| Corrected config + Projen fixture tests               | 22 pass, zero fail / three files                                                                                                                                | `/tmp/dbx-audit-projen-config-fixed.log`; fixture inherited app-mode env; isolated explicitly. Earlier bad compiler-default assertion retained in `/tmp/dbx-audit-projen-focused.log`.                                                                                                  |
+| Corrected Node runtime Bun tests                      | 579 pass / 66 files                                                                                                                                             | `/tmp/dbx-audit-node-tests-corrected.log`; broad first invocation incorrectly included one Vitest-owned file and skipped two opt-in installers. Not an additional 579 tests to total.                                                                                                   |
+| Search native Vitest fixture                          | Five pass                                                                                                                                                       | Run from search package: `bunx vitest run test/lakebase-plugin.test.ts`; initial Bun state error was wrong runner.                                                                                                                                                                      |
+| AppKit/UI focused Bun tests                           | 80 pass / 13 files                                                                                                                                              | `/tmp/dbx-audit-app-ui-tests.log`; memory test typecheck separately failed and is not hidden by runtime passes.                                                                                                                                                                         |
+| CLI/auth/model focused Bun tests                      | 159 pass / 16 files                                                                                                                                             | `/tmp/dbx-audit-primary-focused.log`; not all consolidated CLI commands.                                                                                                                                                                                                                |
+| Foundation final focused tests                        | 128 pass / 11 files                                                                                                                                             | `/tmp/dbx-fix-foundations-final-tests.log`; email, email-template, and Postgres tests. Filesystem/browser fixes have separate focused evidence, not this run. Await final owner handoff before claiming any wider scope.                                                                |
+| Managed FRP/proxy tests                               | 13 pass                                                                                                                                                         | `/tmp/dbx-fix-transports-tests.log`; no public Azure endpoint or binary download.                                                                                                                                                                                                       |
+| Tunnel + AppKit adapter Bun tests                     | 90 pass, two opt-in installer skips / 14 files                                                                                                                  | `/tmp/dbx-split-tests-final.log`; runtime-root isolation regression included.                                                                                                                                                                                                           |
+| Web-search full Bun suite                             | 66 pass / six files                                                                                                                                             | `/tmp/dbx-fix-web-http-all-tests.log`; DNS/TLS fixture traffic is local.                                                                                                                                                                                                                |
+| Published README package-import tests                 | Five pass / 187 assertions                                                                                                                                      | `/tmp/dbx-audit-doc-exports.log`; runtime snippet behavior remains separate.                                                                                                                                                                                                            |
+| Tunnel and adapter source TypeScript                  | Pass, separately                                                                                                                                                | `/tmp/dbx-split-runtime-types-final.log`, `/tmp/dbx-split-adapter-types-final.log`; source build excludes tests.                                                                                                                                                                        |
+| HTTP source and focused source/test TypeScript        | Pass                                                                                                                                                            | `/tmp/dbx-fix-web-http-source-typecheck.log`, `/tmp/dbx-fix-web-http-focused-typecheck.log`; full generated test project had unrelated/other-owner diagnostics.                                                                                                                         |
+| Native fetch contract focused tests                   | 56 pass                                                                                                                                                         | `/tmp/dbx-fix-fetch-tests-final.log`; auth-fetch and AppKit workspace-client fixtures, including URL input and preserving native fetch static APIs.                                                                                                                                     |
+| Native fetch source and targeted test TypeScript      | Source packages and focused workspace test pass                                                                                                                 | `/tmp/dbx-fix-fetch-source-types.log`, `/tmp/dbx-fix-appkit-source-types.log`, `/tmp/dbx-fix-appkit-workspace-test-types.log`; full auth-fetch tests await canonical call-only owner patch; full AppKit tests expose old native-lifecycle/plugin-registry fixture fields.               |
+| Foundation source/targeted test TypeScript            | Multiple focused passes                                                                                                                                         | `/tmp/dbx-fix-foundations-postgres-final-types.log`, `/tmp/dbx-fix-foundations-email-source-types.log`, `/tmp/dbx-fix-foundations-email-target-types.log`; broad ambient failures are separate.                                                                                         |
+| Affected full test-project TypeScript                 | Not all passing                                                                                                                                                 | `/tmp/dbx-split-test-types-final.log`, `/tmp/dbx-split-adapter-test-types.log`, `/tmp/dbx-fix-web-http-typecheck.log`; transitive Bun Request/preconnect/Encoding and BetterAuth database contracts, plus fixture/rootDir issues. Integrated owner may fix later; no pass claimed here. |
+| Targeted tunnel/adapter ESLint                        | Pass                                                                                                                                                            | `/tmp/dbx-split-lint-final.log`; existing legacy-config/tooling notices only. HTTP lint awaited declared HeaderGenerator dependency in its earlier run.                                                                                                                                 |
+| Source documentation checker                          | Pass, no new undocumented exports in split snapshot                                                                                                             | `/tmp/dbx-split-source-docs-final.log`; generated API/README/link freshness still belongs to final snapshot.                                                                                                                                                                            |
+| Local strict OpenSpec validation                      | Pass after behavioral deltas                                                                                                                                    | `openspec validate audit-repository-ownership-and-quality --strict`; rerun after final task/report edits.                                                                                                                                                                               |
+
+Later integration checkpoints supersede only the matching earlier result, not
+all packages or the final release graph:
+
+| Command or lane                                     | Result / scope                | Local raw log / limitation                                                                                                                                                                                                                |
+| --------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CLI service complete Bun suite                      | 52 pass / 11 files            | `/tmp/dbx-fix-cli-service-all-tests.log`; idle/incomplete peers, response flush, actual process-tree shutdown, address isolation, wire validation, and status fixtures.                                                                   |
+| CLI service source and full test-project TypeScript | Both pass                     | `/tmp/dbx-fix-cli-service-source-types.log`, `/tmp/dbx-fix-cli-service-test-types.log`; owner report also records changed-file ESLint and Prettier passes.                                                                                |
+| Graphiti service regression                         | Six pass / one file           | `/tmp/dbx-audit-graphiti-tests.log`; fixture secrets remain outside child argv and schema-owned environment still reaches the managed command.                                                                                            |
+| Generator/brand regression                          | 76 pass / 12 files            | `/tmp/dbx-generator-fix-tests.log`; enclosed white-detail preservation and saved-icon repair/image-model behavior. This does not claim every demo page received review.                                                                   |
+| Generator source TypeScript                         | Pass                          | `/tmp/dbx-generator-fix-source-types.log`; full shared/node test-project checks still exposed ambient/native fixture issues in `/tmp/dbx-generator-fix-full-shared-test-types.log` and `/tmp/dbx-generator-fix-full-node-test-types.log`. |
+| Integrated source compilation                       | Pass at owner checkpoint      | `/tmp/dbx-audit-compile2.log`, as reported by the integrated owner; excludes test projects and predates the last ambient-type fixes.                                                                                                      |
+| Auth-storage affected test compilation              | Pass, integrated-owner report | `/tmp/dbx-audit-auth-types5.log` contains no diagnostics; no separate broad auth runtime pass inferred.                                                                                                                                   |
+| Tunnel full test-project compilation                | Pass                          | `/tmp/dbx-audit-tunnel-test-types.log`; earlier split test-type errors remain historical evidence, not the current runtime-package result.                                                                                                |
+| Configured final structural review checkpoint       | Pass; 1,123 files screened    | `/tmp/dbx-audit-slop-final.json`; 118 deficit files remain in the report. Verdict is not whole-repository semantic review.                                                                                                                |
+| Tunnel and adapter README structural checks         | Both pass                     | `packageReadmeIssues` from `docs/scripts/repository-docs.mjs` returns no issues after user-guide prose cleanup.                                                                                                                           |
+| Repository README generation/check                  | Blocked outside tunnel docs   | `/tmp/dbx-tunnel-docs-readmes.log`; `appkit-web-search/README.md` has a 124-word paragraph against the 120-word limit. Its owner must resolve it before the aggregate gate can pass.                                                      |
+
+The remaining CLI/Python audit probe reported
+`idleControlBlocksClose=true`, `differentUsersShareControlAddress=true`,
+`argvContainsBearer=true`, `argvContainsDatabasePassword=true` using fixtures.
+No installed service was contacted. It did not run the Python suite or a full
+CLI compile. Source inspection alone does not establish exploitability.
+
+The subsequent `bun run docs:link-check` attempt is blocked by that same
+web-search README paragraph check before generated links are examined; see
+`/tmp/dbx-tunnel-docs-links.log`. No successful link gate is inferred.
+
+## Validation Ownership And Pending Delivery
+
+`.projen/tasks.json` was inspected, not changed here. `test` combines ESLint,
+nonmutating format, Python generated freshness/runtime checks, Python tests,
+grouped unit/integration runners, and source/README docs. `build` adds synthesis,
+precompile, incremental source compilation, packaging and related hooks to the
+same validation lanes. Run required lanes once against the validated release
+snapshot; do not reuse old local logs as that gate.
+
+Generated source builds have separate test tsconfigs, but the aggregate compile
+list is source-only. The observed test ambient errors therefore need explicit
+affected test-project validation, not just the root source compile. Docs link
+checking invokes README sync and is mutating; the integrated owner runs it in the
+validated release snapshot along with CLI/API generation and generated freshness checks.
+
+Still pending in this handoff: final full affected test compilation, complete
+release-grade lanes, final changed-since-review/preservation comparison, release
+publication, complete GitHub workflow, explicit-profile demo deployment, deployed
+health/version, live multi-user authorization, and current Azure FRP/Portr server
+verification. Two opt-in tunnel binary-download tests remain skipped. No command
+here makes those completed.
+
+The later user update includes all dirty work unless completely unfinished.
+The integrated owner therefore reviews/tests existing generator/brand changes
+for inclusion while preserving the original working checkout. Earlier read-only
+reports' exclusions describe those workers' edit scope, not the final release
+selection. Service findings now have a final owner report: 52 tests plus source
+and complete test-project compilation pass. Accepted sockets close while normal
+stop responses flush; endpoint identity includes the current user; protocol and
+public status use their described schemas. Native installed service-manager and
+Windows ACL behavior remain outside these local fixtures.
+Graphiti service credentials now use the shared graphitiOptionsEnvironment owner
+with no command arguments; the integrated owner reports six focused regression
+tests passed, and the source/test boundary was inspected. Auth-storage removed
+the handwritten SQLite/module facade and derives native database/pool types;
+its affected test compilation now passes at the integrated-owner checkpoint.
+Generator fixes preserve enclosed white foreground details and derive the
+artwork repair mode from the owning shared request schema; 76 regression tests
+pass, while final full test-project ambient-type integration remains pending.
+
+## Evidence Freshness
+
+The refreshed inventory maps the current content. The temporary initial inventory
+JSON was overwritten, so it cannot establish a changed-since-initial hash comparison.
+The original dirty patch and status remain preserved in `/tmp/dbx-audit-start.patch`
+and `/tmp/dbx-audit-start-status.bin`. Concurrent source changes are candidates
+for re-review, not automatic regressions. Audit report
+fingerprints and canonical source fingerprints are different: the former prove
+which local report was consumed, while the latter identify source invalidation.
+Generated adapter manifests appeared through the user-owned watcher; only the
+integrated owner's subsequent synthesis validates their final provenance.
+
+## Final Integration Checkpoint
+
+The normal root release and `demo:deploy` tasks are the delivery owners. The user
+explicitly rejected a separate isolated deployment. The configured ignored
+project environment resolves `FEVM-REGGIE-PIERCE-AWS`; every workspace operation
+passes that profile explicitly. No release or deployment is claimed by this
+checkpoint.
+
+- Full production `compile` passes after the pool integration and native fetch
+  fixes: `/tmp/dbx-audit-compile-release-snapshot.log`.
+- Adapter full test types and generator full test types pass:
+  `/tmp/dbx-audit-adapter-test-types-final.log` and
+  `/tmp/dbx-audit-generator-test-types-final.log`.
+- Mastra production/full test types pass; 129 Bun, 22 remote-skills and ten Vitest
+  tests pass in their supported runners. Runtime reader/encoding contracts derive
+  from native owners. `/tmp/dbx-mastra-child-*-final.log`.
+- Model-protocol full source/test types pass; 61 protocol/gateway transport tests
+  pass. Gateway full test types pass with its intentional reused fixture root
+  widened for no-emit compilation. Deterministic discovery fixtures pass 13
+  tests without catalog network access. No product timeout was increased.
+- Auth-gate, tunnel, adapter, and CLI gate suite passes **143 tests**, with two
+  opt-in binary-installer skips and zero failures, after database-scoped rate
+  limits and the manual-pool adapter integration:
+  `/tmp/dbx-audit-tunnel-final-runtime.log`.
+- Owner-driven synthesis and corporate-registry install pass; lockfile
+  normalization removed 2,241 private tarball URLs using the existing owner.
+- Generated CLI references and link checks pass: 220 generated Markdown pages.
+  The earlier web README blocker is fixed, not an outstanding delivery blocker.
+- Earlier aggregate runs failed. One scheduling attempt removed native per-file
+  isolation; the corrected Projen task uses `--parallel=1`. Those attempts are
+  not release-grade passes. The final quiescent root suite remains required.
+- Quiescent production compilation passes:
+  `/tmp/dbx-audit-compile-final-verified.log`. Final AppKit test types pass,
+  with eight Vitest and eight Bun telemetry tests; final CLI test types pass,
+  with 30 changed-fixture tests. Both fixture owners report formatting and
+  ESLint passes without suppressions or test exclusions.
+- Quiescent lockfile, synchronized version, whitespace, and strict OpenSpec
+  checks pass. All 44 nonempty changed generated test projects pass full no-emit
+  typechecking; two empty generated test projects are not applicable:
+  `/tmp/dbx-audit-all-test-projects-final.log`. Configured focused ESLint passes:
+  `/tmp/dbx-final-parent-eslint-configured.log`. These are not aggregate results.
+- The complete test-project sweep exposed additional stale fixtures. Corrections
+  reuse native catalog parsing/version constants, RequestContext/UIMessage/Genie
+  contracts, nullable result narrowing, and spawn return types. Injected browser
+  gateway and Lakebox DNS callables derive the native fetch call signature;
+  global/AI SDK fetch interception preserves native static APIs through Proxy.
+  No test exclusions, timeout increases, or type suppressions were introduced.
+- Parent-owned shared/Genie/browser fixtures pass 32 tests; Lakebox transport
+  fixtures pass 44; core/search fixtures pass 54; model fixtures pass 54;
+  changed UI fixtures pass 119 and final Genie/Mastra client fixtures pass 16.
+  Logs: `/tmp/dbx-final-fixtures-bun.log`,
+  `/tmp/dbx-final-lakebox-fixtures-bun.log`,
+  `/tmp/dbx-final-core-search-fixture-runtime.log`,
+  `/tmp/dbx-fix-model-final-tests.log`, `/tmp/dbx-ui-final-runtime.log`, and
+  `/tmp/dbx-ui-final-mastra-client-runtime.log`. These overlap and are not a
+  summed root-suite count. A mistaken Vitest project selection and an ESLint
+  invocation without the repository's legacy-config environment failed before
+  the supported Bun runner/configured ESLint reruns passed.
+- Final configured structural review passes, screening 1,123 files with 118
+  deficit files still reported: `/tmp/dbx-audit-slop-quiescent.json`. Its verdict
+  does not close the pending semantic review dimensions.
+
+The canonical inventory generator maps the current tracked and relevant untracked
+paths, including the new adapter manifest. Audit artifacts use `-` fingerprints
+to avoid self-reference, while canonical source uses SHA-256.
+The deep-audit coverage tasks remain open; validated confirmed fixes do not
+establish a completed semantic review of every repository unit.
+
+## Artifact Validation
+
+This artifact-only pass ran strict OpenSpec validation after adding eight
+nonduplicated deltas, Node syntax validation for the one-off inventory generator,
+the installed Prettier on only this change's files, local Markdown target checks,
+and scoped `git diff --check`. All pass. The latter does not independently inspect
+untracked-file whitespace; formatting checked those new files explicitly.
+Source/release tasks remain unchecked until their integrated evidence exists.

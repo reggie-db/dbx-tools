@@ -1,13 +1,35 @@
 import { rm } from "node:fs/promises";
 import { connect, createServer, type Server, type Socket } from "node:net";
 
-export type ServiceControlCommand = "status" | "stop";
+import { z } from "zod";
 
-export interface ServiceControlResponse {
-  readonly running: true;
-  readonly pid: number;
-  readonly servicePid?: number;
-}
+export const ServiceControlCommandSchema = z
+  .enum(["status", "stop"])
+  .describe("Operation requested from the current user's CLI service host.");
+
+export type ServiceControlCommand = z.infer<typeof ServiceControlCommandSchema>;
+
+export const ServiceControlRequestSchema = z
+  .object({ command: ServiceControlCommandSchema })
+  .readonly()
+  .describe("Newline-delimited CLI service control request.");
+
+const ProcessIdSchema = z.number().int().positive().describe("Operating system process ID.");
+
+export const ServiceControlResponseSchema = z
+  .object({
+    running: z.literal(true).describe("Whether the responding CLI service host is running."),
+    pid: ProcessIdSchema.describe("Process ID of the responding CLI service host."),
+    servicePid: ProcessIdSchema.optional().describe(
+      "Process ID of the managed command when it has started.",
+    ),
+  })
+  .readonly()
+  .describe("Current process state reported by a running CLI service host.");
+
+export type ServiceControlResponse = z.infer<typeof ServiceControlResponseSchema>;
+
+const connections = new WeakMap<Server, Set<Socket>>();
 
 export async function requestServiceControl(
   address: string,
@@ -35,16 +57,8 @@ export async function requestServiceControl(
         return;
       }
       try {
-        const value = JSON.parse(response) as Partial<ServiceControlResponse>;
-        if (value.running === true && typeof value.pid === "number") {
-          resolve({
-            running: true,
-            pid: value.pid,
-            ...(typeof value.servicePid === "number" ? { servicePid: value.servicePid } : {}),
-          });
-          return;
-        }
-        resolve(undefined);
+        const parsed = ServiceControlResponseSchema.safeParse(JSON.parse(response));
+        resolve(parsed.success ? parsed.data : undefined);
       } catch (error) {
         reject(error);
       }
@@ -65,7 +79,14 @@ export async function listenForServiceControl(
   status: () => ServiceControlResponse,
   stop: () => void,
 ): Promise<Server> {
-  const server = createServer((socket) => handleConnection(socket, status, stop));
+  const sockets = new Set<Socket>();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+    socket.on("error", () => socket.destroy());
+    handleConnection(socket, status, stop);
+  });
+  connections.set(server, sockets);
   try {
     await listen(server, address);
     return server;
@@ -83,14 +104,17 @@ export async function listenForServiceControl(
 }
 
 export async function closeServiceControl(server: Server, address: string): Promise<void> {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+  for (const socket of connections.get(server) ?? []) socket.destroySoon();
+  await closed;
+  connections.delete(server);
   if (!isWindowsPipe(address)) await rm(address, { force: true });
 }
 
 function handleConnection(
   socket: Socket,
-  status: () => ServiceControlResponse,
-  stop: () => void,
+  status: Parameters<typeof listenForServiceControl>[1],
+  stop: Parameters<typeof listenForServiceControl>[2],
 ): void {
   let request = "";
   socket.setEncoding("utf8");
@@ -98,9 +122,9 @@ function handleConnection(
     request += chunk;
     if (!request.includes("\n")) return;
     socket.removeAllListeners("data");
-    let command: unknown;
+    let command: ServiceControlCommand;
     try {
-      command = (JSON.parse(request) as { command?: unknown }).command;
+      command = ServiceControlRequestSchema.parse(JSON.parse(request)).command;
     } catch {
       socket.end();
       return;

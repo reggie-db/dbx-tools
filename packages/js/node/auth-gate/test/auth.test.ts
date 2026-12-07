@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { createKyselyAdapter } from "@better-auth/kysely-adapter";
+import { getMigrations } from "better-auth/db/migration";
 
 import { createAuthStorage, resolveAuthStorageConfig } from "../src/auth-storage.ts";
 import { createPasswordlessAuth } from "../src/auth.ts";
@@ -77,6 +78,20 @@ describe("auth storage", () => {
 
 describe("Better Auth runtime", () => {
   let directory: string;
+  const rateLimitedRuntime = async (sqlitePath: string) =>
+    createPasswordlessAuth({
+      storage: await createAuthStorage({ storage: "sqlite", sqlitePath }),
+      baseURL: "http://localhost",
+      basePath: "/api/email/auth",
+      appName: "Rate limit fixture",
+      passkeys: false,
+      secret: "test-secret-at-least-thirty-two-characters",
+      sessionTtlSeconds: 3600,
+      codeTtlSeconds: 600,
+      maxAttempts: 5,
+      authorizeIdentity: () => true,
+      sendCode: async () => undefined,
+    });
 
   before(async () => {
     directory = await mkdtemp(join(tmpdir(), "dbx-tools-auth-"));
@@ -84,6 +99,75 @@ describe("Better Auth runtime", () => {
 
   after(async () => {
     await rm(directory, { recursive: true, force: true });
+  });
+
+  it("isolates request limits between distinct authentication databases", async () => {
+    const first = await rateLimitedRuntime(join(directory, "rate-limit-first.sqlite"));
+    const second = await rateLimitedRuntime(join(directory, "rate-limit-second.sqlite"));
+    const request = () => rateLimitRequest("198.51.100.91");
+
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        assert.equal((await first.handler(request())).status, 200);
+      }
+      const limited = await first.handler(request());
+      assert.equal(limited.status, 429);
+      assert.ok(Number(limited.headers.get("x-retry-after")) > 0);
+      assert.equal((await second.handler(request())).status, 200);
+      assert.equal((await first.handler(request())).status, 429);
+    } finally {
+      await first.close();
+      await second.close();
+    }
+  });
+
+  it("shares concurrent request limits across runtimes and preserves them after restart", async () => {
+    const sqlitePath = join(directory, "rate-limit-shared.sqlite");
+    const first = await rateLimitedRuntime(sqlitePath);
+    const second = await rateLimitedRuntime(sqlitePath);
+    const request = () => rateLimitRequest("198.51.100.92");
+
+    try {
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, (_, index) => (index % 2 ? first : second).handler(request())),
+      );
+      assert.equal(responses.filter(({ status }) => status === 200).length, 5);
+      assert.equal(responses.filter(({ status }) => status === 429).length, 3);
+    } finally {
+      await first.close();
+      await second.close();
+    }
+
+    const restarted = await rateLimitedRuntime(sqlitePath);
+    try {
+      assert.equal((await restarted.handler(request())).status, 429);
+      const otherClient = rateLimitRequest("198.51.100.93");
+      assert.equal((await restarted.handler(otherClient)).status, 200);
+    } finally {
+      await restarted.close();
+    }
+  });
+
+  it("migrates database-backed limits into an existing authentication database", async () => {
+    const sqlitePath = join(directory, "rate-limit-migrated.sqlite");
+    const storage = await createAuthStorage({ storage: "sqlite", sqlitePath });
+    try {
+      const migrations = await getMigrations({ database: storage.database });
+      await migrations.runMigrations();
+    } finally {
+      await storage.close();
+    }
+
+    const runtime = await rateLimitedRuntime(sqlitePath);
+    const request = () => rateLimitRequest("198.51.100.94");
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        assert.equal((await runtime.handler(request())).status, 200);
+      }
+      assert.equal((await runtime.handler(request())).status, 429);
+    } finally {
+      await runtime.close();
+    }
   });
 
   it("uses a persistent SQLite fallback after PostgreSQL startup fails", async () => {
@@ -524,6 +608,15 @@ describe("Better Auth runtime", () => {
     await second.close();
   });
 });
+
+function rateLimitRequest(clientIp: string): Request {
+  const request = jsonRequest("/email-otp/send-verification-otp", {
+    email: "rate-limited@example.com",
+    type: "sign-in",
+  });
+  request.headers.set("x-real-ip", clientIp);
+  return request;
+}
 
 function authRequest(path: string, headers: Record<string, string> = {}, method = "GET"): Request {
   return new Request(`http://localhost/api/email/auth${path}`, {

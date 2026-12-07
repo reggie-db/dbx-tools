@@ -14,9 +14,6 @@
 import type { AuthEmailCopy } from "@dbx-tools/auth-gate";
 import { pluralize } from "@dbx-tools/shared-core";
 
-/** Authentication email metadata accepted by the copy builders. */
-export type CodeCopy = AuthEmailCopy;
-
 /** The reassurance line closing both parts. */
 const IGNORE_LINE = "If you did not request this code, you can ignore this email.";
 
@@ -37,7 +34,7 @@ export function expiresIn(seconds: number): string {
  * The HTML part's source: the full branded template, with the code as a large
  * styled heading (`## ` is what makes it prominent in an inbox).
  */
-export function codeEmailHtmlBody(code: string, opts: CodeCopy): string {
+export function codeEmailHtmlBody(code: string, opts: AuthEmailCopy): string {
   return [
     opts.message,
     "",
@@ -68,7 +65,7 @@ export function codeEmailHtmlBody(code: string, opts: CodeCopy): string {
  * `@domain #code` footer is deliberately NOT emitted, since it constrains the
  * code to one origin and is not what the broadly-compatible shape needs.
  */
-export function codeEmailTextBody(code: string, opts: CodeCopy): string {
+export function codeEmailTextBody(code: string, opts: AuthEmailCopy): string {
   return [
     `${opts.message} ${code}`,
     `This code expires in ${expiresIn(opts.codeTtlSeconds)}.`,
@@ -113,6 +110,6 @@ export function codeEmailSubject(code: string, subject: string): string {
  * wording so a heuristic scanning the snippet alone finds a code next to a phrase
  * it recognizes.
  */
-export function codeEmailPreview(code: string, opts: CodeCopy): string {
+export function codeEmailPreview(code: string, opts: AuthEmailCopy): string {
   return `${opts.message} ${code}`;
 }

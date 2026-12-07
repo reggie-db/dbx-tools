@@ -24,7 +24,7 @@ import { postgresConnectionOptions } from "@dbx-tools/postgres";
 import { lakebaseAiSearch, search } from "@dbx-tools/search";
 import { defaultBrandContext } from "@dbx-tools/shared-core";
 import { defaultEmailBrand } from "@dbx-tools/shared-email-template";
-import { authGate, tunnelInterceptor } from "@dbx-tools/tunnel";
+import { authGate, tunnelInterceptor } from "@dbx-tools/appkit-tunnel";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 

@@ -9,7 +9,7 @@ Construct the AI SDK model after resolving the endpoint protocol and fresh
 authentication headers for the current request:
 
 ```ts
-import { createDatabricksLanguageModel } from "@dbx-tools/model-protocol/provider";
+import { createDatabricksLanguageModel } from "@dbx-tools/model-protocol";
 import { generateText } from "ai";
 
 const model = createDatabricksLanguageModel({
@@ -45,9 +45,11 @@ Decode an OpenAI or Anthropic request into AI SDK messages and encode the
 completed generation back into the caller's protocol:
 
 ```ts
-import { decodeGatewayRequest } from "@dbx-tools/model-protocol/gateway-decode";
-import { encodeGatewayResponse } from "@dbx-tools/model-protocol/gateway-encode";
-import { createDatabricksLanguageModel } from "@dbx-tools/model-protocol/provider";
+import {
+  decodeGatewayRequest,
+  encodeGatewayResponse,
+  createDatabricksLanguageModel,
+} from "@dbx-tools/model-protocol";
 import { generateText } from "ai";
 
 const protocol = "openai-chat" as const;

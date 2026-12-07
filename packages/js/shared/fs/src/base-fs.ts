@@ -577,7 +577,7 @@ export abstract class BaseFileSystem<
   async readFile(inputPath: string): Promise<Uint8Array>;
   async readFile(
     inputPath: string,
-    options: ReadFileOptions & { encoding: string },
+    options: ReadFileOptions & Required<Pick<ReadFileOptions, "encoding">>,
   ): Promise<string>;
   async readFile(inputPath: string, options?: ReadFileOptions): Promise<string | Uint8Array> {
     this.debug("readFile", () => ({

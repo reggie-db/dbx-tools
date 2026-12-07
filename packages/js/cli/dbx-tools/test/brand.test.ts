@@ -109,7 +109,7 @@ describe("brand CLI", () => {
     await buildProgram("dbx brand", {
       async exportBrandFromPrompt(prompt, options, callbacks) {
         calls.push({ prompt, options });
-        await callbacks.onProgress?.({
+        await callbacks?.onProgress?.({
           type: "progress",
           stage: "visuals",
           status: "running",

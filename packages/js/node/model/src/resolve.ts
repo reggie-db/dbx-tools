@@ -15,16 +15,10 @@ import { ModelClass } from "@dbx-tools/shared-model";
 import { loadServingEndpointSummaries, type WorkspaceClientLike } from "./model-catalog.ts";
 import { lookupModels, resolveModel } from "./selection.ts";
 
-/** Intent passed to {@link selectModel}. */
-export interface SelectModelInput extends ResolveModelInput {}
-
-/** Query passed to {@link searchModels}. */
-export interface SearchModelsInput extends ModelQuery {}
-
 /** List and rank a workspace model catalogue. */
 export async function searchModels(
   catalog: ModelCatalogClient,
-  input: SearchModelsInput = {},
+  input: ModelQuery = {},
   workspaceClient?: WorkspaceClientLike,
 ): Promise<RankedModel[]> {
   const endpoints = await loadServingEndpointSummaries(catalog, workspaceClient, {
@@ -36,7 +30,7 @@ export async function searchModels(
 /** List a workspace catalogue and resolve one model. */
 export async function selectModel(
   catalog: ModelCatalogClient,
-  input: SelectModelInput = {},
+  input: ResolveModelInput = {},
   workspaceClient?: WorkspaceClientLike,
 ): Promise<ResolvedModelSelection> {
   if (input.explicit !== undefined && input.fuzzy === false && !input.requiresTools) {

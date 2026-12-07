@@ -45,6 +45,8 @@ describe("filesystems()", () => {
     const binary = await mount.readFile("/notes/hello.txt");
     assert.ok(Buffer.isBuffer(binary));
     assert.equal(binary.toString("utf8"), "hi");
+    assert.equal(await mount.readFile("/notes/hello.txt", { encoding: "base64" }), "aGk=");
+    assert.equal(await mount.readFile("/notes/hello.txt", { encoding: "hex" }), "6869");
 
     assert.equal(await mount.exists("/notes/hello.txt"), true);
     assert.equal((await mount.stat("/notes/hello.txt")).type, "file");

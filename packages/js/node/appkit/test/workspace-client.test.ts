@@ -68,7 +68,8 @@ describe("AppKit workspace authentication", () => {
         init?: Parameters<typeof globalThis.fetch>[1],
       ) => {
         await Promise.resolve();
-        const request = new Request(input, init);
+        const request =
+          input instanceof Request ? new Request(input, init) : new Request(input.toString(), init);
         requests.push({ request });
         const path = new URL(request.url).pathname;
         if (path === "/api/2.0/serving-endpoints") {
@@ -94,17 +95,20 @@ describe("AppKit workspace authentication", () => {
         }
         return new Response(null, { status: 204 });
       };
-      globalThis.fetch = ((input, init) => {
-        existingHookCalls += 1;
-        const request = new Request(input, init);
-        const headers = new Headers(request.headers);
-        headers.set("x-existing-fetch-hook", "preserved");
-        return transportFetch(new Request(request, { headers }));
-      }) as typeof globalThis.fetch;
+      globalThis.fetch = new Proxy(originalFetch, {
+        apply: (_target, _receiver, [input, init]) => {
+          existingHookCalls += 1;
+          const request = new Request(input instanceof URL ? input.href : input, init);
+          const headers = new Headers(request.headers);
+          headers.set("x-existing-fetch-hook", "preserved");
+          return transportFetch(new Request(request, { headers }));
+        },
+      });
 
       const client = await createWorkspaceClient({ profile: "EXPLICIT" });
       assert.equal(await client.getHost(), "https://profile.example.com");
       const installedFetch = globalThis.fetch;
+      assert.equal(installedFetch.preconnect, originalFetch.preconnect);
 
       const rawResponse = await client.request({ method: "GET", path: "/api/2.0/raw" });
       await rawResponse.body?.cancel();
@@ -124,20 +128,22 @@ describe("AppKit workspace authentication", () => {
       const nativeResponse = await existingClient.request({
         method: "GET",
         path: "/api/2.0/native",
-        headers: { "x-databricks-workspace-id": "incorrect" },
+        headers: new Headers({ "x-databricks-workspace-id": "incorrect" }),
       });
       await nativeResponse.body?.cancel();
       await existingClient.modelServing.listInferenceEndpoints({});
 
       const dbxFetch = globalThis.fetch;
       let laterHookCalls = 0;
-      const laterFetch = ((input, init) => {
-        laterHookCalls += 1;
-        const request = new Request(input, init);
-        const headers = new Headers(request.headers);
-        headers.set("x-later-fetch-hook", "preserved");
-        return dbxFetch(new Request(request, { headers }));
-      }) as typeof globalThis.fetch;
+      const laterFetch = new Proxy(dbxFetch, {
+        apply: (_target, _receiver, [input, init]) => {
+          laterHookCalls += 1;
+          const request = new Request(input instanceof URL ? input.href : input, init);
+          const headers = new Headers(request.headers);
+          headers.set("x-later-fetch-hook", "preserved");
+          return dbxFetch(new Request(request, { headers }));
+        },
+      });
       globalThis.fetch = laterFetch;
       assert.equal(createWorkspaceClient(existingClient), existingClient);
       assert.equal(globalThis.fetch, laterFetch);

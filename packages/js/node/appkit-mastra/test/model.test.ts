@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, before, describe, it, mock } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { ModelClass, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { RequestContext } from "@mastra/core/request-context";
 
+// eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 import { MASTRA_USER_KEY } from "../src/config.ts";
 import {
@@ -296,19 +297,24 @@ describe("Mastra serving API selection", () => {
         },
       },
     } as unknown as WorkspaceClient;
-    globalThis.fetch = async (input, init) => {
-      const request = new Request(input, init);
-      assert.equal(
-        request.url,
-        "https://example.cloud.databricks.com/ai-gateway/routing/v1/routes:select",
-      );
-      routeCalls += 1;
-      return Response.json({
-        route_selection: [
-          { route_option: { model: "system.ai.databricks-gpt-6-1-sol", harness: "codex" } },
-        ],
-      });
-    };
+    mock.method(
+      globalThis,
+      "fetch",
+      async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+        const request =
+          input instanceof Request ? new Request(input, init) : new Request(String(input), init);
+        assert.equal(
+          request.url,
+          "https://example.cloud.databricks.com/ai-gateway/routing/v1/routes:select",
+        );
+        routeCalls += 1;
+        return Response.json({
+          route_selection: [
+            { route_option: { model: "system.ai.databricks-gpt-6-1-sol", harness: "codex" } },
+          ],
+        });
+      },
+    );
 
     try {
       const requestContext = new RequestContext();
@@ -335,31 +341,36 @@ describe("Mastra serving API selection", () => {
     const previousFetch = globalThis.fetch;
     const client = workspaceClient(["test-gpt-99-nano", "test-gpt-99-sol"]);
     let selectedModel = "";
-    globalThis.fetch = async (input, init) => {
-      const request = new Request(input, init);
-      assert.equal(
-        request.url,
-        "https://example.cloud.databricks.com/api/2.0/ai-functions/ai-decide",
-      );
-      const body = (await request.json()) as {
-        state: { strategy?: string; candidates?: Array<{ id: string }> };
-        questions: { task_complexity?: unknown };
-      };
-      if (body.questions.task_complexity) {
+    mock.method(
+      globalThis,
+      "fetch",
+      async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+        const request =
+          input instanceof Request ? new Request(input, init) : new Request(String(input), init);
+        assert.equal(
+          request.url,
+          "https://example.cloud.databricks.com/api/2.0/ai-functions/ai-decide",
+        );
+        const body = (await request.json()) as {
+          state: { strategy?: string; candidates?: Array<{ id: string }> };
+          questions: { task_complexity?: unknown };
+        };
+        if (body.questions.task_complexity) {
+          return Response.json({
+            response: {
+              answers: { task_complexity: { type: "choice", choice: "simple" } },
+            },
+          });
+        }
+        assert.equal(body.state.strategy, "cost");
+        selectedModel = body.state.candidates![0]!.id;
         return Response.json({
           response: {
-            answers: { task_complexity: { type: "choice", choice: "simple" } },
+            answers: { model: { type: "choice", choice: "model_1", confidence: 0.9 } },
           },
         });
-      }
-      assert.equal(body.state.strategy, "cost");
-      selectedModel = body.state.candidates![0]!.id;
-      return Response.json({
-        response: {
-          answers: { model: { type: "choice", choice: "model_1", confidence: 0.9 } },
-        },
-      });
-    };
+      },
+    );
 
     try {
       const requestContext = new RequestContext();

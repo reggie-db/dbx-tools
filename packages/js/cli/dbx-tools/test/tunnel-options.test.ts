@@ -18,9 +18,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { projectUtils } from "@dbx-tools/core";
+import { AuthGateConfigSchema, ResolvedAuthGateConfigSchema } from "@dbx-tools/tunnel";
 
 import { buildProgram } from "../src/tunnel/cli.ts";
-import { resolveTunnelOptions } from "../src/tunnel/options.ts";
+import {
+  resolveTunnelOptions,
+  ResolvedTunnelOptionsSchema,
+  TunnelOptionsSchema,
+} from "../src/tunnel/options.ts";
 import { openTunnelStore, tunnelStoreConfig } from "../src/tunnel/store.ts";
 
 const KEYS = [
@@ -66,20 +71,70 @@ afterEach(() => {
 });
 
 describe("resolveTunnelOptions", () => {
+  it("reuses the gate schemas for CLI parsing and resolved output", () => {
+    const input = {
+      allow: "example.com, ops@example.com",
+      forwardHeaders: "x-trace-id,x-custom",
+      gatePaths: "/api,/ws",
+      passkeys: false,
+      storage: "sqlite",
+      sessionTtlSeconds: 120,
+    };
+    const gate = AuthGateConfigSchema.parse(input);
+    const options = TunnelOptionsSchema.parse(input);
+    assert.deepEqual(options, gate);
+    assert.equal(
+      TunnelOptionsSchema.shape.allow.unwrap(),
+      AuthGateConfigSchema.shape.allow.unwrap(),
+    );
+    assert.equal(
+      TunnelOptionsSchema.shape.storage.unwrap(),
+      AuthGateConfigSchema.shape.storage.unwrap(),
+    );
+    const resolved = resolveTunnelOptions(options);
+    assert.deepEqual(ResolvedAuthGateConfigSchema.parse(resolved.gate), resolved.gate);
+    assert.deepEqual(ResolvedTunnelOptionsSchema.parse(resolved), resolved);
+    assert.equal(AuthGateConfigSchema.safeParse({ allow: 123 }).success, false);
+    assert.equal(TunnelOptionsSchema.safeParse({ allow: 123 }).success, false);
+    assert.equal(TunnelOptionsSchema.safeParse({ storage: "other" }).success, false);
+    assert.equal(
+      ResolvedAuthGateConfigSchema.safeParse({ ...resolved.gate, sessionCutoffMs: -1 }).success,
+      false,
+    );
+  });
+
+  it("preserves repeated list flags while using the shared gate schema", async () => {
+    const program = buildProgram();
+    const status = program.commands.find((command) => command.name() === "status");
+    assert.ok(status);
+    status.action(() => {
+      assert.deepEqual(status.getOptionValue("allow"), ["example.com", "ops@example.com"]);
+    });
+    await program.parseAsync(["status", "--allow", "example.com", "--allow", "ops@example.com"], {
+      from: "user",
+    });
+  });
+
   it("defaults the public port to the Databricks Apps port contract", () => {
     assert.equal(resolveTunnelOptions({}).publicPort, 8000);
     process.env.DATABRICKS_APP_PORT = "9001";
     assert.equal(resolveTunnelOptions({}).publicPort, 9001);
     // A flag beats the platform variable, which is what makes a second tunnel on
     // one machine possible.
-    assert.equal(resolveTunnelOptions({ port: "9002" }).publicPort, 9002);
+    assert.equal(
+      resolveTunnelOptions(TunnelOptionsSchema.parse({ port: "9002" })).publicPort,
+      9002,
+    );
   });
 
   it("leaves appPort unset unless asked, so a free port is chosen at run time", () => {
     assert.equal(resolveTunnelOptions({}).appPort, undefined);
     process.env.TUNNEL_APP_PORT = "4100";
     assert.equal(resolveTunnelOptions({}).appPort, 4100);
-    assert.equal(resolveTunnelOptions({ appPort: "4200" }).appPort, 4200);
+    assert.equal(
+      resolveTunnelOptions(TunnelOptionsSchema.parse({ appPort: "4200" })).appPort,
+      4200,
+    );
   });
 
   it("passes gate flags through unresolved, so the plugin applies its own defaults", () => {
@@ -122,7 +177,7 @@ describe("resolveTunnelOptions", () => {
     const resolved = resolveTunnelOptions({ allow: ["databricks.com"] });
     // Deliberately a union, not an override: a deployment-wide allow-list and a
     // per-invocation `--allow` should both grant access.
-    assert.deepEqual(resolved.gate.allow.toSorted(), ["databricks.com", "ops@example.com"]);
+    assert.deepEqual([...resolved.gate.allow].sort(), ["databricks.com", "ops@example.com"]);
   });
 
   it("resolves insecure and forward-headers through the same layering", () => {
@@ -133,7 +188,7 @@ describe("resolveTunnelOptions", () => {
 
     process.env.TUNNEL_FORWARD_HEADERS = "x-env-header";
     const headers = resolveTunnelOptions({ forwardHeaders: ["x-flag-header"] }).gate.forwardHeaders;
-    assert.deepEqual([...headers].toSorted(), ["x-env-header", "x-flag-header"]);
+    assert.deepEqual([...headers].sort(), ["x-env-header", "x-flag-header"]);
   });
 
   it("yields no portr config without a token, and derives the subdomain from the domain", () => {
@@ -142,7 +197,7 @@ describe("resolveTunnelOptions", () => {
     assert.equal(resolveTunnelOptions({ publicDomain: "demo.apps.example.com" }).portr, undefined);
 
     process.env.PORTR_TOKEN = "portr_test_token";
-    const resolved = resolveTunnelOptions({ publicDomain: "demo.apps.example.com", port: "8123" });
+    const resolved = resolveTunnelOptions({ publicDomain: "demo.apps.example.com", port: 8123 });
     assert.deepEqual(resolved.portr, {
       subdomain: "demo",
       server: "apps.example.com",
@@ -193,7 +248,7 @@ describe("resolveTunnelOptions", () => {
     const resolved = resolveTunnelOptions({
       transport: "frp",
       frpPublicDomain: "https://demo.example.com/path",
-      port: "8123",
+      port: 8123,
     });
     assert.equal(resolved.transport, "frp");
     assert.deepEqual(resolved.frp, {
@@ -216,7 +271,7 @@ describe("resolveTunnelOptions", () => {
       publicDomain: "demo.apps.example.com",
       frpPublicDomain: "demo.frp.example.com",
       frpServer: "control.example.com",
-      frpServerPort: "7443",
+      frpServerPort: 7443,
       frpProtocol: "wss",
       frpToken: "frp_test_token",
       frpProxyName: "demo-frp",

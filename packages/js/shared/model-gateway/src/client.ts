@@ -17,7 +17,9 @@ export interface ModelGatewayClientOptions {
   /** Gateway base URL. Defaults to the active browser origin. */
   readonly baseUrl?: string | URL;
   /** Injectable fetch implementation for tests or custom browser transports. */
-  readonly fetch?: typeof globalThis.fetch;
+  readonly fetch?: (
+    ...args: Parameters<typeof globalThis.fetch>
+  ) => ReturnType<typeof globalThis.fetch>;
 }
 
 /** Options for one model-list request. */

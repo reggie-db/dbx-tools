@@ -10,7 +10,14 @@ import {
   parseAllowedUrls,
   toUrlAllowList,
 } from "../src/allowlist.ts";
-import { approvalMatches, resolveWebSearchConfig, toApprovalPolicy } from "../src/config.ts";
+import {
+  approvalMatches,
+  resolveWebSearchConfig,
+  toApprovalPolicy,
+  WEB_SEARCH_CONFIG_SCHEMA,
+  WebSearchPluginOptionsSchema,
+  type WebSearchPluginOptions,
+} from "../src/config.ts";
 import { htmlToText } from "../src/html-text.ts";
 import {
   supportsWebSearch,
@@ -92,6 +99,40 @@ describe("web-fetch network policy", () => {
         { address: "169.254.169.254", family: 4 },
       ]),
     );
+  });
+
+  it("returns public IPv6 literals without resolving their bracketed hostname", async () => {
+    const addresses = await assertFetchUrlAllowed(
+      "https://[2606:4700:4700::1111]/",
+      unrestricted,
+      async () => {
+        throw new Error("A literal must not be resolved");
+      },
+    );
+    assert.deepEqual(addresses, [{ address: "2606:4700:4700::1111", family: 6 }]);
+  });
+
+  for (const address of ["::1", "::ffff:127.0.0.1", "0:0:0:0:0:0:0:1", "fc00::1", "2001:db8::1"]) {
+    it(`rejects the private or reserved IPv6 literal ${address}`, async () => {
+      await assert.rejects(
+        assertFetchUrlAllowed(`https://[${address}]/`, unrestricted, publicDns),
+        /public addresses/,
+      );
+    });
+  }
+
+  it("rejects empty, malformed, or mismatched-family DNS answers", async () => {
+    for (const answers of [
+      [],
+      [{ address: "not-an-address", family: 4 }],
+      [{ address: "not-an-address", family: 0 }],
+      [{ address: "127.0.0.1", family: 6 }],
+    ]) {
+      await assert.rejects(
+        assertFetchUrlAllowed("https://example.com/", unrestricted, async () => answers),
+        /public addresses/,
+      );
+    }
   });
 
   it("applies the allow-list to every concrete target", async () => {
@@ -204,6 +245,39 @@ describe("web-search model selection", () => {
 });
 
 describe("web-search config", () => {
+  it("shares string/list and approval validation with its published schema", () => {
+    for (const input of [
+      { allowedUrls: "example.com" },
+      { allowedUrls: ["example.com"] },
+      { modelFallbacks: "gemini,gpt" },
+      { modelFallbacks: ["gemini", "gpt"] },
+      { approval: { mode: "urls", patterns: ["example.com"] } },
+    ] satisfies WebSearchPluginOptions[]) {
+      assert.equal(WebSearchPluginOptionsSchema.safeParse(input).success, true);
+      assert.doesNotThrow(() => resolveWebSearchConfig(input));
+    }
+    assert.deepEqual(
+      WEB_SEARCH_CONFIG_SCHEMA,
+      WebSearchPluginOptionsSchema.toJSONSchema({ target: "draft-7", io: "input" }),
+    );
+    assert.equal(
+      WebSearchPluginOptionsSchema.safeParse({ approval: { mode: "urls" } }).success,
+      false,
+    );
+    assert.throws(
+      () => toApprovalPolicy(JSON.parse('{"mode":"urls"}')),
+      (error) => error instanceof Error && !(error instanceof TypeError),
+    );
+  });
+
+  it("rejects invalid caps and preserves the ignored AppKit config boundary", () => {
+    for (const maxCitations of [0, -1, 1.5]) {
+      assert.equal(WebSearchPluginOptionsSchema.safeParse({ maxCitations }).success, false);
+    }
+    assert.equal(WebSearchPluginOptionsSchema.safeParse({ modelFuzzyThreshold: 2 }).success, false);
+    assert.deepEqual(WebSearchPluginOptionsSchema.parse({ basePath: "/custom" }), {});
+  });
+
   it("defaults model fallbacks to Gemini-then-GPT and approval to none", () => {
     const c = resolveWebSearchConfig();
     assert.deepEqual(c.approval, { mode: "none" });

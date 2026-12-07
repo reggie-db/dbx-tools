@@ -130,7 +130,7 @@ describe("genieChat Agent Mode", () => {
     assert.equal(final.conversation_id, "conversation-1");
     assert.equal(final.attachments?.[0]?.query?.thoughts?.[0]?.content, "Find the relevant metric");
     assert.equal(final.attachments?.[1]?.query?.query, "SELECT 1 AS value");
-    assert.equal(final.attachments?.[2]?.text?.content.includes("| value |"), true);
+    assert.equal(final.attachments?.[2]?.text?.content?.includes("| value |"), true);
     assert.equal(final.attachments?.[3]?.text?.content, "The value is 1.");
   });
 

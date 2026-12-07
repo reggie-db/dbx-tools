@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import sharp from "sharp";
 
-import { collectBrandIconCandidates } from "../src/artwork.ts";
+import { brand } from "./fixtures.ts";
+import { collectBrandIconCandidates, repairBrandArtwork } from "../src/artwork.ts";
 import type { BrandResearch } from "../src/research.ts";
 
 function dataUrl(value: string): string {
@@ -9,9 +11,108 @@ function dataUrl(value: string): string {
 }
 
 describe("brand artwork evidence", () => {
+  it("removes the white plate from a saved icon without invoking a model", async () => {
+    const mark = await sharp({
+      create: { width: 32, height: 32, channels: 4, background: "#777777" },
+    })
+      .png()
+      .toBuffer();
+    const source = await sharp({
+      create: { width: 100, height: 60, channels: 4, background: "white" },
+    })
+      .composite([{ input: mark, left: 34, top: 14 }])
+      .png()
+      .toBuffer();
+    const url = `data:image/png;base64,${source.toString("base64")}`;
+    const repaired = await repairBrandArtwork(
+      {
+        ...brand,
+        brand: {
+          ...brand.brand,
+          assets: { logo: { light: url }, icon: { light: url }, favicon: url },
+        },
+      },
+      { generateArtwork: async () => assert.fail("A valid mark does not need a model") },
+    );
+    const image = Buffer.from(repaired.icon.light.split(",")[1]!, "base64");
+    const pixels = await sharp(image).raw().toBuffer();
+    const alphaAt = (x: number, y: number) => pixels[(y * 256 + x) * 4 + 3];
+    assert.equal(alphaAt(128, 20), 0);
+    assert.equal(alphaAt(128, 128), 255);
+    assert.ok((pixels[(128 * 256 + 128) * 4] ?? 255) < 200);
+    assert.equal(repaired.logo.light, repaired.icon.light);
+  });
+
+  it("asks an image model when the saved icon is unavailable", async () => {
+    const replacement = dataUrl("replacement");
+    const repaired = await repairBrandArtwork(
+      {
+        ...brand,
+        brand: {
+          ...brand.brand,
+          assets: {
+            ...brand.brand.assets,
+            icon: { light: "https://example.com/missing.png" },
+          },
+        },
+        visualReferences: [
+          {
+            platform: "ios",
+            appName: "Acme",
+            pageUrl: "https://apps.apple.com/acme",
+            images: [{ url: "https://cdn.example/icon.png", dataUrl: dataUrl("store-icon") }],
+          },
+        ],
+      },
+      {
+        fetchImage: async () => {
+          throw new Error("Unavailable");
+        },
+        generateArtwork: async ({ research }) => {
+          assert.equal(collectBrandIconCandidates(research).length, 1);
+          return {
+            logo: { light: replacement },
+            icon: { light: replacement },
+            favicon: replacement,
+          };
+        },
+      },
+    );
+    assert.equal(repaired.icon.light, replacement);
+    assert.equal(repaired.logo.light, brand.brand.assets.logo.light);
+  });
+
+  it("uses collected artwork when explicitly asked to generate a replacement", async () => {
+    const icon = dataUrl("old-icon");
+    const replacement = dataUrl("new-icon");
+    const repaired = await repairBrandArtwork(
+      {
+        ...brand,
+        brand: {
+          ...brand.brand,
+          assets: { ...brand.brand.assets, logo: { light: icon }, icon: { light: icon } },
+        },
+      },
+      {
+        mode: "generate",
+        fetchImage: async () => assert.fail("Generate must not reuse the saved icon directly"),
+        generateArtwork: async ({ research }) => {
+          assert.equal(collectBrandIconCandidates(research).length, 1);
+          assert.equal(research.assets?.icon.light, icon);
+          return {
+            logo: { light: replacement },
+            icon: { light: replacement },
+            favicon: replacement,
+          };
+        },
+      },
+    );
+    assert.equal(repaired.icon.light, replacement);
+    assert.equal(repaired.logo.light, replacement);
+  });
+
   it("collects and deduplicates official and app-store icon candidates", () => {
     const research: BrandResearch = {
-      query: "Acme brand",
       answer: "Acme brand evidence",
       model: "test-model",
       sources: [],

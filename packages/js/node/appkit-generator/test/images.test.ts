@@ -180,6 +180,57 @@ describe("portable brand image conversion", () => {
     await assert.rejects(normalizeGeneratedBrandIcon(source, "icon"), /transparent safe area/);
   });
 
+  it("accepts a generated mark on white after clearing its backing", async () => {
+    const mark = await sharp({
+      create: { width: 80, height: 80, channels: 4, background: "#e27740" },
+    })
+      .png()
+      .toBuffer();
+    const source = await sharp({
+      create: { width: 256, height: 256, channels: 4, background: "white" },
+    })
+      .composite([{ input: mark, left: 88, top: 88 }])
+      .png()
+      .toBuffer();
+    const converted = await normalizeGeneratedBrandIcon(source, "icon");
+    const pixels = await sharp(converted.data).raw().toBuffer();
+    assert.equal(pixels[3], 0);
+    assert.equal(pixels[(128 * 256 + 128) * 4 + 3], 255);
+  });
+
+  for (const normalize of [normalizeBrandImage, normalizeGeneratedBrandIcon]) {
+    for (const purpose of ["icon", "favicon"] as const) {
+      it(`${normalize.name} preserves enclosed white ${purpose} details when removing backing`, async () => {
+        const detail = await sharp({
+          create: { width: 30, height: 30, channels: 4, background: "white" },
+        })
+          .png()
+          .toBuffer();
+        const mark = await sharp({
+          create: { width: 100, height: 100, channels: 4, background: "#d03030" },
+        })
+          .composite([{ input: detail, left: 35, top: 35 }])
+          .png()
+          .toBuffer();
+        const source = await sharp({
+          create: { width: 200, height: 200, channels: 4, background: "#f4f4f4" },
+        })
+          .composite([{ input: mark, left: 50, top: 50 }])
+          .png()
+          .toBuffer();
+        const converted = await normalize(source, purpose);
+        const { data, info } = await sharp(converted.data)
+          .ensureAlpha()
+          .raw()
+          .toBuffer({ resolveWithObject: true });
+        const center =
+          (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * info.channels;
+        assert.deepEqual([...data.subarray(center, center + 4)], [255, 255, 255, 255]);
+        assert.equal(data[3], 0);
+      });
+    }
+  }
+
   it("rejects fully transparent output", async () => {
     const source = await sharp({
       create: {

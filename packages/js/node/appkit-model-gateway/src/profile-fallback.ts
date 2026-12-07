@@ -5,7 +5,7 @@
  */
 
 import type { WorkspaceClient } from "@databricks/appkit";
-import { createDatabricksFetch } from "@dbx-tools/auth-fetch";
+import { createDatabricksFetch, type WorkspaceFetchOptions } from "@dbx-tools/auth-fetch";
 import { isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
 
 const logger = log.logger("appkit/model-gateway/profile-fallback");
@@ -29,18 +29,21 @@ export interface ModelGatewayRateLimit {
 
 /** Injectable time and transport boundaries for profile-fallback tests. */
 export interface ProfileFallbackDependencies {
-  readonly now?: () => number;
-  readonly sleep?: (delayMs: number, signal: AbortSignal) => Promise<void>;
-  readonly fetch?: typeof globalThis.fetch;
+  readonly now?: typeof Date.now;
+  readonly sleep?: typeof sleep;
+  readonly fetch?: WorkspaceFetchOptions["fetcher"];
 }
 
 /** Process-local ordered profile cooldowns keyed by workspace and model. */
 export class ProfileFallback {
   private readonly cooldowns = new Map<string, number>();
-  private readonly now: () => number;
-  private readonly sleep: (delayMs: number, signal: AbortSignal) => Promise<void>;
-  private readonly fetcher: typeof globalThis.fetch;
-  private readonly profileFetches = new WeakMap<ModelGatewayProfile, typeof globalThis.fetch>();
+  private readonly now: NonNullable<ProfileFallbackDependencies["now"]>;
+  private readonly sleep: NonNullable<ProfileFallbackDependencies["sleep"]>;
+  private readonly fetcher: NonNullable<ProfileFallbackDependencies["fetch"]>;
+  private readonly profileFetches = new WeakMap<
+    ModelGatewayProfile,
+    ReturnType<typeof createDatabricksFetch>
+  >();
 
   constructor(
     readonly profiles: readonly ModelGatewayProfile[],
@@ -120,27 +123,32 @@ export class ProfileFallback {
 
   /** Build an AI SDK fetch that replays a request through the ordered profile pool. */
   createFetch(model: string): typeof globalThis.fetch {
-    return (async (input, init) => {
-      const request = new Request(input, init);
-      const body =
-        request.method === "GET" || request.method === "HEAD"
-          ? undefined
-          : await request.arrayBuffer();
-      const originalUrl = new URL(request.url);
-      const originalHeaders = new Headers(request.headers);
-      return this.request(model, request.signal, async (profile) =>
-        this.profileFetch(profile)(`${originalUrl.pathname}${originalUrl.search}`, {
-          method: request.method,
-          headers: originalHeaders,
-          ...(body !== undefined ? { body } : {}),
-          signal: request.signal,
-        }),
-      );
-    }) as typeof globalThis.fetch;
+    return new Proxy(globalThis.fetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof globalThis.fetch>) => {
+        const request =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
+        const body =
+          request.method === "GET" || request.method === "HEAD"
+            ? undefined
+            : await request.arrayBuffer();
+        const originalUrl = new URL(request.url);
+        const originalHeaders = new Headers(request.headers);
+        return this.request(model, request.signal, async (profile) =>
+          this.profileFetch(profile)(`${originalUrl.pathname}${originalUrl.search}`, {
+            method: request.method,
+            headers: originalHeaders,
+            ...(body !== undefined ? { body } : {}),
+            signal: request.signal,
+          }),
+        );
+      },
+    });
   }
 
   /** Auth fetch bound to one profile's workspace and client, created once. */
-  private profileFetch(profile: ModelGatewayProfile): typeof globalThis.fetch {
+  private profileFetch(profile: ModelGatewayProfile): ReturnType<typeof createDatabricksFetch> {
     const existing = this.profileFetches.get(profile);
     if (existing) return existing;
     const name = profile.profile ?? "default";

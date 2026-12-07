@@ -410,7 +410,11 @@ describe("assistantActivityItems", () => {
 
     assert.deepEqual(
       assistantActivityItems(parts, events).map((item) =>
-        item.type === "tool" ? `tool:${item.event.id}` : `thought:${item.text}`,
+        item.type === "tool"
+          ? `tool:${item.event.id}`
+          : item.type === "thought"
+            ? `thought:${item.text}`
+            : `status:${item.data.id}`,
       ),
       [
         "thought:Planning the lookup.",
@@ -473,7 +477,13 @@ describe("assistantActivityItems", () => {
     );
 
     assert.deepEqual(
-      items.map((item) => (item.type === "tool" ? `tool:${item.event.id}` : item.text)),
+      items.map((item) =>
+        item.type === "tool"
+          ? `tool:${item.event.id}`
+          : item.type === "thought"
+            ? item.text
+            : `status:${item.data.id}`,
+      ),
       ["tool:genie-1", "First thought.\n\nSecond thought."],
     );
   });
@@ -548,7 +558,11 @@ describe("assistantActivityItems", () => {
 
     assert.deepEqual(
       items.map((item) =>
-        item.type === "tool" ? `tool:${item.event.id}` : `thought:${item.text}`,
+        item.type === "tool"
+          ? `tool:${item.event.id}`
+          : item.type === "thought"
+            ? `thought:${item.text}`
+            : `status:${item.data.id}`,
       ),
       ["tool:genie-1", "thought:I'm pulling the latest complete reporting week."],
     );

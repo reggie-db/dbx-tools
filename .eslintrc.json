@@ -331,6 +331,27 @@
     },
     {
       "files": [
+        "packages/js/node/appkit-tunnel/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/appkit-tunnel",
+                  "@dbx-tools/appkit-tunnel/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/js/node/appkit-web-search/**/*.{ts,tsx}"
       ],
       "rules": {

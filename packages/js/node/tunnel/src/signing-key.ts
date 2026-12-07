@@ -1,77 +1,41 @@
-/**
- * The gate's Better Auth secret, persisted in AppKit's cache.
- *
- * The key decides whether a session COOKIE still verifies, so it must OUTLIVE the
- * process: a per-process `randomBytes(32)` would invalidate every outstanding cookie
- * on restart and make each signed-in user request a new code - painful for a tunnel,
- * which restarts whenever the app it wraps does. So the key is stored in the cache
- * AppKit already configured (memory, or Lakebase when the host wires a persistent
- * `CacheStorage`), and with persistent storage a restart keeps sessions alive for
- * {@link KEY_TTL_SECONDS}.
- *
- * An explicitly configured `TUNNEL_AUTH_JWT_SECRET` still wins outright. That is
- * the right answer for a fleet: an operator-held secret needs no shared cache and
- * no convergence, and it survives a cache flush.
- *
- * ## get / generate / get
- *
- * Two instances booting at once both miss, so both would generate - and the loser
- * would sign cookies with a key the winner rejects. Resolution is a re-READ after
- * the write: whatever the cache holds afterwards is the key everyone adopts, so
- * the instances converge on ONE value instead of trusting the one they minted.
- * (`set` is not conditional in the cache API - there is no `setnx` to lean on -
- * and this runs once per process, so the extra round-trip is free.)
- *
- * A pathological interleave can still cost a key: if A writes between B's write
- * and B's re-read, B adopts A's key while A adopts its own. The cost is bounded -
- * a cookie minted in that window fails to verify and the holder signs in again -
- * and it cannot produce a key one instance TRUSTS but another rejects for longer
- * than the window itself. Set `TUNNEL_AUTH_JWT_SECRET` to remove the race
- * entirely.
- *
- * ## Forcing every session to end
- *
- * {@link resolveSessionCutoff} reads a date from `TUNNEL_AUTH_SESSION_CUTOFF` (or
- * `--session-cutoff`), and that date is part of the cache KEY. Moving it forward
- * makes every prior key unreachable, so every cookie signed against it stops
- * verifying - the log-everyone-out switch, without having to find and flush a
- * cache entry. The cutoff is also asserted against each token's `iat`, so a
- * cookie that predates it is refused even if it was signed with the key that is
- * somehow still current.
- *
- * @module
- */
-
+/** Private standalone signing keys and shared session invalidation policy. */
 import { randomBytes } from "node:crypto";
-import { CacheManager } from "@databricks/appkit";
-import { configUtils, text } from "@dbx-tools/core";
-import { log, toError, toDate } from "@dbx-tools/shared-core";
-import { TUNNEL_CONFIG } from "./_config.ts";
+import { lstat } from "node:fs/promises";
+import { resolve } from "node:path";
+import { configUtils, text, withFileLock, readJsonFile, writeJsonFile } from "@dbx-tools/core";
+import { log, toDate } from "@dbx-tools/shared-core";
+import { z } from "zod";
+import { TUNNEL_CONFIG } from "./config.ts";
 
 const logger = log.logger("tunnel:signing-key");
 
-/**
- * How long a cached signing key lives: 30 days.
- *
- * This is the ceiling on how long a session cookie can stay valid across
- * restarts, so it is deliberately >= the default session TTL - a key that expired
- * before the cookies it signed would log everyone out for no reason.
- */
+/** Default signing-key and session lifetime in seconds. */
 export const KEY_TTL_SECONDS = 30 * 24 * 60 * 60;
 
-/** Cache-key prefix for the signing key, namespaced away from other cache use. */
-const KEY_PREFIX = "tunnel:auth:signing-key:";
-
 /** Bytes of entropy in a generated Better Auth secret. */
-const KEY_BYTES = 32;
+export const SIGNING_KEY_BYTES = 32;
 
-/** What the cache stores: the key plus when it was minted, for observability. */
-interface StoredKey {
-  /** Base64url of the raw key bytes. */
-  secret: string;
-  /** When this key was generated, ISO-8601. */
-  createdAt: string;
-}
+/** Shared persisted secret encoding used by standalone files and framework caches. */
+export const SigningKeyRecordSchema = z
+  .object({
+    secret: z
+      .base64url()
+      .length(Math.ceil((SIGNING_KEY_BYTES * 4) / 3))
+      .describe("Base64url signing key."),
+  })
+  .strict()
+  .describe("Persisted tunnel signing key.");
+
+/** Persisted signing-key fields shared by storage adapters. */
+export type SigningKeyRecord = z.infer<typeof SigningKeyRecordSchema>;
+
+const StandaloneKeySchema = SigningKeyRecordSchema.extend({
+  cutoffMs: z
+    .number()
+    .finite()
+    .nonnegative()
+    .describe("Session invalidation cutoff in milliseconds."),
+}).describe("Persisted standalone tunnel signing key.");
 
 /**
  * Resolve the force-clear cutoff as epoch MILLISECONDS, or `0` when unset.
@@ -121,47 +85,6 @@ function clampToPast(cutoffMs: number): number {
   return now;
 }
 
-/** The cache key for one cutoff, so moving the cutoff orphans every earlier key. */
-function cacheKey(cutoffMs: number): string {
-  return `${KEY_PREFIX}${cutoffMs}`;
-}
-
-function decode(stored: StoredKey): Uint8Array {
-  return new Uint8Array(Buffer.from(stored.secret, "base64url"));
-}
-
-/**
- * Load the signing key for `cutoffMs` from the cache, minting and storing one
- * when absent. See the module docs for why the write is followed by a re-read.
- */
-async function loadFromCache(cutoffMs: number): Promise<Uint8Array> {
-  const cache = CacheManager.getInstanceSync();
-  const key = cacheKey(cutoffMs);
-
-  const existing = await cache.get<StoredKey>(key);
-  if (existing?.secret) {
-    logger.info("reusing cached signing key", { createdAt: existing.createdAt });
-    return decode(existing);
-  }
-
-  const minted: StoredKey = {
-    secret: Buffer.from(randomBytes(KEY_BYTES)).toString("base64url"),
-    createdAt: new Date().toISOString(),
-  };
-  await cache.set(key, minted, { ttl: KEY_TTL_SECONDS });
-
-  // Re-read rather than trusting `minted`: another instance that raced this boot
-  // may have written first, and adopting whatever is stored is what makes the two
-  // converge on one key.
-  const settled = (await cache.get<StoredKey>(key)) ?? minted;
-  logger.info("stored a new signing key", {
-    createdAt: settled.createdAt,
-    ttlSeconds: KEY_TTL_SECONDS,
-    adopted: settled.createdAt === minted.createdAt ? "own" : "concurrent-instance",
-  });
-  return decode(settled);
-}
-
 /** A resolved key plus the cutoff it is scoped to. */
 export interface SigningKey {
   key: Uint8Array;
@@ -169,42 +92,47 @@ export interface SigningKey {
   cutoffMs: number;
 }
 
-let pending: Promise<SigningKey> | undefined;
+/** Persist the standalone proxy's signing key beside its SQLite auth database. */
+export async function standaloneSigningKey(
+  sqlitePath: string,
+  configuredCutoff?: string | number | Date,
+): Promise<SigningKey> {
+  const cutoffMs = resolveSessionCutoff(configuredCutoff);
+  const configured = text("TUNNEL_AUTH_JWT_SECRET", TUNNEL_CONFIG);
+  if (configured) return { key: new TextEncoder().encode(configured), cutoffMs };
 
-/**
- * The signing key for this gate, resolved once per process.
- *
- * Resolved ONCE, so `configuredCutoff` is honoured only on the first call - the
- * plugin's `setup()` passes its resolved value there, before any request can
- * reach the lazy path.
- *
- * `TUNNEL_AUTH_JWT_SECRET` when set, else the cache-backed secret. A cache that is
- * unavailable degrades to an ephemeral per-process key (the previous behaviour)
- * rather than refusing to sign: the key only validates an ALREADY-issued session,
- * so losing it costs sessions, never admission - a caller still needs a code
- * delivered to an allow-listed address.
- */
-export function signingKey(configuredCutoff?: string | number | Date): Promise<SigningKey> {
-  pending ??= (async () => {
-    const cutoffMs = resolveSessionCutoff(configuredCutoff);
-    const configured = text("TUNNEL_AUTH_JWT_SECRET", TUNNEL_CONFIG);
-    if (configured) {
-      return { key: new TextEncoder().encode(configured), cutoffMs };
-    }
+  const path = `${resolve(sqlitePath)}.signing-key`;
+  return withFileLock(["tunnel", "signing-key", path], async () => {
+    let stored: z.infer<typeof StandaloneKeySchema> | undefined;
     try {
-      return { key: await loadFromCache(cutoffMs), cutoffMs };
+      const file = await lstat(path);
+      if (!file.isFile() || (file.mode & 0o077) !== 0) {
+        throw new Error(`Tunnel signing key must be a private regular file (mode 0600): ${path}`);
+      }
+      stored = StandaloneKeySchema.parse(await readJsonFile(path));
     } catch (error) {
-      logger.warn(
-        `no ${configUtils.name("TUNNEL_AUTH_JWT_SECRET", TUNNEL_CONFIG)} and the cache is unavailable - using an ephemeral per-process key; sessions will not survive a restart`,
-        { error: toError(error) },
-      );
-      return { key: new Uint8Array(randomBytes(KEY_BYTES)), cutoffMs };
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+        throw error;
+      }
     }
-  })();
-  return pending;
-}
+    if (stored?.cutoffMs === cutoffMs) {
+      const key = Buffer.from(stored.secret, "base64url");
+      if (key.length !== SIGNING_KEY_BYTES) {
+        throw new Error(`invalid tunnel signing key at ${path}`);
+      }
+      return { key, cutoffMs };
+    }
 
-/** Reset the per-process key (tests, or after changing the env in-process). */
-export function resetSigningKey(): void {
-  pending = undefined;
+    const key = randomBytes(SIGNING_KEY_BYTES);
+    await writeJsonFile(
+      path,
+      { secret: key.toString("base64url"), cutoffMs },
+      {
+        atomic: true,
+        createDirectory: true,
+        mode: 0o600,
+      },
+    );
+    return { key, cutoffMs };
+  });
 }

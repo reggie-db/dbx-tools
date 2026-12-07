@@ -45,11 +45,12 @@ function removeNearWhiteBacking(image: RawImage): Buffer {
   }
   if (right < left || bottom < top) return image.data;
 
+  const inset = Math.min(4, Math.floor(Math.min(right - left, bottom - top) / 8));
   const corners = [
-    pixelOffset(image, left, top),
-    pixelOffset(image, right, top),
-    pixelOffset(image, left, bottom),
-    pixelOffset(image, right, bottom),
+    pixelOffset(image, left + inset, top + inset),
+    pixelOffset(image, right - inset, top + inset),
+    pixelOffset(image, left + inset, bottom - inset),
+    pixelOffset(image, right - inset, bottom - inset),
   ];
   if (corners.some((offset) => (image.data[offset + alphaChannel] ?? 0) < 240)) {
     return image.data;
@@ -66,43 +67,42 @@ function removeNearWhiteBacking(image: RawImage): Buffer {
   ) {
     return image.data;
   }
-  const matchesBackground = (x: number, y: number): boolean => {
-    const offset = pixelOffset(image, x, y);
-    if ((image.data[offset + alphaChannel] ?? 0) < 224) return false;
+  const matchesBackground = (horizontal: number, vertical: number): boolean => {
+    const offset = pixelOffset(image, horizontal, vertical);
+    if ((image.data[offset + alphaChannel] ?? 0) <= 16) return false;
     return background.every(
       (value, channel) => Math.abs((image.data[offset + channel] ?? 0) - value) <= 24,
     );
   };
-
   const output = Buffer.from(image.data);
   const visited = new Uint8Array(image.width * image.height);
   const queue: number[] = [];
-  const enqueue = (x: number, y: number) => {
-    if (x < left || x > right || y < top || y > bottom) return;
-    const index = y * image.width + x;
-    if (visited[index] || !matchesBackground(x, y)) return;
+  const enqueue = (horizontal: number, vertical: number) => {
+    if (horizontal < left || horizontal > right || vertical < top || vertical > bottom) return;
+    const index = vertical * image.width + horizontal;
+    if (visited[index] || !matchesBackground(horizontal, vertical)) return;
     visited[index] = 1;
     queue.push(index);
   };
-  for (let x = left; x <= right; x += 1) {
-    enqueue(x, top);
-    enqueue(x, bottom);
+  for (let horizontal = left; horizontal <= right; horizontal += 1) {
+    enqueue(horizontal, top);
+    enqueue(horizontal, bottom);
   }
-  for (let y = top + 1; y < bottom; y += 1) {
-    enqueue(left, y);
-    enqueue(right, y);
+  for (let vertical = top + 1; vertical < bottom; vertical += 1) {
+    enqueue(left, vertical);
+    enqueue(right, vertical);
   }
   let removed = 0;
   for (let cursor = 0; cursor < queue.length; cursor += 1) {
     const index = queue[cursor]!;
-    const x = index % image.width;
-    const y = Math.floor(index / image.width);
-    output[pixelOffset(image, x, y) + alphaChannel] = 0;
+    const horizontal = index % image.width;
+    const vertical = Math.floor(index / image.width);
+    output[pixelOffset(image, horizontal, vertical) + alphaChannel] = 0;
     removed += 1;
-    enqueue(x - 1, y);
-    enqueue(x + 1, y);
-    enqueue(x, y - 1);
-    enqueue(x, y + 1);
+    enqueue(horizontal - 1, vertical);
+    enqueue(horizontal + 1, vertical);
+    enqueue(horizontal, vertical - 1);
+    enqueue(horizontal, vertical + 1);
   }
   return removed >= Math.max(16, (right - left + 1) * (bottom - top + 1) * 0.05)
     ? output
@@ -135,8 +135,13 @@ function removeIsolatedGuideLines(image: RawImage): Buffer | undefined {
         y > 0 ? index - width : -1,
         y + 1 < height ? index + width : -1,
       ]) {
-        if (neighbor < 0 || seen[neighbor] || (data[neighbor * channels + channels - 1] ?? 0) <= 16)
+        if (
+          neighbor < 0 ||
+          seen[neighbor] ||
+          (data[neighbor * channels + channels - 1] ?? 0) <= 16
+        ) {
           continue;
+        }
         seen[neighbor] = 1;
         pixels.push(neighbor);
       }
@@ -296,7 +301,8 @@ export async function normalizeGeneratedBrandIcon(
     .raw()
     .toBuffer({ resolveWithObject: true });
   const { width, height, channels } = edgeCheck.info;
-  const alphaAt = (x: number, y: number) => edgeCheck.data[(y * width + x) * channels + 3] ?? 0;
+  const cleanedEdges = removeNearWhiteBacking({ data: edgeCheck.data, width, height, channels });
+  const alphaAt = (x: number, y: number) => cleanedEdges[(y * width + x) * channels + 3] ?? 0;
   const touchesEdge =
     Array.from({ length: width }, (_, x) => alphaAt(x, 0) > 16 || alphaAt(x, height - 1) > 16).some(
       Boolean,

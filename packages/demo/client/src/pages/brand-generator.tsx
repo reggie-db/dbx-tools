@@ -16,6 +16,7 @@ import {
   type BrandGenerationRun,
   type BrandHistoryEntry,
   type GeneratorPluginClient,
+  type RepairBrandIconRequest,
 } from "@dbx-tools/shared-generator";
 import { IconTooltipButton } from "@dbx-tools/ui/react";
 import {
@@ -84,12 +85,13 @@ export function BrandGenerator({
   const [selectedHistory, setSelectedHistory] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string>();
+  const [repairingIcon, setRepairingIcon] = useState<RepairBrandIconRequest["mode"]>();
+  const [repairIconError, setRepairIconError] = useState<string>();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
   const selectionRef = useRef("");
   const initializedHistory = useRef(false);
-  const initialBrandName = useRef(activeBrand.name);
   const runControllers = useRef(new Map<string, AbortController>());
   const observedRuns = Object.values(runs);
   const activeRuns = observedRuns.filter(({ snapshot }) => snapshot.status === "running");
@@ -145,6 +147,7 @@ export function BrandGenerator({
       setBrief(entry?.request.prompt ?? "");
       setStartError(undefined);
       setSaveError(undefined);
+      setRepairIconError(undefined);
       setDeleteError(undefined);
       setConfirmDeleteId(undefined);
       setComposerMode(entry ? undefined : "new");
@@ -162,6 +165,7 @@ export function BrandGenerator({
     setBrief("");
     setStartError(undefined);
     setSaveError(undefined);
+    setRepairIconError(undefined);
     setDeleteError(undefined);
     setConfirmDeleteId(undefined);
     setComposerMode(undefined);
@@ -253,31 +257,15 @@ export function BrandGenerator({
   useEffect(() => {
     const controller = new AbortController();
     void refreshHistory(controller.signal)
-      .then(async (entries) => {
+      .then(async () => {
         if (controller.signal.aborted) return;
-        let initialEntry: BrandHistoryEntry | undefined;
         if (!initializedHistory.current) {
           initializedHistory.current = true;
-          if (!selectionRef.current) {
-            initialEntry =
-              entries?.find((item) => item.package.brand.name === initialBrandName.current) ??
-              entries?.[0];
-            if (initialEntry) selectEntry(initialEntry);
-            else selectBuiltInBrand();
-          }
+          if (!selectionRef.current) selectBuiltInBrand();
         }
         setHistoryLoaded(true);
         const active = await client.brandRuns({ signal: controller.signal });
         if (controller.signal.aborted) return;
-        const selectedActive = initialEntry
-          ? active.find((run) => matchesBrandRequest(initialEntry, run.request))
-          : active[0];
-        if (selectedActive) {
-          selectionRef.current = runValue(selectedActive.id);
-          setSelectedRunId(selectedActive.id);
-          setSelectedHistory(selectedActive.request.historyId ?? "");
-          setComposerMode(undefined);
-        }
         for (const run of active) {
           const runController = new AbortController();
           runControllers.current.set(run.id, runController);
@@ -292,7 +280,7 @@ export function BrandGenerator({
       for (const runController of runControllers.current.values()) runController.abort();
       runControllers.current.clear();
     };
-  }, [client, observeRun, refreshHistory, selectBuiltInBrand, selectEntry]);
+  }, [client, observeRun, refreshHistory, selectBuiltInBrand]);
 
   const saveChanges = async () => {
     if (!selectedEntry || saving) return;
@@ -305,6 +293,22 @@ export function BrandGenerator({
       setSaveError(errorMessage(cause));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const repairIcon = async (mode: RepairBrandIconRequest["mode"]) => {
+    if (!selectedEntry || repairingIcon) return;
+    const selectedId = selectedEntry.id;
+    setRepairingIcon(mode);
+    setRepairIconError(undefined);
+    try {
+      const entry = await client.repairBrandIcon({ id: selectedId, mode });
+      setHistory((entries) => entries.map((item) => (item.id === entry.id ? entry : item)));
+      if (selectionRef.current === historyValue(selectedId)) onApply(entry.package.brand);
+    } catch (cause) {
+      setRepairIconError(errorMessage(cause));
+    } finally {
+      setRepairingIcon(undefined);
     }
   };
 
@@ -717,6 +721,9 @@ export function BrandGenerator({
           brand={previewBrand}
           brandPackage={generated}
           pending={showingRun && running && Boolean(selectedEntry)}
+          onRepairIcon={selectedEntry && !showingRun ? repairIcon : undefined}
+          repairingIcon={repairingIcon}
+          repairIconError={repairIconError}
         />
       ) : null}
     </section>

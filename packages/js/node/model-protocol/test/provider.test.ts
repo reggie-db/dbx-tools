@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { generateText, jsonSchema, streamText, tool } from "ai";
 
-import { createDatabricksImageModel, createDatabricksLanguageModel } from "../src/provider.ts";
+import {
+  createDatabricksAnthropicFetch,
+  createDatabricksImageModel,
+  createDatabricksLanguageModel,
+  createDatabricksResponsesFetch,
+  createDatabricksServingFetch,
+} from "../src/provider.ts";
 
 const baseOptions = {
   modelId: "databricks-demo-model",
@@ -11,6 +17,27 @@ const baseOptions = {
 } as const;
 
 describe("Databricks AI SDK provider", () => {
+  it("accepts callable fetches and URL inputs while preserving native fetch APIs", async () => {
+    for (const wrap of [
+      createDatabricksAnthropicFetch,
+      createDatabricksResponsesFetch,
+      createDatabricksServingFetch,
+    ]) {
+      let received: string | undefined;
+      const wrapped = wrap(async (input) => {
+        received = input instanceof Request ? input.url : input.toString();
+        return Response.json({ ok: true });
+      });
+      for (const key of Reflect.ownKeys(globalThis.fetch)) {
+        assert.equal(Reflect.get(wrapped, key), Reflect.get(globalThis.fetch, key));
+      }
+
+      const url = new URL("https://example.com/serving-endpoints/model/invocations");
+      assert.equal((await wrapped(url, { method: "POST", body: "{}" })).status, 200);
+      assert.equal(received, url.href);
+    }
+  });
+
   it("constructs ProviderV4 models for every supported protocol", () => {
     const expectedProviders = {
       chat: "openai.chat",
@@ -53,7 +80,10 @@ describe("Databricks AI SDK provider", () => {
       ...baseOptions,
       modelId: "system.ai.databricks-gemini-image",
       fetch: async (input, init) => {
-        received = new Request(input, init);
+        received =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
         return Response.json(
           {
             candidates: [
@@ -132,7 +162,10 @@ describe("Databricks AI SDK provider", () => {
       ...baseOptions,
       protocol: "chat",
       fetch: async (input, init) => {
-        received = new Request(input, init);
+        received =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
         return Response.json({
           id: "chatcmpl_1",
           created: 1,
@@ -175,7 +208,10 @@ describe("Databricks AI SDK provider", () => {
       ...baseOptions,
       protocol: "responses",
       fetch: async (input, init) => {
-        received = new Request(input, init);
+        received =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
         return Response.json({
           id: "resp_1",
           object: "response",
@@ -317,8 +353,9 @@ describe("Databricks AI SDK provider", () => {
       ),
     ]);
 
-    assert.equal(parts.at(-1)?.type, "finish");
-    assert.equal(parts.at(-1)?.finishReason.unified, "stop");
+    const last = parts.at(-1);
+    assert.ok(last?.type === "finish");
+    assert.equal(last.finishReason.unified, "stop");
   });
 
   it("materializes empty streamed tool input as an empty object", async () => {

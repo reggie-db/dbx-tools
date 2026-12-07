@@ -3,7 +3,11 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": ".."
+    "rootDir": "..",
+    "types": [
+      "node",
+      "bun"
+    ]
   },
   "include": [
     "**/*.ts"
