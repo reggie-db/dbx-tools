@@ -67,6 +67,7 @@ def _extra_index_ddl() -> list[str]:
         'CREATE INDEX IF NOT EXISTS idx_community_nodes_search ON "community_nodes" USING GIN (search_vector)',
         'CREATE INDEX IF NOT EXISTS idx_entity_edges_search ON "entity_edges" USING GIN (search_vector)',
         'CREATE INDEX IF NOT EXISTS idx_episodic_nodes_valid_at ON "episodic_nodes" ((payload->>\'valid_at\'))',
+        'CREATE INDEX IF NOT EXISTS idx_episodic_nodes_realm_p_uuid ON "episodic_nodes" (realm, p_uuid)',
     ]
 
 
@@ -99,7 +100,11 @@ class PGGraphMaintenanceOperations(GraphMaintenanceOperations):
         for vt in VERTEX_TABLES:
             vdim = embedding_dim if vt in ('entity_nodes', 'community_nodes') else None
             with suppress(TableExistsError):
-                await client.create_vertex_table(vt, vector_dim=vdim)
+                await client.create_vertex_table(
+                    vt,
+                    vector_dim=vdim,
+                    promoted_keys=['uuid'] if vt == 'episodic_nodes' else None,
+                )
 
         for edef in EDGE_DEFS:
             vdim = embedding_dim if edef.get('vector') else None

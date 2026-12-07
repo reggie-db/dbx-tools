@@ -90,7 +90,7 @@ class _Connection:
         realms = params[int(realm_list.group(1)) - 1] if realm_list else None
         uuid_params = re.findall(r"payload @> \$(\d+)::jsonb", query)
         uuids = {json.loads(params[int(position) - 1])["uuid"] for position in uuid_params}
-        if "payload->>'uuid' = ANY($1)" in query:
+        if "payload->>'uuid' = ANY($1)" in query or "p_uuid = ANY($1)" in query:
             uuids = set(params[0])
         visible = {**self.database.rows, **(self.pending or {})}
         rows = [
@@ -436,6 +436,22 @@ async def test_round_trip_exact_graph_isolated_nodes_metadata_and_temporal_field
     assert await projection.get_receipt("event-1") == receipt
     assert KnownGraphReceipt.model_validate_json(receipt.model_dump_json()) == receipt
     assert len(database.rows) == 5
+
+
+async def test_bulk_receipts_use_one_scoped_read_and_preserve_input_order(database):
+    projection = _projection()
+    first = await _write(projection)
+    second = await _write(projection, key="event-2")
+    database.queries.clear()
+
+    receipts = await projection.get_receipts(["event-2", "missing", "event-1", "event-2"])
+
+    assert list(receipts) == ["event-2", "event-1"]
+    assert receipts == {"event-2": second, "event-1": first}
+    assert len(database.queries) == 1
+    query, params = database.queries[0]
+    assert "p_uuid = ANY($1)" in query
+    assert params[1] == GROUP
 
 
 async def test_duplicate_is_noop_and_digest_ignores_object_and_attribute_key_order(database):

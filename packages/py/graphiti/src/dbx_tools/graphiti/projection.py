@@ -499,21 +499,35 @@ class KnownGraphProjection:
     async def get_receipt(self, idempotency_key: str) -> KnownGraphReceipt | None:
         """Recover the durable acknowledgement in this realm after restart or timeout."""
         key = _required_text(idempotency_key, "idempotency_key")
-        episode_uuid = self._receipt_uuid(key)
+        return (await self.get_receipts([key])).get(key)
+
+    async def get_receipts(self, idempotency_keys: Sequence[str]) -> dict[str, KnownGraphReceipt]:
+        """Recover durable acknowledgements with one scoped graph read."""
+        keys = list(
+            dict.fromkeys(_required_text(key, "idempotency_key") for key in idempotency_keys)
+        )
+        if not keys:
+            return {}
+        episode_uuids = {key: self._receipt_uuid(key) for key in keys}
         await self.initialize()
         episodes = await self._driver.episode_node_ops.get_by_uuids(
-            self._driver, [episode_uuid], group_id=self.group_id
+            self._driver, list(episode_uuids.values()), group_id=self.group_id
         )
-        if not episodes:
-            return None
-        receipt = KnownGraphReceipt.model_validate_json(episodes[0].content)
-        if (
-            receipt.group_id != self.group_id
-            or receipt.idempotency_key != key
-            or receipt.episode_uuid != episode_uuid
-        ):
-            raise ValueError("Stored receipt identity does not match this request")
-        return receipt
+        stored = {episode.uuid: episode for episode in episodes}
+        receipts: dict[str, KnownGraphReceipt] = {}
+        for key, episode_uuid in episode_uuids.items():
+            episode = stored.get(episode_uuid)
+            if episode is None:
+                continue
+            receipt = KnownGraphReceipt.model_validate_json(episode.content)
+            if (
+                receipt.group_id != self.group_id
+                or receipt.idempotency_key != key
+                or receipt.episode_uuid != episode_uuid
+            ):
+                raise ValueError("Stored receipt identity does not match this request")
+            receipts[key] = receipt
+        return receipts
 
     async def get_nodes(self, uuids: Sequence[str]) -> list[EntityNode]:
         """Retrieve only the requested exact UUIDs in this realm, retaining metadata."""

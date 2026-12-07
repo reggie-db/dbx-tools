@@ -233,8 +233,8 @@ class PGEpisodeNodeOperations(EpisodeNodeOperations):
             'created_at, updated_at, '
             'uuid::text AS uuid_text '
             f'FROM "{TABLE}" t '
-            'WHERE payload @> $1::jsonb',
-            json.dumps({'uuid': uuid}),
+            'WHERE p_uuid = $1',
+            uuid,
         )
         if not rows:
             raise NodeNotFoundError(uuid)
@@ -250,19 +250,18 @@ class PGEpisodeNodeOperations(EpisodeNodeOperations):
         if not uuids:
             return []
         client = executor.client
-        placeholders = ' OR '.join(f'payload @> ${i + 1}::jsonb' for i in range(len(uuids)))
-        uuid_json_list = [json.dumps({'uuid': u}) for u in uuids]
+        params: list[Any] = [uuids]
         scope = ''
         if group_id is not None:
-            scope = f' AND realm = ${len(uuid_json_list) + 1}'
-            uuid_json_list.append(group_id)
+            scope = ' AND realm = $2'
+            params.append(group_id)
         rows = await client._fetch(
             'SELECT realm, id, space, fqid, payload, '
             'created_at, updated_at, '
             'uuid::text AS uuid_text '
             f'FROM "{TABLE}" t '
-            f'WHERE ({placeholders}){scope}',
-            *uuid_json_list,
+            f'WHERE p_uuid = ANY($1){scope}',
+            *params,
         )
         return [_row_to_episodic_node(dict(r)) for r in rows]
 

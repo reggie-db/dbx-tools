@@ -406,6 +406,17 @@ async def test_repeated_provisioning_preserves_receipts_and_callable_native_trig
     before = await graph_driver.client.fetch("SELECT id, payload FROM entity_nodes ORDER BY id")
     for _ in range(3):
         await graph_driver.build_indices_and_constraints()
+    promoted = await graph_driver.client.fetchrow(
+        "SELECT generation_expression FROM information_schema.columns "
+        "WHERE table_schema = current_schema() "
+        "AND table_name = 'episodic_nodes' AND column_name = 'p_uuid'"
+    )
+    assert promoted is not None
+    assert "payload" in promoted["generation_expression"]
+    index = await graph_driver.client.fetchrow(
+        "SELECT to_regclass('idx_episodic_nodes_realm_p_uuid')::text AS name"
+    )
+    assert index["name"] == "idx_episodic_nodes_realm_p_uuid"
     assert (
         await graph_driver.client.fetch("SELECT id, payload FROM entity_nodes ORDER BY id")
         == before
