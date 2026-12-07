@@ -17,6 +17,8 @@ export function configureRepository(root: projectJs.DBXToolsNodeProject): void {
     "test-results/",
     "**/.logs/",
   );
+  root.gitignore.include("/vendor/turboslide-engine/*/dist");
+  root.gitignore.include("/vendor/turboslide-engine/*/dist/**");
   configureBranding(root);
 
   new SlopConfig(root, {

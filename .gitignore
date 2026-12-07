@@ -98,6 +98,8 @@ packages/demo/.databricks
 .kanna/
 test-results/
 **/.logs/
+!/vendor/turboslide-engine/*/dist
+!/vendor/turboslide-engine/*/dist/**
 /branding/*/
 !/branding/assets/
 /branding/brand-package.json

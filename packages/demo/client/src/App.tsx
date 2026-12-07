@@ -71,31 +71,32 @@ type RouteDef = {
 const docsUrl = (path: string): string =>
   new URL(path, defaultBrandContext.links.documentation).toString();
 
-const BASE_ROUTES: RouteDef[] = [
-  {
-    path: "/presentations",
-    label: "Presentations",
-    description: "Generate, edit, rebrand, present, and export native decks",
-    guide: {
-      summary:
-        "Create one revisioned native presentation, edit it in the embedded shell, switch portable brands without changing content geometry, and export retained artifacts.",
-      unlocks: [
-        "Native editable presentation documents shared by people and agents",
-        "Brand round-trips using portable semantic bindings",
-        "Revision-safe edits, conflicts, undo, preview, and expanded editing",
-        "MCP App and non-UI operation access without a separate presentation service",
-        "Native and self-contained export paths",
-      ],
-      useCases: [
-        "Create an executive roadmap from an agent brief and refine it manually",
-        "Reuse an architecture composition across two customer brands",
-        "Ask an agent to revise one slide after a browser edit",
-        "Open a saved presentation from current or historical chat results",
-      ],
-      docs: [],
-    },
-    element: <Presentations />,
+const PRESENTATIONS_ROUTE: RouteDef = {
+  path: "/presentations",
+  label: "Presentations",
+  description: "Generate, edit, rebrand, present, and export native decks",
+  guide: {
+    summary:
+      "Create one revisioned native presentation, edit it in the embedded shell, switch portable brands without changing content geometry, and export retained artifacts.",
+    unlocks: [
+      "Native editable presentation documents shared by people and agents",
+      "Brand round-trips using portable semantic bindings",
+      "Revision-safe edits, conflicts, undo, preview, and expanded editing",
+      "MCP App and non-UI operation access without a separate presentation service",
+      "Native and self-contained export paths",
+    ],
+    useCases: [
+      "Create an executive roadmap from an agent brief and refine it manually",
+      "Reuse an architecture composition across two customer brands",
+      "Ask an agent to revise one slide after a browser edit",
+      "Open a saved presentation from current or historical chat results",
+    ],
+    docs: [],
   },
+  element: <Presentations />,
+};
+
+const BASE_ROUTES: RouteDef[] = [
   {
     path: "/chat",
     label: "Chat",
@@ -659,6 +660,7 @@ const App = () => {
       },
       element: <Brand value={brandContext} onChange={setBrandContext} />,
     },
+    PRESENTATIONS_ROUTE,
   ];
 
   return (
