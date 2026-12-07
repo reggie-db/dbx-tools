@@ -10,6 +10,26 @@ import {
 } from "../src/support/tool-events.ts";
 
 describe("native persisted tool events", () => {
+  it("retains a presentation reference in historical tool output", () => {
+    const output = {
+      mode: "edit",
+      revision: {
+        presentation: { id: "architecture", revision: 4 },
+      },
+    };
+    const parts: UIMessage["parts"] = [
+      {
+        type: "dynamic-tool",
+        toolCallId: "presentation-open",
+        toolName: "presentation_open",
+        state: "output-available",
+        input: { id: "architecture", mode: "edit" },
+        output,
+      },
+    ];
+    assert.deepEqual(toolEventsFromParts(parts)[0]?.output, output);
+  });
+
   it("projects complete native dynamic-tool input and output", () => {
     const input = { storeId: "store-1" };
     const output = { rows: Array.from({ length: 500 }, (_, index) => ({ index })) };

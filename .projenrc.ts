@@ -68,7 +68,12 @@ const root = new projectJs.DBXToolsNodeProject({
     "projen/test/task-cli.test.ts",
   ],
   // The generator synthesizes itself, so it joins as an external workspace member.
-  extraWorkspaceMembers: ["projen"],
+  extraWorkspaceMembers: [
+    "projen",
+    "vendor/turboslide-engine/schema",
+    "vendor/turboslide-engine/browser",
+    "vendor/turboslide-engine/server",
+  ],
   // Changes to generator ownership and shared branding need a full synthesis.
   // Ordinary package source edits are handled by the focused sync watcher.
   syncResynthPaths: ["branding/brand.yaml", "branding/assets", "projen/src"],

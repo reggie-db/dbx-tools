@@ -136,6 +136,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/shared-presentation",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/shared-search",
       "version": "workspace:*",
       "type": "runtime"
@@ -152,6 +157,11 @@
     },
     {
       "name": "@dbx-tools/ui-mastra",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
+      "name": "@dbx-tools/ui-presentation",
       "version": "workspace:*",
       "type": "runtime"
     },

@@ -142,6 +142,23 @@ describe("scoped Mastra API gate", () => {
       assert.equal(isMastraRequestAllowed("POST", path, withMcp), false, path);
     }
   });
+
+  it("allows only exact registered native MCP server transports", () => {
+    const withNative = {
+      access: "scoped",
+      mcpPath: null,
+      mcpServerIds: new Set(["presentation"]),
+    } as const;
+    assert.equal(isMastraRequestAllowed("POST", "/mcp/presentation/mcp", withNative), true);
+    for (const [method, path] of [
+      ["POST", "/mcp/other/mcp"],
+      ["GET", "/mcp/presentation/mcp"],
+      ["POST", "/mcp/presentation/tools/tool/execute"],
+      ["GET", "/mcp/v0/servers"],
+    ]) {
+      assert.equal(isMastraRequestAllowed(method, path, withNative), false, `${method} ${path}`);
+    }
+  });
 });
 
 describe("stale resume recovery", () => {

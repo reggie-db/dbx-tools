@@ -102,6 +102,7 @@ import {
 import { workflowRoute } from "@mastra/ai-sdk";
 import type { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
+import type { MCPServerBase } from "@mastra/core/mcp";
 import { RequestContext } from "@mastra/core/request-context";
 import type { ServerMCPConfig } from "@mastra/core/server";
 import type { AnyWorkflow } from "@mastra/core/workflows";
@@ -255,6 +256,8 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
   private readonly workflows: Record<string, AnyWorkflow> = {
     ...(this.config.workflows ?? {}),
   };
+  /** Native MCP servers registered before the hosted Mastra instance is built. */
+  private readonly mcpServers: Record<string, MCPServerBase> = {};
   /** Built-in MCP endpoint configuration, or null when disabled. */
   private mcp: ServerMCPConfig | null = null;
   /** Resolved feedback destinations published to server and browser clients. */
@@ -387,6 +390,18 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       },
       /** Registered workflow keys in insertion order. */
       listWorkflows: (): string[] => Object.keys(this.workflows),
+      /** Register a native MCP server before the hosted Mastra instance is built. */
+      registerMCPServer: (key: string, server: MCPServerBase): void => {
+        if (this.mastra) {
+          throw new Error("Mastra MCP servers must be registered before the instance is built");
+        }
+        if (this.mcpServers[key]) {
+          throw new Error(`Mastra MCP server key "${key}" is already registered`);
+        }
+        this.mcpServers[key] = server;
+      },
+      /** Registered native MCP server keys in insertion order. */
+      listMCPServers: (): string[] => Object.keys(this.mcpServers),
       /** Underlying Mastra instance for advanced use (custom routes etc.). */
       getMastra: () => this.mastra,
       /**
@@ -1146,6 +1161,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
         !isMastraRequestAllowed(req.method, req.path, {
           access: this.config.apiAccess ?? "scoped",
           mcpPath: this.mcp?.path ?? null,
+          mcpServerIds: new Set(Object.keys(this.mcpServers)),
         })
       ) {
         res.status(403).json({ error: "Endpoint not exposed to the client (apiAccess=scoped)" });
@@ -1546,6 +1562,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     this.mastra = new Mastra({
       agents: this.built.agents,
       ...(Object.keys(this.workflows).length > 0 ? { workflows: this.workflows } : {}),
+      ...(Object.keys(this.mcpServers).length > 0 ? { mcpServers: this.mcpServers } : {}),
       tools: registeredTools,
       ...(instanceStorage ? { storage: instanceStorage } : {}),
       ...(observability ? { observability } : {}),

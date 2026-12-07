@@ -1,0 +1,47 @@
+# Presentation engine distribution
+
+The `vendor/turboslide-engine` workspace packages are library artifacts built from
+Turboslide commit `61a3e1e6a647ea64f769be2d3fee4210da52fed6`. The source
+repository and patches are recorded in `vendor/turboslide-engine/source.json` and
+`patches/`. The build archives the pinned
+commit, applies the patch, installs through the configured Bun registry, and
+bundles selected native entrypoints. It does not use uncommitted source changes.
+
+The three artifacts deliberately have different consumers:
+
+| Artifact | Consumer | Contents |
+| --- | --- | --- |
+| `presentation-engine-schema` | shared, Node, browser | Native deck, mutation, reducer, and validation entrypoints with declarations |
+| `presentation-engine-browser` | UI only | Native slide render and editor primitives |
+| `presentation-engine-server` | Node only | Native PPTX, scene extraction, and PDF builders |
+
+The narrow fork patch adds optional theme-bundle and font-source injection to
+native scene/PDF rendering and passes the existing native asset resolver
+through those exports. The existing browser-injection option remains
+unchanged. The native renderer and export algorithms remain
+upstream-owned. Do not import Studio, Chrome, local stores, rooms, account
+handling, or upstream CLI modules. The browser artifact currently includes
+`@paper-design/shaders` because the upstream editor imports its material mount;
+shader documents remain outside the supported embedded presentation subset.
+
+To update, inspect the new upstream source, license notices, export signatures,
+and transitive browser imports; update the pin and rebase the patch. Then run:
+
+```sh
+bun scripts/presentation-engine/build.ts --source /path/to/clean/Turboslide
+bun scripts/presentation-engine/test-packed.ts
+bun scripts/presentation-engine/test-boundaries.ts
+```
+
+The source argument must point at the pinned commit; it is archived rather
+than used as a runtime dependency. Without it, the build clones the pinned
+source. Run `bunx projen` and the affected package builds after refreshing the
+artifacts. The packed-consumer test installs tarballs into an unrelated
+temporary project, so it detects missing runtime files and declaration exports.
+
+The upstream MIT license and its full third-party notices travel with each
+artifact. Those notices include independent font and icon licenses, such as
+Inter (SIL OFL) and Heroicons (MIT). The artifacts do not bundle the upstream
+font or artwork asset directories; host-provided brand assets need their own
+redistribution and embedding authorization. Do not assume that a brand's
+proprietary logo or font can be included in a published package or export.

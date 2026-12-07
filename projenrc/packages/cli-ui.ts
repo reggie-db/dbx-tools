@@ -8,6 +8,14 @@ import type { PackageSpec } from "../package-spec.ts";
 /** CLI, UI, and demo package dependency and metadata specifications. */
 export const CLI_UI_PACKAGE_SPECS = [
   {
+    identifier: "ui-presentation",
+    tag: "ui",
+    description: "Browser-only presentation editor and MCP App guest",
+    workspaceDeps: ["shared-presentation", "presentation-engine-browser"],
+    devCatalogDeps: ["@modelcontextprotocol/ext-apps"],
+    catalogDeps: ["@databricks/appkit-ui", "lucide-react", "zod"],
+  },
+  {
     identifier: "cli-args",
     tag: "cli",
     description: "Commander argument generation from Zod object schemas for dbx-tools CLIs",
@@ -122,6 +130,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "@databricks/appkit-ui",
       "@mastra/client-js",
       "@mastra/core",
+      "@modelcontextprotocol/ext-apps",
       "@tailwindcss/typography",
       "@tanstack/react-table",
       "ai",
@@ -165,10 +174,12 @@ export const CLI_UI_PACKAGE_SPECS = [
       "shared-email-template",
       "shared-generator",
       "shared-mastra",
+      "shared-presentation",
       "shared-search",
       "ui",
       "ui-lakebox",
       "ui-mastra",
+      "ui-presentation",
       "tunnel",
     ],
     catalogDeps: ["@mastra/core", "lucide-react", "react-router-dom", "sharp", "tw-shimmer", "zod"],

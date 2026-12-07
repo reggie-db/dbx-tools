@@ -5,6 +5,13 @@ import type { PackageSpec } from "../package-spec.ts";
 /** Shared package dependency and metadata specifications. */
 export const SHARED_PACKAGE_SPECS = [
   {
+    identifier: "shared-presentation",
+    tag: "shared",
+    description: "Browser-safe presentation contracts and semantic layout definitions",
+    workspaceDeps: ["shared-core", "presentation-engine-schema"],
+    catalogDeps: ["zod"],
+  },
+  {
     identifier: "shared-core",
     tag: "shared",
     description: "Browser-safe utility foundation for dbx-tools packages",

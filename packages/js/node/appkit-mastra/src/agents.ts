@@ -1551,6 +1551,11 @@ function toolkitEntriesToMastraTools(
  */
 function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolProvider): Tool {
   const annotations = entry.annotations ?? entry.def.annotations;
+  const mcpMeta = (
+    entry.def as unknown as {
+      mcp?: { _meta?: Record<string, unknown> };
+    }
+  ).mcp?._meta;
   const effect = annotations?.effect;
   const requiresApproval = effect === "destructive" || annotations?.destructive === true;
   return createTool({
@@ -1558,14 +1563,19 @@ function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolPro
     description: entry.def.description,
     ...(entry.def.parameters ? { inputSchema: entry.def.parameters as never } : {}),
     ...(requiresApproval ? { requireApproval: true } : {}),
-    ...(annotations
+    ...(annotations || mcpMeta
       ? {
           mcp: {
-            annotations: {
-              readOnlyHint: effect === "read" || annotations.readOnly === true,
-              destructiveHint: effect === "destructive" || annotations.destructive === true,
-              idempotentHint: annotations.idempotent,
-            },
+            ...(annotations
+              ? {
+                  annotations: {
+                    readOnlyHint: effect === "read" || annotations.readOnly === true,
+                    destructiveHint: effect === "destructive" || annotations.destructive === true,
+                    idempotentHint: annotations.idempotent,
+                  },
+                }
+              : {}),
+            ...(mcpMeta ? { _meta: mcpMeta } : {}),
           },
         }
       : {}),

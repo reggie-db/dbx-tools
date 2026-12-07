@@ -1,0 +1,125 @@
+diff --git a/packages/export/src/pdf/build.ts b/packages/export/src/pdf/build.ts
+--- a/packages/export/src/pdf/build.ts
++++ b/packages/export/src/pdf/build.ts
+@@ -45,6 +45,8 @@
+ import { pdfPageCount, pdfPageSize, printPdf } from '@turboslide/headless/pdf';
+ import { waitForReady } from '@turboslide/headless/ready';
+ import { renderDeck } from '@turboslide/render/deck';
++import type { RenderDeckOptions, ThemeBundle } from '@turboslide/render/deck';
++import type { FontSrc } from '@turboslide/render/fonts';
+ import { PRINT_PAGE_PT, PRINT_SCALE, renderPrintDocument } from '@turboslide/render/print';
+ import { loadThemeBundle } from '@turboslide/render/theme-node';
+ import type { DeckDocument } from '@turboslide/schema/deck';
+@@ -80,6 +82,9 @@
+   deckDir: string;
+   document: DeckDocument;
+   outDir: string;
++  bundle?: ThemeBundle;
++  fontSrc?: FontSrc;
++  assetSrc?: RenderDeckOptions['assetSrc'];
+   /** The appearance; the deck's `defaults.appearance` when absent. */
+   theme?: Theme;
+   /** A subset of the play list, in deck order. */
+@@ -181,7 +186,7 @@
+   const { deck, slides } = options.document;
+   const theme = options.theme ?? deckAppearance(deck);
+   await mkdir(options.outDir, { recursive: true });
+-  const bundle = loadThemeBundle();
++  const bundle = options.bundle ?? loadThemeBundle();
+   const assetBase = fileUrl(options.deckDir, true);
+   const { play, ids, omitted } = playList(options.document, options);
+   if (ids.length === 0) throw new RangeError('exportPdf: every selected slide is skipped');
+@@ -191,10 +196,11 @@
+     slideIds: ids,
+     includeSkipped: options.includeSkipped,
+     assetBase,
++    assetSrc: options.assetSrc,
+     title: `${deck.title} (${theme})`,
+     // the catalog faces the deck uses ride inside the pages as data URIs (docs/archive/rounds/PRODUCT.md 4.2,
+     // 4.5; build/b5.md R6): the headless page draws the face and the PDF embeds its subset
+-    fontSrc: (id, file) => fontFileDataUri(id, file.file),
++    fontSrc: options.fontSrc ?? ((id, file) => fontFileDataUri(id, file.file)),
+     deckSlides: Object.values(slides),
+   });
+   const tmp = await mkdtemp(join(tmpdir(), 'turboslide-pdf-'));
+@@ -252,6 +258,8 @@
+             ids,
+             theme,
+             bundle,
++            fontSrc: options.fontSrc,
++            assetSrc: options.assetSrc,
+             assetBase,
+             launched,
+             outDir: join(options.outDir, 'pdf-verify'),
+@@ -398,6 +406,8 @@
+   ids: string[];
+   theme: Theme;
+   bundle: ReturnType<typeof loadThemeBundle>;
++  fontSrc?: FontSrc;
++  assetSrc?: RenderDeckOptions['assetSrc'];
+   assetBase: string;
+   launched: LaunchedBrowser;
+   outDir: string;
+@@ -431,15 +441,16 @@
+   const surface = renderDeck(deck, Object.values(slides), {
+     theme: input.theme,
+     bundle: input.bundle,
+     chrome: true,
+     assetBase: input.assetBase,
++    assetSrc: input.assetSrc,
+     blockAttrs: false,
+     gtWord: true,
+     present: true,
+     slideIds: input.ids,
+     numbering: input.play,
+     title: `${deck.title} (${input.theme})`,
+-    fontSrc: (id, file) => fontFileDataUri(id, file.file),
++    fontSrc: input.fontSrc ?? ((id, file) => fontFileDataUri(id, file.file)),
+     deckSlides: Object.values(slides),
+   });
+   const doc = await writeTempDocument(surface.html, `surface-${input.theme}.html`, input.tmp);
+diff --git a/packages/export/src/scene/extract.ts b/packages/export/src/scene/extract.ts
+--- a/packages/export/src/scene/extract.ts
++++ b/packages/export/src/scene/extract.ts
+@@ -37,5 +37,7 @@
+ import { fontFileDataUri } from '@turboslide/fonts/catalog-node';
+ import { loadPurifierFor } from '@turboslide/render/sanitize/html';
+ import { renderDeck } from '@turboslide/render/deck';
++import type { RenderDeckOptions, ThemeBundle } from '@turboslide/render/deck';
++import type { FontSrc } from '@turboslide/render/fonts';
+ import { loadThemeBundle } from '@turboslide/render/theme-node';
+ import { openSheetPage, SHEET } from '@turboslide/headless/context';
+@@ -214,5 +216,8 @@
+   document: DeckDocument;
+   themes: Theme[];
+   mode: ExportMode;
++  bundle?: ThemeBundle;
++  fontSrc?: FontSrc;
++  assetSrc?: RenderDeckOptions['assetSrc'];
+   /** Slide ids to export, in deck order; default every slide. */
+   slideIds?: string[];
+@@ -397,6 +402,6 @@
+   // carries the text and the render surface's runtime shows it, so nothing is written by hand
+   const play = options.numbering ?? order;
+   const total = play.length;
+-  const bundle = loadThemeBundle();
++  const bundle = options.bundle ?? loadThemeBundle();
+   const assetBase = fileUrl(options.deckDir, true);
+   const tmp = await mkdtemp(join(tmpdir(), 'turboslide-export-'));
+@@ -416,6 +421,7 @@
+         bundle,
+         chrome: true,
+         assetBase,
++        assetSrc: options.assetSrc,
+         blockAttrs: true,
+         gtWord: true,
+         present: true,
+@@ -426,7 +432,7 @@
+         // 4.2, the export capture fix of VERIFICATION-5 finding 5): the headless page draws the
+         // face, so the Editable text export names it in a:latin typeface and the PDF embeds the
+         // subset; a deck set in Inter alone emits nothing here
+-        fontSrc: (id, file) => fontFileDataUri(id, file.file),
++        fontSrc: options.fontSrc ?? ((id, file) => fontFileDataUri(id, file.file)),
+         deckSlides: Object.values(slides),
+       });
+       warnings.push(...rendered.warnings.map((w) => `render [${theme}]: ${w}`));

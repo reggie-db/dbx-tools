@@ -472,6 +472,8 @@ export interface MastraApiGateOptions {
   access: "scoped" | "full";
   /** Exact mount-relative path of the built-in MCP endpoint, or null when disabled. */
   mcpPath: string | null;
+  /** Native MCP server ids registered on the hosted Mastra instance. */
+  mcpServerIds?: ReadonlySet<string>;
 }
 
 /**
@@ -530,6 +532,10 @@ export function isMastraRequestAllowed(
   if (p === "/route" || p.startsWith("/route/")) return true;
   if (opts.mcpPath && p === opts.mcpPath) return true;
   const m = method.toUpperCase();
+  const nativeMcp = p.match(/^\/mcp\/([^/]+)\/mcp$/);
+  if (m === "POST" && nativeMcp && opts.mcpServerIds?.has(decodeURIComponent(nativeMcp[1]!))) {
+    return true;
+  }
   if (m === "POST" && AGENT_CHAT.test(p)) return true;
   if (m === "GET" && AGENT_CHAT_RUN.test(p)) return true;
   if (m === "POST" && AGENT_CHAT_RUN_ABORT.test(p)) return true;

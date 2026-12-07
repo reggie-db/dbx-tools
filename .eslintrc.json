@@ -32,6 +32,9 @@
           "tsconfig.json",
           "packages/js/**/tsconfig.json",
           "projen/tsconfig.json",
+          "vendor/turboslide-engine/schema/tsconfig.json",
+          "vendor/turboslide-engine/browser/tsconfig.json",
+          "vendor/turboslide-engine/server/tsconfig.json",
           "packages/demo/tsconfig.client.json",
           "packages/demo/tsconfig.server.json"
         ],
@@ -51,6 +54,9 @@
     "packages/js/**/index*.ts",
     "**/src/generated/**",
     "projen/index*.ts",
+    "vendor/turboslide-engine/schema/index*.ts",
+    "vendor/turboslide-engine/browser/index*.ts",
+    "vendor/turboslide-engine/server/index*.ts",
     "packages/demo/index*.ts",
     "packages/demo/client/vite.config.ts",
     "**/dev.ts",
@@ -321,6 +327,27 @@
                 "group": [
                   "@dbx-tools/appkit-model-gateway",
                   "@dbx-tools/appkit-model-gateway/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/js/node/appkit-presentation/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/appkit-presentation",
+                  "@dbx-tools/appkit-presentation/**"
                 ],
                 "message": "Use relative imports within this package."
               }
@@ -709,6 +736,27 @@
     },
     {
       "files": [
+        "packages/js/node/presentation/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/presentation",
+                  "@dbx-tools/presentation/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/js/node/search/**/*.{ts,tsx}"
       ],
       "rules": {
@@ -1024,6 +1072,27 @@
     },
     {
       "files": [
+        "packages/js/shared/presentation/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/shared-presentation",
+                  "@dbx-tools/shared-presentation/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/js/shared/search/**/*.{ts,tsx}"
       ],
       "rules": {
@@ -1108,6 +1177,27 @@
     },
     {
       "files": [
+        "packages/js/ui/presentation/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/ui-presentation",
+                  "@dbx-tools/ui-presentation/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "projen/**/*.{ts,tsx}"
       ],
       "rules": {
@@ -1119,6 +1209,69 @@
                 "group": [
                   "@dbx-tools/projen",
                   "@dbx-tools/projen/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "vendor/turboslide-engine/schema/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/presentation-engine-schema",
+                  "@dbx-tools/presentation-engine-schema/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "vendor/turboslide-engine/browser/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/presentation-engine-browser",
+                  "@dbx-tools/presentation-engine-browser/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "vendor/turboslide-engine/server/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/presentation-engine-server",
+                  "@dbx-tools/presentation-engine-server/**"
                 ],
                 "message": "Use relative imports within this package."
               }

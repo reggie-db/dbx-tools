@@ -1,0 +1,25 @@
+{
+  "name": "@dbx-tools/presentation-engine-server",
+  "version": "0.11.36",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    "./pptx/build": "./dist/pptx/build.js",
+    "./scene/extract": "./dist/scene/extract.js",
+    "./pdf/build": "./dist/pdf/build.js"
+  },
+  "dependencies": {
+    "dompurify": "3.4.16",
+    "jsdom": "26.1.0",
+    "jszip": "3.10.2",
+    "playwright-core": "1.62.1",
+    "pptxgenjs": "4.0.1",
+    "sharp": "0.35.5",
+    "zod": "4.6.7"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ]
+}

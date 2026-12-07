@@ -47,6 +47,7 @@
     "@dbx-tools/ui": "workspace:*",
     "@mastra/client-js": "catalog:",
     "@mastra/core": "catalog:",
+    "@modelcontextprotocol/ext-apps": "catalog:",
     "@tailwindcss/typography": "catalog:",
     "@tanstack/react-table": "catalog:",
     "ai": "catalog:",

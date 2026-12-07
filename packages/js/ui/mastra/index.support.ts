@@ -10,6 +10,7 @@ export * as download from "./src/support/download.ts";
 export * as exportModule from "./src/support/export.ts";
 export * as genieClient from "./src/support/genie-client.ts";
 export * as mastraClient from "./src/support/mastra-client.ts";
+export * as mcpAppHost from "./src/support/mcp-app-host.ts";
 export * as modelSelection from "./src/support/model-selection.ts";
 export * as requestContext from "./src/support/request-context.ts";
 export * as statementPresentation from "./src/support/statement-presentation.ts";
@@ -31,6 +32,8 @@ export type { ExportFormat, ExportBrand, EmbedResolver, ExportChatOptions } from
 export { GenieChatClient, useGenieDiagnosticLink } from "./src/support/genie-client.ts";
 export { MastraChatRequestError, MastraPluginClient, useMastraConfig, useMastraClient, useMastraMlflowExperiment, useMastraModels, useMastraDefaultModel, useMastraSuggestions, useMastraThreads, useChartFetch, useStatementFetch, useVisualizationFetch } from "./src/support/mastra-client.ts";
 export type { MastraStreamResponse, MastraMemoryThread, ByIdFetchState } from "./src/support/mastra-client.ts";
+export { MCPAppHost } from "./src/support/mcp-app-host.ts";
+export type { MCPAppHostOptions } from "./src/support/mcp-app-host.ts";
 export { messageTextFromParts } from "./src/support/message-text.ts";
 export { defaultReasoningEffort, modelStorageKey, readStoredModel, storeSelectedModel } from "./src/support/model-selection.ts";
 export { snapshotRequestContext } from "./src/support/request-context.ts";

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { MCPServerBase } from "@mastra/core/mcp";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
 import { MastraPlugin } from "../src/plugin.ts";
@@ -32,5 +33,14 @@ describe("Mastra workflow registration", () => {
       () => exports.registerWorkflow("first", workflow("duplicate")),
       /already registered/,
     );
+  });
+
+  it("accepts deferred native MCP servers before startup", () => {
+    const plugin = new MastraPlugin({});
+    const exports = plugin.exports();
+    const server = { id: "presentation" } as unknown as MCPServerBase;
+    exports.registerMCPServer("presentation", server);
+    assert.deepEqual(exports.listMCPServers(), ["presentation"]);
+    assert.throws(() => exports.registerMCPServer("presentation", server), /already registered/);
   });
 });

@@ -17,7 +17,12 @@ describe("Zod AppKit operations", () => {
           .strict()
           .describe("Look up one record.")
           .meta({
-            appkitTool: { agentTool: true, effect: "read", requiresUserContext: true },
+            appkitTool: {
+              agentTool: true,
+              effect: "read",
+              requiresUserContext: true,
+              uiResourceUri: "ui://presentation/editor",
+            },
           }),
         execute: ({ id }) => ({ id }),
       },
@@ -50,6 +55,14 @@ describe("Zod AppKit operations", () => {
       effect: "read",
       requiresUserContext: true,
     });
+    assert.deepEqual(
+      (
+        registry.lookup as unknown as {
+          mcp?: { _meta?: { ui?: { resourceUri?: string } } };
+        }
+      ).mcp?._meta?.ui,
+      { resourceUri: "ui://presentation/editor" },
+    );
     assert.deepEqual(definitions[1]?.annotations, {
       effect: "write",
       destructive: true,

@@ -101,6 +101,11 @@
       "type": "runtime"
     },
     {
+      "name": "@modelcontextprotocol/ext-apps",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@tailwindcss/typography",
       "version": "catalog:",
       "type": "runtime"

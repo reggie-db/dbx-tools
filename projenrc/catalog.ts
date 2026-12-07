@@ -30,6 +30,7 @@ export const CATALOG: Catalog = {
   "@mastra/express": "1.5.30",
   "@mastra/fastembed": "1.4.0",
   "@mastra/mcp": "2.11.0",
+  "@modelcontextprotocol/ext-apps": "2.0.3",
   "@mastra/memory": "1.41.3",
   "@mastra/observability": "1.24.3",
   "@mastra/otel-bridge": "1.6.2",

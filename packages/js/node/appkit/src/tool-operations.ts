@@ -17,6 +17,8 @@ export interface AppKitToolMeta extends Readonly<
   readonly agentTool?: boolean;
   /** Require human approval before execution. */
   readonly approval?: boolean;
+  /** Standard MCP Apps resource linked to this tool and its successful results. */
+  readonly uiResourceUri?: string;
 }
 
 /** Shape placed in a Zod schema's `.meta()` value. */
@@ -54,27 +56,26 @@ export function toolRegistryFromOperations(
       if (!description) {
         throw new TypeError(`AppKit operation ${name} requires a Zod schema description`);
       }
-      return [
-        [
-          name,
-          defineTool({
-            description,
-            schema: operation.schema,
-            annotations: {
-              effect,
-              ...(approval ? { destructive: true } : {}),
-              ...(tool.requiresUserContext === undefined
-                ? {}
-                : { requiresUserContext: tool.requiresUserContext }),
-              ...(tool.idempotent === undefined ? {} : { idempotent: tool.idempotent }),
-            },
-            ...(tool.autoInheritable === undefined
-              ? {}
-              : { autoInheritable: tool.autoInheritable }),
-            execute: (input, signal) => operation.execute(operation.schema.parse(input), signal),
-          }),
-        ],
-      ];
+      const definition = defineTool({
+        description,
+        schema: operation.schema,
+        annotations: {
+          effect,
+          ...(approval ? { destructive: true } : {}),
+          ...(tool.requiresUserContext === undefined
+            ? {}
+            : { requiresUserContext: tool.requiresUserContext }),
+          ...(tool.idempotent === undefined ? {} : { idempotent: tool.idempotent }),
+        },
+        ...(tool.autoInheritable === undefined ? {} : { autoInheritable: tool.autoInheritable }),
+        execute: (input, signal) => operation.execute(operation.schema.parse(input), signal),
+      });
+      if (tool.uiResourceUri) {
+        Object.assign(definition, {
+          mcp: { _meta: { ui: { resourceUri: tool.uiResourceUri } } },
+        });
+      }
+      return [[name, definition]];
     }),
   );
 }

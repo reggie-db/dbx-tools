@@ -11,6 +11,7 @@ packages:
   - packages/js/node/appkit-mastra
   - packages/js/node/appkit-memory
   - packages/js/node/appkit-model-gateway
+  - packages/js/node/appkit-presentation
   - packages/js/node/appkit-tunnel
   - packages/js/node/appkit-web-search
   - packages/js/node/auth
@@ -29,6 +30,7 @@ packages:
   - packages/js/node/model-protocol
   - packages/js/node/path
   - packages/js/node/postgres
+  - packages/js/node/presentation
   - packages/js/node/search
   - packages/js/node/tunnel
   - packages/js/shared/appkit
@@ -44,11 +46,16 @@ packages:
   - packages/js/shared/mastra
   - packages/js/shared/model
   - packages/js/shared/model-gateway
+  - packages/js/shared/presentation
   - packages/js/shared/search
   - packages/js/ui/appkit
   - packages/js/ui/lakebox
   - packages/js/ui/mastra
+  - packages/js/ui/presentation
   - projen
+  - vendor/turboslide-engine/browser
+  - vendor/turboslide-engine/schema
+  - vendor/turboslide-engine/server
 catalog:
   react: 19.3.1
   react-dom: 19.3.1
@@ -95,6 +102,7 @@ catalog:
   "@mastra/express": 1.5.30
   "@mastra/fastembed": 1.4.0
   "@mastra/mcp": 2.11.0
+  "@modelcontextprotocol/ext-apps": 2.0.3
   "@mastra/memory": 1.41.3
   "@mastra/observability": 1.24.3
   "@mastra/otel-bridge": 1.6.2
