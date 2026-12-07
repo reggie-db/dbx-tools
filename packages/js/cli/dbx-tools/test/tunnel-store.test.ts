@@ -178,16 +178,14 @@ describe("tunnel route storage", () => {
     const store = await openTunnelStore(tunnelStoreConfig(file));
     const database = new DatabaseSync(file);
     try {
-      database
-        .prepare("INSERT INTO tunnel_routes (subdomain, value) VALUES (?, ?)")
-        .run(
-          "legacy",
-          JSON.stringify({
-            subdomain: "legacy",
-            appPort: 8000,
-            projectDir: "/tmp/unused-project",
-          }),
-        );
+      database.prepare("INSERT INTO tunnel_routes (subdomain, value) VALUES (?, ?)").run(
+        "legacy",
+        JSON.stringify({
+          subdomain: "legacy",
+          appPort: 8000,
+          projectDir: "/tmp/unused-project",
+        }),
+      );
 
       assert.deepEqual(await store.route("legacy"), {
         subdomain: "legacy",
