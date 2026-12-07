@@ -42,7 +42,9 @@ class RequestPermit(Protocol):
     """Caller-owned reservation; retain its identity for ledger reconciliation."""
 
     @property
-    def id(self) -> str: ...
+    def id(self) -> str:
+        """Return the ledger reservation identity used during settlement."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -69,9 +71,13 @@ class RequestOutcome:
 class RequestAccountant(Protocol):
     """A consumer's budget ledger; these callbacks never cross Node bindings."""
 
-    async def admit(self, intent: RequestIntent) -> RequestPermit: ...
+    async def admit(self, intent: RequestIntent) -> RequestPermit:
+        """Reserve capacity before an individual provider request is sent."""
+        ...
 
-    async def settle(self, permit: RequestPermit, outcome: RequestOutcome) -> None: ...
+    async def settle(self, permit: RequestPermit, outcome: RequestOutcome) -> None:
+        """Reconcile a reservation with the observed request outcome and usage."""
+        ...
 
 
 class AccountingAdmissionError(RuntimeError):
@@ -161,6 +167,7 @@ class RequestTracker:
     async def operation(
         self, kind: RequestKind, *, prompt_name: str | None = None, group_id: str | None = None
     ) -> AsyncIterator[None]:
+        """Correlate native model work and stop its admissions when the scope ends."""
         if self._closing:
             raise AccountingAdmissionError("Model request tracker is closing")
         operation = _Operation(kind=kind, prompt_name=prompt_name, group_id=group_id)
@@ -181,6 +188,7 @@ class RequestTracker:
 
     @asynccontextmanager
     async def phase(self) -> AsyncIterator[None]:
+        """Track one native parsing phase and drain settlement before it exits."""
         operation = _OPERATION.get()
         if operation is None:
             raise RuntimeError("Accounted model phase requires an operation")
@@ -261,6 +269,7 @@ class RequestTracker:
     async def send(
         self, send: Callable[[httpx.Request], Awaitable[httpx.Response]], request: httpx.Request
     ) -> httpx.Response:
+        """Admit and observe one HTTP attempt within the active native phase."""
         phase = _PHASE.get()
         if phase is None:
             raise AccountingAdmissionError(
@@ -337,12 +346,14 @@ class AccountingTransport(httpx.AsyncBaseTransport):
         self.tracker = tracker
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        """Dispatch the HTTPX request through the active accounting tracker."""
         return await self.tracker.send(self._send, request)
 
     async def _send(self, request: httpx.Request) -> httpx.Response:
         return await self.client.send(request, stream=True)
 
     async def aclose(self) -> None:
+        """Close the inner HTTP client and its owned connection pool."""
         await self.client.aclose()
 
 

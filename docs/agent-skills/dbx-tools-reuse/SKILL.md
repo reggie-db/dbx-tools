@@ -2,7 +2,7 @@
 name: dbx-tools-reuse
 description: Enforce owning-library-first reuse of current @dbx-tools packages, Projen, and installed frameworks before adding or reviewing types, schemas, options, generators, wrappers, helpers, dependencies, workflows, or Databricks integration code. Use for work in github-reggie-db and for new Bun-first TypeScript or polyglot repositories.
 metadata:
-  version: "0.11.30"
+  version: "0.11.31"
 ---
 
 # dbx-tools reuse

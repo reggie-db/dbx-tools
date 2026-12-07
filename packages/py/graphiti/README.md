@@ -356,10 +356,14 @@ async def reconcile_inventory(driver):
         scope="inventory/current",
         idempotency_key="inventory-v1",
         reference_time=observed_at,
-        nodes=[EntityNode(
-            uuid="asset-1", group_id=projection.group_id,
-            name="sales", created_at=observed_at,
-        )],
+        nodes=[
+            EntityNode(
+                uuid="asset-1",
+                group_id=projection.group_id,
+                name="sales",
+                created_at=observed_at,
+            )
+        ],
         provenance={"source_version": "v1"},
     )
     membership = await projection.get_membership("inventory/current")

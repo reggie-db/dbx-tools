@@ -107,6 +107,7 @@ class ProjectionStore:
         return {(row["scope"], row["kind"], row["object_uuid"]) for row in rows}
 
     async def replace_membership(self, scope: str, desired: set[tuple[str, str]]) -> None:
+        """Replace a scope's membership using the caller-owned transaction."""
         await self.client.execute(
             "DELETE FROM graphiti_projection_membership WHERE realm = $1 AND scope = $2",
             self.realm,
@@ -122,6 +123,7 @@ class ProjectionStore:
             )
 
     async def receipt(self, key: str, adapter: TypeAdapter[_Receipt]) -> _Receipt | None:
+        """Validate a saved lifecycle receipt or erasure tombstone for the key."""
         rows = await self.client.fetch(
             "SELECT receipt FROM graphiti_projection_receipts "
             "WHERE realm_digest = $1 AND key_digest = $2 UNION ALL "
@@ -140,6 +142,7 @@ class ProjectionStore:
         )
 
     async def save_receipt(self, key: str, receipt: LifecycleAcknowledgement) -> None:
+        """Persist an acknowledgement in its lifecycle or erasure receipt table."""
         table = (
             "graphiti_erasure_tombstones"
             if isinstance(receipt, ErasureReceipt)
@@ -153,6 +156,7 @@ class ProjectionStore:
         )
 
     async def erase_history(self, policy: HistoryPolicy) -> None:
+        """Purge realm history or retain only the receipt reconciliation digests."""
         for table in ("graphiti_projection_receipts", "graphiti_erasure_tombstones"):
             if policy == "purge":
                 await self.client.execute(
