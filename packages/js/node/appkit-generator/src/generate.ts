@@ -501,7 +501,7 @@ async function brandIconCandidates(research: BrandResearch): Promise<BrandIconCa
 async function selectBrandIcon(
   input: BrandIconSelectionInput,
   signal?: AbortSignal,
-): Promise<BrandResearchVisualImage | undefined> {
+): ReturnType<BrandIconSelector> {
   const decision = await generateStructured({
     id: "brand-icon-selector",
     instructions: [
