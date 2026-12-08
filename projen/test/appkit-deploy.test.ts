@@ -222,8 +222,10 @@ it("runs validation and deployment from the configured application directory", a
       assert.ok(cwd.endsWith("packages/app"));
       const manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as {
         dependencies: Record<string, string>;
+        overrides: Record<string, string>;
       };
       assert.match(manifest.dependencies["@fixture/shared"]!, /^file:\.\/vendor\/npm\/.+\.tgz$/);
+      assert.equal(manifest.overrides["@fixture/shared"], "$@fixture/shared");
       assert.equal(existsSync(join(cwd, "vendor/npm")), true);
       return { exitCode: 0 };
     },

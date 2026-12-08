@@ -79,6 +79,7 @@ it("vendors the transitive runtime closure when the application uses workspace p
     packages = result.packages;
     const manifest = JSON.parse(readFileSync(join(stage, "packages/app/package.json"), "utf8")) as {
       dependencies: Record<string, string>;
+      overrides: Record<string, string>;
     };
     assert.match(
       manifest.dependencies["@fixture/shared"]!,
@@ -88,6 +89,8 @@ it("vendors the transitive runtime closure when the application uses workspace p
       manifest.dependencies["@fixture/core"]!,
       /^file:\.\/vendor\/npm\/.+-[0-9a-f]{16}\.tgz$/,
     );
+    assert.equal(manifest.overrides["@fixture/shared"], "$@fixture/shared");
+    assert.equal(manifest.overrides["@fixture/core"], "$@fixture/core");
     assert.equal(
       readdirSync(join(stage, "packages/app/vendor/npm")).filter((file) => file.endsWith(".tgz"))
         .length,

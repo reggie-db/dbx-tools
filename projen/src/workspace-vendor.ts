@@ -104,7 +104,12 @@ export function vendorWorkspaceDependencies(
   const stagedManifestPath = join(stagedApplication, "package.json");
   const stagedManifest = readJsonFileSync(stagedManifestPath) as Record<string, unknown>;
   const dependencies = isRecord(stagedManifest.dependencies) ? stagedManifest.dependencies : {};
+  const overrides = isRecord(stagedManifest.overrides) ? stagedManifest.overrides : {};
   stagedManifest.dependencies = { ...dependencies, ...links };
+  stagedManifest.overrides = {
+    ...overrides,
+    ...Object.fromEntries(Object.keys(links).map((name) => [name, `$${name}`])),
+  };
   chmodSync(stagedManifestPath, statSync(stagedManifestPath).mode | 0o200);
   writeJsonFileSync(stagedManifestPath, stagedManifest);
   _includeVendorArchives(stagedApplication);
