@@ -15,3 +15,5 @@ export const PUBLICATION_WAIT_TIMEOUT_SECONDS = 20 * 60;
 export const PUBLICATION_WAIT_INTERVAL_SECONDS = 5;
 /** Maximum duration of one public registry request before the next poll can proceed. */
 export const PUBLICATION_REQUEST_TIMEOUT_SECONDS = 10;
+/** Maximum duration of one loopback registry request, including proxy uplink work. */
+export const LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS = 3 * 60;

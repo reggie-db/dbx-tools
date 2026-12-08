@@ -24,6 +24,7 @@ const PACKAGE_VERSION = readWorkspaceVersion(fileURLToPath(new URL("..", import.
 const project = new typescript.TypeScriptProject({
   name: "@dbx-tools/projen",
   defaultReleaseBranch: "main",
+  npmAccess: javascript.NpmAccess.PUBLIC,
   // A member of the single bun workspace. No nested `pnpm-workspace.yaml` marker is
   // needed - bun resolves the `workspace:*` sibling deps from the root install.
   packageManager: NodePackageManager.BUN,

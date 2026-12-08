@@ -77,7 +77,7 @@ export { moduleStatements, moduleExports, publicFunctionExports, publicNamespace
 export type { ModuleStatement, ModuleExport, PublicFunctionExport, PublicNamespaceExport } from "./src/module-exports.ts";
 export { applyPublishConfig, packNpmPackage } from "./src/npm-packaging.ts";
 export type { NpmArchiveManifestTransform } from "./src/npm-packaging.ts";
-export { npmReleaseMatches, publishedNpmRelease, isNpmStagedVersionConflict, waitForMatchingNpmRelease, publishNpmArchive, readNpmArchiveManifest, readNpmArchiveIdentity, verifyNpmArchiveRelativeImports, npmArchiveContentDigest } from "./src/npm-release.ts";
+export { npmPublicationRequestTimeoutMs, npmReleaseMatches, publishedNpmRelease, isNpmStagedVersionConflict, waitForMatchingNpmRelease, publishNpmArchive, readNpmArchiveManifest, readNpmArchiveIdentity, verifyNpmArchiveRelativeImports, npmArchiveContentDigest } from "./src/npm-release.ts";
 export type { NpmReleaseIdentity, NpmArchiveManifest, NpmPublishOutcome } from "./src/npm-release.ts";
 export { resolveRepoRoot, repoRoot, DEFAULT_PACKAGE_ROOTS, projectName, toPosix, isGeneratedFile, isModuleFile, isPublicModuleFile, packageDirOfModule, DiscoveredPackage, scanPackages, readPackageManifest, readDbxToolsConfig, recordedPackages, workspaceDependencyNames, workspaceDependencyDirectories } from "./src/packages.ts";
 export type { RecordedPackage, WorkspaceDependencyOptions } from "./src/packages.ts";
@@ -100,7 +100,7 @@ export { PYTHON_NODE_RUNTIME_DISTRIBUTION, PYTHON_NODE_RUNTIME_MODULE, PYTHON_NO
 export type { PythonNodeRuntimeOptions } from "./src/python-node-runtime.ts";
 export { pythonDistributionPaths, publishPythonProjects, buildPythonProjects } from "./src/python-packaging.ts";
 export { pythonProjectInfo, preparePythonProjectForPublication } from "./src/python-release.ts";
-export { RELEASE_WORKFLOW_FILE, RELEASE_INSTALL_ENV, PUBLIC_NPM_REGISTRY_URL, PUBLIC_PYPI_REGISTRY_URL, PUBLICATION_WAIT_TIMEOUT_SECONDS, PUBLICATION_WAIT_INTERVAL_SECONDS, PUBLICATION_REQUEST_TIMEOUT_SECONDS } from "./src/release-context.ts";
+export { RELEASE_WORKFLOW_FILE, RELEASE_INSTALL_ENV, PUBLIC_NPM_REGISTRY_URL, PUBLIC_PYPI_REGISTRY_URL, PUBLICATION_WAIT_TIMEOUT_SECONDS, PUBLICATION_WAIT_INTERVAL_SECONDS, PUBLICATION_REQUEST_TIMEOUT_SECONDS, LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS } from "./src/release-context.ts";
 export { RELEASE_PUBLISH_TARGETS, RELEASE_INSTALL_MODES, ReleaseStepSelectionSchema, releaseStepSelection, releaseTagAnnotation, parseReleaseTagAnnotation, releasePublishesLocally } from "./src/release-options.ts";
 export type { ReleasePublishTarget, ReleaseInstallMode, ReleaseStepSelection, ReleaseSelectionOptions } from "./src/release-options.ts";
 export { NODE_VERSION, RELEASE_VALIDATION_JOB, NPM_BUILD_JOB, PYTHON_BUILD_JOB, DOCS_BUILD_JOB, tryReleaseWorkflow, tryDocsWorkflow, releaseTagPattern, releaseCondition, releaseValidationSteps, nodeReleaseSetupSteps, uvSetupStep, refreshReleaseDocsDependencies, refreshPublicationVerification, DBXToolsRelease } from "./src/release.ts";

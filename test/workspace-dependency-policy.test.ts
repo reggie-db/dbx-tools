@@ -39,7 +39,9 @@ const DEPENDENCY_FIELDS = [
 
 interface PackageManifest {
   readonly name?: string;
+  readonly private?: boolean;
   readonly workspaces?: readonly string[];
+  readonly publishConfig?: { readonly access?: string };
   readonly dependencies?: Readonly<Record<string, string>>;
   readonly devDependencies?: Readonly<Record<string, string>>;
   readonly optionalDependencies?: Readonly<Record<string, string>>;
@@ -85,6 +87,20 @@ const INTERNAL_DEPENDENCY_EXCEPTIONS = new Map<string, string>([
 function readManifest(path: string): PackageManifest {
   return JSON.parse(readFileSync(path, "utf8")) as PackageManifest;
 }
+
+it("declares public access for every publishable scoped package", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const rootManifest = readManifest(resolve(root, "package.json"));
+  for (const workspace of rootManifest.workspaces ?? []) {
+    const manifest = readManifest(resolve(root, workspace, "package.json"));
+    if (manifest.private === true || !manifest.name?.startsWith("@")) continue;
+    assert.equal(
+      manifest.publishConfig?.access,
+      "public",
+      `${manifest.name} must declare publishConfig.access=public for first publication with provenance`,
+    );
+  }
+});
 
 it("uses exact workspace versions for every internal dependency", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));

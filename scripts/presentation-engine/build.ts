@@ -189,6 +189,7 @@ export declare function Editor(props: EditorProps): ReactNode;
           version,
           type: "module",
           license: "MIT",
+          publishConfig: { access: "public" },
           exports,
           dependencies: group.dependencies,
           ...("peerDependencies" in group ? { peerDependencies: group.peerDependencies } : {}),

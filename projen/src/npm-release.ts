@@ -11,8 +11,9 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { npmRegistry, spawn, spawnSync, temporaryDirectorySync } from "@dbx-tools/core";
-import { combineAbortSignals, log, poll, toError } from "@dbx-tools/shared-core";
+import { combineAbortSignals, isLoopbackHost, log, poll, toError } from "@dbx-tools/shared-core";
 import {
+  LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS,
   PUBLIC_NPM_REGISTRY_URL,
   PUBLICATION_REQUEST_TIMEOUT_SECONDS,
   PUBLICATION_WAIT_INTERVAL_SECONDS,
@@ -40,6 +41,15 @@ export interface NpmArchiveManifest {
   readonly publishConfig?: { readonly access?: unknown };
   readonly repository?: unknown;
   readonly version?: string;
+}
+
+/** Default registry request budget, allowing loopback proxies to finish slow uplink reads. */
+export function npmPublicationRequestTimeoutMs(registry: string): number {
+  return (
+    (isLoopbackHost(registry)
+      ? LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS
+      : PUBLICATION_REQUEST_TIMEOUT_SECONDS) * 1_000
+  );
 }
 
 /** Verify that registry metadata represents the exact locally packed release. */
@@ -82,13 +92,12 @@ export async function publishedNpmRelease(
   options: { readonly content?: boolean; readonly timeoutMs?: number } = {},
 ): Promise<NpmReleaseIdentity | undefined> {
   const selectedRegistry = npmReleaseRegistry(registry);
-  const requestSignal = combineAbortSignals(
-    signal,
-    AbortSignal.timeout(options.timeoutMs ?? PUBLICATION_REQUEST_TIMEOUT_SECONDS * 1_000),
-  );
+  const timeoutMs = options.timeoutMs ?? npmPublicationRequestTimeoutMs(selectedRegistry);
+  const requestSignal = (): AbortSignal | undefined =>
+    combineAbortSignals(signal, AbortSignal.timeout(timeoutMs));
   const response = await fetch(registryUrl(selectedRegistry, name, version), {
     headers: { accept: "application/json" },
-    signal: requestSignal,
+    signal: requestSignal(),
   });
   if (response.status === 404) return undefined;
   if (!response.ok) {
@@ -105,7 +114,7 @@ export async function publishedNpmRelease(
   }
   let contentDigest: string | undefined;
   if (options.content !== false && metadata.dist?.tarball) {
-    const archive = await fetch(metadata.dist.tarball, { signal: requestSignal });
+    const archive = await fetch(metadata.dist.tarball, { signal: requestSignal() });
     if (archive.status === 404) return undefined;
     if (!archive.ok) {
       throw new Error(`npm tarball lookup failed for ${name}@${version}: ${archive.status}`);

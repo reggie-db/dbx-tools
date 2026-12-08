@@ -17,6 +17,7 @@ import { after, before, describe, it } from "node:test";
 import { packNpmPackage } from "../src/npm-packaging.ts";
 import {
   isNpmStagedVersionConflict,
+  npmPublicationRequestTimeoutMs,
   npmReleaseMatches,
   publishedNpmRelease,
   publishNpmArchive,
@@ -24,6 +25,10 @@ import {
   verifyNpmArchiveRelativeImports,
   type NpmReleaseIdentity,
 } from "../src/npm-release.ts";
+import {
+  LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS,
+  PUBLICATION_REQUEST_TIMEOUT_SECONDS,
+} from "../src/release-context.ts";
 import { materializeWorkspaceManifest } from "../src/workspace-manifest.ts";
 
 let outdir: string;
@@ -77,6 +82,17 @@ after(() => {
 });
 
 describe("npm release recovery", () => {
+  it("allows loopback registries to finish proxy uplink requests", () => {
+    assert.equal(
+      npmPublicationRequestTimeoutMs("http://127.0.0.1:4873/"),
+      LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS * 1_000,
+    );
+    assert.equal(
+      npmPublicationRequestTimeoutMs("https://registry.npmjs.org/"),
+      PUBLICATION_REQUEST_TIMEOUT_SECONDS * 1_000,
+    );
+  });
+
   it("materializes workspace protocols, catalog entries, and concrete overrides", () => {
     const resolved = materializeWorkspaceManifest(
       {
