@@ -6,7 +6,6 @@ import {
   SelectTrigger,
 } from "@databricks/appkit-ui/react";
 import { getAuthStatus } from "@dbx-tools/shared-auth";
-import { readStoredItem, removeStoredItem, writeStoredItem } from "@dbx-tools/ui/react";
 import {
   ChatComposer,
   ChatView,
@@ -28,7 +27,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { z } from "zod";
+import { readStoredPanes, storePanes, type PaneDescriptor } from "./smart-router-panes.ts";
 
 const SMART_ROUTER_MODEL = "smart-router";
 const AI_DECIDE_MODEL = "ai-decide";
@@ -40,46 +39,8 @@ const FALLBACK_SUGGESTIONS = [
   "Compare optimistic and pessimistic locking, including when you would choose each.",
   "Design a zero-downtime plan to extract authentication from a TypeScript monolith, including rollout, rollback, observability, and data migration.",
 ] as const;
-const PaneDescriptorSchema = z
-  .object({
-    id: z.string().min(1).describe("Stable comparison-pane identifier."),
-    threadId: z.string().min(1).describe("Stable browser-persisted chat thread identifier."),
-    kind: z.enum(["mastra", "genie"]).describe("Comparison chat transport."),
-    title: z.string().min(1).describe("Visible comparison-pane title."),
-    initialModel: z.string().min(1).optional().describe("Initial Mastra model override."),
-  })
-  .strict()
-  .describe("Browser-persisted Models demo chat pane.");
-
-type PaneDescriptor = z.infer<typeof PaneDescriptorSchema>;
-
-const StoredPanesSchema = z
-  .object({
-    version: z.literal(1).describe("Models demo pane storage format version."),
-    panes: z.array(PaneDescriptorSchema).describe("Ordered model comparison panes."),
-  })
-  .strict()
-  .describe("Browser-persisted Models demo layout.");
-
-const PANES_STORAGE_KEY = "dbx-demo-model-panes";
-
 function createPane(descriptor: Omit<PaneDescriptor, "id" | "threadId">): PaneDescriptor {
   return { ...descriptor, id: crypto.randomUUID(), threadId: crypto.randomUUID() };
-}
-
-function readStoredPanes(): PaneDescriptor[] | undefined {
-  try {
-    const serialized = readStoredItem(PANES_STORAGE_KEY);
-    if (!serialized) return undefined;
-    return StoredPanesSchema.parse(JSON.parse(serialized)).panes;
-  } catch {
-    removeStoredItem(PANES_STORAGE_KEY);
-    return undefined;
-  }
-}
-
-function storePanes(panes: readonly PaneDescriptor[]): void {
-  writeStoredItem(PANES_STORAGE_KEY, JSON.stringify({ version: 1, panes }));
 }
 
 type PaneController = {
@@ -210,18 +171,25 @@ const SmartRouter = () => {
     ) {
       return;
     }
-    defaultsInitialized.current = true;
     const modelNames = new Set(models.map(({ name }) => name));
-    const stored = readStoredPanes()?.filter((pane) =>
-      pane.kind === "genie"
-        ? genieAvailable
-        : Boolean(pane.initialModel && modelNames.has(pane.initialModel)),
-    );
-    setPanes(stored ?? defaultPanes(models, genieAvailable, rankedModels));
-    setPanesInitialized(true);
+    let cancelled = false;
+    void readStoredPanes().then((storedPanes) => {
+      if (cancelled) return;
+      defaultsInitialized.current = true;
+      const stored = storedPanes?.filter((pane) =>
+        pane.kind === "genie"
+          ? genieAvailable
+          : Boolean(pane.initialModel && modelNames.has(pane.initialModel)),
+      );
+      setPanes(stored ?? defaultPanes(models, genieAvailable, rankedModels));
+      setPanesInitialized(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [genieAvailable, models, modelsLoading, rankedModels]);
   useEffect(() => {
-    if (panesInitialized) storePanes(panes);
+    if (panesInitialized) void storePanes(panes);
   }, [panes, panesInitialized]);
 
   const registerPane = useCallback((id: string, controller?: PaneController) => {

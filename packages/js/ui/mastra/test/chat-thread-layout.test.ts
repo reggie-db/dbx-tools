@@ -18,6 +18,7 @@ describe("chat thread layout", () => {
         className: "flex-1",
         threads: undefined,
         threadPlacement: "disabled",
+        threadTabsStorageKey: undefined,
         threadBarActions: undefined,
         threadHistoryLeadingActions: undefined,
         threadSidebarHeaderActions: undefined,
@@ -103,6 +104,7 @@ describe("chat thread layout", () => {
     assert.match(html, /overflow-hidden whitespace-nowrap/);
     assert.doesNotMatch(html, /text-overflow/);
     assert.match(html, /data-slot="aui_thread-tab-actions"/);
+    assert.match(html, /data-slot="aui_thread-tab-select"/);
     assert.match(html, /data-slot="aui_thread-tab-scroll-region"/);
     assert.doesNotMatch(html, /bg-gradient-to-l/);
     assert.doesNotMatch(html, /group-hover:opacity-100/);
@@ -110,6 +112,7 @@ describe("chat thread layout", () => {
 
   it("fades only the tab-strip edges with hidden overflow", async () => {
     const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+    const source = await readFile(new URL("../src/react/thread-tabs.tsx", import.meta.url), "utf8");
     assert.match(stylesheet, /data-overflow-left="true"/);
     assert.match(stylesheet, /data-overflow-right="true"/);
     assert.match(stylesheet, /mask-image: linear-gradient/);
@@ -120,6 +123,12 @@ describe("chat thread layout", () => {
     assert.match(stylesheet, /aui_thread-tab[^}]+:has\(:focus-visible\)/s);
     assert.doesNotMatch(stylesheet, /\[data-slot="aui_thread-tab"\][^{\n]*:focus-within/);
     assert.match(stylesheet, /aui_thread-tab-scroll-region/);
+    assert.match(stylesheet, /@media \(max-width: 767px\), \(pointer: coarse\)/);
+    assert.match(stylesheet, /height: 2\.75rem/);
+    assert.match(stylesheet, /min-width: 10rem/);
+    assert.match(stylesheet, /aui_thread-tab-actions[^}]+display: none/s);
+    assert.match(source, /<ContextMenuTrigger asChild>\{tab\}<\/ContextMenuTrigger>/);
+    assert.match(source, /showClose=\{Boolean\(onCloseTab\)\}/);
   });
 
   it("only fades titles that reach the visible or action edge", () => {

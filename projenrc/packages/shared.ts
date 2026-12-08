@@ -70,6 +70,7 @@ export const SHARED_PACKAGE_SPECS = [
     tag: "shared",
     description: "Browser-safe filesystem contract and abstract base for rooted storage backends",
     workspaceDeps: ["shared-core"],
+    catalogDeps: ["zod"],
   },
   {
     identifier: "shared-email",

@@ -30,8 +30,8 @@ export { AppKitCacheStorage, loadPersistentStorage, softenInitialize, probeStora
 export type { AppKitCacheStorageOptions, PersistentStorageBase } from "./src/cache-storage.ts";
 export { responseAbortSignal, openEventStream, writeEvent } from "./src/event-stream.ts";
 export type { ResponseCloseSource, EventStreamResponse, EventStreamEvent } from "./src/event-stream.ts";
-export { FilesCacheManager, FilesCachePlugin, filesCache } from "./src/files-cache.ts";
-export type { FilesCachePluginConfig, FilesCacheScope, FilesCacheSourceIdentity, FilesCacheExports } from "./src/files-cache.ts";
+export { PersistedFilesCacheEnvelopeSchema, FilesCacheManager, FilesCachePlugin, filesCache } from "./src/files-cache.ts";
+export type { PersistedFilesCacheEnvelope, FilesCachePluginConfig, FilesCacheScope, FilesCacheSourceIdentity, FilesCacheExports } from "./src/files-cache.ts";
 export { requestHeaders } from "./src/http.ts";
 export { IDENTITY_MODES, DEFAULT_IDENTITY_MODE, resolveIdentityMode, requestAccessToken, requestUserId, requestUserEmail, useServicePrincipal, runAsServicePrincipal, asServicePrincipal } from "./src/identity.ts";
 export type { IdentityMode, HeaderBearing } from "./src/identity.ts";

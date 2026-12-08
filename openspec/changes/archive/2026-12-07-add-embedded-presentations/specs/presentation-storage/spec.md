@@ -108,10 +108,10 @@ The system SHALL support document reads, revision-checked saves, and exports wit
 
 ### Requirement: No presentation sharing subsystem is exposed
 
-The system SHALL NOT register presentation-specific public links, invitation/access-request flows, ACL management, accounts, comments, presence, publishing, or realtime collaboration endpoints. Presentation authorization SHALL remain host-owned even when those features are absent.
+The portable operation catalog SHALL NOT register presentation-specific public links, invitation/access-request flows, ACL management, accounts, comments, presence, publishing, or realtime collaboration endpoints. Presentation authorization SHALL remain host-owned even when those features are absent. An explicitly configured native-host mode MAY expose the upstream native action catalog under that host's authenticated collection boundary without adding equivalent custom AppKit endpoints.
 
 #### Scenario: Attempt an excluded operation
-- **WHEN** a client tries to invoke a sharing, account, presence, or publishing action
+- **WHEN** a client tries to invoke a sharing, account, presence, or publishing action through the portable operation catalog
 - **THEN** it is absent from tool discovery and rejected by direct invocation
 - **AND** no public access is enabled as a fallback
 

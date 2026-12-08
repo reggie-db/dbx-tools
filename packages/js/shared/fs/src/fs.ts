@@ -189,6 +189,8 @@ export interface FileSystemCacheReadOptions {
   refreshAfterWriteMs?: number;
   /** Keep scheduled refreshes only while this cache scope was used within this window. */
   activeWindowMs?: number;
+  /** Restore this read from development disk persistence when the cache owner supports it. */
+  persist?: boolean;
 }
 
 /** Cache owner used by {@link cache}; implementations may be in-memory or persistent. */

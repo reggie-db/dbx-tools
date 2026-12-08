@@ -36,6 +36,7 @@
     "@dbx-tools/shared-core": "workspace:*",
     "@dbx-tools/shared-email": "workspace:*",
     "@dbx-tools/shared-email-template": "workspace:*",
+    "@dbx-tools/shared-fs": "workspace:*",
     "@dbx-tools/shared-search": "workspace:*",
     "@tanstack/react-table": "catalog:",
     "lucide-react": "catalog:",

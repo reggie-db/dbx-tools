@@ -15,6 +15,21 @@ The system SHALL expose opted-in interactive tools and their UI resources throug
 - **THEN** an editor-opening tool advertises its UI resource through standard metadata
 - **AND** the same authenticated MCP service can read that resource and execute its allowed actions
 
+### Requirement: Native-host mode uses the framework streaming MCP client
+
+An explicitly configured native-host mode SHALL connect the upstream Turboslide Streamable HTTP endpoint through Mastra's native MCPClient and native MCP proxy APIs. It SHALL discover the complete native tool catalog without implementing a custom MCP transport, retaining host caller authentication and applying no additional presentation-tool approval gate.
+
+#### Scenario: Plugin starts an owned native sidecar
+- **WHEN** the host configures a native Turboslide checkout
+- **THEN** the plugin starts the native server on a random available loopback port and connects through its streaming MCP endpoint
+- **AND** startup failure and plugin shutdown terminate the owned process tree through the existing core lifecycle API
+- **AND** unrelated user-managed native servers remain running
+
+#### Scenario: Streaming tool routing
+- **WHEN** a native streaming tool or another progress-producing tool is offered to an agent with Code Mode enabled
+- **THEN** producer capability metadata keeps that tool directly callable but unavailable inside Code Mode
+- **AND** routing instructions prohibit wrapping a single ordinary tool call in Code Mode
+
 ### Requirement: One operation owner serves browser and agent callers
 
 The system SHALL route AppKit, native Mastra, MCP, and browser editing actions to the same validated presentation operations. Adapting a tool SHALL preserve its input/output contract, MCP App metadata, progress, cancellation, approval requirements, and caller context rather than maintaining a second dispatcher or action catalog.
@@ -39,7 +54,7 @@ The system SHALL host interactive MCP resources in an isolated sandbox using the
 
 ### Requirement: MCP exposure preserves host write policy
 
-The system SHALL keep ordinary read-only MCP exposure and approval exclusions unchanged. Presentation mutation exposure SHALL require explicit host configuration and caller authorization; enabling an editor SHALL NOT globally enable unrelated write tools or bypass approval-gated operations.
+The portable MCP App server SHALL keep ordinary read-only MCP exposure and approval exclusions unchanged. Presentation mutation exposure SHALL require explicit host configuration and caller authorization; enabling an editor SHALL NOT globally enable unrelated write tools or bypass approval-gated operations. The separately configured native-host mode SHALL use its explicitly selected ungated presentation-tool policy without changing unrelated tool approvals.
 
 #### Scenario: Enable presentation editing only
 - **WHEN** the host enables presentation mutation tools for its editor app

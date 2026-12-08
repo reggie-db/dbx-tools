@@ -94,6 +94,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "shared-core",
       "shared-email",
       "shared-email-template",
+      "shared-fs",
       "shared-search",
     ],
     catalogDeps: [
@@ -183,13 +184,6 @@ export const CLI_UI_PACKAGE_SPECS = [
       "ui-presentation",
       "tunnel",
     ],
-    catalogDeps: [
-      "@mastra/core",
-      "lucide-react",
-      "react-router-dom",
-      "sharp",
-      "tw-shimmer",
-      "zod",
-    ],
+    catalogDeps: ["@mastra/core", "lucide-react", "react-router-dom", "sharp", "tw-shimmer", "zod"],
   },
 ] satisfies readonly PackageSpec[];

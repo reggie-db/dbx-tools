@@ -1,10 +1,12 @@
 import {
   browserStorage,
-  readStoredItem,
-  removeStoredItem,
-  writeStoredItem,
+  browserStorageFileSystem,
+  browserRecordPath,
+  readBrowserRecord,
+  writeBrowserRecord,
   type StorageLike,
 } from "@dbx-tools/ui/react";
+import type { FileSystem } from "@dbx-tools/shared-fs";
 import { z } from "zod";
 import type { ThreadSummary } from "../react/types.ts";
 
@@ -39,38 +41,34 @@ export function threadTabsStorageKey(
 }
 
 /** Read the ordered open tab ids, dropping malformed browser storage. */
-export function readStoredThreadTabs(
+export async function readStoredThreadTabs(
   key: string,
-  storage: StorageLike | undefined = browserStorage(),
-): string[] {
-  if (!storage) return [];
-  try {
-    const serialized = readStoredItem(key, storage);
-    if (!serialized) return [];
-    const { threadIds } = StoredThreadTabsSchema.parse(JSON.parse(serialized));
-    return [...new Set(threadIds)];
-  } catch {
-    removeStoredItem(key, storage);
-    return [];
-  }
+  filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
+  legacyStorage: StorageLike | undefined = browserStorage("local"),
+): Promise<string[]> {
+  const parsed = await readBrowserRecord({
+    filesystem,
+    path: browserRecordPath(key),
+    schema: StoredThreadTabsSchema,
+    legacyKey: key,
+    legacyStorage,
+  });
+  return [...new Set(parsed?.threadIds ?? [])];
 }
 
 /** Persist the ordered open tab ids independently from conversation history. */
-export function storeThreadTabs(
+export async function storeThreadTabs(
   key: string,
   threadIds: readonly string[],
-  storage: StorageLike | undefined = browserStorage(),
-): void {
-  if (!storage) return;
-  try {
-    writeStoredItem(
-      key,
-      JSON.stringify({ version: 1, threadIds: [...new Set(threadIds)] }),
-      storage,
-    );
-  } catch {
-    // Browser persistence is best-effort; the live open tabs remain valid.
-  }
+  filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
+): Promise<void> {
+  const uniqueThreadIds = [...new Set(threadIds)];
+  await writeBrowserRecord({
+    filesystem,
+    path: browserRecordPath(key),
+    schema: StoredThreadTabsSchema,
+    value: uniqueThreadIds.length > 0 ? { version: 1, threadIds: uniqueThreadIds } : undefined,
+  });
 }
 
 /**

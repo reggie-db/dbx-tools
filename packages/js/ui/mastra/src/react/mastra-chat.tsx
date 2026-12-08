@@ -646,17 +646,23 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   useEffect(() => {
     setHydratedBrowserTranscriptKey(undefined);
     if (!browserTranscriptKey) return;
-    const stored = readStoredBrowserTranscript(browserTranscriptKey);
-    if (stored.length > 0 && getSession(activeKey).messages.length === 0) {
-      writeMessages(activeKey, stored);
-    }
-    setHydratedBrowserTranscriptKey(browserTranscriptKey);
+    let cancelled = false;
+    void readStoredBrowserTranscript(browserTranscriptKey).then((stored) => {
+      if (cancelled) return;
+      if (stored.length > 0 && getSession(activeKey).messages.length === 0) {
+        writeMessages(activeKey, stored);
+      }
+      setHydratedBrowserTranscriptKey(browserTranscriptKey);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeKey, browserTranscriptKey, getSession, writeMessages]);
   useEffect(() => {
     if (!browserTranscriptKey || hydratedBrowserTranscriptKey !== browserTranscriptKey) {
       return;
     }
-    storeBrowserTranscript(
+    void storeBrowserTranscript(
       browserTranscriptKey,
       activeSession.messages,
       browserPersistence?.maxMessages,
@@ -677,14 +683,20 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       threadsError ||
       localThreadIdsRef.current.has(requestedThreadId) ||
       optimisticThreads[requestedThreadId] ||
-      threads.some((thread) => thread.id === requestedThreadId) ||
-      readStoredActiveRuns(activeRunsKey).some((run) => run.threadId === requestedThreadId)
+      threads.some((thread) => thread.id === requestedThreadId)
     ) {
       return;
     }
-    const replacement = mintThreadId();
-    resetSession(replacement, true);
-    activateThread(replacement, "missing");
+    let cancelled = false;
+    void readStoredActiveRuns(activeRunsKey).then((runs) => {
+      if (cancelled || runs.some((run) => run.threadId === requestedThreadId)) return;
+      const replacement = mintThreadId();
+      resetSession(replacement, true);
+      activateThread(replacement, "missing");
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [
     activateThread,
     activeRunsKey,
@@ -952,7 +964,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         refreshThreadsSoon();
         if (getSession(sessionThreadId).runToken === token) {
           const completedRunId = runIdRef.current;
-          if (completedRunId) removeStoredActiveRun(activeRunsKey, completedRunId);
+          if (completedRunId) await removeStoredActiveRun(activeRunsKey, completedRunId);
           // Turn finished on its own: start the oldest queued steer, if any.
           drainQueueRef.current(sessionThreadId);
         }
@@ -977,7 +989,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             };
           });
           const staleRunId = runIdRef.current;
-          if (staleRunId) removeStoredActiveRun(activeRunsKey, staleRunId);
+          if (staleRunId) await removeStoredActiveRun(activeRunsKey, staleRunId);
           refreshThreadsSoon();
           drainQueueRef.current(threadId);
           return;
@@ -993,7 +1005,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           runId: runIdRef.current,
         }));
         const failedRunId = runIdRef.current;
-        if (failedRunId) removeStoredActiveRun(activeRunsKey, failedRunId);
+        if (failedRunId) await removeStoredActiveRun(activeRunsKey, failedRunId);
       }
     },
     [
@@ -1012,14 +1024,18 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   );
 
   const runStream = useCallback(
-    (threadId: string, messages: UIMessage | UIMessage[], requestContext?: RequestContext) => {
+    async (
+      threadId: string,
+      messages: UIMessage | UIMessage[],
+      requestContext?: RequestContext,
+    ) => {
       const turnMessages = Array.isArray(messages) ? messages : [messages];
       const userMessage = lastUserMessage(turnMessages);
       if (!userMessage) throw new Error("A Mastra chat turn requires a user message");
       const assistantId = hash.id();
       const runId = hash.id();
       if (mastraClient.backgroundTurns) {
-        storeActiveRun(activeRunsKey, {
+        await storeActiveRun(activeRunsKey, {
           threadId,
           runId,
           assistantId,
@@ -1076,10 +1092,17 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   const recoveredRunsKeyRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!persistenceReady || mastraClient.backgroundTurns) return;
-    for (const run of activeRunsForThread(readStoredActiveRuns(activeRunsKey), requestedThreadId)) {
-      removeStoredActiveRun(activeRunsKey, run.runId);
-    }
-  }, [activeRunsKey, mastraClient.backgroundTurns, persistenceReady]);
+    let cancelled = false;
+    void readStoredActiveRuns(activeRunsKey).then(async (runs) => {
+      if (cancelled) return;
+      for (const run of activeRunsForThread(runs, requestedThreadId)) {
+        await removeStoredActiveRun(activeRunsKey, run.runId);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRunsKey, mastraClient.backgroundTurns, persistenceReady, requestedThreadId]);
   useEffect(() => {
     if (
       !persistenceReady ||
@@ -1089,41 +1112,48 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       return;
     }
     recoveredRunsKeyRef.current = activeRunsKey;
-    for (const run of activeRunsForThread(readStoredActiveRuns(activeRunsKey), requestedThreadId)) {
-      const session = getSession(run.threadId);
-      if (isSessionRunning(session) || session.runId === run.runId) continue;
-      updateSession(run.threadId, (current) => ({
-        ...current,
-        messages: current.messages.some((message) => message.id === run.userMessage.id)
-          ? current.messages
-          : [...current.messages, run.userMessage],
-        assistantId: run.assistantId,
-        runId: run.runId,
-        runs: {
-          ...current.runs,
-          [run.runId]: { assistantId: run.assistantId },
-        },
-      }));
-      void driveStream(run.threadId, run.assistantId, (signal) =>
-        mastraClient.observeAgentStream({
-          agentId,
+    let cancelled = false;
+    void readStoredActiveRuns(activeRunsKey).then((runs) => {
+      if (cancelled) return;
+      for (const run of activeRunsForThread(runs, requestedThreadId)) {
+        const session = getSession(run.threadId);
+        if (isSessionRunning(session) || session.runId === run.runId) continue;
+        updateSession(run.threadId, (current) => ({
+          ...current,
+          messages: current.messages.some((message) => message.id === run.userMessage.id)
+            ? current.messages
+            : [...current.messages, run.userMessage],
+          assistantId: run.assistantId,
           runId: run.runId,
-          threadId: run.threadId === DEFAULT_THREAD_SESSION_KEY ? undefined : run.threadId,
-          signal,
-        }),
-      ).then(async () => {
-        if (run.threadId === DEFAULT_THREAD_SESSION_KEY) return;
-        const history = await mastraClient
-          .history({
+          runs: {
+            ...current.runs,
+            [run.runId]: { assistantId: run.assistantId },
+          },
+        }));
+        void driveStream(run.threadId, run.assistantId, (signal) =>
+          mastraClient.observeAgentStream({
             agentId,
-            threadId: run.threadId,
-            page: 0,
-            perPage: 20,
-          })
-          .catch(() => undefined);
-        if (history) writeMessages(run.threadId, toChronologicalUiMessages(history));
-      });
-    }
+            runId: run.runId,
+            threadId: run.threadId === DEFAULT_THREAD_SESSION_KEY ? undefined : run.threadId,
+            signal,
+          }),
+        ).then(async () => {
+          if (run.threadId === DEFAULT_THREAD_SESSION_KEY) return;
+          const history = await mastraClient
+            .history({
+              agentId,
+              threadId: run.threadId,
+              page: 0,
+              perPage: 20,
+            })
+            .catch(() => undefined);
+          if (history) writeMessages(run.threadId, toChronologicalUiMessages(history));
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [
     activeRunsKey,
     agentId,
@@ -1174,8 +1204,10 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             runId: current.runId,
             threadId: streamThreadId,
           })
-          .then((aborted) => {
-            if (aborted && current.runId) removeStoredActiveRun(activeRunsKey, current.runId);
+          .then(async (aborted) => {
+            if (aborted && current.runId) {
+              await removeStoredActiveRun(activeRunsKey, current.runId);
+            }
           })
           .catch((error: unknown) => {
             logger.warn("failed to abort background run", {
@@ -1248,8 +1280,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         mastraClient.backgroundTurns && runId
           ? mastraClient
               .abortAgentRun({ agentId, runId, threadId: streamThreadId })
-              .then((aborted) => {
-                if (aborted) removeStoredActiveRun(activeRunsKey, runId);
+              .then(async (aborted) => {
+                if (aborted) await removeStoredActiveRun(activeRunsKey, runId);
               })
               .catch((error: unknown) => {
                 logger.warn("failed to abort interrupted background run", {

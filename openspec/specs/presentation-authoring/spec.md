@@ -1,10 +1,10 @@
-# Spec Delta
+# presentation-authoring Specification
 
 ## Purpose
 
 Let agents generate branded presentations and let users refine the same editable documents inside their host application, without operating a separate presentation product.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Generate from a brief and a selected brand
 
@@ -67,10 +67,10 @@ The system SHALL expose generation progress and cancellation. Generated changes 
 
 ### Requirement: Presentation tools are embedded capabilities
 
-The system SHALL provide create, inspect, edit, preview, validate, present, and export actions within the host application. These actions SHALL NOT require a Turboslide process, separate login, local checkout, standalone CLI, public sharing link, or external presentation-service account.
+The portable authoring APIs SHALL provide create, inspect, edit, preview, validate, present, and export actions within the host application without requiring a Turboslide process, separate login, local checkout, standalone CLI, public sharing link, or external presentation-service account. An explicitly configured native-host plugin mode MAY instead connect the upstream full streaming MCP and manage its native sidecar; it SHALL NOT change the portable APIs' dependencies.
 
 #### Scenario: Open the result inside agent chat
-- **WHEN** generation completes in a compatible browser host
+- **WHEN** portable generation completes in a compatible browser host
 - **THEN** the user can open the editable result in the host's presentation surface and preview it there
 - **AND** no separate presentation application is started
 

@@ -65,6 +65,23 @@
   opacity: 1;
 }
 
+@media (max-width: 767px), (pointer: coarse) {
+  [data-slot="aui_thread-tab"] {
+    height: 2.75rem;
+    min-width: 10rem;
+    max-width: min(18rem, calc(100vw - 10rem));
+    font-size: 0.875rem;
+  }
+
+  [data-slot="aui_thread-tab-actions"] {
+    display: none;
+  }
+
+  [data-slot="aui_thread-tab-select"] {
+    padding-inline: 0.75rem !important;
+  }
+}
+
 [data-slot="aui_thread-tab-title"][data-overflow="true"],
 [data-slot="aui_thread-sidebar-title"][data-overflow="true"],
 [data-slot="aui_thread-sidebar-preview"][data-overflow="true"] {

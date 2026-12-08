@@ -4,6 +4,7 @@
 
 export * as activity from "./src/react/activity.tsx";
 export * as brandPicker from "./src/react/brand-picker.tsx";
+export * as browserRecord from "./src/react/browser-record.ts";
 export * as clipboard from "./src/react/clipboard.ts";
 export * as confirmDialog from "./src/react/confirm-dialog.tsx";
 export * as copyButton from "./src/react/copy-button.tsx";
@@ -21,6 +22,8 @@ export { Activity } from "./src/react/activity.tsx";
 export type { ActivityPresentation, ActivityStatus, ActivityItem, ActivityProgress, ActivityProps } from "./src/react/activity.tsx";
 export { BrandPicker } from "./src/react/brand-picker.tsx";
 export type { BrandPreset, BrandPickerProps } from "./src/react/brand-picker.tsx";
+export { browserRecordPath, readBrowserRecord, writeBrowserRecord } from "./src/react/browser-record.ts";
+export type { ReadBrowserRecordOptions, WriteBrowserRecordOptions } from "./src/react/browser-record.ts";
 export { copyText } from "./src/react/clipboard.ts";
 export { ConfirmDialog } from "./src/react/confirm-dialog.tsx";
 export type { ConfirmDialogProps } from "./src/react/confirm-dialog.tsx";
@@ -40,7 +43,7 @@ export type { RecordPreviewRow } from "./src/react/record-preview-data.ts";
 export { RecordPreview } from "./src/react/record-preview.tsx";
 export type { RecordPreviewProps } from "./src/react/record-preview.tsx";
 export { highlightToHtml, createShikiPlugin } from "./src/react/shiki-plugin.ts";
-export { browserStorage, readStoredItem, writeStoredItem, removeStoredItem, useStoredState } from "./src/react/storage.ts";
-export type { BrowserStorageKind, StorageLike, StoredStateOptions } from "./src/react/storage.ts";
+export { browserStorage, browserStorageFileSystem, readStoredItem, writeStoredItem, removeStoredItem, useStoredState } from "./src/react/storage.ts";
+export type { BrowserStorageKind, StorageLike, BrowserStorageHost, StoredStateOptions } from "./src/react/storage.ts";
 export { useVisualViewportFrame } from "./src/react/visual-viewport-frame.ts";
 export type { VisualViewportFrameOptions } from "./src/react/visual-viewport-frame.ts";

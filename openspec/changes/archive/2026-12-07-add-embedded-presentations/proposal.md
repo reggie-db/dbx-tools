@@ -4,6 +4,12 @@
 
 The presentation experiments demonstrate branded, editable decks, but creating, reviewing, and exporting them still requires a separate Turboslide application and local scripts. dbx-tools should provide that workflow inside its existing Mastra and browser surfaces, using its own branding, identity, filesystems, and lifecycle rather than operating another product.
 
+## Accepted implementation follow-up
+
+The portable engine and operation APIs retain the boundaries below. Subsequent user requests also added an explicitly configured native-host mode: a reusable AppKit plugin connects Mastra's native MCPClient to the full Turboslide Streamable HTTP MCP, optionally starting the native Studio sidecar on a random loopback port. This mode preserves host authentication, applies no additional presentation-tool approval gate, and shuts down the owned process tree through `@dbx-tools/core`. Its native action catalog is distinct from the restricted portable operation catalog.
+
+The demo now configures that plugin rather than implementing its own presentation service. Shared browser contracts and the lightweight saved-viewer entrypoint remain separate from server engines. Selected saved identifiers drive viewing and PDF export. Packaged authoring/design skills and saved-brand tools are available to the root chat; streaming tools remain directly callable and are excluded from Code Mode through producer metadata.
+
 ## What Changes
 
 - Add a presentation capability: an agent creates a deck from a brief, an existing brand, and reusable layouts; the user edits the same native document in the browser; either can request an export.

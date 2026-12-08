@@ -71,3 +71,10 @@
 - [x] 9.2 Run cross-instance/multi-tab acceptance covering copied storage, more than eight editors, concurrent mutation/generation/undo, export while editing, host restart, and database/filesystem failure; verify no lost accepted writes, cross-tab retirement, indefinite observer state, or late artifact publication using deterministic events and fake clocks for correctness.
 - [x] 9.3 Run published-package/browser-boundary checks, actual MCP discovery/resource/action integration, export fidelity fixtures, affected builds/tests, generated freshness, and documentation link checks; verify capability scenarios are covered and report unrelated failures without modifying their owners.
 - [x] 9.4 Verify opt-in rollout and rollback in the demo: disable registrations/new starts, drain or cancel native work, retain saved content/artifacts, and re-enable; verify no destructive migration, automatic prototype import, or unsupported-version resave occurs.
+
+## 10. Accepted native-host follow-up
+
+- [x] 10.1 Package the full native streaming MCP integration as an AppKit plugin using Mastra's native client and proxy APIs, retaining host authentication without an additional presentation approval gate.
+- [x] 10.2 Start configured native sidecars on random loopback ports and use the existing core process-tree shutdown on setup failure and teardown; verify native progress isolation tests and live reload cleanup.
+- [x] 10.3 Move saved catalog/viewer/PDF routes and browser contracts to their owning packages, isolate the lightweight saved-viewer entrypoint, and verify selected-id viewing/export plus packed offline resources.
+- [x] 10.4 Package scratch-derived authoring/design skills, expose saved-brand tools and streaming events to root chat, and exclude streaming tools from Code Mode through producer metadata rather than synchronized name lists.

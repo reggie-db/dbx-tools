@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { MemoryFileSystem } from "@dbx-tools/shared-fs";
 import type { ThreadSummary } from "../src/react/types.ts";
 import {
   closeThreadTab,
@@ -61,17 +62,21 @@ describe("thread tab persistence", () => {
     );
   });
 
-  it("restores ordered open tabs separately from history", () => {
+  it("restores ordered open tabs separately from history", async () => {
     const storage = memoryStorage();
+    const filesystem = new MemoryFileSystem();
     const key = threadTabsStorageKey("/api/mastra", "support");
-    storeThreadTabs(key, ["third", "first", "third"], storage);
-    assert.deepEqual(readStoredThreadTabs(key, storage), ["third", "first"]);
+    await storeThreadTabs(key, ["third", "first", "third"], filesystem);
+    assert.deepEqual(await readStoredThreadTabs(key, filesystem, storage), ["third", "first"]);
+    await storeThreadTabs(key, [], filesystem);
+    assert.deepEqual(await readStoredThreadTabs(key, filesystem, storage), []);
   });
 
-  it("drops malformed persisted tabs without throwing", () => {
+  it("drops malformed persisted tabs without throwing", async () => {
     const storage = memoryStorage();
+    const filesystem = new MemoryFileSystem();
     storage.setItem("tabs", "not-json");
-    assert.deepEqual(readStoredThreadTabs("tabs", storage), []);
+    assert.deepEqual(await readStoredThreadTabs("tabs", filesystem, storage), []);
     assert.equal(storage.getItem("tabs"), null);
   });
 });

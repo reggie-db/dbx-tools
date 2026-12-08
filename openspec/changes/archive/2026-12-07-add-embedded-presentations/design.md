@@ -2,7 +2,15 @@
 
 ## Context
 
-See `proposal.md` for motivation and the five capability deltas for acceptance behavior. This design is based on the local dbx-tools source and installed dependencies inspected on December 7, 2026. It changes planning artifacts only.
+See `proposal.md` for motivation and the five capability deltas for acceptance behavior. This design is based on the local dbx-tools source and installed dependencies inspected on December 7, 2026.
+
+### Accepted native-host mode
+
+The original portable-library design remains available through the shared contracts, runtime, operations, workflows, and MCP App APIs. Later user requests additionally selected a full native Turboslide host for the demo. `@dbx-tools/appkit-presentation` owns that optional composition with Mastra's native `MCPClient`, native MCP proxy registration, and the upstream Streamable HTTP endpoint; it does not implement an MCP protocol or transport.
+
+For a configured checkout, the plugin starts the native Studio server on a random available loopback port. `@dbx-tools/core.spawn` owns process-tree shutdown on startup failure and AppKit teardown. An explicitly configured external streaming MCP endpoint remains externally managed. Presentation tools preserve host caller authentication without an added approval gate. The full native catalog is discovered, not copied into a second action registry.
+
+Browser configuration and saved-file routes are shared contracts; the lightweight `@dbx-tools/ui-presentation/saved` entrypoint hosts the native viewer in an isolated frame without importing the editor engine. Native catalog/viewer/export work stays server-side. The plugin packages presentation authoring/design skills, while generic streaming capability metadata excludes progress-enabled tools from Code Mode without synchronized name lists.
 
 The scratch Turboslide checkout is at `61a3e1e6a647ea64f769be2d3fee4210da52fed6` and contains local edits. Its MIT-licensed engine packages are private, version `0.0.0`; they are not an established published library dependency. The prototype's local template, font, and brand modifications are not assumed to be upstream functionality or redistributable assets.
 

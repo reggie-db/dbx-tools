@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { MemoryFileSystem } from "@dbx-tools/shared-fs";
 import {
   activeRunsForThread,
   activeRunStorageKey,
@@ -46,15 +47,16 @@ describe("active background run persistence", () => {
     );
   });
 
-  it("namespaces, restores, and clears reload recovery metadata", () => {
+  it("namespaces, restores, and clears reload recovery metadata", async () => {
     const storage = memoryStorage();
+    const filesystem = new MemoryFileSystem();
     const key = activeRunStorageKey("/api/mastra", "support");
     assert.equal(key, "dbx-mastra-active-runs:/api/mastra:support");
     assert.equal(
       activeRunStorageKey("/api/mastra", "support", "reggie.pierce+test@databricks.com"),
       "dbx-mastra-active-runs:/api/mastra:support:reggie.pierce%2Btest%40databricks.com",
     );
-    storeActiveRun(
+    await storeActiveRun(
       key,
       {
         threadId: "thread",
@@ -63,22 +65,24 @@ describe("active background run persistence", () => {
         userMessage: { id: "user", role: "user", parts: [{ type: "text", text: "hello" }] },
         startedAt: 1_000,
       },
+      filesystem,
       storage,
     );
     assert.deepEqual(
-      readStoredActiveRuns(key, storage, 2_000).map((run) => run.runId),
+      (await readStoredActiveRuns(key, filesystem, storage, 2_000)).map((run) => run.runId),
       ["run"],
     );
-    removeStoredActiveRun(key, "run", storage);
-    assert.deepEqual(readStoredActiveRuns(key, storage, 2_000), []);
+    await removeStoredActiveRun(key, "run", filesystem, storage);
+    assert.deepEqual(await readStoredActiveRuns(key, filesystem, storage, 2_000), []);
   });
 
-  it("drops stale or malformed recovery metadata without throwing", () => {
+  it("drops stale or malformed recovery metadata without throwing", async () => {
     const storage = memoryStorage();
+    const filesystem = new MemoryFileSystem();
     const key = "runs";
     storage.setItem(key, "not-json");
-    assert.deepEqual(readStoredActiveRuns(key, storage), []);
-    storeActiveRun(
+    assert.deepEqual(await readStoredActiveRuns(key, filesystem, storage), []);
+    await storeActiveRun(
       key,
       {
         threadId: "thread",
@@ -87,8 +91,12 @@ describe("active background run persistence", () => {
         userMessage: { id: "user", role: "user", parts: [] },
         startedAt: 0,
       },
+      filesystem,
       storage,
     );
-    assert.deepEqual(readStoredActiveRuns(key, storage, 24 * 60 * 60 * 1_000 + 1), []);
+    assert.deepEqual(
+      await readStoredActiveRuns(key, filesystem, storage, 24 * 60 * 60 * 1_000 + 1),
+      [],
+    );
   });
 });

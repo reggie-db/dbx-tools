@@ -1,11 +1,13 @@
 import { isRecord } from "@dbx-tools/shared-core";
 import {
   browserStorage,
-  readStoredItem,
-  removeStoredItem,
-  writeStoredItem,
+  browserStorageFileSystem,
+  browserRecordPath,
+  readBrowserRecord,
+  writeBrowserRecord,
   type StorageLike,
 } from "@dbx-tools/ui/react";
+import type { FileSystem } from "@dbx-tools/shared-fs";
 import type { UIMessage } from "ai";
 import { z } from "zod";
 
@@ -63,20 +65,19 @@ export function browserTranscriptStorageKey(
 }
 
 /** Restore a browser transcript, removing malformed data without failing the chat. */
-export function readStoredBrowserTranscript(
+export async function readStoredBrowserTranscript(
   key: string,
-  storage: StorageLike | undefined = browserStorage(),
-): UIMessage[] {
-  if (!storage) return [];
-  try {
-    const serialized = readStoredItem(key, storage);
-    if (!serialized) return [];
-    const parsed = StoredBrowserTranscriptSchema.parse(JSON.parse(serialized));
-    return parsed.messages as UIMessage[];
-  } catch {
-    removeStoredItem(key, storage);
-    return [];
-  }
+  filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
+  legacyStorage: StorageLike | undefined = browserStorage("local"),
+): Promise<UIMessage[]> {
+  const parsed = await readBrowserRecord({
+    filesystem,
+    path: browserRecordPath(key),
+    schema: StoredBrowserTranscriptSchema,
+    legacyKey: key,
+    legacyStorage,
+  });
+  return (parsed?.messages ?? []) as UIMessage[];
 }
 
 /** Read validated lifecycle timestamps from one UI message. */
@@ -103,23 +104,27 @@ export function withBrowserMessageTimestamps(
 }
 
 /** Persist the newest browser-held messages for one thread on a best-effort basis. */
-export function storeBrowserTranscript(
+export async function storeBrowserTranscript(
   key: string,
   messages: readonly UIMessage[],
   maxMessages = DEFAULT_MAX_MESSAGES,
-  storage: StorageLike | undefined = browserStorage(),
-): void {
-  if (!storage) return;
-  try {
-    if (messages.length === 0) {
-      removeStoredItem(key, storage);
-      return;
-    }
-    const limit = Number.isFinite(maxMessages)
-      ? Math.max(1, Math.floor(maxMessages))
-      : DEFAULT_MAX_MESSAGES;
-    writeStoredItem(key, JSON.stringify({ version: 2, messages: messages.slice(-limit) }), storage);
-  } catch {
-    // Storage can be blocked or full; the live in-memory transcript remains valid.
-  }
+  filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
+): Promise<void> {
+  const limit = Number.isFinite(maxMessages)
+    ? Math.max(1, Math.floor(maxMessages))
+    : DEFAULT_MAX_MESSAGES;
+  const record =
+    messages.length > 0
+      ? StoredBrowserTranscriptSchema.safeParse({
+          version: 2,
+          messages: messages.slice(-limit),
+        })
+      : undefined;
+  if (record && !record.success) return;
+  await writeBrowserRecord({
+    filesystem,
+    path: browserRecordPath(key),
+    schema: StoredBrowserTranscriptSchema,
+    value: record?.data,
+  });
 }

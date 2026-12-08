@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { MemoryFileSystem } from "@dbx-tools/shared-fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -35,7 +36,8 @@ describe("DataTable", () => {
 });
 
 describe("readDataTableState", () => {
-  it("salvages fields independently and discards unknown keys and missing filter values", () => {
+  it("salvages fields independently and discards unknown keys and missing filter values", async () => {
+    const filesystem = new MemoryFileSystem();
     const storage = {
       getItem: () =>
         JSON.stringify({
@@ -45,18 +47,26 @@ describe("readDataTableState", () => {
           sorting: [{ id: "name", desc: true, extra: true }],
           extra: "ignored",
         }),
+      setItem: () => undefined,
+      removeItem: () => undefined,
     };
-    assert.deepEqual(readDataTableState(storage, "table"), {
+    assert.deepEqual(await readDataTableState(filesystem, "table", storage), {
       columnSizing: { valid: 20 },
       columnFilters: [{ id: "empty", value: null }],
       sorting: [{ id: "name", desc: true }],
     });
     for (const value of ["null", "[]", '"text"', "{invalid"]) {
-      assert.deepEqual(readDataTableState({ getItem: () => value }, "table"), {});
+      const invalidStorage = {
+        getItem: () => value,
+        setItem: () => undefined,
+        removeItem: () => undefined,
+      };
+      assert.deepEqual(await readDataTableState(filesystem, `table-${value}`, invalidStorage), {});
     }
   });
 
-  it("keeps valid persisted fields and rejects invalid field entries", () => {
+  it("keeps valid persisted fields and rejects invalid field entries", async () => {
+    const filesystem = new MemoryFileSystem();
     const storage = {
       getItem: () =>
         JSON.stringify({
@@ -69,9 +79,11 @@ describe("readDataTableState", () => {
           ],
           columnFilters: [{ id: "status", value: ["ready"] }, { value: "ignored" }],
         }),
+      setItem: () => undefined,
+      removeItem: () => undefined,
     };
 
-    assert.deepEqual(readDataTableState(storage, "table"), {
+    assert.deepEqual(await readDataTableState(filesystem, "table", storage), {
       columnFilters: [{ id: "status", value: ["ready"] }],
       columnOrder: ["status", "name"],
       columnSizing: { name: 260 },
