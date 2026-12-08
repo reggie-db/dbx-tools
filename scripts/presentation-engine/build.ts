@@ -5,6 +5,7 @@ import { resolve, join } from "node:path";
 
 const SOURCE_URL = "https://github.com/Kevin-Liu-01/Turboslide.git";
 const SOURCE_REVISION = "61a3e1e6a647ea64f769be2d3fee4210da52fed6";
+const REPOSITORY_URL = "git+https://github.com/reggie-db/dbx-tools.git";
 const artifactRoot = resolve(import.meta.dir, "../../vendor/turboslide-engine");
 const version = (await readFile(resolve(import.meta.dir, "../../VERSION"), "utf8")).trim();
 const sourceOption = process.argv.indexOf("--source");
@@ -189,6 +190,11 @@ export declare function Editor(props: EditorProps): ReactNode;
           version,
           type: "module",
           license: "MIT",
+          repository: {
+            type: "git",
+            url: REPOSITORY_URL,
+            directory: `vendor/turboslide-engine/${group.name}`,
+          },
           publishConfig: { access: "public" },
           exports,
           dependencies: group.dependencies,

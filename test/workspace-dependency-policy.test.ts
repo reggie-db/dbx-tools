@@ -41,6 +41,7 @@ interface PackageManifest {
   readonly name?: string;
   readonly private?: boolean;
   readonly workspaces?: readonly string[];
+  readonly repository?: string | { readonly url?: string };
   readonly publishConfig?: { readonly access?: string };
   readonly dependencies?: Readonly<Record<string, string>>;
   readonly devDependencies?: Readonly<Record<string, string>>;
@@ -88,6 +89,8 @@ function readManifest(path: string): PackageManifest {
   return JSON.parse(readFileSync(path, "utf8")) as PackageManifest;
 }
 
+const REPOSITORY_URL = "git+https://github.com/reggie-db/dbx-tools.git";
+
 it("declares public access for every publishable scoped package", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const rootManifest = readManifest(resolve(root, "package.json"));
@@ -98,6 +101,22 @@ it("declares public access for every publishable scoped package", () => {
       manifest.publishConfig?.access,
       "public",
       `${manifest.name} must declare publishConfig.access=public for first publication with provenance`,
+    );
+  }
+});
+
+it("declares the release repository for every publishable scoped package", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const rootManifest = readManifest(resolve(root, "package.json"));
+  for (const workspace of rootManifest.workspaces ?? []) {
+    const manifest = readManifest(resolve(root, workspace, "package.json"));
+    if (manifest.private === true || !manifest.name?.startsWith("@")) continue;
+    const repository =
+      typeof manifest.repository === "string" ? manifest.repository : manifest.repository?.url;
+    assert.equal(
+      repository,
+      REPOSITORY_URL,
+      `${manifest.name} must declare the release repository for npm provenance`,
     );
   }
 });
