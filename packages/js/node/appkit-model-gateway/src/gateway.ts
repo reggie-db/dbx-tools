@@ -48,6 +48,7 @@ import {
   isAiDecideModelId,
   isSmartRouterModelId,
   parseRateLimitFallbackModels,
+  rateLimitFallbackModelAliases,
   RateLimitFallbackRulesSchema,
 } from "@dbx-tools/shared-model-gateway";
 
@@ -291,14 +292,16 @@ export class ModelGateway {
       );
     }
     logger.debug("listed models", { codex, count: targets.length });
+    const chains = await this.chainTargets(targets);
     const payload = listModelsPayload(
-      [...targets, ...(await this.chainTargets(targets))],
+      [...targets, ...chains.targets],
       codex,
       query !== undefined && query.length > 0,
       this.preferSystemModels,
       smartRouterEnabled && (!query || smartRouterSearch),
       aiDecideEnabled && (!query || aiDecideSearch),
       includeCatalog,
+      chains.membersById,
     );
     return smartRouterSearch || aiDecideSearch
       ? onlyVirtualModel(payload, smartRouterSearch ? SMART_ROUTER_MODEL_ID : AI_DECIDE_MODEL_ID)
@@ -746,17 +749,27 @@ export class ModelGateway {
   }
 
   private chain(model: string): RateLimitFallbackModel | undefined {
-    const normalized = model
-      .trim()
-      .replace(/^(?:dbx|databricks)\//i, "")
-      .toLowerCase();
-    return this.chains.find((chain) => chain.name.toLowerCase() === normalized);
+    const normalized = model.trim().toLowerCase();
+    return this.chains.find((chain) =>
+      rateLimitFallbackModelAliases(chain.name).some((alias) => alias.toLowerCase() === normalized),
+    );
   }
 
-  private async chainTargets(targets: readonly ModelTarget[]): Promise<ModelTarget[]> {
+  private async chainTargets(targets: readonly ModelTarget[]): Promise<{
+    targets: ModelTarget[];
+    membersById: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>;
+  }> {
     const result: ModelTarget[] = [];
+    const membersById = new Map<ModelTarget["id"], readonly ModelTarget[]>();
     for (const chain of this.chains) {
-      if (targets.some((target) => target.id.toLowerCase() === chain.name.toLowerCase())) {
+      const aliases = rateLimitFallbackModelAliases(chain.name);
+      if (
+        targets.some((target) =>
+          [target.id, ...target.aliases].some((name) =>
+            aliases.some((alias) => alias.toLowerCase() === name.toLowerCase()),
+          ),
+        )
+      ) {
         throw new ModelGatewayError(
           409,
           `Rate-limit fallback model collides with a concrete model: ${chain.name}`,
@@ -764,12 +777,16 @@ export class ModelGateway {
       }
       const members = await this.resolveChainMembers(chain);
       const capabilities = members.map((member) => member.capabilities);
-      const reasoningEfforts = members[0]!.reasoningEfforts.filter((effort) =>
-        members.every((member) => member.reasoningEfforts.includes(effort)),
-      );
+      const reasoningEfforts = capabilities.every((value) => value.reasoning)
+        ? members[0]!.reasoningEfforts.filter((effort) =>
+            members.every((member) => member.reasoningEfforts.includes(effort)),
+          )
+        : [];
+      const defaultReasoningEffort = members[0]!.defaultReasoningEffort;
+      membersById.set(chain.name, members);
       result.push({
         id: chain.name,
-        aliases: [chain.name, `dbx/${chain.name}`, `databricks/${chain.name}`],
+        aliases,
         displayName: toModelDisplayName(chain.name),
         capabilities: {
           responses: capabilities.every((value) => value.responses),
@@ -789,9 +806,14 @@ export class ModelGateway {
           applyPatch: capabilities.every((value) => value.applyPatch),
         },
         reasoningEfforts,
+        ...(defaultReasoningEffort &&
+        reasoningEfforts.includes(defaultReasoningEffort) &&
+        members.every((member) => member.defaultReasoningEffort === defaultReasoningEffort)
+          ? { defaultReasoningEffort }
+          : {}),
       });
     }
-    return result;
+    return { targets: result, membersById };
   }
 
   private async resolveChainMembers(chain: RateLimitFallbackModel): Promise<ModelTarget[]> {

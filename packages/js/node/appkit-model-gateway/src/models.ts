@@ -63,11 +63,31 @@ export interface GatewayModelTokenLimits {
 }
 
 /**
- * Return only the token limits the model's exact `@dbx-tools/dbx-model-catalog`
- * record publishes. Limits are never borrowed from another catalog version,
- * defaulted, or derived.
+ * Return documented catalog token limits. For a fallback chain, use the minimum
+ * per field only when every member documents that field. Unknown limits are
+ * never defaulted or inferred from other token fields.
  */
-export function gatewayModelTokenLimits(target: ModelTarget): GatewayModelTokenLimits {
+export function gatewayModelTokenLimits(
+  target: ModelTarget,
+  members?: readonly ModelTarget[],
+): GatewayModelTokenLimits {
+  if (members) {
+    const limits = members.map((member) => gatewayModelTokenLimits(member));
+    const minimum = (field: keyof GatewayModelTokenLimits): number | undefined => {
+      const values = limits.map((value) => value[field]);
+      return values.length > 0 && values.every((value) => value !== undefined)
+        ? Math.min(...values)
+        : undefined;
+    };
+    const contextWindow = minimum("contextWindow");
+    const input = minimum("input");
+    const output = minimum("output");
+    return {
+      ...(contextWindow !== undefined ? { contextWindow } : {}),
+      ...(input !== undefined ? { input } : {}),
+      ...(output !== undefined ? { output } : {}),
+    };
+  }
   const limits = modelCatalogRecordFor(target.endpoint ?? target.id)?.limits;
   const contextWindow = positiveTokenLimit(limits?.context);
   const input = positiveTokenLimit(limits?.input);
@@ -88,6 +108,7 @@ export function listModelsPayload(
   includeSmartRouter?: boolean,
   includeAiDecide?: boolean,
   includeCatalog?: boolean,
+  fallbackMembers?: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>,
 ): CodexModelListResponse;
 export function listModelsPayload(
   targets: readonly ModelTarget[],
@@ -97,6 +118,7 @@ export function listModelsPayload(
   includeSmartRouter?: boolean,
   includeAiDecide?: boolean,
   includeCatalog?: boolean,
+  fallbackMembers?: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>,
 ): OpenAIModelListResponse;
 export function listModelsPayload(
   targets: readonly ModelTarget[],
@@ -106,6 +128,7 @@ export function listModelsPayload(
   includeSmartRouter?: boolean,
   includeAiDecide?: boolean,
   includeCatalog?: boolean,
+  fallbackMembers?: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>,
 ): ModelListResponse;
 export function listModelsPayload(
   targets: readonly ModelTarget[],
@@ -115,6 +138,7 @@ export function listModelsPayload(
   includeSmartRouter = false,
   includeAiDecide = false,
   includeCatalog = false,
+  fallbackMembers?: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>,
 ): ModelListResponse {
   const available = targets
     .filter(
@@ -150,26 +174,40 @@ export function listModelsPayload(
               : CODEX_MODEL_PRIORITY_BASE + modelIndex++,
           preferSystemModels,
           includeCatalog,
+          fallbackMembers?.get(target.id),
         ),
       ),
     };
   }
   return {
     object: "list",
-    data: available.map((target) => openAiModel(target, includeCatalog)),
+    data: available.map((target) =>
+      openAiModel(target, includeCatalog, fallbackMembers?.get(target.id)),
+    ),
   };
 }
 
-function openAiModel(target: ModelTarget, includeCatalog: boolean): OpenAIModel {
-  const limits = gatewayModelTokenLimits(target);
+function openAiModel(
+  target: ModelTarget,
+  includeCatalog: boolean,
+  members?: readonly ModelTarget[],
+): OpenAIModel {
+  const limits = gatewayModelTokenLimits(target, members);
+  const description = modelDescription(target, members);
+  const task = members
+    ? members.every((member) => member.endpoint?.task === members[0]?.endpoint?.task)
+      ? members[0]?.endpoint?.task
+      : undefined
+    : target.endpoint?.task;
   return {
     id: target.id,
     object: "model",
     created: 0,
     owned_by: "databricks",
     name: target.displayName,
+    ...(description ? { description } : {}),
     model_source: target.endpoint?.modelSource ?? "custom",
-    task: target.endpoint?.task,
+    task,
     ...(limits.contextWindow !== undefined ? { context_window: limits.contextWindow } : {}),
     ...(limits.input !== undefined ? { max_input_tokens: limits.input } : {}),
     ...(limits.output !== undefined ? { max_output_tokens: limits.output } : {}),
@@ -182,6 +220,10 @@ function openAiModel(target: ModelTarget, includeCatalog: boolean): OpenAIModel 
       smart_router: target.id === SMART_ROUTER_MODEL_ID,
       ai_decide: target.id === AI_DECIDE_MODEL_ID,
       tools: target.capabilities.tools,
+      chat: target.capabilities.chat,
+      parallel_tools: target.capabilities.parallelTools,
+      custom_tools: target.capabilities.customTools,
+      structured_output: target.capabilities.structuredOutput,
       reasoning: target.reasoningEfforts,
       responses: target.capabilities.responses,
       open_responses: target.capabilities.openResponses,
@@ -277,11 +319,12 @@ function smartRouterModelTarget(candidates: readonly ModelTarget[]): ModelTarget
 
 /** Codex `/v1/models` slug: the `system.ai.*` service when preferred, else the endpoint id. */
 export function codexModelSlug(target: ModelTarget, preferSystemModels: boolean): string {
+  if (target.id.includes("/")) return target.id;
   const model =
     preferSystemModels && target.capabilities.aiGatewayCodex && target.modelServiceName
       ? target.modelServiceName
       : target.id;
-  return `databricks/${model}`;
+  return model.includes("/") ? model : `databricks/${model}`;
 }
 
 function codexModel(
@@ -289,13 +332,14 @@ function codexModel(
   priority: number,
   preferSystemModels: boolean,
   includeCatalog: boolean,
+  members?: readonly ModelTarget[],
 ): CodexModel {
   const efforts = target.reasoningEfforts;
-  const limits = gatewayModelTokenLimits(target);
+  const limits = gatewayModelTokenLimits(target, members);
   return {
     slug: codexModelSlug(target, preferSystemModels),
     display_name: codexDisplayName(target),
-    description: target.endpoint?.description ?? "Databricks model service",
+    description: modelDescription(target, members) ?? "Databricks model service",
     base_instructions: CODEX_BASE_INSTRUCTIONS,
     ...(includeCatalog ? { catalog: modelCatalogRecordFor(target.endpoint ?? target.id) } : {}),
     supported_reasoning_levels: efforts.map((effort) => ({
@@ -320,17 +364,37 @@ function codexModel(
     // input limit is the point past which Databricks rejects the request.
     ...(limits.input !== undefined ? { auto_compact_token_limit: limits.input } : {}),
     experimental_supported_tools: [],
-    input_modalities: codexInputModalities(target),
+    input_modalities: codexInputModalities(target, members),
     web_search_tool_type: "text",
     supports_search_tool: target.capabilities.webSearch,
     supports_image_detail_original: false,
   };
 }
 
-function codexInputModalities(target: ModelTarget): string[] {
-  const modalities = target.endpoint?.catalog?.modalities.input;
-  if (!modalities) return ["text"];
-  return modalities.filter((modality) => CODEX_INPUT_MODALITIES.has(modality));
+function codexInputModalities(target: ModelTarget, members?: readonly ModelTarget[]): string[] {
+  const memberModalities = members?.map((member) => codexInputModalities(member));
+  const modalities = memberModalities
+    ? (memberModalities[0] ?? []).filter((modality) =>
+        memberModalities.every((values) => values.includes(modality)),
+      )
+    : (target.endpoint?.catalog?.modalities.input ?? [
+        "text",
+        ...(target.capabilities.imageInput ? ["image"] : []),
+      ]);
+  return modalities.filter(
+    (modality) =>
+      CODEX_INPUT_MODALITIES.has(modality) &&
+      (modality !== "image" || target.capabilities.imageInput),
+  );
+}
+
+function modelDescription(
+  target: ModelTarget,
+  members?: readonly ModelTarget[],
+): string | undefined {
+  return members
+    ? `Rate limit fallback virtual model for ${target.id}: ${members.map((member) => member.id).join(", ")}.`
+    : target.endpoint?.description;
 }
 
 function positiveTokenLimit(value: number | null | undefined): number | undefined {
@@ -338,6 +402,9 @@ function positiveTokenLimit(value: number | null | undefined): number | undefine
 }
 
 function codexDisplayName(target: ModelTarget): string {
+  if (target.id.includes("/") && !/^(?:dbx|databricks)\//i.test(target.id)) {
+    return target.displayName;
+  }
   if (catalogueFamily(target) !== ModelFamily.Gpt) return target.displayName;
   const displayName = target.displayName.replace(/^gpt(?=[\s._-])/i, "GPT");
   return `Databricks ${displayName}`;

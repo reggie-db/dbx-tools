@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { WorkspaceClient } from "@databricks/appkit";
 import {
   CodexModelListResponseSchema,
+  OpenAIModelListResponseSchema,
   type ModelTarget,
   RateLimitFallbackRulesSchema,
 } from "@dbx-tools/shared-model-gateway";
@@ -211,6 +212,203 @@ describe("ModelGateway model discovery", () => {
     assert.equal(
       codex.models.find((model) => model.slug === "databricks/gpt-code")?.display_name,
       "Databricks GPT Code",
+    );
+  });
+
+  it("publishes overlapping chain capabilities, modalities, defaults and minimum token limits", async () => {
+    const members = [
+      chainTarget("model-1"),
+      {
+        ...chainTarget("model-2"),
+        reasoningEfforts: ["medium", "high"] as ModelTarget["reasoningEfforts"],
+      },
+    ].map((member, index): ModelTarget => ({
+      ...member,
+      defaultReasoningEffort: "high",
+      capabilities: {
+        ...member.capabilities,
+        imageInput: true,
+        webSearch: index === 0,
+        parallelTools: index === 0,
+        customTools: index === 0,
+        structuredOutput: index === 0,
+      },
+      endpoint: {
+        ...member.endpoint!,
+        catalog: fixtureCatalogRecord(member.id, {
+          modalities: {
+            input: index === 0 ? ["text", "image", "audio"] : ["text", "image"],
+            output: ["text"],
+          },
+          limits:
+            index === 0
+              ? { context: 128_000, input: 120_000, output: 8_000 }
+              : { context: 256_000, input: 200_000, output: 4_000 },
+        }),
+      },
+    }));
+    const gateway = discoveryChainGateway(members);
+    const openAi = OpenAIModelListResponseSchema.parse(
+      await gateway.models(false, undefined, "all", true),
+    ).data.find((model) => model.id === "gpt-code");
+    const codex = CodexModelListResponseSchema.parse(
+      await gateway.models(true, undefined, "all", true),
+    ).models.find((model) => model.slug === "databricks/gpt-code");
+    assert.ok(openAi);
+    assert.ok(codex);
+    assert.equal(openAi.context_window, 128_000);
+    assert.equal(openAi.max_input_tokens, 120_000);
+    assert.equal(openAi.max_output_tokens, 4_000);
+    assert.equal(codex.context_window, 128_000);
+    assert.equal(codex.auto_compact_token_limit, 120_000);
+    assert.deepEqual(codex.input_modalities, ["text", "image"]);
+    assert.equal(openAi.capabilities.image_input, true);
+    assert.equal(openAi.capabilities.tools, true);
+    assert.equal(openAi.capabilities.chat, true);
+    assert.equal(openAi.capabilities.parallel_tools, false);
+    assert.equal(openAi.capabilities.custom_tools, false);
+    assert.equal(openAi.capabilities.structured_output, false);
+    assert.equal(openAi.capabilities.web_search, false);
+    assert.equal(codex.supports_search_tool, false);
+    assert.equal(codex.apply_patch_tool_type, null);
+    assert.deepEqual(openAi.reasoning_efforts, ["medium", "high"]);
+    assert.equal(openAi.default_reasoning_effort, "high");
+    assert.deepEqual(
+      codex.supported_reasoning_levels.map((level) => level.effort),
+      ["medium", "high"],
+    );
+    assert.equal(codex.default_reasoning_level, "high");
+    assert.equal(openAi.task, "llm/v1/chat");
+    assert.equal(
+      openAi.description,
+      "Rate limit fallback virtual model for gpt-code: model-1, model-2.",
+    );
+    assert.equal(codex.description, openAi.description);
+    // A virtual aggregate is not one concrete model's catalog record.
+    assert.equal(openAi.catalog, undefined);
+    assert.equal(codex.catalog, undefined);
+  });
+
+  it("omits chain limits with unknown members and conflicting defaults without inventing values", async () => {
+    const members = [chainTarget("model-1"), chainTarget("model-2")].map(
+      (member, index): ModelTarget => ({
+        ...member,
+        defaultReasoningEffort: index === 0 ? "high" : "medium",
+        reasoningEfforts: index === 0 ? ["low", "high"] : ["medium", "high"],
+        capabilities: { ...member.capabilities, imageInput: index === 0 },
+        endpoint: {
+          ...member.endpoint!,
+          catalog: fixtureCatalogRecord(member.id, {
+            modalities: { input: index === 0 ? ["text", "image"] : ["text"], output: ["text"] },
+            limits:
+              index === 0
+                ? { context: 128_000, input: 120_000, output: 8_000 }
+                : { context: null, input: null, output: 4_000 },
+          }),
+        },
+      }),
+    );
+    const gateway = discoveryChainGateway(members);
+    const openAi = OpenAIModelListResponseSchema.parse(await gateway.models(false)).data.find(
+      (model) => model.id === "gpt-code",
+    );
+    const codex = CodexModelListResponseSchema.parse(await gateway.models(true)).models.find(
+      (model) => model.slug === "databricks/gpt-code",
+    );
+    assert.ok(openAi);
+    assert.ok(codex);
+    assert.equal(openAi.context_window, undefined);
+    assert.equal(openAi.max_input_tokens, undefined);
+    assert.equal(openAi.max_output_tokens, 4_000);
+    assert.equal(codex.context_window, null);
+    assert.equal(codex.auto_compact_token_limit, undefined);
+    assert.equal(openAi.default_reasoning_effort, undefined);
+    assert.equal(codex.default_reasoning_level, undefined);
+    assert.deepEqual(openAi.reasoning_efforts, ["high"]);
+    assert.equal(openAi.capabilities.image_input, false);
+    assert.deepEqual(codex.input_modalities, ["text"]);
+  });
+
+  it("uses image capability metadata when chain members lack catalog modality records", async () => {
+    const members = [chainTarget("model-1"), chainTarget("model-2")].map((member) => ({
+      ...member,
+      capabilities: { ...member.capabilities, imageInput: true },
+    }));
+    const gateway = discoveryChainGateway(members);
+    const codex = CodexModelListResponseSchema.parse(await gateway.models(true)).models.find(
+      (model) => model.slug === "databricks/gpt-code",
+    );
+    assert.deepEqual(codex?.input_modalities, ["text", "image"]);
+    assert.equal(codex?.context_window, null);
+    assert.equal(codex?.auto_compact_token_limit, undefined);
+
+    members[1]!.capabilities.imageInput = false;
+    const changed = CodexModelListResponseSchema.parse(await gateway.models(true)).models.find(
+      (model) => model.slug === "databricks/gpt-code",
+    );
+    assert.deepEqual(changed?.input_modalities, ["text"]);
+  });
+
+  it("does not advertise reasoning when members have disjoint efforts or disable reasoning", async () => {
+    for (const disabled of [false, true]) {
+      const members = [chainTarget("model-1"), chainTarget("model-2")].map(
+        (member, index): ModelTarget => ({
+          ...member,
+          reasoningEfforts: index === 0 || disabled ? ["high"] : ["low"],
+          defaultReasoningEffort: "high",
+          capabilities: { ...member.capabilities, reasoning: index === 0 || !disabled },
+        }),
+      );
+      const payload = OpenAIModelListResponseSchema.parse(
+        await discoveryChainGateway(members).models(false),
+      );
+      const chain = payload.data.find((model) => model.id === "gpt-code");
+      assert.deepEqual(chain?.reasoning_efforts, []);
+      assert.equal(chain?.default_reasoning_effort, undefined);
+    }
+  });
+
+  it("discovers and routes provider-qualified chains without adding another provider", async () => {
+    for (const [name, slug] of [
+      ["gpt-code", "databricks/gpt-code"],
+      ["databricks/gpt-code", "databricks/gpt-code"],
+      ["dbx/gpt-code", "dbx/gpt-code"],
+      ["openai/gpt-code", "openai/gpt-code"],
+      ["custom/team/gpt-code", "custom/team/gpt-code"],
+    ]) {
+      const calls: string[] = [];
+      const gateway = rulesGateway({}, calls, () => new Response("ok"), name);
+      const openAi = OpenAIModelListResponseSchema.parse(await gateway.models(false));
+      const codex = CodexModelListResponseSchema.parse(await gateway.models(true));
+      assert.ok(openAi.data.some((model) => model.id === name));
+      assert.ok(codex.models.some((model) => model.slug === slug));
+      const response = await gateway.inference(
+        "openai-chat",
+        { model: slug, messages: [{ role: "user", content: "hello" }] },
+        new Headers(),
+        new AbortController().signal,
+      );
+      assert.equal(await response.text(), "ok");
+      assert.deepEqual(calls, ["model-1:PRIMARY"]);
+      if (name.startsWith("openai/") || name.startsWith("custom/")) {
+        await assert.rejects(
+          gateway.inference(
+            "openai-chat",
+            { model: `databricks/${name}`, messages: [{ role: "user", content: "hello" }] },
+            new Headers(),
+            new AbortController().signal,
+          ),
+          (error: unknown) => error instanceof ModelGatewayError && error.status === 404,
+        );
+      }
+    }
+  });
+
+  it("rejects a provider-qualified chain that shadows a concrete Databricks model", async () => {
+    const members = [chainTarget("model-1"), chainTarget("model-2")];
+    await assert.rejects(
+      discoveryChainGateway(members, "databricks/model-1").models(false),
+      /collides with a concrete model/,
     );
   });
 });
@@ -521,6 +719,7 @@ function rulesGateway(
   >["rateLimitFallbackRules"],
   calls: string[],
   respond: (attempt: { readonly model: string; readonly profile: string }) => Response,
+  name = "code",
 ): ModelGateway {
   const targets = [chainTarget("model-1"), chainTarget("model-2")];
   const registry: ModelRegistry = {
@@ -542,7 +741,7 @@ function rulesGateway(
         { profile: "PRIMARY", workspace: "https://primary.example", client },
         { profile: "SECONDARY", workspace: "https://secondary.example", client },
       ],
-      rateLimitFallbackModel: ["code:model-1,model-2"],
+      rateLimitFallbackModel: [`${name}:model-1,model-2`],
       rateLimitFallbackRules,
       smartRouter: "false",
     },
@@ -576,4 +775,25 @@ function chainTarget(id: string): ModelTarget {
       name: id,
     },
   };
+}
+
+function discoveryChainGateway(members: ModelTarget[], name = "gpt-code"): ModelGateway {
+  return new ModelGateway(
+    {
+      rateLimitFallbackModel: [`${name}:${members.map((member) => member.id).join(",")}`],
+      smartRouter: "false",
+    },
+    {
+      async list() {
+        return members;
+      },
+      async search() {
+        return members;
+      },
+      async resolve(query) {
+        return members.find((member) => member.id === query);
+      },
+      async refresh() {},
+    },
+  );
 }

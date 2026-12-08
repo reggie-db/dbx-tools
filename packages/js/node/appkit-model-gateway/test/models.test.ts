@@ -77,6 +77,24 @@ describe("model gateway catalogue", () => {
     assert.equal(codexModelSlug(claude, true), "databricks/databricks-claude-test");
   });
 
+  it("preserves an explicit provider without double-prefixing Codex discovery", () => {
+    for (const id of [
+      "databricks/gpt-sol",
+      "openai/gpt-sol",
+      "custom/team/gpt-sol",
+      "dbx/gpt-sol",
+    ]) {
+      const model = { ...target("gpt"), id };
+      assert.equal(codexModelSlug(model, false), id);
+      assert.equal(codexModelSlug(model, true), id);
+      const payload = listModelsPayload([model], true);
+      assert.equal(payload.models[0]?.slug, id);
+      if (id.startsWith("openai/") || id.startsWith("custom/")) {
+        assert.equal(payload.models[0]?.display_name, model.displayName);
+      }
+    }
+  });
+
   it("publishes exact efforts and only documented defaults", () => {
     const withoutDefault = target("gpt");
     const withDefault = { ...target("gpt"), defaultReasoningEffort: "medium" as const };

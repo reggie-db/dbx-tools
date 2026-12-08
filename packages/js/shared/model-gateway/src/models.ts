@@ -8,8 +8,14 @@ import {
   CatalogModelRecordSchema,
   type CatalogModelRecord,
 } from "@dbx-tools/dbx-model-catalog/browser";
-import { ReasoningEffortSchema, ModelSourceSchema } from "@dbx-tools/shared-model";
+import {
+  ReasoningEffortSchema,
+  ModelSourceSchema,
+  ServingEndpointSummarySchema,
+} from "@dbx-tools/shared-model";
 import { z } from "zod";
+
+import { ModelCapabilitiesSchema } from "./contracts.ts";
 
 const CatalogModelRecordWireSchema =
   CatalogModelRecordSchema as unknown as z.ZodType<CatalogModelRecord>;
@@ -19,6 +25,10 @@ export const OpenAIModelCapabilitiesSchema = z.object({
   smart_router: z.boolean().describe("True for the virtual Databricks Smart Router model."),
   ai_decide: z.boolean().describe("True for the virtual Databricks ai_decide model router."),
   tools: z.boolean(),
+  chat: ModelCapabilitiesSchema.shape.chat,
+  parallel_tools: ModelCapabilitiesSchema.shape.parallelTools,
+  custom_tools: ModelCapabilitiesSchema.shape.customTools,
+  structured_output: ModelCapabilitiesSchema.shape.structuredOutput,
   reasoning: z.array(ReasoningEffortSchema),
   responses: z.boolean(),
   open_responses: z.boolean(),
@@ -40,6 +50,9 @@ export const OpenAIModelSchema = z.object({
   created: z.number().int().nonnegative(),
   owned_by: z.string().min(1),
   name: z.string().min(1),
+  description: ServingEndpointSummarySchema.shape.description.describe(
+    "Endpoint description, or the virtual fallback model's ordered chain members.",
+  ),
   model_source: ModelSourceSchema.describe("API-derived foundation or custom model source."),
   task: z.string().optional(),
   context_window: z

@@ -95,14 +95,22 @@ export const RateLimitFallbackModelSchema = z
   .object({
     name: z
       .string()
-      .regex(/^[a-z][a-z0-9._-]*$/i)
-      .describe("Selectable virtual model name."),
+      .regex(/^[a-z][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)*$/i)
+      .describe("Selectable virtual model name, optionally qualified as provider/name."),
     members: z.array(z.string().trim().min(1)).min(2).describe("Ordered model search names."),
   })
   .strict()
   .describe("Named ordered rate-limit model fallback chain.");
 
 export type RateLimitFallbackModel = z.infer<typeof RateLimitFallbackModelSchema>;
+
+/** Accepted chain names; explicit non-Databricks providers retain their namespace. */
+export function rateLimitFallbackModelAliases(name: RateLimitFallbackModel["name"]): string[] {
+  const unqualified = name.replace(/^(?:dbx|databricks)\//i, "");
+  return unqualified.includes("/")
+    ? [name]
+    : [...new Set([name, unqualified, `dbx/${unqualified}`, `databricks/${unqualified}`])];
+}
 
 const CooldownMillisecondsSchema = z
   .number()
@@ -223,12 +231,14 @@ export function parseRateLimitFallbackModels(
       .split(",")
       .map((member) => member.trim());
     const chain = RateLimitFallbackModelSchema.parse({ name, members });
-    const normalized = chain.name.toLowerCase();
-    if (seen.has(normalized)) throw new Error(`Duplicate virtual model name: ${chain.name}`);
+    const aliases = rateLimitFallbackModelAliases(chain.name).map((alias) => alias.toLowerCase());
+    if (aliases.some((alias) => seen.has(alias))) {
+      throw new Error(`Duplicate virtual model name: ${chain.name}`);
+    }
     if (new Set(members.map((member) => member.toLowerCase())).size !== members.length) {
       throw new Error(`Duplicate member in virtual model ${chain.name}`);
     }
-    seen.add(normalized);
+    for (const alias of aliases) seen.add(alias);
     return chain;
   });
 }
@@ -243,7 +253,9 @@ const RateLimitFallbackModelsSchema = z
     }
   })
   .optional()
-  .describe("Repeat as name:model1,model2 to expose ordered virtual model chains on rate limits.")
+  .describe(
+    "Repeat as name:model1,model2 to expose ordered rate-limit fallback chains; names accept provider/name and preserve explicit providers in discovery.",
+  )
   .meta({ env: "MODEL_GATEWAY_RATE_LIMIT_FALLBACK_MODEL", short: false });
 
 export const ModelGatewayProfilesSchema = z

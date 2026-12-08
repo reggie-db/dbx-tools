@@ -90,6 +90,20 @@ example, `gpt-code` is returned as OpenAI id `gpt-code` with name `GPT Code`,
 and as Codex slug `databricks/gpt-code` with display name
 `Databricks GPT Code`.
 
+Virtual names may include a provider, such as
+`databricks/gpt-code:model-1,model-2` or `openai/gpt-code:model-1,model-2`.
+Codex discovery adds `databricks/` only to unqualified names; an explicit
+provider is preserved without double-prefixing. OpenAI discovery retains the
+configured name. Provider qualification names the virtual model; it does not
+change the configured upstream members or workspace profiles.
+
+Discovery advertises only capabilities, input modalities, and reasoning efforts
+shared by every member. Context, input, and output token limits use the minimum
+documented value across the chain; a field is omitted when any member's value
+is unknown. A default reasoning effort is advertised only when every member
+agrees and the effort is shared. OpenAI and Codex entries describe the virtual
+model and its ordered members rather than borrowing one member's catalog record.
+
 Every member attempt starts from the original request. Temperature, route, and
 reasoning effort are adapted independently for the selected concrete model, so
 an explicit `xhigh` request becomes `high` when that is the nearest supported

@@ -112,7 +112,10 @@ describe("model-gateway options", () => {
       "missing",
       "empty:gpt6",
       "name:gpt6,",
-      "bad/name:gpt6,gpt5.6",
+      "/missing-provider:gpt6,gpt5.6",
+      "provider/:gpt6,gpt5.6",
+      "provider//name:gpt6,gpt5.6",
+      "bad name:gpt6,gpt5.6",
       "same:gpt6,gpt6",
     ]) {
       assert.throws(() => resolveModelGatewayOptions({ rateLimitFallbackModel: [invalid] }));
@@ -121,6 +124,29 @@ describe("model-gateway options", () => {
       resolveModelGatewayCliOptions({ rateLimitFallbackModel: ["A:gpt6,gpt5", "a:gpt5,gpt4"] }),
     );
     assert.equal(resolveModelGatewayOptions({ events: true }).events, true);
+  });
+
+  it("accepts provider-qualified chain names without merging distinct providers", () => {
+    const declarations = [
+      "databricks/gpt-sol:gpt6,gpt5",
+      "openai/gpt-sol:gpt6,gpt5",
+      "custom/team/gpt-sol:gpt6,gpt5",
+    ];
+    assert.deepEqual(
+      resolveModelGatewayCliOptions({ rateLimitFallbackModel: declarations })
+        .rateLimitFallbackModel,
+      declarations,
+    );
+    assert.deepEqual(
+      parseRateLimitFallbackModels(declarations).map((chain) => chain.name),
+      ["databricks/gpt-sol", "openai/gpt-sol", "custom/team/gpt-sol"],
+    );
+    for (const conflicting of ["gpt-sol", "dbx/gpt-sol", "DATABRICKS/GPT-SOL"]) {
+      assert.throws(
+        () => parseRateLimitFallbackModels([declarations[0]!, `${conflicting}:gpt5,gpt4`]),
+        /Duplicate virtual model name/,
+      );
+    }
   });
 
   it("owns programmatic fallback rules without adding a CLI object option", () => {
