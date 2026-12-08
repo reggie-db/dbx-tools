@@ -5,9 +5,23 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { UserBubble } from "../src/react/bubbles.tsx";
+import { ChatView } from "../src/react/chat-view.tsx";
 import { SuggestionPills } from "../src/react/suggestion-pills.tsx";
 
 describe("chat prompt typography", () => {
+  it("preserves the native grouped-input slot for the composer focus indicator", () => {
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages: [],
+        status: "ready",
+        sendMessage: () => undefined,
+      }),
+    );
+    assert.match(html, /<textarea[^>]*data-slot="input-group-control"/);
+    assert.match(html, /<textarea[^>]*class="[^"]*aui-composer-input/);
+    assert.doesNotMatch(html, /data-slot="aui_composer-input"/);
+  });
+
   it("keeps suggestions and their selected user messages at the same text size", () => {
     const question = "Which transformations are easiest to migrate?";
     const suggestionHtml = renderToStaticMarkup(

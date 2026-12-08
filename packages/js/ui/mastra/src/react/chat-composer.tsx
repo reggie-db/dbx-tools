@@ -414,7 +414,6 @@ export const ChatComposer = ({
             </InputGroupAddon>
           )}
           <InputGroupTextarea
-            data-slot="aui_composer-input"
             id={`${inputId}-message`}
             name="message"
             ref={textareaRef}

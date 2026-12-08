@@ -215,7 +215,7 @@
 
 .aui-assistant-markdown,
 .aui-assistant-markdown :where(p, li, th, td, a),
-[data-slot="aui_composer-input"] {
+.aui-composer-input {
   font-size: var(--brand-font-body-size, 0.875rem);
   line-height: var(--brand-font-body-line-height, 1.25rem);
   font-weight: var(--brand-font-body-weight, 400);
@@ -257,7 +257,7 @@
 }
 
 @media (max-width: 639px) {
-  [data-slot="aui_composer-input"] {
+  .aui-composer-input {
     font-size: max(16px, var(--brand-font-body-size, 16px));
   }
 }

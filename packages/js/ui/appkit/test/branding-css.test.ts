@@ -18,7 +18,7 @@ describe("AppKit focus styling", () => {
     const stylesheet = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
     assert.match(
       stylesheet,
-      /:focus-visible\s*\{\s*outline:\s*none;\s*box-shadow:\s*0 0 0 1px color-mix\(in srgb, var\(--ring\) 68%, transparent\);/,
+      /:focus-visible:not\(:where\(\[data-slot="input-group"\] input, \[data-slot="input-group"\] textarea\)\),\s*\[data-slot="input-group"\]:has\(\[data-slot="input-group-control"\]:focus-visible\)\s*\{\s*outline:\s*none;\s*box-shadow:\s*0 0 0 1px color-mix\(in srgb, var\(--ring\) 68%, transparent\);/,
     );
     assert.doesNotMatch(stylesheet, /:focus-visible\s*\{[^}]*0 0 0 [234]px var\(--ring\)/);
   });

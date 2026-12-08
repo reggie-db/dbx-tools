@@ -28,7 +28,8 @@
  * cue instead: visible for keyboard navigation without leaving a heavy border
  * behind after pointer interaction.
  */
-:focus-visible {
+:focus-visible:not(:where([data-slot="input-group"] input, [data-slot="input-group"] textarea)),
+[data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible) {
   outline: none;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ring) 68%, transparent);
 }
