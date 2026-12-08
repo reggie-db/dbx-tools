@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { bin, type BinContext } from "@dbx-tools/core";
+import { bin, bunExecutable, type BinContext } from "@dbx-tools/core";
 import { z } from "zod";
 
 /** Independently released native presentation engine name. */
@@ -83,6 +83,14 @@ export interface PresentationEngineOptions {
   readonly homeDirectory?: string;
 }
 
+/** Command and leading arguments for invoking the installed presentation engine. */
+export interface PresentationEngineCommand {
+  /** Bun executable used to run the released CLI module. */
+  readonly command: string;
+  /** Released CLI module arguments that precede the requested subcommand. */
+  readonly args: readonly string[];
+}
+
 /** Install or reuse the pinned dbx-slides release through the shared executable owner. */
 export async function ensurePresentationEngine(
   options: PresentationEngineOptions = {},
@@ -137,4 +145,21 @@ export async function ensurePresentationEngine(
     );
   }
   return installed;
+}
+
+/**
+ * Resolve the released CLI through the active Bun runtime.
+ *
+ * The release's portable shell entrypoint invokes `bun` by name. Databricks Apps
+ * starts Bun by absolute path and does not guarantee that directory is on PATH,
+ * so library callers must use the runtime owner instead of the shell wrapper.
+ */
+export async function ensurePresentationEngineCommand(
+  options: PresentationEngineOptions = {},
+): Promise<PresentationEngineCommand> {
+  const installed = await ensurePresentationEngine(options);
+  return {
+    command: bunExecutable(),
+    args: [join(dirname(dirname(installed.path)), "apps", "cli", "dist", "main.mjs")],
+  };
 }

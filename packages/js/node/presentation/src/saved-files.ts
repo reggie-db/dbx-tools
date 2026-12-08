@@ -8,7 +8,7 @@ import {
   type PresentationFileFormat,
   type SavedPresentation,
 } from "@dbx-tools/shared-presentation";
-import { ensurePresentationEngine } from "./engine.ts";
+import { ensurePresentationEngineCommand, type PresentationEngineCommand } from "./engine.ts";
 
 /** Native Turboslide executable and the saved-deck collection it operates on. */
 export interface PresentationFileSource {
@@ -37,15 +37,14 @@ export function createPresentationFiles(source: PresentationFileSource) {
     ...process.env,
     ...(source.chromeExecutable ? { TURBOSLIDE_CHROME: source.chromeExecutable } : {}),
   };
-  let executable: Promise<string> | undefined;
-  const resolveExecutable = () =>
-    (executable ??= source.executable
-      ? Promise.resolve(source.executable)
-      : ensurePresentationEngine({ homeDirectory: source.engineHomeDirectory }).then(
-          ({ path }) => path,
-        ));
-  const run = async (args: string[], signal?: AbortSignal) =>
-    spawn(await resolveExecutable(), [...args, "--json"], {
+  let command: Promise<PresentationEngineCommand> | undefined;
+  const resolveCommand = () =>
+    (command ??= source.executable
+      ? Promise.resolve({ command: source.executable, args: [] })
+      : ensurePresentationEngineCommand({ homeDirectory: source.engineHomeDirectory }));
+  const run = async (args: string[], signal?: AbortSignal) => {
+    const invocation = await resolveCommand();
+    return spawn(invocation.command, [...invocation.args, ...args, "--json"], {
       cwd: source.cwd,
       stdin: "ignore",
       stdout: "capture",
@@ -55,6 +54,7 @@ export function createPresentationFiles(source: PresentationFileSource) {
       signal,
       env,
     });
+  };
   const list = async (signal?: AbortSignal): Promise<SavedPresentation[]> => {
     const result = await run(["deck", "list", "--decks", decksDirectory], signal);
     return SavedPresentationsSchema.parse(JSON.parse(result.stdout));

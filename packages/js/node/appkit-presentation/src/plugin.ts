@@ -30,7 +30,7 @@ import {
 import { closeCache, createCache } from "@dbx-tools/cache";
 import {
   createPresentationFiles,
-  ensurePresentationEngine,
+  ensurePresentationEngineCommand,
   type PresentationFileSource,
   type PresentationRuntime,
 } from "@dbx-tools/presentation";
@@ -261,11 +261,10 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
             })()
           : {
               ...connection,
-              args: [
-                "mcp",
-                "--deck",
+              args: replaceDeckArgument(
+                connection.args ?? [],
                 resolve(dirname(this.requireSource().deckDirectory), selected),
-              ],
+              ),
             };
         selectedClient = new MCPClient({
           id: `presentation-call-${progressToken}`,
@@ -404,12 +403,12 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
   private async localConnection(
     source: PresentationFileSource,
   ): Promise<MastraMCPServerDefinition> {
-    const command =
-      source.executable ??
-      (await ensurePresentationEngine({ homeDirectory: source.engineHomeDirectory })).path;
+    const invocation = source.executable
+      ? { command: source.executable, args: [] }
+      : await ensurePresentationEngineCommand({ homeDirectory: source.engineHomeDirectory });
     return {
-      command,
-      args: ["mcp", "--deck", source.deckDirectory],
+      command: invocation.command,
+      args: [...invocation.args, "mcp", "--deck", source.deckDirectory],
       cwd: source.cwd,
       stderr: "pipe",
       ...(source.chromeExecutable ? { env: { TURBOSLIDE_CHROME: source.chromeExecutable } } : {}),
@@ -434,4 +433,10 @@ export function presentationWorkflowFilesystem(
 
 function presentationScope(request: HeaderBearing): string {
   return attributedUserId(getExecutionContext(), requestUserId(request));
+}
+
+function replaceDeckArgument(args: readonly string[], deckDirectory: string): string[] {
+  const index = args.lastIndexOf("--deck");
+  if (index < 0) return [...args, "--deck", deckDirectory];
+  return [...args.slice(0, index + 1), deckDirectory, ...args.slice(index + 2)];
 }

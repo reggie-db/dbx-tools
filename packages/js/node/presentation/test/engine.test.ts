@@ -7,6 +7,7 @@ import {
   PRESENTATION_ENGINE_REVISION,
   PRESENTATION_ENGINE_TAG,
   ensurePresentationEngine,
+  ensurePresentationEngineCommand,
 } from "../src/engine.ts";
 import { createPresentationFiles } from "../src/saved-files.ts";
 
@@ -106,6 +107,17 @@ describe("presentation engine acquisition", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it("invokes the released CLI module through the active Bun runtime", async () => {
+    const homeDirectory = await mkdtemp(join(tmpdir(), "presentation-engine-command-"));
+    roots.push(homeDirectory);
+    const executable = await installedFixture(homeDirectory);
+
+    await expect(ensurePresentationEngineCommand({ homeDirectory })).resolves.toEqual({
+      command: process.execPath,
+      args: [join(dirname(dirname(executable)), "apps", "cli", "dist", "main.mjs")],
+    });
   });
 
   it("reports acquisition failure once and reuses the failed lazy resolution", async () => {
