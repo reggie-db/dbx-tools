@@ -1,9 +1,38 @@
 import { describe, expect, it, vi } from "vitest";
 import { SlidesPlugin } from "../index.ts";
 
+const provision = vi.hoisted(() => vi.fn());
+vi.mock("../src/_install.ts", () => ({ provisionSlidesRelease: provision }));
+
 // Exercise the published factory and native setup/route/shutdown wiring with a
 // credential-consuming child, rather than replacing the lifecycle with mocks.
 describe("managed slides service", () => {
+  it("lazily provisions one released service for zero-configuration concurrent requests", async () => {
+    const { createTestApp } = await import("@databricks/appkit/testing");
+    const { slides } = await import("../index.ts");
+    const { fileURLToPath } = await import("node:url");
+    provision.mockResolvedValue({
+      cwd: process.cwd(),
+      task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
+      deck: "/released/default-deck",
+    });
+    const app = await createTestApp({ plugins: [slides()] });
+    try {
+      expect(provision).not.toHaveBeenCalled();
+      const responses = await Promise.all([
+        app.post("/api/slides/decks", { body: {} }),
+        app.post("/api/slides/decks", { body: {} }),
+      ]);
+      for (const response of responses) {
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual([{ id: "file-deck", title: "File storage" }]);
+      }
+      expect(provision).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+      provision.mockReset();
+    }
+  });
   it("rejects managed mode without a server to register its routes", async () => {
     const { createTestApp } = await import("@databricks/appkit/testing");
     const { slides } = await import("../index.ts");

@@ -26,6 +26,7 @@ import {
 import getPort from "get-port";
 import ProxyModule from "http-proxy-3";
 
+import { provisionSlidesRelease } from "./_install.ts";
 import { createSlidesSidecar } from "./_runtime.ts";
 
 type CredentialApp = Parameters<typeof lakebaseCredentials.createConnectionEndpoint>[0];
@@ -58,6 +59,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
   private serviceUrl?: URL;
   private readonly advertisedUrl?: URL;
   private readonly sidecar: ReturnType<typeof SlidesSidecarOptionsSchema.parse> | undefined;
+  private readonly managed: boolean;
   private readonly startupAbort = new AbortController();
   private connectionEndpoint?: ReturnType<typeof lakebaseCredentials.createConnectionEndpoint>;
   private preparationFailed = false;
@@ -68,16 +70,14 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
 
   constructor(config: SlidesPluginConfig = {}) {
     super(config);
-    if (!config.serviceUrl && !config.sidecar) {
-      throw new TypeError("slides requires serviceUrl or sidecar");
-    }
+    this.managed = !config.serviceUrl || config.sidecar !== undefined;
     this.sidecar = config.sidecar ? SlidesSidecarOptionsSchema.parse(config.sidecar) : undefined;
     this.advertisedUrl = config.serviceUrl ? new URL(config.serviceUrl) : undefined;
     this.serviceUrl = this.advertisedUrl;
   }
 
   override async setup(): Promise<void> {
-    if (!this.sidecar) return;
+    if (!this.managed) return;
     // The native ready event is the first point at which every plugin's pool
     // exists. Register the route then, but never start a credential-consuming
     // child until a request arrives on the listening AppKit server.
@@ -125,7 +125,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
   }
 
   override injectRoutes(router: IAppRouter): void {
-    if (this.sidecar && this.preparationFailed) {
+    if (this.managed && this.preparationFailed) {
       throw new ConfigurationError(
         "Managed slides could not configure native Lakebase credentials.",
       );
@@ -144,7 +144,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
         ),
     });
 
-    if (this.config.mcpUrl === false || (this.sidecar && this.config.mcpUrl === undefined)) return;
+    if (this.config.mcpUrl === false || (this.managed && this.config.mcpUrl === undefined)) return;
     const target =
       this.config.mcpUrl ?? slidesServiceMcpUrl(this.target(), this.config.defaultDeckId);
     for (const method of ["get", "post", "delete"] as const) {
@@ -189,7 +189,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
     if (this.closed || this.startupAbort.signal.aborted) {
       throw new Error("Slides service is shutting down.");
     }
-    if (!this.sidecar) return;
+    if (!this.managed) return;
     this.starting ??= this.startSidecar().catch(() => {
       this.starting = undefined;
       throw new Error("Slides service unavailable.");
@@ -198,11 +198,18 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
   }
 
   private async startSidecar(): Promise<void> {
-    if (this.preparationFailed || !this.sidecar) {
+    if (this.preparationFailed || !this.managed) {
       throw new Error("Slides storage is not configured.");
     }
+    const config = this.sidecar
+      ? this.sidecar
+      : await provisionSlidesRelease(this.startupAbort.signal).then((installed) => ({
+          cwd: installed.cwd,
+          task: installed.task,
+          args: ["--deck", installed.deck],
+        }));
     const { child } = await createSlidesSidecar({
-      config: this.sidecar,
+      config,
       serviceUrl: this.target(),
       ...(this.connectionEndpoint
         ? {

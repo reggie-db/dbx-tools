@@ -20,7 +20,7 @@ export const NODE_PACKAGE_SPECS = [
       "shared-slides",
     ],
     deps: ["http-proxy-3@^1.23.3"],
-    catalogDeps: ["@databricks/appkit", "get-port"],
+    catalogDeps: ["@databricks/appkit", "get-port", "zod"],
     devCatalogDeps: ["vitest"],
     vitestFiles: ["test/managed.test.ts"],
   },

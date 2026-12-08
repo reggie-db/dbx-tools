@@ -414,6 +414,7 @@
         "@dbx-tools/shared-slides": "workspace:*",
         "get-port": "catalog:",
         "http-proxy-3": "^1.23.3",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@types/node": "catalog:",

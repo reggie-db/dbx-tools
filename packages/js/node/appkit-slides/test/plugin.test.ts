@@ -46,8 +46,8 @@ function registeredRoutes(plugin: SlidesPlugin) {
 }
 
 describe("slides plugin", () => {
-  it("requires an external service URL", () => {
-    expect(() => new SlidesPlugin()).toThrow("slides requires serviceUrl");
+  it("accepts zero-configuration managed mode without starting a process", () => {
+    expect(() => new SlidesPlugin()).not.toThrow();
   });
 
   it("publishes only iframe configuration", () => {

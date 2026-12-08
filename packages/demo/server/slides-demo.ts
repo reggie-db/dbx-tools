@@ -1,11 +1,12 @@
-/** Connect the demo to the independently managed slides service. */
+/** Provision slides on demand, or use an explicitly configured external service. */
 import { slides } from "@dbx-tools/appkit-slides";
 
-/** Publish the external iframe host and optional raw MCP passthrough. */
+/** Publish the managed iframe host and optional raw MCP passthrough. */
 export function createSlidesDemoComposition() {
-  const mcpUrl = process.env.TURBOSLIDE_MCP_URL;
+  const serviceUrl = process.env.DBX_SLIDES_URL;
+  const mcpUrl = process.env.DBX_SLIDES_MCP_URL;
   return slides({
-    serviceUrl: new URL(process.env.TURBOSLIDE_URL ?? "http://127.0.0.1:4321/"),
+    ...(serviceUrl ? { serviceUrl: new URL(serviceUrl) } : {}),
     mcpUrl: mcpUrl ? new URL(mcpUrl) : false,
   });
 }

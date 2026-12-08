@@ -5,6 +5,7 @@ const { values } = parseArgs({
   args: process.argv.slice(2),
   options: {
     port: { type: "string" },
+    deck: { type: "string" },
     "postgres-connection-endpoint": { type: "string" },
   },
 });

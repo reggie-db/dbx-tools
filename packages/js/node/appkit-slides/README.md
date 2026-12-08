@@ -12,22 +12,16 @@ import { appkit } from "@dbx-tools/appkit";
 import { slides } from "@dbx-tools/appkit-slides";
 
 await appkit.createApp({
-  plugins: [
-    server(),
-    lakebase(),
-    slides({
-      sidecar: {
-        cwd: "/opt/dbx-slides",
-        task: "server",
-        args: ["--deck", "/opt/decks"],
-      },
-    }),
-  ],
+  plugins: [server(), lakebase(), slides()],
 });
 ```
 
-Install dbx-slides and its dependencies in `cwd` before starting AppKit. The
-plugin runs its Bun task on a random loopback port. When Lakebase is configured,
+With no configuration, the first request installs the latest published
+dbx-slides server for the current platform using its release checksum. The
+installed package is cached between runs. The plugin runs the server with its
+bundled default deck on a random loopback port. To use a local checkout instead,
+set `sidecar: { cwd: "/path/to/dbx-slides", args: ["--deck", "/path/to/deck"] }`.
+When Lakebase is configured,
 the plugin creates a random broker token for this application process and
 supplies it to the child through the dbx-slides credential environment variable,
 not command-line arguments or browser configuration. No persistent token file

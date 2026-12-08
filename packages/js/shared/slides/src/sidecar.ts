@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 /** Environment variable read by dbx-slides for broker authentication. */
-export const SLIDES_CONNECTION_TOKEN_ENV = "TURBOSLIDE_POSTGRES_CONNECTION_BEARER_TOKEN";
+export const SLIDES_CONNECTION_TOKEN_ENV = "DBX_SLIDES_POSTGRES_CONNECTION_BEARER_TOKEN";
 
 /** Managed dbx-slides launch settings; secrets are supplied by the runtime. */
 export const SlidesSidecarOptionsSchema = z
