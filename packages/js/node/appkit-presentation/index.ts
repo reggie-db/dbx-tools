@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-presentation";
-export const PACKAGE_VERSION = "0.11.38";
+export const PACKAGE_VERSION = "0.11.39";
 export * as config from "./src/config.ts";
 export * as exportWorkflow from "./src/export-workflow.ts";
 export * as instructions from "./src/instructions.ts";
