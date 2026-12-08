@@ -37,6 +37,32 @@
 - [x] 6.3 Apply profile fallback, model fallback, and cooling-wait controls while preserving 429-only attempted-target movement, cancellation, compatibility retry, and no mid-stream replay; verify focused gateway/profile-fallback tests.
 - [x] 6.4 Document the exact API, defaults, precedence, and a two-profile GPT 6.1 Sol to GPT 6 Sol to GPT 5.6 Sol example; run focused package, compile, generated, format, and link validation.
 
+## 7. Nonblocking event delivery audit
+
+- [x] 7.1 Move in-process subscriber invocation out of the inference publisher call stack, never await callback promises, and bound each subscriber queue with deterministic gap/disconnect behavior.
+- [x] 7.2 Keep disabled and no-subscriber paths allocation-light, move SSE serialization and writes into subscriber dispatch, and disconnect rather than await network drain.
+- [x] 7.3 Verify disconnect/shutdown cleanup, throwing and slow subscribers, snapshot counters, authenticated route ownership, and `--events` service-install persistence with focused deterministic tests.
+- [x] 7.4 Document subscriber-owned filtering/storage, concrete queue and scheduling guarantees, and the unavoidable same-event-loop synchronous callback boundary; validate focused packages and OpenSpec.
+
 ## Workflow follow-up
+
+- [x] 7.1 Include endpoint-less chat-capable chains in Codex discovery, reuse the shared model display-name owner for configured names, and verify OpenAI/Codex identities through gateway and HTTP route tests.
+- [x] 7.2 Document stable chain ids/slugs and humanized display names, then run focused package, compile, OpenSpec, format, and link validation.
+
+## 8. Gateway-wide event lifecycle
+
+- [x] 8.1 Move the logical request lifecycle to the gateway inference boundary so concrete Chat, Responses, Anthropic Messages, embeddings, Smart Router, AI Decide, and named chains emit exactly one start and completion.
+- [x] 8.2 Reuse profile-fallback observations for every concrete and translated attempt and cooldown while preserving chain movement and compatibility-retry ordering without duplicate counting.
+- [x] 8.3 Classify pre-header errors and aborts with privacy-safe labels, and define completion as response-header readiness rather than streaming-body completion without buffering or consuming bodies.
+- [x] 8.4 Add deterministic gateway-wide protocol, virtual routing, profile fallback, chain, error/abort, and disabled/no-subscriber tests; run focused package, compile, lint, docs, and strict OpenSpec validation.
+- [x] 8.5 Verify the canonical shared event schema and inferred union are public package-root exports, runtime subscribers consume the owned type, and emitted payloads validate against it; document the direct consumer import.
+
+## 9. Requested, actual, and rate-limit transitions
+
+- [x] 9.1 Extend the canonical shared event union with requested-versus-actual model semantics and strict observed rate-limit activation/recovery variants.
+- [x] 9.2 Emit privacy-safe requested and concrete model correlation for direct requests, configured/class/automatic selection, Smart Router, AI Decide, and named chains without extra discovery or inference.
+- [x] 9.3 Publish 429 timing source/effective cooldown and only observed successful recovery from the existing profile-fallback owner; preserve deferred bounded delivery and fast paths.
+- [x] 9.4 Add deterministic shared-schema, direct/profile/chain/router/recovery tests, update subscriber docs, and run focused compile, lint, formatting, docs, and strict OpenSpec validation.
+- [x] 9.5 Preserve the actual supplied namespace for recognized public requested models and virtual aliases while keeping unresolved/private input pseudonymized; verify normalized chain matching and header/class/default truthfulness.
 
 - After review and application, verify the implemented change against these specs before archiving it.

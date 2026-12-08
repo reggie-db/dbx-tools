@@ -42,6 +42,17 @@ export interface ProfileAttemptObservation {
   readonly status: number;
 }
 
+/** One observed change to a model/profile rate-limit state. */
+export type ProfileRateLimitObservation =
+  | (ProfileAttemptObservation & {
+      readonly state: "limited";
+      readonly retryAfterMs: number;
+      readonly retryAfterSource: ModelGatewayRateLimit["source"];
+    })
+  | (ProfileAttemptObservation & {
+      readonly state: "recovered";
+    });
+
 /** Optional identity and observation inputs for a nonblocking chain attempt. */
 export interface ProfileAvailableOptions {
   readonly profiles?: readonly ModelGatewayProfile[];
@@ -52,9 +63,7 @@ export interface ProfileAvailableOptions {
     profileIndex: number,
   ) => RateLimitCooldownPolicy | undefined;
   readonly onAttempt?: (observation: ProfileAttemptObservation) => void;
-  readonly onCooldown?: (
-    observation: ProfileAttemptObservation & { readonly retryAfterMs: number },
-  ) => void;
+  readonly onRateLimit?: (observation: ProfileRateLimitObservation) => void;
 }
 
 /** Result of attempting profiles without waiting for an existing cooldown. */
@@ -96,9 +105,10 @@ export class ProfileFallback {
     model: string,
     signal: AbortSignal,
     send: (profile: ModelGatewayProfile) => Promise<Response>,
+    options: ProfileAvailableOptions = {},
   ): Promise<Response> {
     for (let waited = false; ; waited = true) {
-      const result = await this.requestAvailable(model, signal, send);
+      const result = await this.requestAvailable(model, signal, send, options);
       if (result.response) return result.response;
       if (waited || result.retryAfterMs === undefined) {
         throw new Error("Profile fallback has no available profile");
@@ -140,6 +150,14 @@ export class ProfileFallback {
         lastIndex = index;
         if (response.status !== 429) {
           this.cooldowns.delete(key);
+          if (until !== undefined) {
+            options.onRateLimit?.({
+              model,
+              profileIndex: index,
+              status: response.status,
+              state: "recovered",
+            });
+          }
           if (index > 0) {
             logger.info("model request completed through fallback profile", {
               model,
@@ -155,11 +173,13 @@ export class ProfileFallback {
           options.cooldownPolicy?.(profile, index),
         );
         this.cooldowns.set(key, this.now() + rateLimit.retryAfterMs);
-        options.onCooldown?.({
+        options.onRateLimit?.({
           model,
           profileIndex: index,
           status: 429,
+          state: "limited",
           retryAfterMs: rateLimit.retryAfterMs,
+          retryAfterSource: rateLimit.source,
         });
         logger.warn("model profile rate limited", {
           errorCode: rateLimit.errorCode,
@@ -187,7 +207,7 @@ export class ProfileFallback {
   }
 
   /** Build an AI SDK fetch that replays a request through the ordered profile pool. */
-  createFetch(model: string): typeof globalThis.fetch {
+  createFetch(model: string, options: ProfileAvailableOptions = {}): typeof globalThis.fetch {
     return new Proxy(globalThis.fetch, {
       apply: async (_target, _receiver, [input, init]: Parameters<typeof globalThis.fetch>) => {
         const request =
@@ -200,13 +220,17 @@ export class ProfileFallback {
             : await request.arrayBuffer();
         const originalUrl = new URL(request.url);
         const originalHeaders = new Headers(request.headers);
-        return this.request(model, request.signal, async (profile) =>
-          this.profileFetch(profile)(`${originalUrl.pathname}${originalUrl.search}`, {
-            method: request.method,
-            headers: originalHeaders,
-            ...(body !== undefined ? { body } : {}),
-            signal: request.signal,
-          }),
+        return this.request(
+          model,
+          request.signal,
+          async (profile) =>
+            this.profileFetch(profile)(`${originalUrl.pathname}${originalUrl.search}`, {
+              method: request.method,
+              headers: originalHeaders,
+              ...(body !== undefined ? { body } : {}),
+              signal: request.signal,
+            }),
+          options,
         );
       },
     });

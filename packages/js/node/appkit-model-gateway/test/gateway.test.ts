@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { WorkspaceClient } from "@databricks/appkit";
-import { type ModelTarget, RateLimitFallbackRulesSchema } from "@dbx-tools/shared-model-gateway";
+import {
+  CodexModelListResponseSchema,
+  type ModelTarget,
+  RateLimitFallbackRulesSchema,
+} from "@dbx-tools/shared-model-gateway";
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
@@ -173,6 +177,41 @@ describe("ModelGateway model discovery", () => {
 
     assert.equal(primaryLists, 1);
     assert.equal(fallbackLists, 0);
+  });
+
+  it("publishes humanized fallback chains in OpenAI and Codex discovery", async () => {
+    const targets = [chainTarget("model-1"), chainTarget("model-2")];
+    const registry: ModelRegistry = {
+      async list() {
+        return targets;
+      },
+      async search() {
+        return targets;
+      },
+      async resolve(query) {
+        return targets.find((target) => target.id === query);
+      },
+      async refresh() {},
+    };
+    const gateway = new ModelGateway(
+      {
+        rateLimitFallbackModel: ["gpt-code:model-1,model-2"],
+        smartRouter: "false",
+      },
+      registry,
+    );
+
+    const openAi = await gateway.models(false);
+    const codex = CodexModelListResponseSchema.parse(await gateway.models(true));
+
+    const openAiChain =
+      "data" in openAi ? openAi.data.find((model) => model.id === "gpt-code") : undefined;
+    assert.equal(openAiChain?.id, "gpt-code");
+    assert.equal(openAiChain?.name, "GPT Code");
+    assert.equal(
+      codex.models.find((model) => model.slug === "databricks/gpt-code")?.display_name,
+      "Databricks GPT Code",
+    );
   });
 });
 

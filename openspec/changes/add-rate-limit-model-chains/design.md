@@ -78,9 +78,38 @@ and a merged minimum greater than its maximum is rejected.
 
 Add `events: boolean` (default `false`) to the owning gateway option schema, exposed as `--events` for the CLI. Publish `GET /v1/events` only when enabled (under the AppKit plugin base path when embedded). Apply the existing gateway bearer/loopback middleware before opening the stream. Reuse `@dbx-tools/appkit` SSE helpers; no GraphQL dependency is needed for one-way, typed notifications. An in-process `subscribe` API on the gateway permits another collector to consume the same events without HTTP or a new package dependency. A future GraphQL/metrics adapter can subscribe to this API outside the gateway.
 
-Define a strict, versioned discriminated Zod event schema in `@dbx-tools/shared-model-gateway`: `request.started`, `attempt.completed` (including HTTP status and attempt reason), `cooldown.changed`, `chain.moved`, `request.completed` (after stream completion/cancellation), `snapshot`, and `gap`. Assign a process-local random correlation ID and sequence number, monotonic duration in milliseconds, virtual chain and rung, concrete foundation model label, profile index, outcome, and usage only when the transport already reports it. The schema is an explicit allowlist. Do not include request content, identity, URL, profile name, auth data, upstream response/error body, or arbitrary headers. Custom endpoint names can contain private text: replace them with a process-local opaque label or omit them. Snapshot counters since process start (logical requests and upstream attempts per safe model label/status) let late subscribers start without disk replay. Instance ID plus sequence distinguishes restart from drops; reconnect gets a fresh snapshot, not historical events.
+Define a strict, versioned discriminated Zod event schema in `@dbx-tools/shared-model-gateway`: `request.started`, `attempt.completed` (including HTTP status and attempt reason), `cooldown.changed`, `chain.moved`, `request.completed` (when response headers are available or a pre-header failure/abort is classified), `snapshot`, and `gap`. Assign a process-local random correlation ID and sequence number, monotonic duration in milliseconds, virtual chain and rung, concrete foundation model label, profile index, outcome, and usage only when the transport already reports it. The schema is an explicit allowlist. Do not include request content, identity, URL, profile name, auth data, upstream response/error body, or arbitrary headers. Custom endpoint names can contain private text: replace them with a process-local opaque label or omit them. Snapshot counters since process start (logical requests and upstream attempts per safe model label/status) let late subscribers start without disk replay. Instance ID plus sequence distinguishes restart from drops; reconnect gets a fresh snapshot, not historical events.
 
-Use a bounded per-subscriber queue and `write()` backpressure handling. A stalled subscriber gets a `gap` indication and/or disconnect; never block inference or grow a queue without limit. Isolate synchronous and asynchronous subscriber failures, dispose subscriptions on disconnect/shutdown, and avoid eagerly serializing every routine event when disabled. Existing 429 and upstream error warnings remain; log a concise chain movement, but keep routine attempt events off disk. Test publish/close/backpressure with controlled writes and fake clocks, not real-time sleeps.
+Apply this lifecycle once at the gateway inference boundary for concrete Chat,
+Responses, Anthropic Messages, embeddings, Smart Router, AI Decide, and named
+chains. Chain traversal adds attempt, cooldown, and movement events to that
+single lifecycle rather than starting a second request. Telemetry must not
+buffer, tee, or consume a response body. Consequently, `request.completed`
+describes gateway dispatch and headers, not actual completion of a streaming
+body.
+
+Use a bounded per-subscriber queue and `write()` backpressure handling. Dispatch
+subscriber callbacks from a later event-loop turn, never from the inference
+publisher's call stack, and never await callback promises or network drain. A
+stalled subscriber gets a `gap` indication and disconnect; never block the
+publisher or grow a queue without limit. SSE JSON serialization and writes
+belong to the subscriber dispatch, not the request path. Isolate synchronous
+and asynchronous subscriber failures. Retain at most one callback promise in
+flight per subscriber; its bounded queue continues accepting events until that
+promise settles or the queue overflows. Dispose subscriptions and queued events
+on disconnect/shutdown.
+
+When disabled, do not allocate an instance id, event envelope, timestamp, queue,
+or dispatch. When enabled without subscribers, retain only bounded process-local
+snapshot counters and do not construct detailed events. Do not add event
+history, replay storage, filtering, persistence, polling, or heartbeat work;
+consumers own filtering, aggregation, and storage. Same-process callbacks cannot
+be preempted: a synchronous callback can still block the JavaScript event loop
+when its scheduled turn runs, so this is best-effort isolation rather than a
+zero-overhead or total-isolation claim. Existing 429 and upstream error warnings
+remain; log a concise chain movement, but keep routine attempt events off disk.
+Test publish/close/backpressure with controlled dispatch and writes, not
+elapsed-time assertions.
 
 Alternative: add GraphQL subscriptions or `PostgresTopicBus`. Neither is necessary for a single one-way live feed; the latter brings a database and persistence lifecycle contrary to the requested opt-in, disk-free observation.
 

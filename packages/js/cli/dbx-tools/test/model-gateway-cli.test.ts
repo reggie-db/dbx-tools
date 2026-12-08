@@ -197,6 +197,63 @@ describe("model gateway CLI", () => {
     assert.equal(calls[0]?.events, true);
   });
 
+  it("persists events through the two-profile rate-limit service install command", async () => {
+    let definition: CliServiceDefinition | undefined;
+    const service: CliServiceLifecycle = {
+      async install() {},
+      async start() {},
+      async stop() {},
+      async restart() {},
+      logPath() {
+        return "/var/log/model-gateway.log";
+      },
+      async uninstall() {},
+      async status() {
+        return { installed: false, running: false };
+      },
+    };
+    await buildProgram("dbx model-gateway", {
+      async start() {},
+      service: {
+        create(value) {
+          definition = value;
+          return service;
+        },
+        write() {},
+      },
+    }).parseAsync(
+      [
+        "--listen",
+        "4000",
+        "--bearer-token-file",
+        "/home/user/.dbx-tools/model-gateway/token",
+        "--profile",
+        "E2-DOGFOOD-DBX-TOOLS-MODEL-PROXY",
+        "--profile",
+        "FEVM-REGGIE-PIERCE-AWS",
+        "--rate-limit-fallback-model",
+        "gpt-code:gpt-6.1-sol,gpt-6-sol,gpt-5.6-sol",
+        "--events",
+        "service",
+        "install",
+        "--no-start",
+      ],
+      { from: "user" },
+    );
+
+    const arguments_ = definition?.command?.arguments ?? [];
+    assert.ok(arguments_.includes("--events"));
+    assert.deepEqual(
+      arguments_.filter(
+        (argument) =>
+          argument === "E2-DOGFOOD-DBX-TOOLS-MODEL-PROXY" || argument === "FEVM-REGGIE-PIERCE-AWS",
+      ),
+      ["E2-DOGFOOD-DBX-TOOLS-MODEL-PROXY", "FEVM-REGGIE-PIERCE-AWS"],
+    );
+    assert.ok(arguments_.includes("gpt-code:gpt-6.1-sol,gpt-6-sol,gpt-5.6-sol"));
+    assert.ok(arguments_.includes("/home/user/.dbx-tools/model-gateway/token"));
+  });
+
   it("never serializes a bearer token into service arguments", () => {
     const definition = modelGatewayServiceDefinition({
       bearerToken: "secret",

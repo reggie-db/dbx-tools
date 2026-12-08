@@ -30,15 +30,18 @@ export function sendEvents(gateway: ModelGateway, response: express.Response): v
     return;
   }
   const signal = openEventStream(response);
-  const unsubscribe = gateway.subscribe((event) => {
-    if (!signal.aborted && !response.writableEnded) {
+  let unsubscribe: () => void = () => undefined;
+  unsubscribe = gateway.subscribe((event) => {
+    if (signal.aborted || response.writableEnded) return;
+    try {
       writeEvent(response, { event: event.type, data: event });
       if (response.writableNeedDrain) {
+        unsubscribe();
         writeEvent(response, {
           event: "gap",
           data: {
             type: "gap",
-            version: 1,
+            version: 2,
             instanceId: event.instanceId,
             sequence: event.sequence,
             timestamp: new Date().toISOString(),
@@ -47,6 +50,9 @@ export function sendEvents(gateway: ModelGateway, response: express.Response): v
         });
         response.end();
       }
+    } catch {
+      unsubscribe();
+      response.end();
     }
   });
   signal.addEventListener("abort", unsubscribe, { once: true });

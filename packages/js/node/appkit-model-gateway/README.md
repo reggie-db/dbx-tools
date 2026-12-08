@@ -84,6 +84,12 @@ after every eligible profile for the current member returns HTTP 429 or remains
 in cooldown. Non-429 responses stop the chain. A member that cannot preserve
 required request features is skipped without sending a degraded request.
 
+Configured chains are included in both discovery formats. The configured name
+remains the selectable OpenAI model id and is humanized for display. For
+example, `gpt-code` is returned as OpenAI id `gpt-code` with name `GPT Code`,
+and as Codex slug `databricks/gpt-code` with display name
+`Databricks GPT Code`.
+
 Every member attempt starts from the original request. Temperature, route, and
 reasoning effort are adapted independently for the selected concrete model, so
 an explicit `xhigh` request becomes `high` when that is the nearest supported
@@ -160,7 +166,40 @@ same-model compatibility retry.
 Add `--events` to expose the authenticated `GET /v1/events` SSE route and
 enable the typed in-process `gateway.subscribe()` hook. Events are disabled by
 default. Subscribers receive an instance-local counter snapshot followed by
-named request, attempt, cooldown, chain-movement, and completion events.
+named request, attempt, rate-limit, chain-movement, and completion events.
+The lifecycle covers every inference route: concrete Chat, Responses,
+Anthropic Messages, and embeddings requests, Smart Router and AI Decide
+selection, and configured rate-limit fallback chains.
+
+Request events distinguish the privacy-safe client or configured selection from
+the concrete model actually attempted. For example, a request for `gpt-sol`
+can produce an attempt with `requestedModel: "gpt-sol"` and
+`actualModel: "databricks-gpt-6-1-sol"`. Smart Router, AI Decide, and named
+chains keep their virtual alias as `requestedModel` while each attempt reports
+its concrete `actualModel`. Recognized public identifiers preserve the spelling
+actually supplied by the client, including a namespace such as
+`databricks/gpt-sol`; matching may normalize that identifier internally, but
+the event does not rewrite it to `gpt-sol`. Requests selected only by model
+class or automatic selection omit `requestedModel` and report
+`selectionSource` plus `requestedModelClass` when applicable. Custom or
+unresolved raw identifiers are replaced by a process-local opaque label.
+
+`rate-limit.activated` records an observed HTTP 429 with the effective cooldown
+interval and whether it came from a `Retry-After` header, JSON body, recognized
+workspace token window, or the configured default. `rate-limit.recovered` is
+emitted only after a later non-429 probe actually demonstrates recovery for the
+same model/profile identity. Cooldown expiry by itself emits nothing; the feed
+does not claim quota capacity or remaining requests.
+
+Both the strict wire schema and its inferred discriminated-union type are
+available from the browser-safe shared package. The requested/actual and
+rate-limit transition contract is wire version `2`:
+
+```ts
+import { ModelGatewayEventSchema, type ModelGatewayEvent } from "@dbx-tools/shared-model-gateway";
+
+const event: ModelGatewayEvent = ModelGatewayEventSchema.parse(JSON.parse(data));
+```
 
 The allowlisted event schema excludes prompts, responses, tool content,
 credentials, headers, profile names, workspace URLs, upstream request ids, and
@@ -169,6 +208,36 @@ labels. Publication is best effort and memory only: it does not write routine
 telemetry to disk, does not replay events after restart, and subscriber failure
 cannot change an inference outcome. Existing rate-limit and upstream-error
 warnings remain in operational logs.
+
+The publisher does not filter or store events for consumers. Subscribers own
+their filtering, aggregation, and any persistence. When events are disabled,
+the gateway does not allocate an instance id, event envelopes, timestamps, or
+dispatch work. When enabled without subscribers, it retains only bounded
+process-local request, attempt, and HTTP-status counters for the next snapshot;
+it does not construct detailed events. With subscribers, each subscriber has a
+32-event queue, at most one scheduled dispatch, and at most one callback promise
+in flight. A pending callback promise pauses only that subscriber's delivery;
+it does not pause inference. A full queue is replaced by one `gap` event and
+that subscriber is removed after the gap is delivered.
+
+Subscriber callbacks and SSE writes run after the inference publisher returns.
+The gateway never awaits a callback, a returned promise, network drain,
+filtering, storage, or external I/O. SSE serialization happens only in the
+subscriber dispatch, and a response that reports backpressure receives a final
+gap indication and is closed rather than awaited. Disconnect and gateway
+shutdown clear queued events. There is no history buffer, replay store,
+heartbeat, polling loop, or persistence.
+
+`request.completed` means that gateway routing and dispatch finished and the
+response status and headers are available, or that a pre-header error or abort
+was classified. It does not mean that a streaming response body reached its
+final chunk. The gateway does not buffer, tee, or consume response bodies for
+telemetry.
+
+This is same-process best-effort isolation, not preemption. A synchronous
+in-process callback can still block the JavaScript event loop when its scheduled
+turn runs. Callbacks should enqueue minimal work and return; CPU-heavy or
+blocking consumers should move that work to their own process or worker.
 
 ## Use Smart Router
 

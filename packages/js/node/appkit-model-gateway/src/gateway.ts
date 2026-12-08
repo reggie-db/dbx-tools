@@ -10,6 +10,7 @@ import { log } from "@dbx-tools/shared-core";
 import {
   ModelClass,
   ModelClassSchema,
+  toModelDisplayName,
   type ModelSource,
   type ServingEndpointSummary,
   type ModelClass as ModelClassType,
@@ -52,7 +53,11 @@ import {
 import { AiDecideRouterService } from "./ai-decide.ts";
 import { ModelGatewayEvents, type ModelGatewayEventListener } from "./events.ts";
 import { listModelsPayload } from "./models.ts";
-import { ProfileFallback, type ModelGatewayProfile } from "./profile-fallback.ts";
+import {
+  ProfileFallback,
+  type ModelGatewayProfile,
+  type ProfileAvailableOptions,
+} from "./profile-fallback.ts";
 import { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./reasoning-adapt.ts";
 import {
   DatabricksModelRegistry,
@@ -78,6 +83,18 @@ const REQUEST_DUPLICATE_TOOLS_HEADER = "x-dbx-tools-request-duplicate-tools";
 interface GatewayRequestStats {
   readonly duplicateItems: number;
   readonly duplicateTools: number;
+}
+
+interface GatewayEventRequest {
+  readonly requestId: string;
+  readonly startedAt: number;
+  readonly selectionSource: "explicit" | "configured-default" | "model-class" | "automatic";
+  readonly requestedModelClass?: string;
+  readonly rawRequestedModel?: string;
+  requestedModel?: string;
+  actualModel?: string;
+  started: boolean;
+  attempt: number;
 }
 
 /** Model gateway runtime configuration. */
@@ -135,6 +152,7 @@ export class ModelGateway {
   private readonly ownsSmartRouter: boolean;
   private readonly chains: readonly RateLimitFallbackModel[];
   private readonly eventFeed: ModelGatewayEvents;
+  private readonly counterObservation?: ProfileAvailableOptions;
   private readonly rateLimitFallbackRules: RateLimitFallbackRules;
   private closing?: Promise<void>;
 
@@ -152,6 +170,11 @@ export class ModelGateway {
       options.rateLimitFallbackRules,
     );
     this.eventFeed = new ModelGatewayEvents(options.events ?? false);
+    if (this.eventFeed.enabled) {
+      this.counterObservation = {
+        onAttempt: ({ status }) => this.eventFeed.recordAttempt(status),
+      };
+    }
     const registryOptions: ModelRegistryOptions = {
       ...(options.cacheTtlMs !== undefined ? { ttlMs: options.cacheTtlMs } : {}),
       ...(options.overrides ? { overrides: options.overrides } : {}),
@@ -286,161 +309,206 @@ export class ModelGateway {
     headers: Headers,
     signal: AbortSignal,
   ): Promise<Response> {
-    const sanitizedBody = sanitizeInferenceBody(body);
-    const normalized = gatewayDecode.deduplicateGatewayRequest(protocol, sanitizedBody);
-    const requestBody = normalized.body;
-    const selection = gatewayModelSelection(
-      requestBody,
-      headers,
-      {
-        model: this.model,
-        modelClass: this.modelClass,
-      },
-      protocol,
-    );
-    logger.debug("resolving request", {
-      smartRouter: selection.smartRouter === true,
-      aiDecide: selection.aiDecide === true,
-      clientProtocol: protocol,
-      model: selection.model,
-      modelClass: selection.modelClass,
-      originator: headers.get("originator") ?? undefined,
-      stream: requestBody.stream === true,
-    });
-    const features = requestedFeatures(requestBody);
-    const chain = selection.model ? this.chain(selection.model) : undefined;
-    if (chain && protocol === "openai-embeddings") {
-      throw new ModelGatewayError(
-        400,
-        "Rate-limit fallback models are available only for chat requests",
-      );
-    }
-    if (chain) {
-      return this.inferChain(chain, protocol, requestBody, headers, signal, normalized);
-    }
-    if ((selection.smartRouter || selection.aiDecide) && protocol === "openai-embeddings") {
-      throw new ModelGatewayError(
-        400,
-        "Virtual model routers are available only for chat requests",
-      );
-    }
-    const smartRouter =
-      selection.smartRouter && this.smartRouter
-        ? await this.smartRouter.resolve({
-            protocol: protocol as Exclude<ClientProtocol, "openai-embeddings">,
-            body: requestBody,
-            headers,
-            features,
-            targets: await this.registry.list(),
-            preferSystemModels: this.preferSystemModels,
-            signal,
-          })
-        : undefined;
-    if (selection.smartRouter && !smartRouter) {
-      throw new ModelGatewayError(404, "Databricks Smart Router is disabled");
-    }
-    const aiDecideTargets =
-      !smartRouter && selection.aiDecide ? await this.registry.list() : undefined;
-    const aiDecide = selection.aiDecide
-      ? await this.aiDecide.select(
-          requestBody,
-          (aiDecideTargets ?? [])
-            .map((candidate) => candidate.endpoint)
-            .filter((endpoint): endpoint is ServingEndpointSummary => endpoint !== undefined),
-          this.primaryProfile?.client,
-          {
-            strategy: aiDecideStrategy(headers),
-            filters: {
-              ...(features.tools ? { requiresTools: true } : {}),
-              ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),
-            },
-            signal,
-          },
-        )
+    this.eventFeed.recordRequest();
+    const eventRequest = this.eventFeed.hasSubscribers
+      ? this.createEventRequest(body, headers)
       : undefined;
-    const target =
-      smartRouter?.target ??
-      (aiDecide
-        ? aiDecideTargets?.find((candidate) => candidate.id === aiDecide.endpoint.name)
-        : undefined) ??
-      (await this.registry.resolve(selection.model, {
-        ...(protocol === "openai-embeddings" ? { modelClass: ModelClass.Embedding } : {}),
-        ...(selection.modelClass ? { modelClass: selection.modelClass } : {}),
-        ...(features.tools ? { requiresTools: true } : {}),
-      }));
-    if (!target) {
-      throw new ModelGatewayError(
-        404,
-        selection.model
-          ? `Model not found: ${selection.model}`
-          : "No model matches the requested class",
+    try {
+      const sanitizedBody = sanitizeInferenceBody(body);
+      const normalized = gatewayDecode.deduplicateGatewayRequest(protocol, sanitizedBody);
+      const requestBody = normalized.body;
+      const selection = gatewayModelSelection(
+        requestBody,
+        headers,
+        {
+          model: this.model,
+          modelClass: this.modelClass,
+        },
+        protocol,
       );
-    }
-    const route = resolveRoute({
-      clientProtocol: protocol,
-      ...(!smartRouter && !aiDecide && selection.model ? { requestedModel: selection.model } : {}),
-      originator: headers.get("originator") ?? undefined,
-      preferSystemModels: this.preferSystemModels,
-      features,
-      target,
-    });
-    logger.debug("routed", {
-      clientProtocol: protocol,
-      model: target.id,
-      upstreamProtocol: route.upstreamProtocol,
-    });
-
-    const temperatureBody = adaptInferenceTemperature(
-      target.endpoint ?? target.id,
-      smartRouter?.body ?? requestBody,
-    );
-    const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
-    const requestStats: GatewayRequestStats | undefined =
-      protocol === "openai-embeddings"
-        ? undefined
-        : { duplicateItems: normalized.duplicateItems, duplicateTools: normalized.duplicateTools };
-    if (requestStats && (requestStats.duplicateItems > 0 || requestStats.duplicateTools > 0)) {
-      logger.debug("normalized request", {
-        duplicateItems: requestStats.duplicateItems,
-        duplicateTools: requestStats.duplicateTools,
-        model: target.id,
+      logger.debug("resolving request", {
+        smartRouter: selection.smartRouter === true,
+        aiDecide: selection.aiDecide === true,
+        clientProtocol: protocol,
+        model: selection.model,
+        modelClass: selection.modelClass,
+        originator: headers.get("originator") ?? undefined,
+        stream: requestBody.stream === true,
       });
-    }
-    let response = await this.forward(route, adapted.body, headers, signal);
-    const retryBody = await learnAndAdaptReasoningRetry({
-      model: target.id,
-      body: temperatureBody,
-      response,
-      previousWireEffort: adapted.wireEffort,
-      allowChatToolNoneFallback:
-        route.upstreamProtocol === "databricks-chat" && !target.capabilities.responses,
-    });
-    if (retryBody) {
-      await response.body?.cancel().catch(() => undefined);
-      response = await this.forward(route, retryBody, headers, signal);
-    }
-
-    logResponse(route.upstreamProtocol, target.id, response);
-    if (route.upstreamProtocol === "ai-sdk") {
-      response.headers.set("x-dbx-tools-upstream", route.upstreamProtocol);
-      if (requestStats) applyRequestStatsHeaders(response.headers, requestStats);
-      if (smartRouter) {
-        applySmartRouterObservationHeaders(response.headers, smartRouter.observation);
+      const chain = selection.model ? this.chain(selection.model) : undefined;
+      if (eventRequest) {
+        eventRequest.requestedModel = eventRequestedModel(
+          selection,
+          chain,
+          eventRequest.rawRequestedModel,
+        );
+        if (eventRequest.requestedModel || !selection.model) this.startEventRequest(eventRequest);
       }
-      if (aiDecide) applyAiDecideObservationHeaders(response.headers, aiDecide.observation);
-      return response;
+      const features = requestedFeatures(requestBody);
+      if (chain && protocol === "openai-embeddings") {
+        throw new ModelGatewayError(
+          400,
+          "Rate-limit fallback models are available only for chat requests",
+        );
+      }
+      if (chain) {
+        const response = await this.inferChain(
+          chain,
+          protocol,
+          requestBody,
+          headers,
+          signal,
+          normalized,
+          eventRequest,
+        );
+        this.completeEventRequest(eventRequest, response.status);
+        return response;
+      }
+      if ((selection.smartRouter || selection.aiDecide) && protocol === "openai-embeddings") {
+        throw new ModelGatewayError(
+          400,
+          "Virtual model routers are available only for chat requests",
+        );
+      }
+      const smartRouter =
+        selection.smartRouter && this.smartRouter
+          ? await this.smartRouter.resolve({
+              protocol: protocol as Exclude<ClientProtocol, "openai-embeddings">,
+              body: requestBody,
+              headers,
+              features,
+              targets: await this.registry.list(),
+              preferSystemModels: this.preferSystemModels,
+              signal,
+            })
+          : undefined;
+      if (selection.smartRouter && !smartRouter) {
+        throw new ModelGatewayError(404, "Databricks Smart Router is disabled");
+      }
+      const aiDecideTargets =
+        !smartRouter && selection.aiDecide ? await this.registry.list() : undefined;
+      const aiDecide = selection.aiDecide
+        ? await this.aiDecide.select(
+            requestBody,
+            (aiDecideTargets ?? [])
+              .map((candidate) => candidate.endpoint)
+              .filter((endpoint): endpoint is ServingEndpointSummary => endpoint !== undefined),
+            this.primaryProfile?.client,
+            {
+              strategy: aiDecideStrategy(headers),
+              filters: {
+                ...(features.tools ? { requiresTools: true } : {}),
+                ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),
+              },
+              signal,
+            },
+          )
+        : undefined;
+      const target =
+        smartRouter?.target ??
+        (aiDecide
+          ? aiDecideTargets?.find((candidate) => candidate.id === aiDecide.endpoint.name)
+          : undefined) ??
+        (await this.registry.resolve(selection.model, {
+          ...(protocol === "openai-embeddings" ? { modelClass: ModelClass.Embedding } : {}),
+          ...(selection.modelClass ? { modelClass: selection.modelClass } : {}),
+          ...(features.tools ? { requiresTools: true } : {}),
+        }));
+      if (!target) {
+        throw new ModelGatewayError(
+          404,
+          selection.model
+            ? `Model not found: ${selection.model}`
+            : "No model matches the requested class",
+        );
+      }
+      if (eventRequest) {
+        eventRequest.requestedModel = safeRequestedModel(eventRequest.rawRequestedModel, target);
+        eventRequest.actualModel = safeModelLabel(target);
+        this.startEventRequest(eventRequest);
+      }
+      const route = resolveRoute({
+        clientProtocol: protocol,
+        ...(!smartRouter && !aiDecide && selection.model
+          ? { requestedModel: selection.model }
+          : {}),
+        originator: headers.get("originator") ?? undefined,
+        preferSystemModels: this.preferSystemModels,
+        features,
+        target,
+      });
+      logger.debug("routed", {
+        clientProtocol: protocol,
+        model: target.id,
+        upstreamProtocol: route.upstreamProtocol,
+      });
+
+      const temperatureBody = adaptInferenceTemperature(
+        target.endpoint ?? target.id,
+        smartRouter?.body ?? requestBody,
+      );
+      const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
+      const requestStats: GatewayRequestStats | undefined =
+        protocol === "openai-embeddings"
+          ? undefined
+          : {
+              duplicateItems: normalized.duplicateItems,
+              duplicateTools: normalized.duplicateTools,
+            };
+      if (requestStats && (requestStats.duplicateItems > 0 || requestStats.duplicateTools > 0)) {
+        logger.debug("normalized request", {
+          duplicateItems: requestStats.duplicateItems,
+          duplicateTools: requestStats.duplicateTools,
+          model: target.id,
+        });
+      }
+      const observation = this.attemptObservation(eventRequest, safeModelLabel(target));
+      let response = await this.forward(route, adapted.body, headers, signal, observation);
+      const retryBody = await learnAndAdaptReasoningRetry({
+        model: target.id,
+        body: temperatureBody,
+        response,
+        previousWireEffort: adapted.wireEffort,
+        allowChatToolNoneFallback:
+          route.upstreamProtocol === "databricks-chat" && !target.capabilities.responses,
+      });
+      if (retryBody) {
+        await response.body?.cancel().catch(() => undefined);
+        response = await this.forward(route, retryBody, headers, signal, observation);
+      }
+
+      logResponse(route.upstreamProtocol, target.id, response);
+      if (route.upstreamProtocol === "ai-sdk") {
+        response.headers.set("x-dbx-tools-upstream", route.upstreamProtocol);
+        if (requestStats) applyRequestStatsHeaders(response.headers, requestStats);
+        if (smartRouter) {
+          applySmartRouterObservationHeaders(response.headers, smartRouter.observation);
+        }
+        if (aiDecide) applyAiDecideObservationHeaders(response.headers, aiDecide.observation);
+        this.completeEventRequest(eventRequest, response.status);
+        return response;
+      }
+      response = await repairDatabricksResponse(route, response);
+      const forwarded = gatewayResponseHeaders(response.headers);
+      forwarded.set("x-dbx-tools-upstream", route.upstreamProtocol);
+      if (requestStats) applyRequestStatsHeaders(forwarded, requestStats);
+      if (smartRouter) applySmartRouterObservationHeaders(forwarded, smartRouter.observation);
+      if (aiDecide) applyAiDecideObservationHeaders(forwarded, aiDecide.observation);
+      const result = new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: forwarded,
+      });
+      this.completeEventRequest(eventRequest, result.status);
+      return result;
+    } catch (error) {
+      this.completeEventRequest(
+        eventRequest,
+        eventFailureStatus(error, signal),
+        signal.aborted ? "aborted" : "error",
+      );
+      throw error;
     }
-    response = await repairDatabricksResponse(route, response);
-    const forwarded = gatewayResponseHeaders(response.headers);
-    forwarded.set("x-dbx-tools-upstream", route.upstreamProtocol);
-    if (requestStats) applyRequestStatsHeaders(forwarded, requestStats);
-    if (smartRouter) applySmartRouterObservationHeaders(forwarded, smartRouter.observation);
-    if (aiDecide) applyAiDecideObservationHeaders(forwarded, aiDecide.observation);
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: forwarded,
-    });
   }
 
   /** Refresh the active principal's model catalogue. */
@@ -454,27 +522,154 @@ export class ModelGateway {
     body: Readonly<Record<string, unknown>>,
     headers: Headers,
     signal: AbortSignal,
+    observations?: ProfileAvailableOptions,
   ): Promise<Response> {
     if (route.upstreamProtocol === "ai-sdk") {
-      return translateGatewayRequest(route, body, signal, {
+      const response = await translateGatewayRequest(route, body, signal, {
         ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
         ...(this.profileFallback
-          ? { fetch: this.profileFallback.createFetch(route.upstreamModel) }
+          ? { fetch: this.profileFallback.createFetch(route.upstreamModel, observations) }
           : {}),
       });
+      if (!this.profileFallback) {
+        observations?.onAttempt?.({
+          model: route.upstreamModel,
+          profileIndex: 0,
+          status: response.status,
+        });
+      }
+      return response;
     }
     if (this.profileFallback) {
-      return this.profileFallback.request(route.upstreamModel, signal, ({ client }) =>
-        fetchDatabricks({ route, body, headers, signal, client }),
+      return this.profileFallback.request(
+        route.upstreamModel,
+        signal,
+        ({ client }) => fetchDatabricks({ route, body, headers, signal, client }),
+        observations,
       );
     }
-    return fetchDatabricks({
+    const response = await fetchDatabricks({
       route,
       body,
       headers,
       signal,
       ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
     });
+    observations?.onAttempt?.({
+      model: route.upstreamModel,
+      profileIndex: 0,
+      status: response.status,
+    });
+    return response;
+  }
+
+  private createEventRequest(
+    body: Readonly<Record<string, unknown>>,
+    headers: Headers,
+  ): GatewayEventRequest {
+    const explicitRequestedModel =
+      typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
+    const headerModelClass = headers.get("x-dbx-tools-model-class")?.trim() || undefined;
+    const rawRequestedModel = explicitRequestedModel ?? this.model;
+    return {
+      requestId: crypto.randomUUID(),
+      startedAt: performance.now(),
+      selectionSource: explicitRequestedModel
+        ? "explicit"
+        : headerModelClass
+          ? "model-class"
+          : this.model
+            ? "configured-default"
+            : this.modelClass
+              ? "model-class"
+              : "automatic",
+      ...((headerModelClass || this.modelClass) && !explicitRequestedModel && !this.model
+        ? { requestedModelClass: headerModelClass ?? this.modelClass }
+        : {}),
+      ...(rawRequestedModel ? { rawRequestedModel } : {}),
+      attempt: 0,
+      started: false,
+    };
+  }
+
+  private startEventRequest(request: GatewayEventRequest): void {
+    if (request.started) return;
+    request.started = true;
+    this.eventFeed.publish({
+      type: "request.started",
+      requestId: request.requestId,
+      selectionSource: request.selectionSource,
+      ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+      ...(request.requestedModelClass ? { requestedModelClass: request.requestedModelClass } : {}),
+    });
+  }
+
+  private completeEventRequest(
+    request: GatewayEventRequest | undefined,
+    status: number,
+    outcome: "success" | "error" | "aborted" = status >= 200 && status < 300 ? "success" : "error",
+  ): void {
+    if (!request) return;
+    if (!request.started) {
+      request.requestedModel = safeRequestedModel(request.rawRequestedModel);
+      this.startEventRequest(request);
+    }
+    this.eventFeed.publish({
+      type: "request.completed",
+      requestId: request.requestId,
+      selectionSource: request.selectionSource,
+      ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+      ...(request.requestedModelClass ? { requestedModelClass: request.requestedModelClass } : {}),
+      ...(request.actualModel ? { actualModel: request.actualModel } : {}),
+      status,
+      outcome,
+      durationMs: performance.now() - request.startedAt,
+    });
+  }
+
+  private attemptObservation(
+    request: GatewayEventRequest | undefined,
+    model: string,
+  ): ProfileAvailableOptions | undefined {
+    if (!this.eventFeed.enabled) return undefined;
+    if (!request) return this.counterObservation;
+    return {
+      onAttempt: ({ profileIndex, status }) => {
+        this.eventFeed.recordAttempt(status);
+        request.attempt += 1;
+        this.eventFeed.publish({
+          type: "attempt.completed",
+          requestId: request.requestId,
+          ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+          actualModel: model,
+          profileIndex,
+          status,
+          attempt: request.attempt,
+        });
+      },
+      onRateLimit: (observation) => {
+        this.eventFeed.publish(
+          observation.state === "limited"
+            ? {
+                type: "rate-limit.activated",
+                requestId: request.requestId,
+                ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+                actualModel: model,
+                profileIndex: observation.profileIndex,
+                effectiveRetryAfterMs: observation.retryAfterMs,
+                retryAfterSource: observation.retryAfterSource,
+              }
+            : {
+                type: "rate-limit.recovered",
+                requestId: request.requestId,
+                ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+                actualModel: model,
+                profileIndex: observation.profileIndex,
+                status: observation.status,
+              },
+        );
+      },
+    };
   }
 
   private chain(model: string): RateLimitFallbackModel | undefined {
@@ -502,7 +697,7 @@ export class ModelGateway {
       result.push({
         id: chain.name,
         aliases: [chain.name, `dbx/${chain.name}`, `databricks/${chain.name}`],
-        displayName: chain.name,
+        displayName: toModelDisplayName(chain.name),
         capabilities: {
           responses: capabilities.every((value) => value.responses),
           openResponses: capabilities.every((value) => value.openResponses),
@@ -559,10 +754,10 @@ export class ModelGateway {
     headers: Headers,
     signal: AbortSignal,
     normalized: { readonly duplicateItems: number; readonly duplicateTools: number },
+    eventRequest?: GatewayEventRequest,
   ): Promise<Response> {
-    const started = performance.now();
-    const requestId = crypto.randomUUID();
-    this.eventFeed.publish({ type: "request.started", requestId, model: chain.name });
+    const requestId = eventRequest?.requestId;
+    const requestedEventModel = eventRequest?.requestedModel ?? chain.name;
     const members = await this.resolveChainMembers(chain);
     const features = requestedFeatures(requestBody);
     let earliest: number | undefined;
@@ -587,6 +782,22 @@ export class ModelGateway {
       }
       const temperatureBody = adaptInferenceTemperature(target.endpoint ?? target.id, requestBody);
       const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
+      const eventModel = requestId ? safeModelLabel(target) : undefined;
+      if (eventRequest && eventModel) eventRequest.actualModel = eventModel;
+      const observeAttempt = (response: Response, profileIndex: number): void => {
+        this.eventFeed.recordAttempt(response.status);
+        if (requestId && eventModel) {
+          this.eventFeed.publish({
+            type: "attempt.completed",
+            requestId,
+            requestedModel: requestedEventModel,
+            actualModel: eventModel,
+            profileIndex,
+            status: response.status,
+            attempt,
+          });
+        }
+      };
       const send = async (profile?: ModelGatewayProfile, profileIndex = 0): Promise<Response> => {
         attempt += 1;
         let response = await this.forwardChainAttempt(
@@ -596,6 +807,7 @@ export class ModelGateway {
           signal,
           profile,
         );
+        observeAttempt(response, profileIndex);
         const retryBody = await learnAndAdaptReasoningRetry({
           model: target.id,
           body: temperatureBody,
@@ -606,16 +818,10 @@ export class ModelGateway {
         });
         if (retryBody) {
           await response.body?.cancel().catch(() => undefined);
+          attempt += 1;
           response = await this.forwardChainAttempt(route, retryBody, headers, signal, profile);
+          observeAttempt(response, profileIndex);
         }
-        this.eventFeed.publish({
-          type: "attempt.completed",
-          requestId,
-          model: safeModelLabel(target),
-          profileIndex,
-          status: response.status,
-          attempt,
-        });
         return response;
       };
       const result = this.profileFallback
@@ -630,14 +836,31 @@ export class ModelGateway {
               skipCooling: this.rateLimitFallbackRules.flow.skipCooling,
               cooldownPolicy: (profile) =>
                 this.cooldownPolicy(target.id, chain.members[rung]!, profile),
-              onCooldown: ({ profileIndex, retryAfterMs }) =>
-                this.eventFeed.publish({
-                  type: "cooldown.changed",
-                  requestId,
-                  model: safeModelLabel(target),
-                  profileIndex,
-                  retryAfterMs,
-                }),
+              ...(requestId
+                ? {
+                    onRateLimit: (observation) =>
+                      this.eventFeed.publish(
+                        observation.state === "limited"
+                          ? {
+                              type: "rate-limit.activated",
+                              requestId,
+                              requestedModel: requestedEventModel,
+                              actualModel: eventModel!,
+                              profileIndex: observation.profileIndex,
+                              effectiveRetryAfterMs: observation.retryAfterMs,
+                              retryAfterSource: observation.retryAfterSource,
+                            }
+                          : {
+                              type: "rate-limit.recovered",
+                              requestId,
+                              requestedModel: requestedEventModel,
+                              actualModel: eventModel!,
+                              profileIndex: observation.profileIndex,
+                              status: observation.status,
+                            },
+                      ),
+                  }
+                : {}),
             },
           )
         : { response: await send(), profileIndex: 0, exhausted: false };
@@ -650,14 +873,6 @@ export class ModelGateway {
           rung,
           normalized,
         );
-        this.eventFeed.publish({
-          type: "request.completed",
-          requestId,
-          model: safeModelLabel(target),
-          status: response.status,
-          outcome: response.ok ? "success" : "error",
-          durationMs: performance.now() - started,
-        });
         return response;
       }
       if (result.retryAfterMs !== undefined) {
@@ -671,25 +886,19 @@ export class ModelGateway {
           from: target.id,
           to: members[rung + 1]!.id,
         });
-        this.eventFeed.publish({
-          type: "chain.moved",
-          requestId,
-          chain: chain.name,
-          from: rung,
-          to: rung + 1,
-          reason: "rate-limit",
-        });
+        if (requestId) {
+          this.eventFeed.publish({
+            type: "chain.moved",
+            requestId,
+            chain: chain.name,
+            from: rung,
+            to: rung + 1,
+            reason: "rate-limit",
+          });
+        }
       }
     }
     const retryAfter = Math.max(1, Math.ceil((earliest ?? 15_000) / 1_000));
-    this.eventFeed.publish({
-      type: "request.completed",
-      requestId,
-      model: chain.name,
-      status: 429,
-      outcome: "error",
-      durationMs: performance.now() - started,
-    });
     throw new ModelGatewayError(
       429,
       `Every member of ${chain.name} is rate limited`,
@@ -796,6 +1005,30 @@ export function resolveRateLimitCooldownPolicy(
 
 function safeModelLabel(target: ModelTarget): string {
   return target.endpoint?.modelSource === "custom" ? `custom-${shortHash(target.id)}` : target.id;
+}
+
+function eventRequestedModel(
+  selection: ReturnType<typeof gatewayModelSelection>,
+  chain?: RateLimitFallbackModel,
+  rawRequestedModel?: string,
+): string | undefined {
+  if (chain) return rawRequestedModel ?? chain.name;
+  if (selection.smartRouter) return rawRequestedModel ?? SMART_ROUTER_MODEL_ID;
+  if (selection.aiDecide) return rawRequestedModel ?? AI_DECIDE_MODEL_ID;
+  return undefined;
+}
+
+function safeRequestedModel(raw: string | undefined, target?: ModelTarget): string | undefined {
+  if (!raw) return undefined;
+  return target?.endpoint?.modelSource === "custom" || !target
+    ? `requested-${shortHash(raw)}`
+    : raw;
+}
+
+function eventFailureStatus(error: unknown, signal: AbortSignal): number {
+  if (signal.aborted) return 499;
+  if (error instanceof ModelGatewayError) return error.status;
+  return 500;
 }
 
 function shortHash(value: string): string {

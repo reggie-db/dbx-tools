@@ -87,6 +87,7 @@ describe("model gateway profile fallback", () => {
     const profiles = [profile("PRIMARY"), profile("SECONDARY"), profile("TERTIARY")];
     const fallback = new ProfileFallback(profiles, { now: () => now });
     const calls: string[] = [];
+    const states: string[] = [];
     let primaryRateLimited = true;
 
     const send = async (candidate: ModelGatewayProfile) => {
@@ -100,18 +101,24 @@ describe("model gateway profile fallback", () => {
       return Response.json({ profile: candidate.profile });
     };
 
-    assert.equal((await fallback.request("model", signal(), send)).status, 200);
+    const options = {
+      onRateLimit: (observation: { readonly state: string }) => states.push(observation.state),
+    };
+    assert.equal((await fallback.request("model", signal(), send, options)).status, 200);
     assert.deepEqual(calls, ["PRIMARY", "SECONDARY"]);
+    assert.deepEqual(states, ["limited"]);
 
     calls.length = 0;
-    assert.equal((await fallback.request("model", signal(), send)).status, 200);
+    assert.equal((await fallback.request("model", signal(), send, options)).status, 200);
     assert.deepEqual(calls, ["SECONDARY"]);
+    assert.deepEqual(states, ["limited"]);
 
     now += 30_000;
     primaryRateLimited = false;
     calls.length = 0;
-    assert.equal((await fallback.request("model", signal(), send)).status, 200);
+    assert.equal((await fallback.request("model", signal(), send, options)).status, 200);
     assert.deepEqual(calls, ["PRIMARY"]);
+    assert.deepEqual(states, ["limited", "recovered"]);
   });
 
   it("shares cooldowns across profiles for the same workspace and model", async () => {
@@ -148,6 +155,13 @@ describe("model gateway profile fallback", () => {
   it("rehosts and reauthenticates translated requests before canceling a 429 body", async () => {
     let rateLimitedResponse: Response | undefined;
     const requests: { readonly url: string; readonly authorization: string | null }[] = [];
+    const attempts: Array<{ readonly profileIndex: number; readonly status: number }> = [];
+    const rateLimits: Array<{
+      readonly profileIndex: number;
+      readonly state: string;
+      readonly retryAfterMs?: number;
+      readonly retryAfterSource?: string;
+    }> = [];
     const profiles = [
       authenticatedProfile("PRIMARY", "https://workspace-a.example", "primary-token"),
       authenticatedProfile("SECONDARY", "https://workspace-b.example", "secondary-token"),
@@ -170,17 +184,27 @@ describe("model gateway profile fallback", () => {
       },
     });
 
-    const response = await fallback.createFetch("model-a")(
-      "https://provider.example/serving-endpoints/model-a/invocations?stream=true",
-      {
-        method: "POST",
-        headers: {
-          authorization: "Bearer original-token",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ input: "hello" }),
+    const response = await fallback.createFetch("model-a", {
+      onAttempt: ({ profileIndex, status }) => attempts.push({ profileIndex, status }),
+      onRateLimit: (observation) =>
+        rateLimits.push({
+          profileIndex: observation.profileIndex,
+          state: observation.state,
+          ...(observation.state === "limited"
+            ? {
+                retryAfterMs: observation.retryAfterMs,
+                retryAfterSource: observation.retryAfterSource,
+              }
+            : {}),
+        }),
+    })("https://provider.example/serving-endpoints/model-a/invocations?stream=true", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer original-token",
+        "content-type": "application/json",
       },
-    );
+      body: JSON.stringify({ input: "hello" }),
+    });
 
     assert.equal(response.status, 200);
     assert.equal(rateLimitedResponse?.bodyUsed, true);
@@ -192,6 +216,18 @@ describe("model gateway profile fallback", () => {
       {
         url: "https://workspace-b.example/serving-endpoints/model-a/invocations?stream=true",
         authorization: "Bearer secondary-token",
+      },
+    ]);
+    assert.deepEqual(attempts, [
+      { profileIndex: 0, status: 429 },
+      { profileIndex: 1, status: 200 },
+    ]);
+    assert.deepEqual(rateLimits, [
+      {
+        profileIndex: 0,
+        state: "limited",
+        retryAfterMs: 30_000,
+        retryAfterSource: "header",
       },
     ]);
   });
