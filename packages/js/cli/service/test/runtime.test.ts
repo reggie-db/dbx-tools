@@ -72,11 +72,48 @@ describe("CLI service runtime installation", () => {
       legacy: "1.0.0",
     });
   });
+
+  it("adds the temporary accepts 1.x pin without replacing unrelated overrides", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "dbx-tools-cli-service-runtime-"));
+    const bunExecutable = await fakeBunInstaller(directory);
+    await writeFile(
+      join(directory, "package.json"),
+      JSON.stringify({ overrides: { unrelated: "3.0.0", parent: { child: "4.0.0" } } }),
+    );
+
+    await installServiceRuntime(bunExecutable, directory, { current: "2.0.0" }, "service-a");
+
+    assert.deepEqual((await readManifest(directory)).overrides, {
+      unrelated: "3.0.0",
+      parent: { child: "4.0.0" },
+      "accepts@^1": "1.3.8",
+    });
+  });
+
+  it("reinstalls when runtime overrides are missing even if direct dependencies match", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "dbx-tools-cli-service-runtime-"));
+    const bunExecutable = await fakeBunInstaller(directory);
+    const dependencies = { current: "2.0.0" };
+    await installServiceRuntime(bunExecutable, directory, dependencies, "service-a");
+    const manifest = await readManifest(directory);
+    delete manifest.overrides["accepts@^1"];
+    await writeFile(join(directory, "package.json"), JSON.stringify(manifest));
+
+    await installServiceRuntime(bunExecutable, directory, dependencies, "service-a");
+    await installServiceRuntime(bunExecutable, directory, dependencies, "service-a");
+
+    assert.equal((await readManifest(directory)).overrides["accepts@^1"], "1.3.8");
+    assert.equal(await readFile(join(directory, "install.log"), "utf8"), "install\ninstall\n");
+  });
 });
 
-async function readManifest(directory: string): Promise<{ dependencies: Record<string, string> }> {
+async function readManifest(directory: string): Promise<{
+  dependencies: Record<string, string>;
+  overrides: Record<string, unknown>;
+}> {
   return JSON.parse(await readFile(join(directory, "package.json"), "utf8")) as {
     dependencies: Record<string, string>;
+    overrides: Record<string, unknown>;
   };
 }
 

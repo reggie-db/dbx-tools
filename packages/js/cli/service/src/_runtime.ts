@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 
 import { readJsonFile, spawn, withFileLock, writeJsonFile } from "@dbx-tools/core";
 import { log, isRecord } from "@dbx-tools/shared-core";
+import { CLI_SERVICE_RUNTIME_OVERRIDES } from "./installation.ts";
 
 const logger = log.logger("cli:service");
 
@@ -46,6 +47,10 @@ export async function installServiceRuntime(
         ...Object.assign({}, ...Object.values(owners)),
         ...dependencies,
       },
+      overrides: {
+        ...(isRecord(current.overrides) ? current.overrides : {}),
+        ...CLI_SERVICE_RUNTIME_OVERRIDES,
+      },
       [SERVICE_OWNERS_FIELD]: owners,
     });
     if (packages.length > 0) {
@@ -75,6 +80,14 @@ async function serviceRuntimeSatisfied(
   const manifest = await readOptionalRecord(join(directory, "package.json"));
   const recorded = ownerRecords(manifest[SERVICE_OWNERS_FIELD])[owner];
   if (!recorded || !sameRecord(recorded, dependencies)) return false;
+  const overrides = stringRecord(manifest.overrides);
+  if (
+    Object.entries(CLI_SERVICE_RUNTIME_OVERRIDES).some(
+      ([name, version]) => overrides[name] !== version,
+    )
+  ) {
+    return false;
+  }
   const declared = stringRecord(manifest.dependencies);
   for (const [name, version] of Object.entries(dependencies)) {
     if (declared[name] !== version) return false;

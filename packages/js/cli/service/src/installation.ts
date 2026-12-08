@@ -7,6 +7,14 @@
 import { z } from "zod";
 import { CliServiceDefinitionSchema, CliServiceWaitForAuthSchema } from "./definition.ts";
 
+/** Temporary Bun overrides shared by service installation and the workspace. */
+export const CLI_SERVICE_RUNTIME_OVERRIDES: Readonly<Record<string, string>> = {
+  // accepts 1.3.9 requires negotiator ~0.6.5 before the corporate proxy exposes it.
+  // Remove after 2026-12-15 once negotiator clears the seven-day window;
+  // also remove this entry from the shared runtime package.json when retiring it.
+  "accepts@^1": "1.3.8",
+};
+
 /** Options accepted when installing a current-user CLI service. */
 export const CliServiceInstallOptionsSchema = z
   .object({

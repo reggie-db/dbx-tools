@@ -21,6 +21,11 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/cli-service",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/core",
       "version": "workspace:*",
       "type": "build"
@@ -151,16 +156,6 @@
       "type": "override"
     },
     {
-      "name": "@typescript-eslint/eslint-plugin",
-      "version": "8.71.0",
-      "type": "override"
-    },
-    {
-      "name": "@typescript-eslint/parser",
-      "version": "8.71.0",
-      "type": "override"
-    },
-    {
       "name": "bun",
       "version": "1.4.5",
       "type": "override"
@@ -168,11 +163,6 @@
     {
       "name": "glob",
       "version": "^13.0.0",
-      "type": "override"
-    },
-    {
-      "name": "p-map",
-      "version": "7.0.8",
       "type": "override"
     }
   ],

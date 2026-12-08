@@ -111,11 +111,8 @@ const DEFAULT_ALLOW_BUILDS: AllowBuilds = {
 };
 
 const DEFAULT_OVERRIDES: Readonly<Record<string, string>> = {
-  "@typescript-eslint/eslint-plugin": "8.71.0",
-  "@typescript-eslint/parser": "8.71.0",
   bun: BUN_VERSION,
   glob: "^13.0.0",
-  "p-map": "7.0.8",
 };
 
 /**
@@ -210,9 +207,9 @@ export class PnpmWorkspaceState {
    * declare, e.g. pinning past an unmet peer range a dependency has not yet
    * widened.
    *
-   * Blunt by design: it applies to EVERY package in the workspace, including
-   * ones whose declared range excludes it, so reach for a catalog entry first
-   * when the dependency is one you actually declare.
+   * A bare name applies to every version, including declared ranges that
+   * exclude it. Use a name@range selector to limit the affected versions.
+   * Prefer a catalog entry when the dependency is one you actually declare.
    *
    * Note this is a pnpm override, unrelated to projen's `FileBase.addOverride`.
    */
@@ -277,9 +274,15 @@ export class PnpmWorkspaceState {
       pkg.addField("catalog", { ...this.catalog });
     }
     if (Object.keys(this.overrides).length > 0) {
-      pkg.addPackageResolutions(
-        ...Object.entries(this.overrides).map(([name, version]) => `${name}@${version}`),
-      );
+      for (const [name, version] of Object.entries(this.overrides)) {
+        if (name.includes("@", 1)) {
+          // addPackageResolutions cannot parse name@range@version. Extend only
+          // these selectors through the native JSON API, escaping literal dots.
+          pkg.file.addOverride(`overrides.${name.replaceAll(".", "\\.")}`, version);
+        } else {
+          pkg.addPackageResolutions(`${name}@${version}`);
+        }
+      }
     }
     // projen renders bun's `trustedDependencies` from `allowedScripts`.
     const allowed = Object.entries(this.allowBuilds)

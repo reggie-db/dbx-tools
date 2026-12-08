@@ -49,6 +49,9 @@ before(() => {
   root.pnpmWorkspace?.allowBuild("esbuild");
   root.pnpmWorkspace?.addOverride("zod", "^4.3.6");
   root.pnpmWorkspace?.addOverride("socket.io", "^4.8.1");
+  root.pnpmWorkspace?.addOverride("accepts@^1", "1.3.8");
+  root.pnpmWorkspace?.addOverride("@fixture/scoped.name@^1.0.0", "1.2.3");
+  root.package.addPackageResolutions("native-resolution@2.3.4");
   appkitVersion = root.pnpmWorkspace?.options.catalog?.["@databricks/appkit"] ?? "";
   appkitUiVersion = root.pnpmWorkspace?.options.catalog?.["@databricks/appkit-ui"] ?? "";
   root.synth();
@@ -109,6 +112,25 @@ describe("pnpm-workspace.yaml", () => {
     assert.match(yaml, /^overrides:$/m);
     assert.match(yaml, new RegExp(`^ {2}bun: ${BUN_VERSION.replaceAll(".", "\\.")}$`, "m"));
     assert.match(yaml, /^ {2}glob: \^13\.0\.0$/m);
+  });
+
+  it("does not retain expired corporate-proxy toolchain pins", () => {
+    const overrides = JSON.parse(readFileSync(join(outdir, "package.json"), "utf8")).overrides;
+    for (const name of ["p-map", "@typescript-eslint/eslint-plugin", "@typescript-eslint/parser"]) {
+      assert.equal(overrides[name], undefined);
+      assert.ok(!yaml.includes(`${name}:`));
+      assert.ok(!yaml.includes(`"${name}":`));
+    }
+  });
+
+  it("preserves version-selective overrides in Bun and pnpm manifests", () => {
+    const overrides = JSON.parse(readFileSync(join(outdir, "package.json"), "utf8")).overrides;
+    assert.equal(overrides["accepts@^1"], "1.3.8");
+    assert.equal(overrides.accepts, undefined);
+    assert.equal(overrides["socket.io"], "^4.8.1");
+    assert.equal(overrides["@fixture/scoped.name@^1.0.0"], "1.2.3");
+    assert.equal(overrides["native-resolution"], "2.3.4");
+    assert.match(yaml, /^ {2}accepts@\^1: 1\.3\.8$/m);
   });
 
   it("carries overrides added after construction, without dropping constructed ones", () => {

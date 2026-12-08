@@ -1,6 +1,7 @@
 /** Workspace dependency catalog, pnpm overrides, and approved native builds. */
 
 import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
+import { installation } from "@dbx-tools/cli-service";
 
 /** Shared dependency versions exposed through the workspace catalog. */
 export const CATALOG: Catalog = {
@@ -81,6 +82,7 @@ export const CATALOG: Catalog = {
 
 /** pnpm dependency overrides required for one compatible runtime graph. */
 export const PNPM_OVERRIDES: Readonly<Record<string, string>> = {
+  ...installation.CLI_SERVICE_RUNTIME_OVERRIDES,
   "@opentelemetry/api": "1.9.1",
   "@ai-sdk/provider": "4.0.39",
 };

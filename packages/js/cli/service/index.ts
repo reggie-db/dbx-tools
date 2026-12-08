@@ -15,7 +15,7 @@ export { CliServiceWaitForAuthSchema, CliServiceCommandSchema, CliServiceMenuIte
 export type { CliServiceWaitForAuth, CliServiceCommand, CliServiceCommandInput, CliServiceMenuItem, CliServicePythonPackage, CliServicePythonPackageInput, CliServiceDefinition, CliServiceDefinitionOptions } from "./src/definition.ts";
 export { serviceTrayIcon } from "./src/icon.ts";
 export type { ServiceTrayGlyph } from "./src/icon.ts";
-export { CliServiceInstallOptionsSchema, CliServiceReinstallOptionsSchema, CliServiceInstallationSchema } from "./src/installation.ts";
+export { CLI_SERVICE_RUNTIME_OVERRIDES, CliServiceInstallOptionsSchema, CliServiceReinstallOptionsSchema, CliServiceInstallationSchema } from "./src/installation.ts";
 export type { CliServiceInstallOptions, CliServiceReinstallOptions, CliServiceInstallation } from "./src/installation.ts";
 export { CliServiceStatusSchema, CliService } from "./src/service.ts";
 export type { CliServiceCompiler, CliServiceRuntimeInstaller, CliServicePythonInstaller, CliServiceRuntimeOptions, CliServiceStatus, CliServiceLifecycle } from "./src/service.ts";
