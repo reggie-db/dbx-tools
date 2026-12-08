@@ -446,5 +446,8 @@ function compareCatalogueLabel(left: string, right: string): number {
 
 function hasChatClass(target: ModelTarget): boolean {
   const modelClass = target.endpoint?.class;
-  return modelClass !== undefined && isChatClass(modelClass);
+  return (
+    target.capabilities.chat &&
+    (modelClass !== undefined ? isChatClass(modelClass) : target.endpoint === undefined)
+  );
 }

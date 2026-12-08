@@ -31,6 +31,14 @@ The gateway SHALL include valid configured chains in OpenAI and Codex chat model
 - **WHEN** a client lists OpenAI or Codex models
 - **THEN** the chain name is selectable from that catalogue with conservative capabilities and limits
 
+#### Scenario: Humanized chain identity
+
+- **GIVEN** a configured chain named `gpt-code`
+- **WHEN** a client lists OpenAI models
+- **THEN** its id is `gpt-code` and its display name is `GPT Code`
+- **AND WHEN** a client lists Codex models
+- **THEN** its slug is `databricks/gpt-code` and its display name is `Databricks GPT Code`
+
 #### Scenario: Non-chat request
 
 - **WHEN** an embeddings request selects a chain name
