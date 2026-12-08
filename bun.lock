@@ -404,6 +404,7 @@
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
         "@dbx-tools/appkit-mastra": "workspace:*",
+        "@dbx-tools/cache": "workspace:*",
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/presentation": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",

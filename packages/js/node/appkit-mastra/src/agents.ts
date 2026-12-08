@@ -48,7 +48,7 @@ import { Agent } from "@mastra/core/agent";
 import { createDurableAgent, isDurableAgent } from "@mastra/core/agent/durable";
 import { SkillSearchProcessor, ToolCallFilter, ToolSearchProcessor } from "@mastra/core/processors";
 import type { InputProcessor, OutputProcessor } from "@mastra/core/processors";
-import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
+import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
 import type { RequestContext } from "@mastra/core/request-context";
 import { resolveAgentSkills, type InlineSkill } from "@mastra/core/skills";
 import type { CodeModeTransport, Tool } from "@mastra/core/tools";
@@ -66,6 +66,7 @@ import {
   type DatabricksWorkspaceOptions,
 } from "./_workspaces.ts";
 import { buildRenderDataTool } from "./chart.ts";
+import { DEFAULT_TOOL_SEARCH_RESULTS } from "./config.ts";
 import type {
   MastraCodeModeConfig,
   MastraCodeModeTransport,
@@ -590,7 +591,8 @@ export const DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS = [
 export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Tool routing:",
   "Use search_tools to find relevant tools only when the request needs external capabilities.",
-  "Search results are loaded automatically and become directly callable on the next step.",
+  "The native catalog lists available tool names and short descriptions. Call load_tool with an exact catalog toolName or toolNames array to load only the tools you need; keyword search returns suggestions, not executable schemas.",
+  "The native tool catalog lists available names; search for an exact catalog name when a broad query misses it. A top-ranked search result list is not the complete capability list.",
   "Never use execute_typescript merely to wrap a single tool call. Call that tool directly, including generation, search, open, read, and export tools.",
   "Call independent loaded tools directly in parallel when their results do not require code-side transformation.",
   "Keep dependent calls as direct sequential tool calls when code-side transformation is unnecessary.",
@@ -1083,7 +1085,12 @@ export async function buildAgents(opts: {
       ? new ToolSearchProcessor({
           tools: {},
           includeResolvedTools: true,
-          search: { topK: 5, minScore: 0, autoLoad: true },
+          injectCatalog: true,
+          search: {
+            topK: config.toolSearch?.topK ?? DEFAULT_TOOL_SEARCH_RESULTS,
+            minScore: config.toolSearch?.minScore ?? 0,
+            autoLoad: false,
+          },
           storage: "context",
         })
       : undefined;
@@ -1590,12 +1597,14 @@ function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolPro
           }
         | undefined;
       const resourceId = execution?.requestContext?.get(MASTRA_RESOURCE_ID_KEY);
+      const threadId = execution?.requestContext?.get(MASTRA_THREAD_ID_KEY);
       const model = execution?.requestContext?.get(MASTRA_RESOLVED_MODEL_KEY);
       const origin = execution?.requestContext?.get(MASTRA_ORIGIN_KEY);
       const toolCallId = execution?.agent?.toolCallId;
       const writer = execution?.writer;
       return plugin.executeAgentTool!(entry.localName, input, execution?.abortSignal, {
         ...(typeof resourceId === "string" ? { resourceId } : {}),
+        ...(typeof threadId === "string" ? { threadId } : {}),
         ...(typeof model === "string" ? { model } : {}),
         ...(typeof origin === "string" ? { origin } : {}),
         ...(writer && toolCallId

@@ -61,6 +61,22 @@ orchestration. A single tool call must use the direct tool, not a TypeScript
 wrapper. Independent calls also stay direct unless code-side transformation is
 needed.
 
+When Code Mode enables deferred tool discovery, Mastra's native tool-search
+processor advertises the available names and short descriptions before a search.
+Native `load_tool` accepts exact names, so a known capability does not need a
+keyword-search round trip. Full schemas remain deferred until explicitly loaded;
+search suggestions never load unrelated schemas automatically. Exact catalog
+names can load a known tool even when broad keyword search ranks unrelated
+actions above it; a search result page is not the complete capability list.
+Searches return up to ten matches by default. Set native ranking options with
+`toolSearch: { topK: 20, minScore: 0 }`; an explicit `topK` overrides the default.
+
+Deferred loading does not summarize or weaken the selected tool's schema.
+Large individual contracts can still exceed a model's context or token-rate
+budget. Prefer the provider's targeted tools when available. Loaded tools follow
+the conversation context; starting a new conversation avoids carrying tools
+loaded by earlier searches.
+
 Streaming tools are automatically excluded from Code Mode while remaining
 directly callable. Declare the capability once on the tool with native MCP
 metadata: `mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } }`, importing

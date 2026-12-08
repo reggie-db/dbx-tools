@@ -29,7 +29,7 @@ import {
   GenieVisualizationModeSchema,
 } from "@dbx-tools/shared-mastra";
 import type { AgentConfig } from "@mastra/core/agent";
-import type { SkillSearchProcessorOptions } from "@mastra/core/processors";
+import type { SkillSearchProcessorOptions, ToolSearchProcessorOptions } from "@mastra/core/processors";
 import type { RequestContext } from "@mastra/core/request-context";
 import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
 import type { ServerMCPConfig } from "@mastra/core/server";
@@ -244,6 +244,9 @@ export interface FollowUpSuggestionsConfig {
   exposeTool?: boolean;
 }
 
+/** Default maximum matches returned by native deferred tool discovery. */
+export const DEFAULT_TOOL_SEARCH_RESULTS = 10;
+
 /** Configuration accepted by the Mastra AppKit plugin. */
 export interface MastraPluginConfig extends BasePluginConfig {
   /**
@@ -279,6 +282,8 @@ export interface MastraPluginConfig extends BasePluginConfig {
    * used only when an exposed SSH-backed tool is called.
    */
   codeMode?: false | MastraCodeModeTransport | MastraCodeModeConfig;
+  /** Native tool-search ranking options. Defaults to ten matches and zero minimum score. */
+  toolSearch?: Pick<NonNullable<ToolSearchProcessorOptions["search"]>, "topK" | "minScore">;
   /**
    * Sandbox for auto-created agent workspaces. Defaults to Monty. `false`
    * disables command execution; `true` or `"monty"` selects Monty; an explicit
@@ -754,6 +759,24 @@ export const MASTRA_CONFIG_SCHEMA: ConfigSchema = {
       type: ["boolean", "string", "object"],
       description:
         'Command sandbox for auto-created agent workspaces. Defaults to Monty. False disables command execution; true or "monty" selects Monty; an explicit sandbox or resolver supplies another transport.',
+    },
+    toolSearch: {
+      type: "object",
+      description:
+        "Native deferred tool-search ranking options when Code Mode is enabled; explicit limits override the defaults.",
+      properties: {
+        topK: {
+          type: "integer",
+          default: DEFAULT_TOOL_SEARCH_RESULTS,
+          description:
+            "Maximum tool suggestions returned by one search; full schemas load only on selection.",
+        },
+        minScore: {
+          type: "number",
+          default: 0,
+          description: "Native BM25 relevance threshold; only scores above it are returned.",
+        },
+      },
     },
     workspaceFallbackToTmp: {
       type: "boolean",

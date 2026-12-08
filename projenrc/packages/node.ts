@@ -30,6 +30,7 @@ export const NODE_PACKAGE_SPECS = [
     description: "AppKit and Mastra presentation integration",
     workspaceDeps: [
       "presentation",
+      "cache",
       "core",
       "shared-core",
       "shared-presentation",

@@ -22,6 +22,8 @@ export interface AgentToolProgressOptions {
 export interface AgentToolExecutionContext {
   /** Resource identity associated with the current agent turn. */
   readonly resourceId?: string;
+  /** Conversation identity supplied by the agent host for conversation-scoped tool state. */
+  readonly threadId?: string;
   /** Model endpoint selected for the current agent turn. */
   readonly model?: string;
   /** Browser application origin associated with the current agent turn. */

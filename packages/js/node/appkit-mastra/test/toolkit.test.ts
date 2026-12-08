@@ -10,7 +10,7 @@ import { createTestPluginContext } from "@databricks/appkit/testing";
 import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
 import { TOOL_PROGRESS_PART_TYPE } from "@dbx-tools/shared-mastra";
-import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-context";
+import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import { createTool, ToolStream, type Tool } from "@mastra/core/tools";
 import { PostgresStore } from "@mastra/pg";
 import { describe, it, vi } from "vitest";
@@ -24,13 +24,12 @@ import { MASTRA_RESOLVED_MODEL_KEY } from "../src/serving.ts";
 
 interface RecordsPluginConfig extends BasePluginConfig {
   definitions?: AgentToolDefinition[];
-  calls?: Array<{
-    name: string;
-    args: unknown;
-    model?: string;
-    origin?: string;
-    resourceId?: string;
-  }>;
+  calls?: Array<
+    Pick<AgentToolExecutionContext, "model" | "origin" | "resourceId" | "threadId"> & {
+      name: string;
+      args: unknown;
+    }
+  >;
 }
 
 class RecordsPlugin extends Plugin<RecordsPluginConfig> {
@@ -58,6 +57,7 @@ class RecordsPlugin extends Plugin<RecordsPluginConfig> {
       model: context?.model,
       origin: context?.origin,
       resourceId: context?.resourceId,
+      ...(context?.threadId ? { threadId: context.threadId } : {}),
     });
     await context?.writeProgress?.(
       {
@@ -224,6 +224,7 @@ describe("AppKit toolkit adaptation", () => {
     assert.equal(tool.description, "Look up a record");
     const requestContext = new RequestContext();
     requestContext.set(MASTRA_RESOURCE_ID_KEY, "resource-7");
+    requestContext.set(MASTRA_THREAD_ID_KEY, "thread-7");
     requestContext.set(MASTRA_RESOLVED_MODEL_KEY, "databricks-gpt-6-1-sol");
     requestContext.set(MASTRA_ORIGIN_KEY, "https://dbx-tools-demo.example.databricksapps.com");
     const progress: unknown[] = [];
@@ -253,6 +254,7 @@ describe("AppKit toolkit adaptation", () => {
         model: "databricks-gpt-6-1-sol",
         origin: "https://dbx-tools-demo.example.databricksapps.com",
         resourceId: "resource-7",
+        threadId: "thread-7",
       },
     ]);
     assert.deepEqual(progress, [

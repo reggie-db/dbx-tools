@@ -26,10 +26,13 @@ import {
   type ReadFileOptions,
   type WriteFileOptions,
 } from "@dbx-tools/shared-fs";
+import { MessageList, type Agent } from "@mastra/core/agent";
 import { isDurableAgent } from "@mastra/core/agent/durable";
+import { ToolSearchProcessor } from "@mastra/core/processors";
 import { MASTRA_THREAD_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import { createSkill } from "@mastra/core/skills";
-import { createTool } from "@mastra/core/tools";
+import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
+import { createTool, type Tool } from "@mastra/core/tools";
 import {
   LocalFilesystem,
   resolveToolConfig,
@@ -61,6 +64,28 @@ import { ORGANIZATION_ASSISTANT_PATH } from "../src/skill-paths.ts";
 before(async () => {
   await CacheManager.getInstance();
 });
+
+async function nativeToolSearchStep(agent: Agent, requestContext: RequestContext) {
+  const processor = (await agent.listConfiguredInputProcessors(requestContext)).find(
+    (candidate): candidate is ToolSearchProcessor => candidate instanceof ToolSearchProcessor,
+  );
+  assert.ok(processor);
+  const messageList = new MessageList();
+  const result = await processor.processInputStep({
+    requestContext,
+    messageList,
+    messages: [],
+    tools: await agent.listTools({ requestContext }),
+    systemMessages: [],
+    state: {},
+    steps: [],
+    stepNumber: 0,
+    retryCount: 0,
+    model: new MastraLanguageModelV2Mock({}),
+    abort: () => { throw new Error("Unexpected processor abort"); },
+  });
+  return { ...result, messageList };
+}
 
 async function startWorkspaceApi(handler: (request: Request) => Response | Promise<Response>) {
   const server = createServer(async (incoming, outgoing) => {
@@ -1397,6 +1422,103 @@ describe("agent workspace selection", () => {
     assert.match(instructions, /later input depends on an earlier result/i);
   });
 
+  it("advertises native streaming tools before keyword search and loads their exact catalog names", async () => {
+    const inputSchema = z.strictObject({
+      name: z.string().min(1).describe("Canonical deck name validation stays deferred."),
+    });
+    const createDeck = createTool({
+      id: "presentation__deck_create",
+      description: "Create a new presentation from a blank slide or a saved template.",
+      inputSchema,
+      mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } },
+      execute: async ({ name }) => ({ name }),
+    });
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        codeMode: "quickjs",
+        agents: {
+          analyst: {
+            instructions: "Create presentations.",
+            tools: { deck_create: createDeck },
+          },
+        },
+        styleInstructions: false,
+      },
+      context: undefined,
+      log: logger("test/agents"),
+    });
+    const agent = built.agents.analyst!;
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_THREAD_ID_KEY, "discovery-thread");
+    const result = await nativeToolSearchStep(agent, requestContext);
+    const advertised = JSON.stringify(result.messageList.getSystemMessages());
+    assert.match(advertised, /presentation__deck_create/);
+    assert.match(advertised, /Create a new presentation/);
+    assert.doesNotMatch(advertised, /Canonical deck name validation/);
+    assert.equal(Object.hasOwn(result.tools, createDeck.id), false);
+    const search = result.tools.search_tools;
+    const found = await search.execute?.(
+      { query: createDeck.id },
+      { requestContext } as never,
+    );
+    assert.ok(found && "results" in found);
+    assert.equal(found.results[0]?.name, createDeck.id);
+    assert.equal(found.loaded, undefined);
+    assert.doesNotMatch(JSON.stringify(found), /Canonical deck name validation/);
+    assert.ok(result.tools.load_tool?.execute);
+    const loaded = await result.tools.load_tool.execute(
+      { toolName: createDeck.id },
+      { requestContext } as never,
+    );
+    assert.ok(loaded && "success" in loaded);
+    assert.equal(loaded.success, true);
+    const next = await nativeToolSearchStep(agent, requestContext);
+    const loadedTools: Record<string, Pick<Tool, "id" | "inputSchema"> | undefined> = next.tools;
+    const selected = loadedTools[createDeck.id];
+    assert.ok(selected);
+    assert.equal(selected.inputSchema, inputSchema);
+    assert.equal(inputSchema.safeParse({ name: "Apple" }).success, true);
+    assert.equal(inputSchema.safeParse({ name: "" }).success, false);
+    assert.equal(inputSchema.safeParse({ name: "Apple", unexpected: true }).success, false);
+    const instructions = await agent.getInstructions({ requestContext });
+    assert.ok(typeof instructions === "string");
+    assert.doesNotMatch(instructions, /external_presentation__deck_create/);
+  });
+
+  for (const limit of [undefined, 2]) {
+    it(`uses ${limit ?? 10} native search results ${limit === undefined ? "by default" : "when explicitly configured"}`, async () => {
+      const tools = Object.fromEntries(Array.from({ length: 12 }, (_, index) => {
+        const id = `inventory_${index}`;
+        return [id, createTool({
+          id,
+          description: "Inspect inventory.",
+          inputSchema: z.object({}),
+          execute: async () => id,
+        })];
+      }));
+      const built = await buildAgents({
+        config: {
+          backgroundTurns: false,
+          codeMode: "quickjs",
+          ...(limit === undefined ? {} : { toolSearch: { topK: limit } }),
+          agents: { analyst: { instructions: "Inspect inventory.", tools } },
+          styleInstructions: false,
+        },
+        context: undefined,
+        log: logger("test/agents"),
+      });
+      const requestContext = new RequestContext();
+      const step = await nativeToolSearchStep(built.agents.analyst!, requestContext);
+      const found = await step.tools.search_tools.execute?.(
+        { query: "inventory" },
+        { requestContext } as never,
+      );
+      assert.ok(found && "results" in found);
+      assert.equal(found.results.length, limit ?? 10);
+    });
+  }
+
   it("exposes all request context tools through native Code Mode", async () => {
     const explicitTool = createTool({
       id: "read_url",
@@ -1446,7 +1568,7 @@ describe("agent workspace selection", () => {
       /Exclude that first line before calculating content character counts/,
     );
     assert.match(instructions, /Use search_tools to find relevant tools/);
-    assert.match(instructions, /Search results are loaded automatically/);
+    assert.match(instructions, /Call load_tool with an exact catalog toolName/);
     assert.match(instructions, /Never use execute_typescript merely to wrap a single tool call/);
     assert.match(instructions, /Keep dependent calls as direct sequential tool calls/);
     assert.match(instructions, /A single await, return, argument construction, or try\/catch/);

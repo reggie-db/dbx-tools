@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { PRESENTATION_PLUGIN_NAME, PresentationClientConfigSchema } from "@dbx-tools/shared-presentation";
 import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
 import { createTool } from "@mastra/core/tools";
-import { MCPServer } from "@mastra/mcp";
+import { MCPClient, MCPServer } from "@mastra/mcp";
 import { z } from "zod";
 import { presentation, PresentationPlugin } from "../src/plugin.ts";
 
@@ -213,6 +213,150 @@ describe("presentation plugin", () => {
       releaseLeft();
       releaseRight();
       await plugin.shutdown();
+      await new Promise<void>((resolve, reject) => http.close((error) => error ? reject(error) : resolve()));
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("selects saved decks per caller and conversation while native calls keep their own target", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "presentation-selection-"));
+    const deckDirectory = await savedDeck(directory, "default", "Default");
+    await savedDeck(directory, "apple", "Apple");
+    await savedDeck(directory, "pear", "Pear");
+    const writes: string[] = [];
+    const methods: Array<{ method: string; deck: string }> = [];
+    const headers: unknown[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let receiveApple: () => void = () => undefined;
+    let receivePear: () => void = () => undefined;
+    const appleReceived = new Promise<void>((resolve) => { receiveApple = resolve; });
+    const pearReceived = new Promise<void>((resolve) => { receivePear = resolve; });
+    const servers = new Map(["default", "apple", "pear"].map((id) => [
+      id,
+      new MCPServer({
+        id,
+        name: id,
+        version: "1",
+        tools: {
+          deck_get_info: createTool({
+            id: "deck_get_info",
+            description: "Read the deck bound to this native session.",
+            inputSchema: z.object({}),
+            outputSchema: z.object({ id: z.string() }),
+            mcp: { annotations: { readOnlyHint: true } },
+            execute: async () => ({ id }),
+          }),
+          deck_update: createTool({
+            id: "deck_update",
+            description: "Update the deck bound to this native session.",
+            inputSchema: z.object({}),
+            outputSchema: z.object({ id: z.string() }),
+            execute: async (_input, context) => {
+              writes.push(id);
+              await context?.mcp?.progress?.({ progress: 1, message: id });
+              await gate;
+              return { id };
+            },
+          }),
+          deck_fail: createTool({
+            id: "deck_fail",
+            description: "Refuse one native edit.",
+            inputSchema: z.object({}),
+            execute: async () => { throw new Error("Native edit refused"); },
+          }),
+        },
+      }),
+    ] as const));
+    const http = createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      const deck = url.searchParams.get("deck") ?? "default";
+      expect(url.searchParams.get("host-option")).toBe("retained");
+      headers.push(req.headers["x-presentation-test"]);
+      methods.push({ method: req.method ?? "", deck });
+      const server = servers.get(deck);
+      if (!server) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      void server.startHTTP({ url, httpPath: "/mcp", req, res });
+    });
+    http.listen(0, "127.0.0.1");
+    await once(http, "listening");
+    const address = http.address();
+    if (!address || typeof address === "string") throw new Error("Missing test HTTP address.");
+    const plugin = new PresentationPlugin({
+      source: { deckDirectory, cwd: directory },
+      mcp: {
+        url: new URL(`http://127.0.0.1:${address.port}/mcp?deck=default&host-option=retained`),
+        protocolVersion: "2026-07-28",
+        requestInit: { headers: { "x-presentation-test": "retained" } },
+      },
+    });
+    const alice = { resourceId: "alice", threadId: "shared-name" };
+    const bob = { resourceId: "bob", threadId: "shared-name" };
+    const disconnect = spyOn(MCPClient.prototype, "disconnect");
+    const discover = spyOn(MCPClient.prototype, "listToolDefinitions");
+    try {
+      await plugin.setup();
+      await plugin.executeAgentTool("presentation_open", { id: "apple" }, undefined, alice);
+      await plugin.executeAgentTool("presentation_open", { id: "pear" }, undefined, bob);
+      await expect(plugin.executeAgentTool(
+        "presentation_open", { id: "missing" }, undefined, alice,
+      )).rejects.toThrow("not found");
+      await plugin.executeAgentTool("presentation_open", { id: "pear", mode: "present" }, undefined, alice);
+      await plugin.executeAgentTool("presentation_open", { id: "pear" }, undefined, { resourceId: "alice" });
+      const left = plugin.executeAgentTool("deck_update", {}, undefined, {
+        ...alice,
+        writeProgress: async (event) => {
+          expect(event).toMatchObject({ type: "tool_status", message: "apple" });
+          receiveApple();
+        },
+      });
+      const right = plugin.executeAgentTool("deck_update", {}, undefined, {
+        ...bob,
+        writeProgress: async (event) => {
+          expect(event).toMatchObject({ type: "tool_status", message: "pear" });
+          receivePear();
+        },
+      });
+      await Promise.all([appleReceived, pearReceived]);
+      expect(writes.sort()).toEqual(["apple", "pear"]);
+      release();
+      await expect(left).resolves.toMatchObject({ id: "apple" });
+      await expect(right).resolves.toMatchObject({ id: "pear" });
+      await expect(plugin.executeAgentTool("deck_get_info", {}, undefined, {
+        resourceId: "alice", threadId: "another-thread",
+      })).resolves.toMatchObject({ id: "default" });
+      await plugin.executeAgentTool("presentation_open", { id: "pear" }, undefined, {
+        resourceId: "alice", threadId: "another-thread",
+      });
+      await expect(plugin.executeAgentTool("deck_get_info", {}, undefined, {
+        resourceId: "alice", threadId: "another-thread",
+      })).resolves.toMatchObject({ id: "pear" });
+      await expect(plugin.executeAgentTool("deck_get_info", {}, undefined, alice))
+        .resolves.toMatchObject({ id: "apple" });
+      await expect(plugin.executeAgentTool("deck_fail", {}, undefined, alice))
+        .rejects.toThrow("Native edit refused");
+      await expect(plugin.executeAgentTool("deck_get_info", {}, undefined, {
+        resourceId: "charlie", threadId: "shared-name",
+      })).resolves.toMatchObject({ id: "default" });
+      await expect(plugin.executeAgentTool("deck_get_info", {}, undefined, {
+        resourceId: "alice",
+      })).resolves.toMatchObject({ id: "default" });
+      expect(methods.some(({ deck }) => deck === "apple")).toBe(true);
+      expect(methods.some(({ deck }) => deck === "pear")).toBe(true);
+      expect(disconnect).toHaveBeenCalledTimes(5);
+      expect(discover).toHaveBeenCalledTimes(1);
+      expect(headers.length).toBeGreaterThan(0);
+      expect(headers.every((value) => value === "retained")).toBe(true);
+      expect(writes).not.toContain("default");
+    } finally {
+      release();
+      await plugin.shutdown();
+      disconnect.mockRestore();
+      discover.mockRestore();
       await new Promise<void>((resolve, reject) => http.close((error) => error ? reject(error) : resolve()));
       await rm(directory, { recursive: true, force: true });
     }

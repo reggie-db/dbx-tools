@@ -52,6 +52,26 @@ shared route builders; it does not import server engines. Its picker, Open
 action, and PDF export all address the selected saved id. Missing ids return
 not-found instead of falling back to the default deck.
 
+For agent authoring through the plugin toolkit, `deck_create` creates a separate
+deck; `from: "blank"` starts from the native blank template. Call
+`presentation_open` with the returned id in edit mode before continuing to edit
+it. That selects the saved deck for the current caller and conversation without
+changing another conversation or the application's configured default. Present
+mode only opens a link, and a call without a conversation id never changes the
+editing target.
+
+Selected-deck calls use Mastra's native MCPClient with the selected deck in its
+connection URL. The plugin reuses the native tool definitions discovered at
+startup, opens only the requested tool's native connection, and disconnects it
+after each call, including failures. Only selected identifiers are retained in
+a bounded process-memory cache; there is no shared mutable active deck or
+connection pool.
+
+Prefer native layout-based slide creation and targeted block updates over
+whole-slide replacement when either can make the requested change. The native
+replacement contracts can be large; deferred discovery loads them unchanged,
+not as reduced-validation summaries.
+
 The configured native collection is shared by authenticated callers of this
 application. Use a collection appropriate for that access boundary; this mode
 does not claim per-user document isolation. Tool execution requires host caller

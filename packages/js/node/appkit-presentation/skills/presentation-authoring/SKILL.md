@@ -9,12 +9,14 @@ description: Create, revise, rebrand, validate, open, and export saved editable 
 
 - Discover the available presentation tools and read their current input contracts. Use the connected presentation service, not a second CLI process or direct writes to the deck store.
 - Identify the requested saved deck by its id, then read its current revision, outline, brand and the slides you will change. Titles are not unique identifiers. Preserve unrelated slides, stable ids, extension data, chart values, diagrams and notes.
-- For a new deck, discover available templates and inspect their slides before choosing a layout. Reuse an appropriate native template or component rather than recreating the design as HTML or a slide-sized screenshot. Template and component copies are editable snapshots, not live-linked assets.
+- For a new deck, use native `deck_create` with the requested name and either `from: "blank"` or a discovered template id. Then call `presentation_open` with the returned id and mode `edit` to select the new deck for this conversation before editing. The user does not need to switch it manually; never overwrite the existing default deck.
+- Discover available templates and inspect their slides before choosing a layout. Reuse an appropriate native template or component rather than recreating the design as HTML or a slide-sized screenshot. Template and component copies are editable snapshots, not live-linked assets.
 - Separate content work, style-only changes and a brand swap. A brand swap preserves business copy, chart data and composition unless the user also requests content changes. Create a separate copy when asked; never silently replace the source.
 
 ## Use the native write protocol
 
 - Use the smallest supported mutation. Prefer changing a field or text range over replacing a whole slide. Reuse the revision returned by each accepted write.
+- Prefer native `deck_new_slide` with a layout and targeted `deck_update_block` edits over loading full-document insertion or replacement contracts. Discover exact names from the native catalog and load only the schemas needed for the next operation; search suggestions are not instructions to load every match.
 - Supply `baseRevision` and an idempotency key when the discovered action requires them. After an ambiguous timeout, inspect the saved state or replay the same idempotent request; do not generate a second write blindly.
 - Acquire the native slide lease before a series of edits when that capability is available, and release it when done. Never force past a human lease. On a stale-revision refusal, read the current document and rebase the intended change rather than overwriting it.
 - The tool or service owns authorization, validation, revisions, leases and persistence. Do not edit JSON files, construct a parallel lock, or bypass a refusal through filesystem commands.
