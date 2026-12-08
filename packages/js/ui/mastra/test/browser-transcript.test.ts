@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { MemoryFileSystem } from "@dbx-tools/shared-fs";
 import { MODEL_USAGE_PART_TYPE } from "@dbx-tools/shared-mastra";
 import type { UIMessage } from "ai";
 import {
@@ -20,8 +21,9 @@ function memoryStorage() {
 }
 
 describe("browser transcript persistence", () => {
-  it("namespaces and restores a resource-scoped thread", () => {
+  it("namespaces and restores a resource-scoped thread", async () => {
     const storage = memoryStorage();
+    const filesystem = new MemoryFileSystem();
     const key = browserTranscriptStorageKey(
       "/api/mastra",
       "models",
@@ -40,13 +42,14 @@ describe("browser transcript persistence", () => {
         parts: [{ type: "text", text: "Hi" }],
       },
     ];
-    storeBrowserTranscript(key, messages, 100, storage);
-    assert.deepEqual(readStoredBrowserTranscript(key, storage), messages);
+    await storeBrowserTranscript(key, messages, 100, filesystem);
+    assert.deepEqual(await readStoredBrowserTranscript(key, filesystem, storage), messages);
   });
 
-  it("keeps the newest bounded messages and clears an empty transcript", () => {
+  it("keeps the newest bounded messages and clears an empty transcript", async () => {
     const storage = memoryStorage();
-    storeBrowserTranscript(
+    const filesystem = new MemoryFileSystem();
+    await storeBrowserTranscript(
       "thread",
       [
         { id: "one", role: "user", parts: [] },
@@ -54,18 +57,19 @@ describe("browser transcript persistence", () => {
         { id: "three", role: "user", parts: [] },
       ],
       2,
-      storage,
+      filesystem,
     );
     assert.deepEqual(
-      readStoredBrowserTranscript("thread", storage).map(({ id }) => id),
+      (await readStoredBrowserTranscript("thread", filesystem, storage)).map(({ id }) => id),
       ["two", "three"],
     );
-    storeBrowserTranscript("thread", [], 2, storage);
-    assert.deepEqual(readStoredBrowserTranscript("thread", storage), []);
+    await storeBrowserTranscript("thread", [], 2, filesystem);
+    assert.deepEqual(await readStoredBrowserTranscript("thread", filesystem, storage), []);
   });
 
-  it("stores message timestamps and persistent model usage with the conversation", () => {
+  it("stores message timestamps and persistent model usage with the conversation", async () => {
     const storage = memoryStorage();
+    const filesystem = new MemoryFileSystem();
     const createdAt = "2026-10-31T14:00:00.000Z";
     const completedAt = "2026-10-31T14:00:01.250Z";
     const assistant = withBrowserMessageTimestamps(
@@ -88,12 +92,12 @@ describe("browser transcript persistence", () => {
       { createdAt, completedAt },
     );
 
-    storeBrowserTranscript("thread", [assistant], 100, storage);
+    await storeBrowserTranscript("thread", [assistant], 100, filesystem);
 
-    const restored = readStoredBrowserTranscript("thread", storage);
+    const restored = await readStoredBrowserTranscript("thread", filesystem, storage);
     assert.deepEqual(readBrowserMessageTimestamps(restored[0]!), { createdAt, completedAt });
     assert.deepEqual(restored[0]?.parts[1], assistant.parts[1]);
-    assert.equal(JSON.parse(storage.getItem("thread")!).version, 2);
+    assert.equal(storage.getItem("thread"), null);
   });
 
   it("keeps transport metadata while adding timestamps", () => {
@@ -113,10 +117,11 @@ describe("browser transcript persistence", () => {
     });
   });
 
-  it("drops malformed storage without throwing", () => {
+  it("drops malformed storage without throwing", async () => {
     const storage = memoryStorage();
+    const filesystem = new MemoryFileSystem();
     storage.setItem("thread", "not-json");
-    assert.deepEqual(readStoredBrowserTranscript("thread", storage), []);
+    assert.deepEqual(await readStoredBrowserTranscript("thread", filesystem, storage), []);
     assert.equal(storage.getItem("thread"), null);
   });
 });

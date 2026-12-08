@@ -5,6 +5,12 @@ passwordless authentication, reusable data tables, email surfaces, and
 Databricks AI Search controls.
 Import only the subpaths that your browser application uses.
 
+Structured browser records can use `browserStorageFileSystem()` with
+`readBrowserRecord()` and `writeBrowserRecord()`. The `auto` selector prefers
+local storage and falls back to session storage when local access is blocked.
+Keep simple synchronous scalar preferences on `useStoredState()` or the direct
+storage helpers instead of adding asynchronous filesystem hydration.
+
 ## Foundation
 
 ```tsx

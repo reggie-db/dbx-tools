@@ -31,6 +31,8 @@ The filesystem contract covers:
   `mapError` hook, so an adapter writes no try/catch of its own and cannot
   return an unnormalized error.
 - `MemoryFileSystem` in-process adapter for tests and reference implementations.
+- `WebStorageFileSystem` adapter for injected local, session, or compatible Web
+  Storage without reading browser globals, so SSR and tests stay safe.
 - `baseFS.mapFileSystemError` / `baseFS.inferFileSystemErrorCode` on
   `@dbx-tools/shared-core` error helpers.
 - `posixPath` helpers that convert roots/joins to `/`-separated form
@@ -88,6 +90,7 @@ own glob or authorization policy without adding a path-matcher dependency here.
 | `baseFS.normalizeFileSystemRoot`         | Join root segments (stringify / FNV-hash)                  |
 | `FileSystemRootInput`                    | `root` option: one or many non-null segments               |
 | `MemoryFileSystem`                       | In-memory adapter (tests / reference)                      |
+| `WebStorageFileSystem`                   | Injected browser Web Storage adapter                       |
 | `memoryFS`                               | The module behind it, if a subclass needs its internals    |
 | `baseFS.mapFileSystemError`              | Wrap backend failures into `FileSystemError`               |
 | `baseFS.inferFileSystemErrorCode`        | Infer a code from HTTP status / message tokens             |

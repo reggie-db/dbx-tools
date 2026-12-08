@@ -1,5 +1,7 @@
 /** Safe browser storage access and React state persistence. */
 
+import { WebStorageFileSystem, type WebStorageLike } from "@dbx-tools/shared-fs";
+
 import {
   useCallback,
   useEffect,
@@ -11,19 +13,96 @@ import {
 } from "react";
 
 /** Browser storage scope. */
-export type BrowserStorageKind = "local" | "session";
+export type BrowserStorageKind = "local" | "session" | "auto";
 
 /** Minimal browser-storage contract used by persistence helpers and tests. */
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** Resolve browser storage without throwing during SSR or restricted browser sessions. */
-export function browserStorage(kind: BrowserStorageKind = "local"): StorageLike | undefined {
-  if (typeof window === "undefined") return undefined;
+/** Browser globals used to resolve local or session storage. */
+export interface BrowserStorageHost {
+  readonly localStorage: Storage;
+  readonly sessionStorage: Storage;
+}
+
+function accessibleStorage(storage: Storage): Storage | undefined {
   try {
-    return kind === "session" ? window.sessionStorage : window.localStorage;
+    void storage.length;
+    return storage;
   } catch {
     return undefined;
   }
+}
+
+function hostStorage(
+  host: BrowserStorageHost,
+  kind: Exclude<BrowserStorageKind, "auto">,
+): Storage | undefined {
+  try {
+    return kind === "local" ? host.localStorage : host.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+interface ResolvedBrowserStorage {
+  kind: Exclude<BrowserStorageKind, "auto">;
+  storage: Storage;
+}
+
+function resolveBrowserStorage(
+  kind: BrowserStorageKind,
+  host: BrowserStorageHost | undefined,
+): ResolvedBrowserStorage | undefined {
+  if (!host) return undefined;
+  if (kind === "local" || kind === "session") {
+    const candidate = hostStorage(host, kind);
+    const storage = candidate ? accessibleStorage(candidate) : undefined;
+    return storage ? { kind, storage } : undefined;
+  }
+  const localCandidate = hostStorage(host, "local");
+  const local = localCandidate ? accessibleStorage(localCandidate) : undefined;
+  if (local) return { kind: "local", storage: local };
+  const sessionCandidate = hostStorage(host, "session");
+  const session = sessionCandidate ? accessibleStorage(sessionCandidate) : undefined;
+  return session ? { kind: "session", storage: session } : undefined;
+}
+
+/** Resolve browser storage without throwing during SSR or restricted browser sessions. */
+export function browserStorage(
+  kind: BrowserStorageKind = "local",
+  host: BrowserStorageHost | undefined = typeof window === "undefined" ? undefined : window,
+): Storage | undefined {
+  return resolveBrowserStorage(kind, host)?.storage;
+}
+
+const browserFileSystems = new WeakMap<
+  WebStorageLike,
+  Map<Exclude<BrowserStorageKind, "auto">, WebStorageFileSystem>
+>();
+
+/** Resolve a reusable portable filesystem over local, session, or automatic browser storage. */
+export function browserStorageFileSystem(
+  kind: BrowserStorageKind = "auto",
+  host: BrowserStorageHost | undefined = typeof window === "undefined" ? undefined : window,
+): WebStorageFileSystem | undefined {
+  const resolved = resolveBrowserStorage(kind, host);
+  if (!resolved) return undefined;
+  const { kind: selectedKind, storage } = resolved;
+  let byKind = browserFileSystems.get(storage);
+  if (!byKind) {
+    byKind = new Map();
+    browserFileSystems.set(storage, byKind);
+  }
+  const existing = byKind.get(selectedKind);
+  if (existing) return existing;
+  const filesystem = new WebStorageFileSystem({
+    storage,
+    id: `browser-${selectedKind}`,
+    root: "/browser",
+    namespace: `dbx-tools.${selectedKind}`,
+  });
+  byKind.set(selectedKind, filesystem);
+  return filesystem;
 }
 
 /** Read one item without propagating browser-storage failures. */

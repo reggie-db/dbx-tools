@@ -1,10 +1,12 @@
 import {
   browserStorage,
-  readStoredItem,
-  removeStoredItem,
-  writeStoredItem,
+  browserStorageFileSystem,
+  browserRecordPath,
+  readBrowserRecord,
+  writeBrowserRecord,
   type StorageLike,
 } from "@dbx-tools/ui/react";
+import type { FileSystem } from "@dbx-tools/shared-fs";
 import type { UIMessage } from "ai";
 import { z } from "zod";
 
@@ -60,61 +62,69 @@ export const activeRunStorageKey = (
 };
 
 /** Read current non-stale background runs, deleting malformed storage. */
-export function readStoredActiveRuns(
+export async function readStoredActiveRuns(
   key: string,
-  storage: StorageLike | undefined = browserStorage(),
+  filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
+  legacyStorage: StorageLike | undefined = browserStorage("local"),
   now = Date.now(),
-): StoredActiveRun[] {
-  if (!storage) return [];
-  try {
-    const serialized = readStoredItem(key, storage);
-    if (!serialized) return [];
-    const parsed = StoredActiveRunFileSchema.parse(JSON.parse(serialized));
-    const parsedRuns: StoredActiveRun[] = parsed.runs.map((run) => ({
-      ...run,
-      userMessage: run.userMessage as UIMessage,
-    }));
-    const runs = parsedRuns.filter((run) => now - run.startedAt <= ACTIVE_RUN_MAX_AGE_MS);
-    if (runs.length !== parsed.runs.length) writeStoredActiveRuns(key, runs, storage);
-    return runs as StoredActiveRun[];
-  } catch {
-    removeStoredItem(key, storage);
-    return [];
+): Promise<StoredActiveRun[]> {
+  const parsed = await readBrowserRecord({
+    filesystem,
+    path: browserRecordPath(key),
+    schema: StoredActiveRunFileSchema,
+    legacyKey: key,
+    legacyStorage,
+  });
+  if (!parsed) return [];
+  const parsedRuns: StoredActiveRun[] = parsed.runs.map((run) => ({
+    ...run,
+    userMessage: run.userMessage as UIMessage,
+  }));
+  const runs = parsedRuns.filter((run) => now - run.startedAt <= ACTIVE_RUN_MAX_AGE_MS);
+  if (runs.length !== parsed.runs.length) {
+    await writeStoredActiveRuns(key, runs, filesystem);
   }
+  return runs;
 }
 
 /** Add or replace one reload-recoverable background run. */
-export function storeActiveRun(
+export async function storeActiveRun(
   key: string,
   run: StoredActiveRun,
-  storage: StorageLike | undefined = browserStorage(),
-): void {
-  if (!storage) return;
-  const runs = readStoredActiveRuns(key, storage).filter(
+  filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
+  legacyStorage: StorageLike | undefined = browserStorage("local"),
+): Promise<void> {
+  const runs = (await readStoredActiveRuns(key, filesystem, legacyStorage)).filter(
     (candidate) => candidate.runId !== run.runId,
   );
-  writeStoredActiveRuns(key, [...runs, run], storage);
+  await writeStoredActiveRuns(key, [...runs, run], filesystem);
 }
 
 /** Remove one terminal or explicitly aborted background run. */
-export function removeStoredActiveRun(
+export async function removeStoredActiveRun(
   key: string,
   runId: string,
-  storage: StorageLike | undefined = browserStorage(),
-): void {
-  if (!storage) return;
-  const runs = readStoredActiveRuns(key, storage).filter((run) => run.runId !== runId);
-  writeStoredActiveRuns(key, runs, storage);
+  filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
+  legacyStorage: StorageLike | undefined = browserStorage("local"),
+): Promise<void> {
+  const runs = (await readStoredActiveRuns(key, filesystem, legacyStorage)).filter(
+    (run) => run.runId !== runId,
+  );
+  await writeStoredActiveRuns(key, runs, filesystem);
 }
 
-function writeStoredActiveRuns(key: string, runs: StoredActiveRun[], storage: StorageLike): void {
-  try {
-    if (runs.length === 0) {
-      removeStoredItem(key, storage);
-      return;
-    }
-    writeStoredItem(key, JSON.stringify({ version: 1, runs }), storage);
-  } catch {
-    // Browser persistence is best-effort; the live in-memory run remains valid.
-  }
+async function writeStoredActiveRuns(
+  key: string,
+  runs: StoredActiveRun[],
+  filesystem: FileSystem | undefined,
+): Promise<void> {
+  const record =
+    runs.length > 0 ? StoredActiveRunFileSchema.safeParse({ version: 1, runs }) : undefined;
+  if (record && !record.success) return;
+  await writeBrowserRecord({
+    filesystem,
+    path: browserRecordPath(key),
+    schema: StoredActiveRunFileSchema,
+    value: record?.data,
+  });
 }

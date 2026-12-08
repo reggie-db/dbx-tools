@@ -5,26 +5,106 @@
  */
 
 import { Plugin, toPlugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
+import { createHash } from "node:crypto";
 import {
   cacheKeys,
   closeCache,
   createCache,
   createLoadingCache,
+  deleteCachedValue,
+  flushCache,
+  projectCache,
   type LoadingCache,
 } from "@dbx-tools/cache";
 import { log, toError, toStableKey } from "@dbx-tools/shared-core";
 import {
   type CacheValue,
+  type FileEntry,
+  type FileStat,
   type FileSystemCache,
   type FileSystemCacheReadOptions,
   normalizeRoot,
 } from "@dbx-tools/shared-fs";
+import { z } from "zod";
 
 const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_INVALIDATION_BATCH_MS = 25;
 const DEFAULT_MAX_ENTRIES = 1_000;
 const DEFAULT_MAX_SCOPES = 256;
+const FILES_CACHE_DISK_SCOPE = "appkit-files";
+const FILES_CACHE_DISK_VERSION = 1;
 const logger = log.logger("files-cache");
+
+const fileEntryTypeSchema = z
+  .enum(["file", "directory", "symbolic-link", "other"])
+  .describe("Portable filesystem entry kind.");
+
+const persistedFileEntrySchema = z
+  .object({
+    name: z.string().describe("Portable directory entry name."),
+    type: fileEntryTypeSchema,
+    size: z.number().nonnegative().optional().describe("Optional entry size in bytes."),
+    metadata: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe("Optional provider metadata retained for the directory entry."),
+  })
+  .strict()
+  .describe("Portable directory entry stored in the development files cache.");
+
+const persistedFileStatSchema = persistedFileEntrySchema
+  .extend({
+    path: z.string().describe("Path relative to the filesystem root."),
+    createdAt: z.iso.datetime().optional().describe("Optional creation time in ISO format."),
+    modifiedAt: z.iso.datetime().optional().describe("Optional modification time in ISO format."),
+    accessedAt: z.iso.datetime().optional().describe("Optional access time in ISO format."),
+    mimeType: z.string().optional().describe("Optional MIME type."),
+  })
+  .strict()
+  .describe("Portable file stat stored in the development files cache.");
+
+const persistedFilesCacheValueSchema = z
+  .discriminatedUnion("type", [
+    z
+      .object({ type: z.literal("boolean"), value: z.boolean() })
+      .strict()
+      .describe("Persisted boolean filesystem cache value."),
+    z
+      .object({ type: z.literal("string"), value: z.string() })
+      .strict()
+      .describe("Persisted string filesystem cache value."),
+    z
+      .object({ type: z.literal("bytes"), value: z.string() })
+      .strict()
+      .describe("Persisted base64 filesystem cache bytes."),
+    z
+      .object({ type: z.literal("entries"), value: z.array(persistedFileEntrySchema) })
+      .strict()
+      .describe("Persisted filesystem directory entries."),
+    z
+      .object({ type: z.literal("stat"), value: persistedFileStatSchema })
+      .strict()
+      .describe("Persisted filesystem stat."),
+  ])
+  .describe("Versioned filesystem value supported by the development disk cache.");
+
+/** Validated disk envelope for one development filesystem cache value. */
+export const PersistedFilesCacheEnvelopeSchema = z
+  .object({
+    version: z.literal(FILES_CACHE_DISK_VERSION).describe("Disk envelope format version."),
+    expiresAt: z
+      .number()
+      .int()
+      .positive()
+      .describe("Absolute expiration timestamp in milliseconds."),
+    value: persistedFilesCacheValueSchema,
+  })
+  .strict()
+  .describe("Development-only persisted filesystem cache envelope.");
+
+/** Development filesystem cache envelope. */
+export type PersistedFilesCacheEnvelope = z.infer<typeof PersistedFilesCacheEnvelopeSchema>;
+
 interface ScopeState {
   cache: FileSystemCache;
   entries: LoadingCache;
@@ -40,9 +120,11 @@ interface GroupState {
 }
 
 interface ResolvedFilesCacheConfig {
+  cacheDir?: string;
   invalidationBatchMs: number;
   maxEntries: number;
   maxScopes: number;
+  persist: boolean;
   ttlMs: number;
 }
 
@@ -63,6 +145,10 @@ export interface FilesCachePluginConfig extends BasePluginConfig {
   maxEntries?: number;
   /** Maximum active user scopes retained by the process. Defaults to 256. */
   maxScopes?: number;
+  /** Persist opted-in reads to project disk cache. Defaults to development mode only. */
+  persist?: boolean;
+  /** Override the project cache directory, primarily for tests. */
+  cacheDir?: string;
 }
 
 /** Identity for one authorization-safe filesystem cache scope. */
@@ -103,6 +189,7 @@ export interface FilesCacheExports {
 export class FilesCacheManager {
   private readonly config: ResolvedFilesCacheConfig;
   private readonly groups = new Map<string, GroupState>();
+  private readonly persistence?: ReturnType<typeof projectCache>;
   private readonly scopes: ReturnType<typeof createCache>;
 
   constructor(config: FilesCachePluginConfig = {}) {
@@ -115,8 +202,17 @@ export class FilesCacheManager {
       ),
       maxEntries: positiveInteger(config.maxEntries, DEFAULT_MAX_ENTRIES, "maxEntries"),
       maxScopes: positiveInteger(config.maxScopes, DEFAULT_MAX_SCOPES, "maxScopes"),
+      persist: config.persist ?? process.env.NODE_ENV === "development",
+      ...(config.cacheDir === undefined ? {} : { cacheDir: config.cacheDir }),
     };
     this.scopes = createCache({ maxEntries: this.config.maxScopes, useClone: false });
+    this.persistence = this.config.persist
+      ? projectCache(FILES_CACHE_DISK_SCOPE, {
+          ...(this.config.cacheDir === undefined ? {} : { cacheDir: this.config.cacheDir }),
+          maxEntries: this.config.maxEntries * this.config.maxScopes,
+          useClone: false,
+        })
+      : undefined;
   }
 
   /** Return one user-isolated cache within a host/workspace invalidation group. */
@@ -179,6 +275,7 @@ export class FilesCacheManager {
   /** Flush every pending invalidation batch. */
   async flush(): Promise<void> {
     await Promise.all([...this.groups.values()].map((group) => this.flushInvalidations(group)));
+    if (this.persistence) await flushCache(this.persistence);
   }
 
   /** Flush state and release all process-local entries and timers. */
@@ -193,6 +290,7 @@ export class FilesCacheManager {
       if (state) await this.closeScope(state);
     }
     await closeCache(this.scopes);
+    if (this.persistence) await closeCache(this.persistence);
     this.groups.clear();
   }
 
@@ -237,9 +335,25 @@ export class FilesCacheManager {
   ): Promise<T> {
     const ttlMs = options?.ttlMs ?? state.scope.ttlMs;
     if (state.group.pending.has(key)) {
-      await state.entries.invalidate(key);
+      await this.flushInvalidations(state.group);
     }
-    return (await state.entries.getOrSet(key, load, {
+    const usePersistence = options?.persist === true && this.persistence !== undefined;
+    const hasMemoryValue = await state.entries.has(key);
+    let restored: T | undefined;
+    if (usePersistence && !hasMemoryValue) {
+      restored = await this.readPersisted<T>(state.scope, key);
+    }
+    let returnRestored = restored !== undefined;
+    const loadValue = async (): Promise<T> => {
+      if (returnRestored) {
+        returnRestored = false;
+        return restored as T;
+      }
+      const value = await load();
+      if (usePersistence) await this.writePersisted(state.scope, key, value, ttlMs);
+      return value;
+    };
+    return (await state.entries.getOrSet(key, loadValue, {
       ttl: ttlMs,
       ...(options?.refreshAfterWriteMs === undefined
         ? {}
@@ -250,6 +364,53 @@ export class FilesCacheManager {
 
   private async closeScope(state: ScopeState): Promise<void> {
     await state.entries.close();
+  }
+
+  private async readPersisted<T extends CacheValue>(
+    scope: ResolvedFilesCacheScope,
+    key: string,
+  ): Promise<T | undefined> {
+    if (!this.persistence) return undefined;
+    const diskKey = persistentKey(scope, key);
+    try {
+      const stored = await this.persistence.get(diskKey);
+      if (stored === undefined) return undefined;
+      const parsed = PersistedFilesCacheEnvelopeSchema.safeParse(stored);
+      if (!parsed.success || parsed.data.expiresAt <= Date.now()) {
+        await deleteCachedValue(this.persistence, diskKey);
+        return undefined;
+      }
+      return decodePersistedValue(parsed.data.value) as T;
+    } catch (error) {
+      logger.warn("development filesystem cache read failed", {
+        key: diskKey,
+        error: toError(error),
+      });
+      return undefined;
+    }
+  }
+
+  private async writePersisted(
+    scope: ResolvedFilesCacheScope,
+    key: string,
+    value: CacheValue,
+    ttlMs: number,
+  ): Promise<void> {
+    if (!this.persistence) return;
+    const diskKey = persistentKey(scope, key);
+    try {
+      const envelope = PersistedFilesCacheEnvelopeSchema.parse({
+        version: FILES_CACHE_DISK_VERSION,
+        expiresAt: Date.now() + ttlMs,
+        value: encodePersistedValue(value),
+      });
+      await this.persistence.set(diskKey, envelope, { ttl: ttlMs });
+    } catch (error) {
+      logger.warn("development filesystem cache write failed", {
+        key: diskKey,
+        error: toError(error),
+      });
+    }
   }
 
   private *keys(state: ScopeState): Iterable<string> {
@@ -282,6 +443,9 @@ export class FilesCacheManager {
       await Promise.all(
         keys.map(async (key) => {
           await state.entries.invalidate(key);
+          if (this.persistence) {
+            await deleteCachedValue(this.persistence, persistentKey(state.scope, key));
+          }
         }),
       );
     }
@@ -293,7 +457,7 @@ export class FilesCachePlugin extends Plugin<FilesCachePluginConfig> {
   static manifest = {
     name: "files-cache",
     displayName: "Files Cache",
-    description: "Provides bounded user-scoped process-local filesystem caches.",
+    description: "Provides bounded user-scoped filesystem caches with development persistence.",
     stability: "beta",
     resources: { required: [], optional: [] },
   } satisfies PluginManifest<"files-cache">;
@@ -334,6 +498,73 @@ function resolveScope(input: FilesCacheScope, defaultTtlMs: number): ResolvedFil
     userKey,
     ...(workspaceId ? { workspaceId } : {}),
     ttlMs: positiveDuration(input.ttlMs, defaultTtlMs, "scope.ttlMs"),
+  };
+}
+
+function persistentKey(scope: ResolvedFilesCacheScope, key: string): string {
+  return createHash("sha256")
+    .update(
+      toStableKey({
+        host: scope.host,
+        userKey: scope.userKey,
+        workspaceId: scope.workspaceId,
+        key,
+      }),
+    )
+    .digest("hex");
+}
+
+function encodePersistedValue(value: CacheValue): z.input<typeof persistedFilesCacheValueSchema> {
+  if (typeof value === "boolean") return { type: "boolean", value };
+  if (typeof value === "string") return { type: "string", value };
+  if (value instanceof Uint8Array) {
+    return { type: "bytes", value: Buffer.from(value).toString("base64") };
+  }
+  if (Array.isArray(value)) {
+    return { type: "entries", value: value.map(encodeFileEntry) };
+  }
+  return {
+    type: "stat",
+    value: {
+      ...encodeFileEntry(value),
+      path: value.path,
+      ...(value.createdAt ? { createdAt: value.createdAt.toISOString() } : {}),
+      ...(value.modifiedAt ? { modifiedAt: value.modifiedAt.toISOString() } : {}),
+      ...(value.accessedAt ? { accessedAt: value.accessedAt.toISOString() } : {}),
+      ...(value.mimeType === undefined ? {} : { mimeType: value.mimeType }),
+    },
+  };
+}
+
+function encodeFileEntry(entry: FileEntry): z.input<typeof persistedFileEntrySchema> {
+  return {
+    name: entry.name,
+    type: entry.type,
+    ...(entry.size === undefined ? {} : { size: entry.size }),
+    ...(entry.metadata === undefined ? {} : { metadata: entry.metadata }),
+  };
+}
+
+function decodePersistedValue(value: z.output<typeof persistedFilesCacheValueSchema>): CacheValue {
+  if (value.type === "boolean" || value.type === "string") return value.value;
+  if (value.type === "bytes") return Uint8Array.from(Buffer.from(value.value, "base64"));
+  if (value.type === "entries") return value.value.map(decodeFileEntry);
+  return {
+    ...decodeFileEntry(value.value),
+    path: value.value.path,
+    ...(value.value.createdAt ? { createdAt: new Date(value.value.createdAt) } : {}),
+    ...(value.value.modifiedAt ? { modifiedAt: new Date(value.value.modifiedAt) } : {}),
+    ...(value.value.accessedAt ? { accessedAt: new Date(value.value.accessedAt) } : {}),
+    ...(value.value.mimeType === undefined ? {} : { mimeType: value.value.mimeType }),
+  } satisfies FileStat;
+}
+
+function decodeFileEntry(value: z.output<typeof persistedFileEntrySchema>): FileEntry {
+  return {
+    name: value.name,
+    type: value.type,
+    ...(value.size === undefined ? {} : { size: value.size }),
+    ...(value.metadata === undefined ? {} : { metadata: value.metadata }),
   };
 }
 

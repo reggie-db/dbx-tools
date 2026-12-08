@@ -1,9 +1,20 @@
 import type { ColumnOrderState } from "@tanstack/react-table";
+import type { FileSystem } from "@dbx-tools/shared-fs";
 import { z } from "zod";
-import { browserStorage, type StorageLike } from "../../react/storage.ts";
+import {
+  browserRecordPath,
+  readBrowserRecord,
+  writeBrowserRecord,
+} from "../../react/browser-record.ts";
+import {
+  browserStorage,
+  browserStorageFileSystem,
+  type BrowserStorageKind,
+  type StorageLike,
+} from "../../react/storage.ts";
 
 /** Browser storage used for persisted table state. */
-export type DataTableStorage = "local" | "session";
+export type DataTableStorage = BrowserStorageKind;
 
 /** Table state fields that can be persisted between visits. */
 export type DataTablePersistedField = keyof DataTableStateSnapshot;
@@ -87,22 +98,20 @@ export const defaultDataTablePersistedFields: readonly DataTablePersistedField[]
   DataTableStateSnapshotSchema.keyof().options;
 
 /** Read and validate a persisted table snapshot. */
-export function readDataTableState(
-  storage: Pick<StorageLike, "getItem"> | undefined,
+export async function readDataTableState(
+  filesystem: FileSystem | undefined,
   key: string,
-): Partial<DataTableStateSnapshot> {
-  if (!storage) return {};
-  try {
-    const serialized = storage.getItem(key);
-    if (!serialized) return {};
-    const snapshot = partialSnapshotSchema.safeParse(JSON.parse(serialized));
-    if (!snapshot.success) return {};
-    return Object.fromEntries(
-      Object.entries(snapshot.data).filter((entry) => entry[1] !== undefined),
-    );
-  } catch {
-    return {};
-  }
+  legacyStorage: StorageLike | undefined = browserStorage("local"),
+): Promise<Partial<DataTableStateSnapshot>> {
+  const snapshot = await readBrowserRecord({
+    filesystem,
+    path: browserRecordPath(key),
+    schema: partialSnapshotSchema,
+    legacyKey: key,
+    legacyStorage,
+  });
+  if (!snapshot) return {};
+  return Object.fromEntries(Object.entries(snapshot).filter((entry) => entry[1] !== undefined));
 }
 
 /** Keep saved column order for known columns and append newly introduced columns. */
@@ -115,23 +124,37 @@ export function mergeDataTableColumnOrder(
 }
 
 /** Write selected table fields without breaking interaction when storage is unavailable. */
-export function writeDataTableState(
-  storage: StorageLike | undefined,
+export async function writeDataTableState(
+  filesystem: FileSystem | undefined,
   key: string,
   value: DataTableStateSnapshot,
   include: readonly DataTablePersistedField[],
-): void {
-  if (!storage) return;
-  try {
-    storage.setItem(
-      key,
-      JSON.stringify(Object.fromEntries(include.map((field) => [field, value[field]]))),
-    );
-  } catch {
-    // Table interaction stays available when browser storage is unavailable.
-  }
+): Promise<void> {
+  await writeBrowserRecord({
+    filesystem,
+    path: browserRecordPath(key),
+    schema: partialSnapshotSchema,
+    value: Object.fromEntries(include.map((field) => [field, value[field]])),
+  });
+}
+
+/** Remove one table snapshot without affecting live table state. */
+export async function clearDataTableState(
+  filesystem: FileSystem | undefined,
+  key: string,
+): Promise<void> {
+  await writeBrowserRecord({
+    filesystem,
+    path: browserRecordPath(key),
+    schema: partialSnapshotSchema,
+    value: undefined,
+  });
 }
 
 /** Resolve browser storage without throwing in SSR or privacy-restricted contexts. */
-export const dataTableBrowserStorage = (kind: DataTableStorage): StorageLike | undefined =>
+export const dataTableBrowserStorage = (kind: DataTableStorage): Storage | undefined =>
   browserStorage(kind);
+
+/** Resolve the browser filesystem selected for table persistence. */
+export const dataTableBrowserFileSystem = (kind: DataTableStorage): FileSystem | undefined =>
+  browserStorageFileSystem(kind);

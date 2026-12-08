@@ -86,10 +86,12 @@ export interface ThreadActionsProps extends Omit<
 }
 
 interface ThreadTabMenuItemsProps {
+  showClose: boolean;
   showDelete: boolean;
   confirmDelete: boolean;
   showLeft: boolean;
   showRight: boolean;
+  onClose: () => void;
   onDelete: (event: Event) => void;
   onCloseLeft: () => void;
   onCloseRight: () => void;
@@ -98,10 +100,12 @@ interface ThreadTabMenuItemsProps {
 }
 
 const ThreadTabMenuItems = ({
+  showClose,
   showDelete,
   confirmDelete,
   showLeft,
   showRight,
+  onClose,
   onDelete,
   onCloseLeft,
   onCloseRight,
@@ -109,6 +113,8 @@ const ThreadTabMenuItems = ({
   separator: Separator,
 }: ThreadTabMenuItemsProps) => (
   <>
+    {showClose ? <Item onSelect={onClose}>Close tab</Item> : null}
+    {showClose && (showDelete || showLeft || showRight) ? <Separator /> : null}
     {showDelete ? (
       <Item variant="destructive" onSelect={onDelete}>
         <Trash2Icon />
@@ -406,7 +412,7 @@ export const ThreadTabs = ({
                   <XIcon className="size-3" />
                 </Button>
               );
-              return (
+              const tab = (
                 <div
                   key={id}
                   ref={isActive ? activeTabRef : undefined}
@@ -422,6 +428,7 @@ export const ThreadTabs = ({
                 >
                   <button
                     type="button"
+                    data-slot="aui_thread-tab-select"
                     onClick={() => onSelect(id)}
                     className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-0 pl-2 pr-2 text-left"
                     style={
@@ -471,10 +478,12 @@ export const ThreadTabs = ({
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <ThreadTabMenuItems
+                              showClose={false}
                               showDelete={Boolean(onDelete)}
                               confirmDelete={isConfirmingDelete}
                               showLeft={canCloseLeft}
                               showRight={canCloseRight}
+                              onClose={() => onCloseTab?.(id)}
                               onDelete={handleDelete}
                               onCloseLeft={() => onCloseTabsToSide?.(id, "left")}
                               onCloseRight={() => onCloseTabsToSide?.(id, "right")}
@@ -484,35 +493,39 @@ export const ThreadTabs = ({
                           </DropdownMenuContent>
                         </DropdownMenu>
                       ) : null}
-                      {hasMenuActions && closeButton ? (
-                        <ContextMenu
-                          onOpenChange={(open) => {
-                            if (!open) {
-                              setDeleteThreadId((current) => (current === id ? null : current));
-                            }
-                          }}
-                        >
-                          <ContextMenuTrigger asChild>{closeButton}</ContextMenuTrigger>
-                          <ContextMenuContent>
-                            <ThreadTabMenuItems
-                              showDelete={Boolean(onDelete)}
-                              confirmDelete={isConfirmingDelete}
-                              showLeft={canCloseLeft}
-                              showRight={canCloseRight}
-                              onDelete={handleDelete}
-                              onCloseLeft={() => onCloseTabsToSide?.(id, "left")}
-                              onCloseRight={() => onCloseTabsToSide?.(id, "right")}
-                              item={ContextMenuItem}
-                              separator={ContextMenuSeparator}
-                            />
-                          </ContextMenuContent>
-                        </ContextMenu>
-                      ) : (
-                        closeButton
-                      )}
+                      {closeButton}
                     </div>
                   ) : null}
                 </div>
+              );
+              return hasTabActions ? (
+                <ContextMenu
+                  key={id}
+                  onOpenChange={(open) => {
+                    if (!open) {
+                      setDeleteThreadId((current) => (current === id ? null : current));
+                    }
+                  }}
+                >
+                  <ContextMenuTrigger asChild>{tab}</ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ThreadTabMenuItems
+                      showClose={Boolean(onCloseTab)}
+                      showDelete={Boolean(onDelete)}
+                      confirmDelete={isConfirmingDelete}
+                      showLeft={canCloseLeft}
+                      showRight={canCloseRight}
+                      onClose={() => onCloseTab?.(id)}
+                      onDelete={handleDelete}
+                      onCloseLeft={() => onCloseTabsToSide?.(id, "left")}
+                      onCloseRight={() => onCloseTabsToSide?.(id, "right")}
+                      item={ContextMenuItem}
+                      separator={ContextMenuSeparator}
+                    />
+                  </ContextMenuContent>
+                </ContextMenu>
+              ) : (
+                tab
               );
             })}
           </div>

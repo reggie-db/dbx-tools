@@ -712,6 +712,112 @@ describe("databricksWorkspace skill source identity", () => {
     }
   });
 
+  it("restores skill paths and files from disk after a development restart", async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), "dbx-tools-skill-restart-"));
+    const skill =
+      "---\nname: example\ndescription: Example skill.\n---\nUse the persisted example skill.";
+    let remoteReads = 0;
+    const remoteRequests: string[] = [];
+    const api = await startWorkspaceApi(async (request) => {
+      remoteReads += 1;
+      const url = new URL(request.url);
+      const path = url.searchParams.get("path") ?? "";
+      remoteRequests.push(`${url.pathname}?path=${path}`);
+      if (url.pathname.endsWith("/workspace/list")) {
+        if (path === "/Workspace/.assistant/skills") {
+          return Response.json({
+            objects: [
+              {
+                path: `${path}/example`,
+                object_type: "DIRECTORY",
+                modified_at: 1,
+              },
+            ],
+          });
+        }
+        if (path === "/Workspace/.assistant/skills/example") {
+          return Response.json({
+            objects: [
+              {
+                path: `${path}/SKILL.md`,
+                object_type: "FILE",
+                modified_at: 1,
+              },
+            ],
+          });
+        }
+        return Response.json({ objects: [] });
+      }
+      if (url.pathname.endsWith("/workspace/get-status")) {
+        return Response.json({
+          path,
+          object_type: path.endsWith("SKILL.md") ? "FILE" : "DIRECTORY",
+          modified_at: 1,
+        });
+      }
+      if (url.pathname.endsWith("/workspace/export")) {
+        return Response.json({ content: Buffer.from(skill).toString("base64") });
+      }
+      return Response.json({});
+    });
+    const requestContext = () => {
+      const context = new RequestContext();
+      context.set(DATABRICKS_OAUTH_SCOPES_KEY, ["workspace.workspace"]);
+      context.set(MASTRA_USER_EMAIL_KEY, "restart-user@example.com");
+      context.set(MASTRA_USER_KEY, {
+        id: "restart-user",
+        executionContext: { client: api.client },
+      });
+      return context;
+    };
+    const createWorkspace = (manager: FilesCacheManager) => {
+      const filesCache: FilesCacheExports = {
+        forScope: (scope) => manager.forScope(scope),
+        forFileSystem: (scope, identity, load) => manager.forFileSystem(scope, identity, load),
+        flush: () => manager.flush(),
+      };
+      return databricksWorkspace({
+        id: "restart-workspace",
+        assistantPaths: false,
+        sandbox: false,
+        paths: [
+          {
+            path: "/Workspace/.assistant",
+            skills: ["skills"],
+            writable: false,
+            createRoot: false,
+          },
+        ],
+        pluginContext: {
+          getPlugins: () => new Map([["files-cache", { exports: () => filesCache }]]),
+        },
+      });
+    };
+
+    try {
+      const firstManager = new FilesCacheManager({ persist: true, cacheDir });
+      const firstWorkspace = createWorkspace(firstManager);
+      const firstSkills = await resolveWorkspaceSkills(firstWorkspace, requestContext());
+      assert.match((await firstSkills.get("example"))?.instructions ?? "", /persisted example/);
+      const firstRemoteReadCount = remoteReads;
+      assert.ok(firstRemoteReadCount > 0);
+      await firstManager.close();
+
+      const secondManager = new FilesCacheManager({ persist: true, cacheDir });
+      const secondWorkspace = createWorkspace(secondManager);
+      const secondSkills = await resolveWorkspaceSkills(secondWorkspace, requestContext());
+      assert.notEqual(secondSkills, firstSkills);
+      assert.match((await secondSkills.get("example"))?.instructions ?? "", /persisted example/);
+      assert.deepEqual(remoteRequests.slice(firstRemoteReadCount), [
+        "/api/2.0/workspace/get-status?path=/Workspace/.assistant",
+      ]);
+      await secondManager.close();
+    } finally {
+      await api.close();
+      await rm(cacheDir, { recursive: true, force: true });
+    }
+  });
+
   it("refreshes an edited skill across chat threads after a slow filesystem refresh", async () => {
     mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
     const manager = new FilesCacheManager();
@@ -1068,7 +1174,8 @@ describe("databricksWorkspace skill source identity", () => {
             key.endsWith("_/Workspace/.assistant/skills/cached-skill/SKILL.md") &&
             options?.ttlMs === 900_000 &&
             options.refreshAfterWriteMs === 300_000 &&
-            options.activeWindowMs === 600_000,
+            options.activeWindowMs === 600_000 &&
+            options.persist === true,
         ),
       );
       const nextRequestContext = new RequestContext();
@@ -1096,7 +1203,7 @@ describe("databricksWorkspace skill source identity", () => {
       assert.equal(exportCalls, firstExportCalls);
       assert.ok(scopes.length >= 2);
       for (const scope of scopes) {
-        assert.deepEqual(scope, { host: api.host, userKey: "user-1" });
+        assert.deepEqual(scope, { host: String(api.host), userKey: "user-1" });
       }
 
       values.clear();

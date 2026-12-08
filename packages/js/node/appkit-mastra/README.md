@@ -24,6 +24,17 @@ Slow, blocking workspace skill discovery appears in the chat activity stream
 before the first model token. Cached loads and background catalog refreshes stay
 silent; discovery updates are separate from tool calls and reasoning.
 
+During local development, validated skill-path lists and reads beneath skill
+roots use AppKit's project-scoped disk cache so a backend restart can avoid
+repeating remote filesystem ingestion. Authorization scopes remain isolated,
+entries retain the normal 15-minute hard TTL and five-minute refresh policy,
+and filesystem mutations invalidate matching live entries. Production remains
+memory-only by default.
+
+Mastra's skill search index is still process-local. After a restart it rebuilds
+from restored skill files; only the remote filesystem reads are persisted. To
+force a cold reload, remove the project's `appkit-files` dbx-tools cache file.
+
 ## Choose the runtime
 
 Use this package when the application already uses Mastra or needs Mastra

@@ -167,10 +167,17 @@ export const ChatThreadLayout = ({
     ) {
       return;
     }
-    hydratedTabStorageKeyRef.current = threadTabsStorageKey;
     setReconciledTabStorageKey(undefined);
-    setOpenTabIds(readStoredThreadTabs(threadTabsStorageKey));
-    setHydratedTabStorageKey(threadTabsStorageKey);
+    let cancelled = false;
+    void readStoredThreadTabs(threadTabsStorageKey).then((stored) => {
+      if (cancelled) return;
+      hydratedTabStorageKeyRef.current = threadTabsStorageKey;
+      setOpenTabIds(stored);
+      setHydratedTabStorageKey(threadTabsStorageKey);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [tabbedThreads, threadTabsStorageKey]);
 
   useEffect(() => {
@@ -200,7 +207,7 @@ export const ChatThreadLayout = ({
     ) {
       return;
     }
-    storeThreadTabs(threadTabsStorageKey, openTabIds);
+    void storeThreadTabs(threadTabsStorageKey, openTabIds);
   }, [tabbedThreads, threadTabsStorageKey, reconciledTabStorageKey, openTabIds]);
 
   const closeTab = (threadId: string) => {

@@ -54,7 +54,9 @@ import {
 } from "react";
 
 import {
+  clearDataTableState,
   dataTableBrowserStorage,
+  dataTableBrowserFileSystem,
   defaultDataTablePersistedFields,
   mergeDataTableColumnOrder,
   readDataTableState,
@@ -353,21 +355,16 @@ export function DataTable<TData extends RowData>({
   const persistenceStorage = persistence === false ? undefined : (persistence.storage ?? "local");
   const persistenceFields =
     persistence === false ? [] : (persistence.include ?? defaultDataTablePersistedFields);
-  const [resolvedInitialState] = useState<DataTableStateSnapshot>(() => {
-    const saved = persistenceKey
-      ? readDataTableState(dataTableBrowserStorage(persistenceStorage ?? "local"), persistenceKey)
-      : {};
-    return {
-      sorting: saved.sorting ?? requestedInitialState.sorting ?? [],
-      columnFilters: saved.columnFilters ?? requestedInitialState.columnFilters ?? [],
-      columnOrder: mergeDataTableColumnOrder(
-        saved.columnOrder ?? requestedInitialState.columnOrder ?? availableColumnIds,
-        availableColumnIds,
-      ),
-      columnSizing: { ...requestedInitialState.columnSizing, ...saved.columnSizing },
-      columnVisibility: { ...requestedInitialState.columnVisibility, ...saved.columnVisibility },
-    };
-  });
+  const [resolvedInitialState] = useState<DataTableStateSnapshot>(() => ({
+    sorting: requestedInitialState.sorting ?? [],
+    columnFilters: requestedInitialState.columnFilters ?? [],
+    columnOrder: mergeDataTableColumnOrder(
+      requestedInitialState.columnOrder ?? availableColumnIds,
+      availableColumnIds,
+    ),
+    columnSizing: requestedInitialState.columnSizing ?? {},
+    columnVisibility: requestedInitialState.columnVisibility ?? {},
+  }));
   const [sorting, setSorting] = useManagedTableState(
     controlledSorting,
     resolvedInitialState.sorting,
@@ -396,8 +393,77 @@ export function DataTable<TData extends RowData>({
   const [draggedColumnId, setDraggedColumnId] = useState<string | null>(null);
   const [columnDropTarget, setColumnDropTarget] = useState<ColumnDropTarget | null>(null);
   const [visibleRowCount, setVisibleRowCount] = useState(initialRowCount);
+  const [hydratedPersistenceKey, setHydratedPersistenceKey] = useState<string>();
   const scrollRef = useRef<HTMLDivElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
+  const persistenceHydrationRef = useRef({
+    availableColumnIds,
+    controlledColumnFilters,
+    controlledColumnOrder,
+    controlledColumnSizing,
+    controlledColumnVisibility,
+    controlledSorting,
+    initialColumnSizing: resolvedInitialState.columnSizing,
+    initialColumnVisibility: resolvedInitialState.columnVisibility,
+    setColumnFilters,
+    setColumnOrder,
+    setColumnSizing,
+    setColumnVisibility,
+    setSorting,
+  });
+  persistenceHydrationRef.current = {
+    availableColumnIds,
+    controlledColumnFilters,
+    controlledColumnOrder,
+    controlledColumnSizing,
+    controlledColumnVisibility,
+    controlledSorting,
+    initialColumnSizing: resolvedInitialState.columnSizing,
+    initialColumnVisibility: resolvedInitialState.columnVisibility,
+    setColumnFilters,
+    setColumnOrder,
+    setColumnSizing,
+    setColumnVisibility,
+    setSorting,
+  };
+
+  useEffect(() => {
+    setHydratedPersistenceKey(undefined);
+    if (!persistenceKey) return;
+    let cancelled = false;
+    void readDataTableState(
+      dataTableBrowserFileSystem(persistenceStorage ?? "local"),
+      persistenceKey,
+      dataTableBrowserStorage("local"),
+    ).then((saved) => {
+      if (cancelled) return;
+      const hydration = persistenceHydrationRef.current;
+      if (hydration.controlledSorting === undefined && saved.sorting) {
+        hydration.setSorting(saved.sorting);
+      }
+      if (hydration.controlledColumnFilters === undefined && saved.columnFilters) {
+        hydration.setColumnFilters(saved.columnFilters);
+      }
+      if (hydration.controlledColumnOrder === undefined && saved.columnOrder) {
+        hydration.setColumnOrder(
+          mergeDataTableColumnOrder(saved.columnOrder, hydration.availableColumnIds),
+        );
+      }
+      if (hydration.controlledColumnSizing === undefined && saved.columnSizing) {
+        hydration.setColumnSizing({ ...hydration.initialColumnSizing, ...saved.columnSizing });
+      }
+      if (hydration.controlledColumnVisibility === undefined && saved.columnVisibility) {
+        hydration.setColumnVisibility({
+          ...hydration.initialColumnVisibility,
+          ...saved.columnVisibility,
+        });
+      }
+      setHydratedPersistenceKey(persistenceKey);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [persistenceKey, persistenceStorage]);
 
   useEffect(() => {
     const next = mergeDataTableColumnOrder(columnOrder, availableColumnIds);
@@ -411,9 +477,9 @@ export function DataTable<TData extends RowData>({
   }, [availableColumnIds, columnOrder, setColumnOrder]);
 
   useEffect(() => {
-    if (!persistenceKey) return;
-    writeDataTableState(
-      dataTableBrowserStorage(persistenceStorage ?? "local"),
+    if (!persistenceKey || hydratedPersistenceKey !== persistenceKey) return;
+    void writeDataTableState(
+      dataTableBrowserFileSystem(persistenceStorage ?? "local"),
       persistenceKey,
       { sorting, columnFilters, columnOrder, columnSizing, columnVisibility },
       persistenceFields,
@@ -426,6 +492,7 @@ export function DataTable<TData extends RowData>({
     persistenceFields,
     persistenceKey,
     persistenceStorage,
+    hydratedPersistenceKey,
     sorting,
   ]);
 
@@ -558,11 +625,10 @@ export function DataTable<TData extends RowData>({
 
   const reset = useCallback(() => {
     if (persistenceKey) {
-      try {
-        dataTableBrowserStorage(persistenceStorage ?? "local")?.removeItem(persistenceKey);
-      } catch {
-        // Reset the live table even if storage is unavailable.
-      }
+      void clearDataTableState(
+        dataTableBrowserFileSystem(persistenceStorage ?? "local"),
+        persistenceKey,
+      );
     }
     setSorting(requestedInitialState.sorting ?? []);
     setColumnFilters(requestedInitialState.columnFilters ?? []);

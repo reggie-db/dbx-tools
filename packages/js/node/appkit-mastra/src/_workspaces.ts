@@ -310,6 +310,12 @@ export function databricksWorkspaceConfig(
   const paths = resolveDatabricksWorkspacePaths(options);
   const configuredPaths = paths.length;
   const extraSkillMounts = options.extraSkillMounts ?? [];
+  const skillCacheSourceKey = stableSkillCacheSourceKey(
+    id,
+    paths,
+    extraSkillMounts,
+    options.excludeSkillNames,
+  );
   const filesCache = instance(options.pluginContext, filesCachePlugin)?.exports();
   const configuredCache = options.cache;
   const mountFilesCache = configuredCache === false ? undefined : filesCache;
@@ -332,6 +338,7 @@ export function databricksWorkspaceConfig(
       context,
       retainFilesystemSource ? mountFilesCache : undefined,
       filesystemSourceKey,
+      skillCacheSourceKey,
     );
   const hasSkillPaths = extraSkillMounts.length > 0 || paths.some(pathMayProvideSkills);
   let warnedMissingSkillCache = false;
@@ -357,15 +364,16 @@ export function databricksWorkspaceConfig(
       const scoped = await resolveFilesCacheScope(context);
       if (!scoped) return resolveDistinctSkillPaths(filesystem, skillPaths, excludedSkillNames);
       const cache = await mountFilesCache.forScope(scoped.scope);
-      // Paths cannot contain NUL; keep the process-local catalog in the existing string cache.
+      // Paths cannot contain NUL, so the validated list remains one cacheable string value.
       const paths = await cache.read(
-        `skill-paths:${filesystemSourceKey}`,
+        `skill-paths:${skillCacheSourceKey}`,
         async () =>
           (await resolveDistinctSkillPaths(filesystem, skillPaths, excludedSkillNames)).join("\0"),
         {
           ttlMs: SKILL_FILESYSTEM_TTL_MS,
           refreshAfterWriteMs: SKILL_FILESYSTEM_REFRESH_AFTER_MS,
           activeWindowMs: SKILL_FILESYSTEM_ACTIVE_WINDOW_MS,
+          persist: true,
         },
       );
       return paths ? paths.split("\0") : [];
@@ -533,7 +541,7 @@ async function resolveFilesCacheScope(context: DatabricksWorkspaceContext): Prom
   return {
     client,
     scope: {
-      host: await client.getHost(),
+      host: String(await client.getHost()),
       userKey: resolveUserKey(requestContext),
       ...(process.env.DATABRICKS_WORKSPACE_ID?.trim()
         ? { workspaceId: process.env.DATABRICKS_WORKSPACE_ID.trim() }
@@ -805,8 +813,8 @@ async function resolveFileCacheOptions(
   const requestContext = requestContextValues(context.requestContext);
   const resolved = await resolveCacheConfig(configured, context);
   if (resolved === false) return undefined;
+  const roots = skillPaths.map((path) => mountedSkillPath(root, path));
   if (resolved === undefined || resolved === true) {
-    const roots = skillPaths.map((path) => mountedSkillPath(root, path));
     return {
       operations: CACHEABLE_FILESYSTEM_OPERATIONS,
       filter: (operation, path) =>
@@ -817,6 +825,7 @@ async function resolveFileCacheOptions(
               ttlMs: SKILL_FILESYSTEM_TTL_MS,
               refreshAfterWriteMs: SKILL_FILESYSTEM_REFRESH_AFTER_MS,
               activeWindowMs: SKILL_FILESYSTEM_ACTIVE_WINDOW_MS,
+              persist: true,
             }
           : undefined,
     };
@@ -845,6 +854,7 @@ async function resolveFileCacheOptions(
           ? { refreshAfterWriteMs: policy.refreshAfterWriteMs }
           : {}),
         ...(policy.activeWindowMs !== undefined ? { activeWindowMs: policy.activeWindowMs } : {}),
+        ...(roots.some((skillRoot) => isWithinRoot(skillRoot, path)) ? { persist: true } : {}),
       };
     },
   };
@@ -867,6 +877,31 @@ function resolveWorkspaceIdentity(options: DatabricksWorkspaceOptions): {
     name = Array.from(tokenize(id)).join(" ");
   }
   return { id, name };
+}
+
+function stableSkillCacheSourceKey(
+  id: string,
+  paths: readonly DatabricksWorkspacePathValue[],
+  extraSkillMounts: readonly LocalSkillMount[],
+  excludeSkillNames: readonly string[] | undefined,
+): string {
+  return toStableKey({
+    id,
+    paths: paths.map((path) => (typeof path === "function" ? "dynamic" : path)),
+    extraSkillMounts: extraSkillMounts.map((entry) =>
+      "root" in entry
+        ? { mountPath: entry.mountPath, root: entry.root }
+        : {
+            mountPath: entry.mountPath,
+            filesystem: {
+              backend: entry.filesystem.backend,
+              id: entry.filesystem.id,
+              root: entry.filesystem.root,
+            },
+          },
+    ),
+    excludeSkillNames: [...(excludeSkillNames ?? [])].sort(),
+  });
 }
 
 /** Collect the Databricks path resolver and any caller-supplied mounts. */
@@ -1333,6 +1368,7 @@ async function resolveWorkspaceFilesystem(
   context: DatabricksWorkspaceContext,
   filesCache?: FilesCacheExports,
   sourceKey?: string,
+  skillCacheSourceKey?: string,
 ): Promise<WorkspaceFilesystem> {
   const { mounts, skillAliases, skillPaths = [] } = await resolveContribution(context);
   const mountKeys = Object.keys(mounts);
@@ -1350,7 +1386,8 @@ async function resolveWorkspaceFilesystem(
   if (!filesCache) return load();
   const scoped = await resolveFilesCacheScope(context);
   if (!scoped) return load();
-  const skillPathsKey = sourceKey && skillPaths.length > 0 ? `skill-paths:${sourceKey}` : undefined;
+  const skillPathsKey =
+    skillCacheSourceKey && skillPaths.length > 0 ? `skill-paths:${skillCacheSourceKey}` : undefined;
   const cache = skillPathsKey ? await filesCache.forScope(scoped.scope) : undefined;
   return filesCache.forFileSystem(scoped.scope, { paths: mountKeys, key: sourceKey }, () =>
     load(

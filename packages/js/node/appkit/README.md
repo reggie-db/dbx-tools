@@ -29,6 +29,19 @@ The [AppKit backend guide](../../../../docs/appkit-backend.md) covers
 auto-configuration, filesystem caching, Lakebase grants, identity selection,
 execution context, and plugin lookup.
 
+## Development skill cache
+
+In `NODE_ENV=development`, the files-cache plugin can persist reads that the
+workspace skill owner explicitly marks for restart recovery. The cache remains
+memory-only in production and does not persist credentials, request contexts,
+or filesystem clients.
+
+Persisted values live in the dbx-tools user cache under the current project and
+the `appkit-files` scope. Delete that cache file to force a cold local skill
+reload. Disk keys hash the workspace host, attributed user, optional workspace,
+and filesystem cache key; the existing TTL, refresh window, and invalidation
+rules still determine freshness.
+
 ## Reference
 
 - [Generated API reference](https://docs.dbx.tools/api/appkit/)
