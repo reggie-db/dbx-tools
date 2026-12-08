@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-presentation";
-export const PACKAGE_VERSION = "0.11.36";
+export const PACKAGE_VERSION = "0.11.37";
 export * as branding from "./src/branding.ts";
 export * as browser from "./src/browser.ts";
 export * as contracts from "./src/contracts.ts";

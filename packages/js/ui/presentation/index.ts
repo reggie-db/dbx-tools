@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/ui-presentation";
-export const PACKAGE_VERSION = "0.11.36";
+export const PACKAGE_VERSION = "0.11.37";
 export * as editor from "./src/editor.tsx";
 export * as guest from "./src/guest.ts";
 export * from "./src/guest.ts";
