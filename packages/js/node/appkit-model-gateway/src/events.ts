@@ -5,7 +5,10 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { ModelGatewayEvent } from "@dbx-tools/shared-model-gateway";
+import {
+  MODEL_GATEWAY_EVENT_VERSION,
+  type ModelGatewayEvent,
+} from "@dbx-tools/shared-model-gateway";
 
 /** In-process event listener. */
 export type ModelGatewayEventListener = (event: ModelGatewayEvent) => void | Promise<void>;
@@ -91,7 +94,7 @@ export class ModelGatewayEvents {
   private envelope(event: ModelGatewayEventInput): ModelGatewayEvent {
     return {
       ...event,
-      version: 2,
+      version: MODEL_GATEWAY_EVENT_VERSION,
       instanceId: this.instanceId(),
       sequence: ++this.sequence,
       timestamp: new Date().toISOString(),
@@ -164,7 +167,7 @@ export class ModelGatewayEvents {
   private snapshot(): ModelGatewayEvent {
     return {
       type: "snapshot",
-      version: 2,
+      version: MODEL_GATEWAY_EVENT_VERSION,
       instanceId: this.instanceId(),
       sequence: ++this.sequence,
       timestamp: new Date().toISOString(),

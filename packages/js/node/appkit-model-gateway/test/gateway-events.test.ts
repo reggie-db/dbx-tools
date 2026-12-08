@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import {
+  MODEL_GATEWAY_EVENT_VERSION,
   ModelGatewayEventSchema,
+  ModelGatewayRequestTerminalSchema,
   type ClientProtocol,
   type ModelGatewayEvent,
   type ModelTarget,
@@ -19,6 +21,172 @@ import type { ModelRegistry } from "../src/registry.ts";
 const SIGNAL = new AbortController().signal;
 
 describe("ModelGateway gateway-wide events", () => {
+  it("correlates terminal HTTP timing with the existing request without exposing caller identities", async () => {
+    const target = chatTarget("databricks-gpt-terminal");
+    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+    stubForward(gateway, () => Response.json({ choices: [] }));
+    const observed = observeRequest(gateway);
+    let publish!: Parameters<NonNullable<Parameters<ModelGateway["inference"]>[4]>>[0];
+    const response = await gateway.inference(
+      "openai-chat",
+      { model: target.id, messages: [] },
+      new Headers(),
+      SIGNAL,
+      (callback) => {
+        publish = callback;
+      },
+    );
+    const events = await observed.completed;
+    await response.body?.cancel();
+    publish(
+      ModelGatewayRequestTerminalSchema.parse({
+        durationMs: 42.25,
+        outcome: "completed",
+        status: 200,
+      }),
+    );
+    const terminal = await observed.terminal;
+    assert.equal(
+      terminal.requestId,
+      events.find((event) => event.type === "request.started")?.requestId,
+    );
+    assert.equal(terminal.actualModel, target.id);
+    assert.equal(terminal.durationMs, 42.25);
+    assert.equal(terminal.outcome, "completed");
+    observed.unsubscribe();
+    await gateway.close();
+  });
+
+  it("uses SDK usage rather than the translated Anthropic stream's initial zeros", async () => {
+    const originalFetch = globalThis.fetch;
+    const target = chatTarget("databricks-gpt-sdk-usage");
+    const upstream = {
+      id: "resp_usage",
+      object: "response",
+      created_at: 1,
+      status: "completed",
+      model: target.id,
+      output: [],
+      usage: {
+        input_tokens: 8,
+        output_tokens: 3,
+        total_tokens: 11,
+        input_tokens_details: { cached_tokens: 2 },
+        output_tokens_details: { reasoning_tokens: 1 },
+      },
+    };
+    globalThis.fetch = async () =>
+      new Response(
+        `data: ${JSON.stringify({ type: "response.created", response: upstream })}\n\n` +
+          `data: ${JSON.stringify({ type: "response.completed", response: upstream })}\n\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    const gateway = new ModelGateway(
+      {
+        events: true,
+        profiles: [profile("PRIMARY", "https://primary.example")],
+        smartRouter: "false",
+      },
+      registry(target),
+    );
+    const observed = observeRequest(gateway);
+    try {
+      const response = await gateway.inference(
+        "anthropic-messages",
+        {
+          model: target.id,
+          messages: [{ role: "user", content: [{ type: "text", text: "Hello" }] }],
+          max_tokens: 16,
+          stream: true,
+        },
+        new Headers(),
+        SIGNAL,
+      );
+      assert.match(await response.text(), /"input_tokens":0/);
+      const report = await observed.usage;
+      assert.equal(report.source, "ai-sdk");
+      assert.equal(report.state, "complete");
+      assert.deepEqual(report.usage, { inputTokens: 8, outputTokens: 3, totalTokens: 11 });
+    } finally {
+      globalThis.fetch = originalFetch;
+      observed.unsubscribe();
+      await gateway.close();
+    }
+  });
+
+  it("emits usage after dispatch and body consumption without reading the body itself", async () => {
+    const target = chatTarget("databricks-gpt-usage");
+    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+    stubForward(gateway, () =>
+      Response.json({
+        choices: [{ message: { role: "assistant", content: "hello" } }],
+        usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 },
+      }),
+    );
+    const observed = observeRequest(gateway);
+    const response = await gateway.inference(
+      "openai-chat",
+      { model: target.id, messages: [] },
+      new Headers(),
+      SIGNAL,
+    );
+    const beforeRead = await observed.completed;
+    assert.equal(
+      beforeRead.some((event) => event.type === "request.usage"),
+      false,
+    );
+    await response.text();
+    const usage = await observed.usage;
+    assert.equal(
+      usage?.requestId,
+      beforeRead.find((event) => event.type === "request.completed")?.requestId,
+    );
+    assert.equal(usage?.actualModel, target.id);
+    assert.deepEqual(usage?.usage, { inputTokens: 12, outputTokens: 4, totalTokens: 16 });
+    assert.equal(usage?.state, "complete");
+    observed.unsubscribe();
+    await gateway.close();
+  });
+
+  it("reports only the returned member's counts for a rate-limit chain", async () => {
+    const first = chatTarget("model-1");
+    const second = chatTarget("model-2");
+    const gateway = new ModelGateway(
+      {
+        events: true,
+        rateLimitFallbackModel: ["gpt-sol:model-1,model-2"],
+        smartRouter: "false",
+      },
+      registry(first, second),
+    );
+    let attempts = 0;
+    (
+      gateway as unknown as {
+        forwardChainAttempt(...args: readonly unknown[]): Promise<Response>;
+      }
+    ).forwardChainAttempt = async () => {
+      attempts += 1;
+      return attempts === 1
+        ? Response.json({ message: "limited" }, { status: 429 })
+        : Response.json({ usage: { prompt_tokens: 6, completion_tokens: 2 } });
+    };
+    const observed = observeRequest(gateway);
+    const response = await gateway.inference(
+      "openai-chat",
+      { model: "gpt-sol", messages: [] },
+      new Headers(),
+      SIGNAL,
+    );
+    await response.text();
+    const usage = await observed.usage;
+    assert.equal(attempts, 2);
+    assert.equal(usage?.requestedModel, "gpt-sol");
+    assert.equal(usage?.actualModel, "model-2");
+    assert.deepEqual(usage?.usage, { inputTokens: 6, outputTokens: 2, totalTokens: 8 });
+    observed.unsubscribe();
+    await gateway.close();
+  });
+
   it("emits one lifecycle and attempt for every concrete protocol without consuming the body", async () => {
     for (const [protocol, target, body] of concreteCases()) {
       const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
@@ -150,7 +318,7 @@ describe("ModelGateway gateway-wide events", () => {
       const limited = events.find((event) => event.type === "rate-limit.activated");
       assert.deepEqual(limited, {
         type: "rate-limit.activated",
-        version: 2,
+        version: MODEL_GATEWAY_EVENT_VERSION,
         instanceId: limited?.instanceId,
         sequence: limited?.sequence,
         timestamp: limited?.timestamp,
@@ -441,6 +609,8 @@ describe("ModelGateway gateway-wide events", () => {
 
 function observeRequest(gateway: ModelGateway): {
   readonly completed: Promise<ModelGatewayEvent[]>;
+  readonly usage: Promise<Extract<ModelGatewayEvent, { readonly type: "request.usage" }>>;
+  readonly terminal: Promise<Extract<ModelGatewayEvent, { readonly type: "request.terminal" }>>;
   readonly unsubscribe: () => void;
 } {
   const events: ModelGatewayEvent[] = [];
@@ -448,12 +618,30 @@ function observeRequest(gateway: ModelGateway): {
   const completed = new Promise<ModelGatewayEvent[]>((resolve) => {
     resolveCompleted = resolve;
   });
+  let resolveUsage!: (
+    usage: Extract<ModelGatewayEvent, { readonly type: "request.usage" }>,
+  ) => void;
+  const usage = new Promise<Extract<ModelGatewayEvent, { readonly type: "request.usage" }>>(
+    (resolve) => {
+      resolveUsage = resolve;
+    },
+  );
+  let resolveTerminal!: (
+    terminal: Extract<ModelGatewayEvent, { readonly type: "request.terminal" }>,
+  ) => void;
+  const terminal = new Promise<Extract<ModelGatewayEvent, { readonly type: "request.terminal" }>>(
+    (resolve) => {
+      resolveTerminal = resolve;
+    },
+  );
   const unsubscribe = gateway.subscribe((event) => {
     ModelGatewayEventSchema.parse(event);
     events.push(event);
     if (event.type === "request.completed") resolveCompleted?.(events);
+    if (event.type === "request.usage") resolveUsage(event);
+    if (event.type === "request.terminal") resolveTerminal(event);
   });
-  return { completed, unsubscribe };
+  return { completed, usage, terminal, unsubscribe };
 }
 
 function requestTypes(events: readonly ModelGatewayEvent[]): string[] {

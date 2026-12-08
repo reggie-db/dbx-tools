@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ModelGatewayEventSchema, type ModelGatewayEvent } from "@dbx-tools/shared-model-gateway";
+import {
+  MODEL_GATEWAY_EVENT_VERSION,
+  ModelGatewayEventSchema,
+  type ModelGatewayEvent,
+} from "@dbx-tools/shared-model-gateway";
 
 import { ModelGatewayEvents } from "../src/events.ts";
 
@@ -28,7 +32,7 @@ describe("ModelGatewayEvents", () => {
     assert.deepEqual(received, [
       {
         type: "snapshot",
-        version: 2,
+        version: MODEL_GATEWAY_EVENT_VERSION,
         instanceId: received[0]?.instanceId,
         sequence: 1,
         timestamp: received[0]?.timestamp,

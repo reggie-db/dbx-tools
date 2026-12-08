@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
-import type { GatewayRoute, ModelCapabilities } from "@dbx-tools/shared-model-gateway";
+import type {
+  GatewayRoute,
+  ModelCapabilities,
+  ModelGatewayUsageReport,
+} from "@dbx-tools/shared-model-gateway";
 
-import { translateGatewayRequest } from "../src/translation.ts";
+import { observeGatewayUsage } from "../src/_usage.ts";
+import { translateGatewayRequest, type GatewayTranslationObservation } from "../src/translation.ts";
 
 const CAPABILITIES: ModelCapabilities = {
   responses: true,
@@ -24,6 +29,76 @@ const CAPABILITIES: ModelCapabilities = {
 };
 
 describe("model gateway translation", () => {
+  it("reports AI SDK usage for translated buffered and streamed Responses", async () => {
+    for (const protocol of ["openai-chat", "anthropic-messages"] as const) {
+      for (const stream of [false, true]) {
+        const observation: GatewayTranslationObservation = {};
+        const usage = {
+          input_tokens: 11,
+          output_tokens: 4,
+          total_tokens: 15,
+          input_tokens_details: { cached_tokens: 2 },
+          output_tokens_details: { reasoning_tokens: 1 },
+        };
+        const upstreamResponse = {
+          id: "resp_1",
+          object: "response",
+          created_at: 1,
+          status: "completed",
+          model: "databricks-gpt-test",
+          output: [
+            {
+              id: "msg_1",
+              type: "message",
+              status: "completed",
+              role: "assistant",
+              content: [{ type: "output_text", text: "Done.", annotations: [] }],
+            },
+          ],
+          usage,
+        };
+        const controller = new AbortController();
+        const response = await translateGatewayRequest(
+          { ...route(), clientProtocol: protocol },
+          {
+            model: "databricks-gpt-test",
+            messages: [{ role: "user", content: [{ type: "text", text: "Hello" }] }],
+            stream,
+          },
+          controller.signal,
+          {
+            client: workspaceClient(),
+            observation,
+            fetch: async () =>
+              new Response(
+                `data: ${JSON.stringify({ type: "response.created", response: upstreamResponse })}\n\n` +
+                  `data: ${JSON.stringify({ type: "response.completed", response: upstreamResponse })}\n\n`,
+                {
+                  headers: { "content-type": "text/event-stream" },
+                },
+              ),
+          },
+        );
+        const reports: ModelGatewayUsageReport[] = [];
+        const observed = observeGatewayUsage(
+          response,
+          protocol,
+          controller.signal,
+          (report) => reports.push(report),
+          observation,
+        );
+        await observed.text();
+        assert.deepEqual(reports, [
+          {
+            usage: { inputTokens: 11, outputTokens: 4, totalTokens: 15 },
+            state: "complete",
+            source: "ai-sdk",
+          },
+        ]);
+      }
+    }
+  });
+
   it("surfaces pre-output streaming API failures for learned retry", async () => {
     const responseBody = JSON.stringify({
       error_code: "BAD_REQUEST",

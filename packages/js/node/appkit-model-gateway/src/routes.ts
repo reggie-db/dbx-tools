@@ -8,7 +8,11 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { openEventStream, requestHeaders, writeEvent } from "@dbx-tools/appkit";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
-import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
+import {
+  MODEL_GATEWAY_EVENT_VERSION,
+  type ClientProtocol,
+  type ModelGatewayRequestTerminal,
+} from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
 import { AiDecideRouterError } from "./ai-decide.ts";
@@ -41,7 +45,7 @@ export function sendEvents(gateway: ModelGateway, response: express.Response): v
           event: "gap",
           data: {
             type: "gap",
-            version: 2,
+            version: MODEL_GATEWAY_EVENT_VERSION,
             instanceId: event.instanceId,
             sequence: event.sequence,
             timestamp: new Date().toISOString(),
@@ -95,20 +99,56 @@ export async function sendInference(
   protocol: ClientProtocol,
   request: express.Request,
   response: express.Response,
+  now: typeof performance.now = () => performance.now(),
 ): Promise<void> {
-  const startedAt = Date.now();
+  const startedAt = now();
   const controller = new AbortController();
+  let publishTerminal: ((terminal: ModelGatewayRequestTerminal) => void) | undefined;
+  let terminal = false;
+  let transportFailed = false;
+  const finish = (outcome: ModelGatewayRequestTerminal["outcome"]) => {
+    if (terminal) return;
+    terminal = true;
+    publishTerminal?.({
+      durationMs: Math.max(0, now() - startedAt),
+      outcome,
+      status: outcome === "aborted" && !response.headersSent ? 499 : response.statusCode,
+    });
+    request.off("aborted", abort);
+    response.off("close", close);
+    response.off("finish", completed);
+    response.off("error", failed);
+  };
+  const completed = () =>
+    finish(
+      transportFailed || response.statusCode < 200 || response.statusCode >= 300
+        ? "error"
+        : "completed",
+    );
+  const failed = () => {
+    transportFailed = true;
+  };
   const abort = () => {
-    if (response.writableEnded) return;
+    if (response.writableFinished) return;
     logger.debug("client disconnected", {
       ...requestContext(request),
-      elapsedMs: Date.now() - startedAt,
+      elapsedMs: now() - startedAt,
       protocol,
     });
     controller.abort(new Error("Model gateway client disconnected"));
   };
+  const close = () => {
+    if (response.writableFinished) {
+      completed();
+      return;
+    }
+    finish(transportFailed ? "error" : "aborted");
+    abort();
+  };
   request.once("aborted", abort);
-  response.once("close", abort);
+  response.once("close", close);
+  response.once("finish", completed);
+  response.once("error", failed);
   try {
     const body = record(request.body);
     logger.debug("inference request", {
@@ -122,6 +162,9 @@ export async function sendInference(
       body,
       requestHeaders(request),
       controller.signal,
+      (publish) => {
+        publishTerminal = publish;
+      },
     );
     response.status(upstream.status);
     upstream.headers.forEach((value, name) => response.setHeader(name, value));
@@ -129,7 +172,7 @@ export async function sendInference(
       response.end();
       logger.debug("inference response", {
         ...requestContext(request),
-        elapsedMs: Date.now() - startedAt,
+        elapsedMs: now() - startedAt,
         protocol,
         status: upstream.status,
         upstreamProtocol: upstream.headers.get("x-dbx-tools-upstream"),
@@ -139,7 +182,7 @@ export async function sendInference(
     await pipeline(Readable.fromWeb(upstream.body as never), response);
     logger.debug("inference stream completed", {
       ...requestContext(request),
-      elapsedMs: Date.now() - startedAt,
+      elapsedMs: now() - startedAt,
       protocol,
       status: upstream.status,
       upstreamProtocol: upstream.headers.get("x-dbx-tools-upstream"),
@@ -149,20 +192,18 @@ export async function sendInference(
       response.destroy();
       return;
     }
+    transportFailed = true;
     logger.error("inference request failed", {
       ...requestContext(request),
-      elapsedMs: Date.now() - startedAt,
+      elapsedMs: now() - startedAt,
       error: toError(error),
       protocol,
     });
-    if (response.headersSent) {
+    if (response.headersSent || response.destroyed) {
       response.destroy(error instanceof Error ? error : undefined);
       return;
     }
     sendError(protocol, response, error);
-  } finally {
-    request.off("aborted", abort);
-    response.off("close", abort);
   }
 }
 

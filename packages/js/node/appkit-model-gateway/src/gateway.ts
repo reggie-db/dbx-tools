@@ -28,6 +28,7 @@ import type {
   RateLimitFallbackRules,
   RateLimitCooldownPolicy,
   ModelTarget,
+  ModelGatewayRequestTerminal,
 } from "@dbx-tools/shared-model-gateway";
 import {
   AI_DECIDE_CONFIDENCE_HEADER,
@@ -50,6 +51,7 @@ import {
   RateLimitFallbackRulesSchema,
 } from "@dbx-tools/shared-model-gateway";
 
+import { observeGatewayUsage } from "./_usage.ts";
 import { AiDecideRouterService } from "./ai-decide.ts";
 import { ModelGatewayEvents, type ModelGatewayEventListener } from "./events.ts";
 import { listModelsPayload } from "./models.ts";
@@ -70,7 +72,7 @@ import {
   type SmartRouterService,
   type SmartRouterStore,
 } from "./smart-router.ts";
-import { translateGatewayRequest } from "./translation.ts";
+import { translateGatewayRequest, type GatewayTranslationObservation } from "./translation.ts";
 import { fetchDatabricks, gatewayResponseHeaders, repairDatabricksResponse } from "./transport.ts";
 
 const logger = log.logger("appkit/model-gateway");
@@ -95,6 +97,7 @@ interface GatewayEventRequest {
   actualModel?: string;
   started: boolean;
   attempt: number;
+  translation?: GatewayTranslationObservation;
 }
 
 /** Model gateway runtime configuration. */
@@ -308,11 +311,34 @@ export class ModelGateway {
     body: Readonly<Record<string, unknown>>,
     headers: Headers,
     signal: AbortSignal,
+    observeTerminal?: (publish: (terminal: ModelGatewayRequestTerminal) => void) => void,
   ): Promise<Response> {
     this.eventFeed.recordRequest();
     const eventRequest = this.eventFeed.hasSubscribers
       ? this.createEventRequest(body, headers)
       : undefined;
+    if (eventRequest && observeTerminal) {
+      let terminalPublished = false;
+      observeTerminal((terminal) => {
+        if (terminalPublished) return;
+        terminalPublished = true;
+        if (!eventRequest.started) {
+          eventRequest.requestedModel = safeRequestedModel(eventRequest.rawRequestedModel);
+          this.startEventRequest(eventRequest);
+        }
+        this.eventFeed.publish({
+          type: "request.terminal",
+          requestId: eventRequest.requestId,
+          selectionSource: eventRequest.selectionSource,
+          ...(eventRequest.requestedModel ? { requestedModel: eventRequest.requestedModel } : {}),
+          ...(eventRequest.requestedModelClass
+            ? { requestedModelClass: eventRequest.requestedModelClass }
+            : {}),
+          ...(eventRequest.actualModel ? { actualModel: eventRequest.actualModel } : {}),
+          ...terminal,
+        });
+      });
+    }
     try {
       const sanitizedBody = sanitizeInferenceBody(body);
       const normalized = gatewayDecode.deduplicateGatewayRequest(protocol, sanitizedBody);
@@ -362,7 +388,7 @@ export class ModelGateway {
           eventRequest,
         );
         this.completeEventRequest(eventRequest, response.status);
-        return response;
+        return this.observeUsage(eventRequest, response, protocol, signal);
       }
       if ((selection.smartRouter || selection.aiDecide) && protocol === "openai-embeddings") {
         throw new ModelGatewayError(
@@ -463,7 +489,14 @@ export class ModelGateway {
         });
       }
       const observation = this.attemptObservation(eventRequest, safeModelLabel(target));
-      let response = await this.forward(route, adapted.body, headers, signal, observation);
+      let response = await this.forward(
+        route,
+        adapted.body,
+        headers,
+        signal,
+        observation,
+        eventRequest,
+      );
       const retryBody = await learnAndAdaptReasoningRetry({
         model: target.id,
         body: temperatureBody,
@@ -474,7 +507,7 @@ export class ModelGateway {
       });
       if (retryBody) {
         await response.body?.cancel().catch(() => undefined);
-        response = await this.forward(route, retryBody, headers, signal, observation);
+        response = await this.forward(route, retryBody, headers, signal, observation, eventRequest);
       }
 
       logResponse(route.upstreamProtocol, target.id, response);
@@ -486,7 +519,7 @@ export class ModelGateway {
         }
         if (aiDecide) applyAiDecideObservationHeaders(response.headers, aiDecide.observation);
         this.completeEventRequest(eventRequest, response.status);
-        return response;
+        return this.observeUsage(eventRequest, response, protocol, signal);
       }
       response = await repairDatabricksResponse(route, response);
       const forwarded = gatewayResponseHeaders(response.headers);
@@ -500,7 +533,7 @@ export class ModelGateway {
         headers: forwarded,
       });
       this.completeEventRequest(eventRequest, result.status);
-      return result;
+      return this.observeUsage(eventRequest, result, protocol, signal);
     } catch (error) {
       this.completeEventRequest(
         eventRequest,
@@ -523,9 +556,12 @@ export class ModelGateway {
     headers: Headers,
     signal: AbortSignal,
     observations?: ProfileAvailableOptions,
+    eventRequest?: GatewayEventRequest,
   ): Promise<Response> {
+    const translation = this.prepareUsage(eventRequest, route);
     if (route.upstreamProtocol === "ai-sdk") {
       const response = await translateGatewayRequest(route, body, signal, {
+        ...(translation ? { observation: translation } : {}),
         ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
         ...(this.profileFallback
           ? { fetch: this.profileFallback.createFetch(route.upstreamModel, observations) }
@@ -590,6 +626,43 @@ export class ModelGateway {
       attempt: 0,
       started: false,
     };
+  }
+
+  private prepareUsage(
+    request: GatewayEventRequest | undefined,
+    route: GatewayRoute,
+  ): GatewayTranslationObservation | undefined {
+    if (!request) return undefined;
+    request.translation = route.upstreamProtocol === "ai-sdk" ? {} : undefined;
+    return request.translation;
+  }
+
+  private observeUsage(
+    request: GatewayEventRequest | undefined,
+    response: Response,
+    protocol: ClientProtocol,
+    signal: AbortSignal,
+  ): Response {
+    if (!request) return response;
+    return observeGatewayUsage(
+      response,
+      protocol,
+      signal,
+      (report) => {
+        this.eventFeed.publish({
+          type: "request.usage",
+          requestId: request.requestId,
+          selectionSource: request.selectionSource,
+          ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+          ...(request.requestedModelClass
+            ? { requestedModelClass: request.requestedModelClass }
+            : {}),
+          ...(request.actualModel ? { actualModel: request.actualModel } : {}),
+          ...report,
+        });
+      },
+      request.translation,
+    );
   }
 
   private startEventRequest(request: GatewayEventRequest): void {
@@ -806,6 +879,7 @@ export class ModelGateway {
           headers,
           signal,
           profile,
+          eventRequest,
         );
         observeAttempt(response, profileIndex);
         const retryBody = await learnAndAdaptReasoningRetry({
@@ -819,7 +893,14 @@ export class ModelGateway {
         if (retryBody) {
           await response.body?.cancel().catch(() => undefined);
           attempt += 1;
-          response = await this.forwardChainAttempt(route, retryBody, headers, signal, profile);
+          response = await this.forwardChainAttempt(
+            route,
+            retryBody,
+            headers,
+            signal,
+            profile,
+            eventRequest,
+          );
           observeAttempt(response, profileIndex);
         }
         return response;
@@ -926,9 +1007,12 @@ export class ModelGateway {
     headers: Headers,
     signal: AbortSignal,
     profile?: ModelGatewayProfile,
+    eventRequest?: GatewayEventRequest,
   ): Promise<Response> {
+    const translation = this.prepareUsage(eventRequest, route);
     if (route.upstreamProtocol === "ai-sdk") {
       return translateGatewayRequest(route, body, signal, {
+        ...(translation ? { observation: translation } : {}),
         ...(profile ? { client: profile.client } : {}),
         ...(profile && this.profileFallback
           ? { fetch: this.profileFallback.fetchFor(profile) }

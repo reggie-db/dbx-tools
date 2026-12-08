@@ -41,5 +41,6 @@ export { sendHealth, sendEvents, sendModels, sendInference } from "./src/routes.
 export { SMART_ROUTER_DEFAULT_SETTINGS, SmartRouterError, AppKitSmartRouterStore, SmartRouterService, smartRouterCandidates, SmartRouterContextBuilder, SmartModelRouter, smartRouterTurnKey } from "./src/smart-router.ts";
 export type { SmartRouterSettings, SmartRouterCandidate, SmartRouterSelection, SmartRouterStore, SmartRouterResult, SmartRouterContext, SmartRouterSelectOptions } from "./src/smart-router.ts";
 export { translateGatewayRequest } from "./src/translation.ts";
+export type { GatewayTranslationObservation } from "./src/translation.ts";
 export { fetchDatabricks, directDatabricksRequestBody, gatewayResponseHeaders, repairDatabricksResponse } from "./src/transport.ts";
 export type { DatabricksTransportRequest } from "./src/transport.ts";

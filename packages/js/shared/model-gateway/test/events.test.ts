@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { ModelGatewayEventSchema, type ModelGatewayEvent } from "../index.ts";
+import {
+  MODEL_GATEWAY_EVENT_VERSION,
+  ModelGatewayEventSchema,
+  type ModelGatewayEvent,
+} from "../index.ts";
 
 const envelope = {
-  version: 2,
+  version: MODEL_GATEWAY_EVENT_VERSION,
   instanceId: "11111111-1111-4111-8111-111111111111",
   sequence: 1,
   timestamp: "2026-12-07T00:00:00.000Z",
@@ -84,5 +88,44 @@ describe("model-gateway events", () => {
         effectiveRetryAfterMs: 0,
       }),
     );
+  });
+
+  it("accepts usage without content, treats missing counts as unknown, and rejects invalid counts", () => {
+    const base = {
+      ...envelope,
+      type: "request.usage",
+      requestId: "22222222-2222-4222-8222-222222222222",
+      selectionSource: "explicit",
+      requestedModel: "gpt-sol",
+      actualModel: "databricks-gpt-6-1-sol",
+      state: "partial",
+      source: "upstream",
+      reason: "aborted",
+    };
+    const parsed = ModelGatewayEventSchema.parse({
+      ...base,
+      usage: { inputTokens: 5 },
+    });
+    assert.equal(parsed.type, "request.usage");
+    if (parsed.type === "request.usage") assert.deepEqual(parsed.usage, { inputTokens: 5 });
+    for (const usage of [{ inputTokens: -1 }, { outputTokens: 0.5 }, { prompt: "private" }]) {
+      assert.throws(() => ModelGatewayEventSchema.parse({ ...base, usage }));
+    }
+  });
+
+  it("accepts terminal HTTP latency with an explicit outcome and rejects content or negative timing", () => {
+    const terminal = {
+      ...envelope,
+      type: "request.terminal",
+      requestId: "22222222-2222-4222-8222-222222222222",
+      selectionSource: "automatic",
+      durationMs: 12.5,
+      outcome: "completed",
+      status: 200,
+    };
+    assert.equal(ModelGatewayEventSchema.parse(terminal).type, "request.terminal");
+    assert.throws(() => ModelGatewayEventSchema.parse({ ...terminal, durationMs: -1 }));
+    assert.throws(() => ModelGatewayEventSchema.parse({ ...terminal, response: "private" }));
+    assert.throws(() => ModelGatewayEventSchema.parse({ ...terminal, outcome: "success" }));
   });
 });

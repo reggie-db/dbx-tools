@@ -166,7 +166,8 @@ same-model compatibility retry.
 Add `--events` to expose the authenticated `GET /v1/events` SSE route and
 enable the typed in-process `gateway.subscribe()` hook. Events are disabled by
 default. Subscribers receive an instance-local counter snapshot followed by
-named request, attempt, rate-limit, chain-movement, and completion events.
+named request, attempt, rate-limit, chain-movement, completion, usage, and
+terminal HTTP events.
 The lifecycle covers every inference route: concrete Chat, Responses,
 Anthropic Messages, and embeddings requests, Smart Router and AI Decide
 selection, and configured rate-limit fallback chains.
@@ -193,7 +194,7 @@ does not claim quota capacity or remaining requests.
 
 Both the strict wire schema and its inferred discriminated-union type are
 available from the browser-safe shared package. The requested/actual and
-rate-limit transition contract is wire version `2`:
+rate-limit and token-usage contract is wire version `3`:
 
 ```ts
 import { ModelGatewayEventSchema, type ModelGatewayEvent } from "@dbx-tools/shared-model-gateway";
@@ -231,8 +232,37 @@ heartbeat, polling loop, or persistence.
 `request.completed` means that gateway routing and dispatch finished and the
 response status and headers are available, or that a pre-header error or abort
 was classified. It does not mean that a streaming response body reached its
-final chunk. The gateway does not buffer, tee, or consume response bodies for
-telemetry.
+final chunk. The gateway does not tee or drain response bodies for telemetry,
+and does not wait for body completion before returning headers.
+
+For responses returned to a subscriber, `request.usage` follows body
+consumption (or cancellation) and carries the same `requestId`, privacy-safe
+model labels, reported `inputTokens`, `outputTokens`, and `totalTokens`, plus a
+`complete`, `partial`, or `unavailable` state. Omitted counts are unknown, not
+zero. A `reason` explains missing or partial data; direct requests use
+`source: "upstream"` and translated requests use `source: "ai-sdk"`. Anthropic
+input includes cache read/write tokens, and cumulative streaming usage is not
+summed across frames. Only the returned model's usage is reported for fallback
+chains; rejected attempts do not count toward it. A client that never consumes
+or cancels the body does not trigger `request.usage`.
+
+The observer copies at most 1 MiB of JSON bytes or 1 Mi characters of an SSE
+event for inspection and
+leaves the response bytes and backpressure unchanged. Direct Chat streams
+without upstream usage are reported as unavailable rather than estimated from
+text.
+
+The HTTP adapter also emits `request.terminal`, correlated by `requestId`.
+Its monotonic `durationMs` starts at HTTP handler entry and ends at the native
+response `finish` or premature `close`, not upstream headers or the last
+model token. `outcome: "completed"` identifies successful, fully written
+responses; `"aborted"` identifies client cancellation, and `"error"` covers
+HTTP failures and post-header transport errors. Keep those denominators
+separate when calculating round-trip latency. `status` preserves the HTTP
+status even when a stream fails after returning 200; pre-header cancellation
+uses 499. In-process inference without the HTTP adapter does not emit this
+HTTP-only measurement. Token availability and terminal HTTP timing are
+independent: a response can complete successfully without reported usage.
 
 This is same-process best-effort isolation, not preemption. A synchronous
 in-process callback can still block the JavaScript event loop when its scheduled

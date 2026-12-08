@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
-import type { ModelTarget } from "@dbx-tools/shared-model-gateway";
+import {
+  ModelGatewayRequestTerminalSchema,
+  type ModelGatewayRequestTerminal,
+  type ModelTarget,
+} from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
 import { ModelGateway, ModelGatewayError } from "../src/gateway.ts";
@@ -10,6 +14,128 @@ import type { ModelRegistry } from "../src/registry.ts";
 import { sendEvents, sendHealth, sendInference, sendModels } from "../src/routes.ts";
 
 describe("model gateway Express lifecycle", () => {
+  it("measures terminal latency at response finish rather than headers or the first chunk", async () => {
+    let clock = 10;
+    let source!: ReadableStreamDefaultController<Uint8Array>;
+    let firstByte!: () => void;
+    const written = new Promise<void>((resolve) => {
+      firstByte = resolve;
+    });
+    const { gateway, reports } = terminalGateway(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              source = controller;
+              controller.enqueue(new TextEncoder().encode("first"));
+            },
+          }),
+        ),
+    );
+    const response = new MockResponse();
+    response.once("data", () => firstByte());
+    const request = new MockRequest();
+    const pending = sendInference(
+      gateway,
+      "openai-responses",
+      request as unknown as express.Request,
+      response as unknown as express.Response,
+      () => clock,
+    );
+    await written;
+    assert.deepEqual(reports, []);
+    clock = 55;
+    source.close();
+    await pending;
+    assert.deepEqual(reports, [{ durationMs: 45, outcome: "completed", status: 200 }]);
+    response.emit("close");
+    assert.equal(reports.length, 1);
+    assert.equal(request.listenerCount("aborted"), 0);
+    assert.equal(response.listenerCount("finish"), 0);
+  });
+
+  it("uses the aborted denominator for a pre-header disconnect", async () => {
+    let clock = 20;
+    const { gateway, reports } = terminalGateway(
+      (signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        }),
+    );
+    const request = new MockRequest();
+    const response = new MockResponse();
+    const closed = new Promise<void>((resolve) => response.once("close", resolve));
+    const pending = sendInference(
+      gateway,
+      "openai-responses",
+      request as unknown as express.Request,
+      response as unknown as express.Response,
+      () => clock,
+    );
+    clock = 35;
+    request.emit("aborted");
+    await pending;
+    await closed;
+    assert.deepEqual(reports, [{ durationMs: 15, outcome: "aborted", status: 499 }]);
+  });
+
+  it("keeps a post-header upstream body error out of completed and aborted latency", async () => {
+    let clock = 1;
+    let source!: ReadableStreamDefaultController<Uint8Array>;
+    let firstByte!: () => void;
+    const written = new Promise<void>((resolve) => {
+      firstByte = resolve;
+    });
+    const { gateway, reports } = terminalGateway(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              source = controller;
+              controller.enqueue(new TextEncoder().encode("first"));
+            },
+          }),
+        ),
+    );
+    const response = new MockResponse();
+    response.once("data", () => {
+      response.headersSent = true;
+      firstByte();
+    });
+    const pending = sendInference(
+      gateway,
+      "openai-responses",
+      new MockRequest() as unknown as express.Request,
+      response as unknown as express.Response,
+      () => clock,
+    );
+    await written;
+    clock = 90;
+    source.error(new Error("upstream failed after headers"));
+    await pending;
+    assert.deepEqual(reports, [{ durationMs: 89, outcome: "error", status: 200 }]);
+  });
+
+  it("records the final error-response status for a pre-header failure", async () => {
+    let clock = 3;
+    const { gateway, reports } = terminalGateway(async () => {
+      clock = 12;
+      throw new ModelGatewayError(400, "bad request");
+    });
+    const response = new MockResponse();
+    response.resume();
+    const finished = new Promise<void>((resolve) => response.once("finish", resolve));
+    await sendInference(
+      gateway,
+      "openai-responses",
+      new MockRequest() as unknown as express.Request,
+      response as unknown as express.Response,
+      () => clock,
+    );
+    await finished;
+    assert.deepEqual(reports, [{ durationMs: 9, outcome: "error", status: 400 }]);
+  });
+
   it("returns the compatibility health payload", async () => {
     const response = new MockResponse();
     const chunks: Buffer[] = [];
@@ -185,6 +311,20 @@ describe("model gateway Express lifecycle", () => {
     assert.equal(response.headerValue("x-dbx-tools-request-normalization"), "deduplicated");
   });
 });
+
+function terminalGateway(open: (signal: AbortSignal) => Promise<Response>): {
+  gateway: ModelGateway;
+  reports: ModelGatewayRequestTerminal[];
+} {
+  const reports: ModelGatewayRequestTerminal[] = [];
+  const gateway = {
+    async inference(...args: Parameters<ModelGateway["inference"]>): Promise<Response> {
+      args[4]?.((report) => reports.push(ModelGatewayRequestTerminalSchema.parse(report)));
+      return open(args[3]);
+    },
+  } as unknown as ModelGateway;
+  return { gateway, reports };
+}
 
 function chainGateway(): ModelGateway {
   const targets = ["model-1", "model-2"].map(chatTarget);

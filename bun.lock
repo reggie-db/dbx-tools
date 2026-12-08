@@ -386,6 +386,7 @@
         "@dbx-tools/shared-model": "workspace:*",
         "@dbx-tools/shared-model-gateway": "workspace:*",
         "ai": "catalog:",
+        "eventsource-parser": "catalog:",
         "js-tiktoken": "^1.0.21",
         "zod": "catalog:",
       },
@@ -416,6 +417,7 @@
       "devDependencies": {
         "@dbx-tools/shared-fs": "workspace:*",
         "@dbx-tools/ui-presentation": "workspace:*",
+        "@types/json-schema": "catalog:",
         "@types/node": "catalog:",
         "typescript": "^5.9.3",
       },
