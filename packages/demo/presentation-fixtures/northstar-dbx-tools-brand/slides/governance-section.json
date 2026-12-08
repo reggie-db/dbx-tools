@@ -1,0 +1,825 @@
+{
+  "schemaVersion": 1,
+  "id": "governance-section",
+  "title": "Trace a number to its source",
+  "notes": "The arrows point upstream to the source lineage. Named teams are proposed responsibilities.\n\nNorthstar Retail is fictional. All sales, scope, baselines, targets, effort allocations, object names, job graphs and policy responses are invented for this demonstration. Targets are proposed acceptance criteria, not delivered results or Databricks performance claims.\n\nDesign source: Databricks Editorial 1.2.3, turboslide-assets/databricks-theme-pack/theme.json. Official Corporate brand source: https://brand.databricks.com/, checked 2026-12-07. The supplied brand guide defines the supporting extended colors and font roles: /Users/reggie.pierce/Documents/design/Databricks+brand+colors+(hex+codes),+fonts,+and+logos+for+decks+and+AI+prompts.doc. Navy 900, Oat Light, Oat Medium and white provide the base surfaces. Bold Lava 600 panels are preserved in editorial layouts named by the pack's surface policy, as requested by the user. DM Sans is the primary family. DM Mono supplies code, technical fields and compact labels with no substitute fonts. Each color property carries its named source token in ext.databricks.colors. Native brand fields, reusable component snapshots and the saved Databricks Editorial template are generated from this pack. The closer preserves the supplied editorial split composition with a bold lava panel, large white lead line, italic ink emphasis, compact numbered rows and two footer columns. All objects remain native and editable. Validation uses native markup and offline font metrics only. Visual review is reserved for the user.",
+  "background": {
+    "color": "#1B3139"
+  },
+  "ext": {
+    "presentation": {
+      "colors": {
+        "/background/color": "ink"
+      },
+      "brand": "dbx-tools",
+      "version": "1.0.0"
+    }
+  },
+  "kind": "content",
+  "layout": {
+    "type": "freeform"
+  },
+  "slots": {
+    "main": [
+      {
+        "id": "section-rule",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "accent"
+            },
+            "semanticColors": {
+              "/color": "accent"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 80,
+          "y": 74,
+          "w": 38,
+          "h": 2
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 2,
+        "color": "#00A972"
+      },
+      {
+        "id": "section-label",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "surface"
+            },
+            "fontRole": "code",
+            "semanticColors": {
+              "/color": "surface"
+            },
+            "baseTypography": {
+              "size": 18,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-mono"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 132,
+          "y": 60,
+          "w": 1000,
+          "h": 30
+        },
+        "type": "text",
+        "text": "Governance",
+        "typography": {
+          "size": 18,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-mono"
+        },
+        "color": "#F9F7F4",
+        "valign": "middle",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "title",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "canvas"
+            },
+            "fontRole": "display",
+            "semanticColors": {
+              "/color": "canvas"
+            },
+            "baseTypography": {
+              "size": 78,
+              "weight": 500,
+              "align": "left",
+              "tracking": -0.025,
+              "leading": 1.08,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 80,
+          "y": 205,
+          "w": 710,
+          "h": 206
+        },
+        "type": "text",
+        "text": "Trace a number\nto its source",
+        "typography": {
+          "size": 78,
+          "weight": 500,
+          "align": "left",
+          "tracking": -0.025,
+          "leading": 1.08,
+          "family": "dm-sans"
+        },
+        "color": "#FFFFFF",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "governance-copy",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "surface"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "surface"
+            },
+            "baseTypography": {
+              "size": 30,
+              "weight": 400,
+              "align": "left",
+              "tracking": -0.01,
+              "leading": 1.4,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 84,
+          "y": 484,
+          "w": 650,
+          "h": 136
+        },
+        "type": "text",
+        "text": "Give each shared output an owner.\nKeep permissions and lineage\nwith the data.",
+        "typography": {
+          "size": 30,
+          "weight": 400,
+          "align": "left",
+          "tracking": -0.01,
+          "leading": 1.4,
+          "family": "dm-sans"
+        },
+        "color": "#F9F7F4",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "lineage-panel-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/fill": "ink",
+              "/stroke": "muted"
+            },
+            "semanticColors": {
+              "/fill": "ink",
+              "/stroke": "muted"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 872,
+          "y": 212,
+          "w": 648,
+          "h": 138
+        },
+        "type": "box",
+        "fill": "#1B3139",
+        "stroke": "#618794",
+        "strokeWidth": 1,
+        "radius": 4,
+        "padding": 0
+      },
+      {
+        "id": "lineage-kind-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "white"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "accent"
+            },
+            "baseTypography": {
+              "size": 18,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 900,
+          "y": 226,
+          "w": 586,
+          "h": 27
+        },
+        "type": "text",
+        "text": "Business output",
+        "typography": {
+          "size": 18,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#FFFFFF",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "lineage-label-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "canvas"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "canvas"
+            },
+            "baseTypography": {
+              "size": 30,
+              "weight": 500,
+              "align": "left",
+              "tracking": -0.01,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 900,
+          "y": 263,
+          "w": 586,
+          "h": 40
+        },
+        "type": "text",
+        "text": "Store scorecard",
+        "typography": {
+          "size": 30,
+          "weight": 500,
+          "align": "left",
+          "tracking": -0.01,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#FFFFFF",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "lineage-owner-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "surface"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "surface"
+            },
+            "baseTypography": {
+              "size": 20,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 900,
+          "y": 312,
+          "w": 586,
+          "h": 30
+        },
+        "type": "text",
+        "text": "Finance owns the definition",
+        "typography": {
+          "size": 20,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#F9F7F4",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "lineage-path-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/stroke": "accent"
+            },
+            "semanticColors": {
+              "/stroke": "accent"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1195,
+          "y": 360,
+          "w": 2,
+          "h": 26
+        },
+        "type": "shape",
+        "shape": "arrow",
+        "stroke": "#00A972",
+        "width": 1.5,
+        "orientation": "vertical"
+      },
+      {
+        "id": "lineage-panel-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/fill": "ink",
+              "/stroke": "muted"
+            },
+            "semanticColors": {
+              "/fill": "ink",
+              "/stroke": "muted"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 872,
+          "y": 395,
+          "w": 648,
+          "h": 138
+        },
+        "type": "box",
+        "fill": "#1B3139",
+        "stroke": "#618794",
+        "strokeWidth": 1,
+        "radius": 4,
+        "padding": 0
+      },
+      {
+        "id": "lineage-kind-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "white"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "accent"
+            },
+            "baseTypography": {
+              "size": 18,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 900,
+          "y": 409,
+          "w": 586,
+          "h": 27
+        },
+        "type": "text",
+        "text": "Curated table",
+        "typography": {
+          "size": 18,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#FFFFFF",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "lineage-label-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "canvas"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "canvas"
+            },
+            "baseTypography": {
+              "size": 30,
+              "weight": 500,
+              "align": "left",
+              "tracking": -0.01,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 900,
+          "y": 446,
+          "w": 586,
+          "h": 40
+        },
+        "type": "text",
+        "text": "store_day",
+        "typography": {
+          "size": 30,
+          "weight": 500,
+          "align": "left",
+          "tracking": -0.01,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#FFFFFF",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "lineage-owner-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "surface"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "surface"
+            },
+            "baseTypography": {
+              "size": 20,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 900,
+          "y": 495,
+          "w": 586,
+          "h": 30
+        },
+        "type": "text",
+        "text": "Data platform owns the table",
+        "typography": {
+          "size": 20,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#F9F7F4",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "lineage-path-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/stroke": "accent"
+            },
+            "semanticColors": {
+              "/stroke": "accent"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1195,
+          "y": 543,
+          "w": 2,
+          "h": 26
+        },
+        "type": "shape",
+        "shape": "arrow",
+        "stroke": "#00A972",
+        "width": 1.5,
+        "orientation": "vertical"
+      },
+      {
+        "id": "lineage-panel-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/fill": "ink",
+              "/stroke": "muted"
+            },
+            "semanticColors": {
+              "/fill": "ink",
+              "/stroke": "muted"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 872,
+          "y": 578,
+          "w": 648,
+          "h": 138
+        },
+        "type": "box",
+        "fill": "#1B3139",
+        "stroke": "#618794",
+        "strokeWidth": 1,
+        "radius": 4,
+        "padding": 0
+      },
+      {
+        "id": "lineage-kind-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "white"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "accent"
+            },
+            "baseTypography": {
+              "size": 18,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 900,
+          "y": 592,
+          "w": 586,
+          "h": 27
+        },
+        "type": "text",
+        "text": "Source records",
+        "typography": {
+          "size": 18,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#FFFFFF",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "lineage-label-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "canvas"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "canvas"
+            },
+            "baseTypography": {
+              "size": 30,
+              "weight": 500,
+              "align": "left",
+              "tracking": -0.01,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 900,
+          "y": 629,
+          "w": 586,
+          "h": 40
+        },
+        "type": "text",
+        "text": "Point-of-sale records",
+        "typography": {
+          "size": 30,
+          "weight": 500,
+          "align": "left",
+          "tracking": -0.01,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#FFFFFF",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "lineage-owner-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "surface"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "surface"
+            },
+            "baseTypography": {
+              "size": 20,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 900,
+          "y": 678,
+          "w": 586,
+          "h": 30
+        },
+        "type": "text",
+        "text": "Source team owns the feed",
+        "typography": {
+          "size": 20,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#F9F7F4",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "footer-symbol",
+        "ext": {
+          "presentation": {
+            "colors": {},
+            "semanticColors": {},
+            "artwork": {
+              "role": "icon",
+              "variant": "dark"
+            },
+            "artworkFrame": {
+              "x": 80,
+              "y": 849,
+              "w": 24,
+              "h": 26
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 80,
+          "y": 850,
+          "w": 24,
+          "h": 24
+        },
+        "alt": "dbx tools icon",
+        "type": "picture",
+        "asset": "brand-dbx-tools-icon-dark-29ff950aae"
+      },
+      {
+        "id": "footer-label",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "surface"
+            },
+            "fontRole": "code",
+            "semanticColors": {
+              "/color": "surface"
+            },
+            "baseTypography": {
+              "size": 16,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-mono"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 120,
+          "y": 849,
+          "w": 1190,
+          "h": 26
+        },
+        "type": "text",
+        "text": "Northstar Retail / Governance",
+        "typography": {
+          "size": 16,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-mono"
+        },
+        "color": "#F9F7F4",
+        "valign": "middle",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "slide-number",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "surface"
+            },
+            "fontRole": "code",
+            "semanticColors": {
+              "/color": "surface"
+            },
+            "baseTypography": {
+              "size": 16,
+              "weight": 400,
+              "align": "right",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-mono"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1390,
+          "y": 849,
+          "w": 130,
+          "h": 26
+        },
+        "type": "text",
+        "text": "09 / 24",
+        "typography": {
+          "size": 16,
+          "weight": 400,
+          "align": "right",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-mono"
+        },
+        "color": "#F9F7F4",
+        "valign": "middle",
+        "padding": 0,
+        "autofit": "none"
+      }
+    ]
+  }
+}

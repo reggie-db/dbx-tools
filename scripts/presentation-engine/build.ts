@@ -56,6 +56,8 @@ try {
       "@turboslide/viewer",
       "--filter",
       "@turboslide/export",
+      "--filter",
+      "@turboslide/cli",
     ],
     source,
   );
@@ -131,6 +133,20 @@ try {
     if (!result.success) {
       throw new Error(`${group.name} bundle failed: ${result.logs.map(String).join("\n")}`);
     }
+    if (group.name === "server") {
+      const mcpResult = await Bun.build({
+        entrypoints: [join(source, "apps/cli/src/main.ts")],
+        outdir: join(output, "dist"),
+        target: "bun",
+        format: "esm",
+        minify: true,
+        external: Object.keys(group.dependencies),
+        naming: "mcp.[ext]",
+      });
+      if (!mcpResult.success) {
+        throw new Error(`server MCP bundle failed: ${mcpResult.logs.map(String).join("\n")}`);
+      }
+    }
     const outputPrefix =
       group.name === "schema" ? "schema/src/" : group.name === "server" ? "export/src/" : "";
     if (group.name === "schema") {
@@ -204,6 +220,7 @@ export declare function Editor(props: EditorProps): ReactNode;
       ]),
     );
     if (group.name === "browser") exports["./editor.css"] = "./dist/viewer/src/Editor.css";
+    if (group.name === "server") exports["./mcp"] = "./dist/mcp.js";
     await writeFile(
       join(output, "package.json"),
       `${JSON.stringify(

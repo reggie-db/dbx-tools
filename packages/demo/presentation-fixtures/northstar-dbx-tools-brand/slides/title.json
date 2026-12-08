@@ -1,0 +1,548 @@
+{
+  "schemaVersion": 1,
+  "id": "title",
+  "title": "Data and AI for Northstar Retail",
+  "notes": "Introduce the pilot as a proposal. Ask the room to confirm the store cohort and decision owners.\n\nNorthstar Retail is fictional. All sales, scope, baselines, targets, effort allocations, object names, job graphs and policy responses are invented for this demonstration. Targets are proposed acceptance criteria, not delivered results or Databricks performance claims.\n\nDesign source: Databricks Editorial 1.2.3, turboslide-assets/databricks-theme-pack/theme.json. Official Corporate brand source: https://brand.databricks.com/, checked 2026-12-07. The supplied brand guide defines the supporting extended colors and font roles: /Users/reggie.pierce/Documents/design/Databricks+brand+colors+(hex+codes),+fonts,+and+logos+for+decks+and+AI+prompts.doc. Navy 900, Oat Light, Oat Medium and white provide the base surfaces. Bold Lava 600 panels are preserved in editorial layouts named by the pack's surface policy, as requested by the user. DM Sans is the primary family. DM Mono supplies code, technical fields and compact labels with no substitute fonts. Each color property carries its named source token in ext.databricks.colors. Native brand fields, reusable component snapshots and the saved Databricks Editorial template are generated from this pack. The closer preserves the supplied editorial split composition with a bold lava panel, large white lead line, italic ink emphasis, compact numbered rows and two footer columns. All objects remain native and editable. Validation uses native markup and offline font metrics only. Visual review is reserved for the user.",
+  "background": {
+    "color": "#FFFFFF"
+  },
+  "ext": {
+    "presentation": {
+      "colors": {
+        "/background/color": "canvas"
+      },
+      "brand": "dbx-tools",
+      "version": "1.0.0"
+    }
+  },
+  "kind": "content",
+  "layout": {
+    "type": "freeform"
+  },
+  "slots": {
+    "main": [
+      {
+        "id": "cover-rail",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "line"
+            },
+            "semanticColors": {
+              "/color": "line"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 121,
+          "y": 72,
+          "w": 1,
+          "h": 740
+        },
+        "type": "rule",
+        "orientation": "vertical",
+        "weight": 1,
+        "color": "#E4E2DD"
+      },
+      {
+        "id": "cover-year",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "code",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 18,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-mono"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 50,
+          "y": 72,
+          "w": 60,
+          "h": 32
+        },
+        "type": "text",
+        "text": "2026",
+        "typography": {
+          "size": 18,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-mono"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "wordmark",
+        "ext": {
+          "presentation": {
+            "colors": {},
+            "semanticColors": {},
+            "artwork": {
+              "role": "logo",
+              "variant": "light"
+            },
+            "artworkFrame": {
+              "x": 170,
+              "y": 72,
+              "w": 264,
+              "h": 42
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 170,
+          "y": 72,
+          "w": 186.66666666666669,
+          "h": 42
+        },
+        "alt": "dbx tools logo",
+        "type": "picture",
+        "asset": "brand-dbx-tools-logo-light-f831c04071"
+      },
+      {
+        "id": "cover-date",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 20,
+              "weight": 400,
+              "align": "right",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1190,
+          "y": 78,
+          "w": 330,
+          "h": 32
+        },
+        "type": "text",
+        "text": "December 2026",
+        "typography": {
+          "size": 20,
+          "weight": 400,
+          "align": "right",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "cover-kicker-rule",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "accent"
+            },
+            "semanticColors": {
+              "/color": "accent"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 170,
+          "y": 251,
+          "w": 42,
+          "h": 2
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 2,
+        "color": "#00A972"
+      },
+      {
+        "id": "cover-kicker",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "code",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 22,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-mono"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 228,
+          "y": 235,
+          "w": 800,
+          "h": 36
+        },
+        "type": "text",
+        "text": "Pilot proposal",
+        "typography": {
+          "size": 22,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-mono"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "title",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "display",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 100,
+              "weight": 500,
+              "align": "left",
+              "tracking": -0.025,
+              "leading": 1.06,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 164,
+          "y": 308,
+          "w": 1050,
+          "h": 232
+        },
+        "type": "text",
+        "text": "Data and AI for\nNorthstar Retail",
+        "typography": {
+          "size": 100,
+          "weight": 500,
+          "align": "left",
+          "tracking": -0.025,
+          "leading": 1.06,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "cover-mark",
+        "ext": {
+          "presentation": {
+            "colors": {},
+            "semanticColors": {},
+            "artwork": {
+              "role": "icon",
+              "variant": "light"
+            },
+            "artworkFrame": {
+              "x": 1242,
+              "y": 322,
+              "w": 278,
+              "h": 300
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1242,
+          "y": 333,
+          "w": 278,
+          "h": 278
+        },
+        "alt": "dbx tools icon",
+        "type": "picture",
+        "asset": "brand-dbx-tools-icon-light-87553b667d"
+      },
+      {
+        "id": "cover-divider",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "line"
+            },
+            "semanticColors": {
+              "/color": "line"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 170,
+          "y": 654,
+          "w": 1350,
+          "h": 1
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 1,
+        "color": "#E4E2DD"
+      },
+      {
+        "id": "cover-subtitle",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 30,
+              "weight": 400,
+              "align": "left",
+              "tracking": -0.01,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 170,
+          "y": 696,
+          "w": 760,
+          "h": 90
+        },
+        "type": "text",
+        "text": "Store performance, replenishment,\nand policy answers from shared data",
+        "typography": {
+          "size": 30,
+          "weight": 400,
+          "align": "left",
+          "tracking": -0.01,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "cover-scope-label",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 18,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1018,
+          "y": 700,
+          "w": 210,
+          "h": 28
+        },
+        "type": "text",
+        "text": "Pilot cohort",
+        "typography": {
+          "size": 18,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "cover-scope",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 28,
+              "weight": 500,
+              "align": "left",
+              "tracking": -0.01,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1018,
+          "y": 742,
+          "w": 220,
+          "h": 38
+        },
+        "type": "text",
+        "text": "20 stores",
+        "typography": {
+          "size": 28,
+          "weight": 500,
+          "align": "left",
+          "tracking": -0.01,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "cover-window-label",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 18,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1285,
+          "y": 700,
+          "w": 235,
+          "h": 28
+        },
+        "type": "text",
+        "text": "Decision window",
+        "typography": {
+          "size": 18,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "cover-window",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 28,
+              "weight": 500,
+              "align": "left",
+              "tracking": -0.01,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1285,
+          "y": 742,
+          "w": 235,
+          "h": 38
+        },
+        "type": "text",
+        "text": "90 days",
+        "typography": {
+          "size": 28,
+          "weight": 500,
+          "align": "left",
+          "tracking": -0.01,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      }
+    ]
+  }
+}

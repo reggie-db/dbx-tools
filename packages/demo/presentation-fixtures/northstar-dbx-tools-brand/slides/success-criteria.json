@@ -1,0 +1,1625 @@
+{
+  "schemaVersion": 1,
+  "id": "success-criteria",
+  "title": "Define checks that can stop a publish",
+  "notes": "\n\nNorthstar Retail is fictional. All sales, scope, baselines, targets, effort allocations, object names, job graphs and policy responses are invented for this demonstration. Targets are proposed acceptance criteria, not delivered results or Databricks performance claims.\n\nDesign source: Databricks Editorial 1.2.3, turboslide-assets/databricks-theme-pack/theme.json. Official Corporate brand source: https://brand.databricks.com/, checked 2026-12-07. The supplied brand guide defines the supporting extended colors and font roles: /Users/reggie.pierce/Documents/design/Databricks+brand+colors+(hex+codes),+fonts,+and+logos+for+decks+and+AI+prompts.doc. Navy 900, Oat Light, Oat Medium and white provide the base surfaces. Bold Lava 600 panels are preserved in editorial layouts named by the pack's surface policy, as requested by the user. DM Sans is the primary family. DM Mono supplies code, technical fields and compact labels with no substitute fonts. Each color property carries its named source token in ext.databricks.colors. Native brand fields, reusable component snapshots and the saved Databricks Editorial template are generated from this pack. The closer preserves the supplied editorial split composition with a bold lava panel, large white lead line, italic ink emphasis, compact numbered rows and two footer columns. All objects remain native and editable. Validation uses native markup and offline font metrics only. Visual review is reserved for the user.",
+  "background": {
+    "color": "#FFFFFF"
+  },
+  "ext": {
+    "presentation": {
+      "colors": {
+        "/background/color": "canvas"
+      },
+      "brand": "dbx-tools",
+      "version": "1.0.0"
+    }
+  },
+  "kind": "content",
+  "layout": {
+    "type": "freeform"
+  },
+  "slots": {
+    "main": [
+      {
+        "id": "section-rule",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "accent"
+            },
+            "semanticColors": {
+              "/color": "accent"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 80,
+          "y": 74,
+          "w": 38,
+          "h": 2
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 2,
+        "color": "#00A972"
+      },
+      {
+        "id": "section-label",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "code",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 18,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-mono"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 132,
+          "y": 60,
+          "w": 1280,
+          "h": 30
+        },
+        "type": "text",
+        "text": "Quality checks",
+        "typography": {
+          "size": 18,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-mono"
+        },
+        "color": "#1B3139",
+        "valign": "middle",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "title",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "display",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 48,
+              "weight": 500,
+              "align": "left",
+              "tracking": -0.025,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 80,
+          "y": 112,
+          "w": 1440,
+          "h": 66
+        },
+        "type": "text",
+        "text": "Define checks that can stop a publish",
+        "typography": {
+          "size": 48,
+          "weight": 500,
+          "align": "left",
+          "tracking": -0.025,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "subtitle",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 24,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 80,
+          "y": 184,
+          "w": 1440,
+          "h": 42
+        },
+        "type": "text",
+        "text": "Treat data acceptance as part of the operating workflow",
+        "typography": {
+          "size": 24,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-window",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/fill": "white",
+              "/stroke": "line",
+              "/shadow/color": "ink"
+            },
+            "semanticColors": {
+              "/fill": "white",
+              "/stroke": "line",
+              "/shadow/color": "ink"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 80,
+          "y": 266,
+          "w": 1050,
+          "h": 505
+        },
+        "type": "box",
+        "fill": "#FFFFFF",
+        "stroke": "#E4E2DD",
+        "strokeWidth": 1,
+        "radius": 6,
+        "padding": 0,
+        "shadow": {
+          "color": "#1B3139",
+          "opacity": 0.07,
+          "angle": 90,
+          "distance": 8,
+          "blur": 20
+        }
+      },
+      {
+        "id": "quality-chrome",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/fill": "surface"
+            },
+            "semanticColors": {
+              "/fill": "surface"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 81,
+          "y": 267,
+          "w": 1048,
+          "h": 52
+        },
+        "type": "box",
+        "fill": "#F9F7F4",
+        "strokeWidth": 0,
+        "radius": 4,
+        "padding": 0
+      },
+      {
+        "id": "quality-chrome-dot",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/fill": "secondary",
+              "/stroke": "secondary"
+            },
+            "semanticColors": {
+              "/fill": "secondary",
+              "/stroke": "secondary"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 100,
+          "y": 289,
+          "w": 7,
+          "h": 7
+        },
+        "type": "shape",
+        "shape": "ellipse",
+        "fill": "#0E538B",
+        "stroke": "#0E538B",
+        "width": 1
+      },
+      {
+        "id": "quality-window-title",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 18,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 120,
+          "y": 280,
+          "w": 990,
+          "h": 30
+        },
+        "type": "text",
+        "text": "sales_line / Acceptance checks to configure",
+        "typography": {
+          "size": 18,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-emphasis",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/fill": "surface"
+            },
+            "semanticColors": {
+              "/fill": "surface"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 920,
+          "y": 334,
+          "w": 190,
+          "h": 388
+        },
+        "type": "box",
+        "fill": "#F9F7F4",
+        "strokeWidth": 0,
+        "radius": 0,
+        "padding": 0
+      },
+      {
+        "id": "quality-checks-head-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 20,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 118,
+          "y": 348,
+          "w": 224,
+          "h": 35
+        },
+        "type": "text",
+        "text": "Check",
+        "typography": {
+          "size": 20,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-head-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 20,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 378,
+          "y": 348,
+          "w": 329,
+          "h": 35
+        },
+        "type": "text",
+        "text": "Required behavior",
+        "typography": {
+          "size": 20,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-head-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 20,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 743,
+          "y": 348,
+          "w": 159,
+          "h": 35
+        },
+        "type": "text",
+        "text": "Owner",
+        "typography": {
+          "size": 20,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-head-3",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 20,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 938,
+          "y": 348,
+          "w": 154,
+          "h": 35
+        },
+        "type": "text",
+        "text": "On failure",
+        "typography": {
+          "size": 20,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-head-rule",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 100,
+          "y": 390,
+          "w": 1010,
+          "h": 1.5
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 1.5,
+        "color": "#1B3139"
+      },
+      {
+        "id": "quality-checks-cell-0-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 118,
+          "y": 412,
+          "w": 224,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Duplicate line",
+        "typography": {
+          "size": 21,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-0-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 378,
+          "y": 412,
+          "w": 329,
+          "h": 57
+        },
+        "type": "text",
+        "text": "No repeated business key",
+        "typography": {
+          "size": 21,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-0-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 743,
+          "y": 412,
+          "w": 159,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Data platform",
+        "typography": {
+          "size": 21,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-0-3",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 938,
+          "y": 412,
+          "w": 154,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Hold publish",
+        "typography": {
+          "size": 21,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-row-rule-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "line"
+            },
+            "semanticColors": {
+              "/color": "line"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 100,
+          "y": 473,
+          "w": 1010,
+          "h": 1
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 1,
+        "color": "#E4E2DD"
+      },
+      {
+        "id": "quality-checks-cell-1-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 118,
+          "y": 495,
+          "w": 224,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Reconciliation",
+        "typography": {
+          "size": 21,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-1-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 378,
+          "y": 495,
+          "w": 329,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Sales match source totals",
+        "typography": {
+          "size": 21,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-1-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 743,
+          "y": 495,
+          "w": 159,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Finance",
+        "typography": {
+          "size": 21,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-1-3",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 938,
+          "y": 495,
+          "w": 154,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Hold publish",
+        "typography": {
+          "size": 21,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-row-rule-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "line"
+            },
+            "semanticColors": {
+              "/color": "line"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 100,
+          "y": 556,
+          "w": 1010,
+          "h": 1
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 1,
+        "color": "#E4E2DD"
+      },
+      {
+        "id": "quality-checks-cell-2-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 118,
+          "y": 578,
+          "w": 224,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Store / product keys",
+        "typography": {
+          "size": 21,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-2-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 378,
+          "y": 578,
+          "w": 329,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Resolve to accepted IDs",
+        "typography": {
+          "size": 21,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-2-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 743,
+          "y": 578,
+          "w": 159,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Data steward",
+        "typography": {
+          "size": 21,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-2-3",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 938,
+          "y": 578,
+          "w": 154,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Quarantine",
+        "typography": {
+          "size": 21,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-row-rule-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "line"
+            },
+            "semanticColors": {
+              "/color": "line"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 100,
+          "y": 639,
+          "w": 1010,
+          "h": 1
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 1,
+        "color": "#E4E2DD"
+      },
+      {
+        "id": "quality-checks-cell-3-0",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 118,
+          "y": 661,
+          "w": 224,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Freshness",
+        "typography": {
+          "size": 21,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-3-1",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 378,
+          "y": 661,
+          "w": 329,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Agreed publish window",
+        "typography": {
+          "size": 21,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-3-2",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "muted"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 743,
+          "y": 661,
+          "w": 159,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Data platform",
+        "typography": {
+          "size": 21,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#618794",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-cell-3-3",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "ink"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 500,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 938,
+          "y": 661,
+          "w": 154,
+          "h": 57
+        },
+        "type": "text",
+        "text": "Notify owner",
+        "typography": {
+          "size": 21,
+          "weight": 500,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-checks-row-rule-3",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "line"
+            },
+            "semanticColors": {
+              "/color": "line"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 100,
+          "y": 722,
+          "w": 1010,
+          "h": 1
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 1,
+        "color": "#E4E2DD"
+      },
+      {
+        "id": "quality-summary",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/fill": "ink"
+            },
+            "semanticColors": {
+              "/fill": "ink"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1170,
+          "y": 266,
+          "w": 350,
+          "h": 505
+        },
+        "type": "box",
+        "fill": "#1B3139",
+        "strokeWidth": 0,
+        "radius": 4,
+        "padding": 0
+      },
+      {
+        "id": "quality-summary-title",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "canvas"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "canvas"
+            },
+            "baseTypography": {
+              "size": 36,
+              "weight": 500,
+              "align": "left",
+              "tracking": -0.01,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1196,
+          "y": 298,
+          "w": 298,
+          "h": 126
+        },
+        "type": "text",
+        "text": "Keep the last\naccepted output",
+        "typography": {
+          "size": 36,
+          "weight": 500,
+          "align": "left",
+          "tracking": -0.01,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#FFFFFF",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-summary-rule",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "secondary"
+            },
+            "semanticColors": {
+              "/color": "secondary"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1196,
+          "y": 456,
+          "w": 298,
+          "h": 1
+        },
+        "type": "rule",
+        "orientation": "horizontal",
+        "weight": 1,
+        "color": "#0E538B"
+      },
+      {
+        "id": "quality-summary-copy",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "surface"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "surface"
+            },
+            "baseTypography": {
+              "size": 24,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.45,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1196,
+          "y": 488,
+          "w": 298,
+          "h": 176
+        },
+        "type": "text",
+        "text": "Record the exception.\nName its owner.\nReview thresholds\nduring discovery.",
+        "typography": {
+          "size": 24,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.45,
+          "family": "dm-sans"
+        },
+        "color": "#F9F7F4",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "quality-note",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "text",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 21,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-sans"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 80,
+          "y": 796,
+          "w": 1440,
+          "h": 32
+        },
+        "type": "text",
+        "text": "A failed check routes an exception to its owner before the next accepted publish.",
+        "typography": {
+          "size": 21,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-sans"
+        },
+        "color": "#1B3139",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "footer-symbol",
+        "ext": {
+          "presentation": {
+            "colors": {},
+            "semanticColors": {},
+            "artwork": {
+              "role": "icon",
+              "variant": "light"
+            },
+            "artworkFrame": {
+              "x": 80,
+              "y": 849,
+              "w": 24,
+              "h": 26
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 80,
+          "y": 850,
+          "w": 24,
+          "h": 24
+        },
+        "alt": "dbx tools icon",
+        "type": "picture",
+        "asset": "brand-dbx-tools-icon-light-87553b667d"
+      },
+      {
+        "id": "footer-label",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "code",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 16,
+              "weight": 400,
+              "align": "left",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-mono"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 120,
+          "y": 849,
+          "w": 1190,
+          "h": 26
+        },
+        "type": "text",
+        "text": "Northstar Retail / Quality checks",
+        "typography": {
+          "size": 16,
+          "weight": 400,
+          "align": "left",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-mono"
+        },
+        "color": "#1B3139",
+        "valign": "middle",
+        "padding": 0,
+        "autofit": "none"
+      },
+      {
+        "id": "slide-number",
+        "ext": {
+          "presentation": {
+            "colors": {
+              "/color": "ink"
+            },
+            "fontRole": "code",
+            "semanticColors": {
+              "/color": "muted"
+            },
+            "baseTypography": {
+              "size": 16,
+              "weight": 400,
+              "align": "right",
+              "tracking": 0,
+              "leading": 1.2,
+              "family": "dm-mono"
+            },
+            "brand": "dbx-tools",
+            "version": "1.0.0"
+          }
+        },
+        "pos": {
+          "x": 1390,
+          "y": 849,
+          "w": 130,
+          "h": 26
+        },
+        "type": "text",
+        "text": "16 / 24",
+        "typography": {
+          "size": 16,
+          "weight": 400,
+          "align": "right",
+          "tracking": 0,
+          "leading": 1.2,
+          "family": "dm-mono"
+        },
+        "color": "#1B3139",
+        "valign": "middle",
+        "padding": 0,
+        "autofit": "none"
+      }
+    ]
+  }
+}

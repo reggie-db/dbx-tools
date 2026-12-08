@@ -29,7 +29,11 @@ import {
   resolvePresentationBrand,
 } from "@dbx-tools/shared-presentation";
 import { PRESENTATION_GUEST_HTML } from "@dbx-tools/ui-presentation/generated";
+import { MCPClient } from "@mastra/mcp";
 import { randomUUID } from "node:crypto";
+import { access, cp, mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 
 import {
   DBX_TOOLS_PRESENTATION,
@@ -47,6 +51,51 @@ const manifest = {
   stability: "beta",
   resources: { required: [], optional: [] },
 } satisfies PluginManifest<typeof PRESENTATION_DEMO_PLUGIN_NAME>;
+
+const TURBOSLIDE_SERVER_KEY = "turboslide";
+const TURBOSLIDE_DECK_FIXTURE = fileURLToPath(
+  new URL("../presentation-fixtures/northstar-dbx-tools-brand", import.meta.url),
+);
+const TURBOSLIDE_DECK_DIRECTORY = resolve(
+  ".tmp/presentation-sidecar/northstar-dbx-tools-brand",
+);
+const TURBOSLIDE_MCP_EXECUTABLE = fileURLToPath(
+  import.meta.resolve("@dbx-tools/presentation-engine-server/mcp"),
+);
+
+interface TurboslideSidecar {
+  readonly executable: string;
+  readonly deckDirectory: string;
+  readonly cwd: string;
+}
+
+function turboslideSidecar(): TurboslideSidecar {
+  const projectDirectory = process.env.TURBOSLIDE_PROJECT_DIR;
+  const deckDirectory =
+    process.env.TURBOSLIDE_DECK_DIR ??
+    (projectDirectory
+      ? resolve(projectDirectory, "decks", DBX_TOOLS_PRESENTATION_ID)
+      : TURBOSLIDE_DECK_DIRECTORY);
+  return {
+    executable: projectDirectory
+      ? resolve(projectDirectory, "apps/cli/bin/turboslide.mjs")
+      : TURBOSLIDE_MCP_EXECUTABLE,
+    deckDirectory,
+    cwd: projectDirectory ?? resolve(deckDirectory, "..", ".."),
+  };
+}
+
+async function ensureTurboslideDeck(deckDirectory: string): Promise<void> {
+  try {
+    await access(resolve(deckDirectory, "deck.json"));
+  } catch {
+    if (process.env.TURBOSLIDE_DECK_DIR || process.env.TURBOSLIDE_PROJECT_DIR) {
+      throw new Error(`Turboslide presentation not found at ${deckDirectory}.`);
+    }
+    await mkdir(resolve(deckDirectory, ".."), { recursive: true });
+    await cp(TURBOSLIDE_DECK_FIXTURE, deckDirectory, { recursive: true });
+  }
+}
 
 /** One presentation sibling plugin plus the MCP tools the root agent consumes. */
 export function createPresentationDemoComposition() {
@@ -140,6 +189,28 @@ export function createPresentationDemoComposition() {
         openHref: ({ id, mode }) => presentationPageUrl(id, mode),
       });
       Object.assign(tools, mcp.tools());
+      const sidecar = turboslideSidecar();
+      await ensureTurboslideDeck(sidecar.deckDirectory);
+      const turboslide = new MCPClient({
+        id: "demo-turboslide-presentation",
+        servers: {
+          [TURBOSLIDE_SERVER_KEY]: {
+            command: process.execPath,
+            args: [
+              sidecar.executable,
+              "mcp",
+              "--deck",
+              sidecar.deckDirectory,
+            ],
+            cwd: sidecar.cwd,
+            protocolVersion: "legacy",
+            forwardInstructions: true,
+            requireToolApproval: ({ annotations }) => annotations?.readOnlyHint !== true,
+          },
+        },
+      });
+      const toolsets = await turboslide.listToolsets();
+      Object.assign(tools, toolsets[TURBOSLIDE_SERVER_KEY] ?? {});
       this.store = store;
       this.ensurePresentation = ensurePresentation;
     }

@@ -6,7 +6,8 @@
   "exports": {
     "./pptx/build": "./dist/pptx/build.js",
     "./scene/extract": "./dist/scene/extract.js",
-    "./pdf/build": "./dist/pdf/build.js"
+    "./pdf/build": "./dist/pdf/build.js",
+    "./mcp": "./dist/mcp.js"
   },
   "dependencies": {
     "dompurify": "3.4.16",

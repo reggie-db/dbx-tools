@@ -171,6 +171,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "fs",
       "postgres",
       "presentation",
+      "presentation-engine-server",
       "search",
       "shared-auth",
       "shared-core",
@@ -185,6 +186,14 @@ export const CLI_UI_PACKAGE_SPECS = [
       "ui-presentation",
       "tunnel",
     ],
-    catalogDeps: ["@mastra/core", "lucide-react", "react-router-dom", "sharp", "tw-shimmer", "zod"],
+    catalogDeps: [
+      "@mastra/core",
+      "@mastra/mcp",
+      "lucide-react",
+      "react-router-dom",
+      "sharp",
+      "tw-shimmer",
+      "zod",
+    ],
   },
 ] satisfies readonly PackageSpec[];

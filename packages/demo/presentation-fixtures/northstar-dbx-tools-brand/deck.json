@@ -1,0 +1,1973 @@
+{
+  "schemaVersion": 1,
+  "id": "northstar-dbx-tools-brand",
+  "title": "Northstar Retail: data and AI with Databricks - dbx tools",
+  "theme": "simple",
+  "sections": [
+    {
+      "id": "deck",
+      "name": "Deck",
+      "slideIds": [
+        "title",
+        "retail-moment",
+        "pilot-summary",
+        "priorities",
+        "data-foundation",
+        "medallion-model",
+        "architecture",
+        "lakehouse-blueprint",
+        "governance-section",
+        "use-case-sequence",
+        "use-cases",
+        "pilot-in-numbers",
+        "store-performance",
+        "pilot-scorecard",
+        "reporting-effort",
+        "success-criteria",
+        "roadmap",
+        "delivery-plan",
+        "adoption-journey",
+        "ownership",
+        "pilot-decision",
+        "next-steps",
+        "operating-principle",
+        "close"
+      ]
+    }
+  ],
+  "assets": {
+    "template-cover": {
+      "id": "template-cover",
+      "role": "frame",
+      "alt": "Official Databricks corporate template cover background",
+      "twins": {
+        "neutral": "assets/template-cover.png"
+      },
+      "size": [
+        1600,
+        900
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/template-cover-w400.webp",
+        "size": [
+          400,
+          225
+        ]
+      }
+    },
+    "template-section": {
+      "id": "template-section",
+      "role": "frame",
+      "alt": "Official Databricks corporate template section background",
+      "twins": {
+        "neutral": "assets/template-section.png"
+      },
+      "size": [
+        1600,
+        900
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/template-section-w400.webp",
+        "size": [
+          400,
+          225
+        ]
+      }
+    },
+    "template-columns": {
+      "id": "template-columns",
+      "role": "frame",
+      "alt": "Official Databricks corporate template columns background",
+      "twins": {
+        "neutral": "assets/template-columns.png"
+      },
+      "size": [
+        1600,
+        900
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/template-columns-w400.webp",
+        "size": [
+          400,
+          225
+        ]
+      }
+    },
+    "template-three": {
+      "id": "template-three",
+      "role": "frame",
+      "alt": "Official Databricks corporate template three background",
+      "twins": {
+        "neutral": "assets/template-three.png"
+      },
+      "size": [
+        1600,
+        900
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/template-three-w400.webp",
+        "size": [
+          400,
+          225
+        ]
+      }
+    },
+    "template-cards": {
+      "id": "template-cards",
+      "role": "frame",
+      "alt": "Official Databricks corporate template cards background",
+      "twins": {
+        "neutral": "assets/template-cards.png"
+      },
+      "size": [
+        1600,
+        900
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/template-cards-w400.webp",
+        "size": [
+          400,
+          225
+        ]
+      }
+    },
+    "template-wide": {
+      "id": "template-wide",
+      "role": "frame",
+      "alt": "Official Databricks corporate template wide background",
+      "twins": {
+        "neutral": "assets/template-wide.png"
+      },
+      "size": [
+        1600,
+        900
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/template-wide-w400.webp",
+        "size": [
+          400,
+          225
+        ]
+      }
+    },
+    "template-blank": {
+      "id": "template-blank",
+      "role": "frame",
+      "alt": "Official Databricks corporate template blank background",
+      "twins": {
+        "neutral": "assets/template-blank.png"
+      },
+      "size": [
+        1600,
+        900
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/template-blank-w400.webp",
+        "size": [
+          400,
+          225
+        ]
+      }
+    },
+    "corporate-logo-dark": {
+      "id": "corporate-logo-dark",
+      "role": "logo",
+      "alt": "Databricks logo for dark backgrounds",
+      "twins": {
+        "neutral": "assets/corporate-logo-dark.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-symbol": {
+      "id": "corporate-symbol",
+      "role": "logo",
+      "alt": "Databricks bricks symbol",
+      "twins": {
+        "neutral": "assets/corporate-symbol.svg"
+      },
+      "size": [
+        300,
+        331
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-nodal": {
+      "id": "corporate-nodal",
+      "role": "other",
+      "alt": "Databricks nodal illustration",
+      "twins": {
+        "neutral": "assets/corporate-nodal.svg"
+      },
+      "size": [
+        343,
+        450
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-lakeflow": {
+      "id": "corporate-lakeflow",
+      "role": "icon",
+      "alt": "Lakeflow product icon",
+      "twins": {
+        "neutral": "assets/corporate-lakeflow.svg"
+      },
+      "size": [
+        512,
+        512
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-unity-catalog": {
+      "id": "corporate-unity-catalog",
+      "role": "icon",
+      "alt": "Unity Catalog product icon",
+      "twins": {
+        "neutral": "assets/corporate-unity-catalog.svg"
+      },
+      "size": [
+        512,
+        512
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-sql": {
+      "id": "corporate-sql",
+      "role": "icon",
+      "alt": "Databricks SQL product icon",
+      "twins": {
+        "neutral": "assets/corporate-sql.svg"
+      },
+      "size": [
+        512,
+        512
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-delta": {
+      "id": "corporate-delta",
+      "role": "icon",
+      "alt": "Delta Lake architecture icon",
+      "twins": {
+        "neutral": "assets/corporate-delta.svg"
+      },
+      "size": [
+        150,
+        150
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-aibi": {
+      "id": "corporate-aibi",
+      "role": "icon",
+      "alt": "AI/BI product icon",
+      "twins": {
+        "neutral": "assets/corporate-aibi.svg"
+      },
+      "size": [
+        512,
+        512
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-mosaic": {
+      "id": "corporate-mosaic",
+      "role": "icon",
+      "alt": "Mosaic AI product icon",
+      "twins": {
+        "neutral": "assets/corporate-mosaic.svg"
+      },
+      "size": [
+        512,
+        512
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-agent-bricks": {
+      "id": "corporate-agent-bricks",
+      "role": "icon",
+      "alt": "Agent Bricks product icon",
+      "twins": {
+        "neutral": "assets/corporate-agent-bricks.svg"
+      },
+      "size": [
+        512,
+        512
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "corporate-event-grid": {
+      "id": "corporate-event-grid",
+      "role": "frame",
+      "alt": "Databricks executive event grid background",
+      "twins": {
+        "neutral": "assets/corporate-event-grid.png"
+      },
+      "size": [
+        2048,
+        1052
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/corporate-event-grid-w400.webp",
+        "size": [
+          400,
+          205
+        ]
+      }
+    },
+    "example-retail": {
+      "id": "example-retail",
+      "role": "frame",
+      "alt": "AI Days retail industry photograph and coral-circle composition",
+      "twins": {
+        "neutral": "assets/example-retail.png"
+      },
+      "size": [
+        2048,
+        1152
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/example-retail-w400.webp",
+        "size": [
+          400,
+          225
+        ]
+      }
+    },
+    "example-lava-pattern": {
+      "id": "example-lava-pattern",
+      "role": "frame",
+      "alt": "AI Days lava-red geometric pattern",
+      "twins": {
+        "neutral": "assets/example-lava-pattern.png"
+      },
+      "size": [
+        2048,
+        1153
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/example-lava-pattern-w400.webp",
+        "size": [
+          400,
+          225
+        ]
+      }
+    },
+    "example-event-quote": {
+      "id": "example-event-quote",
+      "role": "frame",
+      "alt": "Executive Events framed quotation background",
+      "twins": {
+        "neutral": "assets/example-event-quote.png"
+      },
+      "size": [
+        2048,
+        1068
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/example-event-quote-w400.webp",
+        "size": [
+          400,
+          209
+        ]
+      }
+    },
+    "example-event-arcs": {
+      "id": "example-event-arcs",
+      "role": "frame",
+      "alt": "Executive Events arc-line background",
+      "twins": {
+        "neutral": "assets/example-event-arcs.png"
+      },
+      "size": [
+        2048,
+        1068
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "native",
+      "thumb": {
+        "file": "assets/example-event-arcs-w400.webp",
+        "size": [
+          400,
+          209
+        ]
+      }
+    },
+    "example-nodal-four": {
+      "id": "example-nodal-four",
+      "role": "other",
+      "alt": "Original corporate nodal network illustration",
+      "twins": {
+        "neutral": "assets/example-nodal-four.svg"
+      },
+      "size": [
+        355,
+        408
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "example-unity-lockup": {
+      "id": "example-unity-lockup",
+      "role": "logo",
+      "alt": "Unity Catalog white product lockup",
+      "twins": {
+        "neutral": "assets/example-unity-lockup.svg"
+      },
+      "size": [
+        911,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "example-genie": {
+      "id": "example-genie",
+      "role": "icon",
+      "alt": "Genie full-color product icon",
+      "twins": {
+        "neutral": "assets/example-genie.svg"
+      },
+      "size": [
+        512,
+        512
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "example-apps": {
+      "id": "example-apps",
+      "role": "icon",
+      "alt": "Databricks Apps full-color product icon",
+      "twins": {
+        "neutral": "assets/example-apps.svg"
+      },
+      "size": [
+        512,
+        512
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "example-mlflow": {
+      "id": "example-mlflow",
+      "role": "logo",
+      "alt": "MLflow original black wordmark",
+      "twins": {
+        "neutral": "assets/example-mlflow.svg"
+      },
+      "size": [
+        954,
+        408
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconhome": {
+      "id": "dubois-iconhome",
+      "role": "icon",
+      "alt": "Original DuBois iconHome icon",
+      "twins": {
+        "neutral": "assets/dubois-iconhome.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconhome-blue": {
+      "id": "dubois-iconhome-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconHome icon",
+      "twins": {
+        "neutral": "assets/dubois-iconhome-blue.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconworkflows": {
+      "id": "dubois-iconworkflows",
+      "role": "icon",
+      "alt": "Original DuBois iconWorkflows icon",
+      "twins": {
+        "neutral": "assets/dubois-iconworkflows.svg"
+      },
+      "size": [
+        15,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconworkflows-blue": {
+      "id": "dubois-iconworkflows-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconWorkflows icon",
+      "twins": {
+        "neutral": "assets/dubois-iconworkflows-blue.svg"
+      },
+      "size": [
+        15,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconcatalog": {
+      "id": "dubois-iconcatalog",
+      "role": "icon",
+      "alt": "Original DuBois iconCatalog icon",
+      "twins": {
+        "neutral": "assets/dubois-iconcatalog.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconcatalog-blue": {
+      "id": "dubois-iconcatalog-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconCatalog icon",
+      "twins": {
+        "neutral": "assets/dubois-iconcatalog-blue.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconsql": {
+      "id": "dubois-iconsql",
+      "role": "icon",
+      "alt": "Original DuBois iconSQL icon",
+      "twins": {
+        "neutral": "assets/dubois-iconsql.svg"
+      },
+      "size": [
+        17,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconsql-blue": {
+      "id": "dubois-iconsql-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconSQL icon",
+      "twins": {
+        "neutral": "assets/dubois-iconsql-blue.svg"
+      },
+      "size": [
+        17,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-icondashboard": {
+      "id": "dubois-icondashboard",
+      "role": "icon",
+      "alt": "Original DuBois iconDashboard icon",
+      "twins": {
+        "neutral": "assets/dubois-icondashboard.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-icondashboard-blue": {
+      "id": "dubois-icondashboard-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconDashboard icon",
+      "twins": {
+        "neutral": "assets/dubois-icondashboard-blue.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-icondashboard-light": {
+      "id": "dubois-icondashboard-light",
+      "role": "icon",
+      "alt": "Original DuBois iconDashboard icon",
+      "twins": {
+        "neutral": "assets/dubois-icondashboard-light.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-icongenie": {
+      "id": "dubois-icongenie",
+      "role": "icon",
+      "alt": "Original DuBois iconGenie icon",
+      "twins": {
+        "neutral": "assets/dubois-icongenie.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-icongenie-blue": {
+      "id": "dubois-icongenie-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconGenie icon",
+      "twins": {
+        "neutral": "assets/dubois-icongenie-blue.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconfolder": {
+      "id": "dubois-iconfolder",
+      "role": "icon",
+      "alt": "Original DuBois iconFolder icon",
+      "twins": {
+        "neutral": "assets/dubois-iconfolder.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconfolder-blue": {
+      "id": "dubois-iconfolder-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconFolder icon",
+      "twins": {
+        "neutral": "assets/dubois-iconfolder-blue.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconfolder-light": {
+      "id": "dubois-iconfolder-light",
+      "role": "icon",
+      "alt": "Original DuBois iconFolder icon",
+      "twins": {
+        "neutral": "assets/dubois-iconfolder-light.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-icontable": {
+      "id": "dubois-icontable",
+      "role": "icon",
+      "alt": "Original DuBois iconTable icon",
+      "twins": {
+        "neutral": "assets/dubois-icontable.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-icontable-blue": {
+      "id": "dubois-icontable-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconTable icon",
+      "twins": {
+        "neutral": "assets/dubois-icontable-blue.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-icontable-light": {
+      "id": "dubois-icontable-light",
+      "role": "icon",
+      "alt": "Original DuBois iconTable icon",
+      "twins": {
+        "neutral": "assets/dubois-icontable-light.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconcompute": {
+      "id": "dubois-iconcompute",
+      "role": "icon",
+      "alt": "Original DuBois iconCompute icon",
+      "twins": {
+        "neutral": "assets/dubois-iconcompute.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconcompute-blue": {
+      "id": "dubois-iconcompute-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconCompute icon",
+      "twins": {
+        "neutral": "assets/dubois-iconcompute-blue.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconschema": {
+      "id": "dubois-iconschema",
+      "role": "icon",
+      "alt": "Original DuBois iconSchema icon",
+      "twins": {
+        "neutral": "assets/dubois-iconschema.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconschema-blue": {
+      "id": "dubois-iconschema-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconSchema icon",
+      "twins": {
+        "neutral": "assets/dubois-iconschema-blue.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconassistant": {
+      "id": "dubois-iconassistant",
+      "role": "icon",
+      "alt": "Original DuBois iconAssistant icon",
+      "twins": {
+        "neutral": "assets/dubois-iconassistant.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-iconassistant-blue": {
+      "id": "dubois-iconassistant-blue",
+      "role": "icon",
+      "alt": "Original DuBois iconAssistant icon",
+      "twins": {
+        "neutral": "assets/dubois-iconassistant-blue.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-lockup": {
+      "id": "dubois-lockup",
+      "role": "logo",
+      "alt": "Databricks DuBois source lockup",
+      "twins": {
+        "neutral": "assets/dubois-lockup.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-lockup-light": {
+      "id": "dubois-lockup-light",
+      "role": "logo",
+      "alt": "Databricks lockup with a light wordmark for a dark surface",
+      "twins": {
+        "neutral": "assets/dubois-lockup-light.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "dubois-brick": {
+      "id": "dubois-brick",
+      "role": "logo",
+      "alt": "Databricks brickwork source mark",
+      "twins": {
+        "neutral": "assets/dubois-brick.svg"
+      },
+      "size": [
+        105,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-lockup-light": {
+      "id": "daiwt-lockup-light",
+      "role": "logo",
+      "alt": "Databricks lockup with cream lettering for the navy DAIWT surface",
+      "twins": {
+        "neutral": "assets/daiwt-lockup-light.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconhome-accent": {
+      "id": "daiwt-iconhome-accent",
+      "role": "icon",
+      "alt": "DuBois iconhome icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconhome-accent.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconworkflows": {
+      "id": "daiwt-iconworkflows",
+      "role": "icon",
+      "alt": "DuBois iconworkflows icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconworkflows.svg"
+      },
+      "size": [
+        15,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconcatalog": {
+      "id": "daiwt-iconcatalog",
+      "role": "icon",
+      "alt": "DuBois iconcatalog icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconcatalog.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconsql": {
+      "id": "daiwt-iconsql",
+      "role": "icon",
+      "alt": "DuBois iconsql icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconsql.svg"
+      },
+      "size": [
+        17,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-icondashboard": {
+      "id": "daiwt-icondashboard",
+      "role": "icon",
+      "alt": "DuBois icondashboard icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-icondashboard.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-icongenie": {
+      "id": "daiwt-icongenie",
+      "role": "icon",
+      "alt": "DuBois icongenie icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-icongenie.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-icontable-accent": {
+      "id": "daiwt-icontable-accent",
+      "role": "icon",
+      "alt": "DuBois icontable icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-icontable-accent.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconhome": {
+      "id": "daiwt-iconhome",
+      "role": "icon",
+      "alt": "DuBois iconhome icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconhome.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconcatalog-accent": {
+      "id": "daiwt-iconcatalog-accent",
+      "role": "icon",
+      "alt": "DuBois iconcatalog icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconcatalog-accent.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconfolder-accent": {
+      "id": "daiwt-iconfolder-accent",
+      "role": "icon",
+      "alt": "DuBois iconfolder icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconfolder-accent.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconcompute-accent": {
+      "id": "daiwt-iconcompute-accent",
+      "role": "icon",
+      "alt": "DuBois iconcompute icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconcompute-accent.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconschema-accent": {
+      "id": "daiwt-iconschema-accent",
+      "role": "icon",
+      "alt": "DuBois iconschema icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconschema-accent.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconworkflows-accent": {
+      "id": "daiwt-iconworkflows-accent",
+      "role": "icon",
+      "alt": "DuBois iconworkflows icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconworkflows-accent.svg"
+      },
+      "size": [
+        15,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-icondashboard-accent": {
+      "id": "daiwt-icondashboard-accent",
+      "role": "icon",
+      "alt": "DuBois icondashboard icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-icondashboard-accent.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-icondashboard-light": {
+      "id": "daiwt-icondashboard-light",
+      "role": "icon",
+      "alt": "DuBois icondashboard icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-icondashboard-light.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-icontable-light": {
+      "id": "daiwt-icontable-light",
+      "role": "icon",
+      "alt": "DuBois icontable icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-icontable-light.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconfolder-light": {
+      "id": "daiwt-iconfolder-light",
+      "role": "icon",
+      "alt": "DuBois iconfolder icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconfolder-light.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "daiwt-iconassistant-accent": {
+      "id": "daiwt-iconassistant-accent",
+      "role": "icon",
+      "alt": "DuBois iconassistant icon in the DAIWT palette",
+      "twins": {
+        "neutral": "assets/daiwt-iconassistant-accent.svg"
+      },
+      "size": [
+        16,
+        16
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "fuel-lockup-navy": {
+      "id": "fuel-lockup-navy",
+      "role": "logo",
+      "alt": "Databricks navy lockup from the supplied reference",
+      "twins": {
+        "neutral": "assets/fuel-lockup-navy.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "fuel-lockup-white": {
+      "id": "fuel-lockup-white",
+      "role": "logo",
+      "alt": "Databricks white lockup from the supplied reference",
+      "twins": {
+        "neutral": "assets/fuel-lockup-white.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "fuel-symbol-color": {
+      "id": "fuel-symbol-color",
+      "role": "logo",
+      "alt": "Databricks lava symbol from the supplied reference",
+      "twins": {
+        "neutral": "assets/fuel-symbol-color.svg"
+      },
+      "size": [
+        300,
+        331
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "fuel-symbol-light": {
+      "id": "fuel-symbol-light",
+      "role": "logo",
+      "alt": "Databricks light symbol from the supplied reference",
+      "twins": {
+        "neutral": "assets/fuel-symbol-light.svg"
+      },
+      "size": [
+        241,
+        266
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "fuel-unity-catalog": {
+      "id": "fuel-unity-catalog",
+      "role": "icon",
+      "alt": "Unity Catalog source product icon",
+      "twins": {
+        "neutral": "assets/fuel-unity-catalog.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "fuel-lakeflow": {
+      "id": "fuel-lakeflow",
+      "role": "icon",
+      "alt": "Lakeflow source product icon",
+      "twins": {
+        "neutral": "assets/fuel-lakeflow.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "fuel-ai-bi": {
+      "id": "fuel-ai-bi",
+      "role": "icon",
+      "alt": "AI/BI source product icon",
+      "twins": {
+        "neutral": "assets/fuel-ai-bi.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "fuel-genie": {
+      "id": "fuel-genie",
+      "role": "icon",
+      "alt": "Genie source product icon",
+      "twins": {
+        "neutral": "assets/fuel-genie.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "forum-lockup-navy": {
+      "id": "forum-lockup-navy",
+      "role": "logo",
+      "alt": "Databricks source logo in the supplied Forum palette",
+      "twins": {
+        "neutral": "assets/forum-lockup-navy.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "forum-lockup-white": {
+      "id": "forum-lockup-white",
+      "role": "logo",
+      "alt": "Databricks source logo in the supplied Forum palette",
+      "twins": {
+        "neutral": "assets/forum-lockup-white.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "forum-symbol-color": {
+      "id": "forum-symbol-color",
+      "role": "logo",
+      "alt": "Databricks source logo in the supplied Forum palette",
+      "twins": {
+        "neutral": "assets/forum-symbol-color.svg"
+      },
+      "size": [
+        300,
+        331
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "forum-symbol-light": {
+      "id": "forum-symbol-light",
+      "role": "logo",
+      "alt": "Databricks source logo in the supplied Forum palette",
+      "twins": {
+        "neutral": "assets/forum-symbol-light.svg"
+      },
+      "size": [
+        241,
+        266
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "forum-unity-catalog": {
+      "id": "forum-unity-catalog",
+      "role": "icon",
+      "alt": "Databricks product icon in the supplied Forum palette",
+      "twins": {
+        "neutral": "assets/forum-unity-catalog.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "forum-lakeflow": {
+      "id": "forum-lakeflow",
+      "role": "icon",
+      "alt": "Databricks product icon in the supplied Forum palette",
+      "twins": {
+        "neutral": "assets/forum-lakeflow.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "forum-ai-bi": {
+      "id": "forum-ai-bi",
+      "role": "icon",
+      "alt": "Databricks product icon in the supplied Forum palette",
+      "twins": {
+        "neutral": "assets/forum-ai-bi.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "forum-genie": {
+      "id": "forum-genie",
+      "role": "icon",
+      "alt": "Databricks product icon in the supplied Forum palette",
+      "twins": {
+        "neutral": "assets/forum-genie.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "editorial-lockup-navy": {
+      "id": "editorial-lockup-navy",
+      "role": "logo",
+      "alt": "Databricks source logo",
+      "twins": {
+        "neutral": "assets/editorial-lockup-navy.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "editorial-lockup-white": {
+      "id": "editorial-lockup-white",
+      "role": "logo",
+      "alt": "Databricks source logo",
+      "twins": {
+        "neutral": "assets/editorial-lockup-white.svg"
+      },
+      "size": [
+        713,
+        113
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "editorial-symbol-color": {
+      "id": "editorial-symbol-color",
+      "role": "logo",
+      "alt": "Databricks source logo",
+      "twins": {
+        "neutral": "assets/editorial-symbol-color.svg"
+      },
+      "size": [
+        300,
+        331
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "editorial-symbol-light": {
+      "id": "editorial-symbol-light",
+      "role": "logo",
+      "alt": "Databricks source logo",
+      "twins": {
+        "neutral": "assets/editorial-symbol-light.svg"
+      },
+      "size": [
+        241,
+        266
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "editorial-unity-catalog": {
+      "id": "editorial-unity-catalog",
+      "role": "icon",
+      "alt": "Databricks unity-catalog source icon",
+      "twins": {
+        "neutral": "assets/editorial-unity-catalog.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "editorial-lakeflow": {
+      "id": "editorial-lakeflow",
+      "role": "icon",
+      "alt": "Databricks lakeflow source icon",
+      "twins": {
+        "neutral": "assets/editorial-lakeflow.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "editorial-ai-bi": {
+      "id": "editorial-ai-bi",
+      "role": "icon",
+      "alt": "Databricks ai-bi source icon",
+      "twins": {
+        "neutral": "assets/editorial-ai-bi.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "editorial-genie": {
+      "id": "editorial-genie",
+      "role": "icon",
+      "alt": "Databricks genie source icon",
+      "twins": {
+        "neutral": "assets/editorial-genie.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "official-unity-catalog": {
+      "id": "official-unity-catalog",
+      "role": "icon",
+      "alt": "Databricks unity-catalog source icon",
+      "twins": {
+        "neutral": "assets/official-unity-catalog.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "official-lakeflow": {
+      "id": "official-lakeflow",
+      "role": "icon",
+      "alt": "Databricks lakeflow source icon",
+      "twins": {
+        "neutral": "assets/official-lakeflow.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "official-ai-bi": {
+      "id": "official-ai-bi",
+      "role": "icon",
+      "alt": "Databricks ai-bi source icon",
+      "twins": {
+        "neutral": "assets/official-ai-bi.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "official-genie": {
+      "id": "official-genie",
+      "role": "icon",
+      "alt": "Databricks genie source icon",
+      "twins": {
+        "neutral": "assets/official-genie.svg"
+      },
+      "size": [
+        200,
+        200
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "brand-dbx-tools-icon-light-87553b667d": {
+      "id": "brand-dbx-tools-icon-light-87553b667d",
+      "role": "logo",
+      "alt": "dbx tools icon",
+      "twins": {
+        "neutral": "assets/brand-dbx-tools-icon-light-87553b667d.svg"
+      },
+      "size": [
+        64,
+        64
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "brand-dbx-tools-icon-dark-29ff950aae": {
+      "id": "brand-dbx-tools-icon-dark-29ff950aae",
+      "role": "logo",
+      "alt": "dbx tools icon",
+      "twins": {
+        "neutral": "assets/brand-dbx-tools-icon-dark-29ff950aae.svg"
+      },
+      "size": [
+        64,
+        64
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "brand-dbx-tools-logo-light-f831c04071": {
+      "id": "brand-dbx-tools-logo-light-f831c04071",
+      "role": "logo",
+      "alt": "dbx tools logo",
+      "twins": {
+        "neutral": "assets/brand-dbx-tools-logo-light-f831c04071.svg"
+      },
+      "size": [
+        320,
+        72
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    },
+    "brand-dbx-tools-logo-dark-723a20e22f": {
+      "id": "brand-dbx-tools-logo-dark-723a20e22f",
+      "role": "logo",
+      "alt": "dbx tools logo",
+      "twins": {
+        "neutral": "assets/brand-dbx-tools-logo-dark-723a20e22f.svg"
+      },
+      "size": [
+        320,
+        72
+      ],
+      "scale": 1,
+      "source": {
+        "kind": "file"
+      },
+      "inline": "pass-through"
+    }
+  },
+  "defaults": {
+    "appearance": "light"
+  },
+  "brand": {
+    "name": "dbx tools",
+    "appearance": "light",
+    "colors": {
+      "light": {
+        "text": "#1B3139",
+        "background": "#FFFFFF",
+        "caption": "#618794",
+        "hint": "#618794",
+        "primary": "#1B3139",
+        "accent": "#00A972"
+      },
+      "dark": {
+        "text": "#FFFFFF",
+        "background": "#1B3139",
+        "caption": "#E4E2DD",
+        "hint": "#E4E2DD",
+        "primary": "#00A972",
+        "accent": "#00A972"
+      }
+    },
+    "fonts": {
+      "display": "dm-sans",
+      "text": "dm-sans"
+    },
+    "mark": {
+      "kind": "none"
+    },
+    "footer": {
+      "logo": "none",
+      "text": ""
+    },
+    "counter": {
+      "show": false
+    },
+    "frame": {
+      "rails": false,
+      "rules": false,
+      "crosses": false
+    }
+  },
+  "revision": 36,
+  "createdAt": "2026-12-07T18:48:34.811Z",
+  "updatedAt": "2026-12-07T18:48:36.143Z"
+}

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "deckId": "northstar-dbx-tools-brand",
+  "owner": "usr_checkout",
+  "pendingOwner": null,
+  "createdAt": "2026-12-07T18:48:34.804Z",
+  "createdBy": "usr_checkout",
+  "assetKey": "PV5a-jc7cxCo53P2zLjpeL",
+  "generalAccess": {
+    "mode": "link",
+    "role": "editor"
+  },
+  "links": [
+    {
+      "id": "lnk_3pIBf-UaGZGM4Gpz",
+      "hash": "sha256:4c779572ab6893db6d19d6c66fdd280b002a5ea751edfe7e729f171de5863c9b",
+      "role": "editor",
+      "createdAt": "2026-12-07T18:49:40.518Z",
+      "createdBy": "agent:localhost",
+      "revokedAt": null,
+      "expiresAt": null,
+      "label": "Anyone with the link",
+      "useCount": 0
+    }
+  ],
+  "publish": null,
+  "grants": [],
+  "requests": [],
+  "settings": {
+    "editorsCanShare": true,
+    "viewersCanDownload": true,
+    "viewersCanSeeComments": false,
+    "showNamesToLinkVisitors": false,
+    "allowHtmlBlocks": false
+  },
+  "revision": 1
+}

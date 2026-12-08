@@ -13,14 +13,17 @@ The three artifacts deliberately have different consumers:
 | --- | --- | --- |
 | `presentation-engine-schema` | shared, Node, browser | Native deck, mutation, reducer, and validation entrypoints with declarations |
 | `presentation-engine-browser` | UI only | Native slide render and editor primitives |
-| `presentation-engine-server` | Node only | Native PPTX, scene extraction, and PDF builders |
+| `presentation-engine-server` | Node only | Native PPTX, scene extraction, PDF builders, and the standalone Turboslide MCP executable |
 
 The narrow fork patch adds optional theme-bundle and font-source injection to
 native scene/PDF rendering and passes the existing native asset resolver
 through those exports. The existing browser-injection option remains
 unchanged. The native renderer and export algorithms remain
 upstream-owned. Do not import Studio, Chrome, local stores, rooms, account
-handling, or upstream CLI modules. The browser artifact currently includes
+handling, or upstream CLI modules into shared or UI packages. The server-only
+MCP executable intentionally bundles the upstream CLI action dispatcher behind
+its native stdio protocol so host applications can connect without importing
+those internals. The browser artifact currently includes
 `@paper-design/shaders` because the upstream editor imports its material mount;
 shader documents remain outside the supported embedded presentation subset.
 
