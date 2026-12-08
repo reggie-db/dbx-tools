@@ -12,4 +12,5 @@ export const MODEL_GATEWAY_ROUTES = {
   responses: "/v1/responses",
   messages: "/v1/messages",
   embeddings: "/v1/embeddings",
+  events: "/v1/events",
 } as const;

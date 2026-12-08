@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { WorkspaceClient } from "@databricks/appkit";
-import type { ModelTarget } from "@dbx-tools/shared-model-gateway";
+import { type ModelTarget, RateLimitFallbackRulesSchema } from "@dbx-tools/shared-model-gateway";
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
@@ -11,6 +11,7 @@ import {
   gatewayModelSelection,
   ModelGateway,
   ModelGatewayError,
+  resolveRateLimitCooldownPolicy,
   sanitizeInferenceBody,
 } from "../src/gateway.ts";
 import { DatabricksModelRegistry, type ModelRegistry } from "../src/registry.ts";
@@ -172,6 +173,112 @@ describe("ModelGateway model discovery", () => {
 
     assert.equal(primaryLists, 1);
     assert.equal(fallbackLists, 0);
+  });
+});
+
+describe("ModelGateway rate-limit rules", () => {
+  it("resolves cooldown fields from global through exact target precedence", () => {
+    const rules = RateLimitFallbackRulesSchema.parse({
+      cooldown: {
+        defaultMs: 10_000,
+        workspaceTokenMs: 20_000,
+        maximumMs: 120_000,
+      },
+      profiles: {
+        SECONDARY: { defaultMs: 30_000, minimumMs: 5_000 },
+      },
+      models: {
+        "databricks-gpt-6-sol": { workspaceTokenMs: 40_000, maximumMs: 90_000 },
+        "gpt 5.6": { workspaceTokenMs: 45_000 },
+      },
+      targets: [
+        {
+          model: "databricks-gpt-6-sol",
+          profile: "SECONDARY",
+          cooldown: { defaultMs: 50_000 },
+        },
+        {
+          model: "databricks-gpt-6-sol",
+          profile: "SECONDARY",
+          cooldown: { defaultMs: 60_000, upstreamHints: "ignore" },
+        },
+      ],
+    });
+
+    assert.deepEqual(
+      resolveRateLimitCooldownPolicy(rules, "databricks-gpt-6-sol", "gpt 6", "SECONDARY"),
+      {
+        defaultMs: 60_000,
+        workspaceTokenMs: 40_000,
+        minimumMs: 5_000,
+        maximumMs: 90_000,
+        upstreamHints: "ignore",
+      },
+    );
+    assert.equal(
+      resolveRateLimitCooldownPolicy(rules, "databricks-gpt-5-6-sol", "gpt 5.6").workspaceTokenMs,
+      45_000,
+    );
+    assert.throws(
+      () =>
+        resolveRateLimitCooldownPolicy(
+          RateLimitFallbackRulesSchema.parse({
+            profiles: { SECONDARY: { minimumMs: 60_000 } },
+            models: { "databricks-gpt-6-sol": { maximumMs: 30_000 } },
+          }),
+          "databricks-gpt-6-sol",
+          "gpt 6",
+          "SECONDARY",
+        ),
+      /minimumMs exceeds maximumMs/,
+    );
+  });
+
+  it("can restrict chain traversal to the primary profile", async () => {
+    const calls: string[] = [];
+    const gateway = rulesGateway(
+      {
+        flow: { fallbackProfiles: false, fallbackModels: true, skipCooling: true },
+      },
+      calls,
+      ({ model }) =>
+        model === "model-1"
+          ? Response.json({ message: "limited", retry_after: 1 }, { status: 429 })
+          : Response.json({ ok: true }),
+    );
+
+    const response = await gateway.inference(
+      "openai-chat",
+      { model: "code", messages: [{ role: "user", content: "hello" }] },
+      new Headers(),
+      new AbortController().signal,
+    );
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls, ["model-1:PRIMARY", "model-2:PRIMARY"]);
+  });
+
+  it("can stop traversal after the first chain member", async () => {
+    const calls: string[] = [];
+    const gateway = rulesGateway(
+      {
+        flow: { fallbackProfiles: false, fallbackModels: false, skipCooling: true },
+      },
+      calls,
+      () => Response.json({ message: "limited", retry_after: 1 }, { status: 429 }),
+    );
+
+    await assert.rejects(
+      () =>
+        gateway.inference(
+          "openai-chat",
+          { model: "code", messages: [{ role: "user", content: "hello" }] },
+          new Headers(),
+          new AbortController().signal,
+        ),
+      (error: unknown) => error instanceof ModelGatewayError && error.status === 429,
+    );
+    assert.deepEqual(calls, ["model-1:PRIMARY"]);
   });
 });
 
@@ -366,5 +473,68 @@ function chatTarget(): ModelTarget {
       applyPatch: true,
     },
     reasoningEfforts: ["low", "medium", "high"],
+  };
+}
+
+function rulesGateway(
+  rateLimitFallbackRules: NonNullable<
+    ConstructorParameters<typeof ModelGateway>[0]
+  >["rateLimitFallbackRules"],
+  calls: string[],
+  respond: (attempt: { readonly model: string; readonly profile: string }) => Response,
+): ModelGateway {
+  const targets = [chainTarget("model-1"), chainTarget("model-2")];
+  const registry: ModelRegistry = {
+    async list() {
+      return targets;
+    },
+    async search() {
+      return targets;
+    },
+    async resolve(query) {
+      return targets.find((target) => target.id === query);
+    },
+    async refresh() {},
+  };
+  const client = {} as WorkspaceClient;
+  const gateway = new ModelGateway(
+    {
+      profiles: [
+        { profile: "PRIMARY", workspace: "https://primary.example", client },
+        { profile: "SECONDARY", workspace: "https://secondary.example", client },
+      ],
+      rateLimitFallbackModel: ["code:model-1,model-2"],
+      rateLimitFallbackRules,
+      smartRouter: "false",
+    },
+    registry,
+  );
+  const mutable = gateway as unknown as {
+    forwardChainAttempt(
+      route: { readonly upstreamModel: string },
+      body: Readonly<Record<string, unknown>>,
+      headers: Headers,
+      signal: AbortSignal,
+      profile?: { readonly profile?: string },
+    ): Promise<Response>;
+  };
+  mutable.forwardChainAttempt = async (route, _body, _headers, _signal, profile) => {
+    const profileName = profile?.profile ?? "default";
+    calls.push(`${route.upstreamModel}:${profileName}`);
+    return respond({ model: route.upstreamModel, profile: profileName });
+  };
+  return gateway;
+}
+
+function chainTarget(id: string): ModelTarget {
+  return {
+    ...chatTarget(),
+    id,
+    aliases: [id],
+    displayName: id,
+    endpoint: {
+      ...chatTarget().endpoint!,
+      name: id,
+    },
   };
 }

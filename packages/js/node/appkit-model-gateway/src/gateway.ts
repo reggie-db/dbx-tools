@@ -23,6 +23,10 @@ import type {
   ModelListResponse,
   SmartRouterObservation,
   SmartRouterMode,
+  RateLimitFallbackModel,
+  RateLimitFallbackRules,
+  RateLimitCooldownPolicy,
+  ModelTarget,
 } from "@dbx-tools/shared-model-gateway";
 import {
   AI_DECIDE_CONFIDENCE_HEADER,
@@ -41,9 +45,12 @@ import {
   SMART_ROUTER_TASK_TIER_HEADER,
   isAiDecideModelId,
   isSmartRouterModelId,
+  parseRateLimitFallbackModels,
+  RateLimitFallbackRulesSchema,
 } from "@dbx-tools/shared-model-gateway";
 
 import { AiDecideRouterService } from "./ai-decide.ts";
+import { ModelGatewayEvents, type ModelGatewayEventListener } from "./events.ts";
 import { listModelsPayload } from "./models.ts";
 import { ProfileFallback, type ModelGatewayProfile } from "./profile-fallback.ts";
 import { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./reasoning-adapt.ts";
@@ -52,7 +59,7 @@ import {
   type ModelRegistry,
   type ModelRegistryOptions,
 } from "./registry.ts";
-import { requestedFeatures, resolveRoute } from "./router.ts";
+import { requestedFeatures, resolveRoute, UnsupportedGatewayFeatureError } from "./router.ts";
 import {
   SmartModelRouter,
   type SmartRouterService,
@@ -86,6 +93,9 @@ export interface ModelGatewayOptions extends Readonly<
     | "model"
     | "modelClass"
     | "preferSystemModels"
+    | "rateLimitFallbackModel"
+    | "rateLimitFallbackRules"
+    | "events"
   >
 > {
   readonly cacheTtlMs?: number;
@@ -123,6 +133,9 @@ export class ModelGateway {
   private readonly ownsRegistry: boolean;
   private readonly ownsAiDecide: boolean;
   private readonly ownsSmartRouter: boolean;
+  private readonly chains: readonly RateLimitFallbackModel[];
+  private readonly eventFeed: ModelGatewayEvents;
+  private readonly rateLimitFallbackRules: RateLimitFallbackRules;
   private closing?: Promise<void>;
 
   constructor(options: ModelGatewayOptions = {}, registry?: ModelRegistry) {
@@ -131,9 +144,14 @@ export class ModelGateway {
     this.ownsSmartRouter = options.smartRouterService === undefined;
     this.primaryProfile = options.profiles?.[0];
     this.profileFallback =
-      options.profiles && options.profiles.length > 1
+      options.profiles && options.profiles.length > 0
         ? new ProfileFallback(options.profiles)
         : undefined;
+    this.chains = parseRateLimitFallbackModels(options.rateLimitFallbackModel);
+    this.rateLimitFallbackRules = RateLimitFallbackRulesSchema.parse(
+      options.rateLimitFallbackRules,
+    );
+    this.eventFeed = new ModelGatewayEvents(options.events ?? false);
     const registryOptions: ModelRegistryOptions = {
       ...(options.cacheTtlMs !== undefined ? { ttlMs: options.cacheTtlMs } : {}),
       ...(options.overrides ? { overrides: options.overrides } : {}),
@@ -187,8 +205,19 @@ export class ModelGateway {
       Promise.resolve().then(() => {
         return this.ownsRegistry ? this.registry.close?.() : undefined;
       }),
+      Promise.resolve().then(() => this.eventFeed.close()),
     ]).then(() => undefined);
     return this.closing;
+  }
+
+  /** True when the memory-only event feed is enabled. */
+  get eventsEnabled(): boolean {
+    return this.eventFeed.enabled;
+  }
+
+  /** Observe privacy-bounded process-local gateway events. */
+  subscribe(listener: ModelGatewayEventListener): () => void {
+    return this.eventFeed.subscribe(listener);
   }
 
   /** Return the live OpenAI model list, including direct catalog records when requested. */
@@ -237,7 +266,7 @@ export class ModelGateway {
     }
     logger.debug("listed models", { codex, count: targets.length });
     const payload = listModelsPayload(
-      targets,
+      [...targets, ...(await this.chainTargets(targets))],
       codex,
       query !== undefined && query.length > 0,
       this.preferSystemModels,
@@ -279,6 +308,16 @@ export class ModelGateway {
       stream: requestBody.stream === true,
     });
     const features = requestedFeatures(requestBody);
+    const chain = selection.model ? this.chain(selection.model) : undefined;
+    if (chain && protocol === "openai-embeddings") {
+      throw new ModelGatewayError(
+        400,
+        "Rate-limit fallback models are available only for chat requests",
+      );
+    }
+    if (chain) {
+      return this.inferChain(chain, protocol, requestBody, headers, signal, normalized);
+    }
     if ((selection.smartRouter || selection.aiDecide) && protocol === "openai-embeddings") {
       throw new ModelGatewayError(
         400,
@@ -437,6 +476,335 @@ export class ModelGateway {
       ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
     });
   }
+
+  private chain(model: string): RateLimitFallbackModel | undefined {
+    const normalized = model
+      .trim()
+      .replace(/^(?:dbx|databricks)\//i, "")
+      .toLowerCase();
+    return this.chains.find((chain) => chain.name.toLowerCase() === normalized);
+  }
+
+  private async chainTargets(targets: readonly ModelTarget[]): Promise<ModelTarget[]> {
+    const result: ModelTarget[] = [];
+    for (const chain of this.chains) {
+      if (targets.some((target) => target.id.toLowerCase() === chain.name.toLowerCase())) {
+        throw new ModelGatewayError(
+          409,
+          `Rate-limit fallback model collides with a concrete model: ${chain.name}`,
+        );
+      }
+      const members = await this.resolveChainMembers(chain);
+      const capabilities = members.map((member) => member.capabilities);
+      const reasoningEfforts = members[0]!.reasoningEfforts.filter((effort) =>
+        members.every((member) => member.reasoningEfforts.includes(effort)),
+      );
+      result.push({
+        id: chain.name,
+        aliases: [chain.name, `dbx/${chain.name}`, `databricks/${chain.name}`],
+        displayName: chain.name,
+        capabilities: {
+          responses: capabilities.every((value) => value.responses),
+          openResponses: capabilities.every((value) => value.openResponses),
+          chat: true,
+          anthropic: capabilities.every((value) => value.anthropic),
+          embeddings: false,
+          aiGatewayCodex: capabilities.every((value) => value.aiGatewayCodex),
+          tools: capabilities.every((value) => value.tools),
+          reasoning: reasoningEfforts.length > 0,
+          streaming: capabilities.every((value) => value.streaming),
+          parallelTools: capabilities.every((value) => value.parallelTools),
+          customTools: capabilities.every((value) => value.customTools),
+          structuredOutput: capabilities.every((value) => value.structuredOutput),
+          webSearch: capabilities.every((value) => value.webSearch),
+          imageInput: capabilities.every((value) => value.imageInput),
+          applyPatch: capabilities.every((value) => value.applyPatch),
+        },
+        reasoningEfforts,
+      });
+    }
+    return result;
+  }
+
+  private async resolveChainMembers(chain: RateLimitFallbackModel): Promise<ModelTarget[]> {
+    const members: ModelTarget[] = [];
+    const ids = new Set<string>();
+    for (const query of chain.members) {
+      const target = await this.registry.resolve(query);
+      if (!target) {
+        throw new ModelGatewayError(404, `Model not found in chain ${chain.name}: ${query}`);
+      }
+      if (!target.capabilities.chat || target.capabilities.embeddings) {
+        throw new ModelGatewayError(
+          400,
+          `Chain ${chain.name} member is not a chat model: ${query}`,
+        );
+      }
+      if (ids.has(target.id)) {
+        throw new ModelGatewayError(
+          400,
+          `Chain ${chain.name} resolves duplicate member: ${target.id}`,
+        );
+      }
+      ids.add(target.id);
+      members.push(target);
+    }
+    return members;
+  }
+
+  private async inferChain(
+    chain: RateLimitFallbackModel,
+    protocol: ClientProtocol,
+    requestBody: Readonly<Record<string, unknown>>,
+    headers: Headers,
+    signal: AbortSignal,
+    normalized: { readonly duplicateItems: number; readonly duplicateTools: number },
+  ): Promise<Response> {
+    const started = performance.now();
+    const requestId = crypto.randomUUID();
+    this.eventFeed.publish({ type: "request.started", requestId, model: chain.name });
+    const members = await this.resolveChainMembers(chain);
+    const features = requestedFeatures(requestBody);
+    let earliest: number | undefined;
+    let attempt = 0;
+    for (let rung = 0; rung < members.length; rung += 1) {
+      if (rung > 0 && !this.rateLimitFallbackRules.flow.fallbackModels) break;
+      if (signal.aborted) throw signal.reason ?? new Error("Model request aborted");
+      const target = members[rung]!;
+      let route: GatewayRoute;
+      try {
+        route = resolveRoute({
+          clientProtocol: protocol,
+          requestedModel: target.id,
+          originator: headers.get("originator") ?? undefined,
+          preferSystemModels: this.preferSystemModels,
+          features,
+          target,
+        });
+      } catch (error) {
+        if (error instanceof UnsupportedGatewayFeatureError) continue;
+        throw error;
+      }
+      const temperatureBody = adaptInferenceTemperature(target.endpoint ?? target.id, requestBody);
+      const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
+      const send = async (profile?: ModelGatewayProfile, profileIndex = 0): Promise<Response> => {
+        attempt += 1;
+        let response = await this.forwardChainAttempt(
+          route,
+          adapted.body,
+          headers,
+          signal,
+          profile,
+        );
+        const retryBody = await learnAndAdaptReasoningRetry({
+          model: target.id,
+          body: temperatureBody,
+          response,
+          previousWireEffort: adapted.wireEffort,
+          allowChatToolNoneFallback:
+            route.upstreamProtocol === "databricks-chat" && !target.capabilities.responses,
+        });
+        if (retryBody) {
+          await response.body?.cancel().catch(() => undefined);
+          response = await this.forwardChainAttempt(route, retryBody, headers, signal, profile);
+        }
+        this.eventFeed.publish({
+          type: "attempt.completed",
+          requestId,
+          model: safeModelLabel(target),
+          profileIndex,
+          status: response.status,
+          attempt,
+        });
+        return response;
+      };
+      const result = this.profileFallback
+        ? await this.profileFallback.requestAvailable(
+            route.upstreamModel,
+            signal,
+            (profile, index) => send(profile, index),
+            {
+              profiles: this.rateLimitFallbackRules.flow.fallbackProfiles
+                ? this.profileFallback.profiles
+                : this.profileFallback.profiles.slice(0, 1),
+              skipCooling: this.rateLimitFallbackRules.flow.skipCooling,
+              cooldownPolicy: (profile) =>
+                this.cooldownPolicy(target.id, chain.members[rung]!, profile),
+              onCooldown: ({ profileIndex, retryAfterMs }) =>
+                this.eventFeed.publish({
+                  type: "cooldown.changed",
+                  requestId,
+                  model: safeModelLabel(target),
+                  profileIndex,
+                  retryAfterMs,
+                }),
+            },
+          )
+        : { response: await send(), profileIndex: 0, exhausted: false };
+      if (result.response && result.response.status !== 429) {
+        const response = await this.finishChainResponse(
+          result.response,
+          route,
+          chain.name,
+          target.id,
+          rung,
+          normalized,
+        );
+        this.eventFeed.publish({
+          type: "request.completed",
+          requestId,
+          model: safeModelLabel(target),
+          status: response.status,
+          outcome: response.ok ? "success" : "error",
+          durationMs: performance.now() - started,
+        });
+        return response;
+      }
+      if (result.retryAfterMs !== undefined) {
+        earliest =
+          earliest === undefined ? result.retryAfterMs : Math.min(earliest, result.retryAfterMs);
+      }
+      await result.response?.body?.cancel().catch(() => undefined);
+      if (rung + 1 < members.length && this.rateLimitFallbackRules.flow.fallbackModels) {
+        logger.warn("rate-limit fallback model moved", {
+          chain: chain.name,
+          from: target.id,
+          to: members[rung + 1]!.id,
+        });
+        this.eventFeed.publish({
+          type: "chain.moved",
+          requestId,
+          chain: chain.name,
+          from: rung,
+          to: rung + 1,
+          reason: "rate-limit",
+        });
+      }
+    }
+    const retryAfter = Math.max(1, Math.ceil((earliest ?? 15_000) / 1_000));
+    this.eventFeed.publish({
+      type: "request.completed",
+      requestId,
+      model: chain.name,
+      status: 429,
+      outcome: "error",
+      durationMs: performance.now() - started,
+    });
+    throw new ModelGatewayError(
+      429,
+      `Every member of ${chain.name} is rate limited`,
+      "rate_limit_exhausted",
+      { "retry-after": String(retryAfter) },
+    );
+  }
+
+  private cooldownPolicy(
+    resolvedModel: string,
+    memberQuery: string,
+    profile: ModelGatewayProfile,
+  ): RateLimitCooldownPolicy {
+    return resolveRateLimitCooldownPolicy(
+      this.rateLimitFallbackRules,
+      resolvedModel,
+      memberQuery,
+      profile.profile,
+    );
+  }
+
+  private forwardChainAttempt(
+    route: GatewayRoute,
+    body: Readonly<Record<string, unknown>>,
+    headers: Headers,
+    signal: AbortSignal,
+    profile?: ModelGatewayProfile,
+  ): Promise<Response> {
+    if (route.upstreamProtocol === "ai-sdk") {
+      return translateGatewayRequest(route, body, signal, {
+        ...(profile ? { client: profile.client } : {}),
+        ...(profile && this.profileFallback
+          ? { fetch: this.profileFallback.fetchFor(profile) }
+          : {}),
+      });
+    }
+    return fetchDatabricks({
+      route,
+      body,
+      headers,
+      signal,
+      ...(profile ? { client: profile.client } : {}),
+    });
+  }
+
+  private async finishChainResponse(
+    response: Response,
+    route: GatewayRoute,
+    chain: string,
+    selected: string,
+    rung: number,
+    normalized: { readonly duplicateItems: number; readonly duplicateTools: number },
+  ): Promise<Response> {
+    const repaired =
+      route.upstreamProtocol === "ai-sdk"
+        ? response
+        : await repairDatabricksResponse(route, response);
+    const forwarded =
+      route.upstreamProtocol === "ai-sdk"
+        ? new Headers(repaired.headers)
+        : gatewayResponseHeaders(repaired.headers);
+    forwarded.set("x-dbx-tools-upstream", route.upstreamProtocol);
+    forwarded.set("x-dbx-tools-rate-limit-chain", chain);
+    forwarded.set("x-dbx-tools-selected-model", selected);
+    forwarded.set("x-dbx-tools-chain-rung", String(rung));
+    applyRequestStatsHeaders(forwarded, normalized);
+    return new Response(repaired.body, {
+      status: repaired.status,
+      statusText: repaired.statusText,
+      headers: forwarded,
+    });
+  }
+}
+
+/** Resolve global, profile, model, and exact-target cooldown fields in precedence order. */
+export function resolveRateLimitCooldownPolicy(
+  rules: RateLimitFallbackRules,
+  resolvedModel: string,
+  memberQuery: string,
+  profile?: string,
+): RateLimitCooldownPolicy {
+  const profileName = profile ?? "default";
+  const modelPolicy = rules.models[resolvedModel] ?? rules.models[memberQuery] ?? {};
+  const target = [...rules.targets]
+    .reverse()
+    .find(
+      (candidate) =>
+        candidate.profile === profileName &&
+        (candidate.model === resolvedModel || candidate.model === memberQuery),
+    );
+  const resolved = {
+    ...rules.cooldown,
+    ...(rules.profiles[profileName] ?? {}),
+    ...modelPolicy,
+    ...(target?.cooldown ?? {}),
+  };
+  if (resolved.minimumMs > resolved.maximumMs) {
+    throw new RangeError(
+      `Resolved cooldown minimumMs exceeds maximumMs for ${resolvedModel} on ${profileName}`,
+    );
+  }
+  return resolved;
+}
+
+function safeModelLabel(target: ModelTarget): string {
+  return target.endpoint?.modelSource === "custom" ? `custom-${shortHash(target.id)}` : target.id;
+}
+
+function shortHash(value: string): string {
+  let hash = 2166136261;
+  for (const code of new TextEncoder().encode(value)) {
+    hash ^= code;
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
 function requestStatsHeaders(stats: GatewayRequestStats): Readonly<Record<string, string>> {
