@@ -40,7 +40,7 @@ import {
   Columns3Icon,
   FilterIcon,
   GripVerticalIcon,
-  RotateCcwIcon,
+  EraserIcon,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -74,7 +74,29 @@ export interface DataTableFilterOption {
 /** Header filter rendered for a column. */
 export type DataTableHeaderFilter =
   | { type: "multi-select"; options: readonly DataTableFilterOption[] }
-  | { type: "number" | "text"; placeholder?: string };
+  | { type: "number" | "text"; placeholder?: string }
+  | { type: "date"; missingLabel?: string; undatedLabel?: string };
+
+/** Inclusive calendar-date range plus optional missing/undated values (union). */
+export interface DataTableDateFilterValue {
+  from?: string;
+  to?: string;
+  includeMissing?: boolean;
+  includeUndated?: boolean;
+}
+
+/** `null` is missing; an empty string is present with an unavailable date. */
+export function matchesDataTableDateFilter(value: string | null, filter: DataTableDateFilterValue | undefined): boolean {
+  if (!filter || !(filter.from || filter.to || filter.includeMissing || filter.includeUndated)) return true;
+  if (value === null) return Boolean(filter.includeMissing);
+  if (!value || !Number.isFinite(Date.parse(value))) return Boolean(filter.includeUndated);
+  if (!filter.from && !filter.to) return false;
+  const parsed = new Date(value);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : [
+    parsed.getFullYear(), String(parsed.getMonth() + 1).padStart(2, "0"), String(parsed.getDate()).padStart(2, "0"),
+  ].join("-");
+  return (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
+}
 
 /** Optional metadata understood by {@link DataTable}. */
 export interface DataTableColumnMeta {
@@ -227,9 +249,14 @@ function HeaderFilter<TData extends RowData>({
   const selected = Array.isArray(current) ? current.map(String) : [];
   const textLabel = labelText(label, column.id);
   const placeholder =
-    filter.type === "multi-select"
+    filter.type === "multi-select" || filter.type === "date"
       ? undefined
       : (filter.placeholder ?? `Filter ${textLabel.toLocaleLowerCase()}`);
+
+  const dateFilter = (current ?? {}) as DataTableDateFilterValue;
+  const setDate = (next: DataTableDateFilterValue) => column.setFilterValue(
+    next.from || next.to || next.includeMissing || next.includeUndated ? next : undefined,
+  );
 
   return (
     <DropdownMenu>
@@ -251,9 +278,35 @@ function HeaderFilter<TData extends RowData>({
         className="dbx-data-table__filter-menu"
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        <DropdownMenuLabel>Filter {label}</DropdownMenuLabel>
+        <div className="flex items-center justify-between gap-2">
+          <DropdownMenuLabel>Filter {label}</DropdownMenuLabel>
+          <Button variant="ghost" size="sm" aria-label={`Reset ${textLabel} filter`}
+            title={`Reset ${textLabel} filter`} disabled={!column.getIsFiltered()}
+            onClick={() => column.setFilterValue(undefined)}>
+            <EraserIcon aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
         <DropdownMenuSeparator />
-        {filter.type === "multi-select" ? (
+        {filter.type === "date" ? (
+          <div className="dbx-data-table__filter-control" onKeyDown={(event) => event.stopPropagation()}>
+            {(["from", "to"] as const).map((bound) => <label key={bound} className="block text-sm">
+              {bound === "from" ? "From" : "Through"}
+              <Input type="date" aria-label={`${textLabel} ${bound === "from" ? "from" : "through"}`}
+                value={dateFilter[bound] ?? ""}
+                onChange={(event) => setDate({ ...dateFilter, [bound]: event.target.value || undefined })} />
+            </label>)}
+            {filter.missingLabel ? <DropdownMenuCheckboxItem
+              checked={Boolean(dateFilter.includeMissing)} onSelect={(event) => event.preventDefault()}
+              onCheckedChange={(checked) => setDate({ ...dateFilter, includeMissing: Boolean(checked) })}>
+              {filter.missingLabel}
+            </DropdownMenuCheckboxItem> : null}
+            {filter.undatedLabel ? <DropdownMenuCheckboxItem
+              checked={Boolean(dateFilter.includeUndated)} onSelect={(event) => event.preventDefault()}
+              onCheckedChange={(checked) => setDate({ ...dateFilter, includeUndated: Boolean(checked) })}>
+              {filter.undatedLabel}
+            </DropdownMenuCheckboxItem> : null}
+          </div>
+        ) : filter.type === "multi-select" ? (
           <div className="dbx-data-table__filter-options">
             {filter.options.map((option) => (
               <DropdownMenuCheckboxItem
@@ -288,16 +341,6 @@ function HeaderFilter<TData extends RowData>({
             />
           </div>
         )}
-        <div className="dbx-data-table__filter-footer">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!column.getIsFiltered()}
-            onClick={() => column.setFilterValue(undefined)}
-          >
-            Clear
-          </Button>
-        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -771,8 +814,8 @@ export function DataTable<TData extends RowData>({
             </DropdownMenu>
           ) : null}
           {showReset ? (
-            <Button variant="ghost" size="sm" onClick={reset}>
-              <RotateCcwIcon aria-hidden="true" /> Reset
+            <Button variant="ghost" size="sm" onClick={reset} aria-label="Reset table" title="Reset table filters and layout">
+              <EraserIcon aria-hidden="true" /> Reset
             </Button>
           ) : null}
         </div>

@@ -6,5 +6,5 @@ export * as dataTableState from "./src/table/react/data-table-state.ts";
 export * as dataTable from "./src/table/react/data-table.tsx";
 export { DataTableStateSnapshotSchema, defaultDataTablePersistedFields, readDataTableState, mergeDataTableColumnOrder, writeDataTableState, clearDataTableState, dataTableBrowserStorage, dataTableBrowserFileSystem } from "./src/table/react/data-table-state.ts";
 export type { DataTableStorage, DataTablePersistedField, DataTableStateSnapshot, DataTablePersistence } from "./src/table/react/data-table-state.ts";
-export { DataTable } from "./src/table/react/data-table.tsx";
-export type { DataTableFilterOption, DataTableHeaderFilter, DataTableColumnMeta, DataTableInitialState, DataTableProps, ColumnDef, ColumnFiltersState, ColumnOrderState, ColumnSizingState, OnChangeFn, SortingState, VisibilityState } from "./src/table/react/data-table.tsx";
+export { matchesDataTableDateFilter, DataTable } from "./src/table/react/data-table.tsx";
+export type { DataTableFilterOption, DataTableHeaderFilter, DataTableDateFilterValue, DataTableColumnMeta, DataTableInitialState, DataTableProps, ColumnDef, ColumnFiltersState, ColumnOrderState, ColumnSizingState, OnChangeFn, SortingState, VisibilityState } from "./src/table/react/data-table.tsx";

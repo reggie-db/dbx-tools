@@ -96,3 +96,62 @@ not a reason to relax tool validation or replace the native client.
 - Verify a complete authoring turn with the same model after workspace token
   limits permit it. Do not retry expensive generation merely to repeat a
   quota failure.
+
+## Anthropic turn and model-step ceiling
+
+The December 8 screenshot showing 31 activity steps and three issues matches
+the saved `create an anthropic slide deck` turn in thread
+`5a74c089-4bd1-4564-ac92-fbb65e93e5fe`. Native memory history contains 31 tool
+invocations and 24 `step-start` separators after the initial tool-bearing
+segment, consistent with the host's 25-model-step ceiling. The final action
+creates another slide without a concluding answer. Persisted message history
+does not include the native run's stop cause, so the ceiling is a supported
+explanation rather than a directly observed `max_steps` termination event.
+
+Phoenix verification queried every listed project (`default`,
+`dbx-tools-js-demo`, and `dbx-tools-appkit-demo`) for spans between
+2026-12-08 04:14 and 04:30 UTC, covering the saved turn. All three returned
+zero spans with no further page. The latest span in `default` starts at
+04:03:06 UTC, before the turn. Phoenix therefore cannot establish whether the
+25-step default actually terminated this historical run.
+
+The three displayed issues are two `deck_logo_insert` calls and one
+`deck_get_slide` call, each failing with
+`items value must be ["object","boolean"]`. A later `deck_update_slide`
+result also contains `error: true` and a schema-compilation failure for
+array-valued tuple `items`. These errors match the dialect defect above;
+they are not tool-budget or provider rate-limit errors.
+
+The installed Mastra core 1.86.0 and MCP 2.11.0 expose per-run `maxSteps` and
+`stopWhen`, but no per-tool non-counting annotation. The presentation plugin's
+streaming metadata excludes tools from Code Mode; it does not change model-step
+accounting. Arbitrary MCP `_meta` keys have no budget effect unless a host
+implements that behavior.
+
+Preserve the upstream schema dialect first. If complete authoring still needs
+more model iterations, use the existing bounded `agentMaxSteps` host option
+after measuring a successful turn. Do not invent non-counting metadata, disable
+canonical validation, or remove the finite iteration guard.
+
+### Narrow options
+
+- Prefer existing native authoring granularity once schema hydration works:
+  `deck_insert_slide` accepts a complete slide, avoiding a placeholder creation
+  followed by multiple block writes; `deck_update_slide` accepts a mutation
+  list for one slide and one base revision. The observed turn attempted the
+  latter but its schema failed compilation. These tools can reduce both tool
+  calls and sequential model steps without increasing a host-wide budget.
+- A higher finite `maxSteps` can instead be set on a dedicated presentation
+  agent or presentation run through native Mastra options. A `stopWhen`
+  condition does not override a lower `maxSteps`; both must permit continued
+  execution. Increasing only this workflow's budget preserves limits on
+  unrelated root-chat tasks, but costs more model calls and does not repair
+  schema failures.
+- The inspected MCP catalog has no general deck-wide mutation-batch tool.
+  Add one at the native Turboslide action owner only if complete-slide inserts
+  and per-slide mutation lists remain insufficient. Keep canonical validation
+  and revision-conflict handling there. Parallel independent writes against
+  the same base revision are not a substitute for a native atomic batch.
+
+No agent wiring or execution budget was changed: this run lacks the trace
+evidence needed to justify a presentation-scoped budget override.

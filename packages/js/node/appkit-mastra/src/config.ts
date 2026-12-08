@@ -540,21 +540,18 @@ export interface MastraPluginConfig extends BasePluginConfig {
    */
   genieSpaceCacheTtlMs?: number;
   /**
-   * Maximum LLM steps each agent gets per turn. One step = one
-   * round-trip to the underlying model (a tool call consumes a
-   * step, the final-text reply consumes one too). Applies to
-   * every agent registered through {@link MastraPluginConfig.agents}
-   * - per-agent overrides aren't surfaced yet because the same
-   * ceiling has been sufficient across every workload we've run.
+   * Maximum model steps each agent gets per turn. A step is one
+   * model call plus all tools it calls; parallel tool calls do not
+   * each consume a separate step. A final-text model call also counts.
+   * Applies to every agent registered through
+   * {@link MastraPluginConfig.agents}; per-agent overrides are not surfaced.
    *
    * Defaults to {@link DEFAULT_AGENT_MAX_STEPS} (25), sized to fit
    * a decomposed Genie turn (grounding + several `ask_genie` calls
    * + `prepare_chart` per dataset + the final-text reply) with
    * headroom for the model to chain a couple of follow-ups before
-   * answering. Mastra's own `agent.generate` default of 5 would
-   * cut multi-step orchestration off after 2-3 tool calls, so
-   * explicitly raising the ceiling here is what lets the
-   * agent-mode loop play out.
+   * answering. Mastra's own default is 5 model steps when neither
+   * `maxSteps` nor `stopWhen` is set.
    *
    * Lower when an unusually slow or expensive model makes long
    * turns unaffordable; raise for exploratory workloads that need
@@ -872,7 +869,7 @@ export const MASTRA_CONFIG_SCHEMA: ConfigSchema = {
     agentMaxSteps: {
       type: "number",
       description:
-        "Maximum LLM steps each agent gets per turn (a tool call and the final reply each consume one). Defaults to 25.",
+        "Maximum model steps each agent gets per turn. A step is one model call plus all tools it calls, not one step per tool call. Defaults to 25.",
     },
     followUpSuggestions: {
       type: ["boolean", "string", "object"],
