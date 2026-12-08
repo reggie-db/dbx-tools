@@ -150,6 +150,7 @@ export async function runPythonNodeBindings(
   const shimEntry = "dbx-tools:python-entry";
   const functionOverrideNamespace = "dbx-tools-function-override";
   const runtimeBuiltins = new Set([
+    "async_hooks",
     "child_process",
     "crypto",
     "fs",

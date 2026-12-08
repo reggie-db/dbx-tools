@@ -107,7 +107,7 @@
     },
     {
       "name": "projen",
-      "version": "^0.105.14",
+      "version": "0.105.14",
       "type": "build"
     },
     {

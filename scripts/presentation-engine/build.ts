@@ -76,7 +76,7 @@ try {
         zod: "4.6.7",
       },
       peerDependencies: {
-        "@dbx-tools/presentation-engine-schema": version,
+        "@dbx-tools/presentation-engine-schema": "workspace:*",
         react: "^19.0.0",
         "react-dom": "^19.0.0",
       },

@@ -32,7 +32,9 @@
     "moduleResolution": "bundler",
     "skipLibCheck": true,
     "noEmit": true,
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "incremental": true,
+    "tsBuildInfoFile": "../.tmp/tsbuildinfo/projen.tsbuildinfo"
   },
   "include": [
     "src/**/*.ts",

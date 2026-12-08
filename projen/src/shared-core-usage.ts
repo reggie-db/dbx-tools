@@ -65,6 +65,9 @@ async function sourceFiles(root: string, includeGenerated: boolean): Promise<str
     "**/node_modules/**",
     "**/lib/**",
     "**/.docs-build/**",
+    // Declaration artifacts describe external or generated APIs; they are not
+    // executable local helper implementations.
+    "**/*.d.ts",
     // Bundled PythonMonkey runtimes inline shared-core; they are not local copies.
     "**/node_runtime/runtime.js",
     "**/_runtime.js",

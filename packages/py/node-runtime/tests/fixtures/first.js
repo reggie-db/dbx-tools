@@ -61,6 +61,16 @@ module.exports = {
       keys: [...headers.keys()],
     };
   },
+  asyncLocalStorageBehaves: async () => {
+    const { AsyncLocalStorage } =
+      globalThis[Symbol.for("@dbx-tools/node-runtime/runtime")].modules["node:async_hooks"];
+    const storage = new AsyncLocalStorage();
+    const inside = await storage.run("scope", async () => {
+      await Promise.resolve();
+      return storage.getStore();
+    });
+    return { inside, outside: storage.getStore() ?? null };
+  },
   requestBehaves: () => {
     const request = new Request("https://example.com/data", {
       method: "post",

@@ -89,6 +89,16 @@ def test_shared_runtime_and_bundle_registry() -> None:
     }
 
 
+@pytest.mark.asyncio
+async def test_async_local_storage_retains_store_across_await() -> None:
+    fixture = load_bundle(FIXTURES / "first.js", bundle_id="first")
+
+    assert await fixture._exports["asyncLocalStorageBehaves"]() == {
+        "inside": "scope",
+        "outside": null,
+    }
+
+
 def test_read_file_sync_missing_is_enoent() -> None:
     missing = str(Path("/no/such/dbx-tools/model-catalog.json"))
     try:
