@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { createWorkspaceClient } from "@databricks/appkit";
 
 import {
+  isProfileUnavailableError,
   modelGatewayRateLimit,
   ProfileFallback,
   observeProfileAttempt,
@@ -522,7 +523,95 @@ describe("model gateway profile fallback", () => {
     release();
     assert.equal((await probe).response?.status, 200);
   });
+
+  it("moves to the next profile when a credential fails before any response", async () => {
+    let now = 0;
+    const fallback = new ProfileFallback([profile("PRIMARY"), profile("SECONDARY")], {
+      now: () => now,
+    });
+    const sent: string[] = [];
+    const send = async ({ profile: name }: ModelGatewayProfile) => {
+      sent.push(name!);
+      if (name === "PRIMARY") throw authError("refresh token is invalid");
+      return Response.json({ ok: true });
+    };
+
+    const first = await fallback.requestAvailable("model", signal(), send);
+    assert.equal(first.response?.status, 200);
+    assert.equal(first.profileIndex, 1);
+
+    // The failed profile is skipped while it cools, then tried again.
+    await fallback.requestAvailable("model", signal(), send);
+    now = 60_000;
+    await fallback.requestAvailable("model", signal(), send);
+    assert.deepEqual(sent, ["PRIMARY", "SECONDARY", "SECONDARY", "PRIMARY", "SECONDARY"]);
+  });
+
+  it("surfaces the credential failure when no profile can serve the request", async () => {
+    const failure = authError("refresh token is invalid");
+    const fallback = new ProfileFallback([profile("PRIMARY"), profile("SECONDARY")]);
+    await assert.rejects(
+      fallback.request("model", signal(), async () => {
+        throw failure;
+      }),
+      (error) => error === failure,
+    );
+    // Both profiles are cooling after the failure, so a later request fails fast
+    // with the same cause instead of renewing the dead credential again.
+    await assert.rejects(
+      fallback.request("model", signal(), async () => {
+        throw new Error("must not retry a cooling profile");
+      }),
+      (error) => error === failure,
+    );
+  });
+
+  it("treats a credential lock timeout as a profile failure", async () => {
+    const fallback = new ProfileFallback([profile("PRIMARY"), profile("SECONDARY")]);
+    const result = await fallback.requestAvailable("model", signal(), async ({ profile: name }) => {
+      if (name === "PRIMARY") throw new DOMException("Timed out waiting for lock", "TimeoutError");
+      return Response.json({ ok: true });
+    });
+    assert.equal(result.profileIndex, 1);
+  });
+
+  it("does not retry request errors or aborted attempts on another profile", async () => {
+    const fallback = new ProfileFallback([profile("PRIMARY"), profile("SECONDARY")]);
+    const invalid = new TypeError("invalid request body");
+    const sent: string[] = [];
+    await assert.rejects(
+      fallback.requestAvailable("model", signal(), async ({ profile: name }) => {
+        sent.push(name!);
+        throw invalid;
+      }),
+      (error) => error === invalid,
+    );
+
+    const controller = new AbortController();
+    await assert.rejects(
+      fallback.requestAvailable("model", controller.signal, async ({ profile: name }) => {
+        sent.push(name!);
+        controller.abort(new Error("client went away"));
+        throw authError("aborted while waiting");
+      }),
+      /aborted while waiting/,
+    );
+    assert.deepEqual(sent, ["PRIMARY", "PRIMARY"]);
+  });
+
+  it("recognizes profile failures through wrapped causes", () => {
+    const refused = Object.assign(new Error("connect failed"), { code: "ECONNREFUSED" });
+    assert.equal(isProfileUnavailableError(new Error("fetch failed", { cause: refused })), true);
+    assert.equal(isProfileUnavailableError(authError("no token")), true);
+    assert.equal(isProfileUnavailableError(new Error("bad request")), false);
+    assert.equal(isProfileUnavailableError("not an error"), false);
+  });
 });
+
+/** Same name as `@dbx-tools/auth`'s internal `AuthError`, which is not exported. */
+function authError(message: string): Error {
+  return Object.assign(new Error(message), { name: "AuthError" });
+}
 
 function profile(
   name: string,

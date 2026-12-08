@@ -28,7 +28,7 @@ import {
 
 interface WorkspaceCallContext {
   origin(): Promise<string>;
-  headers(): Promise<Readonly<Record<string, string>>>;
+  headers(signal?: AbortSignal): Promise<Readonly<Record<string, string>>>;
 }
 
 interface WorkspaceFetchState {
@@ -103,7 +103,7 @@ async function createAuthenticatedWorkspaceClient(
   const origin = workspaceOrigin(auth.host);
   return wrapWorkspaceClient(client, {
     origin: () => Promise.resolve(origin),
-    headers: () => auth.headers(),
+    headers: (signal) => auth.headers(signal ? { signal } : {}),
   });
 }
 
@@ -181,7 +181,7 @@ async function authenticatedFetch(
 
   const headers = new Headers(request.headers);
   let changed = false;
-  for (const [name, value] of Object.entries(await context.headers())) {
+  for (const [name, value] of Object.entries(await context.headers(request.signal))) {
     if (headers.get(name) !== value) {
       headers.set(name, value);
       changed = true;

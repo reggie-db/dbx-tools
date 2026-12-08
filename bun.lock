@@ -404,19 +404,10 @@
       "version": "0.11.41",
       "dependencies": {
         "@databricks/appkit": "catalog:",
-        "@dbx-tools/appkit": "workspace:*",
-        "@dbx-tools/appkit-mastra": "workspace:*",
-        "@dbx-tools/cache": "workspace:*",
-        "@dbx-tools/presentation": "workspace:*",
-        "@dbx-tools/shared-core": "workspace:*",
         "@dbx-tools/shared-presentation": "workspace:*",
-        "@mastra/core": "catalog:",
-        "@mastra/mcp": "catalog:",
-        "zod": "catalog:",
+        "http-proxy-3": "^1.23.3",
       },
       "devDependencies": {
-        "@dbx-tools/shared-fs": "workspace:*",
-        "@dbx-tools/ui-presentation": "workspace:*",
         "@types/node": "catalog:",
         "typescript": "^5.9.3",
       },
@@ -770,26 +761,6 @@
         "@databricks/appkit",
       ],
     },
-    "packages/js/node/presentation": {
-      "name": "@dbx-tools/presentation",
-      "version": "0.11.41",
-      "dependencies": {
-        "@dbx-tools/core": "workspace:*",
-        "@dbx-tools/postgres": "workspace:*",
-        "@dbx-tools/presentation-engine-schema": "workspace:*",
-        "@dbx-tools/shared-core": "workspace:*",
-        "@dbx-tools/shared-fs": "workspace:*",
-        "@dbx-tools/shared-presentation": "workspace:*",
-        "pg": "catalog:",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@dbx-tools/fs": "workspace:*",
-        "@types/node": "catalog:",
-        "@types/pg": "catalog:",
-        "typescript": "^5.9.3",
-      },
-    },
     "packages/js/node/search": {
       "name": "@dbx-tools/search",
       "version": "0.11.41",
@@ -1002,8 +973,6 @@
       "name": "@dbx-tools/shared-presentation",
       "version": "0.11.41",
       "dependencies": {
-        "@dbx-tools/presentation-engine-schema": "workspace:*",
-        "@dbx-tools/shared-core": "workspace:*",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -1126,13 +1095,10 @@
       "version": "0.11.41",
       "dependencies": {
         "@databricks/appkit-ui": "catalog:",
-        "@dbx-tools/presentation-engine-browser": "workspace:*",
         "@dbx-tools/shared-presentation": "workspace:*",
         "lucide-react": "catalog:",
-        "zod": "catalog:",
       },
       "devDependencies": {
-        "@modelcontextprotocol/ext-apps": "catalog:",
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",
         "react": "catalog:",
@@ -1175,26 +1141,6 @@
       },
       "peerDependencies": {
         "projen": "0.105.14",
-      },
-    },
-    "vendor/turboslide-engine/browser": {
-      "name": "@dbx-tools/presentation-engine-browser",
-      "version": "0.11.41",
-      "dependencies": {
-        "@paper-design/shaders": "0.0.78",
-        "zod": "4.6.7",
-      },
-      "peerDependencies": {
-        "@dbx-tools/presentation-engine-schema": "workspace:*",
-        "react": "^19.0.0",
-        "react-dom": "^19.0.0",
-      },
-    },
-    "vendor/turboslide-engine/schema": {
-      "name": "@dbx-tools/presentation-engine-schema",
-      "version": "0.11.41",
-      "dependencies": {
-        "zod": "4.6.7",
       },
     },
   },
@@ -1554,12 +1500,6 @@
     "@dbx-tools/path": ["@dbx-tools/path@workspace:packages/js/node/path"],
 
     "@dbx-tools/postgres": ["@dbx-tools/postgres@workspace:packages/js/node/postgres"],
-
-    "@dbx-tools/presentation": ["@dbx-tools/presentation@workspace:packages/js/node/presentation"],
-
-    "@dbx-tools/presentation-engine-browser": ["@dbx-tools/presentation-engine-browser@workspace:vendor/turboslide-engine/browser"],
-
-    "@dbx-tools/presentation-engine-schema": ["@dbx-tools/presentation-engine-schema@workspace:vendor/turboslide-engine/schema"],
 
     "@dbx-tools/projen": ["@dbx-tools/projen@workspace:projen"],
 
@@ -2086,8 +2026,6 @@
     "@oxc-project/runtime": ["@oxc-project/runtime@0.92.0", "", {}, "sha512-Z7x2dZOmznihvdvCvLKMl+nswtOSVxS2H2ocar+U9xx6iMfTp0VGIrX6a4xB1v80IwOPC7dT1LXIJrY70Xu3Jw=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.90.0", "", {}, "sha512-fWvaufWUcLtm/OBKcNmxUkR0kQW5ZKAF0t03BXPqdzpxmnVCmSKzvUDRCOKnSagSfNzG/3ZdKpComH3GMy881g=="],
-
-    "@paper-design/shaders": ["@paper-design/shaders@0.0.78", "", {}, "sha512-xOxV7koSzzh47G34I7uE3MASzli28k6+V35dlVrjMu270SFs0t8zeb4F/XTUU0BOXoHqIjKiGu6DnqkxPlsTcw=="],
 
     "@peculiar/asn1-android": ["@peculiar/asn1-android@2.10.0", "", { "dependencies": { "@peculiar/asn1-schema": "^2.10.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-IHKdYL5MRW76DOQCv2HSE/vUMOf2jqH4E7yhtQYe/xx+RxpPiXfkUdhex0N4/s5crsnXCGftRNzy4RJn1s6CZA=="],
 

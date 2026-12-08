@@ -18,7 +18,8 @@ export class MemoryLockAdapter implements LockAdapter {
   readonly #states = new Map<string, MemoryLockState>();
   #sequence = 0;
 
-  acquire(key: string, timeoutMs?: number): Promise<string> {
+  acquire(key: string, timeoutMs?: number, signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const credential = credentialId(key);
     const state = this.#states.get(key);
     if (!state) {
@@ -30,24 +31,37 @@ export class MemoryLockAdapter implements LockAdapter {
     logger.debug("waiting for memory lock", { credential, timeoutMs });
     return new Promise<string>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
+      const cleanup = () => {
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      };
+      const withdraw = (error: unknown) => {
+        const index = state.queue.indexOf(waiter);
+        if (index >= 0) state.queue.splice(index, 1);
+        waiter.reject(error);
+      };
+      const onAbort = () => {
+        logger.debug("memory lock wait aborted", { credential });
+        withdraw(signal!.reason);
+      };
       const waiter: MemoryLockWaiter = {
         resolve: (lease) => {
-          if (timer) clearTimeout(timer);
+          cleanup();
           logger.debug("memory lock acquired", { credential });
           resolve(lease);
         },
         reject: (error) => {
-          if (timer) clearTimeout(timer);
+          cleanup();
           reject(error);
         },
       };
       state.queue.push(waiter);
+      signal?.addEventListener("abort", onAbort, { once: true });
       if (timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0) {
-        timer = setTimeout(() => {
-          const index = state.queue.indexOf(waiter);
-          if (index >= 0) state.queue.splice(index, 1);
-          waiter.reject(new Error(`Timed out waiting for lock ${key}`));
-        }, timeoutMs);
+        timer = setTimeout(
+          () => withdraw(new DOMException(`Timed out waiting for lock ${key}`, "TimeoutError")),
+          timeoutMs,
+        );
       }
     });
   }
@@ -99,8 +113,8 @@ export class MemoryCredentialStore implements CredentialStore {
     logger.debug("removed memory credential", { credential: credentialId(key) });
   }
 
-  acquireLock(key: string, timeoutMs?: number): Promise<string> {
-    return this.locks.acquire(key, timeoutMs);
+  acquireLock(key: string, timeoutMs?: number, signal?: AbortSignal): Promise<string> {
+    return this.locks.acquire(key, timeoutMs, signal);
   }
 
   releaseLock(lease: string): Promise<void> {

@@ -32,8 +32,6 @@
           "tsconfig.json",
           "packages/js/**/tsconfig.json",
           "projen/tsconfig.json",
-          "vendor/turboslide-engine/schema/tsconfig.json",
-          "vendor/turboslide-engine/browser/tsconfig.json",
           "packages/demo/tsconfig.client.json",
           "packages/demo/tsconfig.server.json"
         ],
@@ -53,8 +51,6 @@
     "packages/js/**/index*.ts",
     "**/src/generated/**",
     "projen/index*.ts",
-    "vendor/turboslide-engine/schema/index*.ts",
-    "vendor/turboslide-engine/browser/index*.ts",
     "packages/demo/index*.ts",
     "packages/demo/client/vite.config.ts",
     "**/dev.ts",
@@ -734,27 +730,6 @@
     },
     {
       "files": [
-        "packages/js/node/presentation/**/*.{ts,tsx}"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@dbx-tools/presentation",
-                  "@dbx-tools/presentation/**"
-                ],
-                "message": "Use relative imports within this package."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "packages/js/node/search/**/*.{ts,tsx}"
       ],
       "rules": {
@@ -1207,48 +1182,6 @@
                 "group": [
                   "@dbx-tools/projen",
                   "@dbx-tools/projen/**"
-                ],
-                "message": "Use relative imports within this package."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "vendor/turboslide-engine/schema/**/*.{ts,tsx}"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@dbx-tools/presentation-engine-schema",
-                  "@dbx-tools/presentation-engine-schema/**"
-                ],
-                "message": "Use relative imports within this package."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "vendor/turboslide-engine/browser/**/*.{ts,tsx}"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@dbx-tools/presentation-engine-browser",
-                  "@dbx-tools/presentation-engine-browser/**"
                 ],
                 "message": "Use relative imports within this package."
               }

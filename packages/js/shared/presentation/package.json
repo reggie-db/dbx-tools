@@ -1,6 +1,6 @@
 {
   "name": "@dbx-tools/shared-presentation",
-  "description": "Browser-safe presentation contracts and semantic layout definitions",
+  "description": "Browser-safe iframe and deck-list contracts for an external presentation host",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/reggie-db/dbx-tools.git",
@@ -22,8 +22,6 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@dbx-tools/presentation-engine-schema": "workspace:*",
-    "@dbx-tools/shared-core": "workspace:*",
     "zod": "catalog:"
   },
   "main": "index.ts",

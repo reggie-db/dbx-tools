@@ -327,15 +327,6 @@ packages/js/node/postgres/LICENSE
 packages/js/node/postgres/package.json
 packages/js/node/postgres/test/tsconfig.json
 packages/js/node/postgres/tsconfig.json
-packages/js/node/presentation/.gitattributes
-packages/js/node/presentation/.gitignore
-packages/js/node/presentation/.projen/deps.json
-packages/js/node/presentation/.projen/files.json
-packages/js/node/presentation/.projen/tasks.json
-packages/js/node/presentation/LICENSE
-packages/js/node/presentation/package.json
-packages/js/node/presentation/test/tsconfig.json
-packages/js/node/presentation/tsconfig.json
 packages/js/node/search/.gitattributes
 packages/js/node/search/.gitignore
 packages/js/node/search/.projen/deps.json
@@ -569,7 +560,6 @@ packages/js/node/model/index*.ts
 packages/js/node/model-protocol/index*.ts
 packages/js/node/path/index*.ts
 packages/js/node/postgres/index*.ts
-packages/js/node/presentation/index*.ts
 packages/js/node/search/index*.ts
 packages/js/node/tunnel/index*.ts
 packages/js/shared/appkit/index*.ts
@@ -593,5 +583,3 @@ packages/js/ui/lakebox/index*.ts
 packages/js/ui/mastra/index*.ts
 packages/js/ui/presentation/index*.ts
 projen/index*.ts
-vendor/turboslide-engine/schema/index*.ts
-vendor/turboslide-engine/browser/index*.ts

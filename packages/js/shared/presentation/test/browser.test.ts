@@ -1,54 +1,82 @@
-import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, expect, it } from "bun:test";
 import {
-  SavedPresentationsSchema,
-  presentationFileUrl,
-  presentationListUrl,
-  presentationPageUrl,
+  PresentationClientConfigSchema,
+  PresentationDecksSchema,
+  presentationDeckListUrl,
+  presentationFrameUrl,
+  presentationMcpTargetUrl,
+  presentationMcpUrl,
+  presentationServiceDeckListUrl,
+  presentationServiceMcpUrl,
 } from "../src/browser.ts";
 
-describe("saved presentation links", () => {
-  it("uses the chosen ID for both viewing and exporting", () => {
-    const id = "another-saved-deck";
-    assert.equal(
-      presentationFileUrl(id, "html"),
-      "/api/presentation/saved/another-saved-deck/html",
-    );
-    assert.equal(presentationFileUrl(id, "pdf"), "/api/presentation/saved/another-saved-deck/pdf");
-    assert.equal(new URL(presentationPageUrl(id), "http://localhost").searchParams.get("id"), id);
-  });
-
-  it("honors the host API mount and saved revision", () => {
-    assert.equal(presentationListUrl("/custom/"), "/custom/saved");
-    assert.equal(
-      presentationFileUrl("chosen", "html", "/custom/", 42),
-      "/custom/saved/chosen/html?revision=42",
-    );
-  });
-
-  it("encodes an ID as one path segment", () => {
-    assert.equal(presentationFileUrl("../other", "pdf"), "/api/presentation/saved/..%2Fother/pdf");
-  });
-
-  it("projects the native catalog without accepting invalid saved references", () => {
-    const native = [
+describe("presentation browser boundary", () => {
+  it("accepts the native deck-list subset and removes unrelated host fields", () => {
+    expect(
+      PresentationDecksSchema.parse([
+        {
+          id: "company-brief",
+          title: "Company brief",
+          slides: 8,
+          sections: 2,
+          revision: 4,
+          updatedAt: "2026-12-08T12:00:00.000Z",
+          createdAt: "2026-12-08T10:00:00.000Z",
+          owner: "local:reggie.pierce",
+          role: "owner",
+        },
+      ]),
+    ).toEqual([
       {
-        id: "chosen",
-        title: "The saved title",
-        slides: 12,
-        sections: 1,
-        revision: 42,
-        updatedAt: "2026-12-07T00:00:00Z",
-        createdAt: "2026-12-01T00:00:00Z",
+        id: "company-brief",
+        title: "Company brief",
       },
-    ];
-    const [saved] = SavedPresentationsSchema.parse(native);
-    assert.equal(saved?.title, native[0]!.title);
-    assert.equal(saved?.revision, 42);
-    assert.equal(saved && "sections" in saved, false);
-    assert.equal(
-      SavedPresentationsSchema.safeParse([{ ...native[0], id: "../outside" }]).success,
-      false,
-    );
+    ]);
+  });
+
+  it("publishes only serializable iframe configuration", () => {
+    expect(
+      PresentationClientConfigSchema.parse({
+        serviceUrl: "http://127.0.0.1:4321/?user=reggie.pierce",
+        basePath: "/api/presentation",
+        defaultPresentationId: "company-brief",
+      }),
+    ).toEqual({
+      serviceUrl: "http://127.0.0.1:4321/?user=reggie.pierce",
+      basePath: "/api/presentation",
+      defaultPresentationId: "company-brief",
+    });
+  });
+
+  it("builds thin local proxies and native service URLs", () => {
+    expect(presentationDeckListUrl()).toBe("/api/presentation/decks");
+    expect(presentationMcpUrl()).toBe("/api/presentation/mcp");
+    expect(
+      presentationServiceDeckListUrl(
+        "http://127.0.0.1:4321/?user=reggie.pierce",
+        "company-brief",
+      ).toString(),
+    ).toBe("http://127.0.0.1:4321/api/actions/deck.list?user=reggie.pierce&deck=company-brief");
+    expect(
+      presentationServiceMcpUrl(
+        "http://127.0.0.1:4321/?user=reggie.pierce",
+        "company-brief",
+      ).toString(),
+    ).toBe("http://127.0.0.1:4321/mcp?user=reggie.pierce&deck=company-brief");
+    expect(
+      presentationMcpTargetUrl(
+        "http://127.0.0.1:4321/mcp?user=reggie.pierce",
+        "/api/presentation/mcp?deck=company-brief&cursor=next",
+      ).toString(),
+    ).toBe("http://127.0.0.1:4321/mcp?user=reggie.pierce&deck=company-brief&cursor=next");
+  });
+
+  it("uses the native editor on desktop and viewer on mobile", () => {
+    expect(
+      presentationFrameUrl("http://127.0.0.1:4321/?user=reggie.pierce", "company-brief", "editor"),
+    ).toBe("http://127.0.0.1:4321/editor?user=reggie.pierce&deck=company-brief&slide=1");
+    expect(
+      presentationFrameUrl("http://127.0.0.1:4321/?user=reggie.pierce", "company-brief", "viewer"),
+    ).toBe("http://127.0.0.1:4321/?user=reggie.pierce&deck=company-brief&slide=1#1");
   });
 });

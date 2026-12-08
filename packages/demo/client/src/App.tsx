@@ -74,22 +74,13 @@ const docsUrl = (path: string): string =>
 const PRESENTATIONS_ROUTE: RouteDef = {
   path: "/presentations",
   label: "Presentations",
-  description: "Generate, edit, rebrand, present, and export native decks",
+  description: "Open presentations from the configured dbx-slides service",
   guide: {
-    summary:
-      "Create one revisioned native presentation, edit it in the embedded shell, switch portable brands without changing content geometry, and export retained artifacts.",
-    unlocks: [
-      "Native editable presentation documents shared by people and agents",
-      "Brand round-trips using portable semantic bindings",
-      "Revision-safe edits, conflicts, undo, preview, and expanded editing",
-      "MCP App and non-UI operation access without a separate presentation service",
-      "Native and self-contained export paths",
-    ],
+    summary: "Select a deck and use the native dbx-slides editor. Mobile opens the viewer.",
+    unlocks: ["HTTP-backed deck selection", "Native editor and viewer iframes"],
     useCases: [
-      "Create an executive roadmap from an agent brief and refine it manually",
-      "Reuse an architecture composition across two customer brands",
-      "Ask an agent to revise one slide after a browser edit",
-      "Open a saved presentation from current or historical chat results",
+      "Open a PostgreSQL-backed deck without copying it into this application",
+      "Use the viewer on a narrow screen",
     ],
     docs: [],
   },

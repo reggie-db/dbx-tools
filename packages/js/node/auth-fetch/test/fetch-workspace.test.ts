@@ -107,6 +107,54 @@ describe("fetchWorkspace", () => {
     assert.equal(fetchCalls, 1);
   });
 
+  it("stops waiting for workspace authentication when the request aborts", async () => {
+    const controller = new AbortController();
+    const reason = new Error("client disconnected");
+    let authenticating!: () => void;
+    const started = new Promise<void>((resolve) => {
+      authenticating = resolve;
+    });
+    const client = {
+      config: {
+        getHost: async () => new URL("https://workspace.example.com"),
+        authenticate: () => {
+          authenticating();
+          return new Promise<void>(() => undefined);
+        },
+      },
+    } as unknown as WorkspaceConfigClient;
+
+    const response = fetchWorkspace(
+      client,
+      "/api/2.0/test",
+      { signal: controller.signal },
+      {
+        fetcher: async () => {
+          throw new Error("must not send without credentials");
+        },
+      },
+    );
+    await started;
+    controller.abort(reason);
+    await assert.rejects(response, (error) => error === reason);
+  });
+
+  it("passes the request signal to an auth client", async () => {
+    const controller = new AbortController();
+    const seen: unknown[] = [];
+    const client = authClient(async (options) => {
+      seen.push(options);
+      return { authorization: "Bearer initial" };
+    });
+    await fetchWorkspace(
+      client,
+      "/api/2.0/test",
+      { signal: controller.signal },
+      { login: false, fetcher: async () => new Response(null, { status: 204 }) },
+    );
+    assert.deepEqual(seen, [{ login: false, signal: controller.signal }]);
+  });
+
   it("preserves caller credentials without minting or retrying", async () => {
     let minted = 0;
     let fetchCalls = 0;

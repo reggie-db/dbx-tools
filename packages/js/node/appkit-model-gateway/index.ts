@@ -30,7 +30,7 @@ export { gatewayModelTokenLimits, listModelsPayload, codexModelSlug } from "./sr
 export type { GatewayModelTokenLimits } from "./src/models.ts";
 export { ModelGatewayPlugin, modelGateway } from "./src/plugin.ts";
 export type { ModelGatewayPluginConfig } from "./src/plugin.ts";
-export { ProfileFallback, observeProfileAttempt, modelGatewayRateLimit } from "./src/profile-fallback.ts";
+export { ProfileFallback, isProfileUnavailableError, observeProfileAttempt, modelGatewayRateLimit } from "./src/profile-fallback.ts";
 export type { ModelGatewayProfile, ModelGatewayRateLimit, ProfileFallbackDependencies, ProfileAttemptObservation, ProfileWaitObservation, ProfileRateLimitObservation, ProfileAvailableOptions, ProfileAvailableResult } from "./src/profile-fallback.ts";
 export { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./src/reasoning-adapt.ts";
 export type { AdaptedInferenceBody } from "./src/reasoning-adapt.ts";

@@ -17,10 +17,6 @@ import {
   GENIE_INSTRUCTIONS,
 } from "@dbx-tools/appkit-mastra";
 import { memory } from "@dbx-tools/appkit-memory";
-import {
-  presentationAgentInstructions,
-  presentationSkillMounts,
-} from "@dbx-tools/appkit-presentation";
 import { authGate, tunnelInterceptor } from "@dbx-tools/appkit-tunnel";
 import { webSearch } from "@dbx-tools/appkit-web-search";
 import { boolean, ENV_ONLY, string } from "@dbx-tools/core";
@@ -35,7 +31,6 @@ import { z } from "zod";
 import { busDemo } from "./bus-demo.ts";
 import { createPresentationDemoComposition } from "./presentation-demo.ts";
 import { DEMO_AGENT_IDS } from "../shared/agent-ids.ts";
-import { DBX_TOOLS_PRESENTATION_ID } from "../shared/presentation-demo.ts";
 
 /**
  * Drop one-line HTTP access logs (`[16:50:31] GET /path → 200`).
@@ -283,7 +278,6 @@ function buildSupportDefinition(
     "For branding, use list_brands and get_brand to reuse saved packages;",
     "generate_brand researches, streams progress, and saves a new package.",
     "Use the brand generation status and cancellation tools for background runs.",
-    presentationAgentInstructions(DBX_TOOLS_PRESENTATION_ID),
     "",
     GENIE_INSTRUCTIONS,
   ].join("\n");
@@ -311,7 +305,6 @@ function buildSupportDefinition(
         Object.assign(agentTools, await plugins["web-search"]?.toolkit({ prefix: "" }));
       }
       Object.assign(agentTools, await plugins.generator?.toolkit({ prefix: "" }));
-      Object.assign(agentTools, await plugins.presentation?.toolkit({ prefix: "" }));
       Object.assign(agentTools, await plugins.search?.toolkit({ prefix: "" }));
       Object.assign(agentTools, {
         // Auto-discovered AppKit `ToolProvider` plugins. `plugins.<name>`
@@ -404,7 +397,6 @@ const mastraPlugin = mastra({
   workspaceFallbackToTmp: true,
   brand: defaultBrandContext,
   workspaceSkills: false,
-  localSkillMounts: presentationSkillMounts(),
   skillTools: { search: false },
   remoteSkills: "aitools",
 });

@@ -17,6 +17,26 @@ import { classifyGatewayFailure } from "./events.ts";
 const logger = log.logger("appkit/model-gateway/profile-fallback");
 const GENERIC_RATE_LIMIT_COOLDOWN_MS = 15_000;
 const WORKSPACE_TOKEN_COOLDOWN_MS = 60_000;
+/**
+ * How long a profile is skipped after its credential or connection failed
+ * before any response. Short, so a fixed credential returns to rotation
+ * quickly, but long enough that a dead credential is not renewed per request.
+ */
+const PROFILE_FAILURE_COOLDOWN_MS = 30_000;
+const NETWORK_ERROR_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+  "ConnectionRefused",
+  "ConnectionClosed",
+  "FailedToOpenSocket",
+]);
 
 /** One configured workspace identity in fallback order. */
 export interface ModelGatewayProfile {
@@ -101,6 +121,11 @@ export interface ProfileAvailableResult {
 export class ProfileFallback {
   private readonly cooldowns = new Map<string, number>();
   private readonly probes = new Set<string>();
+  /** Profiles whose credential or connection failed, keyed by profile identity. */
+  private readonly failures = new Map<
+    string,
+    { readonly until: number; readonly error: unknown }
+  >();
   private readonly now: NonNullable<ProfileFallbackDependencies["now"]>;
   private readonly monotonicNow: NonNullable<ProfileFallbackDependencies["monotonicNow"]>;
   private readonly sleep: NonNullable<ProfileFallbackDependencies["sleep"]>;
@@ -152,9 +177,17 @@ export class ProfileFallback {
     const profiles = options.profiles ?? this.profiles;
     let lastResponse: Response | undefined;
     let lastIndex: number | undefined;
+    let lastFailure: unknown;
+    let failed = false;
     for (let index = 0; index < profiles.length; index += 1) {
       if (signal.aborted) throw signal.reason ?? new Error("Model request aborted");
       const profile = profiles[index]!;
+      const failure = this.activeFailure(profile);
+      if (failure) {
+        failed = true;
+        lastFailure = failure.error;
+        continue;
+      }
       const key = this.key(profile.workspace, model, options.scope);
       const until = this.cooldowns.get(key);
       const now = this.now();
@@ -167,20 +200,40 @@ export class ProfileFallback {
       const probe = until !== undefined;
       if (probe) this.probes.add(key);
       try {
+        let response: Response;
+        try {
+          response = await observeProfileAttempt(
+            model,
+            index,
+            signal,
+            () => send(profile, index),
+            options,
+            this.monotonicNow,
+          );
+        } catch (error) {
+          if (signal.aborted || !isProfileUnavailableError(error)) throw error;
+          // Nothing reached the model, so the next profile can take the request.
+          this.failures.set(this.profileKey(profile), {
+            until: this.now() + PROFILE_FAILURE_COOLDOWN_MS,
+            error,
+          });
+          failed = true;
+          lastFailure = error;
+          logger.warn("model profile unavailable; trying next profile", {
+            model,
+            profile: profile.profile ?? "default",
+            profileIndex: index,
+            cooldownMs: PROFILE_FAILURE_COOLDOWN_MS,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          continue;
+        }
         if (lastResponse) await lastResponse.body?.cancel().catch(() => undefined);
-        lastResponse = undefined;
-        const response = await observeProfileAttempt(
-          model,
-          index,
-          signal,
-          () => send(profile, index),
-          options,
-          this.monotonicNow,
-        );
         lastResponse = response;
         lastIndex = index;
         if (response.status !== 429) {
           this.cooldowns.delete(key);
+          this.failures.delete(this.profileKey(profile));
           if (until !== undefined) {
             options.onRateLimit?.({
               model,
@@ -229,6 +282,9 @@ export class ProfileFallback {
     // Preserve the last real 429 when attempts were made; callers can cancel it
     // before switching models. A fully cooled member returns no response.
     const cooldown = this.nextCooldown(model, profiles, options.scope);
+    // With no 429 to return and no cooldown to wait for, every eligible profile
+    // failed before reaching the model: surface that failure, not "rate limited".
+    if (failed && !lastResponse && !cooldown) throw lastFailure;
     return {
       ...(lastResponse ? { response: lastResponse } : {}),
       ...(lastIndex !== undefined
@@ -354,6 +410,37 @@ export class ProfileFallback {
   private key(workspace: string, model: string, scope = ""): string {
     return `${scope}\0${normalizeWorkspace(workspace)}\0${model}`;
   }
+
+  private profileKey(profile: ModelGatewayProfile): string {
+    return `${normalizeWorkspace(profile.workspace)}\0${profile.profile ?? ""}`;
+  }
+
+  private activeFailure(
+    profile: ModelGatewayProfile,
+  ): { readonly until: number; readonly error: unknown } | undefined {
+    const key = this.profileKey(profile);
+    const failure = this.failures.get(key);
+    if (!failure) return undefined;
+    if (failure.until > this.now()) return failure;
+    this.failures.delete(key);
+    return undefined;
+  }
+}
+
+/**
+ * Whether an attempt failed before any upstream response for a reason tied to
+ * the profile (credential acquisition, connection, or timeout) rather than to
+ * the request, so another profile may serve it.
+ */
+export function isProfileUnavailableError(error: unknown): boolean {
+  for (let current = error, depth = 0; current && depth < 5; depth += 1) {
+    if (!(current instanceof Error)) return false;
+    if (current.name === "AuthError" || current.name === "TimeoutError") return true;
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && NETWORK_ERROR_CODES.has(code)) return true;
+    current = current.cause as Error | undefined;
+  }
+  return false;
 }
 
 /** Observe a single upstream dispatch without timing work for counter-only consumers. */

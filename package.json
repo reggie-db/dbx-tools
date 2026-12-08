@@ -170,7 +170,6 @@
     "packages/js/node/model-protocol",
     "packages/js/node/path",
     "packages/js/node/postgres",
-    "packages/js/node/presentation",
     "packages/js/node/search",
     "packages/js/node/tunnel",
     "packages/js/shared/appkit",
@@ -192,9 +191,7 @@
     "packages/js/ui/lakebox",
     "packages/js/ui/mastra",
     "packages/js/ui/presentation",
-    "projen",
-    "vendor/turboslide-engine/browser",
-    "vendor/turboslide-engine/schema"
+    "projen"
   ],
   "catalog": {
     "react": "19.3.1",

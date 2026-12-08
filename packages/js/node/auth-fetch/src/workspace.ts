@@ -65,6 +65,9 @@ export interface WorkspaceFetchOptions {
  * Relative inputs are resolved against the client's workspace host. The 401
  * retry runs only when this call applied the credential and the body can be
  * replayed; a `ReadableStream` body is sent once.
+ *
+ * `init.signal` also bounds credential acquisition: an aborted request stops
+ * waiting for a token renewal that another request holds.
  */
 export async function fetchWorkspace(
   client: WorkspaceFetchClient,
@@ -84,7 +87,10 @@ export async function fetchWorkspace(
       applyExtraHeaders(headers, options.headers, policy);
       return !refresh;
     }
-    const applied = await authenticate(client, headers, refresh, options.login);
+    const applied = await untilAborted(
+      authenticate(client, headers, refresh, options.login, init.signal ?? undefined),
+      init.signal ?? undefined,
+    );
     if (callerWorkspaceId !== null) headers.set(WORKSPACE_ID_HEADER, callerWorkspaceId);
     applyExtraHeaders(headers, options.headers, policy);
     return applied;
@@ -137,11 +143,42 @@ async function workspaceHost(client: WorkspaceFetchClient): Promise<string> {
   return client.host;
 }
 
+/**
+ * Settle with `operation`, or reject with the abort reason as soon as `signal`
+ * aborts. SDK `authenticate(headers)` hooks take no signal, so this is what
+ * lets an aborted request leave a credential wait it cannot cancel directly.
+ */
+function untilAborted<T>(operation: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return operation;
+  if (signal.aborted) {
+    void operation.catch(() => undefined);
+    return Promise.reject(signal.reason);
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      void operation.catch(() => undefined);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    operation.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 async function authenticate(
   client: WorkspaceFetchClient,
   headers: Headers,
   refresh: boolean,
   login: boolean | undefined,
+  signal: AbortSignal | undefined,
 ): Promise<boolean> {
   headers.delete(DEFAULT_ACCESS_TOKEN_HEADER);
   headers.delete(WORKSPACE_ID_HEADER);
@@ -155,9 +192,12 @@ async function authenticate(
     await client.authenticate(headers);
     return true;
   }
-  const values = await client.headers(
-    refresh ? { login: false, refresh: true } : login === undefined ? undefined : { login },
-  );
+  const tokenOptions = refresh
+    ? { login: false, refresh: true }
+    : login === undefined
+      ? undefined
+      : { login };
+  const values = await client.headers(signal ? { ...tokenOptions, signal } : tokenOptions);
   for (const [name, value] of Object.entries(values)) headers.set(name, value);
   return true;
 }

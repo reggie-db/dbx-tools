@@ -1,10 +1,10 @@
-import { SavedPresentations } from "@dbx-tools/ui-presentation/saved";
+import { PresentationHost } from "@dbx-tools/ui-presentation";
 import { useSearchParams } from "react-router-dom";
 
 export default function Presentations() {
   const [searchParams, setSearchParams] = useSearchParams();
   return (
-    <SavedPresentations
+    <PresentationHost
       presentationId={searchParams.get("id") ?? undefined}
       onPresentationChange={(id) => {
         setSearchParams((previous) => {

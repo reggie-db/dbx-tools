@@ -4,14 +4,6 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/ui-presentation";
 export const PACKAGE_VERSION = "0.11.41";
-export * as editor from "./src/editor.tsx";
-export * as guest from "./src/guest.ts";
-export * from "./src/guest.ts";
-export * as presentationEditor from "./src/presentation-editor.tsx";
-export * as status from "./src/status.tsx";
-export { presentationReferenceFromToolOutput, usePresentationInstanceId, PresentationEditorController, createPresentationEditorSession } from "./src/editor.tsx";
-export type { PresentationPendingEdit, PresentationEditorSession, PresentationEditorClient } from "./src/editor.tsx";
-export { PresentationEditor } from "./src/presentation-editor.tsx";
-export type { PresentationEditorProps } from "./src/presentation-editor.tsx";
-export { PresentationEditorStatus } from "./src/status.tsx";
-export type { PresentationEditorStatusProps } from "./src/status.tsx";
+export * as presentationHost from "./src/presentation-host.tsx";
+export { presentationFrameMode, PresentationHost } from "./src/presentation-host.tsx";
+export type { PresentationHostProps } from "./src/presentation-host.tsx";

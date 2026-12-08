@@ -1,6 +1,6 @@
 {
   "name": "@dbx-tools/ui-presentation",
-  "description": "Browser-only presentation editor and MCP App guest",
+  "description": "Responsive iframe host and HTTP deck selector for external presentations",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/reggie-db/dbx-tools.git",
@@ -18,7 +18,6 @@
     "projen": "projen"
   },
   "devDependencies": {
-    "@modelcontextprotocol/ext-apps": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "react": "catalog:",
@@ -31,10 +30,8 @@
   },
   "dependencies": {
     "@databricks/appkit-ui": "catalog:",
-    "@dbx-tools/presentation-engine-browser": "workspace:*",
     "@dbx-tools/shared-presentation": "workspace:*",
-    "lucide-react": "catalog:",
-    "zod": "catalog:"
+    "lucide-react": "catalog:"
   },
   "main": "index.ts",
   "license": "Apache-2.0",
@@ -51,9 +48,6 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./generated": "./index.generated.ts",
-    "./saved": "./index.saved.ts",
-    "./presentation-editor.css": "./src/presentation-editor.css",
     "./package.json": "./package.json"
   },
   "files": [

@@ -18,6 +18,7 @@ export function classifyGatewayFailure(
 ): ModelGatewayFailure["errorCategory"] {
   if (status === 499 || (error instanceof Error && error.name === "AbortError")) return "cancelled";
   if (error instanceof Error && error.name === "TimeoutError") return "timeout";
+  if (error instanceof Error && error.name === "AuthError") return "authentication";
   if (status === 400 || status === 422) return "validation";
   if (status === 401) return "authentication";
   if (status === 403) return "permission";

@@ -1,1 +1,0 @@
-import{C,ne,on,an,sn,rn,e,t}from"./chunk-gebhmctg.js";export{ne as BLOCK_ID_PATTERN,C as SLUG_PATTERN,sn as blockAddress,t as blockIdSchema,on as isSlug,rn as parseBlockAddress,e as slugSchema,an as slugify};

@@ -4,22 +4,6 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-presentation";
 export const PACKAGE_VERSION = "0.11.41";
-export * as exportWorkflow from "./src/export-workflow.ts";
-export * as instructions from "./src/instructions.ts";
-export * as mcp from "./src/mcp.ts";
-export * as operations from "./src/operations.ts";
 export * as plugin from "./src/plugin.ts";
-export * as skills from "./src/skills.ts";
-export * as workflow from "./src/workflow.ts";
-export { PRESENTATION_EXPORT_WORKFLOW_KEY, createPresentationExportWorkflow, presentationExportRequestDigest, startPresentationExport } from "./src/export-workflow.ts";
-export type { PresentationExportWorkflowOperations, PresentationExportWorkflow } from "./src/export-workflow.ts";
-export { presentationAgentInstructions } from "./src/instructions.ts";
-export { PRESENTATION_MCP_SERVER_KEY, PRESENTATION_APP_RESOURCE_URI, createPresentationMCPServer, registerPresentationMCPServer } from "./src/mcp.ts";
-export type { PresentationMCPServerOptions } from "./src/mcp.ts";
-export { createPresentationOperations, presentationToolRegistry } from "./src/operations.ts";
-export type { PresentationCaller, PresentationCallerResolver, PresentationOperationServices } from "./src/operations.ts";
-export { PresentationPlugin, presentation, presentationWorkflowFilesystem } from "./src/plugin.ts";
+export { PresentationPlugin, presentation } from "./src/plugin.ts";
 export type { PresentationPluginConfig } from "./src/plugin.ts";
-export { PRESENTATION_SKILLS_MOUNT, presentationSkillMounts } from "./src/skills.ts";
-export { PRESENTATION_GENERATION_WORKFLOW_KEY, createPresentationGenerationWorkflow, registerPresentationGenerationWorkflow, presentationGenerationRequestDigest, startPresentationGeneration } from "./src/workflow.ts";
-export type { PresentationGenerationWorkflowOperations, PresentationGenerationWorkflow } from "./src/workflow.ts";

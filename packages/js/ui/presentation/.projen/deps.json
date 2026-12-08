@@ -1,11 +1,6 @@
 {
   "dependencies": [
     {
-      "name": "@modelcontextprotocol/ext-apps",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
       "name": "@types/react-dom",
       "version": "catalog:",
       "type": "build"
@@ -46,22 +41,12 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/presentation-engine-browser",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
       "name": "@dbx-tools/shared-presentation",
       "version": "workspace:*",
       "type": "runtime"
     },
     {
       "name": "lucide-react",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "zod",
       "version": "catalog:",
       "type": "runtime"
     }

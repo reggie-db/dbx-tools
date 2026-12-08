@@ -1,33 +1,11 @@
-/** The demo selects its authored fixture; the reusable plugin owns hosting and tools. */
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+/** Connect the demo to the independently managed presentation service. */
 import { presentation } from "@dbx-tools/appkit-presentation";
-import { DBX_TOOLS_PRESENTATION_ID } from "../shared/presentation-demo.ts";
 
-/** Configure the existing scratch collection, or seed the packaged authored presentation. */
+/** Publish the external iframe host and optional raw MCP passthrough. */
 export function createPresentationDemoComposition() {
-  const projectDirectory = process.env.TURBOSLIDE_PROJECT_DIR;
-  const externalDeck = process.env.TURBOSLIDE_DECK_DIR;
-  const deckDirectory =
-    externalDeck ??
-    (projectDirectory
-      ? resolve(projectDirectory, "decks", DBX_TOOLS_PRESENTATION_ID)
-      : resolve(".tmp/presentation-engine", DBX_TOOLS_PRESENTATION_ID));
+  const mcpUrl = process.env.TURBOSLIDE_MCP_URL;
   return presentation({
-    source: {
-      ...(projectDirectory
-        ? { executable: resolve(projectDirectory, "apps/cli/bin/turboslide.mjs") }
-        : {}),
-      deckDirectory,
-      cwd: projectDirectory ?? dirname(dirname(deckDirectory)),
-      chromeExecutable: process.env.TURBOSLIDE_CHROME,
-    },
-    ...(!projectDirectory && !externalDeck
-      ? {
-          seedDirectory: fileURLToPath(
-            new URL(`../presentation-fixtures/${DBX_TOOLS_PRESENTATION_ID}`, import.meta.url),
-          ),
-        }
-      : {}),
+    serviceUrl: new URL(process.env.TURBOSLIDE_URL ?? "http://127.0.0.1:4321/"),
+    mcpUrl: mcpUrl ? new URL(mcpUrl) : false,
   });
 }

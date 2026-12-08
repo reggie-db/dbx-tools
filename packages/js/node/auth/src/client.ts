@@ -37,6 +37,8 @@ export interface TokenOptions {
   login?: boolean;
   /** Bypass a reusable cached token and refresh it. */
   refresh?: boolean;
+  /** Stop waiting for a credential renewal held by another caller. */
+  signal?: AbortSignal;
 }
 
 /** WorkspaceClient-shaped Databricks authentication facade. */
@@ -90,8 +92,8 @@ class DefaultAuthClient implements AuthClient {
     });
     if (this.requestToken) return Promise.resolve(publicToken(this.requestToken));
     return options.refresh
-      ? this.requiredClient().forceRefresh(options.login ?? true)
-      : this.requiredClient().tokenWithLogin(options.login);
+      ? this.requiredClient().forceRefresh(options.login ?? true, options.signal)
+      : this.requiredClient().tokenWithLogin(options.login, options.signal);
   }
 
   async headers(options: TokenOptions = {}): Promise<Record<string, string>> {

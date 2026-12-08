@@ -181,13 +181,23 @@ export async function selectSmartRouterModel(
   }
 }
 
+/**
+ * Interactive login stays available for an expired profile credential, with the
+ * auth package's default login timeout. Requests queued behind that login give
+ * up after this bound so profile fallback can move them to another profile.
+ */
+const PROFILE_CREDENTIAL_LOCK_TIMEOUT_MS = 30_000;
+
 async function createModelGatewayProfiles(
   profiles: readonly string[] | undefined,
 ): Promise<readonly ModelGatewayProfile[]> {
   const names = profiles && profiles.length > 0 ? profiles : [undefined];
   return Promise.all(
     names.map(async (profile) => {
-      const client = await createWorkspaceClient(profile ? { profile } : {});
+      const client = await createWorkspaceClient({
+        ...(profile ? { profile } : {}),
+        auth: { lockTimeoutMs: PROFILE_CREDENTIAL_LOCK_TIMEOUT_MS },
+      });
       return {
         ...(profile ? { profile } : {}),
         workspace: await client.getHost(),

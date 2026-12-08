@@ -10,10 +10,9 @@ export const CLI_UI_PACKAGE_SPECS = [
   {
     identifier: "ui-presentation",
     tag: "ui",
-    description: "Browser-only presentation editor and MCP App guest",
-    workspaceDeps: ["shared-presentation", "presentation-engine-browser"],
-    devCatalogDeps: ["@modelcontextprotocol/ext-apps"],
-    catalogDeps: ["@databricks/appkit-ui", "lucide-react", "zod"],
+    description: "Responsive iframe host and HTTP deck selector for external presentations",
+    workspaceDeps: ["shared-presentation"],
+    catalogDeps: ["@databricks/appkit-ui", "lucide-react"],
   },
   {
     identifier: "cli-args",

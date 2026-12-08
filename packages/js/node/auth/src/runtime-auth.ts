@@ -189,8 +189,8 @@ class DefaultDatabricksRuntimeAuthClient implements AuthClient {
 
   token(options: TokenOptions = {}): Promise<AccessToken> {
     return options.refresh
-      ? this.lifecycle.forceRefresh(options.login ?? true)
-      : this.lifecycle.tokenWithLogin(options.login);
+      ? this.lifecycle.forceRefresh(options.login ?? true, options.signal)
+      : this.lifecycle.tokenWithLogin(options.login, options.signal);
   }
 
   async headers(options: TokenOptions = {}): Promise<Record<string, string>> {

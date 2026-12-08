@@ -45,6 +45,27 @@ Cooldowns are shared by workspace and model id, so two profiles for the same
 workspace do not bypass the same limit. After the reported retry interval
 expires, requests return to the first profile automatically.
 
+### Scope personal access tokens
+
+A scoped personal access token for a gateway profile needs these scopes:
+
+| Scope                     | Access       | Why                                                                                                                                                                                                                                      |
+| ------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model-serving`           | Read + Write | Model discovery (`GET /api/2.0/serving-endpoints`) and the shared inference routes `/serving-endpoints/responses`, `/serving-endpoints/chat/completions`, and the other OpenAI- and Anthropic-compatible `/serving-endpoints/...` paths. |
+| `ai-gateway`              | Read + Write | `system.ai.*` Responses traffic, including Codex, through `/ai-gateway/codex/v1/responses`, plus Smart Router selection.                                                                                                                 |
+| `model-serving-inference` | Read + Write | Only embeddings, which use `/serving-endpoints/{name}/invocations`.                                                                                                                                                                      |
+| `ai-functions`            | Read + Write | Only the AI Decide virtual model (`/api/2.0/ai-functions/ai-decide`).                                                                                                                                                                    |
+
+Inference is a `POST`, and a `Read` scope rejects every `POST` with HTTP 403
+(`Provided access token has scope(s) [model-serving:read] that cannot send a
+POST request to this endpoint`). `model-serving-inference` alone is not enough:
+Databricks checks the shared `/serving-endpoints/...` routes against
+`model-serving`, not `model-serving-inference`. `model-serving` with write
+access also allows endpoint management; no narrower scope covers those routes.
+Fallback profiles serve only inference, but they reach the same routes, so they
+need the same `model-serving` and `ai-gateway` access. Scope changes on an
+existing token can take a few minutes to take effect.
+
 `Retry-After` takes precedence over a JSON `retry_after` value. When Databricks
 reports a workspace tokens-per-minute limit without either value, the gateway
 uses a 60-second cooldown; other 429 responses use 15 seconds.

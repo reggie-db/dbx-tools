@@ -39,24 +39,29 @@ export class TokenLifecycle {
     });
   }
 
-  token(): Promise<AccessToken> {
-    return this.loadToken(false);
+  token(signal?: AbortSignal): Promise<AccessToken> {
+    return this.loadToken(false, signal);
   }
 
-  tokenOrLogin(): Promise<AccessToken> {
-    return this.loadToken(true);
+  tokenOrLogin(signal?: AbortSignal): Promise<AccessToken> {
+    return this.loadToken(true, signal);
   }
 
-  async tokenWithLogin(login?: boolean): Promise<AccessToken> {
+  /**
+   * `signal` withdraws this caller from the credential-lock queue. It never
+   * cancels a renewal that already holds the lock, because other callers may be
+   * waiting for that renewal's result.
+   */
+  async tokenWithLogin(login?: boolean, signal?: AbortSignal): Promise<AccessToken> {
     logger.debug("token requested", { ...this.context(), login: login ?? "auto" });
     if (login === true) return this.login();
-    if (login === false) return this.token();
-    return this.tokenOrLogin();
+    if (login === false) return this.token(signal);
+    return this.tokenOrLogin(signal);
   }
 
-  forceRefresh(login = true): Promise<AccessToken> {
+  forceRefresh(login = true, signal?: AbortSignal): Promise<AccessToken> {
     logger.debug("forced refresh requested", { ...this.context(), login });
-    return this.refresh(login);
+    return this.refresh(login, signal);
   }
 
   async logout(): Promise<void> {
@@ -65,7 +70,7 @@ export class TokenLifecycle {
     logger.debug("stored credential removed", this.context());
   }
 
-  private async loadToken(login: boolean): Promise<AccessToken> {
+  private async loadToken(login: boolean, signal?: AbortSignal): Promise<AccessToken> {
     const existing = await this.store.load(this.key);
     const reusable = Boolean(existing && (await this.canReuse(existing)));
     logger.debug("checked credential cache", {
@@ -85,7 +90,7 @@ export class TokenLifecycle {
       });
       if (current && currentReusable) return publicToken(current);
       return this.renew(current, login);
-    });
+    }, signal);
   }
 
   /**
@@ -94,7 +99,7 @@ export class TokenLifecycle {
    * reusable token, that token is returned instead of refreshing again, so a
    * burst of rejected requests causes one refresh.
    */
-  private async refresh(login: boolean): Promise<AccessToken> {
+  private async refresh(login: boolean, signal?: AbortSignal): Promise<AccessToken> {
     const rejected = await this.store.load(this.key);
     return this.withLock(async () => {
       const current = await this.store.load(this.key);
@@ -110,7 +115,7 @@ export class TokenLifecycle {
         return publicToken(current);
       }
       return this.renew(current, login);
-    });
+    }, signal);
   }
 
   private async renew(current: Token | undefined, login: boolean): Promise<AccessToken> {
@@ -180,13 +185,13 @@ export class TokenLifecycle {
     return (await this.provider.canReuse?.(token)) ?? true;
   }
 
-  private async withLock<T>(action: () => Promise<T>): Promise<T> {
+  private async withLock<T>(action: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     logger.debug("waiting for credential lock", this.context());
     // Omit the timeout (wait indefinitely) unless a positive cap is configured.
     // The holder may run for minutes; the caller owns the overall request budget
     // and the lock is always released when `action` settles (success or error).
     const lockTimeoutMs = this.options.lockTimeoutMs > 0 ? this.options.lockTimeoutMs : undefined;
-    const lease = await this.store.acquireLock(this.key, lockTimeoutMs);
+    const lease = await this.store.acquireLock(this.key, lockTimeoutMs, signal);
     logger.debug("credential lock acquired", this.context());
     let failure: unknown;
     try {

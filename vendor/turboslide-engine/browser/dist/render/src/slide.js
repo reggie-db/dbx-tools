@@ -1,1 +1,0 @@
-import{Lt,xn,xe,De,Z,Xn,bn,Vn,Zn,Jn,Qn,eo}from"../../chunk-k1ajab77.js";export{Qn as coversSheet,Jn as freeDataAttrs,Zn as freeTransform,Xn as kitStyle,Z as renderSlide,eo as rewriteSlideScope,xn as slideMap,xe as slideOrder,Lt as slideTitle,bn as titleMarkEmpty,Vn as titleMarkSlot,De as undrawnObjectIds};

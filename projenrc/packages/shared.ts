@@ -7,8 +7,7 @@ export const SHARED_PACKAGE_SPECS = [
   {
     identifier: "shared-presentation",
     tag: "shared",
-    description: "Browser-safe presentation contracts and semantic layout definitions",
-    workspaceDeps: ["shared-core", "presentation-engine-schema"],
+    description: "Browser-safe iframe and deck-list contracts for an external presentation host",
     catalogDeps: ["zod"],
   },
   {

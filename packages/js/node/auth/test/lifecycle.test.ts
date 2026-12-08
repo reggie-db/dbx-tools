@@ -99,6 +99,64 @@ describe("authentication lifecycle", () => {
     await locks.release(next);
   });
 
+  it("rejects a lock wait timeout as a TimeoutError", async () => {
+    const locks = new MemoryLockAdapter();
+    const held = await locks.acquire("profile");
+    await assert.rejects(locks.acquire("profile", 10), { name: "TimeoutError" });
+    await locks.release(held);
+  });
+
+  it("withdraws an aborted waiter without granting it the lock", async () => {
+    const locks = new MemoryLockAdapter();
+    const held = await locks.acquire("profile");
+    const controller = new AbortController();
+    const reason = new Error("request went away");
+    const aborted = locks.acquire("profile", undefined, controller.signal);
+    const next = locks.acquire("profile");
+    controller.abort(reason);
+    await assert.rejects(aborted, (error) => error === reason);
+
+    // The next waiter inherits the lock; the aborted one never held it.
+    await locks.release(held);
+    await locks.release(await next);
+    await assert.rejects(
+      locks.acquire("profile", undefined, AbortSignal.abort(reason)),
+      (error) => error === reason,
+    );
+  });
+
+  it("lets an aborted caller leave while the renewal it waited on finishes", async () => {
+    let finish!: (value: Token) => void;
+    let refreshes = 0;
+    const provider: TokenProvider = {
+      authenticate: async () => token("initial"),
+      login: async () => token("login"),
+      refresh: () => {
+        refreshes += 1;
+        return new Promise<Token>((resolve) => {
+          finish = resolve;
+        });
+      },
+      canAuthenticateSilently: () => true,
+    };
+    const client = new TokenLifecycle("profile", provider, new MemoryCredentialStore(), {
+      ...AUTH_DEFAULTS,
+      refreshBufferMs: 0,
+    });
+    await client.token();
+    const holder = client.forceRefresh(false);
+    while (refreshes === 0) await new Promise((resolve) => setImmediate(resolve));
+    const controller = new AbortController();
+    const waiter = client.forceRefresh(false, controller.signal);
+    await new Promise((resolve) => setImmediate(resolve));
+    controller.abort(new Error("client disconnected"));
+    await assert.rejects(waiter, /client disconnected/);
+
+    finish(token("refreshed"));
+    assert.equal((await holder).accessToken, "refreshed");
+    assert.equal(refreshes, 1);
+  });
+
   it("does not let a later caller bypass the active holder", async () => {
     const locks = new MemoryLockAdapter();
     const held = await locks.acquire("profile");

@@ -8,36 +8,12 @@ import type { PackageSpec } from "../package-spec.ts";
 /** Node package dependency, metadata, and unique lifecycle specifications. */
 export const NODE_PACKAGE_SPECS = [
   {
-    identifier: "presentation",
-    tag: "node",
-    description: "Presentation document and export runtime without browser-facing dependencies",
-    workspaceDeps: [
-      "core",
-      "shared-core",
-      "shared-presentation",
-      "shared-fs",
-      "postgres",
-      "presentation-engine-schema",
-    ],
-    catalogDeps: ["pg", "zod"],
-    devWorkspaceDeps: ["fs"],
-    devCatalogDeps: ["@types/pg"],
-  },
-  {
     identifier: "appkit-presentation",
     tag: "node",
-    description: "AppKit and Mastra presentation integration",
-    workspaceDeps: [
-      "presentation",
-      "cache",
-      "shared-core",
-      "shared-presentation",
-      "appkit",
-      "appkit-mastra",
-    ],
-    packageFiles: ["skills"],
-    catalogDeps: ["@databricks/appkit", "@mastra/core", "@mastra/mcp", "zod"],
-    devWorkspaceDeps: ["shared-fs", "ui-presentation"],
+    description: "Thin AppKit proxy and iframe configuration for an external presentation host",
+    workspaceDeps: ["shared-presentation"],
+    deps: ["http-proxy-3@^1.23.3"],
+    catalogDeps: ["@databricks/appkit"],
   },
   {
     identifier: "core",

@@ -27,7 +27,8 @@ export interface DatabricksProfile extends DatabricksProfileSummary {
 
 /** Process-local credential lease adapter. */
 export interface LockAdapter {
-  acquire(key: string, timeoutMs?: number): Promise<string>;
+  /** Wait for a lease; `signal` withdraws a queued waiter without taking the lock. */
+  acquire(key: string, timeoutMs?: number, signal?: AbortSignal): Promise<string>;
   release(lease: string): Promise<void>;
 }
 
@@ -36,7 +37,7 @@ export interface CredentialStore {
   load(key: string): Promise<Token | undefined>;
   save(key: string, token: Token): Promise<void>;
   remove(key: string): Promise<void>;
-  acquireLock(key: string, timeoutMs?: number): Promise<string>;
+  acquireLock(key: string, timeoutMs?: number, signal?: AbortSignal): Promise<string>;
   releaseLock(lease: string): Promise<void>;
 }
 

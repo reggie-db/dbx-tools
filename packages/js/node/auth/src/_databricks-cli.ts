@@ -7,6 +7,14 @@ import type { Token, TokenProvider } from "./_types.ts";
 
 const resolutionCache = new Map<string, Promise<string | undefined>>();
 const logger = authLogger("cli");
+/**
+ * Upper bound for one non-interactive `databricks auth token` call. Token
+ * renewal runs while holding the credential lock, so an unbounded CLI call
+ * would stall every request that shares the credential.
+ */
+const CLI_TOKEN_TIMEOUT_MS = 30_000;
+/** Extra time past the CLI's own `--timeout` before an interactive login is killed. */
+const CLI_LOGIN_GRACE_MS = 10_000;
 
 /** Deferred Databricks CLI lookup used by U2M token acquisition. */
 export type DatabricksCliResolver = () => Promise<string | undefined>;
@@ -71,6 +79,7 @@ export async function databricksCliLogin(
     executable,
     ["auth", "login", "--profile", profile, "--timeout", `${Math.ceil(timeoutMs / 1000)}s`],
     environment,
+    timeoutMs + CLI_LOGIN_GRACE_MS,
   );
   if (result.exitCode !== 0) {
     throw new AuthError("cli", result.stderr || `databricks auth login exited ${result.exitCode}`);
@@ -88,7 +97,7 @@ export async function databricksCliToken(
   logger.debug("requesting Databricks CLI token", { profile, executable, forceRefresh });
   const args = ["auth", "token", "--profile", profile, "--output", "json"];
   if (forceRefresh) args.push("--force-refresh");
-  const result = await runProcess(executable, args, environment);
+  const result = await runProcess(executable, args, environment, CLI_TOKEN_TIMEOUT_MS);
   if (result.exitCode !== 0) {
     throw new AuthError("cli", result.stderr || `databricks auth token exited ${result.exitCode}`);
   }
@@ -137,6 +146,13 @@ async function runProcess(
       stderr: "capture",
       signal: controller?.signal,
     });
+  } catch (error) {
+    if (!controller?.signal.aborted) throw error;
+    throw new AuthError(
+      "cli",
+      `${[command, ...args.slice(0, 2)].join(" ")} timed out after ${Math.ceil(timeoutMs! / 1000)}s`,
+      { cause: error },
+    );
   } finally {
     if (timeout) clearTimeout(timeout);
   }

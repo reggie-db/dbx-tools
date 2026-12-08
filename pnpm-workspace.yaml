@@ -30,7 +30,6 @@ packages:
   - packages/js/node/model-protocol
   - packages/js/node/path
   - packages/js/node/postgres
-  - packages/js/node/presentation
   - packages/js/node/search
   - packages/js/node/tunnel
   - packages/js/shared/appkit
@@ -53,8 +52,6 @@ packages:
   - packages/js/ui/mastra
   - packages/js/ui/presentation
   - projen
-  - vendor/turboslide-engine/browser
-  - vendor/turboslide-engine/schema
 catalog:
   react: 19.3.1
   react-dom: 19.3.1
