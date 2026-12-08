@@ -279,6 +279,7 @@ function buildSupportDefinition(
     "The presentation MCP is available through `presentation_open`.",
     "Use it when the user asks to open a presentation, and include the",
     "returned Open presentation link in your response.",
+    "The default dbx.tools presentation id is `northstar-dbx-tools-brand`.",
     "",
     GENIE_INSTRUCTIONS,
   ].join("\n");

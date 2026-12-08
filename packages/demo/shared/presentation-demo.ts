@@ -16,7 +16,15 @@ export const PRESENTATION_DEMO_BASE_PATH = "/api/presentation";
 export const PRESENTATION_PAGE_PATH = "/presentations";
 
 /** Seeded presentation identifier available to every authorized demo caller. */
-export const DBX_TOOLS_PRESENTATION_ID = "dbx-tools";
+export const DBX_TOOLS_PRESENTATION_ID = "northstar-dbx-tools-brand";
+
+/** Self-contained iframe sidecar generated from the authored scratch deck. */
+export const DBX_TOOLS_PRESENTATION_HTML_URL =
+  "/presentations/northstar-dbx-tools-brand.html";
+
+/** Verified PDF generated from the same authored scratch deck revision. */
+export const DBX_TOOLS_PRESENTATION_PDF_URL =
+  "/presentations/northstar-dbx-tools-brand.pdf";
 
 /** Browser configuration published by the presentation demo plugin. */
 export const PresentationDemoClientConfigSchema = z
@@ -43,57 +51,56 @@ export function presentationPageUrl(
   return `${PRESENTATION_PAGE_PATH}?${query}`;
 }
 
-/** Native editable deck used to prove chat-to-editor reopening. */
+const slideIds = [
+  "title",
+  "retail-moment",
+  "pilot-summary",
+  "priorities",
+  "data-foundation",
+  "medallion-model",
+  "architecture",
+  "lakehouse-blueprint",
+  "governance-section",
+  "use-case-sequence",
+  "use-cases",
+  "pilot-in-numbers",
+  "store-performance",
+  "pilot-scorecard",
+  "reporting-effort",
+  "success-criteria",
+  "roadmap",
+  "delivery-plan",
+  "adoption-journey",
+  "ownership",
+  "pilot-decision",
+  "next-steps",
+  "operating-principle",
+  "close",
+] as const;
+
+/** Durable reference document corresponding to the authored sidecar deck. */
 export const DBX_TOOLS_PRESENTATION: PresentationDocument = PresentationDocumentSchema.parse({
   deck: {
     schemaVersion: 1,
     id: DBX_TOOLS_PRESENTATION_ID,
-    title: "dbx.tools presentation",
+    title: "Northstar Retail: data and AI with Databricks - dbx tools",
     theme: "simple",
-    sections: [
-      {
-        id: "overview",
-        name: "Overview",
-        slideIds: ["title", "packages", "agents", "delivery"],
-      },
-    ],
+    sections: [{ id: "deck", name: "Deck", slideIds }],
     assets: {},
     revision: 0,
     createdAt: "2026-12-07T00:00:00.000Z",
     updatedAt: "2026-12-07T00:00:00.000Z",
   },
-  slides: {
-    title: {
-      schemaVersion: 1,
-      id: "title",
-      kind: "content",
-      layout: { type: "stack" },
-      slots: {},
-      notes: "dbx.tools gives Databricks Apps one composable TypeScript foundation.",
-    },
-    packages: {
-      schemaVersion: 1,
-      id: "packages",
-      kind: "content",
-      layout: { type: "stack" },
-      slots: {},
-      notes: "Shared contracts, Node capabilities, AppKit plugins, and React UI stay separated.",
-    },
-    agents: {
-      schemaVersion: 1,
-      id: "agents",
-      kind: "content",
-      layout: { type: "stack" },
-      slots: {},
-      notes: "Mastra agents reuse governed tools, MCP servers, memory, Genie, and approvals.",
-    },
-    delivery: {
-      schemaVersion: 1,
-      id: "delivery",
-      kind: "content",
-      layout: { type: "stack" },
-      slots: {},
-      notes: "Projen owns repeatable builds, deployment staging, validation, and releases.",
-    },
-  },
+  slides: Object.fromEntries(
+    slideIds.map((id) => [
+      id,
+      {
+        schemaVersion: 1,
+        id,
+        kind: "content",
+        layout: { type: "stack" },
+        slots: {},
+      },
+    ]),
+  ),
 });
