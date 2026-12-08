@@ -32,6 +32,8 @@ describe("model gateway CLI", () => {
     assert.match(help, /--prefer-system-models/);
     assert.match(help, /--select-model-from <value>/);
     assert.match(help, /--body-limit <value>/);
+    assert.match(help, /--rate-limit-fallback-model <value>/);
+    assert.match(help, /--events/);
     assert.match(help, /BODY_LIMIT/);
     assert.match(help, /--allow-loopback/);
     assert.match(help, /--bearer-token-file <value>/);
@@ -128,6 +130,7 @@ describe("model gateway CLI", () => {
       "SERVICE-PROFILE",
       "--profile",
       "FALLBACK-PROFILE",
+      "--no-events",
       "--body-limit",
       "100mb",
     ]);
@@ -167,8 +170,31 @@ describe("model gateway CLI", () => {
         profile: ["SERVICE-PROFILE", "FALLBACK-PROFILE"],
         bodyLimit: "100mb",
         preferSystemModels: false,
+        events: false,
       },
     ]);
+  });
+
+  it("persists repeated model chains and event setting for service and foreground", async () => {
+    const declarations = ["code:gpt-6.1,gpt6,gpt5.6", "quick:gpt6,gpt5.6"];
+    const definition = modelGatewayServiceDefinition({
+      rateLimitFallbackModel: declarations,
+      events: true,
+    });
+    const args = definition.command?.arguments ?? [];
+    assert.deepEqual(
+      args.filter((arg) => arg === "--rate-limit-fallback-model"),
+      ["--rate-limit-fallback-model", "--rate-limit-fallback-model"],
+    );
+    assert.ok(args.includes("--events"));
+    const calls: Parameters<ModelGatewayCliDependencies["start"]>[0][] = [];
+    await buildProgram("dbx-model-gateway", {
+      async start(options) {
+        calls.push(options);
+      },
+    }).parseAsync(args, { from: "user" });
+    assert.deepEqual(calls[0]?.rateLimitFallbackModel, declarations);
+    assert.equal(calls[0]?.events, true);
   });
 
   it("never serializes a bearer token into service arguments", () => {
@@ -217,6 +243,7 @@ describe("model gateway CLI", () => {
         profile: ["MODEL-PROFILE", "FALLBACK-PROFILE"],
         bodyLimit: "100mb",
         preferSystemModels: false,
+        events: false,
       },
     ]);
   });

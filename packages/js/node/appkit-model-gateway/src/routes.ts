@@ -6,7 +6,7 @@
 
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { requestHeaders } from "@dbx-tools/appkit";
+import { openEventStream, requestHeaders, writeEvent } from "@dbx-tools/appkit";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
@@ -21,6 +21,35 @@ const logger = log.logger("appkit/model-gateway/http");
 /** Send the lightweight compatibility health response. */
 export function sendHealth(response: express.Response): void {
   response.json({ ready: true });
+}
+
+/** Stream privacy-bounded, process-local gateway events until the client disconnects. */
+export function sendEvents(gateway: ModelGateway, response: express.Response): void {
+  if (!gateway.eventsEnabled) {
+    response.status(404).end();
+    return;
+  }
+  const signal = openEventStream(response);
+  const unsubscribe = gateway.subscribe((event) => {
+    if (!signal.aborted && !response.writableEnded) {
+      writeEvent(response, { event: event.type, data: event });
+      if (response.writableNeedDrain) {
+        writeEvent(response, {
+          event: "gap",
+          data: {
+            type: "gap",
+            version: 1,
+            instanceId: event.instanceId,
+            sequence: event.sequence,
+            timestamp: new Date().toISOString(),
+            dropped: 1,
+          },
+        });
+        response.end();
+      }
+    }
+  });
+  signal.addEventListener("abort", unsubscribe, { once: true });
 }
 
 /** Send the active principal's dynamic model catalogue. */

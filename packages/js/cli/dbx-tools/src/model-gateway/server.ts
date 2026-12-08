@@ -12,6 +12,7 @@ import {
   SMART_ROUTER_DEFAULT_SETTINGS,
   DatabricksModelRegistry,
   sendHealth,
+  sendEvents,
   sendInference,
   sendModels,
   smartRouterCandidates,
@@ -81,6 +82,9 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
   const profiles = await createModelGatewayProfiles(resolved.profile);
   const gateway = new ModelGateway({
     smartRouter: resolved.smartRouter,
+    rateLimitFallbackModel: resolved.rateLimitFallbackModel,
+    rateLimitFallbackRules: resolved.rateLimitFallbackRules,
+    events: resolved.events,
     smartRouterContextTokenBudget: resolved.smartRouterContextTokenBudget,
     smartRouterProbeRefreshIntervalMs: resolved.smartRouterProbeRefreshIntervalMs,
     smartRouterProbeTtlMs: resolved.smartRouterProbeTtlMs,
@@ -111,6 +115,11 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
         application.get(MODEL_GATEWAY_ROUTES.models, (request, response) => {
           void sendModels(gateway, request, response);
         });
+        if (gateway.eventsEnabled) {
+          application.get(MODEL_GATEWAY_ROUTES.events, (_request, response) => {
+            sendEvents(gateway, response);
+          });
+        }
         for (const [path, protocol] of [
           [MODEL_GATEWAY_ROUTES.chatCompletions, "openai-chat"],
           [MODEL_GATEWAY_ROUTES.responses, "openai-responses"],

@@ -65,6 +65,111 @@ The gateway supports:
 - OpenAI-compatible embeddings.
 - Codex model discovery and Responses traffic.
 
+## Configure rate-limit fallback models
+
+Declare each named chain with a repeated option. Member names use the same
+exact and fuzzy model selection as ordinary requests:
+
+```sh
+dbx model-gateway \
+  --profile PRIMARY-PROFILE \
+  --profile FALLBACK-PROFILE \
+  --rate-limit-fallback-model code:gpt-6.1,gpt6,gpt5.6 \
+  --rate-limit-fallback-model quick:gpt6,gpt5.6
+```
+
+Clients select `code` or `quick` as a normal model id. For each member, the
+gateway tries profiles in declaration order. It moves to the next member only
+after every eligible profile for the current member returns HTTP 429 or remains
+in cooldown. Non-429 responses stop the chain. A member that cannot preserve
+required request features is skipped without sending a degraded request.
+
+Every member attempt starts from the original request. Temperature, route, and
+reasoning effort are adapted independently for the selected concrete model, so
+an explicit `xhigh` request becomes `high` when that is the nearest supported
+effort at or below the request. The gateway never replays a successful stream
+on another model.
+
+Cooling attempts are skipped rather than awaited while another member is
+available. After the preferred member's cooldown expires, the next request
+probes it again. If all compatible attempts are limited, the gateway returns
+HTTP 429 with the earliest known `Retry-After` interval. Successful chain
+responses identify the selected concrete model and zero-based chain rung in
+`x-dbx-tools-selected-model` and `x-dbx-tools-chain-rung`.
+
+Embedded callers can tune traversal and cooldowns with the programmatic
+`rateLimitFallbackRules` option. This object is intentionally not exposed as
+CLI flags:
+
+```ts
+import { modelGateway } from "@dbx-tools/appkit-model-gateway";
+
+modelGateway({
+  profiles: [
+    { profile: "<PRIMARY_PROFILE>", workspace: primaryWorkspace, client: primaryClient },
+    { profile: "<FALLBACK_PROFILE>", workspace: fallbackWorkspace, client: fallbackClient },
+  ],
+  rateLimitFallbackModel: ["code:gpt-6.1-sol,gpt-6-sol,gpt-5.6-sol"],
+  rateLimitFallbackRules: {
+    flow: {
+      fallbackProfiles: true,
+      fallbackModels: true,
+      skipCooling: true,
+    },
+    cooldown: {
+      defaultMs: 15_000,
+      workspaceTokenMs: 60_000,
+      minimumMs: 0,
+      maximumMs: 3_600_000,
+      upstreamHints: "prefer",
+    },
+    profiles: {
+      "<FALLBACK_PROFILE>": { defaultMs: 30_000 },
+    },
+    models: {
+      "databricks-gpt-6-sol": { workspaceTokenMs: 90_000 },
+    },
+    targets: [
+      {
+        model: "databricks-gpt-5-6-sol",
+        profile: "<FALLBACK_PROFILE>",
+        cooldown: { upstreamHints: "ignore", defaultMs: 45_000 },
+      },
+    ],
+  },
+});
+```
+
+Cooldown fields merge from the global policy, configured profile name, resolved
+model id (falling back to the configured fuzzy member query), and the last
+matching exact target. Later scopes override only the fields they provide. Use
+`default` as the profile key for an unnamed profile. A resolved
+`minimumMs > maximumMs` is rejected. With `upstreamHints: "prefer"`, a valid
+`Retry-After` header wins over JSON `retry_after`; both are clamped to the
+resolved bounds. `"ignore"` uses the local workspace-token or generic duration.
+
+The flow defaults preserve normal chain behavior. `fallbackProfiles: false`
+restricts each member to the first profile. `fallbackModels: false` restricts
+the request to the first member. `skipCooling: false` waits for a cooling
+eligible target instead of skipping it. These controls do not enable fallback
+for non-429 responses, mid-stream replay, or retries beyond the existing
+same-model compatibility retry.
+
+## Subscribe to operational events
+
+Add `--events` to expose the authenticated `GET /v1/events` SSE route and
+enable the typed in-process `gateway.subscribe()` hook. Events are disabled by
+default. Subscribers receive an instance-local counter snapshot followed by
+named request, attempt, cooldown, chain-movement, and completion events.
+
+The allowlisted event schema excludes prompts, responses, tool content,
+credentials, headers, profile names, workspace URLs, upstream request ids, and
+unrestricted error bodies. Custom endpoint names use process-local opaque
+labels. Publication is best effort and memory only: it does not write routine
+telemetry to disk, does not replay events after restart, and subscriber failure
+cannot change an inference outcome. Existing rate-limit and upstream-error
+warnings remain in operational logs.
+
 ## Use Smart Router
 
 Select the virtual `smart-router` model from any supported chat protocol:

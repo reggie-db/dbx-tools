@@ -90,6 +90,162 @@ export const SmartRouterModeSchema = z
 
 const DatabricksProfileNameSchema = DatabricksOptionsSchema.shape.profile.unwrap();
 
+/** One validated virtual-model chain derived from a serialized declaration. */
+export const RateLimitFallbackModelSchema = z
+  .object({
+    name: z
+      .string()
+      .regex(/^[a-z][a-z0-9._-]*$/i)
+      .describe("Selectable virtual model name."),
+    members: z.array(z.string().trim().min(1)).min(2).describe("Ordered model search names."),
+  })
+  .strict()
+  .describe("Named ordered rate-limit model fallback chain.");
+
+export type RateLimitFallbackModel = z.infer<typeof RateLimitFallbackModelSchema>;
+
+const CooldownMillisecondsSchema = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(3_600_000)
+  .describe("Cooldown duration in milliseconds, capped at one hour.");
+
+/** A partial cooldown policy that can be applied at one fallback scope. */
+export const RateLimitCooldownPolicySchema = z
+  .object({
+    defaultMs: CooldownMillisecondsSchema.optional().describe(
+      "Cooldown for an unclassified HTTP 429 without an upstream retry hint.",
+    ),
+    workspaceTokenMs: CooldownMillisecondsSchema.optional().describe(
+      "Cooldown for a recognized Databricks workspace token-window limit without a hint.",
+    ),
+    minimumMs: CooldownMillisecondsSchema.optional().describe(
+      "Minimum accepted cooldown after resolving local policy and upstream hints.",
+    ),
+    maximumMs: CooldownMillisecondsSchema.optional().describe(
+      "Maximum accepted cooldown after resolving local policy and upstream hints.",
+    ),
+    upstreamHints: z
+      .enum(["prefer", "ignore"])
+      .optional()
+      .describe(
+        "Prefer Retry-After and retry_after hints, or ignore them in favor of local policy.",
+      ),
+  })
+  .strict()
+  .refine(
+    (policy) =>
+      policy.minimumMs === undefined ||
+      policy.maximumMs === undefined ||
+      policy.minimumMs <= policy.maximumMs,
+    { message: "minimumMs must be less than or equal to maximumMs." },
+  )
+  .describe("Partial rate-limit cooldown policy.");
+
+export type RateLimitCooldownPolicy = z.infer<typeof RateLimitCooldownPolicySchema>;
+
+const RateLimitDefaultCooldownPolicySchema = RateLimitCooldownPolicySchema.safeExtend({
+  defaultMs: CooldownMillisecondsSchema.default(15_000),
+  workspaceTokenMs: CooldownMillisecondsSchema.default(60_000),
+  minimumMs: CooldownMillisecondsSchema.default(0),
+  maximumMs: CooldownMillisecondsSchema.default(3_600_000),
+  upstreamHints: z.enum(["prefer", "ignore"]).default("prefer"),
+});
+
+/** One model/profile-specific cooldown override. */
+export const RateLimitTargetPolicySchema = z
+  .object({
+    model: z.string().trim().min(1).describe("Resolved model id or configured member query."),
+    profile: z
+      .string()
+      .trim()
+      .min(1)
+      .describe("Configured profile name; use default for an unnamed profile."),
+    cooldown: RateLimitCooldownPolicySchema.describe("Cooldown fields for this exact target."),
+  })
+  .strict()
+  .describe("Exact model and profile cooldown override.");
+
+/** Programmatic rules for rate-limit chain traversal and cooldown resolution. */
+export const RateLimitFallbackRulesSchema = z
+  .object({
+    flow: z
+      .object({
+        fallbackProfiles: z
+          .boolean()
+          .default(true)
+          .describe("Try later configured profiles for the same model after HTTP 429."),
+        fallbackModels: z
+          .boolean()
+          .default(true)
+          .describe("Try later chain members after the eligible profiles are rate limited."),
+        skipCooling: z
+          .boolean()
+          .default(true)
+          .describe("Skip cooling targets instead of waiting before continuing the chain."),
+      })
+      .strict()
+      .prefault({})
+      .describe("Safe HTTP 429-only fallback traversal controls."),
+    cooldown: RateLimitDefaultCooldownPolicySchema.prefault({}).describe(
+      "Default cooldown policy.",
+    ),
+    profiles: z
+      .record(z.string().trim().min(1), RateLimitCooldownPolicySchema)
+      .default({})
+      .describe("Cooldown overrides keyed by configured profile name."),
+    models: z
+      .record(z.string().trim().min(1), RateLimitCooldownPolicySchema)
+      .default({})
+      .describe("Cooldown overrides keyed by resolved model id or configured member query."),
+    targets: z
+      .array(RateLimitTargetPolicySchema)
+      .default([])
+      .describe("Exact model and profile overrides; the last matching entry wins."),
+  })
+  .strict()
+  .prefault({})
+  .describe("Programmatic rate-limit fallback policy; not exposed as CLI flags.");
+
+export type RateLimitFallbackRules = z.output<typeof RateLimitFallbackRulesSchema>;
+
+/** Parse and validate repeated CLI/runtime chain declarations. */
+export function parseRateLimitFallbackModels(
+  declarations: readonly string[] = [],
+): RateLimitFallbackModel[] {
+  const seen = new Set<string>();
+  return declarations.map((declaration) => {
+    const colon = declaration.indexOf(":");
+    const name = declaration.slice(0, colon).trim();
+    const members = declaration
+      .slice(colon + 1)
+      .split(",")
+      .map((member) => member.trim());
+    const chain = RateLimitFallbackModelSchema.parse({ name, members });
+    const normalized = chain.name.toLowerCase();
+    if (seen.has(normalized)) throw new Error(`Duplicate virtual model name: ${chain.name}`);
+    if (new Set(members.map((member) => member.toLowerCase())).size !== members.length) {
+      throw new Error(`Duplicate member in virtual model ${chain.name}`);
+    }
+    seen.add(normalized);
+    return chain;
+  });
+}
+
+const RateLimitFallbackModelsSchema = z
+  .array(z.string().trim().min(1))
+  .superRefine((declarations, context) => {
+    try {
+      parseRateLimitFallbackModels(declarations);
+    } catch (error) {
+      context.addIssue({ code: "custom", message: String(error) });
+    }
+  })
+  .optional()
+  .describe("Repeat as name:model1,model2 to expose ordered virtual model chains on rate limits.")
+  .meta({ env: "MODEL_GATEWAY_RATE_LIMIT_FALLBACK_MODEL", short: false });
+
 export const ModelGatewayProfilesSchema = z
   .union([DatabricksProfileNameSchema, z.array(DatabricksProfileNameSchema).min(1)])
   .transform((value) => (Array.isArray(value) ? value : [value]))
@@ -130,6 +286,12 @@ const ModelGatewayRuntimeOptionsShape = {
     .describe("Allow unauthenticated requests from a direct loopback connection.")
     .meta({ env: "MODEL_GATEWAY_ALLOW_LOOPBACK" }),
   profile: ModelGatewayProfilesSchema,
+  rateLimitFallbackModel: RateLimitFallbackModelsSchema,
+  events: z
+    .boolean()
+    .default(false)
+    .describe("Enable the authenticated, memory-only gateway event feed.")
+    .meta({ env: "MODEL_GATEWAY_EVENTS", short: false }),
   bodyLimit: z.string().trim().min(1).default("100mb").describe("Maximum JSON request body size."),
   bearerToken: z
     .string()
@@ -144,9 +306,10 @@ const ModelGatewayRuntimeOptionsShape = {
     }),
 };
 
-export const ModelGatewayOptionsSchema = ModelSelectionOptionsSchema.safeExtend(
-  ModelGatewayRuntimeOptionsShape,
-)
+export const ModelGatewayOptionsSchema = ModelSelectionOptionsSchema.safeExtend({
+  ...ModelGatewayRuntimeOptionsShape,
+  rateLimitFallbackRules: RateLimitFallbackRulesSchema,
+})
   .refine((options) => options.allowLoopback || options.bearerToken !== undefined, {
     message: "A bearer token is required when loopback access is disabled.",
     path: ["bearerToken"],

@@ -54,6 +54,34 @@ describe("model gateway profile fallback", () => {
     });
   });
 
+  it("applies local cooldown policy, upstream-hint choice, and safety bounds", async () => {
+    const response = Response.json(
+      { error: { message: "Rate limit exceeded", retry_after: 20 } },
+      { status: 429, headers: { "retry-after": "30" } },
+    );
+    assert.equal(
+      (
+        await modelGatewayRateLimit(response, 0, {
+          upstreamHints: "prefer",
+          minimumMs: 40_000,
+          maximumMs: 50_000,
+        })
+      ).retryAfterMs,
+      40_000,
+    );
+    assert.deepEqual(
+      await modelGatewayRateLimit(response, 0, {
+        upstreamHints: "ignore",
+        defaultMs: 7_000,
+      }),
+      {
+        retryAfterMs: 7_000,
+        source: "default",
+        message: "Rate limit exceeded",
+      },
+    );
+  });
+
   it("falls back in order and returns to the primary after cooldown", async () => {
     let now = 1_000;
     const profiles = [profile("PRIMARY"), profile("SECONDARY"), profile("TERTIARY")];
@@ -226,6 +254,67 @@ describe("model gateway profile fallback", () => {
     assert.equal(second.status, 200);
     assert.deepEqual(sleeps, [5_000]);
     assert.deepEqual(secondCalls, ["PRIMARY"]);
+  });
+
+  it("honors an explicit profile subset and waits when cooling targets are not skipped", async () => {
+    let now = 0;
+    const sleeps: number[] = [];
+    const profiles = [profile("PRIMARY"), profile("SECONDARY")];
+    const fallback = new ProfileFallback(profiles, {
+      now: () => now,
+      sleep: async (delayMs) => {
+        sleeps.push(delayMs);
+        now += delayMs;
+      },
+    });
+    await fallback.requestAvailable(
+      "model",
+      signal(),
+      async () => Response.json({ message: "limited", retry_after: 5 }, { status: 429 }),
+      { profiles: profiles.slice(0, 1) },
+    );
+
+    const calls: string[] = [];
+    const result = await fallback.requestAvailable(
+      "model",
+      signal(),
+      async (candidate) => {
+        calls.push(candidate.profile!);
+        return Response.json({ ok: true });
+      },
+      { profiles: profiles.slice(0, 1), skipCooling: false },
+    );
+
+    assert.equal(result.response?.status, 200);
+    assert.deepEqual(sleeps, [5_000]);
+    assert.deepEqual(calls, ["PRIMARY"]);
+  });
+
+  it("admits one half-open probe while concurrent requests continue without waiting", async () => {
+    let now = 0;
+    const candidate = profile("PRIMARY");
+    const fallback = new ProfileFallback([candidate], { now: () => now });
+    await fallback.requestAvailable("model", signal(), async () =>
+      Response.json({ message: "limited", retry_after: 1 }, { status: 429 }),
+    );
+    now = 1_000;
+
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const probe = fallback.requestAvailable("model", signal(), async () => {
+      await blocked;
+      return Response.json({ ok: true });
+    });
+    const concurrent = await fallback.requestAvailable("model", signal(), async () => {
+      throw new Error("concurrent request must not join the half-open probe");
+    });
+
+    assert.equal(concurrent.response, undefined);
+    assert.equal(concurrent.exhausted, true);
+    release();
+    assert.equal((await probe).response?.status, 200);
   });
 });
 

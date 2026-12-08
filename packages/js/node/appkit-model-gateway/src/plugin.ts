@@ -16,7 +16,7 @@ import type express from "express";
 
 import { ModelGateway, type ModelGatewayOptions } from "./gateway.ts";
 import manifest from "./manifest.json" with { type: "json" };
-import { sendHealth, sendInference, sendModels } from "./routes.ts";
+import { sendEvents, sendHealth, sendInference, sendModels } from "./routes.ts";
 
 /** AppKit configuration for the model-gateway plugin. */
 export interface ModelGatewayPluginConfig extends BasePluginConfig, ModelGatewayOptions {}
@@ -39,6 +39,14 @@ export class ModelGatewayPlugin extends Plugin<ModelGatewayPluginConfig> {
       path: MODEL_GATEWAY_ROUTES.health,
       handler: async (_request, response) => sendHealth(response),
     });
+    if (this.gateway.eventsEnabled) {
+      this.route(router, {
+        name: "events",
+        method: "get",
+        path: MODEL_GATEWAY_ROUTES.events,
+        handler: async (_request, response) => sendEvents(this.gateway, response),
+      });
+    }
     this.route(router, {
       name: "models",
       method: "get",
