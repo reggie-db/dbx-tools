@@ -23,6 +23,7 @@ import type { DataChunkType, MastraStreamTransform } from "@mastra/core/stream";
 import { createUIMessageStreamResponse } from "ai";
 
 import { activeChatTracingOptions } from "./_telemetry.ts";
+import { buildToolInputTransform } from "./_tool-input.ts";
 import type { MastraPluginConfig } from "./config.ts";
 import {
   buildFollowUpSuggestionsTransform,
@@ -235,7 +236,7 @@ function deferredChatStream(open: () => Promise<DeferredChatStreamSource>): Resp
             await opened.cancel();
             return;
           }
-          reader = opened.getReader();
+          reader = opened.pipeThrough(buildToolInputTransform()).getReader();
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;

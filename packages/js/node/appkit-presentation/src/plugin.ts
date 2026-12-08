@@ -1,47 +1,39 @@
 /** AppKit presentation hosting and native MCP tool discovery. */
 import { randomUUID } from "node:crypto";
-import { access, cp, mkdir } from "node:fs/promises";
-import { basename, dirname, resolve } from "node:path";
+import { basename } from "node:path";
 import {
-  defineManifest,
   getCurrentActorId,
-  getExecutionContext,
   Plugin,
   toPlugin,
-  type BasePluginConfig,
   type IAppRouter,
+  type PluginManifest,
 } from "@databricks/appkit";
 import type { AgentToolDefinition, ToolProvider } from "@databricks/appkit/beta";
 import {
-  instance,
-  requestUserId,
   responseAbortSignal,
   STREAMING_TOOL_META_KEY,
   type AgentToolExecutionContext,
-  type HeaderBearing,
 } from "@dbx-tools/appkit";
 import {
-  attributedUserId,
   filesystems,
-  mastra,
   type MastraFileSystemAdapter,
   type MastraTools,
 } from "@dbx-tools/appkit-mastra";
 import { closeCache, createCache } from "@dbx-tools/cache";
-import {
-  createPresentationFiles,
-  ensurePresentationEngine,
-  type PresentationFileSource,
-  type PresentationRuntime,
-} from "@dbx-tools/presentation";
+import type { PresentationFileSource, PresentationRuntime } from "@dbx-tools/presentation";
+import { USER_ID_HEADER } from "@dbx-tools/shared-core";
 import {
   PRESENTATION_BASE_PATH,
+  PRESENTATION_NATIVE_ROUTES,
   PRESENTATION_PLUGIN_NAME,
   PRESENTATION_ROUTES,
   PresentationClientConfigSchema,
   PresentationFileFormatSchema,
+  PresentationNativeCatalogSchema,
+  PresentationNativeToolsSchema,
   PresentationOpenLinkSchema,
   PresentationOpenSchema,
+  presentationNativeDeckPath,
   presentationPageUrl,
 } from "@dbx-tools/shared-presentation";
 import {
@@ -51,44 +43,44 @@ import {
 } from "@mastra/core/request-context";
 import { standardSchemaToJSONSchema } from "@mastra/core/schema";
 import { createTool, type Tool } from "@mastra/core/tools";
-import { MCPClient, type MastraMCPServerDefinition, type ProgressHandler } from "@mastra/mcp";
+import { MCPClient, type ProgressHandler, type SerializableMCPToolDefinition } from "@mastra/mcp";
+import {
+  PRESENTATION_CONFIG_SCHEMA,
+  resolvePresentationPluginOptions,
+  type PresentationSerializedPluginConfig,
+  type ResolvedPresentationPluginOptions,
+} from "./config.ts";
+import { startPresentationNativeServer, type PresentationNativeServer } from "./native-server.ts";
 
-/** Host configuration for one authenticated native presentation collection. */
-export interface PresentationPluginConfig extends BasePluginConfig {
-  /** Native CLI and collection. All authorized app callers share this configured collection. */
+/** Host configuration for native per-user presentation collections. */
+export type PresentationPluginConfig = PresentationSerializedPluginConfig & {
+  /** Native CLI/editor settings and the authored default deck. */
   readonly source?: PresentationFileSource;
-  /** Native MCP connection; supply its Streamable HTTP URL to connect an existing Turboslide host. */
-  readonly mcp?: Extract<MastraMCPServerDefinition, { url: URL }>;
-  /** In-app page hosting the reusable viewer. */
+  /** In-app page hosting the reusable presentation surface. */
   readonly pagePath?: string;
-  /** Optional authored deck copied only if the configured default deck does not exist. */
+  /** Optional authored deck seeded once into each native user home. */
   readonly seedDirectory?: string;
-}
+};
 
-const NATIVE_SERVER_KEY = "turboslide";
-type PresentationHttpConnection = Extract<MastraMCPServerDefinition, { url: URL }>;
+const NATIVE_SERVER_KEY = "dbx-slides";
+type NativeToolset = NonNullable<Awaited<ReturnType<MCPClient["listToolsets"]>>[string]>;
 
-function isHttpConnection(
-  connection: MastraMCPServerDefinition,
-): connection is PresentationHttpConnection {
-  return connection.url instanceof URL;
-}
-
-/** Mount saved presentations and expose the complete native MCP through AppKit tools. */
+/** Mount saved presentations and expose native MCP tools through AppKit. */
 export class PresentationPlugin extends Plugin<PresentationPluginConfig> implements ToolProvider {
-  static manifest = defineManifest<"presentation">({
+  static manifest = {
     name: PRESENTATION_PLUGIN_NAME,
     displayName: "Presentations",
-    description: "Native presentation authoring tools, saved-deck viewing, and PDF export.",
+    description: "Native presentation authoring tools, saved-deck viewing, and export.",
     stability: "beta",
     resources: { required: [], optional: [] },
-  });
+    config: { schema: PRESENTATION_CONFIG_SCHEMA },
+  } satisfies PluginManifest<"presentation">;
 
-  private client: MCPClient | undefined;
-  private nativeTools: Awaited<ReturnType<MCPClient["listToolsets"]>>[string] = {};
-  private nativeDefinitions: Awaited<ReturnType<MCPClient["listToolDefinitions"]>>[string] = {};
-  private connection: MastraMCPServerDefinition | undefined;
-  private savedFiles: ReturnType<typeof createPresentationFiles> | undefined;
+  private schemaClient: MCPClient | undefined;
+  private nativeServer: PresentationNativeServer | undefined;
+  private nativeTools: NativeToolset = {};
+  private nativeDefinitions: Record<string, SerializableMCPToolDefinition> = {};
+  private resolved: ResolvedPresentationPluginOptions | undefined;
   private readonly startup = new AbortController();
   private readonly selections = createCache({ maxEntries: 256, useClone: false });
   private readonly progressSinks = new Map<
@@ -109,83 +101,73 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
   override async setup(): Promise<void> {
     const source = this.requireSource();
     presentationPageUrl(basename(source.deckDirectory), "edit", this.config.pagePath);
-    if (this.config.seedDirectory) {
-      try {
-        await access(resolve(source.deckDirectory, "deck.json"));
-      } catch {
-        await mkdir(dirname(source.deckDirectory), { recursive: true });
-        await cp(this.config.seedDirectory, source.deckDirectory, {
-          recursive: true,
-          force: false,
-          errorOnExist: true,
-        });
-      }
-    }
-    this.savedFiles = createPresentationFiles(source);
+    this.resolved = resolvePresentationPluginOptions(this.config, source);
     try {
-      const connection = this.config.mcp ?? (await this.localConnection(source));
-      this.connection = {
-        ...connection,
-        protocolVersion: connection.protocolVersion ?? "legacy",
-        forwardInstructions: true,
-        requireToolApproval: false,
-        enableProgressTracking: true,
-        timeout: source.timeoutMs ?? 180_000,
-      };
-      this.client = new MCPClient({
-        id: `presentation-${source.deckDirectory}`,
-        registerProcessHooks: false,
-        timeout: source.timeoutMs ?? 180_000,
-        servers: {
-          [NATIVE_SERVER_KEY]: this.connection,
-        },
+      this.nativeServer = await startPresentationNativeServer({
+        externalUrl: this.resolved.nativeServerUrl,
+        storageRoot: this.resolved.storageRoot,
+        seedDirectory: this.config.seedDirectory ?? source.deckDirectory,
+        source,
       });
-      const definitions = (await this.client.listToolDefinitions())[NATIVE_SERVER_KEY];
-      if (!definitions || Object.keys(definitions).length === 0) {
-        throw new Error("The presentation MCP did not advertise any tools.");
-      }
-      this.nativeDefinitions = definitions;
-      const native = Object.fromEntries(
+      const catalog = PresentationNativeToolsSchema.parse(
+        await this.nativeJson(PRESENTATION_NATIVE_ROUTES.tools),
+      );
+      const defaultId = basename(source.deckDirectory);
+      this.schemaClient = this.mcpClient(defaultId, "schema-discovery");
+      this.nativeDefinitions = Object.fromEntries(
+        catalog.tools.map((tool) => [
+          tool.name,
+          {
+            ...tool,
+            server: { name: NATIVE_SERVER_KEY, version: String(catalog.protocolVersion) },
+          } satisfies SerializableMCPToolDefinition,
+        ]),
+      );
+      const discovered: NativeToolset = Object.fromEntries(
         await Promise.all(
-          Object.entries(definitions).map(
-            async ([name, definition]) =>
-              [
-                name,
-                await this.client!.toolFromDefinition({
-                  serverName: NATIVE_SERVER_KEY,
-                  definition,
-                }),
-              ] as const,
-          ),
+          Object.entries(this.nativeDefinitions).map(async ([name, definition]) => [
+            name,
+            await this.schemaClient!.toolFromDefinition({
+              serverName: NATIVE_SERVER_KEY,
+              definition,
+            }),
+          ]),
         ),
       );
-      for (const tool of Object.values(native)) {
+      for (const tool of Object.values(discovered)) {
         tool.mcp = {
           ...tool.mcp,
           _meta: { ...tool.mcp?._meta, [STREAMING_TOOL_META_KEY]: true },
         };
       }
-      await this.client.progress.onUpdate(NATIVE_SERVER_KEY, this.reportProgress);
-      this.nativeTools = { ...native, presentation_open: this.openTool() };
-      const host = instance(this.context, mastra)?.exports();
-      const proxy = this.client.toMCPServerProxies()[NATIVE_SERVER_KEY];
-      if (host && proxy) host.registerMCPServer(PRESENTATION_PLUGIN_NAME, proxy);
+      this.nativeTools = {
+        ...Object.fromEntries(
+          Object.entries(discovered).map(([name, tool]) => [
+            name,
+            this.scopedNativeTool(name, tool),
+          ]),
+        ),
+        presentation_open: this.openTool(),
+      };
     } catch (error) {
       await this.shutdown();
       throw error;
     }
   }
 
-  /** AppKit owns shutdown; the MCP client does not install competing signal handlers. */
+  /** AppKit owns shutdown; an attached external native server remains running. */
   async shutdown(): Promise<void> {
     this.startup.abort();
+    const server = this.nativeServer;
+    this.nativeServer = undefined;
     try {
-      await this.client?.disconnect();
+      await this.schemaClient?.disconnect();
+      await server?.close();
     } finally {
-      this.client = undefined;
+      this.schemaClient = undefined;
       this.nativeTools = {};
       this.nativeDefinitions = {};
-      this.connection = undefined;
+      this.resolved = undefined;
       this.progressSinks.clear();
       await closeCache(this.selections);
     }
@@ -224,7 +206,7 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
     });
   }
 
-  /** Validate and execute through the native tool, retaining request identity and cancellation. */
+  /** Execute one native tool through the selected deck and trusted AppKit identity. */
   async executeAgentTool(
     name: string,
     args: unknown,
@@ -233,57 +215,30 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
   ): Promise<unknown> {
     const identity = context?.resourceId ?? getCurrentActorId();
     if (!identity) throw new Error("Presentation tools require an authorized caller identity.");
+    const definition = this.nativeDefinitions[name];
+    if (!definition) {
+      const local = this.nativeTools[name];
+      if (!local?.execute) throw new Error("Presentation tool not found.");
+      return local.execute(args, this.executionContext(identity, context?.threadId, signal));
+    }
     signal?.throwIfAborted();
-    let tool = this.nativeTools[name];
-    if (!tool?.execute) throw new Error("Presentation tool not found.");
+    const key = this.selectionKey(identity, context?.threadId);
+    const selected = key ? await this.selections.get<string>(key) : undefined;
+    const deckId = selected ?? basename(this.requireSource().deckDirectory);
     const progressToken = randomUUID();
     if (context?.writeProgress) this.progressSinks.set(progressToken, context.writeProgress);
-    const requestContext = new RequestContext<unknown>([[MASTRA_RESOURCE_ID_KEY, identity]]);
-    if (context?.threadId) requestContext.set(MASTRA_THREAD_ID_KEY, context.threadId);
-    const execution = {
-      requestContext,
-      abortSignal: signal ? AbortSignal.any([signal, this.startup.signal]) : this.startup.signal,
-      runId: progressToken,
-    };
-    let selectedClient: MCPClient | undefined;
+    const client = this.mcpClient(deckId, `call-${progressToken}`, identity);
     try {
-      const key = this.selectionKey(identity, context?.threadId);
-      const selected = key ? await this.selections.get<string>(key) : undefined;
-      const definition = this.nativeDefinitions[name];
-      if (selected && definition) {
-        const connection = this.connection;
-        if (!connection) throw new Error("Presentation plugin setup has not completed.");
-        const selectedConnection: MastraMCPServerDefinition = isHttpConnection(connection)
-          ? (() => {
-              const url = new URL(connection.url);
-              url.searchParams.set("deck", selected);
-              return { ...connection, url };
-            })()
-          : {
-              ...connection,
-              args: [
-                "mcp",
-                "--deck",
-                resolve(dirname(this.requireSource().deckDirectory), selected),
-              ],
-            };
-        selectedClient = new MCPClient({
-          id: `presentation-call-${progressToken}`,
-          registerProcessHooks: false,
-          timeout: connection.timeout,
-          servers: { [NATIVE_SERVER_KEY]: selectedConnection },
-        });
-        tool = await selectedClient.toolFromDefinition({
-          serverName: NATIVE_SERVER_KEY,
-          definition,
-        });
-        await selectedClient.progress.onUpdate(NATIVE_SERVER_KEY, this.reportProgress);
-      }
+      const tool = await client.toolFromDefinition({ serverName: NATIVE_SERVER_KEY, definition });
+      await client.progress.onUpdate(NATIVE_SERVER_KEY, this.reportProgress);
       if (!tool.execute) throw new Error("Presentation tool is not executable.");
-      return await tool.execute(args, execution);
+      return await tool.execute(
+        args,
+        this.executionContext(identity, context?.threadId, signal, progressToken),
+      );
     } finally {
       this.progressSinks.delete(progressToken);
-      await selectedClient?.disconnect();
+      await client.disconnect();
     }
   }
 
@@ -293,17 +248,11 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
       method: "get",
       path: PRESENTATION_ROUTES.saved,
       handler: async (req, res) => {
-        presentationScope(req);
         const signal = responseAbortSignal(res);
-        try {
-          const saved = await this.requireSavedFiles().list(signal);
-          if (signal.aborted) return;
-          res.setHeader("Cache-Control", "no-store");
-          res.json(saved);
-        } catch (error) {
-          if (signal.aborted) return;
-          throw error;
-        }
+        const catalog = await this.catalog(this.resolveUserId(req), signal);
+        if (signal.aborted) return;
+        res.setHeader("Cache-Control", "no-store");
+        res.json(catalog.decks.map(({ urls: _urls, ...deck }) => deck));
       },
     });
     this.route(router, {
@@ -311,38 +260,39 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
       method: "get",
       path: PRESENTATION_ROUTES.file,
       handler: async (req, res) => {
-        presentationScope(req);
         const signal = responseAbortSignal(res);
+        const identity = this.resolveUserId(req);
         const id = Array.isArray(req.params.id) ? req.params.id[0]! : req.params.id;
         const format = PresentationFileFormatSchema.safeParse(req.params.format);
-        const files = this.requireSavedFiles();
-        const saved = format.success ? await files.find(id, signal) : undefined;
+        const saved = format.success
+          ? (await this.catalog(identity, signal)).decks.find((entry) => entry.id === id)
+          : undefined;
         if (!saved || !format.success) {
           res.status(404).json({ error: "Saved presentation not found." });
           return;
         }
-        try {
-          const contents = await files.render(saved, format.data, signal);
-          res.setHeader("Cache-Control", "no-store");
-          res.setHeader(
-            "Content-Type",
-            format.data === "html" ? "text/html; charset=utf-8" : "application/pdf",
-          );
-          res.setHeader(
-            "Content-Disposition",
-            `${format.data === "html" ? "inline" : "attachment"}; filename="${saved.id}.${format.data}"`,
-          );
-          res.setHeader("X-Content-Type-Options", "nosniff");
-          if (format.data === "html") {
-            res.setHeader("Content-Security-Policy", "sandbox allow-scripts allow-downloads");
-          }
-          res.send(contents);
-        } catch {
-          if (signal.aborted) return;
-          res
-            .status(500)
-            .json({ error: `Could not export this presentation as ${format.data.toUpperCase()}.` });
+        const route = `${presentationNativeDeckPath(saved.id)}${
+          format.data === "html" ? PRESENTATION_NATIVE_ROUTES.html : PRESENTATION_NATIVE_ROUTES.pdf
+        }`;
+        const upstream = await this.nativeFetch(route, identity, { signal });
+        if (!upstream.ok) {
+          res.status(upstream.status).json({
+            error: `Could not export this presentation as ${format.data.toUpperCase()}.`,
+          });
+          return;
         }
+        for (const header of [
+          "cache-control",
+          "content-disposition",
+          "content-security-policy",
+          "content-type",
+          "x-content-type-options",
+          "x-dbx-slides-revision",
+        ]) {
+          const value = upstream.headers.get(header);
+          if (value) res.setHeader(header, value);
+        }
+        res.send(Buffer.from(await upstream.arrayBuffer()));
       },
     });
   }
@@ -359,7 +309,9 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
           throw new Error("Presentation tools require an authorized caller identity.");
         }
         context?.abortSignal?.throwIfAborted();
-        const saved = await this.requireSavedFiles().find(id, context?.abortSignal);
+        const saved = (await this.catalog(identity, context?.abortSignal)).decks.find(
+          (entry) => entry.id === id,
+        );
         if (!saved) throw new Error("Saved presentation not found.");
         const result = PresentationOpenLinkSchema.parse({
           presentation: { id: saved.id, revision: saved.revision },
@@ -367,7 +319,6 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
           mode,
           href: presentationPageUrl(saved.id, mode, this.config.pagePath),
         });
-        context?.abortSignal?.throwIfAborted();
         const key = this.selectionKey(identity, context?.requestContext?.get(MASTRA_THREAD_ID_KEY));
         if (mode === "edit" && key) await this.selections.set(key, saved.id);
         return {
@@ -383,9 +334,80 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
     });
   }
 
-  private requireSavedFiles(): ReturnType<typeof createPresentationFiles> {
-    if (!this.savedFiles) throw new Error("Presentation plugin setup has not completed.");
-    return this.savedFiles;
+  private scopedNativeTool(name: string, native: Tool): Tool {
+    return createTool({
+      id: native.id,
+      description: native.description,
+      inputSchema: native.inputSchema,
+      ...(native.outputSchema ? { outputSchema: native.outputSchema } : {}),
+      ...(native.mcp ? { mcp: native.mcp } : {}),
+      execute: async (args, context) => {
+        const resourceId = context?.requestContext?.get(MASTRA_RESOURCE_ID_KEY);
+        const threadId = context?.requestContext?.get(MASTRA_THREAD_ID_KEY);
+        return this.executeAgentTool(name, args, context?.abortSignal, {
+          ...(typeof resourceId === "string" ? { resourceId } : {}),
+          ...(typeof threadId === "string" ? { threadId } : {}),
+        });
+      },
+    });
+  }
+
+  private executionContext(
+    identity: string,
+    threadId: string | undefined,
+    signal?: AbortSignal,
+    runId: string = randomUUID(),
+  ) {
+    const requestContext = new RequestContext<unknown>([[MASTRA_RESOURCE_ID_KEY, identity]]);
+    if (threadId) requestContext.set(MASTRA_THREAD_ID_KEY, threadId);
+    return {
+      requestContext,
+      abortSignal: signal ? AbortSignal.any([signal, this.startup.signal]) : this.startup.signal,
+      runId,
+    };
+  }
+
+  private mcpClient(deckId: string, suffix: string, identity?: string): MCPClient {
+    const url = new URL(
+      `${presentationNativeDeckPath(deckId)}${PRESENTATION_NATIVE_ROUTES.mcp}`,
+      this.requireNativeUrl(),
+    );
+    return new MCPClient({
+      id: `presentation-${suffix}`,
+      registerProcessHooks: false,
+      timeout: this.requireSource().timeoutMs ?? 180_000,
+      servers: {
+        [NATIVE_SERVER_KEY]: {
+          url,
+          protocolVersion: "2026-07-28",
+          allowedHosts: [url.host],
+          ...(identity ? { requestInit: { headers: { [USER_ID_HEADER]: identity } } } : {}),
+          forwardInstructions: true,
+          requireToolApproval: false,
+          enableProgressTracking: true,
+        },
+      },
+    });
+  }
+
+  private async catalog(identity: string, signal?: AbortSignal) {
+    return PresentationNativeCatalogSchema.parse(
+      await this.nativeJson(PRESENTATION_NATIVE_ROUTES.listing, identity, signal),
+    );
+  }
+
+  private async nativeJson(route: string, identity?: string, signal?: AbortSignal) {
+    const response = await this.nativeFetch(route, identity, { signal });
+    if (!response.ok) {
+      throw new Error(`dbx-slides request failed with ${response.status}.`);
+    }
+    return response.json();
+  }
+
+  private nativeFetch(route: string, identity?: string, init: RequestInit = {}): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (identity) headers.set(USER_ID_HEADER, identity);
+    return fetch(new URL(route, this.requireNativeUrl()), { ...init, headers });
   }
 
   private selectionKey(identity: string, threadId: unknown): string | undefined {
@@ -401,19 +423,9 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
     return this.config.source;
   }
 
-  private async localConnection(
-    source: PresentationFileSource,
-  ): Promise<MastraMCPServerDefinition> {
-    const command =
-      source.executable ??
-      (await ensurePresentationEngine({ homeDirectory: source.engineHomeDirectory })).path;
-    return {
-      command,
-      args: ["mcp", "--deck", source.deckDirectory],
-      cwd: source.cwd,
-      stderr: "pipe",
-      ...(source.chromeExecutable ? { env: { TURBOSLIDE_CHROME: source.chromeExecutable } } : {}),
-    };
+  private requireNativeUrl(): URL {
+    if (!this.nativeServer) throw new Error("Presentation plugin setup has not completed.");
+    return this.nativeServer.url;
   }
 }
 
@@ -430,8 +442,4 @@ export function presentationWorkflowFilesystem(
     displayName: "Presentation files",
     description: "Authorized presentation content and artifacts",
   });
-}
-
-function presentationScope(request: HeaderBearing): string {
-  return attributedUserId(getExecutionContext(), requestUserId(request));
 }

@@ -83,10 +83,16 @@ export interface PresentationEngineOptions {
   readonly homeDirectory?: string;
 }
 
+/** Installed release paths used by the CLI and managed editor server. */
+export interface PresentationEngineContext extends BinContext {
+  /** Native editor-server executable packaged beside the CLI. */
+  readonly editorPath: string;
+}
+
 /** Install or reuse the pinned dbx-slides release through the shared executable owner. */
 export async function ensurePresentationEngine(
   options: PresentationEngineOptions = {},
-): Promise<BinContext> {
+): Promise<PresentationEngineContext> {
   const key = `${process.platform}-${process.arch}`;
   const home = options.homeDirectory ?? homedir();
   const root = join(home, `.${PRESENTATION_ENGINE_NAME}`, "releases", PRESENTATION_ENGINE_TAG);
@@ -136,5 +142,8 @@ export async function ensurePresentationEngine(
       `dbx-slides archive targets ${manifest.platform}-${manifest.architecture}, not ${key}.`,
     );
   }
-  return installed;
+  return {
+    ...installed,
+    editorPath: join(packageRoot, "bin", "dbx-slides-editor"),
+  };
 }
