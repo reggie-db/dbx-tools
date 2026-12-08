@@ -22,7 +22,7 @@ import {
   type ResourceRequirement,
 } from "@databricks/appkit";
 import { defineTool, type ToolRegistry } from "@databricks/appkit/beta";
-import { ToolRegistryPlugin } from "@dbx-tools/appkit";
+import { STREAMING_TOOL_META_KEY, ToolRegistryPlugin } from "@dbx-tools/appkit";
 import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
 import { log, trimToNull } from "@dbx-tools/shared-core";
 import {
@@ -158,13 +158,13 @@ export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
    * arguments instead of `unknown`.
    */
   protected readonly toolRegistry: ToolRegistry = {
-    web_search: defineTool({
+    web_search: Object.assign(defineTool({
       description: WEB_SEARCH_TOOL_DESCRIPTION,
       schema: webSearchToolRequestSchema,
       annotations: { effect: "read", requiresUserContext: true },
       autoInheritable: false,
       execute: async (args, signal) => this.search(webSearchToolRequestSchema.parse(args), signal),
-    }),
+    }), { mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } } }),
     web_fetch: defineTool({
       description: WEB_FETCH_TOOL_DESCRIPTION,
       schema: webFetchRequestSchema,

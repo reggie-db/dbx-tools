@@ -12,6 +12,7 @@ export const NODE_PACKAGE_SPECS = [
     tag: "node",
     description: "Presentation document and export runtime without browser-facing dependencies",
     workspaceDeps: [
+      "core",
       "shared-core",
       "shared-presentation",
       "shared-fs",
@@ -29,12 +30,15 @@ export const NODE_PACKAGE_SPECS = [
     description: "AppKit and Mastra presentation integration",
     workspaceDeps: [
       "presentation",
+      "core",
       "shared-core",
       "shared-presentation",
       "appkit",
       "appkit-mastra",
     ],
+    packageFiles: ["skills"],
     catalogDeps: ["@databricks/appkit", "@mastra/core", "@mastra/mcp", "zod"],
+    deps: ["get-port@^7.1.0"],
     devWorkspaceDeps: ["shared-fs", "ui-presentation"],
   },
   {

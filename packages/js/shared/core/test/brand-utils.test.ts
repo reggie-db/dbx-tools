@@ -3,6 +3,19 @@ import { describe, it } from "node:test";
 import { brandUtils } from "../index.ts";
 
 describe("brand context", () => {
+  it("preserves display typography and protected brand terminology without changing old defaults", () => {
+    const context = brandUtils.parseBrandContext({
+      typography: { display: "Georgia, serif" },
+      voice: { lexicon: ["dbx.tools", "Lakebase"] },
+    });
+    assert.equal(context.typography.display, "Georgia, serif");
+    assert.deepEqual(context.voice.lexicon, ["dbx.tools", "Lakebase"]);
+    assert.equal(brandUtils.parseBrandContext().typography.display, undefined);
+    assert.equal(brandUtils.parseBrandContext().voice.lexicon, undefined);
+    assert.equal(brandUtils.BrandContextSchema.safeParse({ voice: { lexicon: [" "] } }).success, false);
+    assert.equal(brandUtils.BrandContextSchema.safeParse({ voice: { lexicon: Array(201).fill("term") } }).success, false);
+  });
+
   it("fills dbx tools defaults", () => {
     const context = brandUtils.parseBrandContext();
 

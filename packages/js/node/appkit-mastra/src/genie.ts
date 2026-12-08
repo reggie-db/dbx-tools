@@ -43,6 +43,7 @@ import {
   genie,
   ValidationError,
 } from "@databricks/appkit";
+import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { type PluginContextLike, instance } from "@dbx-tools/appkit";
 import { createCache } from "@dbx-tools/cache";
@@ -390,6 +391,7 @@ function buildAskGenieTool(opts: {
   const hintLine = hint ? ` (${hint})` : "";
   return createTool({
     id: toolId,
+    mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } },
     description: toDescription(`
       Ask the Genie space "${alias}"${hintLine} ONE focused
       natural-language sub-question and wait for the turn to

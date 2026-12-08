@@ -1,4 +1,5 @@
 /** Request-scoped Genie One tools with public API progress and source citations. */
+import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
 
 import { isUserContext } from "@databricks/appkit";
 import { createCache, getOrSet } from "@dbx-tools/cache";
@@ -99,6 +100,7 @@ function requestTools(scopeKey: string): MastraTools {
   return {
     ask_genie_one: createTool({
       id: "ask_genie_one",
+      mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } },
       description:
         "Ask Genie One across data the signed-in user can access. Streams public progress commentary and returns Markdown answers, source citations, conversation_id, and response id. Omit conversation_id for a new conversation. Continue only with IDs returned in this session. If status is in_progress, recover with get_genie_one_response; never repeat the question to recover. Preserve citation numbers and sources. This API does not expose internal SQL, statement IDs, or visualization bytes.",
       inputSchema: GenieOneRequestSchema,

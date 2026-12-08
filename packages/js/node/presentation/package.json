@@ -25,6 +25,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "@dbx-tools/core": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/presentation-engine-schema": "workspace:*",
     "@dbx-tools/presentation-engine-server": "workspace:*",

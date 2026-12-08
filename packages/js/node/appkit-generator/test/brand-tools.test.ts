@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { Mastra } from "@mastra/core/mastra";
+import { InMemoryStore } from "@mastra/core/storage";
+import { ToolProgressEventSchema } from "@dbx-tools/shared-mastra";
+import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
+import type { Tool } from "@mastra/core/tools";
+import { updateBrandHistory } from "../src/brand-history.ts";
+import { GeneratorPlugin } from "../src/plugin.ts";
+import { createBrandGenerationWorkflow, BRAND_WORKFLOW_KEY } from "../src/workflow.ts";
+import type { BrandWorkflowOperations } from "../src/workflow.ts";
+import { BrandGenerationRunSchema, type BrandHistoryEntry } from "@dbx-tools/shared-generator";
+import { brand } from "./fixtures.ts";
+
+function fixture(operations: BrandWorkflowOperations) {
+  const histories = new Map<string, BrandHistoryEntry[]>();
+  const workflow = createBrandGenerationWorkflow(operations, async (identity, request, generated, events) => {
+    histories.set(identity, updateBrandHistory(histories.get(identity) ?? [], request, generated, 20, undefined, events));
+  });
+  const mastra = new Mastra({
+    storage: new InMemoryStore(),
+    workflows: { [BRAND_WORKFLOW_KEY]: workflow },
+    logger: false,
+  });
+  const plugin = new GeneratorPlugin({});
+  Object.assign(plugin, {
+    operations,
+    brandWorkflow: workflow,
+    requireMastra: () => mastra,
+    readBrandHistory: async (identity: string) => histories.get(identity) ?? [],
+    writeBrandHistory: async (
+      identity: string,
+      update: Parameters<GeneratorPlugin["writeBrandHistory"]>[1],
+    ) => {
+      const next = update(histories.get(identity) ?? []);
+      histories.set(identity, next);
+      return next;
+    },
+  });
+  return { plugin, mastra, histories };
+}
+
+const operations: BrandWorkflowOperations = {
+  researchBrand: async () => ({
+    answer: "Brand evidence",
+    model: "test-model",
+    sources: [],
+    officialPageUrl: "https://dbx.tools/",
+    visualReferences: [],
+  }),
+  synthesizeBrand: async () => brand,
+};
+
+describe("generator brand tools", () => {
+  it("publishes every saved-brand operation through the native AppKit registry", async () => {
+    const { plugin, mastra } = fixture(operations);
+    try {
+      const definitions = plugin.getAgentTools();
+      const names = definitions.map((tool) => tool.name);
+      for (const name of [
+        "generate_brand", "start_brand_generation", "list_brands", "get_brand",
+        "get_default_brand", "get_brand_schema", "update_brand", "repair_brand_icon",
+        "delete_brand", "get_brand_generation", "list_brand_generations", "cancel_brand_generation",
+      ]) assert.ok(names.includes(name), name);
+      for (const name of ["generate_brand", "repair_brand_icon"]) {
+        const definition = definitions.find((tool) => tool.name === name) as Pick<Tool, "mcp">;
+        assert.equal(definition.mcp?._meta?.[STREAMING_TOOL_META_KEY], true);
+      }
+      const background = definitions.find((tool) => tool.name === "start_brand_generation");
+      assert.ok(background && !("mcp" in background));
+      await assert.rejects(plugin.executeAgentTool("list_brands", {}), /authorized caller/);
+    } finally {
+      await mastra.shutdown();
+    }
+  });
+
+  it("streams structured events before completion and saves under the caller identity", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let receive: () => void = () => undefined;
+    const received = new Promise<void>((resolve) => { receive = resolve; });
+    const progress: unknown[] = [];
+    const { plugin, mastra, histories } = fixture({
+      ...operations,
+      researchBrand: async (request, signal, report) => {
+        await report?.({ type: "progress", stage: "search", status: "running", message: "Reading brand evidence", current: 1, total: 2 });
+        await gate;
+        return operations.researchBrand(request, signal, report);
+      },
+    });
+    try {
+      let completed = false;
+      const result = plugin.executeAgentTool("generate_brand", { name: "dbx tools" }, undefined, {
+        resourceId: "alice",
+        writeProgress: async (event) => {
+          const validated = ToolProgressEventSchema.parse(event);
+          progress.push(validated);
+          if (validated.type === "tool_status" && validated.status === "search:running") receive();
+        },
+      }).then((value) => { completed = true; return value; });
+      await received;
+      assert.equal(completed, false);
+      assert.ok(progress.some((event) =>
+        typeof event === "object" && event !== null && "data" in event &&
+        JSON.stringify(event.data).includes('"current":1'),
+      ));
+      release();
+      assert.deepEqual(await result, brand);
+      assert.equal(histories.get("alice")?.length, 1);
+      assert.equal(histories.has("bob"), false);
+      const [entry] = histories.get("alice")!;
+      assert.deepEqual(
+        await plugin.executeAgentTool("get_brand", { id: entry!.id }, undefined, { resourceId: "alice" }),
+        entry,
+      );
+      await assert.rejects(
+        plugin.executeAgentTool("get_brand", { id: entry!.id }, undefined, { resourceId: "bob" }),
+        /not found/,
+      );
+      const summaries = await plugin.executeAgentTool("list_brands", {}, undefined, { resourceId: "alice" });
+      assert.equal(Array.isArray(summaries), true);
+      assert.equal("package" in (summaries as object[])[0]!, false);
+    } finally {
+      release();
+      await mastra.shutdown();
+    }
+  });
+
+  it("edits one saved brand while retaining provenance", async () => {
+    const { plugin, mastra, histories } = fixture(operations);
+    histories.set("alice", updateBrandHistory([], { name: "dbx tools" }, brand, 20));
+    try {
+      const entry = histories.get("alice")![0]!;
+      await plugin.executeAgentTool("update_brand", {
+        id: entry.id,
+        brand: { ...entry.package.brand, name: "Revised", voice: { ...entry.package.brand.voice, lexicon: ["dbx.tools"] } },
+      }, undefined, { resourceId: "alice" });
+      const updated = histories.get("alice")![0]!;
+      assert.equal(updated.package.brand.name, "Revised");
+      assert.deepEqual(updated.package.sources, entry.package.sources);
+      assert.deepEqual(updated.package.brand.voice.lexicon, ["dbx.tools"]);
+      await assert.rejects(
+        plugin.executeAgentTool("update_brand", { id: entry.id, brand: entry.package.brand }, undefined, { resourceId: "bob" }),
+        /not found/,
+      );
+    } finally {
+      await mastra.shutdown();
+    }
+  });
+
+  it("scopes background status, cancellation, and deletion to the caller", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const { plugin, mastra, histories } = fixture({
+      ...operations,
+      researchBrand: async (request, signal, report) => {
+        await gate;
+        return operations.researchBrand(request, signal, report);
+      },
+    });
+    try {
+      const started = await plugin.executeAgentTool("start_brand_generation", { name: "dbx tools" }, undefined, { resourceId: "alice" });
+      const run = BrandGenerationRunSchema.parse(started);
+      assert.deepEqual(
+        await plugin.executeAgentTool("get_brand_generation", { id: run.id }, undefined, { resourceId: "bob" }),
+        { run: null },
+      );
+      await assert.rejects(
+        plugin.executeAgentTool("cancel_brand_generation", { id: run.id }, undefined, { resourceId: "bob" }),
+        /not found/,
+      );
+      const cancelled = await plugin.executeAgentTool("cancel_brand_generation", { id: run.id }, undefined, { resourceId: "alice" });
+      assert.equal(BrandGenerationRunSchema.parse(cancelled).status, "cancelled");
+      histories.set("alice", updateBrandHistory([], { name: "dbx tools" }, brand, 20));
+      histories.set("bob", updateBrandHistory([], { name: "dbx tools" }, brand, 20));
+      const id = histories.get("alice")![0]!.id;
+      await plugin.executeAgentTool("delete_brand", { id }, undefined, { resourceId: "alice" });
+      assert.equal(histories.get("alice")?.length, 0);
+      assert.equal(histories.get("bob")?.length, 1);
+    } finally {
+      release();
+      await mastra.shutdown();
+    }
+  });
+});

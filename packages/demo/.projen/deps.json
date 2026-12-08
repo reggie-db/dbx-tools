@@ -116,16 +116,6 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/presentation-engine-server",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/presentation",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
       "name": "@dbx-tools/search",
       "version": "workspace:*",
       "type": "runtime"
@@ -152,11 +142,6 @@
     },
     {
       "name": "@dbx-tools/shared-mastra",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/shared-presentation",
       "version": "workspace:*",
       "type": "runtime"
     },
@@ -192,11 +177,6 @@
     },
     {
       "name": "@mastra/core",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "@mastra/mcp",
       "version": "catalog:",
       "type": "runtime"
     },

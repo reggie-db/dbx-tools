@@ -2,6 +2,14 @@
 
 Node-only presentation storage and engine integration. `PresentationStore` currently supports scoped create, inspect, native mutation preview/apply/undo, and structural validation. It stores immutable document candidates in the host's `FileSystem` and coordinates accepted heads and request IDs in Postgres. Browser code imports `@dbx-tools/shared-presentation`, never this package or the server engine artifact.
 
+`createPresentationFiles(source)` reads a host-selected native saved-deck
+collection and builds fresh HTML or PDF using the packaged native engine.
+`find(id)` validates the saved reference and resolves collection containment
+before rendering. Export output uses a temporary directory removed after the
+file is read. It does not initialize a revision store, create a database pool,
+or copy a saved deck into another persistence model. The AppKit presentation
+plugin composes these native file capabilities with authentication and tools.
+
 ## Initialize durable storage
 
 The host supplies a writable, rooted `FileSystem`, one shared Postgres pool and namespace, explicit durability and writer topology, adapter consistency, renderer capabilities, durable Mastra workflow readiness, and finite limits. Call `initializePresentationStore(runtime)` at startup; it verifies workflow readiness, a complete filesystem write/read/delete, and versioned SQL metadata provisioning before returning a store. A memory filesystem and volatile configuration are refused for durable startup. The host retains ownership of filesystem and pool lifecycle. All writer instances for a namespace must use the same metadata database and content store.

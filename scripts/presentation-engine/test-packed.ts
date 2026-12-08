@@ -94,6 +94,26 @@ try {
     for (const value of [deckSchema, slugSchema, mutationSchema, applyWrite, validateDeck, renderSlide, renderStandalone, Editor, buildPptx, extractScenes, exportPdf]) {
       if (value === undefined) throw new Error('Missing engine export');
     }
+    const { mkdir, writeFile, readFile } = await import('node:fs/promises');
+    const { spawnSync } = await import('node:child_process');
+    const { fileURLToPath } = await import('node:url');
+    await mkdir('deck/slides', { recursive: true });
+    await writeFile('deck/deck.json', JSON.stringify({
+      schemaVersion: 1, id: 'packed-deck', title: 'Packed viewer', theme: 'simple',
+      sections: [{ id: 'main', name: 'Main', slideIds: ['title'] }], assets: {},
+      revision: 0, createdAt: '2026-12-07T00:00:00Z', updatedAt: '2026-12-07T00:00:00Z'
+    }));
+    await writeFile('deck/slides/title.json', JSON.stringify({
+      schemaVersion: 1, id: 'title', kind: 'content', layout: { type: 'stack' }, slots: {}
+    }));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('TURBOSLIDE_')));
+    const viewer = spawnSync('node', [
+      fileURLToPath(import.meta.resolve('@dbx-tools/presentation-engine-server/viewer')),
+      'deck', 'viewer.html'
+    ], { env, encoding: 'utf8' });
+    if (viewer.status !== 0) throw new Error('Packed viewer failed without a source checkout: ' + viewer.stderr);
+    const html = await readFile('viewer.html', 'utf8');
+    if (!html.includes('Packed viewer') || !html.includes('stagewrap')) throw new Error('Packed viewer did not render');
   `,
     ],
     consumerDirectory,

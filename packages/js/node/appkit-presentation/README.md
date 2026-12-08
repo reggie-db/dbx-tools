@@ -1,5 +1,102 @@
 # @dbx-tools/appkit-presentation
 
+Host saved presentations, native authoring tools, isolated viewing, and PDF
+exports in an authenticated AppKit application.
+
+## Mount saved presentations
+
+`presentation()` is a native AppKit plugin. It serves the saved-deck catalog,
+isolated HTML viewer, and PDF export; discovers the full native Turboslide MCP
+toolset; and exposes it through `plugins.presentation.toolkit()`. It closes its
+native MCP client and shuts down the owned sidecar process tree during AppKit
+shutdown. No separate process manager or user service is installed.
+
+```ts
+import { createApp, server } from "@databricks/appkit";
+import { mastra } from "@dbx-tools/appkit-mastra";
+import {
+  presentation,
+  presentationAgentInstructions,
+  presentationSkillMounts,
+} from "@dbx-tools/appkit-presentation";
+
+await createApp({
+  plugins: [
+    server(),
+    mastra({
+      localSkillMounts: presentationSkillMounts(),
+      agents: {
+        support: {
+          instructions: presentationAgentInstructions("company-brief"),
+          async tools(plugins) {
+            return (await plugins.presentation?.toolkit({ prefix: "" })) ?? {};
+          },
+        },
+      },
+    }),
+    presentation({
+      source: {
+        deckDirectory: "/srv/presentations/company-brief",
+        cwd: "/srv/app",
+        projectDirectory: "/srv/turboslide",
+      },
+      pagePath: "/presentations",
+    }),
+  ],
+});
+```
+
+Mount `SavedPresentations` from `@dbx-tools/ui-presentation/saved` at the configured
+page path. The browser reads the plugin's published client configuration and
+shared route builders; it does not import server engines. Its picker, Open
+action, and PDF export all address the selected saved id. Missing ids return
+not-found instead of falling back to the default deck.
+
+The configured native collection is shared by authenticated callers of this
+application. Use a collection appropriate for that access boundary; this mode
+does not claim per-user document isolation. Tool execution requires host caller
+context. Presentation tool calls run directly without an additional approval
+gate. Registering a Mastra sibling also registers the full native MCP proxy under
+`presentation`.
+
+With `source.projectDirectory`, the plugin starts the native Turboslide Studio
+server on an OS-selected available loopback port and connects through Mastra's
+native `MCPClient` Streamable HTTP support. The sidecar uses the checkout's native
+Vite configuration and `/mcp?deck=<id>` endpoint. The plugin never binds to the
+user's existing Studio port. Native startup failure and AppKit shutdown both
+call `@dbx-tools/core`'s process-tree shutdown on the owned child.
+
+To connect an already managed native MCP endpoint instead, pass the SDK's
+Streamable HTTP connection configuration directly as `mcp: { url: new URL("https://slides.example/mcp?deck=company-brief") }`.
+Its native request headers, authentication, protocol selection, and cancellation
+remain owned by Mastra. A checkout or explicit Streamable HTTP connection is
+required; the plugin never falls back to a stdio MCP process. The packaged CLI
+is used only for saved-file catalog, viewer, and export operations.
+
+Progress tracking is enabled in the native MCP client, and HTTP-connected tools
+are marked for direct streaming execution rather than Code Mode. Native progress
+notifications retain their per-call token and structured payload when forwarded
+to the host's existing progress sink. The currently pinned Turboslide MCP emits
+resource-change notifications but does not emit intermediate tool-progress
+notifications; Streamable HTTP does not itself imply incremental tool output.
+
+A host may supply `source.executable` for native CLI file operations and
+`source.chromeExecutable` for its configured PDF browser. `seedDirectory`
+optionally copies an authored deck only when the default deck is absent;
+existing decks are never overwritten. The host owns the collection and browser
+installation. No tunnel, database connection, scheduler, or user service is
+created by this plugin.
+
+## Authoring and design skills
+
+`presentationSkillMounts()` locates the packaged `presentation-authoring` and
+`presentation-design` skills in both source and installed layouts. Pass its
+result to Mastra's `localSkillMounts`. The skills cover native revision-safe
+edits, saved brand reuse, editable composition, typography, diagrams, rendering,
+and export review without copying a version-specific action catalog.
+
+## Durable revision operations
+
 AppKit composition for the presentation store. `createPresentationOperations(store, resolveCaller)` defines create, inspect, mutation preview/apply/undo, and validate operations from the shared Zod contracts. `presentationToolRegistry` adapts the same catalog to AppKit's native tools. The host resolver must provide an authorized scope and author from current execution context; it must fail closed when that context is absent. Tool inputs cannot select a scope or filesystem root. Create, apply, and undo carry write and approval metadata.
 
 ```ts
@@ -84,4 +181,8 @@ The browser host uses the official `AppBridge` and `PostMessageTransport`. It su
 
 Completed tool output stores only the authorized presentation reference and requested display mode. Reopening a live or historical result extracts that reference, reauthorizes through the host client, and loads the current accepted revision. It does not trust a transcript snapshot, permanent URL, or self-HTTP call.
 
-This package does not yet register an AppKit plugin, native Mastra workflow, or MCP App resource. `PresentationPluginOptions` is an in-process host contract, not a ready-to-mount plugin. Keep the capability disabled until those registrations and the storage, security, editor, and export acceptance tests are complete.
+Durable revision operations remain an explicit host integration separate from
+the native saved-deck collection. Supply the consumer's existing Postgres pool,
+authorized filesystem, runtime limits, and workflow storage; the package does
+not create a second pool. Register only the durable workflow and MCP write
+capabilities the host supports.

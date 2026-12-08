@@ -334,6 +334,7 @@ export const BRAND_SYNTHESIS_INSTRUCTIONS = [
   "and repository links. Do not invent URLs, claims, taglines, or fonts.",
   "Use valid CSS font-family stacks and hex colors. Keep list entries concise.",
   "Only include typography.webFont when sources verify a public HTTPS font-file URL and its family and format; otherwise omit it.",
+  "Include typography.display only when evidence supports a distinct heading font, and voice.lexicon for evidenced brand or product terms that must not be renamed or translated.",
   "Choose a short name and accessible colors that can also support a restrained",
   "fallback monogram when no official or app-store icon is reusable.",
 ].join(" ");

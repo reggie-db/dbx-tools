@@ -13,7 +13,7 @@ The three artifacts deliberately have different consumers:
 | --- | --- | --- |
 | `presentation-engine-schema` | shared, Node, browser | Native deck, mutation, reducer, and validation entrypoints with declarations |
 | `presentation-engine-browser` | UI only | Native slide render and editor primitives |
-| `presentation-engine-server` | Node only | Native PPTX, scene extraction, PDF builders, and the standalone Turboslide MCP executable |
+| `presentation-engine-server` | Node only | Native PPTX, scene extraction, PDF builders, MCP executable, and standalone viewer builder |
 
 The narrow fork patch adds optional theme-bundle and font-source injection to
 native scene/PDF rendering and passes the existing native asset resolver
@@ -27,6 +27,15 @@ those internals. The browser artifact currently includes
 `@paper-design/shaders` because the upstream editor imports its material mount;
 shader documents remain outside the supported embedded presentation subset.
 
+The viewer builder uses the native standalone runtime for touch navigation and
+the renderer's font-source injection to embed the saved deck's fonts. It runs
+with Node because the upstream standalone source loader uses Node's TypeScript
+stripping API. Native theme and web-font assets ship inside the server artifact
+and remain outside the browser/shared dependency graphs. The demo reads the current native saved-deck catalog for its
+picker, Open links, and generated PDF downloads instead of serving a fixed deck
+snapshot. Local `TURBOSLIDE_PROJECT_DIR` and `TURBOSLIDE_DECK_DIR` configuration
+selects the scratch checkout used by the MCP sidecar and viewer.
+
 To update, inspect the new upstream source, license notices, export signatures,
 and transitive browser imports; update the pin and rebase the patch. Then run:
 
@@ -35,6 +44,9 @@ bun scripts/presentation-engine/build.ts --source /path/to/clean/Turboslide
 bun scripts/presentation-engine/test-packed.ts
 bun scripts/presentation-engine/test-boundaries.ts
 ```
+
+Use `--group server` when refreshing only the MCP/viewer artifact so unchanged
+browser and schema bundles are not rebuilt.
 
 The source argument must point at the pinned commit; it is archived rather
 than used as a runtime dependency. Without it, the build clones the pinned

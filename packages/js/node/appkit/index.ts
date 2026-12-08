@@ -55,7 +55,7 @@ export { configuredOtlpEndpoints, applyConfiguredOtlpEndpoints, USER_TRACE_ATTRI
 export type { NativeHttpTelemetryOptions } from "./src/telemetry.ts";
 export { defineOperations, toolRegistryFromOperations } from "./src/tool-operations.ts";
 export type { AppKitToolMeta, AppKitOperationSchemaMeta, AppKitOperation } from "./src/tool-operations.ts";
-export { ToolRegistryPlugin } from "./src/tool-provider.ts";
+export { STREAMING_TOOL_META_KEY, ToolRegistryPlugin } from "./src/tool-provider.ts";
 export type { AgentToolProgressOptions, AgentToolExecutionContext } from "./src/tool-provider.ts";
 export { name, entries } from "./src/toolkit-entries.ts";
 export { createWorkspaceClient } from "./src/workspace-client.ts";

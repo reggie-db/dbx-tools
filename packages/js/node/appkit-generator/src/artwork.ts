@@ -186,6 +186,7 @@ export async function repairBrandArtwork(
     fetchImage?: BrandResearchClient["fetchImage"];
     generateArtwork?: BrandArtworkGenerator;
     mode?: RepairBrandIconRequest["mode"];
+    onProgress?: BrandArtworkInput["onProgress"];
   } = {},
   signal?: AbortSignal,
 ): Promise<DiscoveredBrandAssets> {
@@ -245,7 +246,7 @@ export async function repairBrandArtwork(
     })),
   };
   const generated = await (options.generateArtwork ?? generateBrandArtwork)(
-    { profile, research },
+    { profile, research, ...(options.onProgress ? { onProgress: options.onProgress } : {}) },
     signal,
   );
   if (!generated) {

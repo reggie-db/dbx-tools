@@ -65,9 +65,25 @@ export default createAgent({
 });
 ```
 
-Read-only tools cover brand and KPI research plus typed planning. Mutating tools
+Agents can discover saved brands with `list_brands`, read a complete package with
+`get_brand`, and inspect the default context or canonical schema. Saved-brand
+updates, artwork repair, deletion, and generation start/status/cancellation use
+the same caller-scoped history and workflow as the browser.
+
+`generate_brand` waits for that durable workflow, streams native tool-progress
+parts, and returns the completed package after saving it. Each progress part
+retains the validated brand event in `event.data`, including stage, status, source,
+and item counts. `start_brand_generation` returns immediately; read its events
+with `get_brand_generation`. Cancelling observation does not cancel the durable
+run; use `cancel_brand_generation` explicitly.
+
+Read-only tools cover saved-brand reads and KPI research plus typed planning. Mutating tools
 provision schemas, materialize data, and create dashboard or Genie assets under
 the requesting user's OBO context. They are never auto-inherited.
+
+Portable brands may specify `typography.display` separately from the body stack
+and `voice.lexicon` for names that must not be renamed or translated. Generation
+includes these when the research supports them.
 
 ## Stream progress in a browser
 

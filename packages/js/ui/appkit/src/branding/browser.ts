@@ -45,6 +45,7 @@ export function brandCssVariables(context: BrandContext): Record<string, string>
     "--brand-color-muted": context.colors.muted,
     "--brand-color-border": context.colors.border,
     "--brand-font-sans": context.typography.sans,
+    "--brand-font-display": context.typography.display ?? context.typography.sans,
     "--brand-font-mono": context.typography.mono,
   };
   const textStyles = [
@@ -102,6 +103,8 @@ export function applyBrandContext(
   // `data-brand` activates the `:root[data-brand]` token remap. Until a
   // brand is applied the bridge is inert, so default AppKit is untouched.
   root?.setAttribute("data-brand", context.name);
+  if (context.typography.display) root?.setAttribute("data-brand-display", "");
+  else root?.removeAttribute("data-brand-display");
 
   if (documentRef && options.updateTitle !== false) documentRef.title = context.name;
   if (!documentRef || options.updateFavicon === false) return;

@@ -4,28 +4,34 @@
  * @module
  */
 
-import { CacheManager, defineManifest, toPlugin, type IAppRouter } from "@databricks/appkit";
-import { defineTool, type ToolRegistry } from "@databricks/appkit/beta";
+import { ApiError, CacheManager, defineManifest, getCurrentActorId, toPlugin, type IAppRouter } from "@databricks/appkit";
+import { defineTool, executeFromRegistry, type ToolRegistry } from "@databricks/appkit/beta";
 import {
   ToolRegistryPlugin,
+  STREAMING_TOOL_META_KEY,
   openEventStream,
   requestUserEmail,
   requestUserId,
   require,
   type HeaderBearing,
   writeEvent,
+  type AgentToolExecutionContext,
 } from "@dbx-tools/appkit";
 import { mastra } from "@dbx-tools/appkit-mastra";
 import { webSearch } from "@dbx-tools/appkit-web-search";
-import { withProcessLock } from "@dbx-tools/core";
-import { log, poll, toError } from "@dbx-tools/shared-core";
+import { brandContextJsonSchema, withProcessLock } from "@dbx-tools/core";
+import { defaultBrandContext, log, poll, toError } from "@dbx-tools/shared-core";
 import {
   BrandHistoryResponseSchema,
+  BrandHistoryEntrySchema,
+  BrandSummarySchema,
+  ReadBrandRequestSchema,
   GENERATOR_BASE_PATH,
   GENERATOR_ROUTES,
   GeneratorClientConfigSchema,
   GeneratorPluginClient,
   BrandGenerationEventSchema,
+  BrandGenerationProgressEventSchema,
   BrandGenerationRequestSchema,
   BrandGenerationRunSchema,
   BrandGenerationRunQuerySchema,
@@ -42,7 +48,10 @@ import {
   type BrandGenerationRun,
   type BrandHistoryEntry,
   type BrandPackage,
+  type UpdateBrandHistoryRequest,
+  type RepairBrandIconRequest,
 } from "@dbx-tools/shared-generator";
+import { z } from "zod";
 import {
   KpiResearchRequestSchema,
   KpiResearchResultSchema,
@@ -74,7 +83,7 @@ import {
 } from "./defaults.ts";
 import manifest from "./manifest.json" with { type: "json" };
 import { GeneratorOperations } from "./operations.ts";
-import type { BrandResearchClient } from "./research.ts";
+import type { BrandProgressReporter, BrandResearchClient } from "./research.ts";
 import { GENERATE_BRAND_TOOL_DESCRIPTION } from "./schema.ts";
 import {
   createBrandGenerationWorkflow,
@@ -107,16 +116,139 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
 
   /** Native tools exposed independently of the composed workflow. */
   protected get toolRegistry(): ToolRegistry {
+    return this.createToolRegistry();
+  }
+
+  private createToolRegistry(context?: AgentToolExecutionContext): ToolRegistry {
     const operations = this.requireOperations();
     const mutation = { effect: "write" as const, destructive: true, requiresUserContext: true };
+    const read = { effect: "read" as const, requiresUserContext: true };
+    const userKey = (): string => {
+      const identity = getCurrentActorId() ?? context?.resourceId;
+      if (!identity) throw new Error("Brand tools require an authorized caller identity.");
+      return identity;
+    };
     return {
-      generate_brand: defineTool({
+      generate_brand: Object.assign(defineTool({
         description: GENERATE_BRAND_TOOL_DESCRIPTION,
         schema: BrandGenerationRequestSchema,
-        annotations: { effect: "read", requiresUserContext: true },
+        annotations: { effect: "write", requiresUserContext: true },
+        autoInheritable: false,
+        execute: async (input, signal) => {
+          signal?.throwIfAborted();
+          const identity = userKey();
+          const initial = await this.startBrandRun(identity, input);
+          for await (const event of this.brandRunEvents(identity, initial.id, signal)) {
+            if (event.type === "progress") {
+              await this.reportBrandProgress(context, initial.id)(event);
+            } else if (event.type === "result") {
+              return event.package;
+            } else {
+              throw new Error(event.message);
+            }
+          }
+          throw new Error("Brand generation was cancelled before completing.");
+        },
+      }), { mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } } }),
+      start_brand_generation: defineTool({
+        description: "Start durable brand generation in the background. Read its ordered events with get_brand_generation; use generate_brand to wait while streaming progress.",
+        schema: BrandGenerationRequestSchema,
+        annotations: { effect: "write", requiresUserContext: true },
+        autoInheritable: false,
+        execute: (input, signal) => {
+          signal?.throwIfAborted();
+          return this.startBrandRun(userKey(), input);
+        },
+      }),
+      list_brands: defineTool({
+        description: "List the current user's saved brand identifiers, names, requests, and save times. Use get_brand to read a complete portable package.",
+        schema: z.strictObject({}),
+        annotations: read,
+        autoInheritable: false,
+        execute: async () => BrandSummarySchema.array().parse((await this.readBrandHistory(userKey())).map((entry) => ({
+          id: entry.id,
+          name: entry.package.brand.name,
+          request: entry.request,
+          generatedAt: entry.generatedAt,
+        }))),
+      }),
+      get_brand: defineTool({
+        description: "Read a saved brand's complete portable context, artwork, typography, research sources, and generation events.",
+        schema: ReadBrandRequestSchema,
+        annotations: read,
+        autoInheritable: false,
+        execute: async ({ id }) => {
+          const entry = (await this.readBrandHistory(userKey())).find((saved) => saved.id === id);
+          if (!entry) throw new Error("Saved brand not found.");
+          return BrandHistoryEntrySchema.parse(entry);
+        },
+      }),
+      get_default_brand: defineTool({
+        description: "Read the default dbx tools portable brand context.",
+        schema: z.strictObject({}),
+        annotations: read,
+        autoInheritable: false,
+        execute: () => {
+          userKey();
+          return defaultBrandContext;
+        },
+      }),
+      get_brand_schema: defineTool({
+        description: "Read the canonical portable brand JSON Schema before editing or generating brand data.",
+        schema: z.strictObject({}),
+        annotations: read,
+        autoInheritable: false,
+        execute: () => {
+          userKey();
+          return brandContextJsonSchema();
+        },
+      }),
+      update_brand: defineTool({
+        description: "Update a saved portable brand while retaining its original research provenance.",
+        schema: UpdateBrandHistoryRequestSchema,
+        annotations: mutation,
+        autoInheritable: false,
+        execute: (input) => this.updateSavedBrand(userKey(), input),
+      }),
+      repair_brand_icon: Object.assign(defineTool({
+        description: "Repair saved brand artwork or explicitly generate a replacement icon.",
+        schema: RepairBrandIconRequestSchema,
+        annotations: mutation,
         autoInheritable: false,
         execute: (input, signal) =>
-          operations.generateBrand(BrandGenerationRequestSchema.parse(input), signal),
+          this.repairSavedBrand(userKey(), input, signal, this.reportBrandProgress(context, input.id)),
+      }), { mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } } }),
+      delete_brand: defineTool({
+        description: "Delete one saved brand. Cancel its active generation before deleting it.",
+        schema: DeleteBrandHistoryRequestSchema,
+        annotations: mutation,
+        autoInheritable: false,
+        execute: ({ id }) => this.deleteSavedBrand(userKey(), id),
+      }),
+      get_brand_generation: defineTool({
+        description: "Read a brand generation's current state and ordered streaming events, or the latest run when no ID is supplied.",
+        schema: BrandGenerationRunQuerySchema,
+        annotations: read,
+        autoInheritable: false,
+        execute: async ({ id }) => BrandGenerationRunResponseSchema.parse({
+          run: id ? await this.readBrandRun(userKey(), id) : await this.latestBrandRun(userKey()),
+        }),
+      }),
+      list_brand_generations: defineTool({
+        description: "List the current user's active brand generation runs and their events.",
+        schema: z.strictObject({}),
+        annotations: read,
+        autoInheritable: false,
+        execute: async () => BrandGenerationRunsResponseSchema.parse({
+          runs: await this.runningBrandRuns(userKey()),
+        }),
+      }),
+      cancel_brand_generation: defineTool({
+        description: "Cancel one known brand generation belonging to the current user.",
+        schema: CancelBrandGenerationRequestSchema,
+        annotations: mutation,
+        autoInheritable: false,
+        execute: ({ id }) => this.cancelSavedBrandRun(userKey(), id),
       }),
       research_kpis: defineTool({
         description: "Research evidence-backed KPIs for company demo questions.",
@@ -166,6 +298,30 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
         execute: (input, signal) =>
           operations.createGenie(CreateGeneratorPresentationRequestSchema.parse(input), signal),
       }),
+    };
+  }
+
+  override executeAgentTool(
+    name: string,
+    args: unknown,
+    signal?: AbortSignal,
+    context?: AgentToolExecutionContext,
+  ): Promise<unknown> {
+    return executeFromRegistry(this.createToolRegistry(context), name, args, signal);
+  }
+
+  private reportBrandProgress(context?: AgentToolExecutionContext, groupId?: string): BrandProgressReporter {
+    return async (input) => {
+      const event = BrandGenerationProgressEventSchema.parse(input);
+      await context?.writeProgress?.({
+        type: "tool_status",
+        status: `${event.stage}:${event.status}`,
+        message: event.message,
+        ...(groupId ? { groupId } : {}),
+        ...(event.detail ? { detail: event.detail } : {}),
+        ...(event.url ? { url: event.url } : {}),
+        data: event,
+      });
     };
   }
 
@@ -258,20 +414,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           res.status(400).json({ error: "A generation run identifier is required." });
           return;
         }
-        const userKey = this.brandHistoryUser(req);
-        const snapshot = await this.readBrandRun(userKey, parsed.data.id);
-        if (!snapshot) {
-          res.status(404).json({ error: "Brand generation was not found." });
-          return;
-        }
-        if (snapshot.status === "running") {
-          const run = await this.requireBrandWorkflow().createRun({
-            runId: snapshot.id,
-            resourceId: userKey,
-          });
-          await run.cancel();
-        }
-        res.json(BrandGenerationRunSchema.parse(await this.readBrandRun(userKey, snapshot.id)));
+        res.json(await this.cancelSavedBrandRun(this.brandHistoryUser(req), parsed.data.id));
       },
     });
     this.route(router, {
@@ -296,16 +439,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           res.status(400).json({ error: "Enter valid saved brand changes." });
           return;
         }
-        const brands = await this.writeBrandHistory(this.brandHistoryUser(req), (current) => {
-          const updated = editBrandHistory(current, parsed.data);
-          return updated ?? current;
-        });
-        const entry = brands.find(({ id }) => id === parsed.data.id);
-        if (!entry) {
-          res.status(404).json({ error: "Saved brand not found." });
-          return;
-        }
-        res.json(entry);
+        res.json(await this.updateSavedBrand(this.brandHistoryUser(req), parsed.data));
       },
     });
     this.route(router, {
@@ -318,33 +452,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           res.status(400).json({ error: "A saved brand identifier is required." });
           return;
         }
-        const userKey = this.brandHistoryUser(req);
-        const entry = (await this.readBrandHistory(userKey)).find(
-          ({ id }) => id === parsed.data.id,
-        );
-        if (!entry) {
-          res.status(404).json({ error: "Saved brand not found." });
-          return;
-        }
-        const assets = await repairBrandArtwork(entry.package, {
-          fetchImage: this.researchClient().fetchImage,
-          mode: parsed.data.mode,
-        });
-        const brands = await this.writeBrandHistory(userKey, (current) => {
-          const latest = current.find(({ id }) => id === parsed.data.id);
-          return latest
-            ? editBrandHistory(current, {
-                id: latest.id,
-                brand: { ...latest.package.brand, assets },
-              })!
-            : current;
-        });
-        const repaired = brands.find(({ id }) => id === parsed.data.id);
-        if (!repaired) {
-          res.status(404).json({ error: "Saved brand not found." });
-          return;
-        }
-        res.json(repaired);
+        res.json(await this.repairSavedBrand(this.brandHistoryUser(req), parsed.data));
       },
     });
     this.route(router, {
@@ -357,16 +465,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           res.status(400).json({ error: "A saved brand identifier is required." });
           return;
         }
-        const userKey = this.brandHistoryUser(req);
-        const runs = await this.runningBrandRuns(userKey);
-        if (runs.some((run) => run.request.historyId === parsed.data.id)) {
-          res.status(409).json({ error: "Cancel this brand's update before deleting it." });
-          return;
-        }
-        const brands = await this.writeBrandHistory(userKey, (current) =>
-          current.filter(({ id }) => id !== parsed.data.id),
-        );
-        res.json(BrandHistoryResponseSchema.parse({ brands }));
+        res.json(await this.deleteSavedBrand(this.brandHistoryUser(req), parsed.data.id));
       },
     });
     this.route(router, {
@@ -388,16 +487,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           writeEvent(res, { event: validated.type, data: validated });
         };
         try {
-          let cursor = 0;
-          for await (const snapshot of poll(() => this.readBrandRun(userKey, initial.id), {
-            intervalMs: 250,
-            signal,
-            predicate: (snapshot) => snapshot?.status === "running",
-          })) {
-            if (!snapshot) throw new Error("The persisted brand workflow could not be read.");
-            for (const event of snapshot.events.slice(cursor)) send(event);
-            cursor = snapshot.events.length;
-          }
+          for await (const event of this.brandRunEvents(userKey, initial.id, signal)) send(event);
         } catch (cause) {
           if (signal.aborted) return;
           logger.warn("brand-route-failed", { error: toError(cause) });
@@ -411,6 +501,79 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
         }
       },
     });
+  }
+
+  private async *brandRunEvents(
+    userKey: string,
+    runId: string,
+    signal?: AbortSignal,
+  ): AsyncGenerator<BrandGenerationEvent> {
+    let cursor = 0;
+    for await (const snapshot of poll(() => this.readBrandRun(userKey, runId), {
+      intervalMs: 250,
+      signal,
+      predicate: (snapshot) => snapshot?.status === "running",
+    })) {
+      if (!snapshot) throw new Error("The persisted brand workflow could not be read.");
+      for (const event of snapshot.events.slice(cursor)) yield BrandGenerationEventSchema.parse(event);
+      cursor = snapshot.events.length;
+    }
+    signal?.throwIfAborted();
+  }
+
+  private async updateSavedBrand(userKey: string, input: UpdateBrandHistoryRequest) {
+    const brands = await this.writeBrandHistory(userKey, (current) => {
+      const updated = editBrandHistory(current, input);
+      return updated ?? current;
+    });
+    const entry = brands.find(({ id }) => id === input.id);
+    if (!entry) throw new ApiError("Saved brand not found.", "NOT_FOUND", 404);
+    return BrandHistoryEntrySchema.parse(entry);
+  }
+
+  private async repairSavedBrand(
+    userKey: string,
+    input: RepairBrandIconRequest,
+    signal?: AbortSignal,
+    onProgress?: BrandProgressReporter,
+  ) {
+    const entry = (await this.readBrandHistory(userKey)).find(({ id }) => id === input.id);
+    if (!entry) throw new ApiError("Saved brand not found.", "NOT_FOUND", 404);
+    const assets = await repairBrandArtwork(entry.package, {
+      mode: input.mode,
+      fetchImage: this.researchClient().fetchImage,
+      ...(onProgress ? { onProgress } : {}),
+    }, signal);
+    const brands = await this.writeBrandHistory(userKey, (current) => {
+      const latest = current.find(({ id }) => id === input.id);
+      return latest
+        ? editBrandHistory(current, { id: input.id, brand: { ...latest.package.brand, assets } }) ?? current
+        : current;
+    });
+    const repaired = brands.find(({ id }) => id === input.id);
+    if (!repaired) throw new ApiError("Saved brand not found.", "NOT_FOUND", 404);
+    return BrandHistoryEntrySchema.parse(repaired);
+  }
+
+  private async deleteSavedBrand(userKey: string, id: string) {
+    const runs = await this.runningBrandRuns(userKey);
+    if (runs.some((run) => run.request.historyId === id)) {
+      throw new ApiError("Cancel this brand's update before deleting it.", "CONFLICT", 409);
+    }
+    const brands = await this.writeBrandHistory(userKey, (current) =>
+      current.filter((entry) => entry.id !== id),
+    );
+    return BrandHistoryResponseSchema.parse({ brands });
+  }
+
+  private async cancelSavedBrandRun(userKey: string, id: string) {
+    const snapshot = await this.readBrandRun(userKey, id);
+    if (!snapshot) throw new ApiError("Brand generation was not found.", "NOT_FOUND", 404);
+    if (snapshot.status === "running") {
+      const run = await this.requireBrandWorkflow().createRun({ runId: snapshot.id, resourceId: userKey });
+      await run.cancel();
+    }
+    return BrandGenerationRunSchema.parse(await this.readBrandRun(userKey, snapshot.id));
   }
 
   private async startBrandRun(
@@ -545,7 +708,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
   }
 
   private brandHistoryUser(request: HeaderBearing): string {
-    return requestUserId(request) ?? requestUserEmail(request) ?? "development";
+    return getCurrentActorId() ?? requestUserId(request) ?? requestUserEmail(request) ?? "development";
   }
 
   private brandHistoryKey(userKey: string): string {

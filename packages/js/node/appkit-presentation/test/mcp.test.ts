@@ -70,6 +70,32 @@ const services = {
 };
 
 describe("presentation MCP App server", () => {
+  it("links the requested native saved file without opening the placeholder document", async () => {
+    const server = createPresentationMCPServer({
+      version: "0.0.0-test",
+      html: PRESENTATION_GUEST_HTML,
+      store,
+      services,
+      resolveOpenLink: async (input, scope) => {
+        expect(scope).toBe("alice");
+        return {
+          presentation: { id: input.id, revision: 42 },
+          mode: input.mode,
+          title: "Another saved file",
+          href: `/presentations?id=${input.id}`,
+        };
+      },
+    });
+    const requestContext = new RequestContext([[MASTRA_RESOURCE_ID_KEY, "alice"]]);
+    const opened = await server.executeTool("presentation_open", { id: "other-file" }, {
+      requestContext: requestContext as never,
+    });
+    expect(opened.status === "completed" ? opened.output : undefined).toMatchObject({
+      structuredContent: { presentation: { id: "other-file", revision: 42 } },
+      content: [{ text: expect.stringContaining("/presentations?id=other-file") }],
+    });
+  });
+
   it("registers through Mastra and publishes the linked tool and app resource", async () => {
     const plugin = new MastraPlugin({});
     const server = registerPresentationMCPServer(plugin.exports(), {

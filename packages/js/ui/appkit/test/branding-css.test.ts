@@ -117,6 +117,12 @@ describe("default brand CSS", () => {
     );
     assert.equal(variables["--brand-font-sans"], "Georgia, serif");
     assert.equal(variables["--brand-font-mono"], "Menlo, monospace");
+    assert.equal(variables["--brand-font-display"], "Georgia, serif");
+    assert.equal(
+      brandCssVariables(parseBrandContext({ typography: { display: "Display Serif, serif" } }))["--brand-font-display"],
+      "Display Serif, serif",
+    );
+    assert.match(bridge, /:root\[data-brand\]\[data-brand-display\] :is\(h1, h2, h3\)/);
   });
 
   it("publishes optional semantic type, density, and chart variables", () => {
@@ -150,6 +156,7 @@ describe("default brand CSS", () => {
         removeProperty: (name: string) => properties.delete(name),
       },
       setAttribute: () => undefined,
+      removeAttribute: () => undefined,
     } as unknown as HTMLElement;
     const configured = parseBrandContext({
       typography: { body: { size: 15 } },

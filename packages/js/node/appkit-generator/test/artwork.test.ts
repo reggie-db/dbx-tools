@@ -85,6 +85,7 @@ describe("brand artwork evidence", () => {
   it("uses collected artwork when explicitly asked to generate a replacement", async () => {
     const icon = dataUrl("old-icon");
     const replacement = dataUrl("new-icon");
+    const progress: unknown[] = [];
     const repaired = await repairBrandArtwork(
       {
         ...brand,
@@ -95,10 +96,12 @@ describe("brand artwork evidence", () => {
       },
       {
         mode: "generate",
+        onProgress: (event) => { progress.push(event); },
         fetchImage: async () => assert.fail("Generate must not reuse the saved icon directly"),
-        generateArtwork: async ({ research }) => {
+        generateArtwork: async ({ research, onProgress }) => {
           assert.equal(collectBrandIconCandidates(research).length, 1);
           assert.equal(research.assets?.icon.light, icon);
+          await onProgress?.({ type: "progress", stage: "assets", status: "running", message: "Generating replacement artwork" });
           return {
             logo: { light: replacement },
             icon: { light: replacement },
@@ -108,6 +111,7 @@ describe("brand artwork evidence", () => {
       },
     );
     assert.equal(repaired.icon.light, replacement);
+    assert.equal(progress.length, 1);
     assert.equal(repaired.logo.light, replacement);
   });
 

@@ -9,6 +9,9 @@ import {
   type ToolRegistry,
 } from "@databricks/appkit/beta";
 
+/** MCP metadata capability identifying tools that emit progress before their final result. */
+export const STREAMING_TOOL_META_KEY = "dbx.tools/streaming";
+
 /** Delivery options for one agent-tool progress event. */
 export interface AgentToolProgressOptions {
   /** Stream the event to active clients without persisting it in message history. */
@@ -42,7 +45,11 @@ export abstract class ToolRegistryPlugin<TConfig extends BasePluginConfig = Base
 
   /** Tool definitions offered to an AppKit agent. */
   getAgentTools(): AgentToolDefinition[] {
-    return toolsFromRegistry(this.toolRegistry);
+    const registry = this.toolRegistry;
+    return toolsFromRegistry(registry).map((definition) => {
+      const entry = registry[definition.name];
+      return entry && "mcp" in entry ? { ...definition, mcp: entry.mcp } : definition;
+    });
   }
 
   /** Validate and dispatch one AppKit agent tool call. */

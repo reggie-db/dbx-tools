@@ -25,6 +25,7 @@ import type {
 } from "@databricks/appkit/beta";
 import {
   toolkitEntries,
+  STREAMING_TOOL_META_KEY,
   type PluginContextLike,
   AgentToolExecutionContext,
 } from "@dbx-tools/appkit";
@@ -590,11 +591,12 @@ export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Tool routing:",
   "Use search_tools to find relevant tools only when the request needs external capabilities.",
   "Search results are loaded automatically and become directly callable on the next step.",
-  "Call a loaded tool directly when one ordinary call is sufficient.",
+  "Never use execute_typescript merely to wrap a single tool call. Call that tool directly, including generation, search, open, read, and export tools.",
   "Call independent loaded tools directly in parallel when their results do not require code-side transformation.",
   "Keep dependent calls as direct sequential tool calls when code-side transformation is unnecessary.",
   "Use execute_typescript when the user explicitly requests Code Mode or when code is useful for loops, filtering, joins, random selection, aggregation, arithmetic, dynamic fan-out, or keeping substantial intermediate results out of model context.",
-  "Do not wrap a single ordinary tool call in execute_typescript.",
+  "A single await, return, argument construction, or try/catch around one tool call is not a reason to use Code Mode.",
+  "Streaming tools are intentionally unavailable inside Code Mode. Call them directly so they retain their native progress events and execution lifecycle; do not try to reach them through generated stubs.",
 ].join("\n");
 
 /**
@@ -866,7 +868,7 @@ function composeMastraTools<TRequestContext extends Record<string, unknown> | un
   });
 }
 
-/** Build request-scoped native Code Mode over all executable context tools. */
+/** Build request-scoped native Code Mode over executable, non-streaming context tools. */
 async function buildCodeMode<TRequestContext extends Record<string, unknown> | unknown>(
   agentId: string,
   config: ResolvedCodeModeConfig,
@@ -888,7 +890,8 @@ async function buildCodeMode<TRequestContext extends Record<string, unknown> | u
         typeof tool === "object" &&
         tool !== null &&
         "execute" in tool &&
-        typeof tool.execute === "function",
+        typeof tool.execute === "function" &&
+        !("mcp" in tool && tool.mcp?._meta?.[STREAMING_TOOL_META_KEY] === true),
     ),
   ) as ToolsInput;
   if (Object.keys(executableTools).length === 0) return undefined;
@@ -1551,11 +1554,7 @@ function toolkitEntriesToMastraTools(
  */
 function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolProvider): Tool {
   const annotations = entry.annotations ?? entry.def.annotations;
-  const mcpMeta = (
-    entry.def as unknown as {
-      mcp?: { _meta?: Record<string, unknown> };
-    }
-  ).mcp?._meta;
+  const mcpMeta = (entry.def as AgentToolDefinition & Pick<Tool, "mcp">).mcp?._meta;
   const effect = annotations?.effect;
   const requiresApproval = effect === "destructive" || annotations?.destructive === true;
   return createTool({

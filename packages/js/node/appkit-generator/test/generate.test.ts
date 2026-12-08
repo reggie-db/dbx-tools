@@ -48,6 +48,7 @@ const profile: GeneratedBrandProfile = {
     border: "#D8E0E8",
   },
   typography: {
+    display: "'Acme Display', Georgia, serif",
     sans: "'Inter', ui-sans-serif, system-ui, sans-serif",
     mono: "'IBM Plex Mono', ui-monospace, monospace",
     webFont: {
@@ -57,6 +58,7 @@ const profile: GeneratedBrandProfile = {
     },
   },
   voice: {
+    lexicon: ["Acme"],
     audience: ["application engineers", "platform teams"],
     tone: ["direct", "technical"],
     principles: ["Lead with the result.", "Use specific technical language."],
@@ -180,6 +182,8 @@ describe("brand package generation", () => {
         },
       );
       assert.equal(result.brand.name, "Acme");
+      assert.equal(result.brand.typography.display, profile.typography.display);
+      assert.deepEqual(result.brand.voice.lexicon, profile.voice.lexicon);
       assert.deepEqual(result.brand.typography.webFont, profile.typography.webFont);
       if (failure === "artwork") {
         assert.match(result.brand.assets.icon.light, /^data:image\/png;base64,/);

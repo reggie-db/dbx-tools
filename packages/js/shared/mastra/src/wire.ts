@@ -613,6 +613,7 @@ export const ToolStatusProgressEventSchema = z
     url: z.string().optional().describe("Related URL when the tool is reading a page."),
     groupId: z.string().optional().describe("Identifier grouping one search with its result."),
     detail: z.string().optional().describe("Optional secondary result detail."),
+    data: z.unknown().optional().describe("Producer-validated structured event payload for subscribers."),
   })
   .describe("Generic status update for one running agent tool.");
 

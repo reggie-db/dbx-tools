@@ -96,6 +96,9 @@ export const BrandTypographySchema = z
     mono: nonBlankString
       .default("'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace")
       .describe("Monospace CSS font stack for code and tabular technical content."),
+    display: nonBlankString.optional().describe(
+      "Optional heading and presentation-display font stack; sans is the fallback.",
+    ),
     webFont: BrandWebFontSchema.optional().describe(
       "Optional remote or embedded primary font; unsupported clients keep the stack.",
     ),
@@ -187,6 +190,11 @@ export const BrandVoiceSchema = z
     avoid: z
       .array(nonBlankString)
       .default(["unsupported superlatives", "vague AI claims", "unnecessary jargon"]),
+    lexicon: z
+      .array(nonBlankString.max(120))
+      .max(200)
+      .optional()
+      .describe("Brand and product terms whose spelling and language must be preserved."),
   })
   .strict()
   .prefault({});

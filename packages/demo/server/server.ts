@@ -17,6 +17,7 @@ import {
   GENIE_INSTRUCTIONS,
 } from "@dbx-tools/appkit-mastra";
 import { memory } from "@dbx-tools/appkit-memory";
+import { presentationAgentInstructions, presentationSkillMounts } from "@dbx-tools/appkit-presentation";
 import { webSearch } from "@dbx-tools/appkit-web-search";
 import { boolean, ENV_ONLY, string } from "@dbx-tools/core";
 import { email, emailTool } from "@dbx-tools/email";
@@ -31,6 +32,7 @@ import { z } from "zod";
 import { busDemo } from "./bus-demo.ts";
 import { createPresentationDemoComposition } from "./presentation-demo.ts";
 import { DEMO_AGENT_IDS } from "../shared/agent-ids.ts";
+import { DBX_TOOLS_PRESENTATION_ID } from "../shared/presentation-demo.ts";
 
 /**
  * Drop one-line HTTP access logs (`[16:50:31] GET /path → 200`).
@@ -184,7 +186,6 @@ const memorySaveTurns = boolean(undefined, "MEMORY_SAVE_TURNS", ENV_ONLY);
 const busEnabled = boolean(undefined, "BUS_ENABLED", ENV_ONLY) ?? true;
 const appkitBodyLimit = string(undefined, "APPKIT_BODY_LIMIT", { sources: "env" }) ?? "100mb";
 const lakeboxRuntime = new LakeboxRuntime(resolveLakeboxPluginConfig());
-let presentationAgentTools: MastraTools = {};
 
 // AppKit demo wiring for `@dbx-tools/appkit-mastra`.
 //
@@ -276,13 +277,10 @@ function buildSupportDefinition(
     "the conversation itself.",
     "Durable memory tools are also available. Use them when the user",
     "asks to save or retrieve durable knowledge and preferences.",
-    "Presentation links are available through `presentation_open`; include its",
-    "returned Open presentation link when the user asks to open a deck.",
-    "The full Turboslide MCP is available through the `deck_*` tools. Read",
-    "`deck_get_info` first, inspect a slide before changing it, preserve the",
-    "revision returned by reads, and use the native render, lint, export,",
-    "brand, layout, slide, block, asset, comment, and version tools directly.",
-    "The default dbx.tools presentation id is `northstar-dbx-tools-brand`.",
+    "For branding, use list_brands and get_brand to reuse saved packages;",
+    "generate_brand researches, streams progress, and saves a new package.",
+    "Use the brand generation status and cancellation tools for background runs.",
+    presentationAgentInstructions(DBX_TOOLS_PRESENTATION_ID),
     "",
     GENIE_INSTRUCTIONS,
   ].join("\n");
@@ -310,7 +308,7 @@ function buildSupportDefinition(
         Object.assign(agentTools, await plugins["web-search"]?.toolkit({ prefix: "" }));
       }
       Object.assign(agentTools, await plugins.generator?.toolkit({ prefix: "" }));
-      Object.assign(agentTools, presentationAgentTools);
+      Object.assign(agentTools, await plugins.presentation?.toolkit({ prefix: "" }));
       Object.assign(agentTools, await plugins.search?.toolkit({ prefix: "" }));
       Object.assign(agentTools, {
         // Auto-discovered AppKit `ToolProvider` plugins. `plugins.<name>`
@@ -403,11 +401,11 @@ const mastraPlugin = mastra({
   workspaceFallbackToTmp: true,
   brand: defaultBrandContext,
   workspaceSkills: false,
+  localSkillMounts: presentationSkillMounts(),
   skillTools: { search: false },
   remoteSkills: "aitools",
 });
 const presentationDemo = createPresentationDemoComposition();
-presentationAgentTools = presentationDemo.tools;
 
 await createApp({
   disableInternalTelemetry: true,
@@ -472,7 +470,7 @@ await createApp({
       ingest: { documents: SEARCH_DOCUMENTS },
     }),
     mastraPlugin,
-    presentationDemo.plugin,
+    presentationDemo,
     // Registered after Mastra so setup can add its workflow before Mastra's
     // deferred instance build. Brand-page generation uses the read-only route.
     generator({ timeoutMs: 240_000, embedFonts: true }),

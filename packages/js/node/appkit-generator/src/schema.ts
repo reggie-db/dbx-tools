@@ -9,6 +9,7 @@
 import {
   BrandRemoteWebFontSchema,
   BrandTypographySchema,
+  BrandVoiceSchema,
   toDescription,
 } from "@dbx-tools/shared-core";
 import { type BrandGenerationRequest } from "@dbx-tools/shared-generator";
@@ -83,25 +84,20 @@ export const GeneratedBrandProfileSchema = z
       .strict()
       .describe("Usable interface palette based on the researched identity."),
     typography: BrandTypographySchema.unwrap()
-      .pick({ sans: true, mono: true })
+      .pick({ sans: true, mono: true, display: true })
       .extend({
         sans: BrandTypographySchema.unwrap().shape.sans.removeDefault(),
         mono: BrandTypographySchema.unwrap().shape.mono.removeDefault(),
         webFont: BrandRemoteWebFontSchema.optional(),
       })
       .describe("Brand-compatible CSS font stacks and optional verified primary font asset."),
-    voice: z
-      .object({
-        audience: z
-          .array(nonBlankString)
-          .describe("Primary audiences explicitly supported by the sources."),
-        tone: z.array(nonBlankString).describe("Concise descriptors for the brand's writing tone."),
-        principles: z
-          .array(nonBlankString)
-          .describe("Concrete rules for writing in the brand voice."),
-        avoid: z.array(nonBlankString).describe("Writing patterns the brand should avoid."),
+    voice: BrandVoiceSchema.unwrap()
+      .extend({
+        audience: BrandVoiceSchema.unwrap().shape.audience.removeDefault(),
+        tone: BrandVoiceSchema.unwrap().shape.tone.removeDefault(),
+        principles: BrandVoiceSchema.unwrap().shape.principles.removeDefault(),
+        avoid: BrandVoiceSchema.unwrap().shape.avoid.removeDefault(),
       })
-      .strict()
       .describe("Evidence-based writing voice guidance."),
     links: z
       .object({

@@ -748,7 +748,7 @@ export const MASTRA_CONFIG_SCHEMA: ConfigSchema = {
       type: ["boolean", "string", "object"],
       default: false,
       description:
-        'Expose executable request tools through native Mastra Code Mode for TypeScript batching, aggregation, and arithmetic. Defaults to false. Use "auto" to select an installed supported optional transport or stay disabled, "isolated-vm" to require the native transport, "quickjs" to require the portable transport, or an object with transport plus id and timeout. Neither transport runs through the workspace command sandbox.',
+        'Expose executable non-streaming request tools through native Mastra Code Mode for TypeScript batching, aggregation, and arithmetic. Streaming capabilities declared in tool MCP metadata remain direct-only. Defaults to false. Use "auto" to select an installed supported optional transport or stay disabled, "isolated-vm" to require the native transport, "quickjs" to require the portable transport, or an object with transport plus id and timeout. Neither transport runs through the workspace command sandbox.',
     },
     sandbox: {
       type: ["boolean", "string", "object"],

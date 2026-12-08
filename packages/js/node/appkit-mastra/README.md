@@ -43,6 +43,22 @@ Its [streaming tools](../../../../docs/appkit-mastra.md#genie-one) provide
 request-scoped OBO access, progress commentary, source citations, and recovery
 by response ID alongside the existing Genie space tools.
 
+## Tool routing
+
+Code Mode is optional and is intended for computation and multi-tool data
+orchestration. A single tool call must use the direct tool, not a TypeScript
+wrapper. Independent calls also stay direct unless code-side transformation is
+needed.
+
+Streaming tools are automatically excluded from Code Mode while remaining
+directly callable. Declare the capability once on the tool with native MCP
+metadata: `mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } }`, importing
+`STREAMING_TOOL_META_KEY` from `@dbx-tools/appkit`. `ToolRegistryPlugin` preserves
+this metadata through AppKit discovery and Mastra adaptation. Brand generation,
+artwork repair, web search, and Genie streaming tools already declare it. No
+matching consumer include/exclude list is needed. This preserves native progress
+and avoids Code Mode's independent execution deadline.
+
 ## Chat diagnostics
 
 Mastra assistant messages link to their exact MLflow trace when the viewer can

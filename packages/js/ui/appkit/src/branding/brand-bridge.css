@@ -49,8 +49,13 @@
   --sidebar-primary-foreground: var(--brand-color-background);
   --sidebar-ring: var(--brand-color-primary);
   --font-sans: var(--brand-font-sans);
+  --font-display: var(--brand-font-display, var(--brand-font-sans));
   --font-mono: var(--brand-font-mono);
   font-family: var(--font-sans);
+}
+
+:root[data-brand][data-brand-display] :is(h1, h2, h3) {
+  font-family: var(--font-display);
 }
 
 /*

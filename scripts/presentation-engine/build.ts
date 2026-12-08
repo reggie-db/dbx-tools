@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile, mkdir, copyFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, mkdir, copyFile, cp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 
@@ -9,6 +9,9 @@ const artifactRoot = resolve(import.meta.dir, "../../vendor/turboslide-engine");
 const version = (await readFile(resolve(import.meta.dir, "../../VERSION"), "utf8")).trim();
 const sourceOption = process.argv.indexOf("--source");
 const suppliedSource = sourceOption < 0 ? undefined : process.argv[sourceOption + 1];
+const groupOption = process.argv.indexOf("--group");
+const selectedGroup = groupOption < 0 ? undefined : process.argv[groupOption + 1];
+const runtimeResourcesDirectory = "resources";
 
 function run(command: string, args: string[], cwd?: string): string {
   const result = spawnSync(command, args, {
@@ -61,6 +64,9 @@ try {
     ],
     source,
   );
+  const viewerEntry = join(source, "dbx-viewer.ts");
+  await writeFile(viewerEntry, (await readFile(resolve(import.meta.dir, "viewer-entry.ts.txt"), "utf8"))
+    .replaceAll("__DBX_RUNTIME_RESOURCES__", runtimeResourcesDirectory));
 
   const groups = [
     {
@@ -111,7 +117,10 @@ try {
     },
   ];
 
-  for (const group of groups) {
+  if (groupOption >= 0 && !groups.some((entry) => entry.name === selectedGroup)) {
+    throw new Error(`--group must name ${groups.map((entry) => entry.name).join(", ")}.`);
+  }
+  for (const group of groups.filter((entry) => !selectedGroup || entry.name === selectedGroup)) {
     const output = join(artifactRoot, group.name);
     await rm(output, { recursive: true, force: true });
     await mkdir(output, { recursive: true });
@@ -134,6 +143,34 @@ try {
       throw new Error(`${group.name} bundle failed: ${result.logs.map(String).join("\n")}`);
     }
     if (group.name === "server") {
+      const resources = join(output, "dist", runtimeResourcesDirectory);
+      for (const asset of [
+        "theme/src/gt-ink-paper",
+        "theme/assets",
+        "fonts/assets",
+      ]) {
+        const destination = join(resources, asset);
+        await mkdir(resolve(destination, ".."), { recursive: true });
+        await cp(join(source, "packages", asset), destination, { recursive: true });
+      }
+      await mkdir(join(resources, "fonts/src"), { recursive: true });
+      await copyFile(join(source, "packages/fonts/src/inter.css"), join(resources, "fonts/src/inter.css"));
+      const viewerResult = await Bun.build({
+        entrypoints: [viewerEntry],
+        outdir: join(output, "dist"),
+        target: "node",
+        format: "esm",
+        minify: true,
+        external: Object.keys(group.dependencies),
+        naming: "viewer.[ext]",
+      });
+      if (!viewerResult.success) {
+        throw new Error(`server viewer bundle failed: ${viewerResult.logs.map(String).join("\n")}`);
+      }
+      await copyFile(
+        join(source, "packages/viewer/standalone/runtime.ts"),
+        join(output, "dist/runtime.ts"),
+      );
       const mcpResult = await Bun.build({
         entrypoints: [join(source, "apps/cli/src/main.ts")],
         outdir: join(output, "dist"),
@@ -142,6 +179,7 @@ try {
         minify: true,
         external: Object.keys(group.dependencies),
         naming: "mcp.[ext]",
+        banner: `import { fileURLToPath as dbxResourcePath } from "node:url"; process.env.TURBOSLIDE_PACKAGES_DIR ??= dbxResourcePath(new URL("./${runtimeResourcesDirectory}/", import.meta.url));`,
       });
       if (!mcpResult.success) {
         throw new Error(`server MCP bundle failed: ${mcpResult.logs.map(String).join("\n")}`);
@@ -221,6 +259,7 @@ export declare function Editor(props: EditorProps): ReactNode;
     );
     if (group.name === "browser") exports["./editor.css"] = "./dist/viewer/src/Editor.css";
     if (group.name === "server") exports["./mcp"] = "./dist/mcp.js";
+    if (group.name === "server") exports["./viewer"] = "./dist/viewer.js";
     await writeFile(
       join(output, "package.json"),
       `${JSON.stringify(

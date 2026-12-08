@@ -9,6 +9,9 @@ import {
   PresentationMutationSchema,
   PresentationOpenResultSchema,
   PresentationOpenSchema,
+  PresentationOpenLinkSchema,
+  type PresentationOpen,
+  type PresentationOpenLink,
 } from "@dbx-tools/shared-presentation";
 import type { MCPServerBase } from "@mastra/core/mcp";
 import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
@@ -31,6 +34,12 @@ export interface PresentationMCPServerOptions {
     id: string;
     mode: "edit" | "present";
   }) => string | undefined;
+  /** Resolve a caller-authorized presentation owned by a separate native host. */
+  readonly resolveOpenLink?: (
+    input: PresentationOpen,
+    scope: string,
+    signal?: AbortSignal,
+  ) => Promise<PresentationOpenLink>;
   /** Presentation-only write tools exposed by explicit host choice. Defaults to none. */
   readonly writeTools?: readonly ("apply" | "generate" | "export")[];
 }
@@ -64,6 +73,21 @@ export function createPresentationMCPServer(options: PresentationMCPServerOption
       _meta: { ui: { resourceUri: PRESENTATION_APP_RESOURCE_URI } },
     },
     execute: async (input, context) => {
+      if (options.resolveOpenLink) {
+        const result = PresentationOpenLinkSchema.parse(
+          await options.resolveOpenLink(input, scopeFor(context ?? {}), context?.abortSignal),
+        );
+        if (result.presentation.id !== input.id) {
+          throw new Error("Presentation host returned a different saved presentation.");
+        }
+        return {
+          content: [{
+            type: "text" as const,
+            text: `Opened ${result.title}. [Open presentation](${result.href})`,
+          }],
+          structuredContent: result,
+        };
+      }
       await options.prepareOpen?.(
         scopeFor(context ?? {}),
         input.id,

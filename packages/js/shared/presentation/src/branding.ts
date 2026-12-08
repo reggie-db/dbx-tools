@@ -249,7 +249,8 @@ export function resolvePresentationBrand(
   const primaryFamily =
     brand.context.typography.webFont?.family ?? firstFamily(brand.context.typography.sans);
   const requested = {
-    display: brand.extension.fonts?.display ?? primaryFamily,
+    display: brand.extension.fonts?.display ??
+      (brand.context.typography.display ? firstFamily(brand.context.typography.display) : primaryFamily),
     body: brand.extension.fonts?.body ?? primaryFamily,
     code: brand.extension.fonts?.code ?? firstFamily(brand.context.typography.mono),
   };

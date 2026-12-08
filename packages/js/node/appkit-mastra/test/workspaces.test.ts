@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it, mock } from "node:test";
 import { CacheManager, type WorkspaceClient } from "@databricks/appkit";
-import { FilesCacheManager, type FilesCacheExports } from "@dbx-tools/appkit";
+import { defineTool } from "@databricks/appkit/beta";
+import { FilesCacheManager, STREAMING_TOOL_META_KEY, ToolRegistryPlugin, type FilesCacheExports } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
 import {
   cache as cacheFileSystem,
@@ -1334,9 +1335,9 @@ describe("agent workspace selection", () => {
     );
     assert.match(instructions, /Use search_tools to find relevant tools/);
     assert.match(instructions, /Search results are loaded automatically/);
-    assert.match(instructions, /Call a loaded tool directly/);
+    assert.match(instructions, /Never use execute_typescript merely to wrap a single tool call/);
     assert.match(instructions, /Keep dependent calls as direct sequential tool calls/);
-    assert.match(instructions, /Do not wrap a single ordinary tool call in execute_typescript/);
+    assert.match(instructions, /A single await, return, argument construction, or try\/catch/);
     assert.ok(
       instructions.indexOf("Tool routing:") > instructions.indexOf("# Code Mode"),
       "hybrid routing guidance must follow Mastra's Code Mode contract",
@@ -1405,6 +1406,105 @@ describe("agent workspace selection", () => {
     const betaTools = await built.agents.analyst?.listTools({ requestContext: betaContext });
     assert.ok(betaTools && "scoped_beta" in betaTools);
     assert.ok(!("scoped_alpha" in betaTools));
+  });
+
+  it("automatically keeps streaming tools direct and out of Code Mode stubs and dispatch", async () => {
+    let generated = 0;
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        codeMode: "quickjs",
+        agents: {
+          analyst: {
+            instructions: "Answer directly.",
+            tools: {
+              generate_brand: createTool({
+                id: "streaming_generation",
+                description: "Generate with native progress.",
+                inputSchema: z.object({}),
+                mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } },
+                execute: async () => { generated += 1; return "generated"; },
+              }),
+              read_fact: createTool({
+                id: "read_fact",
+                description: "Read a short fact.",
+                inputSchema: z.object({}),
+                execute: async () => "fact",
+              }),
+            },
+          },
+        },
+        styleInstructions: false,
+      },
+      context: undefined,
+      log: logger("test/agents"),
+    });
+    const requestContext = new RequestContext();
+    const instructions = await built.agents.analyst?.getInstructions({ requestContext });
+    assert.ok(typeof instructions === "string");
+    assert.match(instructions, /external_read_fact/);
+    assert.doesNotMatch(instructions, /external_generate_brand|external_streaming_generation/);
+    assert.match(instructions, /Never use execute_typescript merely to wrap a single tool call/);
+    const tools = await built.agents.analyst?.listTools({ requestContext });
+    assert.ok(tools?.generate_brand);
+    const codeModeTool = tools?.execute_typescript;
+    assert.ok(codeModeTool && "execute" in codeModeTool);
+    const result = await codeModeTool.execute?.(
+      { code: "return await external_streaming_generation({});" },
+      { requestContext, observe: { span: (_name: string, execute: () => unknown) => execute(), log: () => undefined } } as never,
+    );
+    assert.ok(result && typeof result === "object" && "success" in result);
+    assert.equal(result.success, false);
+    assert.equal(generated, 0);
+    const direct = tools.generate_brand;
+    assert.ok(direct && "execute" in direct);
+    assert.equal(await direct.execute?.({}, { requestContext } as never), "generated");
+    assert.equal(generated, 1);
+  });
+
+  it("detects streaming metadata after native AppKit discovery and toolkit renaming", async () => {
+    class ProgressPlugin extends ToolRegistryPlugin {
+      protected readonly toolRegistry = {
+        generate: Object.assign(defineTool({
+          description: "Generate with progress.",
+          schema: z.strictObject({}),
+          execute: async () => "generated",
+        }), { mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } } }),
+        inspect: defineTool({
+          description: "Inspect a saved result.",
+          schema: z.strictObject({}),
+          execute: async () => "saved",
+        }),
+      };
+    }
+    const plugin = new ProgressPlugin({});
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        codeMode: "quickjs",
+        agents: {
+          analyst: {
+            instructions: "Answer directly.",
+            tools: (plugins) => plugins.progress!.toolkit({
+              rename: { generate: "renamed_stream", inspect: "inspect_result" },
+            }),
+          },
+        },
+        styleInstructions: false,
+      },
+      context: { getPlugins: () => new Map([["progress", plugin]]) },
+      log: logger("test/agents"),
+    });
+    const requestContext = new RequestContext();
+    const tools = await built.agents.analyst!.listTools({ requestContext });
+    assert.ok(tools.renamed_stream);
+    const instructions = await built.agents.analyst!.getInstructions({ requestContext });
+    assert.ok(typeof instructions === "string");
+    assert.match(instructions, /external_.*inspect/);
+    assert.doesNotMatch(instructions, /external_.*(?:generate|renamed_stream)/);
+    const direct = tools.renamed_stream;
+    assert.ok("execute" in direct);
+    assert.equal(await direct.execute?.({}, { requestContext } as never), "generated");
   });
 
   it("executes native Code Mode without using the workspace command sandbox", async () => {

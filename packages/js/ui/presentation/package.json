@@ -52,6 +52,7 @@
   "exports": {
     ".": "./index.ts",
     "./generated": "./index.generated.ts",
+    "./saved": "./index.saved.ts",
     "./presentation-editor.css": "./src/presentation-editor.css",
     "./package.json": "./package.json"
   },

@@ -5,6 +5,7 @@
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-presentation";
 export const PACKAGE_VERSION = "0.11.36";
 export * as branding from "./src/branding.ts";
+export * as browser from "./src/browser.ts";
 export * as contracts from "./src/contracts.ts";
 export * as exportModule from "./src/export.ts";
 export * as generation from "./src/generation.ts";
@@ -13,6 +14,8 @@ export * as operations from "./src/operations.ts";
 export * as quality from "./src/quality.ts";
 export { PresentationColorPairSchema, PresentationBrandExtensionSchema, ResolvedPresentationBrandSchema, parsePresentationBrand, presentationColorLuminance, presentationContrastRatio, resolvePresentationColors, resolvePresentationBrand } from "./src/branding.ts";
 export type { PresentationBrandExtension, PresentationBrand, PresentationFontAsset, PresentationLogoAsset, PresentationBrandResources, ResolvedPresentationBrand } from "./src/branding.ts";
+export { PRESENTATION_PLUGIN_NAME, PRESENTATION_BASE_PATH, PRESENTATION_PAGE_PATH, PRESENTATION_ROUTES, SavedPresentationSchema, SavedPresentationsSchema, PresentationFileFormatSchema, PresentationClientConfigSchema, presentationListUrl, presentationFileUrl, presentationPageUrl } from "./src/browser.ts";
+export type { SavedPresentation, PresentationFileFormat, PresentationClientConfig } from "./src/browser.ts";
 export { PresentationDocumentSchema, PresentationReferenceSchema, PresentationScopeSchema, PresentationRequestIdSchema, PresentationMutationSchema, PresentationMutationResultSchema, PresentationUndoSchema, PresentationRevisionSchema, PresentationCreateSchema, PresentationInspectSchema, PresentationFindingSchema, PresentationMutationPreviewSchema, PresentationValidationSchema, PresentationArtifactManifestSchema, PresentationOperationReferenceSchema, PresentationOperationStatusSchema } from "./src/contracts.ts";
 export type { PresentationDocument, PresentationReference, PresentationScope, PresentationMutation, PresentationMutationResult, PresentationUndo, PresentationRevision, PresentationCreate, PresentationInspect, PresentationFinding, PresentationMutationPreview, PresentationValidation, PresentationArtifactManifest, PresentationOperationReference, PresentationOperationStatus } from "./src/contracts.ts";
 export { PresentationExportFormatSchema, PresentationExportRequestSchema, PresentationExportResultSchema, PresentationExportStatusSchema, PresentationExportCancelSchema, PresentationExportStartResultSchema } from "./src/export.ts";
@@ -21,7 +24,7 @@ export { PresentationGenerationRequestSchema, PresentationGenerationResultSchema
 export type { PresentationGenerationRequest, PresentationGenerationResult } from "./src/generation.ts";
 export { PresentationFrameSchema, PresentationNativeElementSchema, PresentationComponentKindSchema, PresentationComponentDefinitionSchema, PresentationLayoutPackSchema, DEFAULT_PRESENTATION_LAYOUT_PACK, listPresentationComponents } from "./src/layouts.ts";
 export type { PresentationFrame, PresentationComponentDefinition, PresentationLayoutPack } from "./src/layouts.ts";
-export { PresentationComponentDiscoverySchema, PresentationBrandPreviewSchema, PresentationBrandApplySchema, PresentationOpenSchema, PresentationArtifactResolveSchema, PresentationComponentDiscoveryResultSchema, PresentationBrandPreviewResultSchema, PresentationBrandApplyResultSchema, PresentationOpenResultSchema, PresentationArtifactResolveResultSchema } from "./src/operations.ts";
-export type { PresentationComponentDiscovery, PresentationBrandPreview, PresentationBrandApply, PresentationOpen, PresentationArtifactResolve } from "./src/operations.ts";
+export { PresentationComponentDiscoverySchema, PresentationBrandPreviewSchema, PresentationBrandApplySchema, PresentationOpenSchema, PresentationOpenLinkSchema, PresentationArtifactResolveSchema, PresentationComponentDiscoveryResultSchema, PresentationBrandPreviewResultSchema, PresentationBrandApplyResultSchema, PresentationOpenResultSchema, PresentationArtifactResolveResultSchema } from "./src/operations.ts";
+export type { PresentationComponentDiscovery, PresentationBrandPreview, PresentationBrandApply, PresentationOpen, PresentationOpenLink, PresentationArtifactResolve } from "./src/operations.ts";
 export { PresentationQualitySnapshotSchema, findPresentationQualityIssues } from "./src/quality.ts";
 export type { PresentationQualitySnapshot } from "./src/quality.ts";

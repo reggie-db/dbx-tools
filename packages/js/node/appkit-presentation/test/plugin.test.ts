@@ -1,0 +1,254 @@
+import { describe, expect, it } from "bun:test";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PRESENTATION_PLUGIN_NAME, PresentationClientConfigSchema } from "@dbx-tools/shared-presentation";
+import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
+import { createTool } from "@mastra/core/tools";
+import { MCPServer } from "@mastra/mcp";
+import { z } from "zod";
+import { presentation, PresentationPlugin } from "../src/plugin.ts";
+
+async function savedDeck(directory: string, id: string, title: string) {
+  const path = join(directory, id);
+  await mkdir(join(path, "slides"), { recursive: true });
+  await writeFile(join(path, "deck.json"), JSON.stringify({
+    schemaVersion: 1,
+    id,
+    title,
+    theme: "simple",
+    sections: [],
+    assets: {},
+    revision: 42,
+    createdAt: "2026-12-07T00:00:00.000Z",
+    updatedAt: "2026-12-07T00:00:00.000Z",
+  }));
+  return path;
+}
+
+describe("presentation plugin", () => {
+  it("uses the native AppKit factory and fails closed without a configured collection", async () => {
+    const configured = presentation({});
+    expect(configured.name).toBe(PRESENTATION_PLUGIN_NAME);
+    const plugin = new configured.plugin(configured.config);
+    await expect(plugin.setup()).rejects.toThrow("configured native collection");
+    const noStreaming = new PresentationPlugin({
+      source: { deckDirectory: "/presentations/default", cwd: "/app" },
+    });
+    await expect(noStreaming.setup()).rejects.toThrow("native streaming MCP URL");
+  });
+
+  it("discovers the full native MCP and opens the requested saved deck without overwriting it", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "presentation-plugin-"));
+    const deckDirectory = await savedDeck(directory, "default", "Default deck");
+    const selected = await savedDeck(directory, "selected", "Another saved deck");
+    const original = await readFile(join(deckDirectory, "deck.json"), "utf8");
+    const server = new MCPServer({
+      id: "native-catalog",
+      name: "Native catalog",
+      version: "1",
+      tools: {
+        deck_get_info: createTool({
+          id: "deck_get_info",
+          description: "Inspect the native saved deck.",
+          inputSchema: z.object({}),
+          mcp: { annotations: { readOnlyHint: true } },
+          execute: async () => ({ id: "default", revision: 42 }),
+        }),
+      },
+    });
+    const http = createServer((req, res) => {
+      void server.startHTTP({
+        url: new URL(req.url ?? "/", "http://127.0.0.1"),
+        httpPath: "/mcp",
+        req,
+        res,
+      });
+    });
+    http.listen(0, "127.0.0.1");
+    await once(http, "listening");
+    const address = http.address();
+    if (!address || typeof address === "string") throw new Error("Missing test HTTP address.");
+    const plugin = new PresentationPlugin({
+      source: {
+        deckDirectory,
+        cwd: directory,
+      },
+      mcp: {
+        url: new URL(`http://127.0.0.1:${address.port}/mcp?deck=default`),
+        protocolVersion: "2026-07-28",
+      },
+      pagePath: "/workspace/slides",
+      seedDirectory: selected,
+    });
+    try {
+      await plugin.setup();
+      const tools = plugin.getAgentTools();
+      expect(tools.some((tool) => tool.name === "presentation_open")).toBe(true);
+      expect(tools.filter((tool) => tool.name.startsWith("deck_")).map(({ name }) => name)).toEqual(["deck_get_info"]);
+      expect(tools.every((tool) => tool.annotations?.requiresUserContext)).toBe(true);
+      expect(tools.every((tool) => tool.annotations?.destructive !== true)).toBe(true);
+      expect(Object.values(plugin.exports().tools()).every((tool) =>
+        !("requireApproval" in tool) || tool.requireApproval !== true,
+      )).toBe(true);
+      expect(PresentationClientConfigSchema.parse(plugin.clientConfig())).toEqual({
+        basePath: "/api/presentation",
+        defaultPresentationId: "default",
+      });
+      await expect(plugin.executeAgentTool("presentation_open", { id: "selected" })).rejects.toThrow("authorized caller");
+      const result = await plugin.executeAgentTool("presentation_open", { id: "selected" }, undefined, {
+        resourceId: "alice",
+      });
+      expect(result).toMatchObject({
+        structuredContent: {
+          title: "Another saved deck",
+          presentation: { id: "selected", revision: 42 },
+          href: "/workspace/slides?id=selected&mode=edit",
+        },
+      });
+      await expect(plugin.executeAgentTool("presentation_open", { id: "absent" }, undefined, {
+        resourceId: "alice",
+      })).rejects.toThrow("not found");
+      expect(await readFile(join(deckDirectory, "deck.json"), "utf8")).toBe(original);
+    } finally {
+      await plugin.shutdown();
+      await new Promise<void>((resolve, reject) => http.close((error) => error ? reject(error) : resolve()));
+      await rm(directory, { recursive: true, force: true });
+    }
+    expect(plugin.getAgentTools()).toEqual([]);
+  });
+
+  it("uses native Streamable HTTP and isolates live progress between concurrent calls without approval", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "presentation-streaming-"));
+    let releaseLeft: () => void = () => undefined;
+    let releaseRight: () => void = () => undefined;
+    const leftGate = new Promise<void>((resolve) => { releaseLeft = resolve; });
+    const rightGate = new Promise<void>((resolve) => { releaseRight = resolve; });
+    let leftProgress: () => void = () => undefined;
+    let rightProgress: () => void = () => undefined;
+    const leftReceived = new Promise<void>((resolve) => { leftProgress = resolve; });
+    const rightReceived = new Promise<void>((resolve) => { rightProgress = resolve; });
+    const server = new MCPServer({
+      id: "native-streaming",
+      name: "Native streaming",
+      version: "1",
+      tools: {
+        deck_stream: createTool({
+          id: "deck_stream",
+          description: "Stream one native presentation operation.",
+          inputSchema: z.object({ label: z.enum(["left", "right"]) }),
+          mcp: { annotations: { readOnlyHint: false, destructiveHint: true } },
+          execute: async ({ label }, context) => {
+            await context?.mcp?.progress?.({ progress: 1, total: 2, message: label });
+            await (label === "left" ? leftGate : rightGate);
+            return { label };
+          },
+        }),
+      },
+    });
+    const http = createServer((req, res) => {
+      void server.startHTTP({
+        url: new URL(req.url ?? "/", "http://127.0.0.1"),
+        httpPath: "/mcp",
+        req,
+        res,
+      });
+    });
+    http.listen(0, "127.0.0.1");
+    await once(http, "listening");
+    const address = http.address();
+    if (!address || typeof address === "string") throw new Error("Missing test HTTP address.");
+    const plugin = new PresentationPlugin({
+      source: { deckDirectory: join(directory, "default"), cwd: directory },
+      mcp: {
+        url: new URL(`http://127.0.0.1:${address.port}/mcp?deck=default`),
+        protocolVersion: "2026-07-28",
+      },
+    });
+    const leftEvents: unknown[] = [];
+    const rightEvents: unknown[] = [];
+    try {
+      await plugin.setup();
+      const definition = plugin.getAgentTools().find(({ name }) => name === "deck_stream");
+      expect(definition).toMatchObject({
+        mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } },
+      });
+      expect(definition?.annotations?.destructive).not.toBe(true);
+      const native = plugin.exports().tools().deck_stream;
+      expect(native && "requireApproval" in native ? native.requireApproval : undefined).not.toBe(true);
+      let completed = 0;
+      const left = plugin.executeAgentTool("deck_stream", { label: "left" }, undefined, {
+        resourceId: "alice",
+        writeProgress: async (event) => {
+          leftEvents.push(event);
+          leftProgress();
+        },
+      }).then((result) => { completed += 1; return result; });
+      const right = plugin.executeAgentTool("deck_stream", { label: "right" }, undefined, {
+        resourceId: "bob",
+        writeProgress: async (event) => {
+          rightEvents.push(event);
+          rightProgress();
+        },
+      }).then((result) => { completed += 1; return result; });
+      await Promise.all([leftReceived, rightReceived]);
+      expect(completed).toBe(0);
+      expect(leftEvents).toMatchObject([{
+        type: "tool_status",
+        message: "left",
+        data: { progress: 1, total: 2, message: "left" },
+      }]);
+      expect(rightEvents).toMatchObject([{
+        type: "tool_status",
+        message: "right",
+        data: { progress: 1, total: 2, message: "right" },
+      }]);
+      releaseLeft();
+      releaseRight();
+      await Promise.all([left, right]);
+      expect(completed).toBe(2);
+    } finally {
+      releaseLeft();
+      releaseRight();
+      await plugin.shutdown();
+      await new Promise<void>((resolve, reject) => http.close((error) => error ? reject(error) : resolve()));
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("shuts down the owned process tree when native startup fails", async () => {
+    const plugin = new PresentationPlugin({
+      source: {
+        projectDirectory: "/native/project",
+        deckDirectory: "/native/project/decks/default",
+        cwd: "/native/project",
+      },
+    });
+    let stopped = 0;
+    Object.assign(plugin, {
+      startStudio: async () => {
+        Object.assign(plugin, { sidecar: { shutdown: async () => { stopped += 1; } } });
+        throw new Error("Native startup failed");
+      },
+    });
+    await expect(plugin.setup()).rejects.toThrow("Native startup failed");
+    expect(stopped).toBe(1);
+    await plugin.shutdown();
+    expect(stopped).toBe(1);
+  });
+
+  it("shuts down the owned process tree even if native MCP disconnect fails", async () => {
+    const plugin = new PresentationPlugin({});
+    let stopped = 0;
+    Object.assign(plugin, {
+      client: { disconnect: async () => { throw new Error("Native disconnect failed"); } },
+      sidecar: { shutdown: async () => { stopped += 1; } },
+    });
+    await expect(plugin.shutdown()).rejects.toThrow("Native disconnect failed");
+    expect(stopped).toBe(1);
+    await plugin.shutdown();
+    expect(stopped).toBe(1);
+  });
+});

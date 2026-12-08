@@ -47,6 +47,17 @@ export const PresentationOpenSchema = z
   .describe("Open or present the current authorized presentation.");
 export type PresentationOpen = z.infer<typeof PresentationOpenSchema>;
 
+/** Link to an authorized presentation managed by a separate native host. */
+export const PresentationOpenLinkSchema = z
+  .strictObject({
+    presentation: PresentationReferenceSchema.describe("Saved presentation and current revision."),
+    mode: PresentationOpenSchema.shape.mode,
+    title: z.string().min(1).describe("Current title reported by the presentation host."),
+    href: z.string().regex(/^\/(?!\/)/).describe("Host-owned in-app URL for this saved presentation."),
+  })
+  .describe("Authorized link to a native presentation without copying its document.");
+export type PresentationOpenLink = z.infer<typeof PresentationOpenLinkSchema>;
+
 export const PresentationArtifactResolveSchema = z
   .strictObject({
     id: z.uuid().describe("Authorized durable artifact identifier."),
