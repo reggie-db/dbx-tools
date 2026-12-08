@@ -208,7 +208,7 @@ does not claim quota capacity or remaining requests.
 
 Both the strict wire schema and its inferred discriminated-union type are
 available from the browser-safe shared package. The requested/actual and
-rate-limit and token-usage contract is wire version `3`:
+rate-limit, token-usage, and latency contract is wire version `4`:
 
 ```ts
 import { ModelGatewayEventSchema, type ModelGatewayEvent } from "@dbx-tools/shared-model-gateway";
@@ -249,6 +249,38 @@ was classified. It does not mean that a streaming response body reached its
 final chunk. The gateway does not tee or drain response bodies for telemetry,
 and does not wait for body completion before returning headers.
 
+`request.first-output` reports the first meaningful streamed output as `text`,
+`reasoning`, or `tool-call`. `request.first-text` separately reports the first
+visible-text delta, including when reasoning or a tool call arrived first.
+Each is emitted at most once per returned response. Their monotonic `durationMs`
+starts at gateway inference entry and ends when the existing body reader
+observes the complete output frame. It includes routing, fallback, cooldowns,
+and downstream consumption delay. Headers, heartbeats, role-only frames, empty
+deltas, usage-only frames, and buffered nonstreaming responses do not produce
+these events. This measures first observed output, not the provider's internal
+first token or the client's rendered text.
+
+`generation.finished` reports normalized provider finish reasons separately
+from HTTP response delivery: `stop`, `length`, `tool-calls`, `content-filter`,
+`error`, `other`, or `unknown`. A terminal marker without a documented reason
+uses `unknown`; unrestricted provider reason strings are never published.
+The event is emitted once when a terminal provider marker is consumed, or after
+a buffered response's explicit finish reason is parsed. Cancellation or an
+unmarked truncated stream does not invent a successful generation completion.
+
+Every upstream dispatch has correlated `attempt.started` and
+`attempt.completed` events. Completion includes monotonic `durationMs` until
+headers or failure, excluding preceding cooldown waits. Its HTTP `status` is
+omitted if no headers arrived; a bounded `errorCategory` explains the failure.
+Compatibility retries and profile/model fallback retain one logical request
+and distinct attempt numbers.
+
+`cooldown.wait.started` and `cooldown.wait.ended` are emitted only when the
+gateway actually waits, with `plannedWaitMs`, the model/profile identity, and
+actual monotonic `durationMs` plus a completed, aborted, or error outcome.
+Skipping a cooling target emits no wait events. Finishing a wait does not
+demonstrate rate-limit recovery.
+
 For responses returned to a subscriber, `request.usage` follows body
 consumption (or cancellation) and carries the same `requestId`, privacy-safe
 model labels, reported `inputTokens`, `outputTokens`, and `totalTokens`, plus a
@@ -259,6 +291,10 @@ input includes cache read/write tokens, and cumulative streaming usage is not
 summed across frames. Only the returned model's usage is reported for fallback
 chains; rejected attempts do not count toward it. A client that never consumes
 or cancels the body does not trigger `request.usage`.
+
+When reported, `cacheReadTokens` and `cacheWriteTokens` are included in input
+tokens, and `reasoningTokens` are included in output tokens. These detail counts
+are not added again to totals. Missing detail counts remain unknown.
 
 The observer copies at most 1 MiB of JSON bytes or 1 Mi characters of an SSE
 event for inspection and
@@ -277,6 +313,15 @@ status even when a stream fails after returning 200; pre-header cancellation
 uses 499. In-process inference without the HTTP adapter does not emit this
 HTTP-only measurement. Token availability and terminal HTTP timing are
 independent: a response can complete successfully without reported usage.
+
+Failed terminal events include bounded `errorCategory` and `failureStage`
+diagnostics when observed, distinguishing validation, upstream headers/body,
+and downstream delivery without publishing exception messages or response
+content. An explicit in-band provider failure also produces an error terminal
+outcome even when the HTTP response finishes with status 200.
+
+These are sparse lifecycle observations, not per-token events. Subscribers
+calculate rates, latency distributions, throughput, costs, and persistence.
 
 This is same-process best-effort isolation, not preemption. A synchronous
 in-process callback can still block the JavaScript event loop when its scheduled

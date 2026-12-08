@@ -14,10 +14,39 @@ export interface ServicePackage {
   dependencies(): Readonly<Record<string, string>>;
 }
 
+/**
+ * Build-time global holding the owning package of a compiled service executable.
+ *
+ * Inside a `bun build --compile` binary, `import.meta.url` points into Bun's
+ * embedded `$bunfs` filesystem, which has no `package.json` to walk to. The
+ * service installer defines this global so those references still resolve.
+ */
+export const COMPILED_SERVICE_PACKAGE_GLOBAL = "__DBX_TOOLS_SERVICE_PACKAGE__";
+
+declare const __DBX_TOOLS_SERVICE_PACKAGE__: string | undefined;
+
+/** Embedded package identity for a compiled service executable. */
+export interface CompiledServicePackage {
+  readonly name: string;
+  readonly version: string;
+}
+
+/** Bun `--define` entries that embed a package identity into a compiled executable. */
+export function compiledServicePackageDefine(
+  pkg: CompiledServicePackage,
+): Readonly<Record<string, string>> {
+  const value = JSON.stringify({ name: pkg.name, version: pkg.version });
+  return { [COMPILED_SERVICE_PACKAGE_GLOBAL]: JSON.stringify(value) };
+}
+
 export function resolveServicePackage(
   reference: string,
   cwd: string = process.cwd(),
+  embedded: CompiledServicePackage | undefined = embeddedServicePackage(),
 ): ServicePackage {
+  const compiled = compiledPackage(reference, embedded);
+  if (compiled) return compiled;
+
   const local = localManifest(reference);
   if (local) return servicePackage(local);
 
@@ -54,6 +83,50 @@ export function servicePackageDefaults(pkg: ServicePackage): {
       .replace(/[^a-z0-9._-]+/gi, "-"),
     name: [rawScope, name].filter(Boolean).join(" "),
   };
+}
+
+/** Match module URLs and paths inside Bun's compiled-executable filesystem. */
+const BUN_COMPILED_REFERENCE = /^(?:file:\/\/)?(?:\/\$bunfs\/|\/?[A-Za-z]:[\\/]~BUN[\\/])/;
+
+function compiledPackage(
+  reference: string,
+  embedded: CompiledServicePackage | undefined,
+): ServicePackage | undefined {
+  if (!BUN_COMPILED_REFERENCE.test(reference)) return undefined;
+  if (!embedded) {
+    throw new Error(
+      `compiled executable has no embedded package metadata (${COMPILED_SERVICE_PACKAGE_GLOBAL}): ${reference}`,
+    );
+  }
+  const { name, version } = embedded;
+  return {
+    directory: dirname(process.execPath),
+    name,
+    version,
+    bin() {
+      throw new Error(`package bins are unavailable inside compiled executable for ${name}`);
+    },
+    dependencies() {
+      throw new Error(`package dependencies are unavailable inside compiled executable for ${name}`);
+    },
+  };
+}
+
+function embeddedServicePackage(): CompiledServicePackage | undefined {
+  const raw =
+    typeof __DBX_TOOLS_SERVICE_PACKAGE__ === "string" ? __DBX_TOOLS_SERVICE_PACKAGE__ : undefined;
+  if (!raw) return undefined;
+  const value: unknown = JSON.parse(raw);
+  if (
+    !isRecord(value) ||
+    typeof value.name !== "string" ||
+    !value.name ||
+    typeof value.version !== "string" ||
+    !value.version
+  ) {
+    throw new Error(`invalid ${COMPILED_SERVICE_PACKAGE_GLOBAL}: ${raw}`);
+  }
+  return { name: value.name, version: value.version };
 }
 
 function localManifest(reference: string): string | undefined {

@@ -5,10 +5,180 @@ import { createWorkspaceClient } from "@databricks/appkit";
 import {
   modelGatewayRateLimit,
   ProfileFallback,
+  observeProfileAttempt,
   type ModelGatewayProfile,
+  type ProfileAttemptObservation,
+  type ProfileWaitObservation,
 } from "../src/profile-fallback.ts";
 
 describe("model gateway profile fallback", () => {
+  it("times every attempted dispatch and reports headerless failures exactly once", async () => {
+    let clock = 12;
+    const observations: ProfileAttemptObservation[] = [];
+    const starts: number[] = [];
+    const options = {
+      onAttemptStarted: ({ profileIndex }: Pick<ProfileAttemptObservation, "profileIndex">) => {
+        starts.push(profileIndex);
+      },
+      onAttempt: (observation: ProfileAttemptObservation) => {
+        observations.push(observation);
+      },
+    };
+    await observeProfileAttempt(
+      "model",
+      1,
+      signal(),
+      async () => {
+        clock = 30;
+        return new Response(null, { status: 429 });
+      },
+      options,
+      () => clock,
+    );
+    const failure = new Error("private failure body");
+    await assert.rejects(
+      observeProfileAttempt(
+        "model",
+        2,
+        signal(),
+        async () => {
+          clock = 41;
+          throw failure;
+        },
+        options,
+        () => clock,
+      ),
+      (error) => error === failure,
+    );
+    assert.deepEqual(starts, [1, 2]);
+    assert.deepEqual(observations, [
+      { model: "model", profileIndex: 1, status: 429, durationMs: 18, errorCategory: "rate-limit" },
+      { model: "model", profileIndex: 2, durationMs: 11, errorCategory: "transport" },
+    ]);
+    assert.doesNotMatch(JSON.stringify(observations), /private/);
+  });
+
+  it("does not read a clock for counter-only attempt observers", async () => {
+    let counted = 0;
+    await observeProfileAttempt(
+      "model",
+      0,
+      signal(),
+      async () => new Response(),
+      {
+        onAttempt: () => {
+          counted += 1;
+        },
+      },
+      () => {
+        throw new Error("must not time counter-only calls");
+      },
+    );
+    assert.equal(counted, 1);
+  });
+
+  it("observes actual cooldown waits and cancellation separately from skipped profiles", async () => {
+    let clock = 0;
+    let cancel = false;
+    const controller = new AbortController();
+    const observations: ProfileWaitObservation[] = [];
+    const fallback = new ProfileFallback([profile("PRIMARY")], {
+      now: () => clock,
+      monotonicNow: () => clock,
+      sleep: async (delay) => {
+        if (cancel) {
+          clock += 7;
+          controller.abort(new Error("cancel wait"));
+          throw controller.signal.reason;
+        }
+        clock += delay + 2;
+      },
+    });
+    const limited = async () => Response.json({ retry_after: 1 }, { status: 429 });
+    await fallback.requestAvailable("model", signal(), limited);
+    await fallback.requestAvailable("model", signal(), limited, {
+      onWait: (observation) => {
+        observations.push(observation);
+      },
+    });
+    assert.equal(observations.length, 0);
+    await fallback.requestAvailable("model", signal(), limited, {
+      skipCooling: false,
+      onWait: (observation) => {
+        observations.push(observation);
+      },
+    });
+    assert.deepEqual(observations, [
+      { type: "cooldown.wait.started", model: "model", profileIndex: 0, plannedWaitMs: 1000 },
+      {
+        type: "cooldown.wait.ended",
+        model: "model",
+        profileIndex: 0,
+        plannedWaitMs: 1000,
+        durationMs: 1002,
+        outcome: "completed",
+      },
+    ]);
+    observations.length = 0;
+    cancel = true;
+    await assert.rejects(
+      fallback.requestAvailable("model", controller.signal, limited, {
+        skipCooling: false,
+        onWait: (observation) => {
+          observations.push(observation);
+        },
+      }),
+    );
+    assert.deepEqual(observations, [
+      { type: "cooldown.wait.started", model: "model", profileIndex: 0, plannedWaitMs: 1000 },
+      {
+        type: "cooldown.wait.ended",
+        model: "model",
+        profileIndex: 0,
+        plannedWaitMs: 1000,
+        durationMs: 7,
+        outcome: "aborted",
+      },
+    ]);
+  });
+
+  it("attributes an all-cooling pool wait to the earliest eligible profile", async () => {
+    let clock = 0;
+    const observations: ProfileWaitObservation[] = [];
+    const fallback = new ProfileFallback([profile("PRIMARY"), profile("SECONDARY")], {
+      now: () => clock,
+      monotonicNow: () => clock,
+      sleep: async (delay) => {
+        clock += delay;
+      },
+    });
+    await fallback.request("model", signal(), async (candidate) =>
+      Response.json({ retry_after: candidate.profile === "PRIMARY" ? 8 : 5 }, { status: 429 }),
+    );
+    const response = await fallback.request(
+      "model",
+      signal(),
+      async () => Response.json({ ok: true }),
+      {
+        onWait: (observation) => {
+          observations.push(observation);
+        },
+      },
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(observations, [
+      { type: "cooldown.wait.started", model: "model", profileIndex: 1, plannedWaitMs: 5000 },
+      {
+        type: "cooldown.wait.ended",
+        model: "model",
+        profileIndex: 1,
+        plannedWaitMs: 5000,
+        durationMs: 5000,
+        outcome: "completed",
+      },
+    ]);
+  });
+
   it("parses Retry-After headers before Databricks body timing", async () => {
     const rateLimit = await modelGatewayRateLimit(
       Response.json(
@@ -155,7 +325,7 @@ describe("model gateway profile fallback", () => {
   it("rehosts and reauthenticates translated requests before canceling a 429 body", async () => {
     let rateLimitedResponse: Response | undefined;
     const requests: { readonly url: string; readonly authorization: string | null }[] = [];
-    const attempts: Array<{ readonly profileIndex: number; readonly status: number }> = [];
+    const attempts: Array<Pick<ProfileAttemptObservation, "profileIndex" | "status">> = [];
     const rateLimits: Array<{
       readonly profileIndex: number;
       readonly state: string;

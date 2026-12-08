@@ -87,6 +87,7 @@ export function buildProgram(
 
   program.addCommand(
     buildConfiguredServiceCommand(
+      graphitiServiceDefinition(),
       GraphitiCliOptionsSchema,
       (options, serviceOptions) => graphitiServiceDefinition(options, serviceOptions),
       dependencies.service,

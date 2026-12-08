@@ -131,9 +131,14 @@ export function buildProgram(
           : (dependencies.createToken ?? createBearerToken)();
       (dependencies.writeToken ?? DEFAULT_DEPENDENCIES.writeToken!)(token);
     });
-  const serviceCommand = buildServiceCommand((serviceOptions) => {
-    return modelGatewayServiceDefinition(modelGatewayOptions(program), serviceOptions);
-  }, dependencies.service);
+  const serviceCommand = buildServiceCommand(
+    {
+      definition: modelGatewayServiceDefinition(),
+      configure: (serviceOptions) =>
+        modelGatewayServiceDefinition(modelGatewayOptions(program), serviceOptions),
+    },
+    dependencies.service,
+  );
   program.addCommand(serviceCommand);
   return program;
 }

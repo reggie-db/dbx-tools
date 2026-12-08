@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   ModelGatewayUsageReportSchema,
+  type ModelGatewayGenerationReport,
   type ModelGatewayUsageReport,
 } from "@dbx-tools/shared-model-gateway";
 
@@ -13,10 +14,18 @@ function observe(
   signal = new AbortController().signal,
 ) {
   const reports: ModelGatewayUsageReport[] = [];
-  const result = observeGatewayUsage(response, protocol, signal, (report) => {
-    reports.push(ModelGatewayUsageReportSchema.parse(report));
-  });
-  return { result, reports };
+  const generation: ModelGatewayGenerationReport[] = [];
+  const result = observeGatewayUsage(
+    response,
+    protocol,
+    signal,
+    (report) => {
+      reports.push(ModelGatewayUsageReportSchema.parse(report));
+    },
+    undefined,
+    (report) => generation.push(report),
+  );
+  return { result, reports, generation };
 }
 
 describe("gateway token observation", () => {
@@ -88,10 +97,161 @@ describe("gateway token observation", () => {
     );
     await result.text();
     assert.deepEqual(reports[0], {
-      usage: { inputTokens: 12, outputTokens: 5, totalTokens: 17 },
+      usage: {
+        inputTokens: 12,
+        outputTokens: 5,
+        totalTokens: 17,
+        cacheReadTokens: 9,
+        cacheWriteTokens: 1,
+      },
       state: "complete",
       source: "upstream",
     });
+  });
+
+  it("emits first output, first visible text, and normalized finish reasons without publishing content", async () => {
+    const body =
+      `data: {"type":"response.reasoning_summary_text.delta","delta":"private thought"}\n\n` +
+      `data: {"type":"response.output_text.delta","delta":"private answer"}\n\n` +
+      `data: {"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":2,"output_tokens":3}}}\n\n`;
+    const observed = observe(
+      new Response(body, { headers: { "content-type": "text/event-stream" } }),
+      "openai-responses",
+    );
+    await observed.result.text();
+    assert.deepEqual(observed.generation, [
+      { type: "request.first-output", kind: "reasoning" },
+      { type: "request.first-text" },
+      { type: "generation.finished", finishReasons: ["stop"] },
+    ]);
+    assert.doesNotMatch(JSON.stringify(observed.generation), /private/);
+  });
+
+  it("ignores stream setup, empty deltas, and heartbeat frames and observes only consumed output", async () => {
+    const frames = [
+      ': heartbeat\n\ndata: {"choices":[{"delta":{"role":"assistant","content":""}}]}\n\n',
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"","arguments":""}}]}}]}\n\n',
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"private_tool","arguments":""}}]}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"answer"},"finish_reason":null}]}\n\n',
+      'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+      "data: [DONE]\n\n",
+    ];
+    let pulls = 0;
+    const source = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (pulls === frames.length) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(new TextEncoder().encode(frames[pulls++]));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const observed = observe(
+      new Response(source, { headers: { "content-type": "text/event-stream" } }),
+      "openai-chat",
+    );
+    assert.equal(pulls, 0);
+    assert.deepEqual(observed.generation, []);
+    const reader = observed.result.body!.getReader();
+    await reader.read();
+    await reader.read();
+    assert.deepEqual(observed.generation, []);
+    await reader.read();
+    assert.deepEqual(observed.generation, [{ type: "request.first-output", kind: "tool-call" }]);
+    await reader.read();
+    assert.deepEqual(observed.generation, [
+      { type: "request.first-output", kind: "tool-call" },
+      { type: "request.first-text" },
+    ]);
+    while (!(await reader.read()).done) {}
+    assert.deepEqual(observed.generation.at(-1), {
+      type: "generation.finished",
+      finishReasons: ["tool-calls"],
+    });
+    assert.doesNotMatch(JSON.stringify(observed.generation), /private_tool|answer/);
+  });
+
+  it("observes Anthropic thinking/text deltas and stops once before transport EOF", async () => {
+    const body =
+      'data: {"type":"content_block_start","content_block":{"type":"thinking","thinking":""}}\n\n' +
+      'data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"private"}}\n\n' +
+      'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"private"}}\n\n' +
+      'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":3}}\n\n' +
+      'data: {"type":"message_stop"}\n\n';
+    let source!: ReadableStreamDefaultController<Uint8Array>;
+    const observed = observe(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            source = controller;
+            controller.enqueue(new TextEncoder().encode(body));
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+      "anthropic-messages",
+    );
+    const reader = observed.result.body!.getReader();
+    await reader.read();
+    assert.deepEqual(observed.generation, [
+      { type: "request.first-output", kind: "reasoning" },
+      { type: "request.first-text" },
+      { type: "generation.finished", finishReasons: ["length"] },
+    ]);
+    assert.deepEqual(observed.reports, []);
+    source.close();
+    await reader.read();
+    assert.equal(
+      observed.generation.filter(({ type }) => type === "generation.finished").length,
+      1,
+    );
+  });
+
+  it("keeps in-band generation failure separate from usage and transport completion", async () => {
+    const observed = observe(
+      new Response(
+        'data: {"type":"response.failed","response":{"status":"failed"},"error":{"message":"private"}}\n\n',
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+      "openai-responses",
+    );
+    await observed.result.text();
+    assert.deepEqual(observed.generation, [
+      { type: "generation.finished", finishReasons: ["error"] },
+    ]);
+    assert.equal(observed.reports[0]?.reason, "body-error");
+  });
+
+  it("does not invent TTFT for buffered output, empty streams, or cancellation", async () => {
+    const buffered = observe(
+      Response.json({
+        choices: [{ message: { content: "private" }, finish_reason: "content_filter" }],
+      }),
+      "openai-chat",
+    );
+    await buffered.result.text();
+    assert.deepEqual(buffered.generation, [
+      { type: "generation.finished", finishReasons: ["content-filter"] },
+    ]);
+    const empty = observe(
+      new Response("data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } }),
+      "openai-chat",
+    );
+    await empty.result.text();
+    assert.deepEqual(empty.generation, [
+      { type: "generation.finished", finishReasons: ["unknown"] },
+    ]);
+    const cancelled = observe(
+      new Response('data: {"choices":[{"delta":{"content":"private"}}]}\n\n', {
+        headers: { "content-type": "text/event-stream" },
+      }),
+      "openai-chat",
+    );
+    await cancelled.result.body!.cancel();
+    assert.deepEqual(cancelled.generation, []);
   });
 
   it("observes JSON response and embedding input without guessing an output count", async () => {

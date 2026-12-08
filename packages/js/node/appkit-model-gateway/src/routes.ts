@@ -16,6 +16,7 @@ import {
 import type express from "express";
 
 import { AiDecideRouterError } from "./ai-decide.ts";
+import { classifyGatewayFailure } from "./events.ts";
 import { ModelGateway, ModelGatewayError } from "./gateway.ts";
 import { isCodexRequest, UnsupportedGatewayFeatureError } from "./router.ts";
 import { SmartRouterError } from "./smart-router.ts";
@@ -106,6 +107,7 @@ export async function sendInference(
   let publishTerminal: ((terminal: ModelGatewayRequestTerminal) => void) | undefined;
   let terminal = false;
   let transportFailed = false;
+  let failure: Pick<ModelGatewayRequestTerminal, "errorCategory" | "failureStage"> = {};
   const finish = (outcome: ModelGatewayRequestTerminal["outcome"]) => {
     if (terminal) return;
     terminal = true;
@@ -113,6 +115,20 @@ export async function sendInference(
       durationMs: Math.max(0, now() - startedAt),
       outcome,
       status: outcome === "aborted" && !response.headersSent ? 499 : response.statusCode,
+      ...(outcome === "aborted"
+        ? {
+            errorCategory: "cancelled" as const,
+            failureStage: response.headersSent
+              ? ("downstream-delivery" as const)
+              : ("upstream-headers" as const),
+          }
+        : outcome === "error"
+          ? {
+              errorCategory: classifyGatewayFailure(response.statusCode) ?? "transport",
+              failureStage: "upstream-headers" as const,
+              ...failure,
+            }
+          : {}),
     });
     request.off("aborted", abort);
     response.off("close", close);
@@ -125,8 +141,14 @@ export async function sendInference(
         ? "error"
         : "completed",
     );
-  const failed = () => {
+  const failed = (error: unknown) => {
     transportFailed = true;
+    if (!failure.failureStage) {
+      failure = {
+        errorCategory: classifyGatewayFailure(undefined, error) ?? "transport",
+        failureStage: "downstream-delivery",
+      };
+    }
   };
   const abort = () => {
     if (response.writableFinished) return;
@@ -179,7 +201,16 @@ export async function sendInference(
       });
       return;
     }
-    await pipeline(Readable.fromWeb(upstream.body as never), response);
+    const source = Readable.fromWeb(upstream.body as never);
+    source.once("error", (error) => {
+      if (!failure.failureStage) {
+        failure = {
+          errorCategory: classifyGatewayFailure(undefined, error) ?? "transport",
+          failureStage: "upstream-body",
+        };
+      }
+    });
+    await pipeline(source, response);
     logger.debug("inference stream completed", {
       ...requestContext(request),
       elapsedMs: now() - startedAt,
@@ -193,6 +224,21 @@ export async function sendInference(
       return;
     }
     transportFailed = true;
+    if (!failure.failureStage) {
+      const status =
+        error instanceof ModelGatewayError || error instanceof UnsupportedGatewayFeatureError
+          ? error.status
+          : undefined;
+      failure = {
+        errorCategory: classifyGatewayFailure(status, error) ?? "internal",
+        failureStage:
+          error instanceof ModelGatewayError && (status === 400 || status === 404 || status === 422)
+            ? "validation"
+            : response.headersSent
+              ? "downstream-delivery"
+              : "upstream-headers",
+      };
+    }
     logger.error("inference request failed", {
       ...requestContext(request),
       elapsedMs: now() - startedAt,

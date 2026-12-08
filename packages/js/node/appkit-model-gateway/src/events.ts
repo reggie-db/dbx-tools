@@ -8,7 +8,24 @@ import { randomUUID } from "node:crypto";
 import {
   MODEL_GATEWAY_EVENT_VERSION,
   type ModelGatewayEvent,
+  type ModelGatewayFailure,
 } from "@dbx-tools/shared-model-gateway";
+
+/** Classify failures without publishing raw messages, provider codes, or exception names. */
+export function classifyGatewayFailure(
+  status?: number,
+  error?: unknown,
+): ModelGatewayFailure["errorCategory"] {
+  if (status === 499 || (error instanceof Error && error.name === "AbortError")) return "cancelled";
+  if (error instanceof Error && error.name === "TimeoutError") return "timeout";
+  if (status === 400 || status === 422) return "validation";
+  if (status === 401) return "authentication";
+  if (status === 403) return "permission";
+  if (status === 404) return "not-found";
+  if (status === 429) return "rate-limit";
+  if (status !== undefined && status >= 400) return "upstream-http";
+  return error === undefined ? undefined : "transport";
+}
 
 /** In-process event listener. */
 export type ModelGatewayEventListener = (event: ModelGatewayEvent) => void | Promise<void>;
@@ -58,10 +75,10 @@ export class ModelGatewayEvents {
   }
 
   /** Count one upstream attempt without allocating a wire event. */
-  recordAttempt(status: number): void {
+  recordAttempt(status?: number): void {
     if (!this.enabled) return;
     this.attempts += 1;
-    this.statuses.set(status, (this.statuses.get(status) ?? 0) + 1);
+    if (status !== undefined) this.statuses.set(status, (this.statuses.get(status) ?? 0) + 1);
   }
 
   /** Subscribe without persistence or replay; the current snapshot is sent first. */

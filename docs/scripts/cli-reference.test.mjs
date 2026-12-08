@@ -40,9 +40,17 @@ describe("parser-owned CLI references", () => {
     assert.doesNotMatch(install, /--format|--profile/);
   });
 
-  it("renders the real shared service commands without resolving a definition", () => {
+  it("renders the real shared service commands without resolving installation options", () => {
     const reference = serviceReference(buildServiceCommand);
-    for (const command of ["install", "start", "stop", "restart", "status", "uninstall"]) {
+    for (const command of [
+      "install",
+      "reinstall",
+      "start",
+      "stop",
+      "restart",
+      "status",
+      "uninstall",
+    ]) {
       assert.ok(reference.includes(`### \`<cli> service ${command}\``));
     }
     assert.match(reference, /--no-start/);
@@ -54,6 +62,7 @@ describe("parser-owned CLI references", () => {
     for (const command of [
       "service",
       "service install",
+      "service reinstall",
       "service start",
       "service stop",
       "service restart",

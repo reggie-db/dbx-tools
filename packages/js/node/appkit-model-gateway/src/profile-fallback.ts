@@ -7,7 +7,12 @@
 import type { WorkspaceClient } from "@databricks/appkit";
 import { createDatabricksFetch, type WorkspaceFetchOptions } from "@dbx-tools/auth-fetch";
 import { isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
-import type { RateLimitCooldownPolicy } from "@dbx-tools/shared-model-gateway";
+import type {
+  ModelGatewayEvent,
+  ModelGatewayFailure,
+  RateLimitCooldownPolicy,
+} from "@dbx-tools/shared-model-gateway";
+import { classifyGatewayFailure } from "./events.ts";
 
 const logger = log.logger("appkit/model-gateway/profile-fallback");
 const GENERIC_RATE_LIMIT_COOLDOWN_MS = 15_000;
@@ -31,6 +36,7 @@ export interface ModelGatewayRateLimit {
 /** Injectable time and transport boundaries for profile-fallback tests. */
 export interface ProfileFallbackDependencies {
   readonly now?: typeof Date.now;
+  readonly monotonicNow?: typeof performance.now;
   readonly sleep?: typeof sleep;
   readonly fetch?: WorkspaceFetchOptions["fetcher"];
 }
@@ -39,17 +45,30 @@ export interface ProfileFallbackDependencies {
 export interface ProfileAttemptObservation {
   readonly model: string;
   readonly profileIndex: number;
-  readonly status: number;
+  readonly status?: number;
+  readonly durationMs?: number;
+  readonly errorCategory?: ModelGatewayFailure["errorCategory"];
 }
+
+/** One actual cooldown wait, distinct from skipping a cooling profile. */
+export type ProfileWaitObservation = { readonly model: string; readonly profileIndex: number } & (
+  | Pick<Extract<ModelGatewayEvent, { type: "cooldown.wait.started" }>, "type" | "plannedWaitMs">
+  | Pick<
+      Extract<ModelGatewayEvent, { type: "cooldown.wait.ended" }>,
+      "type" | "plannedWaitMs" | "durationMs" | "outcome"
+    >
+);
 
 /** One observed change to a model/profile rate-limit state. */
 export type ProfileRateLimitObservation =
   | (ProfileAttemptObservation & {
+      readonly status: number;
       readonly state: "limited";
       readonly retryAfterMs: number;
       readonly retryAfterSource: ModelGatewayRateLimit["source"];
     })
   | (ProfileAttemptObservation & {
+      readonly status: number;
       readonly state: "recovered";
     });
 
@@ -63,6 +82,10 @@ export interface ProfileAvailableOptions {
     profileIndex: number,
   ) => RateLimitCooldownPolicy | undefined;
   readonly onAttempt?: (observation: ProfileAttemptObservation) => void;
+  readonly onAttemptStarted?: (
+    observation: Pick<ProfileAttemptObservation, "model" | "profileIndex">,
+  ) => void;
+  readonly onWait?: (observation: ProfileWaitObservation) => void;
   readonly onRateLimit?: (observation: ProfileRateLimitObservation) => void;
 }
 
@@ -79,6 +102,7 @@ export class ProfileFallback {
   private readonly cooldowns = new Map<string, number>();
   private readonly probes = new Set<string>();
   private readonly now: NonNullable<ProfileFallbackDependencies["now"]>;
+  private readonly monotonicNow: NonNullable<ProfileFallbackDependencies["monotonicNow"]>;
   private readonly sleep: NonNullable<ProfileFallbackDependencies["sleep"]>;
   private readonly fetcher: NonNullable<ProfileFallbackDependencies["fetch"]>;
   private readonly profileFetches = new WeakMap<
@@ -91,6 +115,7 @@ export class ProfileFallback {
     dependencies: ProfileFallbackDependencies = {},
   ) {
     this.now = dependencies.now ?? Date.now;
+    this.monotonicNow = dependencies.monotonicNow ?? (() => performance.now());
     this.sleep = dependencies.sleep ?? sleep;
     this.fetcher = dependencies.fetch ?? globalThis.fetch.bind(globalThis);
   }
@@ -113,7 +138,7 @@ export class ProfileFallback {
       if (waited || result.retryAfterMs === undefined) {
         throw new Error("Profile fallback has no available profile");
       }
-      await this.sleep(result.retryAfterMs, signal);
+      await this.wait(model, result.profileIndex ?? 0, result.retryAfterMs, signal, options);
     }
   }
 
@@ -135,7 +160,7 @@ export class ProfileFallback {
       const now = this.now();
       if (until !== undefined && until > now) {
         if (options.skipCooling !== false) continue;
-        await this.sleep(until - now, signal);
+        await this.wait(model, index, until - now, signal, options);
       }
       if (this.probes.has(key)) continue;
       // Once a cooling identity recovers, exactly one request tests its capacity.
@@ -144,8 +169,14 @@ export class ProfileFallback {
       try {
         if (lastResponse) await lastResponse.body?.cancel().catch(() => undefined);
         lastResponse = undefined;
-        const response = await send(profile, index);
-        options.onAttempt?.({ model, profileIndex: index, status: response.status });
+        const response = await observeProfileAttempt(
+          model,
+          index,
+          signal,
+          () => send(profile, index),
+          options,
+          this.monotonicNow,
+        );
         lastResponse = response;
         lastIndex = index;
         if (response.status !== 429) {
@@ -197,13 +228,46 @@ export class ProfileFallback {
     }
     // Preserve the last real 429 when attempts were made; callers can cancel it
     // before switching models. A fully cooled member returns no response.
-    const retryAfterMs = this.nextCooldownDelay(model, profiles, options.scope);
+    const cooldown = this.nextCooldown(model, profiles, options.scope);
     return {
       ...(lastResponse ? { response: lastResponse } : {}),
-      ...(lastIndex !== undefined ? { profileIndex: lastIndex } : {}),
-      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+      ...(lastIndex !== undefined
+        ? { profileIndex: lastIndex }
+        : cooldown
+          ? { profileIndex: cooldown.profileIndex }
+          : {}),
+      ...(cooldown ? { retryAfterMs: cooldown.retryAfterMs } : {}),
       exhausted: true,
     };
+  }
+
+  private async wait(
+    model: string,
+    profileIndex: number,
+    plannedWaitMs: number,
+    signal: AbortSignal,
+    options: ProfileAvailableOptions,
+  ): Promise<void> {
+    if (!options.onWait) return this.sleep(plannedWaitMs, signal);
+    const startedAt = this.monotonicNow();
+    options.onWait({ type: "cooldown.wait.started", model, profileIndex, plannedWaitMs });
+    let outcome: Extract<ProfileWaitObservation, { type: "cooldown.wait.ended" }>["outcome"] =
+      "completed";
+    try {
+      await this.sleep(plannedWaitMs, signal);
+    } catch (error) {
+      outcome = signal.aborted ? "aborted" : "error";
+      throw error;
+    } finally {
+      options.onWait({
+        type: "cooldown.wait.ended",
+        model,
+        profileIndex,
+        plannedWaitMs,
+        durationMs: Math.max(0, this.monotonicNow() - startedAt),
+        outcome,
+      });
+    }
   }
 
   /** Build an AI SDK fetch that replays a request through the ordered profile pool. */
@@ -258,26 +322,71 @@ export class ProfileFallback {
     return this.profileFetch(profile);
   }
 
-  private nextCooldownDelay(
+  private nextCooldown(
     model: string,
     profiles: readonly ModelGatewayProfile[],
     scope?: string,
-  ): number | undefined {
+  ): { readonly retryAfterMs: number; readonly profileIndex: number } | undefined {
     const now = this.now();
     const remaining = profiles
-      .map((profile) => {
+      .map((profile, profileIndex) => {
         const key = this.key(profile.workspace, model, scope);
         const until = this.cooldowns.get(key);
         if (until === undefined) return undefined;
-        return this.probes.has(key) ? Math.max(1_000, until - now) : Math.max(0, until - now);
+        return {
+          profileIndex,
+          retryAfterMs: this.probes.has(key)
+            ? Math.max(1_000, until - now)
+            : Math.max(0, until - now),
+        };
       })
-      .filter((delay): delay is number => delay !== undefined && delay > 0);
-    return remaining.length ? Math.min(...remaining) : undefined;
+      .filter(
+        (value): value is NonNullable<typeof value> =>
+          value !== undefined && value.retryAfterMs > 0,
+      );
+    return remaining.reduce<(typeof remaining)[number] | undefined>(
+      (earliest, value) =>
+        !earliest || value.retryAfterMs < earliest.retryAfterMs ? value : earliest,
+      undefined,
+    );
   }
 
   private key(workspace: string, model: string, scope = ""): string {
     return `${scope}\0${normalizeWorkspace(workspace)}\0${model}`;
   }
+}
+
+/** Observe a single upstream dispatch without timing work for counter-only consumers. */
+export async function observeProfileAttempt(
+  model: string,
+  profileIndex: number,
+  signal: AbortSignal,
+  send: () => Promise<Response>,
+  options: ProfileAvailableOptions = {},
+  now: typeof performance.now = () => performance.now(),
+): Promise<Response> {
+  const startedAt = options.onAttemptStarted ? now() : undefined;
+  options.onAttemptStarted?.({ model, profileIndex });
+  let response: Response;
+  try {
+    response = await send();
+  } catch (error) {
+    options.onAttempt?.({
+      model,
+      profileIndex,
+      ...(startedAt !== undefined ? { durationMs: Math.max(0, now() - startedAt) } : {}),
+      errorCategory: signal.aborted ? "cancelled" : classifyGatewayFailure(undefined, error),
+    });
+    throw error;
+  }
+  options.onAttempt?.({
+    model,
+    profileIndex,
+    status: response.status,
+    ...(startedAt !== undefined ? { durationMs: Math.max(0, now() - startedAt) } : {}),
+    ...(response.ok ? {} : { errorCategory: classifyGatewayFailure(response.status) }),
+  });
+  return response;
 }
 
 function normalizeWorkspace(workspace: string): string {

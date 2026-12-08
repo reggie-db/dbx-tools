@@ -104,6 +104,7 @@ describe("Graphiti CLI", () => {
       async install(options) {
         installed = options?.start === false;
       },
+      async reinstall() {},
       async start() {},
       async stop() {},
       async restart() {},

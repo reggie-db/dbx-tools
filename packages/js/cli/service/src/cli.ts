@@ -11,17 +11,25 @@ import { addArgs, parseArgs, type CliObjectSchema } from "@dbx-tools/cli-args";
 import { spawn } from "@dbx-tools/core";
 import { Command } from "commander";
 
+import { defaultRuntimeContext, resolveServicePaths } from "./_paths.ts";
 import type { CliServiceDefinition } from "./definition.ts";
 import {
-  CliService,
   CliServiceInstallOptionsSchema,
+  CliServiceReinstallOptionsSchema,
   type CliServiceInstallOptions,
-  type CliServiceLifecycle,
-} from "./service.ts";
+} from "./installation.ts";
+import { CliService, type CliServiceLifecycle } from "./service.ts";
 
-/** Static definition or action-time factory used by a service command group. */
-export type CliServiceDefinitionSource =
-  CliServiceDefinition | ((options?: CliServiceInstallOptions) => CliServiceDefinition);
+/** Service identity plus an install-only factory for consuming CLI configuration. */
+export interface CliServiceConfiguredDefinition {
+  /** Stable definition used to locate service state without parsing runtime options. */
+  readonly definition: CliServiceDefinition;
+  /** Resolve consuming options only when a fresh installation is requested. */
+  readonly configure: (options?: CliServiceInstallOptions) => CliServiceDefinition;
+}
+
+/** Static definition or configured definition used by a service command group. */
+export type CliServiceDefinitionSource = CliServiceDefinition | CliServiceConfiguredDefinition;
 
 /** Injectable lifecycle and output boundary for service CLI tests and composition. */
 export interface CliServiceCliDependencies {
@@ -41,21 +49,17 @@ const DEFAULT_DEPENDENCIES = {
   },
 } satisfies CliServiceCliDependencies;
 
-/** Build install, start, stop, restart, status, logs, and uninstall commands for a service. */
+/** Build installation, reinstallation, and lifecycle commands for a service. */
 export function buildServiceCommand(
   source: CliServiceDefinitionSource,
   dependencies: CliServiceCliDependencies = DEFAULT_DEPENDENCIES,
 ): Command {
-  const definition = resolveDefinition(source);
-  const service = (options?: CliServiceInstallOptions) => dependencies.create(definition(options));
+  const definition = "configure" in source ? source.definition : source;
+  const service = () => dependencies.create(definition);
   const execute = dependencies.execute ?? DEFAULT_DEPENDENCIES.execute;
   const command = new Command("service")
     .enablePositionalOptions()
-    .description(
-      typeof source === "function"
-        ? "Install and manage the desktop service"
-        : `Install and manage the ${source.name} desktop service`,
-    );
+    .description(`Install and manage the ${definition.name} desktop service`);
 
   const install = addArgs(
     command.command("install").description("Install the service for the current user and start it"),
@@ -63,7 +67,46 @@ export function buildServiceCommand(
   );
   install.action(async () => {
     const options = parseArgs(install, CliServiceInstallOptionsSchema);
-    await service(options).install(options);
+    const configured = "configure" in source ? source.configure(options) : source;
+    const runtime = defaultRuntimeContext();
+    if (
+      configured.id !== definition.id ||
+      configured.packageName !== definition.packageName ||
+      resolveServicePaths(configured, runtime).directory !==
+        resolveServicePaths(definition, runtime).directory
+    ) {
+      throw new Error(
+        "Configured service identity and data directory must match its stable definition",
+      );
+    }
+    await dependencies.create(configured).install(options);
+  });
+
+  const reinstall = addArgs(
+    command
+      .command("reinstall")
+      .description("Rebuild the service with the current package and saved installation settings"),
+    CliServiceReinstallOptionsSchema,
+  );
+  reinstall.action(async () => {
+    for (let parent = command.parent; parent; parent = parent.parent) {
+      const owner = parent;
+      const supplied = parent.options.find(
+        (option) => owner.getOptionValueSource(option.attributeName()) === "cli",
+      );
+      if (supplied) {
+        throw new Error(
+          `service reinstall preserves saved runtime settings; use service install to change ${supplied.long ?? supplied.flags}`,
+        );
+      }
+    }
+    const overrides = Object.fromEntries(
+      reinstall.options
+        .map((option) => option.attributeName())
+        .filter((key) => reinstall.getOptionValueSource(key) === "cli")
+        .map((key) => [key, reinstall.getOptionValue(key)]),
+    );
+    await service().reinstall(CliServiceReinstallOptionsSchema.parse(overrides));
   });
 
   command
@@ -121,8 +164,9 @@ export function buildServiceCommand(
   return command;
 }
 
-/** Build a service command whose install action accepts an owning option schema. */
+/** Bind an owning install-option schema while keeping lifecycle lookup independent of it. */
 export function buildConfiguredServiceCommand<TSchema extends CliObjectSchema>(
+  definition: CliServiceDefinition,
   schema: TSchema,
   source: (
     options: ReturnType<TSchema["parse"]>,
@@ -132,16 +176,13 @@ export function buildConfiguredServiceCommand<TSchema extends CliObjectSchema>(
 ): Command {
   let install!: Command;
   const command = buildServiceCommand(
-    (serviceOptions) => source(parseArgs(install, schema), serviceOptions),
+    {
+      definition,
+      configure: (serviceOptions) => source(parseArgs(install, schema), serviceOptions),
+    },
     dependencies,
   );
   install = command.commands.find((child) => child.name() === "install")!;
   addArgs(install, schema);
   return command;
-}
-
-function resolveDefinition(
-  source: CliServiceDefinitionSource,
-): (options?: CliServiceInstallOptions) => CliServiceDefinition {
-  return typeof source === "function" ? source : () => source;
 }

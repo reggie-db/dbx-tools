@@ -18,13 +18,20 @@ import {
 } from "@dbx-tools/model-protocol";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import type { GatewayRoute, ModelGatewayUsageReport } from "@dbx-tools/shared-model-gateway";
-import { streamText, type LanguageModel, type LanguageModelUsage, type ToolSet } from "ai";
+import {
+  streamText,
+  type FinishReason,
+  type LanguageModel,
+  type LanguageModelUsage,
+  type ToolSet,
+} from "ai";
 
 const logger = log.logger("appkit/model-gateway/translation");
 
 /** Per-attempt SDK observations retained only while a subscribed request is active. */
 export interface GatewayTranslationObservation {
   usage?: LanguageModelUsage;
+  finishReason?: FinishReason;
   failure?: Extract<ModelGatewayUsageReport["reason"], "body-error" | "aborted">;
 }
 
@@ -75,6 +82,7 @@ export async function translateGatewayRequest(
     onFinish: ({ finishReason, usage }) => {
       if (options.observation) {
         options.observation.usage = usage;
+        options.observation.finishReason = finishReason;
         if (finishReason === "error") options.observation.failure = "body-error";
       }
       logger.debug("translation finished", {

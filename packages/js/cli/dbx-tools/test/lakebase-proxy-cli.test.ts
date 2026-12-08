@@ -25,6 +25,7 @@ test("persists Lakebase service listener and optional profile", async () => {
   let definition: CliServiceDefinition | undefined;
   const service: CliServiceLifecycle = {
     async install() {},
+    async reinstall() {},
     async start() {},
     async stop() {},
     async restart() {},

@@ -11,6 +11,33 @@ import {
 import { DataTable, type ColumnDef } from "../src/table/react/data-table.tsx";
 
 describe("DataTable", () => {
+  it("can place reset in the column menu without changing default toolbar and no-menu fallback", () => {
+    const render = (options: {
+      resetPlacement?: "toolbar" | "column-menu";
+      showColumnMenu?: boolean;
+      showReset?: boolean;
+    }) =>
+      renderToStaticMarkup(
+        createElement(DataTable<{ name: string }>, {
+          id: "reset-placement",
+          columns: [{ accessorKey: "name", header: "Task" }],
+          data: [{ name: "One" }],
+          persistence: false,
+          lazy: false,
+          ...options,
+        }),
+      );
+    assert.match(render({}), /aria-label="Reset table"/);
+    const inMenu = render({ resetPlacement: "column-menu" });
+    assert.match(inMenu, /aria-label="Columns"/);
+    assert.doesNotMatch(inMenu, /aria-label="Reset table"/);
+    assert.match(
+      render({ resetPlacement: "column-menu", showColumnMenu: false }),
+      /aria-label="Reset table"/,
+    );
+    assert.doesNotMatch(render({ showReset: false }), /aria-label="Reset table"/);
+  });
+
   it("renders generic columns and rows without lazy batching when requested", () => {
     const columns: ColumnDef<{ id: string; name: string; status: string }>[] = [
       { accessorKey: "name", header: "Name" },
@@ -97,6 +124,10 @@ describe("mergeDataTableColumnOrder", () => {
   it("drops removed columns and appends new columns", () => {
     assert.deepEqual(
       mergeDataTableColumnOrder(["status", "removed", "name"], ["name", "status", "added"]),
+      ["status", "name", "added"],
+    );
+    assert.deepEqual(
+      mergeDataTableColumnOrder(["status", "status", "removed"], ["name", "status", "added"]),
       ["status", "name", "added"],
     );
   });

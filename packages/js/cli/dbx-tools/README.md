@@ -459,13 +459,13 @@ dbx auth-proxy [options] [command]
 
 #### Commands
 
-| Command   | Description                            |
-| --------- | -------------------------------------- |
-| `service` | Install and manage the desktop service |
+| Command   | Description                                           |
+| --------- | ----------------------------------------------------- |
+| `service` | Install and manage the dbx auth proxy desktop service |
 
 ### `dbx auth-proxy service`
 
-Install and manage the desktop service
+Install and manage the dbx auth proxy desktop service
 
 ```sh
 dbx auth-proxy service [command]
@@ -473,15 +473,16 @@ dbx auth-proxy service [command]
 
 #### Commands
 
-| Command             | Description                                           |
-| ------------------- | ----------------------------------------------------- |
-| `install [options]` | Install the service for the current user and start it |
-| `start`             | Start the installed service                           |
-| `stop`              | Stop the running service                              |
-| `restart`           | Restart the installed service                         |
-| `status`            | Print service installation and process state as JSON  |
-| `logs [command...]` | Print the service log path or append it to a command  |
-| `uninstall`         | Stop and remove the service for the current user      |
+| Command               | Description                                                                  |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `install [options]`   | Install the service for the current user and start it                        |
+| `reinstall [options]` | Rebuild the service with the current package and saved installation settings |
+| `start`               | Start the installed service                                                  |
+| `stop`                | Stop the running service                                                     |
+| `restart`             | Restart the installed service                                                |
+| `status`              | Print service installation and process state as JSON                         |
+| `logs [command...]`   | Print the service log path or append it to a command                         |
+| `uninstall`           | Stop and remove the service for the current user                             |
 
 ### `dbx auth-proxy service install`
 
@@ -501,6 +502,24 @@ dbx auth-proxy service install [options]
 | `--offline`                | Install Python packages from the uv cache without network access. (default: false)                                                                                                          |
 | `--no-offline`             | Disable install python packages from the uv cache without network access.                                                                                                                   |
 | `--wait-for-auth <value>`  | Authentication readiness mode: auto waits when the service provides an applicable auth preflight, true requires it, and false skips it. (choices: "auto", "true", "false", default: "auto") |
+
+### `dbx auth-proxy service reinstall`
+
+Rebuild the service with the current package and saved installation settings
+
+```sh
+dbx auth-proxy service reinstall [options]
+```
+
+#### Options
+
+| Option                     | Description                                                               |
+| -------------------------- | ------------------------------------------------------------------------- |
+| `--start`                  | Start the service after installation.                                     |
+| `--no-start`               | Disable start the service after installation.                             |
+| `--python-project <value>` | Local Python project installed instead of the registry package.           |
+| `--offline`                | Install Python packages from the uv cache without network access.         |
+| `--no-offline`             | Disable install python packages from the uv cache without network access. |
 
 ### `dbx auth-proxy service start`
 
@@ -942,10 +961,10 @@ dbx lakebase-proxy [options] [command]
 
 #### Commands
 
-| Command         | Description                                         |
-| --------------- | --------------------------------------------------- |
-| `url [options]` | Format a local PostgreSQL URL for a Lakebase target |
-| `service`       | Install and manage the desktop service              |
+| Command         | Description                                               |
+| --------------- | --------------------------------------------------------- |
+| `url [options]` | Format a local PostgreSQL URL for a Lakebase target       |
+| `service`       | Install and manage the dbx lakebase proxy desktop service |
 
 ### `dbx lakebase-proxy url`
 
@@ -964,7 +983,7 @@ dbx lakebase-proxy url [options]
 
 ### `dbx lakebase-proxy service`
 
-Install and manage the desktop service
+Install and manage the dbx lakebase proxy desktop service
 
 ```sh
 dbx lakebase-proxy service [command]
@@ -972,15 +991,16 @@ dbx lakebase-proxy service [command]
 
 #### Commands
 
-| Command             | Description                                           |
-| ------------------- | ----------------------------------------------------- |
-| `install [options]` | Install the service for the current user and start it |
-| `start`             | Start the installed service                           |
-| `stop`              | Stop the running service                              |
-| `restart`           | Restart the installed service                         |
-| `status`            | Print service installation and process state as JSON  |
-| `logs [command...]` | Print the service log path or append it to a command  |
-| `uninstall`         | Stop and remove the service for the current user      |
+| Command               | Description                                                                  |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `install [options]`   | Install the service for the current user and start it                        |
+| `reinstall [options]` | Rebuild the service with the current package and saved installation settings |
+| `start`               | Start the installed service                                                  |
+| `stop`                | Stop the running service                                                     |
+| `restart`             | Restart the installed service                                                |
+| `status`              | Print service installation and process state as JSON                         |
+| `logs [command...]`   | Print the service log path or append it to a command                         |
+| `uninstall`           | Stop and remove the service for the current user                             |
 
 ### `dbx lakebase-proxy service install`
 
@@ -1004,6 +1024,24 @@ dbx lakebase-proxy service install [options]
 | `-l, --listen <value>`                  | Loopback listener address. (default: tcp://localhost:5432, env: LISTEN)                                                                                                                     |
 | `-s, --startup-timeout-seconds <value>` | Startup timeout in seconds. (default: 30, env: STARTUP_TIMEOUT_SECONDS)                                                                                                                     |
 | `--profile <value>`                     | Exact Databricks profile. (env: DATABRICKS_CONFIG_PROFILE)                                                                                                                                  |
+
+### `dbx lakebase-proxy service reinstall`
+
+Rebuild the service with the current package and saved installation settings
+
+```sh
+dbx lakebase-proxy service reinstall [options]
+```
+
+#### Options
+
+| Option                     | Description                                                               |
+| -------------------------- | ------------------------------------------------------------------------- |
+| `--start`                  | Start the service after installation.                                     |
+| `--no-start`               | Disable start the service after installation.                             |
+| `--python-project <value>` | Local Python project installed instead of the registry package.           |
+| `--offline`                | Install Python packages from the uv cache without network access.         |
+| `--no-offline`             | Disable install python packages from the uv cache without network access. |
 
 ### `dbx lakebase-proxy service start`
 
@@ -1100,7 +1138,7 @@ dbx model-gateway [options] [command]
 | Command   | Description                                                 |
 | --------- | ----------------------------------------------------------- |
 | `token`   | Generate or print the configured model-gateway bearer token |
-| `service` | Install and manage the desktop service                      |
+| `service` | Install and manage the dbx model gateway desktop service    |
 
 ### `dbx model-gateway token`
 
@@ -1112,7 +1150,7 @@ dbx model-gateway token
 
 ### `dbx model-gateway service`
 
-Install and manage the desktop service
+Install and manage the dbx model gateway desktop service
 
 ```sh
 dbx model-gateway service [command]
@@ -1120,15 +1158,16 @@ dbx model-gateway service [command]
 
 #### Commands
 
-| Command             | Description                                           |
-| ------------------- | ----------------------------------------------------- |
-| `install [options]` | Install the service for the current user and start it |
-| `start`             | Start the installed service                           |
-| `stop`              | Stop the running service                              |
-| `restart`           | Restart the installed service                         |
-| `status`            | Print service installation and process state as JSON  |
-| `logs [command...]` | Print the service log path or append it to a command  |
-| `uninstall`         | Stop and remove the service for the current user      |
+| Command               | Description                                                                  |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `install [options]`   | Install the service for the current user and start it                        |
+| `reinstall [options]` | Rebuild the service with the current package and saved installation settings |
+| `start`               | Start the installed service                                                  |
+| `stop`                | Stop the running service                                                     |
+| `restart`             | Restart the installed service                                                |
+| `status`              | Print service installation and process state as JSON                         |
+| `logs [command...]`   | Print the service log path or append it to a command                         |
+| `uninstall`           | Stop and remove the service for the current user                             |
 
 ### `dbx model-gateway service install`
 
@@ -1148,6 +1187,24 @@ dbx model-gateway service install [options]
 | `--offline`                | Install Python packages from the uv cache without network access. (default: false)                                                                                                          |
 | `--no-offline`             | Disable install python packages from the uv cache without network access.                                                                                                                   |
 | `--wait-for-auth <value>`  | Authentication readiness mode: auto waits when the service provides an applicable auth preflight, true requires it, and false skips it. (choices: "auto", "true", "false", default: "auto") |
+
+### `dbx model-gateway service reinstall`
+
+Rebuild the service with the current package and saved installation settings
+
+```sh
+dbx model-gateway service reinstall [options]
+```
+
+#### Options
+
+| Option                     | Description                                                               |
+| -------------------------- | ------------------------------------------------------------------------- |
+| `--start`                  | Start the service after installation.                                     |
+| `--no-start`               | Disable start the service after installation.                             |
+| `--python-project <value>` | Local Python project installed instead of the registry package.           |
+| `--offline`                | Install Python packages from the uv cache without network access.         |
+| `--no-offline`             | Disable install python packages from the uv cache without network access. |
 
 ### `dbx model-gateway service start`
 
@@ -1253,13 +1310,13 @@ dbx graphiti [options] [command]
 
 #### Commands
 
-| Command   | Description                            |
-| --------- | -------------------------------------- |
-| `service` | Install and manage the desktop service |
+| Command   | Description                                         |
+| --------- | --------------------------------------------------- |
+| `service` | Install and manage the dbx graphiti desktop service |
 
 ### `dbx graphiti service`
 
-Install and manage the desktop service
+Install and manage the dbx graphiti desktop service
 
 ```sh
 dbx graphiti service [command]
@@ -1267,15 +1324,16 @@ dbx graphiti service [command]
 
 #### Commands
 
-| Command             | Description                                           |
-| ------------------- | ----------------------------------------------------- |
-| `install [options]` | Install the service for the current user and start it |
-| `start`             | Start the installed service                           |
-| `stop`              | Stop the running service                              |
-| `restart`           | Restart the installed service                         |
-| `status`            | Print service installation and process state as JSON  |
-| `logs [command...]` | Print the service log path or append it to a command  |
-| `uninstall`         | Stop and remove the service for the current user      |
+| Command               | Description                                                                  |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `install [options]`   | Install the service for the current user and start it                        |
+| `reinstall [options]` | Rebuild the service with the current package and saved installation settings |
+| `start`               | Start the installed service                                                  |
+| `stop`                | Stop the running service                                                     |
+| `restart`             | Restart the installed service                                                |
+| `status`              | Print service installation and process state as JSON                         |
+| `logs [command...]`   | Print the service log path or append it to a command                         |
+| `uninstall`           | Stop and remove the service for the current user                             |
 
 ### `dbx graphiti service install`
 
@@ -1306,6 +1364,24 @@ dbx graphiti service install [options]
 | `--database-url <value>`           | PostgreSQL URL or Lakebase target. Omit it to use persistent embedded PostgreSQL. (env: LAKEBASE_ENDPOINT)                                                                                  |
 | `--database-schema <value>`        | PostgreSQL schema used for Lakebase graph tables. (default: "dbx_tools_graphiti", env: GRAPHITI_DATABASE_SCHEMA)                                                                            |
 | `--postgres-role <value>`          | PostgreSQL role assumed after authentication. (env: POSTGRES_ROLE)                                                                                                                          |
+
+### `dbx graphiti service reinstall`
+
+Rebuild the service with the current package and saved installation settings
+
+```sh
+dbx graphiti service reinstall [options]
+```
+
+#### Options
+
+| Option                     | Description                                                               |
+| -------------------------- | ------------------------------------------------------------------------- |
+| `--start`                  | Start the service after installation.                                     |
+| `--no-start`               | Disable start the service after installation.                             |
+| `--python-project <value>` | Local Python project installed instead of the registry package.           |
+| `--offline`                | Install Python packages from the uv cache without network access.         |
+| `--no-offline`             | Disable install python packages from the uv cache without network access. |
 
 ### `dbx graphiti service start`
 

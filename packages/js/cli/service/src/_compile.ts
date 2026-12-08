@@ -15,6 +15,7 @@ export async function compileWithBun(
   workingDirectory: string,
   external: readonly string[] = [],
   temporaryDirectory: string = tmpdir(),
+  define: Readonly<Record<string, string>> = {},
 ): Promise<void> {
   const absoluteEntrypoint = resolve(workingDirectory, entrypoint);
   const absoluteOutput = resolve(workingDirectory, output);
@@ -35,6 +36,7 @@ export async function compileWithBun(
         "--outfile",
         absoluteOutput,
         ...external.flatMap((dependency) => ["--external", dependency]),
+        ...Object.entries(define).flatMap(([key, value]) => ["--define", `${key}=${value}`]),
       ],
       {
         check: true,

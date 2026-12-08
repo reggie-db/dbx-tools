@@ -75,6 +75,7 @@ export function buildProgram(
   });
   program.addCommand(
     buildConfiguredServiceCommand(
+      lakebaseProxyServiceDefinition(),
       LakebaseProxyOptionsSchema,
       (options, serviceOptions) => lakebaseProxyServiceDefinition(options, serviceOptions),
       dependencies.service,

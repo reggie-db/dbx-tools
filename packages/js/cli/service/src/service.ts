@@ -13,16 +13,20 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, extname, join, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { type BinContext, ensure, withFileLock } from "@dbx-tools/core";
+import { type BinContext, ensure, relativePathWithin, withFileLock } from "@dbx-tools/core";
 import { sleep } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { compileWithBun } from "./_compile.ts";
 import { readServiceDefinition, writeServiceDefinition } from "./_config.ts";
 import { requestServiceControl, ServiceControlResponseSchema } from "./_control.ts";
-import { resolveServicePackage, type ServicePackage } from "./_package.ts";
+import {
+  compiledServicePackageDefine,
+  resolveServicePackage,
+  type ServicePackage,
+} from "./_package.ts";
 import {
   defaultRuntimeContext,
   resolveServicePaths,
@@ -41,12 +45,19 @@ import {
   type ServiceLaunch,
 } from "./_startup.ts";
 import {
-  CliServiceWaitForAuthSchema,
   CliServiceDefinitionSchema,
   type CliServiceCommand,
   type CliServiceDefinition,
   type CliServiceMenuItem,
 } from "./definition.ts";
+import {
+  CliServiceInstallationSchema,
+  CliServiceInstallOptionsSchema,
+  CliServiceReinstallOptionsSchema,
+  type CliServiceInstallation,
+  type CliServiceInstallOptions,
+  type CliServiceReinstallOptions,
+} from "./installation.ts";
 
 const DEFAULT_START_TIMEOUT_MILLISECONDS = 15_000;
 const DEFAULT_STOP_TIMEOUT_MILLISECONDS = 10_000;
@@ -58,6 +69,7 @@ export type CliServiceCompiler = (
   output: Parameters<typeof compileWithBun>[2],
   workingDirectory: Parameters<typeof compileWithBun>[3],
   external?: Parameters<typeof compileWithBun>[4],
+  define?: Parameters<typeof compileWithBun>[6],
 ) => ReturnType<typeof compileWithBun>;
 
 /** Install one service's exact external runtime dependencies into the dbx-tools home. */
@@ -86,32 +98,6 @@ export interface CliServiceRuntimeOptions extends Partial<ServiceRuntimeContext>
   readonly trayExecutable?: string;
 }
 
-export const CliServiceInstallOptionsSchema = z
-  .object({
-    start: z
-      .boolean()
-      .default(true)
-      .describe("Start the service after installation.")
-      .meta({ env: [], short: false }),
-    pythonProject: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("Local Python project installed instead of the registry package.")
-      .meta({ env: [], short: false }),
-    offline: z
-      .boolean()
-      .default(false)
-      .describe("Install Python packages from the uv cache without network access.")
-      .meta({ env: [], short: false }),
-    waitForAuth: CliServiceWaitForAuthSchema.default("auto").meta({ env: [], short: false }),
-  })
-  .strict()
-  .describe("Options for installing a current-user CLI service.");
-
-/** Options controlling service installation. */
-export type CliServiceInstallOptions = z.input<typeof CliServiceInstallOptionsSchema>;
-
 export const CliServiceStatusSchema = ServiceControlResponseSchema.unwrap()
   .partial({ pid: true })
   .extend({
@@ -127,7 +113,7 @@ export type CliServiceStatus = z.infer<typeof CliServiceStatusSchema>;
 /** Lifecycle contract consumed by CLI command builders. */
 export type CliServiceLifecycle = Pick<
   CliService,
-  "install" | "start" | "stop" | "restart" | "logPath" | "uninstall" | "status"
+  "install" | "reinstall" | "start" | "stop" | "restart" | "logPath" | "uninstall" | "status"
 >;
 
 /** Cross-platform lifecycle manager for one system-tray user service. */
@@ -166,8 +152,16 @@ export class CliService {
     this.uvExecutable = options.uvExecutable ?? "uv";
     this.compiler =
       options.compile ??
-      ((entrypoint, output, workingDirectory, external) =>
-        compileWithBun(this.bunExecutable, entrypoint, output, workingDirectory, external));
+      ((entrypoint, output, workingDirectory, external, define) =>
+        compileWithBun(
+          this.bunExecutable,
+          entrypoint,
+          output,
+          workingDirectory,
+          external,
+          undefined,
+          define,
+        ));
     this.runtimeInstaller = options.installRuntime ?? installServiceRuntime;
     this.pythonInstaller = options.installPython ?? installServicePythonPackage;
     this.hostEntrypoint = options.hostEntrypoint ?? resolveHostEntrypoint();
@@ -176,36 +170,82 @@ export class CliService {
 
   /** Install the login entry and optionally start the service. */
   async install(options: CliServiceInstallOptions = {}): Promise<void> {
-    if (options.pythonProject && !this.definition.pythonPackage) {
-      throw new Error(`${this.definition.name} does not define a Python package`);
-    }
     const paths = resolveServicePaths(this.definition, this.runtime);
     await withFileLock(["cli-service-install", paths.directory], () =>
       this.installLocked(paths, options),
     );
   }
 
+  /** Rebuild the installed service with its saved inputs and the current package version. */
+  async reinstall(options: CliServiceReinstallOptions = {}): Promise<void> {
+    const overrides = Object.fromEntries(
+      Object.entries(CliServiceReinstallOptionsSchema.parse(options)).filter(
+        ([, value]) => value !== undefined,
+      ),
+    );
+    const paths = resolveServicePaths(this.definition, this.runtime);
+    await withFileLock(["cli-service-install", paths.directory], async () => {
+      if (!existsSync(paths.configFile)) {
+        throw new Error(`${this.definition.name} is not installed; run service install first`);
+      }
+      const { installation } = await readServiceDefinition(paths.configFile);
+      if (!installation) {
+        throw new Error(
+          `${this.definition.name} has no saved install receipt; run service install once with the original options before using service reinstall`,
+        );
+      }
+      if (
+        installation.definition.id !== this.definition.id ||
+        installation.definition.packageName !== this.definition.packageName
+      ) {
+        throw new Error("Saved install receipt does not belong to this service");
+      }
+      const owner = resolveServicePackage(this.definition.packageName);
+      const definition = rebaseServiceDefinition(installation, owner);
+      await this.installLocked(paths, { ...installation.options, ...overrides }, definition);
+    });
+  }
+
   private async installLocked(
     paths: ReturnType<typeof resolveServicePaths>,
     options: CliServiceInstallOptions,
+    definition = this.definition,
   ): Promise<void> {
-    const owner = resolveServicePackage(this.definition.packageName);
+    definition = normalizeServiceDefinition(definition);
+    options = CliServiceInstallOptionsSchema.parse({
+      ...options,
+      waitForAuth: options.waitForAuth ?? definition.waitForAuth,
+      ...(options.pythonProject ? { pythonProject: resolve(options.pythonProject) } : {}),
+    });
+    if (options.pythonProject && !definition.pythonPackage) {
+      throw new Error(`${definition.name} does not define a Python package`);
+    }
+    const previous = existsSync(paths.configFile)
+      ? await readServiceDefinition(paths.configFile)
+      : undefined;
+    const owner = resolveServicePackage(definition.packageName);
+    const installation = CliServiceInstallationSchema.parse({
+      schemaVersion: 1,
+      definition,
+      options,
+      packageDirectory: owner.directory,
+    });
     const dependencies = owner.dependencies();
     const external = new Set(externalRuntimePackages(dependencies));
     await this.runtimeInstaller(
       this.bunExecutable,
       this.globalHomeDirectory,
       Object.fromEntries(Object.entries(dependencies).filter(([name]) => external.has(name))),
-      this.definition.id,
+      definition.id,
     );
-    const version = this.definition.version ?? owner.version;
+    const version = definition.version ?? owner.version;
     const artifactId = `${safeToken(version)}-${randomUUID()}`;
     const artifactDirectory = join(paths.directory, "versions", artifactId);
     const artifactBinDirectory = join(
       this.globalHomeDirectory,
       "bin",
       "services",
-      this.binaryName(this.definition, "service"),
+      this.binaryName(definition, "service"),
       "versions",
       artifactId,
     );
@@ -214,6 +254,7 @@ export class CliService {
       artifactDirectory,
       artifactBinDirectory,
       options,
+      definition,
     );
     const host = await this.ensureCompiledBinary(
       this.binaryName(installedDefinition, "service"),
@@ -225,9 +266,14 @@ export class CliService {
     await this.ensureTrayBinary(artifactBinDirectory);
     await this.stop();
     const installed = { ...installedDefinition, hostExecutable: host.path };
-    await writeServiceDefinition(paths.configFile, installed);
+    // Keep the previous recipe until startup succeeds; failed builds never replace it.
+    await writeServiceDefinition(paths.configFile, {
+      ...installed,
+      installation: previous?.installation,
+    });
     await installStartup(installed, paths, this.runtime, this.launch(host.path, paths.configFile));
     if (options.start ?? true) await this.start();
+    await writeServiceDefinition(paths.configFile, { ...installed, installation });
     await Promise.all([
       removeOtherArtifacts(dirname(artifactDirectory), artifactId),
       removeOtherArtifacts(dirname(artifactBinDirectory), artifactId),
@@ -339,11 +385,12 @@ export class CliService {
     artifactDirectory: string,
     artifactBinDirectory: string,
     options: CliServiceInstallOptions,
+    source: CliServiceDefinition,
   ): Promise<CliServiceDefinition> {
     const definition = CliServiceDefinitionSchema.parse({
-      ...this.definition,
-      version: this.definition.version ?? owner.version,
-      waitForAuth: options.waitForAuth ?? this.definition.waitForAuth ?? "auto",
+      ...source,
+      version: source.version ?? owner.version,
+      waitForAuth: options.waitForAuth ?? source.waitForAuth ?? "auto",
     });
     if (!definition.version) throw new Error(`${definition.name} has no installable version`);
     const pythonPackage = definition.pythonPackage
@@ -443,6 +490,7 @@ export class CliService {
       owner.directory,
       externalRuntimePackages(owner.dependencies()),
       artifactBinDirectory,
+      compiledServicePackageDefine(owner),
     );
     return {
       executable: installed.path,
@@ -473,12 +521,13 @@ export class CliService {
     workingDirectory: string,
     external: readonly string[] = [],
     binDirectory?: string,
+    define?: Readonly<Record<string, string>>,
   ): Promise<BinContext> {
     return ensure(
       name,
       async ({ tempDir }) => {
         const output = join(tempDir, executableName(name, this.runtime.platform));
-        await this.compiler(entrypoint, output, workingDirectory, external);
+        await this.compiler(entrypoint, output, workingDirectory, external, define);
         return pathToFileURL(output).href;
       },
       {
@@ -514,6 +563,54 @@ export class CliService {
     const name = safeToken(definition.name.toLowerCase()).replace(/[._]+/g, "-");
     return purpose === "service" ? name : `${name}-${purpose}`;
   }
+}
+
+function mapServiceCommands(
+  definition: CliServiceDefinition,
+  transform: (command: CliServiceCommand) => CliServiceCommand,
+): CliServiceDefinition {
+  return CliServiceDefinitionSchema.parse({
+    ...definition,
+    command: definition.command ? transform(definition.command) : undefined,
+    authCommand: definition.authCommand ? transform(definition.authCommand) : undefined,
+    menu: definition.menu?.map((item) =>
+      item.type === "command" ? { ...item, command: transform(item.command) } : item,
+    ),
+  });
+}
+
+function normalizeServiceDefinition(definition: CliServiceDefinition): CliServiceDefinition {
+  return mapServiceCommands(
+    {
+      ...definition,
+      ...(definition.dataDirectory ? { dataDirectory: resolve(definition.dataDirectory) } : {}),
+    },
+    (command) => ({
+      ...command,
+      ...(command.entrypoint ? { entrypoint: resolve(command.entrypoint) } : {}),
+      ...(command.executable && !isAbsolute(command.executable) && command.executable.includes(sep)
+        ? { executable: resolve(command.cwd ?? process.cwd(), command.executable) }
+        : {}),
+      ...(command.cwd ? { cwd: resolve(command.cwd) } : {}),
+    }),
+  );
+}
+
+function rebaseServiceDefinition(
+  installation: CliServiceInstallation,
+  owner: ServicePackage,
+): CliServiceDefinition {
+  const rebasePath = (path: string): string => {
+    if (!isAbsolute(path)) return path;
+    const withinPackage = relativePathWithin(installation.packageDirectory, path);
+    return withinPackage === undefined ? path : resolve(owner.directory, withinPackage);
+  };
+  return mapServiceCommands({ ...installation.definition, version: owner.version }, (command) => ({
+    ...command,
+    ...(command.entrypoint ? { entrypoint: rebasePath(command.entrypoint) } : {}),
+    ...(command.executable ? { executable: rebasePath(command.executable) } : {}),
+    ...(command.cwd ? { cwd: rebasePath(command.cwd) } : {}),
+  }));
 }
 
 async function removeOtherArtifacts(directory: string, current: string): Promise<void> {

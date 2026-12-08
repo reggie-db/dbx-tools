@@ -29,6 +29,7 @@ import type {
   RateLimitCooldownPolicy,
   ModelTarget,
   ModelGatewayRequestTerminal,
+  ModelGatewayFailure,
 } from "@dbx-tools/shared-model-gateway";
 import {
   AI_DECIDE_CONFIDENCE_HEADER,
@@ -58,6 +59,7 @@ import { ModelGatewayEvents, type ModelGatewayEventListener } from "./events.ts"
 import { listModelsPayload } from "./models.ts";
 import {
   ProfileFallback,
+  observeProfileAttempt,
   type ModelGatewayProfile,
   type ProfileAvailableOptions,
 } from "./profile-fallback.ts";
@@ -99,6 +101,7 @@ interface GatewayEventRequest {
   started: boolean;
   attempt: number;
   translation?: GatewayTranslationObservation;
+  bodyFailure?: ModelGatewayFailure;
 }
 
 /** Model gateway runtime configuration. */
@@ -339,6 +342,9 @@ export class ModelGateway {
             : {}),
           ...(eventRequest.actualModel ? { actualModel: eventRequest.actualModel } : {}),
           ...terminal,
+          ...(eventRequest.bodyFailure && terminal.outcome === "completed"
+            ? { outcome: "error" as const, ...eventRequest.bodyFailure }
+            : {}),
         });
       });
     }
@@ -563,6 +569,19 @@ export class ModelGateway {
   ): Promise<Response> {
     const translation = this.prepareUsage(eventRequest, route);
     if (route.upstreamProtocol === "ai-sdk") {
+      if (!this.profileFallback) {
+        return observeProfileAttempt(
+          route.upstreamModel,
+          0,
+          signal,
+          () =>
+            translateGatewayRequest(route, body, signal, {
+              ...(translation ? { observation: translation } : {}),
+              ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
+            }),
+          observations,
+        );
+      }
       const response = await translateGatewayRequest(route, body, signal, {
         ...(translation ? { observation: translation } : {}),
         ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
@@ -570,13 +589,6 @@ export class ModelGateway {
           ? { fetch: this.profileFallback.createFetch(route.upstreamModel, observations) }
           : {}),
       });
-      if (!this.profileFallback) {
-        observations?.onAttempt?.({
-          model: route.upstreamModel,
-          profileIndex: 0,
-          status: response.status,
-        });
-      }
       return response;
     }
     if (this.profileFallback) {
@@ -587,19 +599,20 @@ export class ModelGateway {
         observations,
       );
     }
-    const response = await fetchDatabricks({
-      route,
-      body,
-      headers,
+    return observeProfileAttempt(
+      route.upstreamModel,
+      0,
       signal,
-      ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
-    });
-    observations?.onAttempt?.({
-      model: route.upstreamModel,
-      profileIndex: 0,
-      status: response.status,
-    });
-    return response;
+      () =>
+        fetchDatabricks({
+          route,
+          body,
+          headers,
+          signal,
+          ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
+        }),
+      observations,
+    );
   }
 
   private createEventRequest(
@@ -652,6 +665,9 @@ export class ModelGateway {
       protocol,
       signal,
       (report) => {
+        if (report.reason === "body-error") {
+          request.bodyFailure = { errorCategory: "generation", failureStage: "upstream-body" };
+        }
         this.eventFeed.publish({
           type: "request.usage",
           requestId: request.requestId,
@@ -665,6 +681,22 @@ export class ModelGateway {
         });
       },
       request.translation,
+      (report) => {
+        if (report.type === "generation.finished" && report.finishReasons.includes("error")) {
+          request.bodyFailure = { errorCategory: "generation", failureStage: "upstream-body" };
+        }
+        this.eventFeed.publish({
+          ...report,
+          requestId: request.requestId,
+          selectionSource: request.selectionSource,
+          ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+          ...(request.requestedModelClass
+            ? { requestedModelClass: request.requestedModelClass }
+            : {}),
+          ...(request.actualModel ? { actualModel: request.actualModel } : {}),
+          durationMs: Math.max(0, performance.now() - request.startedAt),
+        });
+      },
     );
   }
 
@@ -709,18 +741,39 @@ export class ModelGateway {
   ): ProfileAvailableOptions | undefined {
     if (!this.eventFeed.enabled) return undefined;
     if (!request) return this.counterObservation;
+    let currentAttempt = 0;
     return {
-      onAttempt: ({ profileIndex, status }) => {
+      onAttemptStarted: ({ profileIndex }) => {
+        currentAttempt = ++request.attempt;
+        this.eventFeed.publish({
+          type: "attempt.started",
+          requestId: request.requestId,
+          ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+          actualModel: model,
+          profileIndex,
+          attempt: currentAttempt,
+        });
+      },
+      onAttempt: ({ profileIndex, status, durationMs, errorCategory }) => {
         this.eventFeed.recordAttempt(status);
-        request.attempt += 1;
         this.eventFeed.publish({
           type: "attempt.completed",
           requestId: request.requestId,
           ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
           actualModel: model,
           profileIndex,
-          status,
-          attempt: request.attempt,
+          ...(status !== undefined ? { status } : {}),
+          attempt: currentAttempt || ++request.attempt,
+          durationMs: durationMs ?? 0,
+          ...(errorCategory ? { errorCategory, failureStage: "upstream-headers" as const } : {}),
+        });
+      },
+      onWait: ({ model: _model, ...observation }) => {
+        this.eventFeed.publish({
+          ...observation,
+          requestId: request.requestId,
+          ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
+          actualModel: model,
         });
       },
       onRateLimit: (observation) => {
@@ -852,11 +905,9 @@ export class ModelGateway {
     eventRequest?: GatewayEventRequest,
   ): Promise<Response> {
     const requestId = eventRequest?.requestId;
-    const requestedEventModel = eventRequest?.requestedModel ?? chain.name;
     const members = await this.resolveChainMembers(chain);
     const features = requestedFeatures(requestBody);
     let earliest: number | undefined;
-    let attempt = 0;
     for (let rung = 0; rung < members.length; rung += 1) {
       if (rung > 0 && !this.rateLimitFallbackRules.flow.fallbackModels) break;
       if (signal.aborted) throw signal.reason ?? new Error("Model request aborted");
@@ -879,31 +930,17 @@ export class ModelGateway {
       const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
       const eventModel = requestId ? safeModelLabel(target) : undefined;
       if (eventRequest && eventModel) eventRequest.actualModel = eventModel;
-      const observeAttempt = (response: Response, profileIndex: number): void => {
-        this.eventFeed.recordAttempt(response.status);
-        if (requestId && eventModel) {
-          this.eventFeed.publish({
-            type: "attempt.completed",
-            requestId,
-            requestedModel: requestedEventModel,
-            actualModel: eventModel,
-            profileIndex,
-            status: response.status,
-            attempt,
-          });
-        }
-      };
+      const observations = this.attemptObservation(eventRequest, eventModel ?? "");
       const send = async (profile?: ModelGatewayProfile, profileIndex = 0): Promise<Response> => {
-        attempt += 1;
-        let response = await this.forwardChainAttempt(
-          route,
-          adapted.body,
-          headers,
-          signal,
-          profile,
-          eventRequest,
-        );
-        observeAttempt(response, profileIndex);
+        const sendAttempt = (payload: Readonly<Record<string, unknown>>) =>
+          observeProfileAttempt(
+            route.upstreamModel,
+            profileIndex,
+            signal,
+            () => this.forwardChainAttempt(route, payload, headers, signal, profile, eventRequest),
+            observations,
+          );
+        let response = await sendAttempt(adapted.body);
         const retryBody = await learnAndAdaptReasoningRetry({
           model: target.id,
           body: temperatureBody,
@@ -914,16 +951,7 @@ export class ModelGateway {
         });
         if (retryBody) {
           await response.body?.cancel().catch(() => undefined);
-          attempt += 1;
-          response = await this.forwardChainAttempt(
-            route,
-            retryBody,
-            headers,
-            signal,
-            profile,
-            eventRequest,
-          );
-          observeAttempt(response, profileIndex);
+          response = await sendAttempt(retryBody);
         }
         return response;
       };
@@ -939,31 +967,8 @@ export class ModelGateway {
               skipCooling: this.rateLimitFallbackRules.flow.skipCooling,
               cooldownPolicy: (profile) =>
                 this.cooldownPolicy(target.id, chain.members[rung]!, profile),
-              ...(requestId
-                ? {
-                    onRateLimit: (observation) =>
-                      this.eventFeed.publish(
-                        observation.state === "limited"
-                          ? {
-                              type: "rate-limit.activated",
-                              requestId,
-                              requestedModel: requestedEventModel,
-                              actualModel: eventModel!,
-                              profileIndex: observation.profileIndex,
-                              effectiveRetryAfterMs: observation.retryAfterMs,
-                              retryAfterSource: observation.retryAfterSource,
-                            }
-                          : {
-                              type: "rate-limit.recovered",
-                              requestId,
-                              requestedModel: requestedEventModel,
-                              actualModel: eventModel!,
-                              profileIndex: observation.profileIndex,
-                              status: observation.status,
-                            },
-                      ),
-                  }
-                : {}),
+              ...(observations?.onRateLimit ? { onRateLimit: observations.onRateLimit } : {}),
+              ...(observations?.onWait ? { onWait: observations.onWait } : {}),
             },
           )
         : { response: await send(), profileIndex: 0, exhausted: false };

@@ -76,11 +76,20 @@ passes the parsed values to the definition factory:
 
 ```ts
 program.addCommand(
-  buildConfiguredServiceCommand(OptionsSchema, (options, serviceOptions) =>
-    serviceDefinition(options, serviceOptions),
+  buildConfiguredServiceCommand(
+    defineService(import.meta.url, {}),
+    OptionsSchema,
+    (options, serviceOptions) => serviceDefinition(options, serviceOptions),
   ),
 );
 ```
+
+The first argument is the stable service definition used to locate installed
+state. Its ID, owning package, and data directory must match the configured
+definition. Lifecycle commands, including `reinstall`, do not parse the install
+schema or require its original flags. For options already bound to a parent
+Commander command, use `buildServiceCommand({ definition, configure })`; only
+`install` calls `configure`.
 
 ## Install and manage the service
 
@@ -88,6 +97,7 @@ For the example program above:
 
 ```sh
 example service install
+example service reinstall
 example service status
 example service logs -- tail -f
 example service uninstall
@@ -118,8 +128,36 @@ then 60s between consecutive failures. Each restart is recorded in `host.log`.
 Quitting from the tray or running `stop` ends the host without a restart.
 
 `restart` stops and starts the installed executable. It does not rebuild it.
-Re-run `install` after upgrading a consuming package to replace compiled
-executables and update the saved configuration.
+After upgrading a consuming package, run `reinstall` to rebuild it using the
+previous installation settings. It preserves the managed command's arguments,
+configured environment, working directory, authentication preflight, tray menu, and Python
+installation settings. Package-owned executable paths are resolved against the
+current package location, and unpinned Python distributions use its current
+version. The service data directory and logs are not uninstalled.
+
+Each successful installation saves a versioned rebuild receipt inside
+`service.json`, alongside the installed runtime definition. The receipt contains
+the original uncompiled service definition and installer settings, rather than
+the shell invocation or the entire environment. Service definitions remain
+responsible for keeping credentials out of arguments and using secret-file
+references where available. The file is written with owner-only permissions.
+
+Omitted reinstall options retain their saved values, including an installation
+that did not start the service. Explicit installer overrides become the defaults
+for subsequent reinstalls:
+
+```sh
+example service reinstall --no-start --offline
+```
+
+Runtime options and authentication readiness mode are preserved during reinstall.
+Use `install` with the complete desired configuration to change them. Reinstall
+rejects explicitly supplied parent-command flags rather than ignoring them.
+
+Installations created before receipt support need one `install` with their
+original options before `reinstall` can be used. Missing receipts are reported
+without changing the installation; runtime configuration is not reverse-parsed
+to guess the missing installer inputs.
 
 ## Customize the tray menu
 
@@ -138,7 +176,7 @@ reference uses `<cli>` as a placeholder for the consuming program's name.
 
 ### `<cli> service`
 
-Install and manage the desktop service
+Install and manage the <cli> desktop service
 
 ```sh
 <cli> service [command]
@@ -146,15 +184,16 @@ Install and manage the desktop service
 
 #### Commands
 
-| Command             | Description                                           |
-| ------------------- | ----------------------------------------------------- |
-| `install [options]` | Install the service for the current user and start it |
-| `start`             | Start the installed service                           |
-| `stop`              | Stop the running service                              |
-| `restart`           | Restart the installed service                         |
-| `status`            | Print service installation and process state as JSON  |
-| `logs [command...]` | Print the service log path or append it to a command  |
-| `uninstall`         | Stop and remove the service for the current user      |
+| Command               | Description                                                                  |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `install [options]`   | Install the service for the current user and start it                        |
+| `reinstall [options]` | Rebuild the service with the current package and saved installation settings |
+| `start`               | Start the installed service                                                  |
+| `stop`                | Stop the running service                                                     |
+| `restart`             | Restart the installed service                                                |
+| `status`              | Print service installation and process state as JSON                         |
+| `logs [command...]`   | Print the service log path or append it to a command                         |
+| `uninstall`           | Stop and remove the service for the current user                             |
 
 ### `<cli> service install`
 
@@ -174,6 +213,24 @@ Install the service for the current user and start it
 | `--offline`                | Install Python packages from the uv cache without network access. (default: false)                                                                                                          |
 | `--no-offline`             | Disable install python packages from the uv cache without network access.                                                                                                                   |
 | `--wait-for-auth <value>`  | Authentication readiness mode: auto waits when the service provides an applicable auth preflight, true requires it, and false skips it. (choices: "auto", "true", "false", default: "auto") |
+
+### `<cli> service reinstall`
+
+Rebuild the service with the current package and saved installation settings
+
+```sh
+<cli> service reinstall [options]
+```
+
+#### Options
+
+| Option                     | Description                                                               |
+| -------------------------- | ------------------------------------------------------------------------- |
+| `--start`                  | Start the service after installation.                                     |
+| `--no-start`               | Disable start the service after installation.                             |
+| `--python-project <value>` | Local Python project installed instead of the registry package.           |
+| `--offline`                | Install Python packages from the uv cache without network access.         |
+| `--no-offline`             | Disable install python packages from the uv cache without network access. |
 
 ### `<cli> service start`
 

@@ -63,6 +63,7 @@ describe("ModelGatewayEvents", () => {
         profileIndex: 0,
         status: 429,
         attempt,
+        durationMs: 1,
       });
     }
 
@@ -137,6 +138,7 @@ describe("ModelGatewayEvents", () => {
         profileIndex: 0,
         status: 429,
         attempt,
+        durationMs: 1,
       });
     }
 

@@ -21,6 +21,92 @@ import type { ModelRegistry } from "../src/registry.ts";
 const SIGNAL = new AbortController().signal;
 
 describe("ModelGateway gateway-wide events", () => {
+  it("correlates first output, visible text, finish reason, and usage without reading ahead", async () => {
+    const target = chatTarget("databricks-gpt-output");
+    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+    stubForward(
+      gateway,
+      () =>
+        new Response(
+          'data: {"choices":[{"delta":{"reasoning_content":"private reasoning"}}]}\n\n' +
+            'data: {"choices":[{"delta":{"content":"private output"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":4}}\n\n' +
+            "data: [DONE]\n\n",
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    const observed = observeRequest(gateway);
+    const response = await gateway.inference(
+      "openai-chat",
+      { model: target.id, stream: true, messages: [] },
+      new Headers(),
+      SIGNAL,
+    );
+    const events = await observed.completed;
+    assert.equal(
+      events.some(({ type }) => type === "request.first-output"),
+      false,
+    );
+    await response.text();
+    await observed.usage;
+    const started = events.find((event) => event.type === "request.started")!;
+    const generation = events.filter(
+      (event) =>
+        event.type === "request.first-output" ||
+        event.type === "request.first-text" ||
+        event.type === "generation.finished",
+    );
+    assert.deepEqual(
+      generation.map(({ type }) => type),
+      ["request.first-output", "request.first-text", "generation.finished"],
+    );
+    for (const event of generation) {
+      assert.equal(event.requestId, started.requestId);
+      assert.equal(event.actualModel, target.id);
+      assert.ok(event.durationMs >= 0);
+    }
+    assert.doesNotMatch(JSON.stringify(events), /private reasoning|private output/);
+    observed.unsubscribe();
+    await gateway.close();
+  });
+
+  it("classifies an in-band provider error once even when HTTP delivery finishes with 200", async () => {
+    const target = chatTarget("databricks-gpt-error");
+    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+    stubForward(
+      gateway,
+      () =>
+        new Response(
+          'data: {"type":"response.failed","response":{"status":"failed"},"error":{"message":"private detail"}}\n\n',
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    const observed = observeRequest(gateway);
+    let publish!: Parameters<NonNullable<Parameters<ModelGateway["inference"]>[4]>>[0];
+    const response = await gateway.inference(
+      "openai-responses",
+      { model: target.id, stream: true, input: "private input" },
+      new Headers(),
+      SIGNAL,
+      (callback) => {
+        publish = callback;
+      },
+    );
+    const events = await observed.completed;
+    await response.text();
+    await observed.usage;
+    publish({ durationMs: 30, outcome: "completed", status: 200 });
+    publish({ durationMs: 31, outcome: "completed", status: 200 });
+    const terminal = await observed.terminal;
+    assert.equal(terminal.outcome, "error");
+    assert.equal(terminal.errorCategory, "generation");
+    assert.equal(terminal.failureStage, "upstream-body");
+    assert.equal(terminal.status, 200);
+    assert.equal(events.filter(({ type }) => type === "request.terminal").length, 1);
+    assert.doesNotMatch(JSON.stringify(events), /private/);
+    observed.unsubscribe();
+    await gateway.close();
+  });
+
   it("correlates terminal HTTP timing with the existing request without exposing caller identities", async () => {
     const target = chatTarget("databricks-gpt-terminal");
     const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
@@ -106,7 +192,13 @@ describe("ModelGateway gateway-wide events", () => {
       const report = await observed.usage;
       assert.equal(report.source, "ai-sdk");
       assert.equal(report.state, "complete");
-      assert.deepEqual(report.usage, { inputTokens: 8, outputTokens: 3, totalTokens: 11 });
+      assert.deepEqual(report.usage, {
+        inputTokens: 8,
+        outputTokens: 3,
+        totalTokens: 11,
+        cacheReadTokens: 2,
+        reasoningTokens: 1,
+      });
     } finally {
       globalThis.fetch = originalFetch;
       observed.unsubscribe();
@@ -301,8 +393,10 @@ describe("ModelGateway gateway-wide events", () => {
       assert.deepEqual(calls, ["primary.example", "secondary.example"]);
       assert.deepEqual(requestTypes(events), [
         "request.started",
+        "attempt.started",
         "attempt.completed",
         "rate-limit.activated",
+        "attempt.started",
         "attempt.completed",
         "request.completed",
       ]);

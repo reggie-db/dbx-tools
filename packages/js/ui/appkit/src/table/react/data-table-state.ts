@@ -119,7 +119,7 @@ export function mergeDataTableColumnOrder(
   saved: ColumnOrderState,
   available: ColumnOrderState,
 ): ColumnOrderState {
-  const known = saved.filter((id) => available.includes(id));
+  const known = [...new Set(saved.filter((id) => available.includes(id)))];
   return [...known, ...available.filter((id) => !known.includes(id))];
 }
 

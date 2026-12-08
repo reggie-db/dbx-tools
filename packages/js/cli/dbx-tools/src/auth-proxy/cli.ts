@@ -72,7 +72,11 @@ export function buildProgram(
   });
   program.addCommand(
     buildServiceCommand(
-      (serviceOptions) => authProxyServiceDefinition(explicitOptions(program), serviceOptions),
+      {
+        definition: authProxyServiceDefinition(),
+        configure: (serviceOptions) =>
+          authProxyServiceDefinition(explicitOptions(program), serviceOptions),
+      },
       dependencies.service,
     ),
   );

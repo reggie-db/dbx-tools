@@ -3,6 +3,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -159,6 +160,8 @@ export interface DataTableProps<TData extends RowData> {
   loading?: boolean;
   showColumnMenu?: boolean;
   showReset?: boolean;
+  /** Place the existing view reset in the column menu; falls back to the toolbar without a column menu. */
+  resetPlacement?: "toolbar" | "column-menu";
   /** Called after the built-in table state reset, for related search or route state. */
   onReset?: () => void;
   enableColumnReordering?: boolean;
@@ -414,6 +417,7 @@ export function DataTable<TData extends RowData>({
   loading = false,
   showColumnMenu = true,
   showReset = true,
+  resetPlacement = "toolbar",
   onReset,
   enableColumnReordering = true,
   enableColumnResizing = true,
@@ -828,12 +832,21 @@ export function DataTable<TData extends RowData>({
           {showColumnMenu ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" aria-label="Columns">
                   <Columns3Icon aria-hidden="true" /> Columns
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="dbx-data-table__column-menu">
                 <DropdownMenuLabel>Columns</DropdownMenuLabel>
+                {showReset && resetPlacement === "column-menu" ? (
+                  <DropdownMenuItem
+                    onSelect={reset}
+                    className="min-h-10"
+                    title="Reset table filters, sorting, and layout"
+                  >
+                    <EraserIcon aria-hidden="true" /> Reset
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuSeparator />
                 {menuColumns.map((column) => (
                   <DropdownMenuCheckboxItem
@@ -849,7 +862,7 @@ export function DataTable<TData extends RowData>({
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
-          {showReset ? (
+          {showReset && (resetPlacement === "toolbar" || !showColumnMenu) ? (
             <Button
               variant="ghost"
               size="sm"

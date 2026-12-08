@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { resolveServicePackage } from "../src/_package.ts";
+import {
+  compiledServicePackageDefine,
+  resolveServicePackage,
+} from "../src/_package.ts";
 
 describe("CLI service package resolution", () => {
   it("resolves an installed package manifest and named bin", () => {
@@ -48,5 +51,36 @@ describe("CLI service package resolution", () => {
 
     assert.equal(resolved.version, "2.3.4");
     assert.equal(resolved.bin(), join(member, "bin", "gateway.js"));
+  });
+
+  it("resolves compiled-executable module URLs from embedded package metadata", () => {
+    const embedded = { name: "@example/gateway", version: "2.3.4" };
+    for (const reference of [
+      "file:///$bunfs/root/dbx-model-gateway-command",
+      "/$bunfs/root/dbx-model-gateway-command",
+      "file:///B:/~BUN/root/dbx-model-gateway-command.exe",
+      "B:\\~BUN\\root\\dbx-model-gateway-command.exe",
+    ]) {
+      const resolved = resolveServicePackage(reference, process.cwd(), embedded);
+      assert.equal(resolved.name, "@example/gateway");
+      assert.equal(resolved.version, "2.3.4");
+      assert.throws(() => resolved.bin(), /unavailable inside compiled executable/);
+    }
+  });
+
+  it("explains missing embedded metadata for compiled-executable references", () => {
+    assert.throws(
+      () => resolveServicePackage("file:///$bunfs/root/command", process.cwd(), undefined),
+      /no embedded package metadata \(__DBX_TOOLS_SERVICE_PACKAGE__\)/,
+    );
+  });
+
+  it("encodes embedded package metadata as a Bun define string literal", () => {
+    const define = compiledServicePackageDefine({ name: "@example/gateway", version: "2.3.4" });
+
+    assert.deepEqual(JSON.parse(JSON.parse(define.__DBX_TOOLS_SERVICE_PACKAGE__!)), {
+      name: "@example/gateway",
+      version: "2.3.4",
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { readJsonFile, writeJsonFile } from "@dbx-tools/core";
 import { z } from "zod";
 import { CliServiceDefinitionSchema, type CliServiceDefinition } from "./definition.ts";
+import { CliServiceInstallationSchema } from "./installation.ts";
 
 const InstalledCliServiceDefinitionSchema = CliServiceDefinitionSchema.unwrap()
   .extend({
@@ -9,6 +10,9 @@ const InstalledCliServiceDefinitionSchema = CliServiceDefinitionSchema.unwrap()
       .min(1)
       .optional()
       .describe("Installed service host executable. Absent on legacy installations."),
+    installation: CliServiceInstallationSchema.optional().describe(
+      "Saved rebuild inputs. Absent on installations created before receipt support.",
+    ),
   })
   .readonly();
 
@@ -20,7 +24,9 @@ export async function readServiceDefinition(path: string): Promise<InstalledCliS
 
 export async function writeServiceDefinition(
   path: string,
-  definition: CliServiceDefinition & { readonly hostExecutable: string },
+  definition: CliServiceDefinition &
+    Required<Pick<InstalledCliServiceDefinition, "hostExecutable">> &
+    Pick<InstalledCliServiceDefinition, "installation">,
 ): Promise<void> {
   const parsed = InstalledCliServiceDefinitionSchema.parse(definition);
   await writeJsonFile(path, parsed, {

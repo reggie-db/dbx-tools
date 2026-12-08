@@ -5,6 +5,7 @@ import type {
   GatewayRoute,
   ModelCapabilities,
   ModelGatewayUsageReport,
+  ModelGatewayGenerationReport,
 } from "@dbx-tools/shared-model-gateway";
 
 import { observeGatewayUsage } from "../src/_usage.ts";
@@ -71,7 +72,10 @@ describe("model gateway translation", () => {
             observation,
             fetch: async () =>
               new Response(
-                `data: ${JSON.stringify({ type: "response.created", response: upstreamResponse })}\n\n` +
+                `data: ${JSON.stringify({ type: "response.created", response: { ...upstreamResponse, status: "in_progress", output: [] } })}\n\n` +
+                  `data: ${JSON.stringify({ type: "response.output_item.added", output_index: 0, item: { id: "msg_1", type: "message", status: "in_progress", role: "assistant", content: [] } })}\n\n` +
+                  `data: ${JSON.stringify({ type: "response.output_text.delta", item_id: "msg_1", output_index: 0, content_index: 0, delta: "Done." })}\n\n` +
+                  `data: ${JSON.stringify({ type: "response.output_item.done", output_index: 0, item: upstreamResponse.output[0] })}\n\n` +
                   `data: ${JSON.stringify({ type: "response.completed", response: upstreamResponse })}\n\n`,
                 {
                   headers: { "content-type": "text/event-stream" },
@@ -80,20 +84,36 @@ describe("model gateway translation", () => {
           },
         );
         const reports: ModelGatewayUsageReport[] = [];
+        const generation: ModelGatewayGenerationReport[] = [];
         const observed = observeGatewayUsage(
           response,
           protocol,
           controller.signal,
           (report) => reports.push(report),
           observation,
+          (report) => {
+            generation.push(report);
+          },
         );
         await observed.text();
         assert.deepEqual(reports, [
           {
-            usage: { inputTokens: 11, outputTokens: 4, totalTokens: 15 },
+            usage: {
+              inputTokens: 11,
+              outputTokens: 4,
+              totalTokens: 15,
+              cacheReadTokens: 2,
+              reasoningTokens: 1,
+            },
             state: "complete",
             source: "ai-sdk",
           },
+        ]);
+        assert.deepEqual(generation, [
+          ...(stream
+            ? [{ type: "request.first-output", kind: "text" }, { type: "request.first-text" }]
+            : []),
+          { type: "generation.finished", finishReasons: ["stop"] },
         ]);
       }
     }

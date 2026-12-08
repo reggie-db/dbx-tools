@@ -76,7 +76,15 @@ describe("model gateway Express lifecycle", () => {
     request.emit("aborted");
     await pending;
     await closed;
-    assert.deepEqual(reports, [{ durationMs: 15, outcome: "aborted", status: 499 }]);
+    assert.deepEqual(reports, [
+      {
+        durationMs: 15,
+        outcome: "aborted",
+        status: 499,
+        errorCategory: "cancelled",
+        failureStage: "upstream-headers",
+      },
+    ]);
   });
 
   it("keeps a post-header upstream body error out of completed and aborted latency", async () => {
@@ -113,7 +121,15 @@ describe("model gateway Express lifecycle", () => {
     clock = 90;
     source.error(new Error("upstream failed after headers"));
     await pending;
-    assert.deepEqual(reports, [{ durationMs: 89, outcome: "error", status: 200 }]);
+    assert.deepEqual(reports, [
+      {
+        durationMs: 89,
+        outcome: "error",
+        status: 200,
+        errorCategory: "transport",
+        failureStage: "upstream-body",
+      },
+    ]);
   });
 
   it("records the final error-response status for a pre-header failure", async () => {
@@ -133,7 +149,49 @@ describe("model gateway Express lifecycle", () => {
       () => clock,
     );
     await finished;
-    assert.deepEqual(reports, [{ durationMs: 9, outcome: "error", status: 400 }]);
+    assert.deepEqual(reports, [
+      {
+        durationMs: 9,
+        outcome: "error",
+        status: 400,
+        errorCategory: "validation",
+        failureStage: "validation",
+      },
+    ]);
+  });
+
+  it("preserves downstream failure attribution when the pipeline subsequently destroys the source", async () => {
+    const { gateway, reports } = terminalGateway(
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode("private output"));
+            },
+          }),
+        ),
+    );
+    const response = new MockResponse();
+    response.once("data", () => {
+      response.headersSent = true;
+      response.destroy(new Error("downstream failure"));
+    });
+    await sendInference(
+      gateway,
+      "openai-chat",
+      new MockRequest() as unknown as express.Request,
+      response as unknown as express.Response,
+      () => 10,
+    );
+    assert.deepEqual(reports, [
+      {
+        durationMs: 0,
+        outcome: "error",
+        status: 200,
+        errorCategory: "transport",
+        failureStage: "downstream-delivery",
+      },
+    ]);
   });
 
   it("returns the compatibility health payload", async () => {

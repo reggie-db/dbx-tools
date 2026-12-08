@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 
 import { compileWithBun } from "../src/_compile.ts";
+import { compiledServicePackageDefine } from "../src/_package.ts";
 
 describe("CLI service Bun compilation", () => {
   it("removes isolated and working-directory artifacts after compiler failure", async () => {
@@ -46,6 +49,39 @@ describe("CLI service Bun compilation", () => {
       assert.match(await readFile(recordedWorkingDirectory, "utf8"), /dbx-tools-bun-compile-/);
       await stat(existingArtifact);
       await assert.rejects(() => stat(leakedArtifact), { code: "ENOENT" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("embeds the owning package so compiled module URLs resolve", async () => {
+    const root = await mkdtemp(join(tmpdir(), "dbx-tools-cli-service-compile-"));
+    try {
+      const entrypoint = join(root, "entrypoint.ts");
+      const output = join(root, process.platform === "win32" ? "command.exe" : "command");
+      const resolver = fileURLToPath(new URL("../src/_package.ts", import.meta.url));
+      await writeFile(
+        entrypoint,
+        [
+          `import { resolveServicePackage } from ${JSON.stringify(resolver)};`,
+          "const pkg = resolveServicePackage(import.meta.url);",
+          "console.log(JSON.stringify({ name: pkg.name, version: pkg.version }));",
+        ].join("\n"),
+      );
+
+      await compileWithBun(
+        process.execPath.endsWith("bun") ? process.execPath : "bun",
+        entrypoint,
+        output,
+        root,
+        [],
+        undefined,
+        compiledServicePackageDefine({ name: "@example/gateway", version: "2.3.4" }),
+      );
+
+      const result = spawnSync(output, [], { encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), { name: "@example/gateway", version: "2.3.4" });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

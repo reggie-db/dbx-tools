@@ -7,7 +7,7 @@
 import { z } from "zod";
 
 /** Current operational event wire contract. */
-export const MODEL_GATEWAY_EVENT_VERSION = 3;
+export const MODEL_GATEWAY_EVENT_VERSION = 4;
 
 /** Normalized provider-reported token counts; omitted counts are unknown, not zero. */
 export const ModelGatewayTokenUsageSchema = z
@@ -30,6 +30,24 @@ export const ModelGatewayTokenUsageSchema = z
       .nonnegative()
       .optional()
       .describe("Reported total, or input plus output when both are known."),
+    cacheReadTokens: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe("Reported cached input tokens read; included in inputTokens."),
+    cacheWriteTokens: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe("Reported input tokens written to cache; included in inputTokens."),
+    reasoningTokens: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe("Reported reasoning tokens; included in outputTokens."),
   })
   .strict()
   .describe("Provider-reported token counts without estimates or content.");
@@ -63,6 +81,70 @@ export const ModelGatewayUsageReportSchema = z
   .describe("One best-effort usage report after body completion, cancellation, or failure.");
 export type ModelGatewayUsageReport = z.infer<typeof ModelGatewayUsageReportSchema>;
 
+/** Bounded failure diagnostics without exception messages or upstream content. */
+export const ModelGatewayFailureSchema = z
+  .object({
+    errorCategory: z
+      .enum([
+        "validation",
+        "authentication",
+        "permission",
+        "not-found",
+        "rate-limit",
+        "upstream-http",
+        "transport",
+        "timeout",
+        "cancelled",
+        "generation",
+        "internal",
+      ])
+      .optional()
+      .describe("Low-cardinality failure classification; never a raw exception name or message."),
+    failureStage: z
+      .enum(["validation", "upstream-headers", "upstream-body", "downstream-delivery"])
+      .optional()
+      .describe("Observed failure boundary, not an inferred provider-internal cause."),
+  })
+  .strict()
+  .describe("Privacy-safe operational failure diagnostics.");
+export type ModelGatewayFailure = z.infer<typeof ModelGatewayFailureSchema>;
+
+/** Sparse output observations derived while consuming the returned response. */
+export const ModelGatewayGenerationReportSchema = z
+  .discriminatedUnion("type", [
+    z
+      .object({
+        type: z.literal("request.first-output"),
+        kind: z
+          .enum(["text", "reasoning", "tool-call"])
+          .describe(
+            "Kind of the first meaningful streamed output; initialization and heartbeat frames do not count.",
+          ),
+      })
+      .strict(),
+    z
+      .object({
+        type: z.literal("request.first-text"),
+      })
+      .strict(),
+    z
+      .object({
+        type: z.literal("generation.finished"),
+        finishReasons: z
+          .array(
+            z.enum(["stop", "length", "tool-calls", "content-filter", "error", "other", "unknown"]),
+          )
+          .min(1)
+          .max(7)
+          .describe(
+            "Distinct normalized provider finish reasons; unknown values are never published verbatim.",
+          ),
+      })
+      .strict(),
+  ])
+  .describe("At most one of each observation per returned response; no token content.");
+export type ModelGatewayGenerationReport = z.infer<typeof ModelGatewayGenerationReportSchema>;
+
 /** HTTP-handler terminal timing, independent of upstream dispatch and token availability. */
 export const ModelGatewayRequestTerminalSchema = z
   .object({
@@ -75,7 +157,7 @@ export const ModelGatewayRequestTerminalSchema = z
     outcome: z
       .enum(["completed", "aborted", "error"])
       .describe(
-        "Completed successful HTTP response, client cancellation, or HTTP/transport error; use completed for the successful-latency denominator.",
+        "Completed successful HTTP response, client cancellation, or observed HTTP/transport/generation error; use completed for the successful-latency denominator.",
       ),
     status: z
       .number()
@@ -84,6 +166,7 @@ export const ModelGatewayRequestTerminalSchema = z
       .max(599)
       .describe("HTTP response status; a pre-header client cancellation uses 499."),
   })
+  .merge(ModelGatewayFailureSchema)
   .strict()
   .describe("Exactly-once terminal HTTP-handler measurement for a correlated inference request.");
 export type ModelGatewayRequestTerminal = z.infer<typeof ModelGatewayRequestTerminalSchema>;
@@ -119,29 +202,81 @@ const RequestSelectionSchema = z
   })
   .strict();
 
+const AttemptIdentitySchema = RequestEventBaseSchema.extend({
+  requestedModel: RequestSelectionSchema.shape.requestedModel,
+  actualModel: z.string().min(1).describe("Privacy-safe concrete model attempted upstream."),
+  profileIndex: z.number().int().nonnegative().describe("Zero-based configured profile position."),
+});
+const GenerationEventSchema = RequestEventBaseSchema.merge(RequestSelectionSchema).extend({
+  actualModel: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Privacy-safe model producing the returned response."),
+  durationMs: z
+    .number()
+    .nonnegative()
+    .describe(
+      "Monotonic milliseconds since gateway inference entry; observed at consumption, not provider-internal token generation or client rendering.",
+    ),
+});
+
 /** One strict, privacy-bounded gateway event. */
 export const ModelGatewayEventSchema = z.discriminatedUnion("type", [
+  GenerationEventSchema.merge(ModelGatewayGenerationReportSchema.options[0]).strict(),
+  GenerationEventSchema.merge(ModelGatewayGenerationReportSchema.options[1]).strict(),
+  GenerationEventSchema.merge(ModelGatewayGenerationReportSchema.options[2]).strict(),
+  AttemptIdentitySchema.extend({
+    type: z.literal("attempt.started"),
+    attempt: z
+      .number()
+      .int()
+      .positive()
+      .describe("Ordered upstream attempt number for the request."),
+  }).strict(),
+  AttemptIdentitySchema.merge(ModelGatewayFailureSchema)
+    .extend({
+      type: z.literal("attempt.completed"),
+      status: z
+        .number()
+        .int()
+        .min(100)
+        .max(599)
+        .optional()
+        .describe("Observed HTTP status; omitted when the attempt failed before headers."),
+      attempt: z
+        .number()
+        .int()
+        .positive()
+        .describe("Ordered upstream attempt number for the request."),
+      durationMs: z
+        .number()
+        .nonnegative()
+        .describe(
+          "Monotonic upstream dispatch time until headers or failure, excluding preceding cooldown waits.",
+        ),
+    })
+    .strict(),
+  AttemptIdentitySchema.extend({
+    type: z.literal("cooldown.wait.started"),
+    plannedWaitMs: z
+      .number()
+      .nonnegative()
+      .describe("Cooldown delay at the start of an actual wait."),
+  }).strict(),
+  AttemptIdentitySchema.extend({
+    type: z.literal("cooldown.wait.ended"),
+    plannedWaitMs: z.number().nonnegative().describe("Originally planned cooldown wait."),
+    durationMs: z.number().nonnegative().describe("Actual monotonic elapsed cooldown wait."),
+    outcome: z
+      .enum(["completed", "aborted", "error"])
+      .describe("How the wait ended; completion does not prove rate-limit recovery."),
+  }).strict(),
   RequestEventBaseSchema.merge(RequestSelectionSchema)
     .extend({
       type: z.literal("request.started"),
     })
     .strict(),
-  RequestEventBaseSchema.extend({
-    type: z.literal("attempt.completed"),
-    requestedModel: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("Privacy-safe requested model or virtual alias."),
-    actualModel: z.string().min(1).describe("Privacy-safe concrete model attempted upstream."),
-    profileIndex: z
-      .number()
-      .int()
-      .nonnegative()
-      .describe("Zero-based configured profile position."),
-    status: z.number().int().min(100).max(599).describe("Upstream HTTP status."),
-    attempt: z.number().int().positive().describe("Ordered attempt number for the request."),
-  }).strict(),
   RequestEventBaseSchema.extend({
     type: z.literal("rate-limit.activated"),
     requestedModel: z

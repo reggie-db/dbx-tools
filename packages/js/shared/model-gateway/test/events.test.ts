@@ -38,6 +38,7 @@ describe("model-gateway events", () => {
         profileIndex: 1,
         status: 429,
         attempt: 2,
+        durationMs: 12,
       }).type,
       "attempt.completed",
     );
@@ -52,6 +53,68 @@ describe("model-gateway events", () => {
           [forbidden]: "private",
         }),
       );
+    }
+  });
+
+  it("accepts sparse generation, attempt timing, cooldown wait, and bounded failure events", () => {
+    const request = {
+      ...envelope,
+      requestId: "22222222-2222-4222-8222-222222222222",
+      requestedModel: "gpt-sol",
+    };
+    for (const event of [
+      {
+        ...request,
+        type: "request.first-output",
+        selectionSource: "explicit",
+        actualModel: "model-1",
+        durationMs: 12,
+        kind: "reasoning",
+      },
+      {
+        ...request,
+        type: "request.first-text",
+        selectionSource: "explicit",
+        actualModel: "model-1",
+        durationMs: 18,
+      },
+      {
+        ...request,
+        type: "generation.finished",
+        selectionSource: "explicit",
+        actualModel: "model-1",
+        durationMs: 40,
+        finishReasons: ["tool-calls"],
+      },
+      { ...request, type: "attempt.started", actualModel: "model-1", profileIndex: 0, attempt: 1 },
+      {
+        ...request,
+        type: "attempt.completed",
+        actualModel: "model-1",
+        profileIndex: 0,
+        attempt: 1,
+        durationMs: 7,
+        errorCategory: "transport",
+        failureStage: "upstream-headers",
+      },
+      {
+        ...request,
+        type: "cooldown.wait.started",
+        actualModel: "model-1",
+        profileIndex: 0,
+        plannedWaitMs: 500,
+      },
+      {
+        ...request,
+        type: "cooldown.wait.ended",
+        actualModel: "model-1",
+        profileIndex: 0,
+        plannedWaitMs: 500,
+        durationMs: 501,
+        outcome: "completed",
+      },
+    ] as const) {
+      assert.doesNotThrow(() => ModelGatewayEventSchema.parse(event));
     }
   });
 
@@ -108,9 +171,42 @@ describe("model-gateway events", () => {
     });
     assert.equal(parsed.type, "request.usage");
     if (parsed.type === "request.usage") assert.deepEqual(parsed.usage, { inputTokens: 5 });
-    for (const usage of [{ inputTokens: -1 }, { outputTokens: 0.5 }, { prompt: "private" }]) {
+    for (const usage of [
+      { inputTokens: -1 },
+      { outputTokens: 0.5 },
+      { cacheReadTokens: -1 },
+      { reasoningTokens: "3" },
+      { prompt: "private" },
+    ]) {
       assert.throws(() => ModelGatewayEventSchema.parse({ ...base, usage }));
     }
+  });
+
+  it("rejects raw finish reasons, unknown failure categories, and content on sparse events", () => {
+    const event = {
+      ...envelope,
+      type: "generation.finished",
+      requestId: "22222222-2222-4222-8222-222222222222",
+      selectionSource: "explicit",
+      durationMs: 1,
+      finishReasons: ["stop"],
+    };
+    assert.throws(() =>
+      ModelGatewayEventSchema.parse({ ...event, finishReasons: ["private upstream reason"] }),
+    );
+    assert.throws(() => ModelGatewayEventSchema.parse({ ...event, content: "private" }));
+    assert.throws(() =>
+      ModelGatewayEventSchema.parse({
+        ...envelope,
+        type: "request.terminal",
+        requestId: event.requestId,
+        selectionSource: "explicit",
+        durationMs: 1,
+        outcome: "error",
+        status: 500,
+        errorCategory: "PrivateCustomError",
+      }),
+    );
   });
 
   it("accepts terminal HTTP latency with an explicit outcome and rejects content or negative timing", () => {

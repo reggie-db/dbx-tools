@@ -74,8 +74,16 @@ function optionTable(helper, options) {
 /** Build the shared service reference without resolving or installing a service. */
 export function serviceReference(buildServiceCommand) {
   const program = new Command("<cli>");
-  const service = buildServiceCommand(() => {
-    throw new Error("Documentation generation must not resolve a service definition");
+  const service = buildServiceCommand({
+    definition: {
+      id: "cli-reference",
+      name: "<cli>",
+      packageName: "<package>",
+      icon: "<icon>",
+    },
+    configure() {
+      throw new Error("Documentation generation must not resolve service installation options");
+    },
   });
   program.addCommand(service);
   return commanderReference(service);

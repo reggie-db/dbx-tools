@@ -72,6 +72,7 @@ describe("model gateway CLI", () => {
     let definition: CliServiceDefinition | undefined;
     const service: CliServiceLifecycle = {
       async install() {},
+      async reinstall() {},
       async start() {},
       async stop() {},
       async restart() {},
@@ -201,6 +202,7 @@ describe("model gateway CLI", () => {
     let definition: CliServiceDefinition | undefined;
     const service: CliServiceLifecycle = {
       async install() {},
+      async reinstall() {},
       async start() {},
       async stop() {},
       async restart() {},
