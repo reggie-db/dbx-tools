@@ -15,4 +15,4 @@ export type { CompletedGeneration } from "./src/gateway-encode.ts";
 export { createDatabricksImageModel, createDatabricksLanguageModel, createDatabricksAnthropicFetch, createDatabricksResponsesFetch, createDatabricksServingFetch, repairServingResponse } from "./src/provider.ts";
 export type { DatabricksLanguageModelProtocol, DatabricksLanguageModel, DatabricksImageModel, DatabricksLanguageModelOptions, DatabricksImageModelOptions } from "./src/provider.ts";
 export { rewriteServingBody, rewriteServingRequest, stripReasoningFromServingMessages, repairAssistantPrefill, rewriteServingResponseBody, rewriteServingResponseStream, repairAnthropicResponseStream, repairResponsesResponseStream, flattenChoiceMessageContent, flattenChoiceDeltaContent } from "./src/serving-wire.ts";
-export type { ServingChatMessage, RewrittenServingRequest } from "./src/serving-wire.ts";
+export type { ServingChatMessage, RewrittenServingRequest, ResponsesAwaitingTerminalEvent, RepairResponsesStreamOptions } from "./src/serving-wire.ts";

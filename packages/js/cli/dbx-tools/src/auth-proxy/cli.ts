@@ -18,6 +18,7 @@ import {
   DatabricksFetchOptionsSchema,
   createDatabricksFetchRuntime,
   decideTarget,
+  loadOrCreateBearerTokenFile,
   resolveDatabricksFetchOptions,
   verifyUpstreams,
   type VerificationResult,
@@ -35,7 +36,6 @@ import { formatListenAddress } from "@dbx-tools/shared-core";
 import { Command } from "commander";
 
 import { PACKAGE_VERSION } from "../../index.ts";
-import { loadOrCreateBearerTokenFile } from "../model-gateway/token.ts";
 import { databricksServiceAuthCommand } from "../service-auth.ts";
 
 /** Injectable boundaries for CLI tests and embedding. */

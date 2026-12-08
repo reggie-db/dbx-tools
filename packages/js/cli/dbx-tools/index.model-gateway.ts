@@ -4,9 +4,7 @@
 
 export * as cli from "./src/model-gateway/cli.ts";
 export * as server from "./src/model-gateway/server.ts";
-export * as token from "./src/model-gateway/token.ts";
 export { modelGatewayServiceDefinition, buildProgram } from "./src/model-gateway/cli.ts";
 export type { ModelGatewayCliDependencies } from "./src/model-gateway/cli.ts";
 export { modelGatewayServerOptions, gatewayBearerMiddleware, startModelGateway, selectSmartRouterModel } from "./src/model-gateway/server.ts";
 export type { GatewayAccessOptions } from "./src/model-gateway/server.ts";
-export { createBearerToken, loadOrCreateBearerTokenFile } from "./src/model-gateway/token.ts";

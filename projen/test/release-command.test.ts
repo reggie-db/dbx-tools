@@ -371,7 +371,7 @@ describe("direct release tags", () => {
   });
 
   it("passes the release validation selection and optional profile to demo deploy", async () => {
-    const { remote, root } = fixture();
+    const { root } = fixture();
     try {
       writeFileSync(
         join(root, "demo-deploy.mjs"),
@@ -417,7 +417,7 @@ describe("direct release tags", () => {
   });
 
   it("runs demo deployment before watching GitHub Actions", async () => {
-    const { remote, root } = fixture();
+    const { root } = fixture();
     let watched = false;
     try {
       writeFileSync(
@@ -516,7 +516,7 @@ describe("direct release tags", () => {
   });
 
   it("can use an existing bump when explicitly requested", async () => {
-    const { remote, root } = fixture();
+    const { root } = fixture();
     try {
       writeFileSync(join(root, "VERSION"), "1.0.1\n");
       writeFileSync(join(root, "generated.txt"), "1.0.1\n");

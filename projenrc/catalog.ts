@@ -14,6 +14,7 @@ export const CATALOG: Catalog = {
   cheerio: "^1.2.0",
   concurrently: "^10.0.3",
   "fuse.js": "^7.4.2",
+  "get-port": "^7.2.0",
   "eventsource-parser": "^4.1.3",
   hyparquet: "1.31.5",
   marked: "^18.0.5",

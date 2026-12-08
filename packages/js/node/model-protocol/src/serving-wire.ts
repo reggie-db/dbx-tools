@@ -331,12 +331,70 @@ export function repairAnthropicResponseStream(
   );
 }
 
-const RESPONSES_COMPLETION_GRACE_MS = 250;
+/**
+ * Idle time after finished output before a missing terminal is reported. Upstreams normally send
+ * `response.completed` within milliseconds of the last item, so this only flags egregious stalls.
+ */
+const RESPONSES_AWAITING_TERMINAL_MS = 15_000;
 
-/** Complete a Responses stream when every announced output item finishes and no terminal follows. */
+/** Observation published when a Responses stream's output looks finished but no terminal follows. */
+export interface ResponsesAwaitingTerminalEvent {
+  /** `type` of the last output item, such as `message` or `function_call`. */
+  readonly lastOutputItemType: string;
+  /** Milliseconds since the last upstream data frame. */
+  readonly idleMs: number;
+}
+
+/** Options for {@link repairResponsesResponseStream}. */
+export interface RepairResponsesStreamOptions {
+  /**
+   * Called at most once per stream when every announced output item has finished, the last item
+   * can end the response, and no upstream terminal event arrives within
+   * {@link RepairResponsesStreamOptions.awaitingTerminalAfterMs}. The stream stays open.
+   */
+  readonly onAwaitingTerminal?: (event: ResponsesAwaitingTerminalEvent) => void;
+  /** Idle time before {@link RepairResponsesStreamOptions.onAwaitingTerminal} fires; default 15000. */
+  readonly awaitingTerminalAfterMs?: number;
+}
+
+/**
+ * Output items the upstream runs or continues past without client input.
+ * After one of these the model keeps generating, often after a silent pause,
+ * so a response must never be completed on one.
+ */
+const RESPONSES_CONTINUING_ITEM_TYPES = new Set([
+  "reasoning",
+  "web_search_call",
+  "file_search_call",
+  "code_interpreter_call",
+  "image_generation_call",
+  "mcp_call",
+  "mcp_list_tools",
+]);
+
+/** Whether a Responses output item can be the last item of a finished response. */
+function canEndResponse(item: Record<string, unknown> | undefined): boolean {
+  if (!item || typeof item.type !== "string") return false;
+  if (item.type === "message") return item.phase !== "commentary";
+  return !RESPONSES_CONTINUING_ITEM_TYPES.has(item.type);
+}
+
+/**
+ * Repair Responses streams whose upstream omits the terminal event.
+ *
+ * Forwarding a real terminal event ends the stream without waiting for the upstream socket. The
+ * stream is never closed on a timer: an idle stream whose output looks finished only reports
+ * {@link RepairResponsesStreamOptions.onAwaitingTerminal}. When the upstream body ends without a
+ * terminal, `response.completed` is appended only if the last item can end the response (a final
+ * message or a client-executed call). After reasoning, a commentary message, or a hosted tool
+ * call nothing is invented, so the client sees an interrupted stream and can retry instead of
+ * ending its turn.
+ */
 export function repairResponsesResponseStream(
   body: ReadableStream<Uint8Array>,
+  options: RepairResponsesStreamOptions = {},
 ): ReadableStream<Uint8Array> {
+  const awaitingTerminalAfterMs = options.awaitingTerminalAfterMs ?? RESPONSES_AWAITING_TERMINAL_MS;
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const added = new Set<string>();
@@ -346,12 +404,20 @@ export function repairResponsesResponseStream(
   let buffer = "";
   let created: Record<string, unknown> | undefined;
   let terminal = false;
-  let completionTimer: ReturnType<typeof setTimeout> | undefined;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let awaitingTerminalReported = false;
   let sequenceNumber = -1;
   let endsWithNewline = true;
 
+  const lastOutputItem = (): Record<string, unknown> | undefined => {
+    let lastIndex = -1;
+    for (const index of output.keys()) lastIndex = Math.max(lastIndex, index);
+    return output.get(lastIndex);
+  };
+
   const allOutputFinished = (): boolean =>
     added.size > 0 &&
+    canEndResponse(lastOutputItem()) &&
     [...added].every((itemId) => {
       if (done.has(itemId)) return true;
       const item = [...output.values()].find((candidate) => candidate.id === itemId);
@@ -375,32 +441,35 @@ export function repairResponsesResponseStream(
     };
   };
 
-  const emitCompletion = (
-    controller: TransformStreamDefaultController<Uint8Array>,
-    terminate: boolean,
-  ): boolean => {
+  const emitCompletion = (controller: TransformStreamDefaultController<Uint8Array>): void => {
     const event = completionEvent();
-    if (!event) return false;
+    if (!event) return;
     terminal = true;
     const prefix = endsWithNewline ? "" : "\n";
     controller.enqueue(encoder.encode(`${prefix}data: ${JSON.stringify(event)}\n\n`));
-    if (terminate) controller.terminate();
-    return true;
   };
 
-  const clearCompletionTimer = (): void => {
-    if (completionTimer) clearTimeout(completionTimer);
-    completionTimer = undefined;
+  const clearIdleTimer = (): void => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = undefined;
   };
 
-  const scheduleCompletion = (controller: TransformStreamDefaultController<Uint8Array>): void => {
-    clearCompletionTimer();
-    if (!completionEvent()) return;
-    completionTimer = setTimeout(() => {
-      completionTimer = undefined;
-      emitCompletion(controller, true);
-    }, RESPONSES_COMPLETION_GRACE_MS);
-    completionTimer.unref?.();
+  const watchForMissingTerminal = (): void => {
+    clearIdleTimer();
+    const report = options.onAwaitingTerminal;
+    if (!report || awaitingTerminalReported || !completionEvent()) return;
+    const lastOutputItemType = String(lastOutputItem()?.type);
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined;
+      if (terminal || awaitingTerminalReported) return;
+      awaitingTerminalReported = true;
+      try {
+        report({ lastOutputItemType, idleMs: awaitingTerminalAfterMs });
+      } catch {
+        // Observers never affect the forwarded stream.
+      }
+    }, awaitingTerminalAfterMs);
+    idleTimer.unref?.();
   };
 
   const observe = (line: string): void => {
@@ -423,7 +492,7 @@ export function repairResponsesResponseStream(
       event.type === "error"
     ) {
       terminal = true;
-      clearCompletionTimer();
+      clearIdleTimer();
       return;
     }
     if (
@@ -479,7 +548,7 @@ export function repairResponsesResponseStream(
       controller.terminate();
       return true;
     }
-    if (/^data:/u.test(line)) scheduleCompletion(controller);
+    if (/^data:/u.test(line)) watchForMissingTerminal();
     return false;
   };
 
@@ -499,11 +568,14 @@ export function repairResponsesResponseStream(
         }
       },
       flush(controller) {
-        clearCompletionTimer();
+        clearIdleTimer();
         buffer += decoder.decode();
         if (buffer && forward(buffer, controller)) return;
-        clearCompletionTimer();
-        emitCompletion(controller, false);
+        clearIdleTimer();
+        emitCompletion(controller);
+      },
+      cancel() {
+        clearIdleTimer();
       },
     }),
   );

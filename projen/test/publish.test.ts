@@ -82,7 +82,7 @@ before(() => {
   cli.dbxToolsConfig.tags.push("cli");
   cli.package.addBin({ tool: "./bin/tool.ts" });
 
-  const privateApp = new DBXToolsTypeScriptProject({
+  new DBXToolsTypeScriptProject({
     parent: root,
     outdir: "packages/app/private",
     name: "@fixture/private-app",

@@ -29,7 +29,7 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
 import { busDemo } from "./bus-demo.ts";
-import { createPresentationDemoComposition } from "./presentation-demo.ts";
+import { createSlidesDemoComposition } from "./slides-demo.ts";
 import { DEMO_AGENT_IDS } from "../shared/agent-ids.ts";
 
 /**
@@ -400,7 +400,7 @@ const mastraPlugin = mastra({
   skillTools: { search: false },
   remoteSkills: "aitools",
 });
-const presentationDemo = createPresentationDemoComposition();
+const slidesDemo = createSlidesDemoComposition();
 
 await createApp({
   disableInternalTelemetry: true,
@@ -465,7 +465,7 @@ await createApp({
       ingest: { documents: SEARCH_DOCUMENTS },
     }),
     mastraPlugin,
-    presentationDemo,
+    slidesDemo,
     // Registered after Mastra so setup can add its workflow before Mastra's
     // deferred instance build. Brand-page generation uses the read-only route.
     generator({ timeoutMs: 240_000, embedFonts: true }),

@@ -1,0 +1,107 @@
+/** Browser-safe configuration and URL builders for an external slides host. */
+import { z } from "zod";
+
+/** Registered AppKit slides plugin name. */
+export const SLIDES_PLUGIN_NAME = "slides";
+/** Default API prefix mounted by the AppKit slides plugin. */
+export const SLIDES_BASE_PATH = `/api/${SLIDES_PLUGIN_NAME}`;
+/** AppKit routes that proxy the external host without rebuilding its APIs. */
+export const SLIDES_ROUTES = {
+  decks: "/decks",
+  mcp: "/mcp",
+} as const;
+/** Stable HTTP and iframe paths owned by the external slides service. */
+export const SLIDES_SERVICE_PATHS = {
+  viewer: "/",
+  editor: "/editor",
+  decks: "/api/actions/deck.list",
+  mcp: "/mcp",
+} as const;
+
+/** The deck-list fields the iframe selector consumes from the native HTTP action. */
+export const SlidesDeckSchema = z
+  .object({
+    id: z.string().min(1).describe("Deck identifier accepted by the external host."),
+    title: z.string().min(1).describe("Deck title shown in the selector."),
+  })
+  .strip()
+  .describe("Deck summary returned by the external deck-list action.");
+export type SlidesDeck = z.infer<typeof SlidesDeckSchema>;
+
+/** Native deck-list response from the external slides host. */
+export const SlidesDecksSchema = z
+  .array(SlidesDeckSchema)
+  .describe("Slides available to the current external-host identity.");
+
+/** Browser configuration published by the AppKit slides plugin. */
+export const SlidesClientConfigSchema = z
+  .strictObject({
+    serviceUrl: z.url().describe("External slides service URL used by iframe pages."),
+    basePath: z.string().min(1).describe("Mounted AppKit proxy prefix."),
+    defaultDeckId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Slides selected when the host page does not specify one."),
+  })
+  .describe("Iframe and selector configuration for the external slides host.");
+export type SlidesClientConfig = z.infer<typeof SlidesClientConfigSchema>;
+
+/** Native external page selected for a deck iframe. */
+export type SlidesFrameMode = "viewer" | "editor";
+
+/** Build the same-origin AppKit endpoint that forwards the native deck-list action. */
+export function slidesDeckListUrl(basePath: string = SLIDES_BASE_PATH): string {
+  return `${basePath.replace(/\/+$/, "")}${SLIDES_ROUTES.decks}`;
+}
+
+/** Build the same-origin raw MCP passthrough endpoint. */
+export function slidesMcpUrl(basePath: string = SLIDES_BASE_PATH): string {
+  return `${basePath.replace(/\/+$/, "")}${SLIDES_ROUTES.mcp}`;
+}
+
+/** Build the native deck-list action URL while preserving configured identity query values. */
+export function slidesServiceDeckListUrl(serviceUrl: string | URL, defaultDeckId?: string): URL {
+  const url = slidesServiceUrl(serviceUrl, SLIDES_SERVICE_PATHS.decks);
+  if (defaultDeckId) url.searchParams.set("deck", defaultDeckId);
+  return url;
+}
+
+/** Build the native MCP URL while preserving configured identity query values. */
+export function slidesServiceMcpUrl(serviceUrl: string | URL, defaultDeckId?: string): URL {
+  const url = slidesServiceUrl(serviceUrl, SLIDES_SERVICE_PATHS.mcp);
+  if (defaultDeckId) url.searchParams.set("deck", defaultDeckId);
+  return url;
+}
+
+/** Preserve client-supplied MCP query values while keeping configured defaults. */
+export function slidesMcpTargetUrl(target: string | URL, requestUrl?: string): URL {
+  const url = new URL(target);
+  if (!requestUrl) return url;
+  const request = new URL(requestUrl, "http://appkit.local");
+  const entries: Array<readonly [string, string]> = [];
+  request.searchParams.forEach((value, key) => entries.push([key, value]));
+  for (const key of new Set(entries.map(([key]) => key))) url.searchParams.delete(key);
+  for (const [key, value] of entries) url.searchParams.append(key, value);
+  return url;
+}
+
+/** Build an external viewer or editor iframe URL for one selected deck. */
+export function slidesFrameUrl(
+  serviceUrl: string | URL,
+  id: string,
+  mode: SlidesFrameMode,
+): string {
+  const url = slidesServiceUrl(serviceUrl, SLIDES_SERVICE_PATHS[mode]);
+  url.searchParams.set("deck", id);
+  url.searchParams.set("slide", "1");
+  if (mode === "viewer") url.hash = "1";
+  return url.toString();
+}
+
+function slidesServiceUrl(serviceUrl: string | URL, path: string): URL {
+  const url = new URL(serviceUrl);
+  url.pathname = path;
+  url.hash = "";
+  return url;
+}

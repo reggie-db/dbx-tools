@@ -1,0 +1,284 @@
+/** Thin AppKit boundary for an external slides service. */
+import type { IncomingMessage, ServerResponse } from "node:http";
+import {
+  ConfigurationError,
+  defineManifest,
+  lakebase,
+  Plugin,
+  server,
+  toPlugin,
+  type BasePluginConfig,
+  type IAppRouter,
+} from "@databricks/appkit";
+import { lakebaseCredentials } from "@dbx-tools/appkit";
+import type { ChildProcessResult } from "@dbx-tools/core";
+import {
+  SLIDES_BASE_PATH,
+  SLIDES_PLUGIN_NAME,
+  SLIDES_ROUTES,
+  SlidesClientConfigSchema,
+  SlidesSidecarOptionsSchema,
+  type SlidesSidecarOptions,
+  slidesMcpTargetUrl,
+  slidesServiceDeckListUrl,
+  slidesServiceMcpUrl,
+} from "@dbx-tools/shared-slides";
+import getPort from "get-port";
+import ProxyModule from "http-proxy-3";
+
+import { createSlidesSidecar } from "./_runtime.ts";
+
+type CredentialApp = Parameters<typeof lakebaseCredentials.createConnectionEndpoint>[0];
+
+/** Host configuration for the external slides application. */
+export interface SlidesPluginConfig extends BasePluginConfig {
+  /** Browser-reachable slides URL; managed mode otherwise uses its local listener. */
+  readonly serviceUrl?: URL;
+  /** Start dbx-slides on demand and stop its process tree with the AppKit application. */
+  readonly sidecar?: SlidesSidecarOptions;
+  /** Slides selected when the browser route does not specify one. */
+  readonly defaultDeckId?: string;
+  /** Native MCP endpoint; defaults to /mcp for external hosts, disabled for managed dbx-slides. */
+  readonly mcpUrl?: URL | false;
+}
+
+/** Publish iframe configuration and forward native HTTP and MCP traffic without rebuilding it. */
+export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
+  static manifest = defineManifest<"slides">({
+    name: SLIDES_PLUGIN_NAME,
+    displayName: "Slides",
+    description: "Iframe and protocol passthrough for an external slides host.",
+    stability: "beta",
+    resources: { required: [], optional: [] },
+  });
+
+  private readonly proxy = ProxyModule.createProxyServer({
+    changeOrigin: true,
+  });
+  private serviceUrl?: URL;
+  private readonly advertisedUrl?: URL;
+  private readonly sidecar: ReturnType<typeof SlidesSidecarOptionsSchema.parse> | undefined;
+  private readonly startupAbort = new AbortController();
+  private connectionEndpoint?: ReturnType<typeof lakebaseCredentials.createConnectionEndpoint>;
+  private preparationFailed = false;
+  private starting?: Promise<void>;
+  private child?: ChildProcessResult;
+  private closed = false;
+  private stopping?: Promise<void>;
+
+  constructor(config: SlidesPluginConfig = {}) {
+    super(config);
+    if (!config.serviceUrl && !config.sidecar) {
+      throw new TypeError("slides requires serviceUrl or sidecar");
+    }
+    this.sidecar = config.sidecar ? SlidesSidecarOptionsSchema.parse(config.sidecar) : undefined;
+    this.advertisedUrl = config.serviceUrl ? new URL(config.serviceUrl) : undefined;
+    this.serviceUrl = this.advertisedUrl;
+  }
+
+  override async setup(): Promise<void> {
+    if (!this.sidecar) return;
+    // The native ready event is the first point at which every plugin's pool
+    // exists. Register the route then, but never start a credential-consuming
+    // child until a request arrives on the listening AppKit server.
+    const context = this.context;
+    if (!context) throw new ConfigurationError("Managed slides require AppKit context.");
+    context.onLifecycle("setup:complete", () => {
+      if (this.closed) return;
+      try {
+        const nativeLakebase = lakebase();
+        if (!(context.getPlugins().get(nativeLakebase.name) instanceof nativeLakebase.plugin)) {
+          return;
+        }
+        // Native instance checks establish these owner-derived service exports.
+        const api = context.getServiceApi() as unknown as CredentialApp | undefined;
+        if (!api) {
+          throw new ConfigurationError("Managed slides require native service exports.");
+        }
+        this.connectionEndpoint = lakebaseCredentials.createConnectionEndpoint(api, {
+          consumerId: SLIDES_PLUGIN_NAME,
+        });
+      } catch {
+        this.preparationFailed = true;
+        this.connectionEndpoint = undefined;
+      }
+    });
+    this.serviceUrl = new URL(
+      `http://127.0.0.1:${await getPort({ host: "127.0.0.1", reserve: true })}/`,
+    );
+    // Native AppKit constructs every plugin synchronously before awaiting
+    // setup promises. After port allocation, descriptor checks can reject
+    // even when no server exists to invoke injectRoutes later.
+    for (const required of [server()]) {
+      if (!(context.getPlugins().get(required.name) instanceof required.plugin)) {
+        throw new ConfigurationError("Managed slides require a native server plugin.");
+      }
+    }
+  }
+
+  override clientConfig() {
+    return SlidesClientConfigSchema.parse({
+      serviceUrl: (this.advertisedUrl ?? this.target()).toString(),
+      basePath: SLIDES_BASE_PATH,
+      defaultDeckId: this.config.defaultDeckId,
+    });
+  }
+
+  override injectRoutes(router: IAppRouter): void {
+    if (this.sidecar && this.preparationFailed) {
+      throw new ConfigurationError(
+        "Managed slides could not configure native Lakebase credentials.",
+      );
+    }
+    this.route(router, {
+      name: "slides-decks",
+      method: "post",
+      path: SLIDES_ROUTES.decks,
+      skipBodyParsing: true,
+      handler: (request, response) =>
+        this.forward(
+          request,
+          response,
+          slidesServiceDeckListUrl(this.target(), this.config.defaultDeckId),
+          { origin: this.target().origin },
+        ),
+    });
+
+    if (this.config.mcpUrl === false || (this.sidecar && this.config.mcpUrl === undefined)) return;
+    const target =
+      this.config.mcpUrl ?? slidesServiceMcpUrl(this.target(), this.config.defaultDeckId);
+    for (const method of ["get", "post", "delete"] as const) {
+      this.route(router, {
+        name: `slides-mcp-${method}`,
+        method,
+        path: SLIDES_ROUTES.mcp,
+        skipBodyParsing: true,
+        handler: (request, response) =>
+          this.forward(request, response, slidesMcpTargetUrl(target, request.url)),
+      });
+    }
+  }
+
+  override abortActiveOperations(): void {
+    super.abortActiveOperations();
+    this.startupAbort.abort();
+    this.connectionEndpoint?.revoke();
+  }
+
+  /** Stop startup, revoke broker access, and let core terminate the process tree. */
+  shutdown(): Promise<void> {
+    return (this.stopping ??= this.stop());
+  }
+
+  private async stop(): Promise<void> {
+    this.closed = true;
+    this.abortActiveOperations();
+    await this.starting?.catch(() => undefined);
+    await this.child?.shutdown();
+    this.child = undefined;
+    this.connectionEndpoint = undefined;
+    await new Promise<void>((resolve) => this.proxy.close(() => resolve()));
+  }
+
+  private target(): URL {
+    if (!this.serviceUrl) throw new ConfigurationError("Slides sidecar is not configured.");
+    return this.serviceUrl;
+  }
+
+  private async ensureStarted(): Promise<void> {
+    if (this.closed || this.startupAbort.signal.aborted) {
+      throw new Error("Slides service is shutting down.");
+    }
+    if (!this.sidecar) return;
+    this.starting ??= this.startSidecar().catch(() => {
+      this.starting = undefined;
+      throw new Error("Slides service unavailable.");
+    });
+    await this.starting;
+  }
+
+  private async startSidecar(): Promise<void> {
+    if (this.preparationFailed || !this.sidecar) {
+      throw new Error("Slides storage is not configured.");
+    }
+    const { child } = await createSlidesSidecar({
+      config: this.sidecar,
+      serviceUrl: this.target(),
+      ...(this.connectionEndpoint
+        ? {
+            connectionEndpoint: this.connectionEndpoint.getUrl(),
+            bearerToken: this.connectionEndpoint.bearerToken,
+          }
+        : {}),
+      signal: this.startupAbort.signal,
+    });
+    if (this.closed) {
+      await child.shutdown();
+      throw new Error("Slides service is shutting down.");
+    }
+    this.child = child;
+    // A failed child can be started again by the next request, using the same
+    // captured native provider. Consume both exit and spawn-error completions.
+    void child.then(
+      () => this.childExited(child),
+      () => this.childExited(child),
+    );
+  }
+
+  private childExited(child: ChildProcessResult): void {
+    if (this.child !== child) return;
+    this.child = undefined;
+    this.starting = undefined;
+  }
+
+  private async forward(
+    request: IncomingMessage,
+    response: ServerResponse,
+    target: URL,
+    headers?: Record<string, string>,
+  ): Promise<void> {
+    try {
+      await this.ensureStarted();
+    } catch {
+      if (!response.headersSent) {
+        response.statusCode = 503;
+        response.setHeader("Cache-Control", "no-store");
+      }
+      if (!response.writableEnded) response.end("Slides service unavailable.");
+      return;
+    }
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        response.off("finish", finish);
+        response.off("close", finish);
+        resolve();
+      };
+      response.once("finish", finish);
+      response.once("close", finish);
+      this.proxy.web(
+        request,
+        response,
+        {
+          target,
+          ignorePath: true,
+          changeOrigin: true,
+          ...(headers ? { headers } : {}),
+        },
+        () => {
+          if (!response.headersSent) {
+            response.statusCode = 502;
+            response.setHeader("content-type", "text/plain; charset=utf-8");
+          }
+          if (!response.writableEnded) response.end("Slides service unavailable.");
+          finish();
+        },
+      );
+    });
+  }
+}
+
+/** Register the external slides boundary with native AppKit composition. */
+export const slides = toPlugin(SlidesPlugin);

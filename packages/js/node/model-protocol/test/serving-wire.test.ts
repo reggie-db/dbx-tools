@@ -424,43 +424,181 @@ describe("serving response sanitize", () => {
     assert.deepEqual(events.at(-1).response.output, [frames[2]!.item]);
   });
 
-  it("completes a fully finished Responses stream without waiting for the upstream socket", async () => {
-    const source = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const encoder = new TextEncoder();
-        for (const frame of [
-          {
-            type: "response.created",
-            sequence_number: 0,
-            response: { id: "resp-open", object: "response", status: "in_progress", output: [] },
-          },
-          {
-            type: "response.output_item.added",
-            sequence_number: 1,
-            output_index: 0,
-            item: { id: "msg-open", type: "message", status: "in_progress", content: [] },
-          },
-          {
-            type: "response.output_item.done",
-            sequence_number: 2,
-            output_index: 0,
-            item: {
-              id: "msg-open",
-              type: "message",
-              status: "completed",
-              content: [{ type: "output_text", text: "done", annotations: [] }],
-            },
-          },
-        ]) {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
+  type Frame = Record<string, unknown>;
+  const sse = (frame: Frame) => new TextEncoder().encode(`data: ${JSON.stringify(frame)}\n\n`);
+  const created = (id: string): Frame => ({
+    type: "response.created",
+    sequence_number: 0,
+    response: { id, object: "response", status: "in_progress", output: [] },
+  });
+  const itemFrames = (index: number, item: Frame): Frame[] => [
+    {
+      type: "response.output_item.added",
+      sequence_number: index * 2 + 1,
+      output_index: index,
+      item: { ...item, status: "in_progress" },
+    },
+    {
+      type: "response.output_item.done",
+      sequence_number: index * 2 + 2,
+      output_index: index,
+      item: { ...item, status: "completed" },
+    },
+  ];
+  const finalMessage = (id: string, text: string): Frame => ({
+    id,
+    type: "message",
+    role: "assistant",
+    content: [{ type: "output_text", text, annotations: [] }],
+  });
+  const dataEvents = (text: string): Frame[] =>
+    text
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)) as Frame);
+  /** Upstream that sends batches separated by silent pauses, then optionally closes. */
+  const pausedUpstream = (batches: Frame[][], pauseMs: number, close = true) =>
+    new ReadableStream<Uint8Array>({
+      async start(controller) {
+        for (const [index, batch] of batches.entries()) {
+          if (index > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));
+          for (const frame of batch) controller.enqueue(sse(frame));
         }
+        if (close) controller.close();
       },
     });
 
-    const repaired = repairResponsesResponseStream(source);
-    const text = await new Response(repaired).text();
+  it("reports a finished Responses stream left open instead of closing it on a timer", async () => {
+    const reports: unknown[] = [];
+    const source = pausedUpstream(
+      [[created("resp-open"), ...itemFrames(0, finalMessage("msg-open", "done"))]],
+      0,
+      false,
+    );
 
-    assert.match(text, /"type":"response\.completed"/);
+    const reader = repairResponsesResponseStream(source, {
+      awaitingTerminalAfterMs: 20,
+      onAwaitingTerminal: (event) => reports.push(event),
+    }).getReader();
+    const forwarded: string[] = [];
+    const decoder = new TextDecoder();
+    let ended = false;
+    let read = reader.read();
+    for (;;) {
+      const result = await Promise.race([
+        read,
+        new Promise<"idle">((resolve) => setTimeout(() => resolve("idle"), 100)),
+      ]);
+      if (result === "idle") break;
+      if (result.done) {
+        ended = true;
+        break;
+      }
+      forwarded.push(decoder.decode(result.value));
+      read = reader.read();
+    }
+    await reader.cancel();
+
+    assert.equal(ended, false);
+    assert.match(forwarded.join(""), /"id":"msg-open"/);
+    assert.doesNotMatch(forwarded.join(""), /response\.completed/);
+    assert.deepEqual(reports, [{ lastOutputItemType: "message", idleMs: 20 }]);
+  });
+
+  it("keeps a Responses stream open across a pause after a hosted web search", async () => {
+    const reports: unknown[] = [];
+    const upstreamCompleted: Frame = {
+      type: "response.completed",
+      sequence_number: 9,
+      response: { id: "resp-search", status: "completed", output: [], usage: { total_tokens: 7 } },
+    };
+    const source = pausedUpstream(
+      [
+        [
+          created("resp-search"),
+          ...itemFrames(0, { id: "rs-1", type: "reasoning", summary: [] }),
+          ...itemFrames(1, { id: "ws-1", type: "web_search_call", action: { type: "search" } }),
+        ],
+        [...itemFrames(2, finalMessage("msg-search", "answer")), upstreamCompleted],
+      ],
+      80,
+    );
+
+    const text = await new Response(
+      repairResponsesResponseStream(source, {
+        awaitingTerminalAfterMs: 20,
+        onAwaitingTerminal: (event) => reports.push(event),
+      }),
+    ).text();
+    const events = dataEvents(text);
+    const completions = events.filter((event) => event.type === "response.completed");
+
+    assert.equal(completions.length, 1);
+    assert.deepEqual(completions[0], upstreamCompleted);
+    assert.ok(
+      events.some(
+        (event) =>
+          event.type === "response.output_item.done" && (event.item as Frame).id === "msg-search",
+      ),
+    );
+    assert.deepEqual(reports, []);
+  });
+
+  it("keeps a Responses stream open across pauses after reasoning and commentary", async () => {
+    const source = pausedUpstream(
+      [
+        [
+          created("resp-commentary"),
+          ...itemFrames(0, { id: "rs-2", type: "reasoning", summary: [] }),
+        ],
+        [...itemFrames(1, { ...finalMessage("msg-progress", "working"), phase: "commentary" })],
+        [...itemFrames(2, finalMessage("msg-final", "finished"))],
+      ],
+      60,
+    );
+
+    const events = dataEvents(
+      await new Response(
+        repairResponsesResponseStream(source, { awaitingTerminalAfterMs: 20 }),
+      ).text(),
+    );
+    const completed = events.at(-1)!;
+
+    assert.equal(completed.type, "response.completed");
+    assert.deepEqual(
+      ((completed.response as Frame).output as Frame[]).map((item) => item.id),
+      ["rs-2", "msg-progress", "msg-final"],
+    );
+  });
+
+  it("does not invent a completion when the upstream closes after reasoning or a hosted call", async () => {
+    for (const last of [
+      { id: "rs-3", type: "reasoning", summary: [] },
+      { id: "ws-3", type: "web_search_call", action: { type: "search" } },
+      { ...finalMessage("msg-progress-3", "working"), phase: "commentary" },
+    ]) {
+      const source = pausedUpstream([[created("resp-closed"), ...itemFrames(0, last)]], 0);
+
+      const text = await new Response(repairResponsesResponseStream(source)).text();
+
+      assert.doesNotMatch(text, /response\.completed/, `${String(last.type)} must not complete`);
+    }
+  });
+
+  it("completes on upstream close after a client-executed tool call", async () => {
+    const source = pausedUpstream(
+      [
+        [
+          created("resp-tool"),
+          ...itemFrames(0, { id: "fc-1", type: "function_call", name: "exec", arguments: "{}" }),
+        ],
+      ],
+      0,
+    );
+
+    const events = dataEvents(await new Response(repairResponsesResponseStream(source)).text());
+
+    assert.equal(events.at(-1)!.type, "response.completed");
   });
 
   it("closes after forwarding a real terminal event without waiting for the upstream socket", async () => {
@@ -483,7 +621,7 @@ describe("serving response sanitize", () => {
     assert.match(text, /"type":"response\.completed"/);
   });
 
-  it("completes a final-answer text item when Databricks omits item and response terminals", async () => {
+  it("completes a final-answer text item when Databricks closes without item and response terminals", async () => {
     const frames = [
       {
         type: "response.created",
@@ -518,6 +656,7 @@ describe("serving response sanitize", () => {
         for (const frame of frames) {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
         }
+        controller.close();
       },
     });
 

@@ -63,7 +63,7 @@ Primary ownership:
 - `@dbx-tools/cli-args` owns Commander binding from schemas. `@dbx-tools/cli-service` owns current-user service installation and lifecycle.
 - `@dbx-tools/lakebase`, `@dbx-tools/postgres`, `@dbx-tools/tunnel`, and `@dbx-tools/auth-gate` own their reusable runtime capabilities. Their CLI commands live under `packages/js/cli/dbx-tools/src/`.
 - `@dbx-tools/appkit-*` packages own AppKit plugins. Shared route and client contracts remain in their matching `packages/js/shared/*` package, and reusable React controls remain in `packages/js/ui/*`.
-- `@dbx-tools/appkit-presentation` packages presentation authoring and design skills for Mastra. Keep their workflow guidance alongside the plugin; discover native action contracts rather than copying action catalogs into skills.
+- `@dbx-tools/appkit-slides` owns the optional managed dbx-slides process and its HTTP proxy. `@dbx-tools/shared-slides` owns its serialized contracts and routes; `@dbx-tools/ui-slides` owns the selector and iframe host. Reuse native Lakebase through the AppKit connection endpoint helper; do not resolve a second database identity.
 - `@dbx-tools/lakebox` owns Lakebox REST and SSH transport. `@dbx-tools/appkit-lakebox` owns application identity, service orchestration, and the controller at `packages/js/node/appkit-lakebox/scripts/lakebox-service.py`.
 - `packages/py/graphiti` owns the FastAPI Graphiti composition and generated PythonMonkey bindings. `packages/py/node-runtime` owns the shared PythonMonkey compatibility runtime.
 

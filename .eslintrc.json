@@ -331,7 +331,7 @@
     },
     {
       "files": [
-        "packages/js/node/appkit-presentation/**/*.{ts,tsx}"
+        "packages/js/node/appkit-slides/**/*.{ts,tsx}"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -340,8 +340,8 @@
             "patterns": [
               {
                 "group": [
-                  "@dbx-tools/appkit-presentation",
-                  "@dbx-tools/appkit-presentation/**"
+                  "@dbx-tools/appkit-slides",
+                  "@dbx-tools/appkit-slides/**"
                 ],
                 "message": "Use relative imports within this package."
               }
@@ -1045,27 +1045,6 @@
     },
     {
       "files": [
-        "packages/js/shared/presentation/**/*.{ts,tsx}"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@dbx-tools/shared-presentation",
-                  "@dbx-tools/shared-presentation/**"
-                ],
-                "message": "Use relative imports within this package."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "packages/js/shared/search/**/*.{ts,tsx}"
       ],
       "rules": {
@@ -1077,6 +1056,27 @@
                 "group": [
                   "@dbx-tools/shared-search",
                   "@dbx-tools/shared-search/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/js/shared/slides/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/shared-slides",
+                  "@dbx-tools/shared-slides/**"
                 ],
                 "message": "Use relative imports within this package."
               }
@@ -1150,7 +1150,7 @@
     },
     {
       "files": [
-        "packages/js/ui/presentation/**/*.{ts,tsx}"
+        "packages/js/ui/slides/**/*.{ts,tsx}"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -1159,8 +1159,8 @@
             "patterns": [
               {
                 "group": [
-                  "@dbx-tools/ui-presentation",
-                  "@dbx-tools/ui-presentation/**"
+                  "@dbx-tools/ui-slides",
+                  "@dbx-tools/ui-slides/**"
                 ],
                 "message": "Use relative imports within this package."
               }

@@ -24,6 +24,7 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@types/bun": "1.4.5",
     "@types/node": "^24.6.0",
     "projen": "0.105.14",
     "vite": "catalog:",

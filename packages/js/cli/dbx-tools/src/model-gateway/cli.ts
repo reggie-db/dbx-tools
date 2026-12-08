@@ -6,6 +6,7 @@
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { createBearerToken, loadOrCreateBearerTokenFile } from "@dbx-tools/auth-fetch";
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,
@@ -24,7 +25,6 @@ import {
 import { Command } from "commander";
 
 import { selectSmartRouterModel, startModelGateway } from "./server.ts";
-import { createBearerToken, loadOrCreateBearerTokenFile } from "./token.ts";
 import { PACKAGE_VERSION } from "../../index.ts";
 import { databricksServiceAuthCommand } from "../service-auth.ts";
 

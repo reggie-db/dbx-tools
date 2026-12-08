@@ -176,6 +176,7 @@
           "execArgs": [
             "bun",
             "update",
+            "@types/bun",
             "@types/node",
             "projen",
             "vite",

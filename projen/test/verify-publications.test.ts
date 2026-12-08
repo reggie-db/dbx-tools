@@ -83,28 +83,31 @@ describe("public release availability", () => {
       );
       const npmArchiveBytes = readFileSync(npmArchive);
       const requested: string[] = [];
-      globalThis.fetch = async (input) => {
-        const url = String(input);
-        requested.push(url);
-        if (url.includes("registry.npmjs.org")) {
-          return Response.json({
-            name: "@fixture/core",
-            version: "1.2.3",
-            repository: "https://github.com/example/fixture",
-            dist: { tarball: "https://tarballs.invalid/fixture-core.tgz" },
-          });
-        }
-        if (url.includes("tarballs.invalid")) return new Response(npmArchiveBytes);
-        if (url.includes("pypi.org")) {
-          return Response.json({
-            urls: [...pythonDigests].map(([filename, sha256]) => ({
-              filename,
-              digests: { sha256 },
-            })),
-          });
-        }
-        return new Response(null, { status: 404 });
-      };
+      globalThis.fetch = Object.assign(
+        async (input: Parameters<typeof globalThis.fetch>[0]) => {
+          const url = String(input);
+          requested.push(url);
+          if (url.includes("registry.npmjs.org")) {
+            return Response.json({
+              name: "@fixture/core",
+              version: "1.2.3",
+              repository: "https://github.com/example/fixture",
+              dist: { tarball: "https://tarballs.invalid/fixture-core.tgz" },
+            });
+          }
+          if (url.includes("tarballs.invalid")) return new Response(npmArchiveBytes);
+          if (url.includes("pypi.org")) {
+            return Response.json({
+              urls: [...pythonDigests].map(([filename, sha256]) => ({
+                filename,
+                digests: { sha256 },
+              })),
+            });
+          }
+          return new Response(null, { status: 404 });
+        },
+        { preconnect: originalFetch.preconnect },
+      );
 
       await main([
         "--version",

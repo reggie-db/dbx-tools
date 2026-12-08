@@ -412,6 +412,9 @@ export async function runPythonNodeBindings(
     const usesCallable = [dataclasses, responseTypes, protocolTypes, wrappers].some((section) =>
       section.includes("Callable["),
     );
+    const usesNodeObject = [dataclasses, responseTypes, protocolTypes, wrappers].some((section) =>
+      /\bNodeObject\b/.test(section),
+    );
     return [
       ...headerLines({
         comment: "#",
@@ -426,6 +429,7 @@ export async function runPythonNodeBindings(
       "from typing import Any, Protocol, TypedDict",
       "",
       "from typing_extensions import NotRequired",
+      ...(usesNodeObject ? ["", `from ${PYTHON_NODE_RUNTIME_MODULE} import NodeObject`] : []),
       "",
       "from .._runtime import MISSING as _MISSING",
       "from .._runtime import invoke_positioned as _invoke_positioned",
@@ -671,6 +675,7 @@ export async function runPythonNodeBindings(
     path: string,
     preferredName?: string,
   ): PythonRecord | undefined {
+    if (isNativeHandle(checker, type)) return undefined;
     // Named intersections (`Omit<...> & { nested?: Named }`) are records.
     if (!(type.flags & ts.TypeFlags.Object) && !type.isIntersection()) return undefined;
     if (checker.isArrayType(type) || type.getCallSignatures().length > 0) return undefined;
@@ -704,6 +709,7 @@ export async function runPythonNodeBindings(
     records: Map<string, PythonRecord>,
     path: string,
   ): string {
+    if (isNativeHandle(checker, type)) return "NodeObject";
     if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return "Any";
     if (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Null)) {
       return "None";
@@ -742,6 +748,7 @@ export async function runPythonNodeBindings(
     path: string,
     preferredName?: string,
   ): string {
+    if (isNativeHandle(checker, type)) return "NodeObject";
     if (type.isUnion()) {
       return pythonUnion(
         type.types.map((item) => pythonReturnType(checker, item, responses, protocols, path)),
@@ -912,6 +919,16 @@ export async function runPythonNodeBindings(
     return [...new Set(types)]
       .sort((left, right) => (left === "None" ? 1 : right === "None" ? -1 : 0))
       .join(" | ");
+  }
+
+  function isNativeHandle(checker: ts.TypeChecker, type: ts.Type): boolean {
+    // AbortSignal is a live host object, not a serializable options record.
+    // NodeObject already preserves its identity when crossing the runtime.
+    const symbol = type.getSymbol();
+    return (
+      symbol !== undefined &&
+      symbol === checker.resolveName("AbortSignal", undefined, ts.SymbolFlags.Type, false)
+    );
   }
 
   function publicProperty(property: ts.Symbol): boolean {

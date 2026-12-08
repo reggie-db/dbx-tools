@@ -128,7 +128,7 @@ export function gatewayResponseHeaders(upstream: Headers): Headers {
 
 /** Repair direct protocol streams for strict OpenAI-compatible clients. */
 export async function repairDatabricksResponse(
-  route: Pick<GatewayRoute, "upstreamProtocol">,
+  route: Pick<GatewayRoute, "upstreamProtocol"> & Partial<Pick<GatewayRoute, "upstreamModel">>,
   response: Response,
 ): Promise<Response> {
   if (route.upstreamProtocol === "databricks-chat") return repairServingResponse(response);
@@ -144,7 +144,19 @@ export async function repairDatabricksResponse(
   const headers = new Headers(response.headers);
   headers.delete("content-length");
   headers.delete("content-encoding");
-  return new Response(repairResponsesResponseStream(response.body), {
+  const upstreamRequestId =
+    response.headers.get("x-request-id") ?? response.headers.get("x-databricks-request-id");
+  const repaired = repairResponsesResponseStream(response.body, {
+    onAwaitingTerminal: ({ lastOutputItemType, idleMs }) =>
+      logger.warn("responses stream finished output without a terminal event", {
+        model: route.upstreamModel,
+        upstreamProtocol: route.upstreamProtocol,
+        requestId: upstreamRequestId,
+        lastOutputItemType,
+        idleMs,
+      }),
+  });
+  return new Response(repaired, {
     status: response.status,
     statusText: response.statusText,
     headers,

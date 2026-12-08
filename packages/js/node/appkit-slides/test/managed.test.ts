@@ -1,0 +1,105 @@
+import { describe, expect, it, vi } from "vitest";
+import { SlidesPlugin } from "../index.ts";
+
+// Exercise the published factory and native setup/route/shutdown wiring with a
+// credential-consuming child, rather than replacing the lifecycle with mocks.
+describe("managed slides service", () => {
+  it("rejects managed mode without a server to register its routes", async () => {
+    const { createTestApp } = await import("@databricks/appkit/testing");
+    const { slides } = await import("../index.ts");
+    await expect(
+      createTestApp({
+        server: false,
+        plugins: [slides({ sidecar: { cwd: process.cwd() } })],
+      }),
+    ).rejects.toThrow("Managed slides require a native server plugin.");
+  });
+  it("uses file storage without a native Lakebase plugin", async () => {
+    const { createTestApp } = await import("@databricks/appkit/testing");
+    const { slides } = await import("../index.ts");
+    const { fileURLToPath } = await import("node:url");
+    const app = await createTestApp({
+      plugins: [
+        slides({
+          sidecar: {
+            cwd: process.cwd(),
+            task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
+          },
+        }),
+      ],
+    });
+    try {
+      const response = await app.post("/api/slides/decks", { body: {} });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual([{ id: "file-deck", title: "File storage" }]);
+      expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+  it("starts lazily after the broker listens and stops with the native app", async () => {
+    const { createTestApp } = await import("@databricks/appkit/testing");
+    const { lakebase } = await import("@databricks/appkit");
+    const { slides } = await import("../index.ts");
+    const { fileURLToPath } = await import("node:url");
+    let providerCalls = 0;
+    const published = vi.spyOn(SlidesPlugin.prototype, "clientConfig");
+    const app = await createTestApp({
+      env: {
+        DATABRICKS_HOST: "https://workspace.invalid",
+        DATABRICKS_WORKSPACE_ID: "test-workspace",
+        PGHOST: "lakebase.invalid",
+        PGDATABASE: "app-database",
+        LAKEBASE_ENDPOINT: "projects/test/branches/main/endpoints/test",
+        PGPORT: "5432",
+        PGSSLMODE: "require",
+      },
+      plugins: [
+        lakebase({
+          pool: {
+            host: "lakebase.invalid",
+            database: "app-database",
+            user: "app-identity",
+            port: 5432,
+            password: async () => {
+              providerCalls++;
+              return "app-only-password";
+            },
+          },
+        }),
+        slides({
+          sidecar: {
+            cwd: process.cwd(),
+            task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
+          },
+        }),
+      ],
+    });
+    let serviceUrl: string | undefined;
+    try {
+      expect(providerCalls).toBe(0);
+      const responses = await Promise.all([
+        app.post("/api/slides/decks", { body: {} }),
+        app.post("/api/slides/decks", { body: {} }),
+      ]);
+      for (const response of responses) {
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual([
+          { id: "app-deck", title: "lakebase.invalid/app-database/app-identity" },
+        ]);
+      }
+      expect(providerCalls).toBe(1);
+      serviceUrl = published.mock.results.find((result) => result.type === "return")?.value
+        .serviceUrl;
+      expect(serviceUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+      const serialized = JSON.stringify(published.mock.results.map((result) => result.value));
+      expect(serialized).not.toContain("app-only-password");
+      expect(serialized).not.toContain("bearerToken");
+      expect((await app.get("/api/slides/mcp")).status).toBe(404);
+    } finally {
+      await app.close();
+      published.mockRestore();
+    }
+    if (serviceUrl) await expect(fetch(serviceUrl)).rejects.toThrow();
+  });
+});

@@ -5,9 +5,9 @@ import type { PackageSpec } from "../package-spec.ts";
 /** Shared package dependency and metadata specifications. */
 export const SHARED_PACKAGE_SPECS = [
   {
-    identifier: "shared-presentation",
+    identifier: "shared-slides",
     tag: "shared",
-    description: "Browser-safe iframe and deck-list contracts for an external presentation host",
+    description: "Browser-safe iframe and deck-list contracts for an external slides host",
     catalogDeps: ["zod"],
   },
   {
@@ -27,6 +27,7 @@ export const SHARED_PACKAGE_SPECS = [
     identifier: "shared-appkit",
     tag: "shared",
     description: "Browser-safe contracts for dbx-tools AppKit plugins and development diagnostics",
+    workspaceDeps: ["shared-core"],
     catalogDeps: ["zod"],
   },
   {

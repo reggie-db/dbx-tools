@@ -541,6 +541,62 @@ describe("Python Node task components", () => {
     assert.match(bindings, /async def resolve\(\n        self,\n    \) -> ResolvedResponse:/);
   });
 
+  it("preserves native AbortSignal handles in options, method parameters, and returns", () => {
+    const directory = temporaryDirectory();
+    const entryDirectory = packageDirectory(directory, "fixture-entry");
+    writeFileSync(
+      join(entryDirectory, "index.ts"),
+      [
+        "export interface TokenOptions { signal?: AbortSignal; }",
+        "export class Client { async token(options: TokenOptions = {}): Promise<boolean> { return options.signal?.aborted ?? false; } }",
+        "export function createClient(): Client { return new Client(); }",
+        "export function createSignal(): AbortSignal { return new AbortController().signal; }",
+        "export function aborted(signal: AbortSignal): boolean { return signal.aborted; }",
+        "export function configure(options: TokenOptions = {}): TokenOptions { return options; }",
+      ].join("\n"),
+    );
+    writeFixturePyproject(directory, ['package = "fixture-entry"']);
+
+    const result = runBindingTask(directory);
+    assert.equal(result.exitCode, 0, result.stderr.toString());
+    const bindings = readFileSync(
+      join(directory, "python/src/fixture/runtime/_generated/node/fixture_entry/index.py"),
+      "utf8",
+    );
+    assert.match(bindings, /from dbx_tools\.node_runtime import NodeObject/);
+    assert.match(bindings, /signal: NodeObject \| None/);
+    assert.match(bindings, /signal: NotRequired\[NodeObject\]/);
+    assert.match(bindings, /signal: NodeObject,/);
+    assert.match(bindings, /def create_signal\(\) -> NodeObject:/);
+    assert.match(bindings, /class TokenOptionsResponse\(TypedDict\):/);
+    assert.doesNotMatch(bindings, /class (AbortSignal|EventTarget|Event)\b/);
+    assert.doesNotMatch(bindings, /throw_if_aborted|add_event_listener/);
+  });
+
+  it("does not mistake a module-owned AbortSignal record for the native host type", () => {
+    const directory = temporaryDirectory();
+    const entryDirectory = packageDirectory(directory, "fixture-entry");
+    writeFileSync(
+      join(entryDirectory, "index.ts"),
+      [
+        "export interface AbortSignal { label: string; }",
+        "export function metadata(options: AbortSignal): AbortSignal { return options; }",
+      ].join("\n"),
+    );
+    writeFixturePyproject(directory, ['package = "fixture-entry"']);
+
+    const result = runBindingTask(directory);
+    assert.equal(result.exitCode, 0, result.stderr.toString());
+    const bindings = readFileSync(
+      join(directory, "python/src/fixture/runtime/_generated/node/fixture_entry/index.py"),
+      "utf8",
+    );
+    assert.match(bindings, /class AbortSignal:/);
+    assert.match(bindings, /class AbortSignalResponse\(TypedDict\):/);
+    assert.match(bindings, /label: str/);
+    assert.doesNotMatch(bindings, /NodeObject/);
+  });
+
   it("generates nested Zod-inferred records without mirrored interfaces", () => {
     const directory = temporaryDirectory();
     const entryDirectory = packageDirectory(directory, "fixture-entry");

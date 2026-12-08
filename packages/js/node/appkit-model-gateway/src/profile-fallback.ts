@@ -6,7 +6,7 @@
 
 import type { WorkspaceClient } from "@databricks/appkit";
 import { createDatabricksFetch, type WorkspaceFetchOptions } from "@dbx-tools/auth-fetch";
-import { isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
+import { errorUtils, isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
 import type {
   ModelGatewayEvent,
   ModelGatewayFailure,
@@ -224,7 +224,7 @@ export class ProfileFallback {
             profile: profile.profile ?? "default",
             profileIndex: index,
             cooldownMs: PROFILE_FAILURE_COOLDOWN_MS,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorUtils.toError(error),
           });
           continue;
         }

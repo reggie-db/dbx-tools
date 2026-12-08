@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { DependencyType, javascript, typescript } from "projen";
 import { NodePackageManager } from "projen/lib/javascript";
 import { BUN_LOCKFILE_BIN } from "./src/bun-lockfile.ts";
+import { BUN_VERSION } from "./src/bun-workflow.ts";
 import { PROJEN_VERSION } from "./src/projen-version.ts";
 import { readWorkspaceVersion } from "./src/workspace-version.ts";
 
@@ -56,6 +57,7 @@ const project = new typescript.TypeScriptProject({
       moduleResolution: javascript.TypeScriptModuleResolution.BUNDLER,
       target: "ES2022",
       lib: ["ES2022"],
+      types: ["node", "bun"],
       skipLibCheck: true,
       // This package ships SOURCE (run directly by Bun), so it never emits - but its
       // own modules carry the same explicit `.ts` specifiers the packages use,
@@ -89,7 +91,7 @@ const project = new typescript.TypeScriptProject({
     "zod@catalog:",
   ],
   peerDeps: [`projen@${PROJEN_VERSION}`],
-  devDeps: ["@types/node@^24.6.0", "vite@catalog:", "yaml@catalog:"],
+  devDeps: [`@types/bun@${BUN_VERSION}`, "@types/node@^24.6.0", "vite@catalog:", "yaml@catalog:"],
 });
 project.deps.removeDependency("constructs", DependencyType.BUILD);
 project.deps.removeDependency("typescript", DependencyType.BUILD);

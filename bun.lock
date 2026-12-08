@@ -48,7 +48,7 @@
         "@dbx-tools/appkit-lakebox": "workspace:*",
         "@dbx-tools/appkit-mastra": "workspace:*",
         "@dbx-tools/appkit-memory": "workspace:*",
-        "@dbx-tools/appkit-presentation": "workspace:*",
+        "@dbx-tools/appkit-slides": "workspace:*",
         "@dbx-tools/appkit-tunnel": "workspace:*",
         "@dbx-tools/appkit-web-search": "workspace:*",
         "@dbx-tools/core": "workspace:*",
@@ -68,7 +68,7 @@
         "@dbx-tools/ui": "workspace:*",
         "@dbx-tools/ui-lakebox": "workspace:*",
         "@dbx-tools/ui-mastra": "workspace:*",
-        "@dbx-tools/ui-presentation": "workspace:*",
+        "@dbx-tools/ui-slides": "workspace:*",
         "@mastra/core": "catalog:",
         "@tailwindcss/vite": "catalog:",
         "@vitejs/plugin-react": "catalog:",
@@ -186,6 +186,7 @@
       "version": "0.11.41",
       "dependencies": {
         "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/auth-fetch": "workspace:*",
         "@dbx-tools/cache": "workspace:*",
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/databricks": "workspace:*",
@@ -399,17 +400,24 @@
         "vitest": "catalog:",
       },
     },
-    "packages/js/node/appkit-presentation": {
-      "name": "@dbx-tools/appkit-presentation",
+    "packages/js/node/appkit-slides": {
+      "name": "@dbx-tools/appkit-slides",
       "version": "0.11.41",
       "dependencies": {
         "@databricks/appkit": "catalog:",
-        "@dbx-tools/shared-presentation": "workspace:*",
+        "@dbx-tools/appkit": "workspace:*",
+        "@dbx-tools/auth-fetch": "workspace:*",
+        "@dbx-tools/core": "workspace:*",
+        "@dbx-tools/shared-appkit": "workspace:*",
+        "@dbx-tools/shared-core": "workspace:*",
+        "@dbx-tools/shared-slides": "workspace:*",
+        "get-port": "catalog:",
         "http-proxy-3": "^1.23.3",
       },
       "devDependencies": {
         "@types/node": "catalog:",
         "typescript": "^5.9.3",
+        "vitest": "catalog:",
       },
     },
     "packages/js/node/appkit-tunnel": {
@@ -485,6 +493,7 @@
       "version": "0.11.41",
       "dependencies": {
         "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-auth": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
         "better-call": "catalog:",
@@ -818,6 +827,7 @@
       "name": "@dbx-tools/shared-appkit",
       "version": "0.11.41",
       "dependencies": {
+        "@dbx-tools/shared-core": "workspace:*",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -969,8 +979,8 @@
         "typescript": "^5.9.3",
       },
     },
-    "packages/js/shared/presentation": {
-      "name": "@dbx-tools/shared-presentation",
+    "packages/js/shared/search": {
+      "name": "@dbx-tools/shared-search",
       "version": "0.11.41",
       "dependencies": {
         "zod": "catalog:",
@@ -979,8 +989,8 @@
         "typescript": "^5.9.3",
       },
     },
-    "packages/js/shared/search": {
-      "name": "@dbx-tools/shared-search",
+    "packages/js/shared/slides": {
+      "name": "@dbx-tools/shared-slides",
       "version": "0.11.41",
       "dependencies": {
         "zod": "catalog:",
@@ -1090,12 +1100,12 @@
         "react-router-dom",
       ],
     },
-    "packages/js/ui/presentation": {
-      "name": "@dbx-tools/ui-presentation",
+    "packages/js/ui/slides": {
+      "name": "@dbx-tools/ui-slides",
       "version": "0.11.41",
       "dependencies": {
         "@databricks/appkit-ui": "catalog:",
-        "@dbx-tools/shared-presentation": "workspace:*",
+        "@dbx-tools/shared-slides": "workspace:*",
         "lucide-react": "catalog:",
       },
       "devDependencies": {
@@ -1134,6 +1144,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@types/bun": "1.4.5",
         "@types/node": "^24.6.0",
         "projen": "0.105.14",
         "vite": "catalog:",
@@ -1226,6 +1237,7 @@
     "express": "^5.1.0",
     "fuse.js": "^7.4.2",
     "generic-pool": "^3.9.0",
+    "get-port": "^7.2.0",
     "http-proxy-3": "^1.23.1",
     "hyparquet": "1.31.5",
     "keyv": "5.6.0",
@@ -1453,7 +1465,7 @@
 
     "@dbx-tools/appkit-model-gateway": ["@dbx-tools/appkit-model-gateway@workspace:packages/js/node/appkit-model-gateway"],
 
-    "@dbx-tools/appkit-presentation": ["@dbx-tools/appkit-presentation@workspace:packages/js/node/appkit-presentation"],
+    "@dbx-tools/appkit-slides": ["@dbx-tools/appkit-slides@workspace:packages/js/node/appkit-slides"],
 
     "@dbx-tools/appkit-tunnel": ["@dbx-tools/appkit-tunnel@workspace:packages/js/node/appkit-tunnel"],
 
@@ -1531,9 +1543,9 @@
 
     "@dbx-tools/shared-model-gateway": ["@dbx-tools/shared-model-gateway@workspace:packages/js/shared/model-gateway"],
 
-    "@dbx-tools/shared-presentation": ["@dbx-tools/shared-presentation@workspace:packages/js/shared/presentation"],
-
     "@dbx-tools/shared-search": ["@dbx-tools/shared-search@workspace:packages/js/shared/search"],
+
+    "@dbx-tools/shared-slides": ["@dbx-tools/shared-slides@workspace:packages/js/shared/slides"],
 
     "@dbx-tools/tunnel": ["@dbx-tools/tunnel@workspace:packages/js/node/tunnel"],
 
@@ -1543,7 +1555,7 @@
 
     "@dbx-tools/ui-mastra": ["@dbx-tools/ui-mastra@workspace:packages/js/ui/mastra"],
 
-    "@dbx-tools/ui-presentation": ["@dbx-tools/ui-presentation@workspace:packages/js/ui/presentation"],
+    "@dbx-tools/ui-slides": ["@dbx-tools/ui-slides@workspace:packages/js/ui/slides"],
 
     "@emnapi/core": ["@emnapi/core@1.10.0", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.1", "tslib": "^2.4.0" } }, "sha512-yq6OkJ4p82CAfPl0u9mQebQHKPJkY7WrIuk205cTYnYe+k2Z8YBh11FrbRG/H6ihirqcacOgl2BIO8oyMQLeXw=="],
 

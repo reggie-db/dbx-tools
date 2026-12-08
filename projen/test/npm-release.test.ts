@@ -294,22 +294,25 @@ describe("npm release recovery", () => {
     let lookups = 0;
     let tarballLookups = 0;
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (input) => {
-      const url = String(input);
-      if (url.includes("tarballs.invalid")) {
-        tarballLookups += 1;
-        if (tarballLookups < 3) return new Response(null, { status: 404 });
-        return new Response(readFileSync(archive));
-      }
-      lookups += 1;
-      if (lookups < 3) return new Response(null, { status: 404 });
-      return Response.json({
-        name: identity.name,
-        version: identity.version,
-        repository: identity.repository,
-        dist: { integrity: identity.integrity, tarball: "https://tarballs.invalid/package.tgz" },
-      });
-    };
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof globalThis.fetch>[0]) => {
+        const url = String(input);
+        if (url.includes("tarballs.invalid")) {
+          tarballLookups += 1;
+          if (tarballLookups < 3) return new Response(null, { status: 404 });
+          return new Response(readFileSync(archive));
+        }
+        lookups += 1;
+        if (lookups < 3) return new Response(null, { status: 404 });
+        return Response.json({
+          name: identity.name,
+          version: identity.version,
+          repository: identity.repository,
+          dist: { integrity: identity.integrity, tarball: "https://tarballs.invalid/package.tgz" },
+        });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
     try {
       const outcome = await publishNpmArchive({
         archive,
@@ -327,18 +330,21 @@ describe("npm release recovery", () => {
 
   it("treats staged tarball 404 responses as unavailable", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (input) =>
-      String(input).includes("tarballs.invalid")
-        ? new Response(null, { status: 404 })
-        : Response.json({
-            name: identity.name,
-            version: identity.version,
-            repository: identity.repository,
-            dist: {
-              integrity: identity.integrity,
-              tarball: "https://tarballs.invalid/package.tgz",
-            },
-          });
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof globalThis.fetch>[0]) =>
+        String(input).includes("tarballs.invalid")
+          ? new Response(null, { status: 404 })
+          : Response.json({
+              name: identity.name,
+              version: identity.version,
+              repository: identity.repository,
+              dist: {
+                integrity: identity.integrity,
+                tarball: "https://tarballs.invalid/package.tgz",
+              },
+            }),
+      { preconnect: originalFetch.preconnect },
+    );
     try {
       assert.equal(
         await publishedNpmRelease(identity.name, identity.version, "https://registry.example"),
@@ -356,10 +362,13 @@ describe("npm release recovery", () => {
     let requested: string | undefined;
     process.env.npm_config_registry = "https://registry.configured.example/root";
     process.env.NPM_CONFIG_REGISTRY = "https://registry.configured.example/root";
-    globalThis.fetch = async (input) => {
-      requested = String(input);
-      return new Response(null, { status: 404 });
-    };
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof globalThis.fetch>[0]) => {
+        requested = String(input);
+        return new Response(null, { status: 404 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
     try {
       assert.equal(await publishedNpmRelease("@fixture/native", "1.2.3"), undefined);
       assert.equal(requested, "https://registry.configured.example/root/%40fixture%2Fnative/1.2.3");
@@ -386,7 +395,9 @@ describe("npm release recovery", () => {
     );
     chmodSync(join(bin, "npm"), 0o755);
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () => new Response(null, { status: 404 });
+    globalThis.fetch = Object.assign(async () => new Response(null, { status: 404 }), {
+      preconnect: originalFetch.preconnect,
+    });
     try {
       await assert.rejects(
         publishNpmArchive({

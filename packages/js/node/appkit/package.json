@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "@dbx-tools/auth": "workspace:*",
+    "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/cache": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/databricks": "workspace:*",

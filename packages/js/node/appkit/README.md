@@ -18,6 +18,110 @@ The wrapper resolves enabled configuration and OTLP endpoints before AppKit
 initializes telemetry and plugins, then preserves AppKit's typed plugin export
 map.
 
+## Deliver a Lakebase connection to a sidecar
+
+Enable the authenticated connection endpoint on the existing native AppKit server:
+
+```ts
+import { lakebase, server } from "@databricks/appkit";
+import { appkit } from "@dbx-tools/appkit";
+
+await appkit.createApp({
+  plugins: [server(), lakebase()],
+  lakebaseCredentials: {
+    bearerTokenFile: "/run/secrets/lakebase-broker.token",
+  },
+});
+```
+
+The endpoint is disabled when `lakebaseCredentials` is omitted. Both native
+plugins are required. Startup captures one native `getPgConfig()` result and
+reuses its password provider, including native credential refresh and concurrent
+refresh deduplication. No additional workspace identity or endpoint is resolved
+per request.
+
+The sidecar calls the AppKit server directly over loopback, without using the
+application's public Databricks Apps URL. Send the broker bearer token:
+
+```http
+POST /api/lakebase/connection
+Authorization: Bearer <broker-token>
+Content-Type: application/json
+
+{}
+```
+
+The body may also be absent. Query parameters and nonempty request objects are
+rejected. The response contains the app's configured target and current password:
+
+```json
+{
+  "host": "ep-example.database.example.com",
+  "port": 5432,
+  "database": "app_data",
+  "user": "app-service-principal",
+  "password": "<current-password>",
+  "sslmode": "verify-full",
+  "uri": "postgresql://app-service-principal:<encoded-password>@ep-example.database.example.com:5432/app_data?sslmode=verify-full"
+}
+```
+
+`database` is the decoded database name encoded in the URI path. There is no
+separate password endpoint and no expiry field: the native password provider
+does not expose expiry metadata. Obtain a new connection response when opening
+connections that need fresh credentials; the returned password and URI are not
+permanent.
+
+Only the broker bearer token is needed for this direct, same-application call.
+Databricks Apps platform OAuth is not part of this connection flow. Authentication
+is required even on loopback; forwarded user identity cannot bypass it or select
+the database identity.
+
+Broker-produced success and error responses use `Cache-Control: no-store`.
+Missing or incorrect tokens receive `401` with `WWW-Authenticate: Bearer`;
+invalid requests receive `400`, other methods receive `405`, and provider
+failures receive a sanitized `503`. Native JSON parsing runs before this
+route, so malformed or oversized JSON can produce native errors outside those
+broker response guarantees.
+
+Treat possession of the broker token as permission to obtain the app's database
+credential. Use TLS for remote HTTP transport. Native database TLS must use
+certificate verification (`sslmode: verify-full` in the response) or be explicitly
+disabled (`disable`). Custom TLS options and non-verifying TLS fail startup
+rather than silently changing driver-dependent TLS behavior in a portable URI.
+
+The token file is loaded once at startup. Missing or empty files are initialized
+with secure permissions; existing nonempty files are preserved and repaired to
+mode `0600`. New parent directories use mode `0700`. Permission repair requires
+a writable/chmod-compatible secret mount. Creation notices omit the token and
+its path. Pre-provision the same token across replicas, and restart processes
+after rotating it; hot reload is not supported.
+
+## Provision a plugin connection consumer
+
+Plugins can discover native `lakebase()` in their AppKit context and create a
+connection endpoint during `setup:complete`, before the server starts:
+
+```ts
+import { lakebaseCredentials } from "@dbx-tools/appkit";
+
+const connection = lakebaseCredentials.createConnectionEndpoint(app, { consumerId: "slides" });
+// After the native server listens, pass these to the same-application child:
+const endpoint = connection.getUrl();
+const bearerToken = connection.bearerToken;
+// Revoke when that consumer stops:
+connection.revoke();
+```
+
+`app` is the native service API with server and Lakebase exports. Each call mints
+exactly one random bearer token. Its handle reuses that token for every request,
+and revokes only that consumer's access, including pending credential delivery.
+Consumers share one route and one captured native password provider. The optional
+`consumerId` is a short lowercase identifier included in startup diagnostics;
+logs never contain the token. Keep the handle server-side and supply its token
+through the child environment, not browser config or command-line arguments.
+This mode needs no token file and can coexist with the persistent-token option.
+
 ## Choose native AppKit or this package
 
 Use native AppKit when required environment values already exist before

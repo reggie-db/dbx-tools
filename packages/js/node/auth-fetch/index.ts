@@ -11,6 +11,7 @@ export * as handler from "./src/handler.ts";
 export * as listener from "./src/listener.ts";
 export * as options from "./src/options.ts";
 export * as runtime from "./src/runtime.ts";
+export * as token from "./src/token.ts";
 export * as upstream from "./src/upstream.ts";
 export * as verify from "./src/verify.ts";
 export * as workspace from "./src/workspace.ts";
@@ -29,6 +30,8 @@ export { AUTH_PROXY_DEFAULT_PORT, IDENTITY_STRIP_HEADERS, HeaderPolicySchema, St
 export type { HeaderPolicy, RouteMatch, Route, HostOverride, DatabricksFetchOptions, ResolvedDatabricksFetchOptions, AuthProxyCliOptions } from "./src/options.ts";
 export { createDatabricksFetchRuntime, isDatabricksFetchRuntime } from "./src/runtime.ts";
 export type { DatabricksFetchDependencies, DatabricksFetchRuntime } from "./src/runtime.ts";
+export { createBearerToken, loadOrCreateBearerTokenFile } from "./src/token.ts";
+export type { BearerTokenFileOptions } from "./src/token.ts";
 export { ProfileMatchError, classifyUpstream, profileSource, matchProfile } from "./src/upstream.ts";
 export type { Upstream, ProfileSource, ProfileMatchInput } from "./src/upstream.ts";
 export { UpstreamVerificationError, verifyUpstreams } from "./src/verify.ts";

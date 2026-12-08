@@ -8,12 +8,21 @@ import type { PackageSpec } from "../package-spec.ts";
 /** Node package dependency, metadata, and unique lifecycle specifications. */
 export const NODE_PACKAGE_SPECS = [
   {
-    identifier: "appkit-presentation",
+    identifier: "appkit-slides",
     tag: "node",
-    description: "Thin AppKit proxy and iframe configuration for an external presentation host",
-    workspaceDeps: ["shared-presentation"],
+    description: "AppKit slides proxy with an optional managed dbx-slides sidecar",
+    workspaceDeps: [
+      "appkit",
+      "auth-fetch",
+      "core",
+      "shared-appkit",
+      "shared-core",
+      "shared-slides",
+    ],
     deps: ["http-proxy-3@^1.23.3"],
-    catalogDeps: ["@databricks/appkit"],
+    catalogDeps: ["@databricks/appkit", "get-port"],
+    devCatalogDeps: ["vitest"],
+    vitestFiles: ["test/managed.test.ts"],
   },
   {
     identifier: "core",
@@ -50,7 +59,7 @@ export const NODE_PACKAGE_SPECS = [
     tag: "node",
     description:
       "Databricks credential injection for outbound requests as a fetch, request handler, or local reverse proxy",
-    workspaceDeps: ["auth", "shared-auth", "shared-core"],
+    workspaceDeps: ["auth", "core", "shared-auth", "shared-core"],
     catalogDeps: ["better-call", "http-proxy-3", "zod"],
   },
   {
@@ -60,6 +69,7 @@ export const NODE_PACKAGE_SPECS = [
     workspaceDeps: [
       "cache",
       "auth",
+      "auth-fetch",
       "core",
       "databricks",
       "lakebase",
@@ -76,6 +86,7 @@ export const NODE_PACKAGE_SPECS = [
       "test/native-lifecycle.test.ts",
       "test/plugin-registry.test.ts",
       "test/debug-capture.test.ts",
+      "test/lakebase-credentials.test.ts",
     ],
   },
   {

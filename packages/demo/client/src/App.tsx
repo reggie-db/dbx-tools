@@ -23,7 +23,7 @@ const Chat = lazy(() => import("@/pages/Chat"));
 const Search = lazy(() => import("@/pages/Search"));
 const Lakebox = lazy(() => import("@/pages/Lakebox"));
 const SmartRouter = lazy(() => import("@/pages/SmartRouter"));
-const Presentations = lazy(() => import("@/pages/Presentations"));
+const Slides = lazy(() => import("@/pages/Slides"));
 
 const parseGuideOpen = (value: string): boolean => value !== "0";
 const serializeGuideOpen = (value: boolean): string => (value ? "1" : "0");
@@ -71,10 +71,10 @@ type RouteDef = {
 const docsUrl = (path: string): string =>
   new URL(path, defaultBrandContext.links.documentation).toString();
 
-const PRESENTATIONS_ROUTE: RouteDef = {
-  path: "/presentations",
-  label: "Presentations",
-  description: "Open presentations from the configured dbx-slides service",
+const SLIDES_ROUTE: RouteDef = {
+  path: "/slides",
+  label: "Slides",
+  description: "Open slides from the configured dbx-slides service",
   guide: {
     summary: "Select a deck and use the native dbx-slides editor. Mobile opens the viewer.",
     unlocks: ["HTTP-backed deck selection", "Native editor and viewer iframes"],
@@ -84,7 +84,7 @@ const PRESENTATIONS_ROUTE: RouteDef = {
     ],
     docs: [],
   },
-  element: <Presentations />,
+  element: <Slides />,
 };
 
 const BASE_ROUTES: RouteDef[] = [
@@ -651,7 +651,7 @@ const App = () => {
       },
       element: <Brand value={brandContext} onChange={setBrandContext} />,
     },
-    PRESENTATIONS_ROUTE,
+    SLIDES_ROUTE,
   ];
 
   return (

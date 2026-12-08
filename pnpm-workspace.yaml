@@ -11,7 +11,7 @@ packages:
   - packages/js/node/appkit-mastra
   - packages/js/node/appkit-memory
   - packages/js/node/appkit-model-gateway
-  - packages/js/node/appkit-presentation
+  - packages/js/node/appkit-slides
   - packages/js/node/appkit-tunnel
   - packages/js/node/appkit-web-search
   - packages/js/node/auth
@@ -45,12 +45,12 @@ packages:
   - packages/js/shared/mastra
   - packages/js/shared/model
   - packages/js/shared/model-gateway
-  - packages/js/shared/presentation
   - packages/js/shared/search
+  - packages/js/shared/slides
   - packages/js/ui/appkit
   - packages/js/ui/lakebox
   - packages/js/ui/mastra
-  - packages/js/ui/presentation
+  - packages/js/ui/slides
   - projen
 catalog:
   react: 19.3.1
@@ -82,6 +82,7 @@ catalog:
   cheerio: ^1.2.0
   concurrently: ^10.0.3
   fuse.js: ^7.4.2
+  get-port: ^7.2.0
   eventsource-parser: ^4.1.3
   hyparquet: 1.31.5
   marked: ^18.0.5

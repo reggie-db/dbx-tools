@@ -116,6 +116,23 @@ the scopes the app requires.
   and the shared options schema.
 - `@dbx-tools/auth-fetch/server` exports `startAuthProxyServer`.
 
+## Persistent listener tokens
+
+Use `loadOrCreateBearerTokenFile(path)` to load an existing nonempty bearer
+token or initialize a missing/empty file. Initialization uses a shared lock,
+rechecks the file under the lock, and publishes through an atomic staged
+rename. Tokens contain 32 random bytes encoded as base64url. Token files are
+repaired to mode `0600`; newly created parent directories use mode `0700`.
+
+Creation and update notices go to stderr without token contents. Pass
+`{ includePathInNotice: false }` as the second argument when startup logs must
+not disclose the file path. File errors propagate to the caller; sanitize them
+before exposing them through an application boundary.
+
+`createBearerToken()` generates a token without filesystem access.
+`listenerAccess({ allowLoopback: false, bearerToken })` requires a matching
+bearer token even on loopback.
+
 ## Debug logging
 
 Set `LOG_LEVEL=debug` to trace upstream classification, profile selection,

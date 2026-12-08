@@ -14,7 +14,6 @@ function fixture(description?: string) {
     scope: "fixture",
     outdir,
     packageRoots: ["packages"],
-    omitRelativePrefix: [],
     defaultTagMixins: false,
     github: false,
   });

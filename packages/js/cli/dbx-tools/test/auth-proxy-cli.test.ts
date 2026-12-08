@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import type { DatabricksFetchOptions } from "@dbx-tools/auth-fetch";
@@ -29,6 +32,24 @@ async function run(
 }
 
 describe("auth-proxy CLI", () => {
+  it("creates and reuses its bearer-token file through auth-fetch", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "dbx-tools-auth-proxy-token-"));
+    const path = join(directory, "nested", "token");
+    try {
+      const first = await run(["--bearer-token-file", path, "--no-allow-loopback"]);
+      const token = (await readFile(path, "utf8")).trim();
+      assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+      assert.equal(first.bearerToken, token);
+      assert.equal(first.allowLoopback, false);
+      assert.equal((await run(["--bearer-token-file", path])).bearerToken, token);
+      if (process.platform !== "win32") {
+        assert.equal((await stat(path)).mode & 0o777, 0o600);
+      }
+    } finally {
+      await rm(directory, { force: true, recursive: true });
+    }
+  });
+
   it("documents schema-derived flags without starting", () => {
     let started = false;
     const program = buildProgram("dbx auth-proxy", {

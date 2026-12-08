@@ -8,10 +8,10 @@ import type { PackageSpec } from "../package-spec.ts";
 /** CLI, UI, and demo package dependency and metadata specifications. */
 export const CLI_UI_PACKAGE_SPECS = [
   {
-    identifier: "ui-presentation",
+    identifier: "ui-slides",
     tag: "ui",
-    description: "Responsive iframe host and HTTP deck selector for external presentations",
-    workspaceDeps: ["shared-presentation"],
+    description: "Responsive iframe host and HTTP deck selector for external slides",
+    workspaceDeps: ["shared-slides"],
     catalogDeps: ["@databricks/appkit-ui", "lucide-react"],
   },
   {
@@ -163,7 +163,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "appkit-lakebox",
       "appkit-mastra",
       "appkit-memory",
-      "appkit-presentation",
+      "appkit-slides",
       "appkit-tunnel",
       "appkit-web-search",
       "core",
@@ -182,7 +182,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "ui",
       "ui-lakebox",
       "ui-mastra",
-      "ui-presentation",
+      "ui-slides",
       "tunnel",
     ],
     catalogDeps: ["@mastra/core", "lucide-react", "react-router-dom", "sharp", "tw-shimmer", "zod"],

@@ -29,13 +29,20 @@
 
 import {
   type AppKitApi,
+  ConfigurationError,
   createApp as appkitCreateApp,
   getExecutionContext,
   InitializationError,
   ServiceContext,
+  lakebase as nativeLakebase,
+  server as nativeServer,
 } from "@databricks/appkit";
 import { resolveProfile } from "@dbx-tools/auth";
 import { configUtils } from "@dbx-tools/core";
+import {
+  LakebaseCredentialsOptionsSchema,
+  type LakebaseCredentialsOptions,
+} from "@dbx-tools/shared-appkit";
 import { DEBUG_CAPTURE_PLUGIN_NAME } from "@dbx-tools/shared-appkit/debug";
 import { log, tieAbortSignal } from "@dbx-tools/shared-core";
 
@@ -51,6 +58,7 @@ import {
   lifecycleBridge,
   type ResolvedAppEnv,
 } from "./interceptor.ts";
+import { registerLakebaseCredentials } from "./lakebase-credentials.ts";
 import { applyLakebaseEnv, type LakebaseConnection } from "./lakebase-resolver.ts";
 import {
   provisionLakebaseAccess,
@@ -112,6 +120,11 @@ export type CreateAppConfig<T extends AppKitPlugins = AppKitPlugins> = Omit<
    * Mastra schemas and to DBX_TOOLS_APPKIT_LAKEBASE_PROVISION_TARGETS.
    */
   lakebaseProvisionTargets?: readonly LakebaseProvisionTarget[];
+  /**
+   * Serve app-owned Lakebase passwords behind a persistent broker bearer token.
+   * Requires native server() and lakebase() plugins; disabled when omitted.
+   */
+  lakebaseCredentials?: LakebaseCredentialsOptions;
   /**
    * Register AppKit browser debug-capture routes. `"auto"` (the default)
    * enables them only when `NODE_ENV` is `"development"`.
@@ -423,6 +436,24 @@ export function bootTrace(): BootTrace {
 export async function createApp<T extends AppKitPlugins>(
   config?: CreateAppConfig<T>,
 ): Promise<AppKitApi<T>> {
+  let lakebaseCredentials: LakebaseCredentialsOptions | undefined;
+  if (config?.lakebaseCredentials !== undefined) {
+    const parsed = LakebaseCredentialsOptionsSchema.safeParse(config.lakebaseCredentials);
+    if (!parsed.success) {
+      throw new ConfigurationError(
+        "lakebaseCredentials requires a nonempty bearerTokenFile path and no other options.",
+      );
+    }
+    lakebaseCredentials = parsed.data;
+    for (const required of [nativeServer(), nativeLakebase()]) {
+      const registered = config.plugins?.filter((entry) => entry.name === required.name);
+      if (registered?.length !== 1 || registered[0]?.plugin !== required.plugin) {
+        throw new ConfigurationError(
+          "lakebaseCredentials requires native server() and lakebase() plugins.",
+        );
+      }
+    }
+  }
   const boot = bootTrace();
   await boot.step("createApp: configureNativeHttpTelemetry", () =>
     configureNativeHttpTelemetry({ spanHook: stampHttpTraceUser }),
@@ -449,6 +480,7 @@ export async function createApp<T extends AppKitPlugins>(
   const appConfig = { ...config };
   delete appConfig.autoConfigure;
   delete appConfig.lakebaseProvisionTargets;
+  delete appConfig.lakebaseCredentials;
   delete appConfig.debug;
   delete appConfig.interceptor;
   // AppKit awaits plugin setup and `setup:complete`, then this hook, then the
@@ -462,6 +494,13 @@ export async function createApp<T extends AppKitPlugins>(
     await boot.step("appkit: onPluginsReady", async () => {
       const bound = await bindNativeTelemetryProvider();
       logger.debug("createApp: native telemetry provider binding", { bound });
+      if (lakebaseCredentials) {
+        // The plugin descriptors above establish this native API subset.
+        await registerLakebaseCredentials(
+          app as unknown as Parameters<typeof registerLakebaseCredentials>[0],
+          lakebaseCredentials,
+        );
+      }
       await onPluginsReady?.(app);
     });
     endListen = boot.begin("appkit: server start (listen)");

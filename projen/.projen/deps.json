@@ -1,6 +1,11 @@
 {
   "dependencies": [
     {
+      "name": "@types/bun",
+      "version": "1.4.5",
+      "type": "build"
+    },
+    {
       "name": "@types/node",
       "version": "^24.6.0",
       "type": "build"

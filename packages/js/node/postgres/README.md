@@ -79,6 +79,20 @@ does not replace that plugin. Add it when work needs connection-correct advisory
 locks or cross-instance `LISTEN`/`NOTIFY` delivery, capabilities the native
 Lakebase plugin does not provide.
 
+## Format a connection URI
+
+`connectionUri()` accepts concrete `pg` host, port, database, user, resolved
+password, and TLS fields. It percent-encodes credentials and the database name,
+and emits an explicit `sslmode=verify-full` or `sslmode=disable`.
+It does not acquire credentials, read environment defaults, or invoke password
+callbacks.
+
+Incomplete TCP targets, socket paths, names that cannot round-trip through pg's
+URI parser, custom TLS configuration, and
+`rejectUnauthorized: false` are rejected. A portable URI cannot preserve every
+Node TLS option, and `sslmode=require` has driver-dependent verification
+semantics. Use structured driver configuration for those cases.
+
 ## Advisory locks
 
 ```ts
