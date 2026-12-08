@@ -3,4 +3,4 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/presentation-engine-schema";
-export const PACKAGE_VERSION = "0.11.40";
+export const PACKAGE_VERSION = "0.11.41";
