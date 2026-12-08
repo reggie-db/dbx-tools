@@ -68,6 +68,10 @@ normalized to mode `0755` and must report an acceptable version before it is
 atomically moved into place. The final renamed path runs the same validation
 again before returning.
 
+Package-mode installation preserves relative symbolic links verbatim. This
+keeps package-local executable wrappers and dependency links portable after the
+temporary extraction directory is removed.
+
 Every candidate runs with `--version` before it is accepted. Set
 `versionArgument` for a different argument and `minVersion` to require a partial
 or complete numeric floor such as `1`, `1.2`, or `1.3.5`. The default parser

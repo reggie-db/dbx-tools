@@ -194,8 +194,7 @@
     "packages/js/ui/presentation",
     "projen",
     "vendor/turboslide-engine/browser",
-    "vendor/turboslide-engine/schema",
-    "vendor/turboslide-engine/server"
+    "vendor/turboslide-engine/schema"
   ],
   "catalog": {
     "react": "19.3.1",

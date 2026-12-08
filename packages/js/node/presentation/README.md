@@ -1,14 +1,28 @@
 # @dbx-tools/presentation
 
-Node-only presentation storage and engine integration. `PresentationStore` currently supports scoped create, inspect, native mutation preview/apply/undo, and structural validation. It stores immutable document candidates in the host's `FileSystem` and coordinates accepted heads and request IDs in Postgres. Browser code imports `@dbx-tools/shared-presentation`, never this package or the server engine artifact.
+Node-only presentation storage and engine integration. `PresentationStore` currently supports scoped create, inspect, native mutation preview/apply/undo, and structural validation. It stores immutable document candidates in the host's `FileSystem` and coordinates accepted heads and request IDs in Postgres. Browser code imports `@dbx-tools/shared-presentation`, never this package or the native engine runtime.
+
+```ts
+import { createPresentationFiles } from "@dbx-tools/presentation";
+
+const presentations = createPresentationFiles({
+  deckDirectory: "/srv/presentations/company-brief",
+  cwd: "/srv/app",
+});
+const saved = await presentations.list();
+```
 
 `createPresentationFiles(source)` reads a host-selected native saved-deck
-collection and builds fresh HTML or PDF using the packaged native engine.
+collection and builds fresh HTML or PDF using the pinned dbx-slides release.
 `find(id)` validates the saved reference and resolves collection containment
 before rendering. Export output uses a temporary directory removed after the
-file is read. It does not initialize a revision store, create a database pool,
-or copy a saved deck into another persistence model. The AppKit presentation
-plugin composes these native file capabilities with authentication and tools.
+file is read. Importing the package and creating the file adapter do not install
+the engine. The first native operation lazily installs or reuses the release in
+the shared versioned executable cache through `@dbx-tools/core` `bin.ensure()`.
+Hosts may supply `source.executable` for a managed development checkout. The
+adapter does not initialize a revision store, create a database pool, or copy a
+saved deck into another persistence model. The AppKit presentation plugin
+composes these native file capabilities with authentication and tools.
 
 ## Initialize durable storage
 
@@ -45,11 +59,21 @@ Durable adapters must provide complete writes and read-after-write visibility. G
 
 Published content is immutable and checksum-verified. The current implementation does not run automatic retention or collection: unreachable candidates remain until reference-checked recovery and garbage collection are implemented. A lost commit acknowledgment is recovered through the scoped request record; incomplete filesystem writes and integrity mismatches fail without changing the accepted head.
 
-The native engine artifacts are pinned under `vendor/turboslide-engine`. Runtime imports need no scratch checkout, Turboslide process, Studio, local deck watcher, account, room service, or CLI installation. See `scripts/presentation-engine/README.md` for the source pin, patch, licensing, and package boundaries. Durable and explicitly volatile host modes remain distinct.
+The browser and schema engine artifacts remain pinned under
+`vendor/turboslide-engine`. Native CLI, export, resources, contracts, and skills
+come from the independently released dbx-slides archive and are installed only
+on first presentation use. See `scripts/presentation-engine/README.md` for the
+source pin, licensing, and package boundaries. Durable and explicitly volatile
+host modes remain distinct.
 
 ## Export capabilities
 
-Hosts declare export support in `runtime.renderers` before registration. Native bundles and self-contained HTML are always available from the packaged document/runtime code. Editable PowerPoint requires the packaged server engine. PDF additionally requires an already managed browser supplied by the host. The presentation package never downloads a browser, CLI, office suite, font, or artwork at request time.
+Hosts declare export support in `runtime.renderers` before registration. Native
+bundles and self-contained HTML are always available from the packaged
+document/runtime code. Editable PowerPoint and PDF use the pinned dbx-slides
+release. PDF additionally requires an already managed browser supplied by the
+host. The presentation package never downloads a browser, office suite, or
+host-owned artwork.
 
 An unavailable PDF browser or PowerPoint renderer disables only that format. Document editing, validation, native bundles, and HTML remain available. Brand resolution reports missing or export-ineligible fonts and requires an explicit substitute; exports must not claim embedded or matching typography when the selected font cannot be used.
 

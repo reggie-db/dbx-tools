@@ -28,7 +28,6 @@
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/presentation-engine-schema": "workspace:*",
-    "@dbx-tools/presentation-engine-server": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
     "@dbx-tools/shared-fs": "workspace:*",
     "@dbx-tools/shared-presentation": "workspace:*",

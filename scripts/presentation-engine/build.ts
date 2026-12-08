@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile, mkdir, copyFile, cp } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, mkdir, copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 
@@ -11,7 +11,6 @@ const sourceOption = process.argv.indexOf("--source");
 const suppliedSource = sourceOption < 0 ? undefined : process.argv[sourceOption + 1];
 const groupOption = process.argv.indexOf("--group");
 const selectedGroup = groupOption < 0 ? undefined : process.argv[groupOption + 1];
-const runtimeResourcesDirectory = "resources";
 
 function run(command: string, args: string[], cwd?: string): string {
   const result = spawnSync(command, args, {
@@ -43,11 +42,6 @@ try {
     run("git", ["checkout", "--quiet", SOURCE_REVISION], source);
   }
   run(
-    "git",
-    ["apply", resolve(import.meta.dir, "patches/0001-injected-render-resources.patch")],
-    source,
-  );
-  run(
     process.execPath,
     [
       "install",
@@ -57,17 +51,9 @@ try {
       "@turboslide/render",
       "--filter",
       "@turboslide/viewer",
-      "--filter",
-      "@turboslide/export",
-      "--filter",
-      "@turboslide/cli",
     ],
     source,
   );
-  const viewerEntry = join(source, "dbx-viewer.ts");
-  await writeFile(viewerEntry, (await readFile(resolve(import.meta.dir, "viewer-entry.ts.txt"), "utf8"))
-    .replaceAll("__DBX_RUNTIME_RESOURCES__", runtimeResourcesDirectory));
-
   const groups = [
     {
       name: "schema",
@@ -93,25 +79,6 @@ try {
         "@dbx-tools/presentation-engine-schema": version,
         react: "^19.0.0",
         "react-dom": "^19.0.0",
-      },
-      external: [] as string[],
-    },
-    {
-      name: "server",
-      target: "bun" as const,
-      entries: [
-        "export/src/pptx/build.ts",
-        "export/src/scene/extract.ts",
-        "export/src/pdf/build.ts",
-      ],
-      dependencies: {
-        dompurify: "3.4.16",
-        jsdom: "26.1.0",
-        jszip: "3.10.2",
-        "playwright-core": "1.62.1",
-        pptxgenjs: "4.0.1",
-        sharp: "0.35.5",
-        zod: "4.6.7",
       },
       external: [] as string[],
     },
@@ -142,51 +109,7 @@ try {
     if (!result.success) {
       throw new Error(`${group.name} bundle failed: ${result.logs.map(String).join("\n")}`);
     }
-    if (group.name === "server") {
-      const resources = join(output, "dist", runtimeResourcesDirectory);
-      for (const asset of [
-        "theme/src/gt-ink-paper",
-        "theme/assets",
-        "fonts/assets",
-      ]) {
-        const destination = join(resources, asset);
-        await mkdir(resolve(destination, ".."), { recursive: true });
-        await cp(join(source, "packages", asset), destination, { recursive: true });
-      }
-      await mkdir(join(resources, "fonts/src"), { recursive: true });
-      await copyFile(join(source, "packages/fonts/src/inter.css"), join(resources, "fonts/src/inter.css"));
-      const viewerResult = await Bun.build({
-        entrypoints: [viewerEntry],
-        outdir: join(output, "dist"),
-        target: "node",
-        format: "esm",
-        minify: true,
-        external: Object.keys(group.dependencies),
-        naming: "viewer.[ext]",
-      });
-      if (!viewerResult.success) {
-        throw new Error(`server viewer bundle failed: ${viewerResult.logs.map(String).join("\n")}`);
-      }
-      await copyFile(
-        join(source, "packages/viewer/standalone/runtime.ts"),
-        join(output, "dist/runtime.ts"),
-      );
-      const mcpResult = await Bun.build({
-        entrypoints: [join(source, "apps/cli/src/main.ts")],
-        outdir: join(output, "dist"),
-        target: "bun",
-        format: "esm",
-        minify: true,
-        external: Object.keys(group.dependencies),
-        naming: "mcp.[ext]",
-        banner: `import { fileURLToPath as dbxResourcePath } from "node:url"; process.env.TURBOSLIDE_PACKAGES_DIR ??= dbxResourcePath(new URL("./${runtimeResourcesDirectory}/", import.meta.url));`,
-      });
-      if (!mcpResult.success) {
-        throw new Error(`server MCP bundle failed: ${mcpResult.logs.map(String).join("\n")}`);
-      }
-    }
-    const outputPrefix =
-      group.name === "schema" ? "schema/src/" : group.name === "server" ? "export/src/" : "";
+    const outputPrefix = group.name === "schema" ? "schema/src/" : "";
     if (group.name === "schema") {
       const typeConfig = join(source, "packages/schema/dbx-library-types.json");
       try {
@@ -258,8 +181,6 @@ export declare function Editor(props: EditorProps): ReactNode;
       ]),
     );
     if (group.name === "browser") exports["./editor.css"] = "./dist/viewer/src/Editor.css";
-    if (group.name === "server") exports["./mcp"] = "./dist/mcp.js";
-    if (group.name === "server") exports["./viewer"] = "./dist/viewer.js";
     await writeFile(
       join(output, "package.json"),
       `${JSON.stringify(

@@ -8,8 +8,8 @@ exports in an authenticated AppKit application.
 `presentation()` is a native AppKit plugin. It serves the saved-deck catalog,
 isolated HTML viewer, and PDF export; discovers the full native Turboslide MCP
 toolset; and exposes it through `plugins.presentation.toolkit()`. It closes its
-native MCP client and shuts down the owned sidecar process tree during AppKit
-shutdown. No separate process manager or user service is installed.
+native MCP client during AppKit shutdown. No separate process manager or user
+service is installed.
 
 ```ts
 import { createApp, server } from "@databricks/appkit";
@@ -38,7 +38,6 @@ await createApp({
       source: {
         deckDirectory: "/srv/presentations/company-brief",
         cwd: "/srv/app",
-        projectDirectory: "/srv/turboslide",
       },
       pagePath: "/presentations",
     }),
@@ -61,16 +60,21 @@ mode only opens a link, and a call without a conversation id never changes the
 editing target.
 
 Selected-deck calls use Mastra's native MCPClient with the selected deck in its
-connection URL. The plugin reuses the native tool definitions discovered at
-startup, opens only the requested tool's native connection, and disconnects it
-after each call, including failures. Only selected identifiers are retained in
-a bounded process-memory cache; there is no shared mutable active deck or
-connection pool.
+stdio arguments or external connection URL. The plugin reuses the native tool
+definitions discovered at startup, opens only the requested tool's native
+connection, and disconnects it after each call, including failures. Only
+selected identifiers are retained in a bounded process-memory cache; there is
+no shared mutable active deck or connection pool.
 
-Prefer native layout-based slide creation and targeted block updates over
-whole-slide replacement when either can make the requested change. The native
-replacement contracts can be large; deferred discovery loads them unchanged,
-not as reduced-validation summaries.
+Prefer native layout-based slide creation and targeted block updates when they
+fit the requested change. When the model already has a complete slide,
+`deck_insert_slide` accepts it in one revision-safe call. `deck_update_slide`
+accepts multiple mutations for one slide under one base revision, so related
+edits remain one atomic native write rather than parallel writes against stale
+state. The packaged native MCP preserves its draft-7 schema marker and uses
+references for repeated input definitions; Mastra hydrates those large schemas
+without changing their validation contract. Deferred discovery still loads the
+selected contract unchanged, not as a reduced-validation summary.
 
 The configured native collection is shared by authenticated callers of this
 application. Use a collection appropriate for that access boundary; this mode
@@ -79,19 +83,18 @@ context. Presentation tool calls run directly without an additional approval
 gate. Registering a Mastra sibling also registers the full native MCP proxy under
 `presentation`.
 
-With `source.projectDirectory`, the plugin starts the native Turboslide Studio
-server on an OS-selected available loopback port and connects through Mastra's
-native `MCPClient` Streamable HTTP support. The sidecar uses the checkout's native
-Vite configuration and `/mcp?deck=<id>` endpoint. The plugin never binds to the
-user's existing Studio port. Native startup failure and AppKit shutdown both
-call `@dbx-tools/core`'s process-tree shutdown on the owned child.
+By default the plugin lazily installs or reuses the pinned dbx-slides archive
+through `@dbx-tools/core` `bin.ensure()` and connects to its `mcp` command with
+Mastra's native stdio support. Package import and routine builds do not acquire
+the engine. A host-managed `source.executable` keeps the same stdio path for a
+development checkout without adding another installer or process manager.
 
 To connect an already managed native MCP endpoint instead, pass the SDK's
 Streamable HTTP connection configuration directly as `mcp: { url: new URL("https://slides.example/mcp?deck=company-brief") }`.
 Its native request headers, authentication, protocol selection, and cancellation
-remain owned by Mastra. A checkout or explicit Streamable HTTP connection is
-required; the plugin never falls back to a stdio MCP process. The packaged CLI
-is used only for saved-file catalog, viewer, and export operations.
+remain owned by Mastra. The explicit HTTP connection bypasses local executable
+acquisition for MCP discovery, while saved-file catalog and export operations
+still use `source.executable` or the pinned lazy release.
 
 Progress tracking is enabled in the native MCP client, and HTTP-connected tools
 are marked for direct streaming execution rather than Code Mode. Native progress

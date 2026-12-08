@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
 import { spawn } from "@dbx-tools/core";
 import {
   PresentationReferenceSchema,
@@ -5,19 +8,11 @@ import {
   type PresentationFileFormat,
   type SavedPresentation,
 } from "@dbx-tools/shared-presentation";
-import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
-
-/** Packaged native CLI entrypoint used when a host does not supply another checkout. */
-export const PRESENTATION_MCP_EXECUTABLE = fileURLToPath(
-  import.meta.resolve("@dbx-tools/presentation-engine-server/mcp"),
-);
+import { ensurePresentationEngine } from "./engine.ts";
 
 /** Native Turboslide executable and the saved-deck collection it operates on. */
 export interface PresentationFileSource {
-  /** Optional native CLI override; otherwise the packaged server artifact is used. */
+  /** Optional native CLI override; otherwise the pinned dbx-slides release is resolved lazily. */
   readonly executable?: string;
   /** Existing default deck within the saved-deck collection. */
   readonly deckDirectory: string;
@@ -25,13 +20,13 @@ export interface PresentationFileSource {
   readonly cwd: string;
   /** Optional host-managed Chromium executable for native PDF export. */
   readonly chromeExecutable?: string;
-  /** Optional native checkout containing host-authored font, theme, and viewer resources. */
-  readonly projectDirectory?: string;
+  /** Optional home directory containing the shared versioned engine cache. */
+  readonly engineHomeDirectory?: string;
   /** Finite subprocess timeout in milliseconds; defaults to three minutes. */
   readonly timeoutMs?: number;
 }
 
-/** Read the native catalog and build files with the same CLI used by the MCP sidecar. */
+/** Read the native catalog and build files with the same CLI used by the MCP connection. */
 export function createPresentationFiles(source: PresentationFileSource) {
   const timeout = source.timeoutMs ?? 180_000;
   if (!Number.isSafeInteger(timeout) || timeout <= 0) {
@@ -41,10 +36,16 @@ export function createPresentationFiles(source: PresentationFileSource) {
   const env = {
     ...process.env,
     ...(source.chromeExecutable ? { TURBOSLIDE_CHROME: source.chromeExecutable } : {}),
-    ...(source.projectDirectory ? { TURBOSLIDE_PROJECT_DIR: source.projectDirectory } : {}),
   };
-  const run = (args: string[], signal?: AbortSignal) =>
-    spawn(process.execPath, [source.executable ?? PRESENTATION_MCP_EXECUTABLE, ...args, "--json"], {
+  let executable: Promise<string> | undefined;
+  const resolveExecutable = () =>
+    (executable ??= source.executable
+      ? Promise.resolve(source.executable)
+      : ensurePresentationEngine({ homeDirectory: source.engineHomeDirectory }).then(
+          ({ path }) => path,
+        ));
+  const run = async (args: string[], signal?: AbortSignal) =>
+    spawn(await resolveExecutable(), [...args, "--json"], {
       cwd: source.cwd,
       stdin: "ignore",
       stdout: "capture",
@@ -68,30 +69,23 @@ export function createPresentationFiles(source: PresentationFileSource) {
     if (!directory.startsWith(`${root}${sep}`)) return undefined;
     return saved;
   };
-  const render = async (saved: SavedPresentation, format: PresentationFileFormat, signal?: AbortSignal) => {
+  const render = async (
+    saved: SavedPresentation,
+    format: PresentationFileFormat,
+    signal?: AbortSignal,
+  ) => {
     signal?.throwIfAborted();
     PresentationReferenceSchema.shape.id.parse(saved.id);
     const root = await realpath(decksDirectory);
     const deck = await realpath(resolve(decksDirectory, saved.id));
-    if (!deck.startsWith(`${root}${sep}`)) throw new Error("Saved presentation is outside its collection.");
+    if (!deck.startsWith(`${root}${sep}`)) {
+      throw new Error("Saved presentation is outside its collection.");
+    }
     const directory = await mkdtemp(join(tmpdir(), "dbx-presentation-file-"));
     try {
       if (format === "html") {
         const output = join(directory, "presentation.html");
-        await spawn("node", [
-          fileURLToPath(import.meta.resolve("@dbx-tools/presentation-engine-server/viewer")),
-          deck,
-          output,
-        ], {
-          cwd: source.cwd,
-          stdin: "ignore",
-          stdout: "capture",
-          stderr: "capture",
-          check: true,
-          timeout,
-          signal,
-          env,
-        });
+        await run(["build", "--deck", deck, "--out", output], signal);
         return await readFile(output);
       }
       await run(["export", "pdf", "--deck", deck, "--out", directory], signal);

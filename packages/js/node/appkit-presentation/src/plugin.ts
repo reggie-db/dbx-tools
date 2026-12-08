@@ -1,4 +1,7 @@
 /** AppKit presentation hosting and native MCP tool discovery. */
+import { randomUUID } from "node:crypto";
+import { access, cp, mkdir } from "node:fs/promises";
+import { basename, dirname, resolve } from "node:path";
 import {
   defineManifest,
   getCurrentActorId,
@@ -9,12 +12,25 @@ import {
   type IAppRouter,
 } from "@databricks/appkit";
 import type { AgentToolDefinition, ToolProvider } from "@databricks/appkit/beta";
-import { instance, requestUserId, responseAbortSignal, STREAMING_TOOL_META_KEY, type AgentToolExecutionContext, type HeaderBearing } from "@dbx-tools/appkit";
-import { attributedUserId, filesystems, mastra, type MastraFileSystemAdapter, type MastraTools } from "@dbx-tools/appkit-mastra";
+import {
+  instance,
+  requestUserId,
+  responseAbortSignal,
+  STREAMING_TOOL_META_KEY,
+  type AgentToolExecutionContext,
+  type HeaderBearing,
+} from "@dbx-tools/appkit";
+import {
+  attributedUserId,
+  filesystems,
+  mastra,
+  type MastraFileSystemAdapter,
+  type MastraTools,
+} from "@dbx-tools/appkit-mastra";
 import { closeCache, createCache } from "@dbx-tools/cache";
-import { spawn, type ChildProcessResult } from "@dbx-tools/core";
 import {
   createPresentationFiles,
+  ensurePresentationEngine,
   type PresentationFileSource,
   type PresentationRuntime,
 } from "@dbx-tools/presentation";
@@ -28,15 +44,14 @@ import {
   PresentationOpenSchema,
   presentationPageUrl,
 } from "@dbx-tools/shared-presentation";
-import { poll } from "@dbx-tools/shared-core";
-import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY, RequestContext } from "@mastra/core/request-context";
+import {
+  MASTRA_RESOURCE_ID_KEY,
+  MASTRA_THREAD_ID_KEY,
+  RequestContext,
+} from "@mastra/core/request-context";
 import { standardSchemaToJSONSchema } from "@mastra/core/schema";
 import { createTool, type Tool } from "@mastra/core/tools";
 import { MCPClient, type MastraMCPServerDefinition, type ProgressHandler } from "@mastra/mcp";
-import { randomUUID } from "node:crypto";
-import { access, cp, mkdir } from "node:fs/promises";
-import { dirname, basename, resolve } from "node:path";
-import getPort from "get-port";
 
 /** Host configuration for one authenticated native presentation collection. */
 export interface PresentationPluginConfig extends BasePluginConfig {
@@ -51,6 +66,13 @@ export interface PresentationPluginConfig extends BasePluginConfig {
 }
 
 const NATIVE_SERVER_KEY = "turboslide";
+type PresentationHttpConnection = Extract<MastraMCPServerDefinition, { url: URL }>;
+
+function isHttpConnection(
+  connection: MastraMCPServerDefinition,
+): connection is PresentationHttpConnection {
+  return connection.url instanceof URL;
+}
 
 /** Mount saved presentations and expose the complete native MCP through AppKit tools. */
 export class PresentationPlugin extends Plugin<PresentationPluginConfig> implements ToolProvider {
@@ -65,9 +87,8 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
   private client: MCPClient | undefined;
   private nativeTools: Awaited<ReturnType<MCPClient["listToolsets"]>>[string] = {};
   private nativeDefinitions: Awaited<ReturnType<MCPClient["listToolDefinitions"]>>[string] = {};
-  private connection: PresentationPluginConfig["mcp"];
+  private connection: MastraMCPServerDefinition | undefined;
   private savedFiles: ReturnType<typeof createPresentationFiles> | undefined;
-  private sidecar: ChildProcessResult | undefined;
   private readonly startup = new AbortController();
   private readonly selections = createCache({ maxEntries: 256, useClone: false });
   private readonly progressSinks = new Map<
@@ -102,11 +123,7 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
     }
     this.savedFiles = createPresentationFiles(source);
     try {
-      if (!this.config.mcp && !source.projectDirectory) {
-        throw new Error("Presentations require a native streaming MCP URL or a Turboslide project directory.");
-      }
-      const connection = this.config.mcp ?? await this.startStudio(source);
-      if (!connection.url) throw new Error("Presentations require a native Streamable HTTP MCP endpoint.");
+      const connection = this.config.mcp ?? (await this.localConnection(source));
       this.connection = {
         ...connection,
         protocolVersion: connection.protocolVersion ?? "legacy",
@@ -128,12 +145,20 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
         throw new Error("The presentation MCP did not advertise any tools.");
       }
       this.nativeDefinitions = definitions;
-      const native = Object.fromEntries(await Promise.all(
-        Object.entries(definitions).map(async ([name, definition]) => [
-          name,
-          await this.client!.toolFromDefinition({ serverName: NATIVE_SERVER_KEY, definition }),
-        ] as const),
-      ));
+      const native = Object.fromEntries(
+        await Promise.all(
+          Object.entries(definitions).map(
+            async ([name, definition]) =>
+              [
+                name,
+                await this.client!.toolFromDefinition({
+                  serverName: NATIVE_SERVER_KEY,
+                  definition,
+                }),
+              ] as const,
+          ),
+        ),
+      );
       for (const tool of Object.values(native)) {
         tool.mcp = {
           ...tool.mcp,
@@ -162,13 +187,7 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
       this.nativeDefinitions = {};
       this.connection = undefined;
       this.progressSinks.clear();
-      const sidecar = this.sidecar;
-      this.sidecar = undefined;
-      try {
-        await closeCache(this.selections);
-      } finally {
-        await sidecar?.shutdown();
-      }
+      await closeCache(this.selections);
     }
   }
 
@@ -234,13 +253,25 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
       if (selected && definition) {
         const connection = this.connection;
         if (!connection) throw new Error("Presentation plugin setup has not completed.");
-        const url = new URL(connection.url);
-        url.searchParams.set("deck", selected);
+        const selectedConnection: MastraMCPServerDefinition = isHttpConnection(connection)
+          ? (() => {
+              const url = new URL(connection.url);
+              url.searchParams.set("deck", selected);
+              return { ...connection, url };
+            })()
+          : {
+              ...connection,
+              args: [
+                "mcp",
+                "--deck",
+                resolve(dirname(this.requireSource().deckDirectory), selected),
+              ],
+            };
         selectedClient = new MCPClient({
           id: `presentation-call-${progressToken}`,
           registerProcessHooks: false,
           timeout: connection.timeout,
-          servers: { [NATIVE_SERVER_KEY]: { ...connection, url } },
+          servers: { [NATIVE_SERVER_KEY]: selectedConnection },
         });
         tool = await selectedClient.toolFromDefinition({
           serverName: NATIVE_SERVER_KEY,
@@ -293,8 +324,14 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
         try {
           const contents = await files.render(saved, format.data, signal);
           res.setHeader("Cache-Control", "no-store");
-          res.setHeader("Content-Type", format.data === "html" ? "text/html; charset=utf-8" : "application/pdf");
-          res.setHeader("Content-Disposition", `${format.data === "html" ? "inline" : "attachment"}; filename="${saved.id}.${format.data}"`);
+          res.setHeader(
+            "Content-Type",
+            format.data === "html" ? "text/html; charset=utf-8" : "application/pdf",
+          );
+          res.setHeader(
+            "Content-Disposition",
+            `${format.data === "html" ? "inline" : "attachment"}; filename="${saved.id}.${format.data}"`,
+          );
           res.setHeader("X-Content-Type-Options", "nosniff");
           if (format.data === "html") {
             res.setHeader("Content-Security-Policy", "sandbox allow-scripts allow-downloads");
@@ -302,7 +339,9 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
           res.send(contents);
         } catch {
           if (signal.aborted) return;
-          res.status(500).json({ error: `Could not export this presentation as ${format.data.toUpperCase()}.` });
+          res
+            .status(500)
+            .json({ error: `Could not export this presentation as ${format.data.toUpperCase()}.` });
         }
       },
     });
@@ -332,7 +371,12 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
         const key = this.selectionKey(identity, context?.requestContext?.get(MASTRA_THREAD_ID_KEY));
         if (mode === "edit" && key) await this.selections.set(key, saved.id);
         return {
-          content: [{ type: "text" as const, text: `Opened ${saved.title}. [Open presentation](${result.href})` }],
+          content: [
+            {
+              type: "text" as const,
+              text: `Opened ${saved.title}. [Open presentation](${result.href})`,
+            },
+          ],
           structuredContent: result,
         };
       },
@@ -357,67 +401,19 @@ export class PresentationPlugin extends Plugin<PresentationPluginConfig> impleme
     return this.config.source;
   }
 
-  private async startStudio(
+  private async localConnection(
     source: PresentationFileSource,
-  ): Promise<Extract<MastraMCPServerDefinition, { url: URL }>> {
-    const port = await getPort({ host: "127.0.0.1", port: 0 });
-    const studio = resolve(source.projectDirectory!, "apps/studio");
-    const url = new URL(`http://127.0.0.1:${port}/mcp`);
-    url.searchParams.set("deck", basename(source.deckDirectory));
-    const sidecar = spawn("node", [
-      resolve(studio, "node_modules/vite/bin/vite.js"),
-      "dev",
-      studio,
-      "--config",
-      resolve(studio, "vite.config.ts"),
-      "--host",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--strictPort",
-    ], {
-      cwd: source.projectDirectory,
-      stdin: "ignore",
-      stdout: "capture",
-      stderr: "capture",
-      env: {
-        ...process.env,
-        TURBOSLIDE_PROJECT_DIR: source.projectDirectory,
-        ...(source.chromeExecutable ? { TURBOSLIDE_CHROME: source.chromeExecutable } : {}),
-      },
-    });
-    this.sidecar = sidecar;
-    const ready = async (): Promise<void> => {
-      for await (const listening of poll(async ({ signal }) => {
-        let response: Response;
-        try {
-          response = await fetch(url, {
-            headers: { Accept: "application/json, text/event-stream" },
-            signal,
-          });
-        } catch (error) {
-          signal.throwIfAborted();
-          if (error instanceof TypeError) return false;
-          throw error;
-        }
-        await response.body?.cancel();
-        if (response.status === 400 || response.status === 405 || response.ok) return true;
-        throw new Error(`Native presentation MCP startup returned HTTP ${response.status}.`);
-      }, {
-        intervalMs: 100,
-        timeoutMs: source.timeoutMs ?? 180_000,
-        signal: this.startup.signal,
-      })) {
-        if (listening) return;
-      }
+  ): Promise<MastraMCPServerDefinition> {
+    const command =
+      source.executable ??
+      (await ensurePresentationEngine({ homeDirectory: source.engineHomeDirectory })).path;
+    return {
+      command,
+      args: ["mcp", "--deck", source.deckDirectory],
+      cwd: source.cwd,
+      stderr: "pipe",
+      ...(source.chromeExecutable ? { env: { TURBOSLIDE_CHROME: source.chromeExecutable } } : {}),
     };
-    await Promise.race([
-      ready(),
-      Promise.resolve(sidecar).then((result) => {
-        throw new Error(`Native presentation sidecar exited (${result.exitCode}): ${result.stderr}`);
-      }),
-    ]);
-    return { url, protocolVersion: "legacy" };
   }
 }
 

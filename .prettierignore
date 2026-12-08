@@ -595,4 +595,3 @@ packages/js/ui/presentation/index*.ts
 projen/index*.ts
 vendor/turboslide-engine/schema/index*.ts
 vendor/turboslide-engine/browser/index*.ts
-vendor/turboslide-engine/server/index*.ts

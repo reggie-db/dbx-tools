@@ -4,6 +4,7 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/presentation";
 export const PACKAGE_VERSION = "0.11.36";
+export * as engine from "./src/engine.ts";
 export * as execution from "./src/execution.ts";
 export * as formats from "./src/formats.ts";
 export * as operations from "./src/operations.ts";
@@ -11,6 +12,8 @@ export * as resources from "./src/resources.ts";
 export * as runtime from "./src/runtime.ts";
 export * as savedFiles from "./src/saved-files.ts";
 export * as store from "./src/store.ts";
+export { PRESENTATION_ENGINE_NAME, PRESENTATION_ENGINE_TAG, PRESENTATION_ENGINE_REVISION, ensurePresentationEngine } from "./src/engine.ts";
+export type { PresentationEngineOptions } from "./src/engine.ts";
 export { withPresentationDeadline, PresentationExportExecutor, observePresentationExport } from "./src/execution.ts";
 export type { DisposableExportScratch, PresentationObservedExport } from "./src/execution.ts";
 export { PresentationNativeBundleSchema, exportPresentationNativeBundle, importPresentationNativeBundle, exportPresentationHtml, exportPresentationFormat } from "./src/formats.ts";
@@ -21,6 +24,6 @@ export { PresentationResourceStore } from "./src/resources.ts";
 export type { PresentationResourceKind, PresentationResourceReference } from "./src/resources.ts";
 export { validatePresentationHostConfig, validatePresentationRuntime } from "./src/runtime.ts";
 export type { PresentationRendererCapabilities, PresentationRuntime, PresentationVolatileConfig, PresentationHostConfig, PresentationLimits } from "./src/runtime.ts";
-export { PRESENTATION_MCP_EXECUTABLE, createPresentationFiles } from "./src/saved-files.ts";
+export { createPresentationFiles } from "./src/saved-files.ts";
 export type { PresentationFileSource } from "./src/saved-files.ts";
 export { provisionPresentationStore, initializePresentationStore, PresentationStore } from "./src/store.ts";

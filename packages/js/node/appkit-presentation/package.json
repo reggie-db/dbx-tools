@@ -29,13 +29,11 @@
     "@dbx-tools/appkit": "workspace:*",
     "@dbx-tools/appkit-mastra": "workspace:*",
     "@dbx-tools/cache": "workspace:*",
-    "@dbx-tools/core": "workspace:*",
     "@dbx-tools/presentation": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
     "@dbx-tools/shared-presentation": "workspace:*",
     "@mastra/core": "catalog:",
     "@mastra/mcp": "catalog:",
-    "get-port": "^7.1.0",
     "zod": "catalog:"
   },
   "main": "index.ts",

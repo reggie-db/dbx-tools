@@ -1,27 +1,29 @@
 ---
-status: investigating
+status: done
 created: 2026-12-07
+closed: 2026-12-08
 severity: high
-specs:
-  - packages/js/node/appkit-mastra/README.md
-  - packages/js/node/appkit-presentation/README.md
+specs: [packages/js/node/appkit-presentation/README.md]
 decisions: none
 ---
 
 # Presentation tool discovery and large input schemas
 
-## Current state
+## Outcome
 
-The Mastra integration advertises the native names and descriptions, returns up
-to ten search suggestions by default, and loads only explicitly selected tools.
-Selection preserves each tool's original input schema. Conversation-scoped
-presentation selection also lets an agent create and edit a separate saved deck
-without overwriting the configured default.
+The independently released dbx-slides `v2026.12.8-dbx.1` MCP preserves the
+draft-7 marker on input and output schemas and uses Zod's native reference reuse
+for repeated input definitions. Mastra hydrates the large presentation
+contracts without tuple compilation errors, and the reference-based inputs
+remain materially smaller without dropping fields or weakening validation.
 
-Large individual native input schemas remain an upstream limitation. Automatic
-loading of ten search matches is not safe for this catalog. Existing
-conversations can retain tools loaded by earlier searches; changing discovery
-configuration does not erase those messages.
+The release regression test lazily installs the published archive through
+`@dbx-tools/core` `bin.ensure()`, starts its native MCP over stdio, round-trips
+the wire definitions through `MCPClient.toolFromDefinition`, validates a
+complete `deck_insert_slide`, rejects an extra root key, and executes two
+`deck_update_slide` mutations in one revision-safe call. The resulting slide
+contains both changes at revision 1. No presentation-specific or shared chat
+step budget changed.
 
 ## Observed failure
 
@@ -43,13 +45,13 @@ Sizes are compact serialized JSON character counts, including the dialect
 marker. The reference sizes remain unchanged through native MCP cached-tool
 hydration and Mastra's `standardSchemaToJSONSchema` input conversion.
 
-| Native input | Default inline export | `reused: "ref"` export |
-| --- | ---: | ---: |
-| `deck_create` | 745 | 810 |
-| `deck_insert_slide` | 392,333 | 138,392 |
-| `deck_update_slide` | 534,430 | 155,057 |
-| `deck_insert_block` | 268,456 | 111,778 |
-| `deck_assist_accept` | 535,374 | 155,912 |
+| Native input         | Default inline export | `reused: "ref"` export |
+| -------------------- | --------------------: | ---------------------: |
+| `deck_create`        |                   745 |                    810 |
+| `deck_insert_slide`  |               392,333 |                138,392 |
+| `deck_update_slide`  |               534,430 |                155,057 |
+| `deck_insert_block`  |               268,456 |                111,778 |
+| `deck_assist_accept` |               535,374 |                155,912 |
 
 The experiment changes only the public `z.toJSONSchema` option
 `reused: "ref"`, retaining `target: "draft-7"`, `io: "input"`, and
@@ -84,18 +86,24 @@ failures in the native hydration probe. Reference-based deduplication alone,
 with the marker still stripped, does not. This is an upstream MCP export fix,
 not a reason to relax tool validation or replace the native client.
 
-## Remaining verification
+## Verification
 
-- Preserve the dialect marker and enable reference-based export at the upstream
-  owner, then test its live `tools/list` and native registration path. The
-  read-only probe establishes hydration and validator compatibility, not a
-  shipped upstream fix.
-- Measure the complete provider request; the native hydration and standard
-  schema conversion preserve references, but provider-specific processing has
-  not been verified.
-- Verify a complete authoring turn with the same model after workspace token
-  limits permit it. Do not retry expensive generation merely to repeat a
-  quota failure.
+- The published dbx-slides revision changes the native
+  `packages/mcp/src/tools.ts` owner; dbx-tools does not rewrite schemas at
+  runtime or retain a second server bundle.
+- `@dbx-tools/core` package-mode installation preserves the release archive's
+  relative dependency symlinks after the temporary extraction directory is
+  removed.
+- Live `tools/list` input schemas for `deck_insert_slide` and
+  `deck_update_slide` declare draft-7 and remain below 180,000 serialized
+  characters with reference reuse.
+- Mastra's standard-schema conversion returns the same wire schema, including
+  its dialect and references.
+- Native execution accepts two `slide.set` mutations under one base revision and
+  applies both in one `deck_update_slide` call.
+- No complete provider-backed authoring replay was used to infer a budget need.
+  Provider-specific expansion remains a measurement concern only if a future
+  model request shows it.
 
 ## Anthropic turn and model-step ceiling
 
@@ -128,8 +136,8 @@ streaming metadata excludes tools from Code Mode; it does not change model-step
 accounting. Arbitrary MCP `_meta` keys have no budget effect unless a host
 implements that behavior.
 
-Preserve the upstream schema dialect first. If complete authoring still needs
-more model iterations, use the existing bounded `agentMaxSteps` host option
+The upstream schema dialect is now preserved. If complete authoring still needs
+more model iterations, use the existing bounded `agentMaxSteps` host option only
 after measuring a successful turn. Do not invent non-counting metadata, disable
 canonical validation, or remove the finite iteration guard.
 
@@ -153,5 +161,6 @@ canonical validation, or remove the finite iteration guard.
   and revision-conflict handling there. Parallel independent writes against
   the same base revision are not a substitute for a native atomic batch.
 
-No agent wiring or execution budget was changed: this run lacks the trace
-evidence needed to justify a presentation-scoped budget override.
+No agent wiring or execution budget was changed. Phoenix returned zero spans for
+the historical window, and persisted history does not record the native stop
+cause, so the proposed 25-step termination remains unproven.

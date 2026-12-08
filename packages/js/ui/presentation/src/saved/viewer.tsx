@@ -2,10 +2,13 @@ import {
   Alert,
   AlertDescription,
   Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
-import { DownloadIcon, ExternalLinkIcon, RefreshCwIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 import {
   PRESENTATION_PLUGIN_NAME,
   PresentationClientConfigSchema,
@@ -14,6 +17,8 @@ import {
   presentationListUrl,
   type SavedPresentation,
 } from "@dbx-tools/shared-presentation";
+import { DownloadIcon, ExternalLinkIcon, RefreshCwIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 /** Host-controlled selection keeps routing outside the reusable presentation viewer. */
 export interface SavedPresentationsProps {
@@ -24,7 +29,10 @@ export interface SavedPresentationsProps {
 }
 
 /** Mobile-friendly native viewer with saved-deck selection and PDF export. */
-export function SavedPresentations({ presentationId, onPresentationChange }: SavedPresentationsProps) {
+export function SavedPresentations({
+  presentationId,
+  onPresentationChange,
+}: SavedPresentationsProps) {
   const config = PresentationClientConfigSchema.parse(
     usePluginClientConfig<unknown>(PRESENTATION_PLUGIN_NAME),
   );
@@ -40,9 +48,12 @@ export function SavedPresentations({ presentationId, onPresentationChange }: Sav
   const downloadUrl = useRef<string | undefined>(undefined);
   const selected = saved.find((presentation) => presentation.id === requestedId);
 
-  useEffect(() => () => {
-    if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current);
+    },
+    [],
+  );
 
   useEffect(() => setExportError(undefined), [requestedId]);
 
@@ -82,7 +93,9 @@ export function SavedPresentations({ presentationId, onPresentationChange }: Sav
       credentials: "include",
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error(`Could not load saved presentations (${response.status}).`);
+        if (!response.ok) {
+          throw new Error(`Could not load saved presentations (${response.status}).`);
+        }
         return SavedPresentationsSchema.parse(await response.json());
       })
       .then((presentations) => {
@@ -91,7 +104,9 @@ export function SavedPresentations({ presentationId, onPresentationChange }: Sav
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          setLoadError(error instanceof Error ? error.message : "Could not load saved presentations.");
+          setLoadError(
+            error instanceof Error ? error.message : "Could not load saved presentations.",
+          );
         }
       })
       .finally(() => {
@@ -108,28 +123,34 @@ export function SavedPresentations({ presentationId, onPresentationChange }: Sav
     <main className="flex h-full min-h-0 min-w-0 flex-col gap-3 p-3">
       <header className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <select
-            aria-label="Saved presentation"
+          <Select
             value={selected?.id ?? ""}
             disabled={loading || exporting || saved.length === 0}
-            onChange={(event) => {
-              const id = event.target.value;
+            onValueChange={(id) => {
               setLocalId(id);
               onPresentationChange?.(id);
             }}
-            className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-base"
           >
-            {!selected ? (
-              <option value="">{loading ? "Loading presentations..." : "Choose a presentation"}</option>
-            ) : null}
-            {saved.map((presentation) => (
-              <option key={presentation.id} value={presentation.id}>
-                {saved.some((other) => other.id !== presentation.id && other.title === presentation.title)
-                  ? `${presentation.title} (${presentation.id})`
-                  : presentation.title}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              aria-label="Saved presentation"
+              className="h-11 min-w-0 flex-1 text-base"
+            >
+              <SelectValue
+                placeholder={loading ? "Loading presentations..." : "Choose a presentation"}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {saved.map((presentation) => (
+                <SelectItem key={presentation.id} value={presentation.id}>
+                  {saved.some(
+                    (other) => other.id !== presentation.id && other.title === presentation.title,
+                  )
+                    ? `${presentation.title} (${presentation.id})`
+                    : presentation.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Button
             variant="ghost"
             size="icon"
@@ -164,9 +185,11 @@ export function SavedPresentations({ presentationId, onPresentationChange }: Sav
       {loadError || exportError || (!loading && !selected) ? (
         <Alert variant={loadError || exportError || saved.length > 0 ? "destructive" : "default"}>
           <AlertDescription>
-            {loadError ?? exportError ?? (saved.length > 0
-              ? "This presentation was not found. Choose a saved presentation."
-              : "No saved presentations yet.")}
+            {loadError ??
+              exportError ??
+              (saved.length > 0
+                ? "This presentation was not found. Choose a saved presentation."
+                : "No saved presentations yet.")}
           </AlertDescription>
         </Alert>
       ) : null}

@@ -37,4 +37,3 @@
 /tsconfig.projen.json linguist-generated linguist-language=JSON-with-Comments
 /vendor/turboslide-engine/browser/index*.ts linguist-generated
 /vendor/turboslide-engine/schema/index*.ts linguist-generated
-/vendor/turboslide-engine/server/index*.ts linguist-generated

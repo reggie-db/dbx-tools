@@ -440,7 +440,7 @@ async function installPackage(
     from: source,
     to: destination.root,
   });
-  await cp(source, stagedRoot, { recursive: true });
+  await cp(source, stagedRoot, { recursive: true, verbatimSymlinks: true });
   const stagedPath = packagePath(stagedRoot, options.package.entrypoint);
   await chmod(stagedPath, 0o755);
   const staged: BinContext = {

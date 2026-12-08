@@ -55,7 +55,6 @@ packages:
   - projen
   - vendor/turboslide-engine/browser
   - vendor/turboslide-engine/schema
-  - vendor/turboslide-engine/server
 catalog:
   react: 19.3.1
   react-dom: 19.3.1

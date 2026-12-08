@@ -18,7 +18,6 @@ export const NODE_PACKAGE_SPECS = [
       "shared-fs",
       "postgres",
       "presentation-engine-schema",
-      "presentation-engine-server",
     ],
     catalogDeps: ["pg", "zod"],
     devWorkspaceDeps: ["fs"],
@@ -31,7 +30,6 @@ export const NODE_PACKAGE_SPECS = [
     workspaceDeps: [
       "presentation",
       "cache",
-      "core",
       "shared-core",
       "shared-presentation",
       "appkit",
@@ -39,7 +37,6 @@ export const NODE_PACKAGE_SPECS = [
     ],
     packageFiles: ["skills"],
     catalogDeps: ["@databricks/appkit", "@mastra/core", "@mastra/mcp", "zod"],
-    deps: ["get-port@^7.1.0"],
     devWorkspaceDeps: ["shared-fs", "ui-presentation"],
   },
   {

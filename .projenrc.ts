@@ -72,7 +72,6 @@ const root = new projectJs.DBXToolsNodeProject({
     "projen",
     "vendor/turboslide-engine/schema",
     "vendor/turboslide-engine/browser",
-    "vendor/turboslide-engine/server",
   ],
   // Changes to generator ownership and shared branding need a full synthesis.
   // Ordinary package source edits are handled by the focused sync watcher.

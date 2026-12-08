@@ -36,11 +36,6 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/presentation-engine-server",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
       "name": "@dbx-tools/shared-core",
       "version": "workspace:*",
       "type": "runtime"

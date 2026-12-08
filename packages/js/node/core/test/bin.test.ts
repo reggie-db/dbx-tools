@@ -2,7 +2,7 @@ import { describe, it } from "bun:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, chmod, mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
+import { access, chmod, mkdtemp, readFile, rm, symlink, writeFile, mkdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -310,8 +310,10 @@ describe("bin.ensure", () => {
     await writeFile(join(fixture, "bin", "example"), EXECUTABLE_SOURCE);
     await writeFile(join(fixture, "manifest.json"), "{}\n");
     await writeFile(join(fixture, "resources", "data.txt"), "package data\n");
+    await symlink("resources", join(fixture, "current"), "dir");
     await createTar({ cwd: fixture, file: archive, gzip: true }, [
       "bin",
+      "current",
       "manifest.json",
       "resources",
     ]);
@@ -326,7 +328,7 @@ describe("bin.ensure", () => {
         destination,
         package: {
           entrypoint: "bin/example",
-          requiredPaths: ["manifest.json", "resources"],
+          requiredPaths: ["current/data.txt", "manifest.json", "resources"],
         },
       });
 
@@ -334,6 +336,10 @@ describe("bin.ensure", () => {
       assert.equal(await readFile(join(destinationRoot, "manifest.json"), "utf8"), "{}\n");
       assert.equal(
         await readFile(join(destinationRoot, "resources", "data.txt"), "utf8"),
+        "package data\n",
+      );
+      assert.equal(
+        await readFile(join(destinationRoot, "current", "data.txt"), "utf8"),
         "package data\n",
       );
       await bin.ensure(
@@ -345,7 +351,7 @@ describe("bin.ensure", () => {
           destination,
           package: {
             entrypoint: "bin/example",
-            requiredPaths: ["manifest.json", "resources"],
+            requiredPaths: ["current/data.txt", "manifest.json", "resources"],
           },
         },
       );
@@ -355,7 +361,7 @@ describe("bin.ensure", () => {
         destination,
         package: {
           entrypoint: "bin/example",
-          requiredPaths: ["manifest.json", "resources"],
+          requiredPaths: ["current/data.txt", "manifest.json", "resources"],
         },
       });
       assert.equal(resolutions, 2);

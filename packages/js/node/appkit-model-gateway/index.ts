@@ -31,7 +31,7 @@ export type { GatewayModelTokenLimits } from "./src/models.ts";
 export { ModelGatewayPlugin, modelGateway } from "./src/plugin.ts";
 export type { ModelGatewayPluginConfig } from "./src/plugin.ts";
 export { ProfileFallback, modelGatewayRateLimit } from "./src/profile-fallback.ts";
-export type { ModelGatewayProfile, ModelGatewayRateLimit, ProfileFallbackDependencies, ProfileAttemptObservation, ProfileAvailableOptions, ProfileAvailableResult } from "./src/profile-fallback.ts";
+export type { ModelGatewayProfile, ModelGatewayRateLimit, ProfileFallbackDependencies, ProfileAttemptObservation, ProfileRateLimitObservation, ProfileAvailableOptions, ProfileAvailableResult } from "./src/profile-fallback.ts";
 export { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./src/reasoning-adapt.ts";
 export type { AdaptedInferenceBody } from "./src/reasoning-adapt.ts";
 export { DatabricksModelRegistry } from "./src/registry.ts";
