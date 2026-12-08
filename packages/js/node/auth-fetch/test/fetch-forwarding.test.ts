@@ -13,8 +13,8 @@ import { decide } from "../src/decide.ts";
 import { credentialedHeaders } from "../src/forward.ts";
 import { createDatabricksFetchHandler } from "../src/handler.ts";
 import { createDatabricksFetchRuntime } from "../src/runtime.ts";
-import { UpstreamVerificationError, verifyUpstreams } from "../src/verify.ts";
 import { startAuthProxyServer } from "../src/server/proxy-server.ts";
+import { UpstreamVerificationError, verifyUpstreams } from "../src/verify.ts";
 
 const AWS_HOST = new URL(AWS_WORKSPACE).host;
 const APP_HOST = new URL(AITR_APP).host;

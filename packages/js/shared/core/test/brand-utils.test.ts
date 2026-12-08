@@ -12,8 +12,15 @@ describe("brand context", () => {
     assert.deepEqual(context.voice.lexicon, ["dbx.tools", "Lakebase"]);
     assert.equal(brandUtils.parseBrandContext().typography.display, undefined);
     assert.equal(brandUtils.parseBrandContext().voice.lexicon, undefined);
-    assert.equal(brandUtils.BrandContextSchema.safeParse({ voice: { lexicon: [" "] } }).success, false);
-    assert.equal(brandUtils.BrandContextSchema.safeParse({ voice: { lexicon: Array(201).fill("term") } }).success, false);
+    assert.equal(
+      brandUtils.BrandContextSchema.safeParse({ voice: { lexicon: [" "] } }).success,
+      false,
+    );
+    assert.equal(
+      brandUtils.BrandContextSchema.safeParse({ voice: { lexicon: Array(201).fill("term") } })
+        .success,
+      false,
+    );
   });
 
   it("fills dbx tools defaults", () => {

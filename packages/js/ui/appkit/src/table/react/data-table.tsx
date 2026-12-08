@@ -91,8 +91,9 @@ export function matchesDataTableDateFilter(
   value: string | null,
   filter: DataTableDateFilterValue | undefined,
 ): boolean {
-  if (!filter || !(filter.from || filter.to || filter.includeMissing || filter.includeUndated))
+  if (!filter || !(filter.from || filter.to || filter.includeMissing || filter.includeUndated)) {
     return true;
+  }
   if (value === null) return Boolean(filter.includeMissing);
   if (!value || !Number.isFinite(Date.parse(value))) return Boolean(filter.includeUndated);
   if (!filter.from && !filter.to) return false;

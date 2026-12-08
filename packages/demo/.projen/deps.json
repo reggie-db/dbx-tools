@@ -136,6 +136,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/shared-fs",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/shared-generator",
       "version": "workspace:*",
       "type": "runtime"

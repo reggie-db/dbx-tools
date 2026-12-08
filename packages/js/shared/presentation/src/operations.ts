@@ -53,7 +53,10 @@ export const PresentationOpenLinkSchema = z
     presentation: PresentationReferenceSchema.describe("Saved presentation and current revision."),
     mode: PresentationOpenSchema.shape.mode,
     title: z.string().min(1).describe("Current title reported by the presentation host."),
-    href: z.string().regex(/^\/(?!\/)/).describe("Host-owned in-app URL for this saved presentation."),
+    href: z
+      .string()
+      .regex(/^\/(?!\/)/)
+      .describe("Host-owned in-app URL for this saved presentation."),
   })
   .describe("Authorized link to a native presentation without copying its document.");
 export type PresentationOpenLink = z.infer<typeof PresentationOpenLinkSchema>;

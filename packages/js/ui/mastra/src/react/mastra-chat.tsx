@@ -62,9 +62,8 @@ import {
   snapshotRequestContext,
   type MastraRequestContextSource,
 } from "../support/request-context.ts";
-import { threadStorageKey } from "../support/thread-persistence.ts";
 import { threadPreview } from "../support/thread-labels.ts";
-import { threadTabsStorageKey } from "../support/thread-tabs.ts";
+import { threadStorageKey } from "../support/thread-persistence.ts";
 import {
   conversationRequestMessages,
   type ConversationHistorySource,
@@ -76,6 +75,7 @@ import {
   removeSteer as removeSteerFromQueue,
   reorderSteers as reorderSteerQueue,
 } from "../support/thread-sessions.ts";
+import { threadTabsStorageKey } from "../support/thread-tabs.ts";
 
 const _loadChatExport = () => import("../support/export.ts");
 const EMPTY_REASONING_EFFORTS: readonly ReasoningEffort[] = [];

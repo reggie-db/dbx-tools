@@ -1,7 +1,7 @@
 /** Request-scoped Genie One tools with public API progress and source citations. */
+import { isUserContext } from "@databricks/appkit";
 import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
 
-import { isUserContext } from "@databricks/appkit";
 import { createCache, getOrSet } from "@dbx-tools/cache";
 import { genieOneAvailable, genieOneChat, getGenieOneResponse } from "@dbx-tools/genie";
 import { log, toError } from "@dbx-tools/shared-core";

@@ -8,13 +8,22 @@ import {
 
 describe("presentation brand extension", () => {
   it("uses the portable display stack separately from body typography", () => {
-    const resolved = resolvePresentationBrand(parsePresentationBrand({
-      typography: { display: "Display Face, serif", sans: "Body Face, sans-serif", mono: "Code Face, monospace" },
-    }), { fonts: [
-      { family: "Display Face", exportEligible: true },
-      { family: "Body Face", exportEligible: true },
-      { family: "Code Face", exportEligible: true },
-    ] });
+    const resolved = resolvePresentationBrand(
+      parsePresentationBrand({
+        typography: {
+          display: "Display Face, serif",
+          sans: "Body Face, sans-serif",
+          mono: "Code Face, monospace",
+        },
+      }),
+      {
+        fonts: [
+          { family: "Display Face", exportEligible: true },
+          { family: "Body Face", exportEligible: true },
+          { family: "Code Face", exportEligible: true },
+        ],
+      },
+    );
     expect(resolved.fonts.display.requested).toBe("Display Face");
     expect(resolved.fonts.body.requested).toBe("Body Face");
   });

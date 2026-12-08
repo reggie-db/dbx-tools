@@ -96,9 +96,9 @@ export const BrandTypographySchema = z
     mono: nonBlankString
       .default("'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace")
       .describe("Monospace CSS font stack for code and tabular technical content."),
-    display: nonBlankString.optional().describe(
-      "Optional heading and presentation-display font stack; sans is the fallback.",
-    ),
+    display: nonBlankString
+      .optional()
+      .describe("Optional heading and presentation-display font stack; sans is the fallback."),
     webFont: BrandWebFontSchema.optional().describe(
       "Optional remote or embedded primary font; unsupported clients keep the stack.",
     ),

@@ -4,8 +4,8 @@
  * @module
  */
 
-import { Plugin, toPlugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
 import { createHash } from "node:crypto";
+import { Plugin, toPlugin, type BasePluginConfig, type PluginManifest } from "@databricks/appkit";
 import {
   cacheKeys,
   closeCache,

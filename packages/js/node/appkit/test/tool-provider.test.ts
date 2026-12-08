@@ -6,13 +6,16 @@ import { STREAMING_TOOL_META_KEY, ToolRegistryPlugin } from "../src/tool-provide
 
 class StreamingPlugin extends ToolRegistryPlugin {
   protected readonly toolRegistry = {
-    generate: Object.assign(defineTool({
-      description: "Generate with progress.",
-      schema: z.strictObject({}),
-      execute: async () => "done",
-    }), {
-      mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true, ui: { resourceUri: "ui://generation" } } },
-    }),
+    generate: Object.assign(
+      defineTool({
+        description: "Generate with progress.",
+        schema: z.strictObject({}),
+        execute: async () => "done",
+      }),
+      {
+        mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true, ui: { resourceUri: "ui://generation" } } },
+      },
+    ),
     read: defineTool({
       description: "Read a result.",
       schema: z.strictObject({}),

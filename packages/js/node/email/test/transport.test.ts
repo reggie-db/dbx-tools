@@ -1,9 +1,9 @@
+import { afterAll, describe, it } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, it } from "bun:test";
 import {
   emailMessageSchema,
   type EmailAttachment,

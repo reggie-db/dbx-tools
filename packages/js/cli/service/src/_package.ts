@@ -107,7 +107,9 @@ function compiledPackage(
       throw new Error(`package bins are unavailable inside compiled executable for ${name}`);
     },
     dependencies() {
-      throw new Error(`package dependencies are unavailable inside compiled executable for ${name}`);
+      throw new Error(
+        `package dependencies are unavailable inside compiled executable for ${name}`,
+      );
     },
   };
 }

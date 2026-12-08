@@ -146,13 +146,17 @@ export const BrandHistoryEntrySchema = z
 export type BrandHistoryEntry = z.infer<typeof BrandHistoryEntrySchema>;
 
 /** Identifier used to read one saved brand without requesting a mutation. */
-export const ReadBrandRequestSchema = BrandHistoryEntrySchema.pick({ id: true })
-  .describe("Read one brand from the current user's saved history.");
+export const ReadBrandRequestSchema = BrandHistoryEntrySchema.pick({ id: true }).describe(
+  "Read one brand from the current user's saved history.",
+);
 export type ReadBrandRequest = z.infer<typeof ReadBrandRequestSchema>;
 
 /** Compact saved-brand discovery without embedded artwork or font bytes. */
-export const BrandSummarySchema = BrandHistoryEntrySchema
-  .pick({ id: true, request: true, generatedAt: true })
+export const BrandSummarySchema = BrandHistoryEntrySchema.pick({
+  id: true,
+  request: true,
+  generatedAt: true,
+})
   .extend({ name: BrandContextSchema.shape.name.describe("Saved brand display name.") })
   .describe("Saved brand metadata for agent discovery.");
 export type BrandSummary = z.infer<typeof BrandSummarySchema>;

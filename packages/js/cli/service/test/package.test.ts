@@ -5,10 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import {
-  compiledServicePackageDefine,
-  resolveServicePackage,
-} from "../src/_package.ts";
+import { compiledServicePackageDefine, resolveServicePackage } from "../src/_package.ts";
 
 describe("CLI service package resolution", () => {
   it("resolves an installed package manifest and named bin", () => {

@@ -1,3 +1,4 @@
+import type { FileSystem } from "@dbx-tools/shared-fs";
 import {
   browserRecordPath,
   browserStorage,
@@ -5,7 +6,6 @@ import {
   readBrowserRecord,
   writeBrowserRecord,
 } from "@dbx-tools/ui/react";
-import type { FileSystem } from "@dbx-tools/shared-fs";
 import type { StorageLike } from "@dbx-tools/ui/react";
 import { z } from "zod";
 

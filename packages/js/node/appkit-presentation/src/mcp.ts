@@ -30,10 +30,7 @@ export interface PresentationMCPServerOptions {
   /** Host preparation before opening a referenced presentation, such as seeding a demo fixture. */
   readonly prepareOpen?: (scope: string, id: string, signal?: AbortSignal) => Promise<void>;
   /** Host-owned in-app link for the authorized presentation reference. */
-  readonly openHref?: (input: {
-    id: string;
-    mode: "edit" | "present";
-  }) => string | undefined;
+  readonly openHref?: (input: { id: string; mode: "edit" | "present" }) => string | undefined;
   /** Resolve a caller-authorized presentation owned by a separate native host. */
   readonly resolveOpenLink?: (
     input: PresentationOpen,
@@ -81,18 +78,16 @@ export function createPresentationMCPServer(options: PresentationMCPServerOption
           throw new Error("Presentation host returned a different saved presentation.");
         }
         return {
-          content: [{
-            type: "text" as const,
-            text: `Opened ${result.title}. [Open presentation](${result.href})`,
-          }],
+          content: [
+            {
+              type: "text" as const,
+              text: `Opened ${result.title}. [Open presentation](${result.href})`,
+            },
+          ],
           structuredContent: result,
         };
       }
-      await options.prepareOpen?.(
-        scopeFor(context ?? {}),
-        input.id,
-        context?.abortSignal,
-      );
+      await options.prepareOpen?.(scopeFor(context ?? {}), input.id, context?.abortSignal);
       const operations = operationsFor(context ?? {});
       const result = PresentationOpenResultSchema.parse(
         await operations.presentation_open.execute(input, context?.abortSignal),

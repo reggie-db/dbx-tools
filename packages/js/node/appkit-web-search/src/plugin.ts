@@ -158,13 +158,17 @@ export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
    * arguments instead of `unknown`.
    */
   protected readonly toolRegistry: ToolRegistry = {
-    web_search: Object.assign(defineTool({
-      description: WEB_SEARCH_TOOL_DESCRIPTION,
-      schema: webSearchToolRequestSchema,
-      annotations: { effect: "read", requiresUserContext: true },
-      autoInheritable: false,
-      execute: async (args, signal) => this.search(webSearchToolRequestSchema.parse(args), signal),
-    }), { mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } } }),
+    web_search: Object.assign(
+      defineTool({
+        description: WEB_SEARCH_TOOL_DESCRIPTION,
+        schema: webSearchToolRequestSchema,
+        annotations: { effect: "read", requiresUserContext: true },
+        autoInheritable: false,
+        execute: async (args, signal) =>
+          this.search(webSearchToolRequestSchema.parse(args), signal),
+      }),
+      { mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } } },
+    ),
     web_fetch: defineTool({
       description: WEB_FETCH_TOOL_DESCRIPTION,
       schema: webFetchRequestSchema,

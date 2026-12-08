@@ -87,9 +87,13 @@ describe("presentation MCP App server", () => {
       },
     });
     const requestContext = new RequestContext([[MASTRA_RESOURCE_ID_KEY, "alice"]]);
-    const opened = await server.executeTool("presentation_open", { id: "other-file" }, {
-      requestContext: requestContext as never,
-    });
+    const opened = await server.executeTool(
+      "presentation_open",
+      { id: "other-file" },
+      {
+        requestContext: requestContext as never,
+      },
+    );
     expect(opened.status === "completed" ? opened.output : undefined).toMatchObject({
       structuredContent: { presentation: { id: "other-file", revision: 42 } },
       content: [{ text: expect.stringContaining("/presentations?id=other-file") }],
@@ -157,9 +161,7 @@ describe("presentation MCP App server", () => {
     expect(opened.status === "completed" ? opened.output : undefined).toMatchObject({
       content: [
         {
-          text: expect.stringContaining(
-            "[Open presentation](/presentations?id=sample&mode=edit)",
-          ),
+          text: expect.stringContaining("[Open presentation](/presentations?id=sample&mode=edit)"),
         },
       ],
     });

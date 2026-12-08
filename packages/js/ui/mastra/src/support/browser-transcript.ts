@@ -1,4 +1,5 @@
 import { isRecord } from "@dbx-tools/shared-core";
+import type { FileSystem } from "@dbx-tools/shared-fs";
 import {
   browserStorage,
   browserStorageFileSystem,
@@ -7,7 +8,6 @@ import {
   writeBrowserRecord,
   type StorageLike,
 } from "@dbx-tools/ui/react";
-import type { FileSystem } from "@dbx-tools/shared-fs";
 import type { UIMessage } from "ai";
 import { z } from "zod";
 

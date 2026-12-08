@@ -10,7 +10,11 @@ import { createTestPluginContext } from "@databricks/appkit/testing";
 import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
 import { TOOL_PROGRESS_PART_TYPE } from "@dbx-tools/shared-mastra";
-import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY, RequestContext } from "@mastra/core/request-context";
+import {
+  MASTRA_RESOURCE_ID_KEY,
+  MASTRA_THREAD_ID_KEY,
+  RequestContext,
+} from "@mastra/core/request-context";
 import { createTool, ToolStream, type Tool } from "@mastra/core/tools";
 import { PostgresStore } from "@mastra/pg";
 import { describe, it, vi } from "vitest";

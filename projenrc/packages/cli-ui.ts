@@ -121,6 +121,7 @@ export const CLI_UI_PACKAGE_SPECS = [
     workspaceDeps: [
       "shared-auth",
       "shared-core",
+      "shared-fs",
       "shared-mastra",
       "shared-genie",
       "shared-model",
@@ -175,6 +176,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "shared-auth",
       "shared-core",
       "shared-email-template",
+      "shared-fs",
       "shared-generator",
       "shared-mastra",
       "shared-search",

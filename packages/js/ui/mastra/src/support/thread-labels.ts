@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
-import type { ThreadSummary } from "../react/types.ts";
 import { messageTextFromParts } from "./message-text.ts";
+import type { ThreadSummary } from "../react/types.ts";
 
 // Display formatting for a conversation row, shared by the two surfaces that
 // list threads (`ThreadSidebar` and `ThreadTabs`) so a sidebar row and a tab

@@ -53,7 +53,6 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ConfigurationError, getCallerContext } from "@databricks/appkit";
-import { context as otelContext } from "@opentelemetry/api";
 import { string, ENV_ONLY } from "@dbx-tools/core";
 import {
   trimToNull,
@@ -61,6 +60,7 @@ import {
   USER_ID_HEADER,
   USER_EMAIL_HEADER,
 } from "@dbx-tools/shared-core";
+import { context as otelContext } from "@opentelemetry/api";
 
 /** Identity a request's Databricks calls run as. See the module docs. */
 export type IdentityMode = "user" | "service-principal" | "auto";

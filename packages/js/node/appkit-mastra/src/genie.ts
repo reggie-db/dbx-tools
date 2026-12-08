@@ -43,8 +43,8 @@ import {
   genie,
   ValidationError,
 } from "@databricks/appkit";
-import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
 import type { WorkspaceClient } from "@databricks/appkit";
+import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
 import { type PluginContextLike, instance } from "@dbx-tools/appkit";
 import { createCache } from "@dbx-tools/cache";
 import { genieEventChat, getGenieSpace, genieSampleQuestions } from "@dbx-tools/genie";

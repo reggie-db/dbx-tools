@@ -48,8 +48,8 @@ import { ConfigurationError, type BasePluginConfig } from "@databricks/appkit";
 import { configUtils, text, ENV_ONLY, boolean, positiveNumber, positiveInt } from "@dbx-tools/core";
 import { DEFAULT_FUZZY_THRESHOLD } from "@dbx-tools/model";
 import { parseRecord, trimToNull } from "@dbx-tools/shared-core";
-import { z } from "zod";
 import type { JSONSchema7 } from "json-schema";
+import { z } from "zod";
 import { parseAllowedUrls, toUrlAllowList, type UrlAllowList } from "./allowlist.ts";
 
 const ApprovalPatternsSchema = z

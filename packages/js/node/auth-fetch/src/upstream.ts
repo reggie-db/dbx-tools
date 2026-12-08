@@ -8,6 +8,7 @@
  * @module
  */
 
+import { listProfiles } from "@dbx-tools/auth";
 import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
 import {
   type DatabricksAddress,
@@ -17,7 +18,6 @@ import {
   type UrlLike,
   urlBuilder,
 } from "@dbx-tools/shared-core";
-import { listProfiles } from "@dbx-tools/auth";
 
 import type { HostOverride } from "./options.ts";
 

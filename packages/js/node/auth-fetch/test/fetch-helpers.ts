@@ -1,5 +1,5 @@
-import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
 import type { AuthClient, TokenOptions } from "@dbx-tools/auth";
+import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
 
 import type { CredentialPool } from "../src/credentials.ts";
 import type { DatabricksFetchDependencies } from "../src/runtime.ts";

@@ -119,7 +119,9 @@ describe("default brand CSS", () => {
     assert.equal(variables["--brand-font-mono"], "Menlo, monospace");
     assert.equal(variables["--brand-font-display"], "Georgia, serif");
     assert.equal(
-      brandCssVariables(parseBrandContext({ typography: { display: "Display Serif, serif" } }))["--brand-font-display"],
+      brandCssVariables(parseBrandContext({ typography: { display: "Display Serif, serif" } }))[
+        "--brand-font-display"
+      ],
       "Display Serif, serif",
     );
     assert.match(bridge, /:root\[data-brand\]\[data-brand-display\] :is\(h1, h2, h3\)/);

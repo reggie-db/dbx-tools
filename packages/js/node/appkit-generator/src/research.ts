@@ -24,6 +24,7 @@ import type {
   BrandVisualReference,
 } from "@dbx-tools/shared-generator";
 import { ToolStatusProgressEventSchema } from "@dbx-tools/shared-mastra";
+import sharp from "sharp";
 import {
   discoverBrandAssets,
   discoverMobileAppVisuals,
@@ -31,7 +32,6 @@ import {
 } from "./assets.ts";
 import { normalizeBrandImage } from "./images.ts";
 import { brandRequestSubject } from "./schema.ts";
-import sharp from "sharp";
 
 const logger = log.logger("brand/research");
 

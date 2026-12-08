@@ -96,12 +96,19 @@ describe("brand artwork evidence", () => {
       },
       {
         mode: "generate",
-        onProgress: (event) => { progress.push(event); },
+        onProgress: (event) => {
+          progress.push(event);
+        },
         fetchImage: async () => assert.fail("Generate must not reuse the saved icon directly"),
         generateArtwork: async ({ research, onProgress }) => {
           assert.equal(collectBrandIconCandidates(research).length, 1);
           assert.equal(research.assets?.icon.light, icon);
-          await onProgress?.({ type: "progress", stage: "assets", status: "running", message: "Generating replacement artwork" });
+          await onProgress?.({
+            type: "progress",
+            stage: "assets",
+            status: "running",
+            message: "Generating replacement artwork",
+          });
           return {
             logo: { light: replacement },
             icon: { light: replacement },

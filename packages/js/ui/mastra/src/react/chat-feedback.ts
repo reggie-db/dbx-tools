@@ -142,8 +142,7 @@ export function useChatFeedback({
                 spaceId: destination.spaceId,
                 conversationId: destination.conversationId,
                 messageId: destination.messageId,
-                rating:
-                  value === "up" ? "POSITIVE" : value === "down" ? "NEGATIVE" : "NONE",
+                rating: value === "up" ? "POSITIVE" : value === "down" ? "NEGATIVE" : "NONE",
                 ...(submission.comment ? { comment: submission.comment } : {}),
               });
             } else {

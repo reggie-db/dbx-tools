@@ -59,7 +59,9 @@ export const EmailBrandSchema = z
     logoBackground: z
       .string()
       .optional()
-      .describe("Optional backing color used only when the logo cannot sit directly on the header."),
+      .describe(
+        "Optional backing color used only when the logo cannot sit directly on the header.",
+      ),
     headerBackground: z
       .string()
       .optional()

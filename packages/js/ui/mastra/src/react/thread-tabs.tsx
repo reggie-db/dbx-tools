@@ -32,8 +32,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { centeredThreadTabScrollLeft } from "./_thread-tab-scroll.ts";
 import { OverflowFadeText } from "./_overflow-fade-text.tsx";
+import { centeredThreadTabScrollLeft } from "./_thread-tab-scroll.ts";
 import { ThreadSidebar, type ThreadSidebarProps } from "./thread-sidebar.tsx";
 import { threadTitle } from "../support/thread-labels.ts";
 

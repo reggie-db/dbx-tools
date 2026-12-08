@@ -12,8 +12,8 @@ import { dirname, join, resolve } from "node:path";
 import { log } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
-import { captureTaskCommand, tryTaskCommand } from "../src/_task-command.ts";
 import { runTaskMain } from "./cli.ts";
+import { captureTaskCommand, tryTaskCommand } from "../src/_task-command.ts";
 
 const logger = log.logger("projen:release-notes");
 

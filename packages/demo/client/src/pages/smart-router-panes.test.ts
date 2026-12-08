@@ -8,8 +8,8 @@ import {
   storePanes,
 } from "./smart-router-panes.ts";
 
-describe("Smart Router pane persistence", () => {
-  it("keeps the pane descriptor schema strict and versionable", () => {
+void describe("Smart Router pane persistence", () => {
+  void it("keeps the pane descriptor schema strict and versionable", () => {
     assert.equal(
       PaneDescriptorSchema.safeParse({
         id: "pane",
@@ -32,7 +32,7 @@ describe("Smart Router pane persistence", () => {
     );
   });
 
-  it("migrates legacy panes and restores the filesystem record", async () => {
+  void it("migrates legacy panes and restores the filesystem record", async () => {
     const filesystem = new MemoryFileSystem();
     const values = new Map([
       [

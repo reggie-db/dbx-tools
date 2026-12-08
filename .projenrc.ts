@@ -1,16 +1,16 @@
 /** Root Projen entry point; repository-specific configuration lives under `projenrc/`. */
 import { projectJs } from "@dbx-tools/projen";
 import { ALLOW_BUILDS, CATALOG, PNPM_OVERRIDES } from "./projenrc/catalog.ts";
+import { PYTHON_ROOT, SCOPE } from "./projenrc/constants.ts";
 import { configureLint } from "./projenrc/lint.ts";
 import { applyPackageSpecs, type PackageSpec } from "./projenrc/package-spec.ts";
+import { CLI_UI_PACKAGE_SPECS } from "./projenrc/packages/cli-ui.ts";
+import { NODE_PACKAGE_SPECS } from "./projenrc/packages/node.ts";
+import { SHARED_PACKAGE_SPECS } from "./projenrc/packages/shared.ts";
 import { configurePython } from "./projenrc/python.ts";
 import { RELEASE_DOCS, RELEASE_VALIDATION_TASKS } from "./projenrc/release.ts";
 import { configureRepository } from "./projenrc/repository.ts";
 import { configureTasks } from "./projenrc/tasks.ts";
-import { CLI_UI_PACKAGE_SPECS } from "./projenrc/packages/cli-ui.ts";
-import { NODE_PACKAGE_SPECS } from "./projenrc/packages/node.ts";
-import { SHARED_PACKAGE_SPECS } from "./projenrc/packages/shared.ts";
-import { PYTHON_ROOT, SCOPE } from "./projenrc/constants.ts";
 
 const PACKAGE_SPECS: readonly PackageSpec[] = [
   ...SHARED_PACKAGE_SPECS,

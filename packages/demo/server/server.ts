@@ -17,7 +17,11 @@ import {
   GENIE_INSTRUCTIONS,
 } from "@dbx-tools/appkit-mastra";
 import { memory } from "@dbx-tools/appkit-memory";
-import { presentationAgentInstructions, presentationSkillMounts } from "@dbx-tools/appkit-presentation";
+import {
+  presentationAgentInstructions,
+  presentationSkillMounts,
+} from "@dbx-tools/appkit-presentation";
+import { authGate, tunnelInterceptor } from "@dbx-tools/appkit-tunnel";
 import { webSearch } from "@dbx-tools/appkit-web-search";
 import { boolean, ENV_ONLY, string } from "@dbx-tools/core";
 import { email, emailTool } from "@dbx-tools/email";
@@ -25,7 +29,6 @@ import { postgresConnectionOptions } from "@dbx-tools/postgres";
 import { lakebaseAiSearch, search } from "@dbx-tools/search";
 import { defaultBrandContext } from "@dbx-tools/shared-core";
 import { defaultEmailBrand } from "@dbx-tools/shared-email-template";
-import { authGate, tunnelInterceptor } from "@dbx-tools/appkit-tunnel";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 

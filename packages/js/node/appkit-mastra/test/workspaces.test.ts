@@ -82,7 +82,9 @@ async function nativeToolSearchStep(agent: Agent, requestContext: RequestContext
     stepNumber: 0,
     retryCount: 0,
     model: new MastraLanguageModelV2Mock({}),
-    abort: () => { throw new Error("Unexpected processor abort"); },
+    abort: () => {
+      throw new Error("Unexpected processor abort");
+    },
   });
   return { ...result, messageList };
 }
@@ -1458,19 +1460,15 @@ describe("agent workspace selection", () => {
     assert.doesNotMatch(advertised, /Canonical deck name validation/);
     assert.equal(Object.hasOwn(result.tools, createDeck.id), false);
     const search = result.tools.search_tools;
-    const found = await search.execute?.(
-      { query: createDeck.id },
-      { requestContext } as never,
-    );
+    const found = await search.execute?.({ query: createDeck.id }, { requestContext } as never);
     assert.ok(found && "results" in found);
     assert.equal(found.results[0]?.name, createDeck.id);
     assert.equal(found.loaded, undefined);
     assert.doesNotMatch(JSON.stringify(found), /Canonical deck name validation/);
     assert.ok(result.tools.load_tool?.execute);
-    const loaded = await result.tools.load_tool.execute(
-      { toolName: createDeck.id },
-      { requestContext } as never,
-    );
+    const loaded = await result.tools.load_tool.execute({ toolName: createDeck.id }, {
+      requestContext,
+    } as never);
     assert.ok(loaded && "success" in loaded);
     assert.equal(loaded.success, true);
     const next = await nativeToolSearchStep(agent, requestContext);
@@ -1488,15 +1486,20 @@ describe("agent workspace selection", () => {
 
   for (const limit of [undefined, 2]) {
     it(`uses ${limit ?? 10} native search results ${limit === undefined ? "by default" : "when explicitly configured"}`, async () => {
-      const tools = Object.fromEntries(Array.from({ length: 12 }, (_, index) => {
-        const id = `inventory_${index}`;
-        return [id, createTool({
-          id,
-          description: "Inspect inventory.",
-          inputSchema: z.object({}),
-          execute: async () => id,
-        })];
-      }));
+      const tools = Object.fromEntries(
+        Array.from({ length: 12 }, (_, index) => {
+          const id = `inventory_${index}`;
+          return [
+            id,
+            createTool({
+              id,
+              description: "Inspect inventory.",
+              inputSchema: z.object({}),
+              execute: async () => id,
+            }),
+          ];
+        }),
+      );
       const built = await buildAgents({
         config: {
           backgroundTurns: false,
@@ -1510,10 +1513,9 @@ describe("agent workspace selection", () => {
       });
       const requestContext = new RequestContext();
       const step = await nativeToolSearchStep(built.agents.analyst!, requestContext);
-      const found = await step.tools.search_tools.execute?.(
-        { query: "inventory" },
-        { requestContext } as never,
-      );
+      const found = await step.tools.search_tools.execute?.({ query: "inventory" }, {
+        requestContext,
+      } as never);
       assert.ok(found && "results" in found);
       assert.equal(found.results.length, limit ?? 10);
     });
