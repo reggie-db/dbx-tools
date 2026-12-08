@@ -86,15 +86,23 @@ export interface DataTableDateFilterValue {
 }
 
 /** `null` is missing; an empty string is present with an unavailable date. */
-export function matchesDataTableDateFilter(value: string | null, filter: DataTableDateFilterValue | undefined): boolean {
-  if (!filter || !(filter.from || filter.to || filter.includeMissing || filter.includeUndated)) return true;
+export function matchesDataTableDateFilter(
+  value: string | null,
+  filter: DataTableDateFilterValue | undefined,
+): boolean {
+  if (!filter || !(filter.from || filter.to || filter.includeMissing || filter.includeUndated))
+    return true;
   if (value === null) return Boolean(filter.includeMissing);
   if (!value || !Number.isFinite(Date.parse(value))) return Boolean(filter.includeUndated);
   if (!filter.from && !filter.to) return false;
   const parsed = new Date(value);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : [
-    parsed.getFullYear(), String(parsed.getMonth() + 1).padStart(2, "0"), String(parsed.getDate()).padStart(2, "0"),
-  ].join("-");
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value
+    : [
+        parsed.getFullYear(),
+        String(parsed.getMonth() + 1).padStart(2, "0"),
+        String(parsed.getDate()).padStart(2, "0"),
+      ].join("-");
   return (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
 }
 
@@ -254,9 +262,10 @@ function HeaderFilter<TData extends RowData>({
       : (filter.placeholder ?? `Filter ${textLabel.toLocaleLowerCase()}`);
 
   const dateFilter = (current ?? {}) as DataTableDateFilterValue;
-  const setDate = (next: DataTableDateFilterValue) => column.setFilterValue(
-    next.from || next.to || next.includeMissing || next.includeUndated ? next : undefined,
-  );
+  const setDate = (next: DataTableDateFilterValue) =>
+    column.setFilterValue(
+      next.from || next.to || next.includeMissing || next.includeUndated ? next : undefined,
+    );
 
   return (
     <DropdownMenu>
@@ -280,31 +289,58 @@ function HeaderFilter<TData extends RowData>({
       >
         <div className="flex items-center justify-between gap-2">
           <DropdownMenuLabel>Filter {label}</DropdownMenuLabel>
-          <Button variant="ghost" size="sm" aria-label={`Reset ${textLabel} filter`}
-            title={`Reset ${textLabel} filter`} disabled={!column.getIsFiltered()}
-            onClick={() => column.setFilterValue(undefined)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Reset ${textLabel} filter`}
+            title={`Reset ${textLabel} filter`}
+            disabled={!column.getIsFiltered()}
+            onClick={() => column.setFilterValue(undefined)}
+          >
             <EraserIcon aria-hidden="true" className="size-4" />
           </Button>
         </div>
         <DropdownMenuSeparator />
         {filter.type === "date" ? (
-          <div className="dbx-data-table__filter-control" onKeyDown={(event) => event.stopPropagation()}>
-            {(["from", "to"] as const).map((bound) => <label key={bound} className="block text-sm">
-              {bound === "from" ? "From" : "Through"}
-              <Input type="date" aria-label={`${textLabel} ${bound === "from" ? "from" : "through"}`}
-                value={dateFilter[bound] ?? ""}
-                onChange={(event) => setDate({ ...dateFilter, [bound]: event.target.value || undefined })} />
-            </label>)}
-            {filter.missingLabel ? <DropdownMenuCheckboxItem
-              checked={Boolean(dateFilter.includeMissing)} onSelect={(event) => event.preventDefault()}
-              onCheckedChange={(checked) => setDate({ ...dateFilter, includeMissing: Boolean(checked) })}>
-              {filter.missingLabel}
-            </DropdownMenuCheckboxItem> : null}
-            {filter.undatedLabel ? <DropdownMenuCheckboxItem
-              checked={Boolean(dateFilter.includeUndated)} onSelect={(event) => event.preventDefault()}
-              onCheckedChange={(checked) => setDate({ ...dateFilter, includeUndated: Boolean(checked) })}>
-              {filter.undatedLabel}
-            </DropdownMenuCheckboxItem> : null}
+          <div
+            className="dbx-data-table__filter-control"
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            {(["from", "to"] as const).map((bound) => (
+              <label key={bound} className="block text-sm">
+                {bound === "from" ? "From" : "Through"}
+                <Input
+                  type="date"
+                  aria-label={`${textLabel} ${bound === "from" ? "from" : "through"}`}
+                  value={dateFilter[bound] ?? ""}
+                  onChange={(event) =>
+                    setDate({ ...dateFilter, [bound]: event.target.value || undefined })
+                  }
+                />
+              </label>
+            ))}
+            {filter.missingLabel ? (
+              <DropdownMenuCheckboxItem
+                checked={Boolean(dateFilter.includeMissing)}
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={(checked) =>
+                  setDate({ ...dateFilter, includeMissing: Boolean(checked) })
+                }
+              >
+                {filter.missingLabel}
+              </DropdownMenuCheckboxItem>
+            ) : null}
+            {filter.undatedLabel ? (
+              <DropdownMenuCheckboxItem
+                checked={Boolean(dateFilter.includeUndated)}
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={(checked) =>
+                  setDate({ ...dateFilter, includeUndated: Boolean(checked) })
+                }
+              >
+                {filter.undatedLabel}
+              </DropdownMenuCheckboxItem>
+            ) : null}
           </div>
         ) : filter.type === "multi-select" ? (
           <div className="dbx-data-table__filter-options">
@@ -814,7 +850,13 @@ export function DataTable<TData extends RowData>({
             </DropdownMenu>
           ) : null}
           {showReset ? (
-            <Button variant="ghost" size="sm" onClick={reset} aria-label="Reset table" title="Reset table filters and layout">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={reset}
+              aria-label="Reset table"
+              title="Reset table filters and layout"
+            >
               <EraserIcon aria-hidden="true" /> Reset
             </Button>
           ) : null}

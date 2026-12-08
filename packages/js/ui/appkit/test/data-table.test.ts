@@ -107,12 +107,18 @@ describe("date header filter", () => {
   it("combines inclusive calendar ranges with missing and legacy undated values", () => {
     assert.equal(matchesDataTableDateFilter(null, undefined), true);
     assert.equal(matchesDataTableDateFilter(null, { includeMissing: true }), true);
-    assert.equal(matchesDataTableDateFilter("2026-12-07T01:00:00Z", { includeMissing: true }), false);
+    assert.equal(
+      matchesDataTableDateFilter("2026-12-07T01:00:00Z", { includeMissing: true }),
+      false,
+    );
     assert.equal(matchesDataTableDateFilter("", { includeMissing: true }), false);
     assert.equal(matchesDataTableDateFilter("", { includeUndated: true }), true);
     const filter = { from: "2026-12-01", to: "2026-12-07", includeMissing: true };
     assert.equal(matchesDataTableDateFilter(null, filter), true);
-    assert.equal(matchesDataTableDateFilter(new Date(2026, 11, 7, 23, 59, 59).toISOString(), filter), true);
+    assert.equal(
+      matchesDataTableDateFilter(new Date(2026, 11, 7, 23, 59, 59).toISOString(), filter),
+      true,
+    );
     assert.equal(matchesDataTableDateFilter("2026-12-08", filter), false);
     assert.equal(matchesDataTableDateFilter("2026-11-30", filter), false);
     assert.equal(matchesDataTableDateFilter("", filter), false);

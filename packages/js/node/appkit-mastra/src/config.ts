@@ -29,7 +29,10 @@ import {
   GenieVisualizationModeSchema,
 } from "@dbx-tools/shared-mastra";
 import type { AgentConfig } from "@mastra/core/agent";
-import type { SkillSearchProcessorOptions, ToolSearchProcessorOptions } from "@mastra/core/processors";
+import type {
+  SkillSearchProcessorOptions,
+  ToolSearchProcessorOptions,
+} from "@mastra/core/processors";
 import type { RequestContext } from "@mastra/core/request-context";
 import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
 import type { ServerMCPConfig } from "@mastra/core/server";
