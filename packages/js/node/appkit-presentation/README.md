@@ -36,10 +36,9 @@ await createApp({
     }),
     presentation({
       source: {
-        deckDirectory: "/srv/presentation-templates/company-brief",
+        deckDirectory: "/srv/presentations/company-brief",
         cwd: "/srv/app",
       },
-      storageRoot: "/srv/presentations",
       pagePath: "/presentations",
     }),
   ],
@@ -60,113 +59,56 @@ changing another conversation or the application's configured default. Present
 mode only opens a link, and a call without a conversation id never changes the
 editing target.
 
-Selected-deck calls use Mastra's native `MCPClient` against the native server's
-per-deck Streamable HTTP endpoint. The plugin reuses the exact tool definitions
-published by `GET api/mcp/tools`, opens only the requested tool connection, and
-disconnects it after each call, including failures. Only selected deck ids are
-retained in a bounded process-memory cache; there is no shared mutable active
-deck or connection pool.
+Selected-deck calls use Mastra's native MCPClient with the selected deck in its
+stdio arguments or external connection URL. The plugin reuses the native tool
+definitions discovered at startup, opens only the requested tool's native
+connection, and disconnects it after each call, including failures. Only
+selected identifiers are retained in a bounded process-memory cache; there is
+no shared mutable active deck or connection pool.
 
 Prefer native layout-based slide creation and targeted block updates when they
 fit the requested change. When the model already has a complete slide,
 `deck_insert_slide` accepts it in one revision-safe call. `deck_update_slide`
 accepts multiple mutations for one slide under one base revision, so related
 edits remain one atomic native write rather than parallel writes against stale
-state. The native MCP preserves its draft-7 schema marker and uses references
-for repeated input definitions. The plugin hydrates those exact schemas through
-Mastra instead of maintaining a reduced or duplicated action catalog.
+state. The packaged native MCP preserves its draft-7 schema marker and uses
+references for repeated input definitions; Mastra hydrates those large schemas
+without changing their validation contract. Deferred discovery still loads the
+selected contract unchanged, not as a reduced-validation summary.
 
-## User storage and identity
+The configured native collection is shared by authenticated callers of this
+application. Use a collection appropriate for that access boundary; this mode
+does not claim per-user document isolation. Tool execution requires host caller
+context. Presentation tool calls run directly without an additional approval
+gate. Registering a Mastra sibling also registers the full native MCP proxy under
+`presentation`.
 
-The host supplies one central `storageRoot`; dbx-slides owns the layout beneath
-it. In trusted proxy mode, dbx-slides hashes the canonical identity and stores
-each caller's decks beneath a separate native home:
+By default the plugin lazily installs or reuses the pinned dbx-slides archive
+through `@dbx-tools/core` `bin.ensure()` and connects to its `mcp` command with
+Mastra's native stdio support. Package import and routine builds do not acquire
+the engine. A host-managed `source.executable` keeps the same stdio path for a
+development checkout without adding another installer or process manager.
 
-```text
-<storageRoot>/users/<sha256>/decks/<deckId>
-```
+To connect an already managed native MCP endpoint instead, pass the SDK's
+Streamable HTTP connection configuration directly as `mcp: { url: new URL("https://slides.example/mcp?deck=company-brief") }`.
+Its native request headers, authentication, protocol selection, and cancellation
+remain owned by Mastra. The explicit HTTP connection bypasses local executable
+acquisition for MCP discovery, while saved-file catalog and export operations
+still use `source.executable` or the pinned lazy release.
 
-Set the root explicitly or with
-`DBX_TOOLS_PRESENTATION_STORAGE_ROOT`. Relative roots resolve from
-`source.cwd`. `seedDirectory`, or `source.deckDirectory` when no seed is
-configured, is imported once into each new native user home. Existing user
-content is not overwritten, and deleting the seed deck does not recreate it.
-Catalog reads, MCP operations, and HTML/PDF exports all resolve through the
-same native user scope.
-
-The plugin derives identity from AppKit's authenticated request or tool context.
-Its server-side catalog, export, and MCP clients send that resolved identity as
-`X-Forwarded-User` to dbx-slides. It does not forward browser requests or rewrite
-their headers. Request parameters and URLs cannot select another user or
-filesystem root. Missing identity fails closed.
-
-## Managed and external native servers
-
-Managed mode starts one attached dbx-slides editor child for the plugin. The
-child receives the central storage root, seed directory, and trusted identity
-mode. AppKit waits for the versioned readiness record, validates
-the health contract, and stops only that owned child during shutdown. Engine
-acquisition remains lazy through `@dbx-tools/core` `bin.ensure()`; importing the
-package and routine builds do not download or start dbx-slides. For a development
-checkout, `source.editorExecutable` selects the editor entrypoint without adding
-another installer or service manager.
-
-```ts
-presentation({
-  source: {
-    deckDirectory: "/srv/presentation-templates/company-brief",
-    cwd: "/srv/app",
-    editorExecutable: "/workspace/dbx-slides/bin/dbx-slides-editor",
-  },
-  storageRoot: "/srv/presentations",
-});
-```
-
-External mode attaches to an already-running compatible loopback server. Set
-`nativeServerUrl` or `DBX_TOOLS_PRESENTATION_NATIVE_SERVER_URL` to a trailing
-slash HTTP loopback URL. The plugin validates native health but does not install,
-spawn, monitor, terminate, or kill that server. It closes only its own MCP
-sessions. The external server's own `--decks` and `--seed-deck` arguments
-select its storage root and seed; plugin `storageRoot` is used only when the
-plugin starts the managed child.
-
-```ts
-presentation({
-  source: {
-    deckDirectory: "/srv/presentation-templates/company-brief",
-    cwd: "/srv/app",
-  },
-  nativeServerUrl: "http://127.0.0.1:51451/api/presentation/native/",
-});
-```
-
-Both paths can be exercised locally without deployment:
-
-```bash
-# Attach to a separately started native server.
-DBX_TOOLS_PRESENTATION_NATIVE_SERVER_URL=http://127.0.0.1:51451/api/presentation/native/ \
-bun run demo
-
-# Or let the plugin own the configured development editor child.
-TURBOSLIDE_EDITOR_EXECUTABLE=/workspace/dbx-slides/bin/dbx-slides-editor \
-DBX_TOOLS_PRESENTATION_STORAGE_ROOT=/tmp/dbx-slides-users \
-bun run demo
-```
-
-The plugin does not mount a native editor reverse proxy. Its browser surface
-uses only the saved-presentation catalog and HTML/PDF export endpoints; native
-pages, assets, SSE, actions, and MCP endpoints are not exposed through AppKit.
-The configured native server URL is used only by server-side clients and is not
-published to browsers. Interactive native editing requires a separately
-authenticated integration rather than a header-injecting browser proxy. The
-native server remains loopback-only; do not expose its trusted-identity listener
-directly to untrusted clients.
-
-Progress tracking is enabled in each native MCP client, and native tools are
-marked for direct streaming execution rather than Code Mode. Native progress
+Progress tracking is enabled in the native MCP client, and HTTP-connected tools
+are marked for direct streaming execution rather than Code Mode. Native progress
 notifications retain their per-call token and structured payload when forwarded
-to the host's existing progress sink. Tool execution does not add another
-approval gate.
+to the host's existing progress sink. The currently pinned Turboslide MCP emits
+resource-change notifications but does not emit intermediate tool-progress
+notifications; Streamable HTTP does not itself imply incremental tool output.
+
+A host may supply `source.executable` for native CLI file operations and
+`source.chromeExecutable` for its configured PDF browser. `seedDirectory`
+optionally copies an authored deck only when the default deck is absent;
+existing decks are never overwritten. The host owns the collection and browser
+installation. No tunnel, database connection, scheduler, or user service is
+created by this plugin.
 
 ## Authoring and design skills
 

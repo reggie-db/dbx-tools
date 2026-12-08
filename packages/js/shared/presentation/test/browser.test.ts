@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  PresentationClientConfigSchema,
   SavedPresentationsSchema,
   presentationFileUrl,
   presentationListUrl,
@@ -9,21 +8,6 @@ import {
 } from "../src/browser.ts";
 
 describe("saved presentation links", () => {
-  it("publishes only the saved-presentation API without native proxy configuration", () => {
-    const config = {
-      basePath: "/api/presentation",
-      defaultPresentationId: "chosen",
-    };
-    assert.deepEqual(PresentationClientConfigSchema.parse(config), config);
-    assert.equal(
-      PresentationClientConfigSchema.safeParse({
-        ...config,
-        nativeBasePath: "/api/presentation/native/",
-      }).success,
-      false,
-    );
-  });
-
   it("uses the chosen ID for both viewing and exporting", () => {
     const id = "another-saved-deck";
     assert.equal(

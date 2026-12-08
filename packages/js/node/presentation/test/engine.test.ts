@@ -93,7 +93,14 @@ describe("presentation engine acquisition", () => {
       throw new Error("a valid installed package must not resolve another download");
     };
     try {
-      await expect(ensurePresentationEngine({ homeDirectory })).resolves.toMatchObject({
+      await expect(ensurePresentationEngine({ homeDirectory })).resolves.toEqual({
+        root: join(
+          homeDirectory,
+          `.${PRESENTATION_ENGINE_NAME}`,
+          "releases",
+          PRESENTATION_ENGINE_TAG,
+        ),
+        binDir: dirname(expected),
         path: expected,
       });
     } finally {

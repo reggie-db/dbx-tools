@@ -14,8 +14,6 @@ import { ensurePresentationEngine } from "./engine.ts";
 export interface PresentationFileSource {
   /** Optional native CLI override; otherwise the pinned dbx-slides release is resolved lazily. */
   readonly executable?: string;
-  /** Optional native editor-server override for development; otherwise use the pinned release. */
-  readonly editorExecutable?: string;
   /** Existing default deck within the saved-deck collection. */
   readonly deckDirectory: string;
   /** Host-selected working directory for native processes. */

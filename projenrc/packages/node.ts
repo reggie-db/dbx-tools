@@ -30,7 +30,6 @@ export const NODE_PACKAGE_SPECS = [
     workspaceDeps: [
       "presentation",
       "cache",
-      "core",
       "shared-core",
       "shared-presentation",
       "appkit",
@@ -39,7 +38,6 @@ export const NODE_PACKAGE_SPECS = [
     packageFiles: ["skills"],
     catalogDeps: ["@databricks/appkit", "@mastra/core", "@mastra/mcp", "zod"],
     devWorkspaceDeps: ["shared-fs", "ui-presentation"],
-    devCatalogDeps: ["@types/json-schema"],
   },
   {
     identifier: "core",
