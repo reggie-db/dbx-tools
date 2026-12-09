@@ -9,6 +9,6 @@ export function createSlidesDemoComposition() {
   return slides({
     ...(sourceDir ? { sidecar: { cwd: sourceDir } } : {}),
     ...(serviceUrl ? { serviceUrl: new URL(serviceUrl) } : {}),
-    mcpUrl: mcpUrl ? new URL(mcpUrl) : false,
+    ...(mcpUrl ? { mcpUrl: new URL(mcpUrl) } : {}),
   });
 }

@@ -530,7 +530,6 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
           : { agentId: "support", showModelPicker: true }),
         enableExport: true,
         activityPresentation,
-        threadPlacement: "top",
       }}
       className="h-full"
     >

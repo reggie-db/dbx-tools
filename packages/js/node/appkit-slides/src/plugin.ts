@@ -4,13 +4,20 @@ import {
   ConfigurationError,
   defineManifest,
   lakebase,
-  Plugin,
   server,
   toPlugin,
   type BasePluginConfig,
   type IAppRouter,
 } from "@databricks/appkit";
-import { lakebaseCredentials, requestUserId, requestUserEmail } from "@dbx-tools/appkit";
+import { defineTool, type ToolRegistry, type ToolkitOptions } from "@databricks/appkit/beta";
+import {
+  ToolRegistryPlugin,
+  toolkitEntries,
+  type AgentToolExecutionContext,
+  lakebaseCredentials,
+  requestUserId,
+  requestUserEmail,
+} from "@dbx-tools/appkit";
 import type { ChildProcessResult } from "@dbx-tools/core";
 import { ACCESS_TOKEN_HEADER } from "@dbx-tools/shared-core";
 import {
@@ -19,12 +26,18 @@ import {
   SLIDES_ROUTES,
   SLIDES_HOST_PATH,
   SLIDES_USER_HEADER,
+  SLIDES_LOCAL_USER,
   SlidesClientConfigSchema,
+  SlidesDeckSelectionSchema,
+  SlidesActionSelectionSchema,
+  SlidesActionCallSchema,
+  SlidesActionCapabilitySchema,
+  slidesServiceActionUrl,
+  slidesServiceDocumentUrl,
   SlidesSidecarOptionsSchema,
   type SlidesSidecarOptions,
   slidesMcpTargetUrl,
   slidesServiceDeckListUrl,
-  slidesServiceMcpUrl,
 } from "@dbx-tools/shared-slides";
 import getPort from "get-port";
 import ProxyModule from "http-proxy-3";
@@ -42,12 +55,14 @@ export interface SlidesPluginConfig extends BasePluginConfig {
   readonly sidecar?: SlidesSidecarOptions;
   /** Slides selected when the browser route does not specify one. */
   readonly defaultDeckId?: string;
-  /** Native MCP endpoint; defaults to /mcp for external hosts, disabled for managed dbx-slides. */
+  /** Optional native Streamable HTTP MCP endpoint; disabled unless explicitly configured. */
   readonly mcpUrl?: URL | false;
+  /** Automatically offer native HTTP action tools to agents in managed mode; false disables them. */
+  readonly agentTools?: boolean | "auto";
 }
 
 /** Publish iframe configuration and forward native HTTP and MCP traffic without rebuilding it. */
-export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
+export class SlidesPlugin extends ToolRegistryPlugin<SlidesPluginConfig> {
   static manifest = defineManifest<"slides">({
     name: SLIDES_PLUGIN_NAME,
     displayName: "Slides",
@@ -77,6 +92,126 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
     this.sidecar = config.sidecar ? SlidesSidecarOptionsSchema.parse(config.sidecar) : undefined;
     this.advertisedUrl = config.serviceUrl ? new URL(config.serviceUrl) : undefined;
     this.serviceUrl = this.advertisedUrl;
+  }
+
+  protected get toolRegistry(): ToolRegistry {
+    if (this.config.agentTools === false || (this.config.agentTools !== true && !this.managed)) {
+      return {};
+    }
+    return {
+      list_decks: defineTool({
+        description:
+          "List the current user's slides decks. Use these decks, not workspace files or uploaded attachments, for presentation requests.",
+        schema: SlidesDeckSelectionSchema,
+        annotations: { effect: "read" },
+        execute: async () => {
+          throw new Error("Slides tools require an application execution context.");
+        },
+      }),
+      read_deck: defineTool({
+        description:
+          "Read a user's complete slides deck document (manifest, slides, content, and current revision) from the same native editor storage. Use list_decks first to select its id; use this instead of workspace file tools. Read before editing and after revision conflicts.",
+        schema: SlidesDeckSelectionSchema,
+        annotations: { effect: "read" },
+        execute: async () => {
+          throw new Error("Slides tools require an application execution context.");
+        },
+      }),
+      action_contract: defineTool({
+        description:
+          "Read the native slides action's input/output schema and capabilities before calling it. Use read_deck for current content and revision. Shorten/rewrite decks with slide.update, slide.skip, text.replaceAll, or slide.remove. The response reports whether this server implements the action; do not invoke unimplemented actions.",
+        schema: SlidesActionSelectionSchema,
+        annotations: { effect: "read" },
+        execute: async () => {
+          throw new Error("Slides tools require an application execution context.");
+        },
+      }),
+      read_action: defineTool({
+        description:
+          "Invoke a read-only native slides action using its action_contract schema. Reads the same user-owned decks as the slides iframe.",
+        schema: SlidesActionCallSchema,
+        annotations: { effect: "read" },
+        execute: async () => {
+          throw new Error("Slides tools require an application execution context.");
+        },
+      }),
+      write_action: defineTool({
+        description:
+          "Change a user-owned slides deck through a native action, after reading action_contract and the current revision. Requires approval; the native service validates inputs and revision conflicts. Never guess baseRevision.",
+        schema: SlidesActionCallSchema,
+        annotations: { effect: "destructive" },
+        execute: async () => {
+          throw new Error("Slides tools require an application execution context.");
+        },
+      }),
+    };
+  }
+
+  /** Native toolkit markers let agent hosts inherit these tools without a second MCP process. */
+  toolkit(options?: ToolkitOptions) {
+    const entries = toolkitEntries.entries(SLIDES_PLUGIN_NAME, this.getAgentTools(), options);
+    for (const entry of Object.values(entries)) entry.autoInheritable = true;
+    return entries;
+  }
+
+  /** Dispatch against the same native storage and trusted user identity as the iframe. */
+  override async executeAgentTool(
+    name: string,
+    args: unknown,
+    signal?: AbortSignal,
+    context?: AgentToolExecutionContext,
+  ): Promise<unknown> {
+    if (!Object.hasOwn(this.toolRegistry, name)) {
+      throw new Error("Unknown or disabled slides tool.");
+    }
+    if (context?.applicationUserId === undefined) {
+      throw new Error("Slides tools require the application's request identity.");
+    }
+    signal?.throwIfAborted();
+    const selection =
+      name === "list_decks" || name === "read_deck"
+        ? { action: "deck.list", ...SlidesDeckSelectionSchema.parse(args) }
+        : name === "action_contract"
+          ? SlidesActionSelectionSchema.parse(args)
+          : SlidesActionCallSchema.parse(args);
+    await this.ensureStarted();
+    const action = selection.action;
+    const url =
+      name === "read_deck"
+        ? slidesServiceDocumentUrl(this.target(), selection.deckId ?? this.config.defaultDeckId)
+        : slidesServiceActionUrl(
+            this.target(),
+            action,
+            selection.deckId ?? this.config.defaultDeckId,
+          );
+    const headers = {
+      origin: this.target().origin,
+      [SLIDES_USER_HEADER]: context.applicationUserId ?? SLIDES_LOCAL_USER,
+      "content-type": "application/json",
+    };
+    const request = async (method: "GET" | "POST", input?: unknown) => {
+      const response = await fetch(url, {
+        method,
+        headers,
+        redirect: "error",
+        signal: AbortSignal.any([this.startupAbort.signal, ...(signal ? [signal] : [])]),
+        ...(method === "POST" ? { body: JSON.stringify(input) } : {}),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`Native slides action failed (${response.status}).`);
+      }
+      return response.json();
+    };
+    if (name === "list_decks") return request("POST", {});
+    if (name === "read_deck") return request("GET");
+    const contract = SlidesActionCapabilitySchema.parse(await request("GET"));
+    if (name === "action_contract") return contract;
+    if (!contract.implemented) throw new Error("This native slides action is not implemented.");
+    if (name === "read_action" && contract.mutates) {
+      throw new Error("Mutating slides actions require write_action and approval.");
+    }
+    return request("POST", SlidesActionCallSchema.parse(args).input);
   }
 
   override async setup(): Promise<void> {
@@ -159,9 +294,8 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
       });
     }
 
-    if (this.config.mcpUrl === false || (this.managed && this.config.mcpUrl === undefined)) return;
-    const target =
-      this.config.mcpUrl ?? slidesServiceMcpUrl(this.target(), this.config.defaultDeckId);
+    if (!this.config.mcpUrl) return;
+    const target = this.config.mcpUrl;
     for (const method of ["get", "post", "delete"] as const) {
       this.route(router, {
         name: `slides-mcp-${method}`,
@@ -280,7 +414,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
         },
       };
       const user =
-        requestUserId(identityRequest) ?? requestUserEmail(identityRequest) ?? "local-editor";
+        requestUserId(identityRequest) ?? requestUserEmail(identityRequest) ?? SLIDES_LOCAL_USER;
       // The child needs only its app-owned database broker credential and a
       // trusted display/storage identity, never platform OAuth or host cookies.
       for (const name of Object.keys(request.headers)) {

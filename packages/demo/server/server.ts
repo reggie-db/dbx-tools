@@ -273,6 +273,8 @@ function buildSupportDefinition(
     "about the data the space covers. Reserve direct (no-tool)",
     "answers for pure meta-questions about your own behaviour or",
     "the conversation itself.",
+    "For slides or presentation requests, use the slides tools to find and edit",
+    "the user-owned decks. Do not assume decks must be uploaded or in workspace files.",
     "Durable memory tools are also available. Use them when the user",
     "asks to save or retrieve durable knowledge and preferences.",
     "For branding, use list_brands and get_brand to reuse saved packages;",

@@ -1,6 +1,13 @@
 /** Browser-safe configuration and URL builders for an external slides host. */
 import { z } from "zod";
 
+/** Native viewer request to expand its embedding host when iframe fullscreen is unavailable. */
+export const SlidesFullscreenMessageSchema = z
+  .strictObject({
+    type: z.literal("dbx-slides:fullscreen").describe("Native viewer fullscreen request."),
+  })
+  .describe("Viewer-to-host fullscreen message, accepted only from the active iframe.");
+
 /** Registered AppKit slides plugin name. */
 export const SLIDES_PLUGIN_NAME = "slides";
 /** Default API prefix mounted by the AppKit slides plugin. */
@@ -13,6 +20,8 @@ export const SLIDES_ROUTES = {
 } as const;
 /** Same-origin mount for the managed service's complete iframe application. */
 export const SLIDES_HOST_PATH = `${SLIDES_BASE_PATH}${SLIDES_ROUTES.host}`;
+/** Native dbx-slides fallback for requests without a forwarded application identity. */
+export const SLIDES_LOCAL_USER = "local-editor";
 /** Native dbx-slides identity header, populated only by the managed AppKit boundary. */
 export const SLIDES_USER_HEADER = "x-turboslide-user";
 /** Stable HTTP and iframe paths owned by the external slides service. */
@@ -20,6 +29,7 @@ export const SLIDES_SERVICE_PATHS = {
   viewer: "/",
   editor: "/editor",
   decks: "/api/actions/deck.list",
+  document: "/api/document",
   mcp: "/mcp",
 } as const;
 
@@ -112,5 +122,26 @@ function slidesServiceUrl(serviceUrl: string | URL, path: string): URL {
   const url = new URL(serviceUrl, "http://slides.local");
   url.pathname = `${url.pathname.replace(/\/+$/, "")}${path}`;
   url.hash = "";
+  return url;
+}
+
+/** Build one native action URL without allowing a caller-selected host or path. */
+export function slidesServiceActionUrl(
+  serviceUrl: string | URL,
+  action: string,
+  deckId?: string,
+): URL {
+  if (!/^[a-zA-Z][a-zA-Z0-9]*\.[a-zA-Z][a-zA-Z0-9]*$/.test(action)) {
+    throw new Error("Invalid native slides action.");
+  }
+  const url = slidesServiceUrl(serviceUrl, `/api/actions/${action}`);
+  if (deckId) url.searchParams.set("deck", deckId);
+  return url;
+}
+
+/** Build the native editor document endpoint for a user-owned deck. */
+export function slidesServiceDocumentUrl(serviceUrl: string | URL, deckId?: string): URL {
+  const url = slidesServiceUrl(serviceUrl, SLIDES_SERVICE_PATHS.document);
+  if (deckId) url.searchParams.set("deck", deckId);
   return url;
 }

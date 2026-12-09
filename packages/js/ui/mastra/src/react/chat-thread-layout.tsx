@@ -1,4 +1,4 @@
-import { TooltipProvider, cn } from "@databricks/appkit-ui/react";
+import { Sheet, SheetContent, SheetTitle, TooltipProvider, cn } from "@databricks/appkit-ui/react";
 import { IconTooltipButton, useElementSize } from "@dbx-tools/ui/react";
 import { PanelLeftIcon, PanelRightIcon } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
@@ -49,27 +49,38 @@ type ThreadDrawerProps = {
 };
 
 const ThreadDrawer = ({ list, side, onClose, onSelectThread, onNewThread }: ThreadDrawerProps) => (
-  <div className={cn("fixed inset-0 z-40 flex", side === "right" && "justify-end")}>
-    <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
-    <ThreadSidebar
-      {...list}
-      onHide={onClose}
+  <Sheet
+    open
+    onOpenChange={(open) => {
+      if (!open) onClose();
+    }}
+  >
+    <SheetContent
       side={side}
-      onSelect={(id) => {
-        onSelectThread(id);
-        onClose();
-      }}
-      {...(onNewThread
-        ? {
-            onNew: () => {
-              onNewThread();
-              onClose();
-            },
-          }
-        : {})}
-      className="relative z-10 w-[85vw] max-w-xs shadow-xl"
-    />
-  </div>
+      aria-describedby={undefined}
+      className="w-[85vw] max-w-xs p-0 [&>button]:hidden"
+    >
+      <SheetTitle className="sr-only">Conversations</SheetTitle>
+      <ThreadSidebar
+        {...list}
+        onHide={onClose}
+        side={side}
+        onSelect={(id) => {
+          onSelectThread(id);
+          onClose();
+        }}
+        {...(onNewThread
+          ? {
+              onNew: () => {
+                onNewThread();
+                onClose();
+              },
+            }
+          : {})}
+        className="h-full w-full min-w-0"
+      />
+    </SheetContent>
+  </Sheet>
 );
 
 /** Internal responsive shell that owns conversation navigation surfaces. */
@@ -103,7 +114,7 @@ export const ChatThreadLayout = ({
       ? width < SIDE_PANEL_MIN_WIDTH_PX
       : typeof window !== "undefined" && window.innerWidth < SIDE_PANEL_MIN_WIDTH_PX;
   const showThreads = Boolean(threads && onSelectThread) && threadPlacement !== "disabled";
-  const placement = threadPlacement === "auto" ? (isNarrow ? "top" : "left") : threadPlacement;
+  const placement = threadPlacement === "auto" ? "left" : threadPlacement;
   const tabbedThreads = showThreads && placement === "top";
   const dockedSide = placement === "right" ? "right" : "left";
   const dockedThreads = showThreads && (placement === "left" || placement === "right");

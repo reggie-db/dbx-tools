@@ -87,7 +87,7 @@ import {
   providerHistoryCompatProcessor,
   stripStaleChartsProcessor,
 } from "./processors.ts";
-import { MASTRA_ORIGIN_KEY } from "./request-context.ts";
+import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "./request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "./serving.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 import { buildSummarizeTool } from "./summarize.ts";
@@ -1021,7 +1021,20 @@ export async function buildAgents(opts: {
       ...(config.skillTools?.read === false ? {} : { skill_read }),
     };
   }
+  const inheritedPluginTools: MastraTools = {};
+  for (const plugin of context?.getPlugins().values() ?? []) {
+    const provider = plugin as ContextualToolProvider;
+    if (typeof provider.toolkit !== "function" || typeof provider.executeAgentTool !== "function") {
+      continue;
+    }
+    const entries = await provider.toolkit();
+    const inherited = Object.fromEntries(
+      Object.entries(entries).filter(([, entry]) => entry.autoInheritable === true),
+    );
+    Object.assign(inheritedPluginTools, toolkitEntriesToMastraTools(inherited, provider));
+  }
   const ambientTools = {
+    ...inheritedPluginTools,
     ...systemTools,
     ...standardSkillTools,
     ...(config.tools ?? {}),
@@ -1596,6 +1609,7 @@ function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolPro
             };
           }
         | undefined;
+      const applicationUserId = execution?.requestContext?.get(MASTRA_APPLICATION_USER_KEY);
       const resourceId = execution?.requestContext?.get(MASTRA_RESOURCE_ID_KEY);
       const threadId = execution?.requestContext?.get(MASTRA_THREAD_ID_KEY);
       const model = execution?.requestContext?.get(MASTRA_RESOLVED_MODEL_KEY);
@@ -1603,6 +1617,9 @@ function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolPro
       const toolCallId = execution?.agent?.toolCallId;
       const writer = execution?.writer;
       return plugin.executeAgentTool!(entry.localName, input, execution?.abortSignal, {
+        ...(typeof applicationUserId === "string" || applicationUserId === null
+          ? { applicationUserId }
+          : {}),
         ...(typeof resourceId === "string" ? { resourceId } : {}),
         ...(typeof threadId === "string" ? { threadId } : {}),
         ...(typeof model === "string" ? { model } : {}),

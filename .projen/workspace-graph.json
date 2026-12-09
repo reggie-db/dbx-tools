@@ -5,6 +5,7 @@
       "path": "packages/js/node/appkit",
       "dependencies": [
         "@dbx-tools/auth",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/cache",
         "@dbx-tools/core",
         "@dbx-tools/databricks",
@@ -22,14 +23,15 @@
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-memory",
         "@dbx-tools/appkit-model-gateway",
+        "@dbx-tools/appkit-slides",
+        "@dbx-tools/appkit-tunnel",
         "@dbx-tools/appkit-web-search",
         "@dbx-tools/cli",
         "@dbx-tools/demo",
         "@dbx-tools/email",
         "@dbx-tools/genie",
         "@dbx-tools/model",
-        "@dbx-tools/search",
-        "@dbx-tools/tunnel"
+        "@dbx-tools/search"
       ]
     },
     {
@@ -45,7 +47,8 @@
         "@dbx-tools/shared-core",
         "@dbx-tools/shared-generator",
         "@dbx-tools/shared-genie",
-        "@dbx-tools/shared-mastra"
+        "@dbx-tools/shared-mastra",
+        "@dbx-tools/shared-model"
       ],
       "reverseDependencies": [
         "@dbx-tools/cli",
@@ -139,6 +142,36 @@
       ]
     },
     {
+      "name": "@dbx-tools/appkit-slides",
+      "path": "packages/js/node/appkit-slides",
+      "dependencies": [
+        "@dbx-tools/appkit",
+        "@dbx-tools/auth-fetch",
+        "@dbx-tools/core",
+        "@dbx-tools/shared-appkit",
+        "@dbx-tools/shared-core",
+        "@dbx-tools/shared-slides"
+      ],
+      "reverseDependencies": [
+        "@dbx-tools/demo"
+      ]
+    },
+    {
+      "name": "@dbx-tools/appkit-tunnel",
+      "path": "packages/js/node/appkit-tunnel",
+      "dependencies": [
+        "@dbx-tools/appkit",
+        "@dbx-tools/auth-gate",
+        "@dbx-tools/core",
+        "@dbx-tools/shared-auth",
+        "@dbx-tools/shared-core",
+        "@dbx-tools/tunnel"
+      ],
+      "reverseDependencies": [
+        "@dbx-tools/demo"
+      ]
+    },
+    {
       "name": "@dbx-tools/appkit-web-search",
       "path": "packages/js/node/appkit-web-search",
       "dependencies": [
@@ -159,6 +192,7 @@
       "name": "@dbx-tools/auth",
       "path": "packages/js/node/auth",
       "dependencies": [
+        "@dbx-tools/cache",
         "@dbx-tools/core",
         "@dbx-tools/shared-auth",
         "@dbx-tools/shared-core"
@@ -182,14 +216,18 @@
       "path": "packages/js/node/auth-fetch",
       "dependencies": [
         "@dbx-tools/auth",
+        "@dbx-tools/core",
         "@dbx-tools/shared-auth",
         "@dbx-tools/shared-core"
       ],
       "reverseDependencies": [
+        "@dbx-tools/appkit",
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-memory",
         "@dbx-tools/appkit-model-gateway",
+        "@dbx-tools/appkit-slides",
         "@dbx-tools/cli",
+        "@dbx-tools/genie",
         "@dbx-tools/lakebase",
         "@dbx-tools/model"
       ]
@@ -204,6 +242,7 @@
         "@dbx-tools/shared-core"
       ],
       "reverseDependencies": [
+        "@dbx-tools/appkit-tunnel",
         "@dbx-tools/cli",
         "@dbx-tools/tunnel"
       ]
@@ -220,6 +259,7 @@
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-memory",
         "@dbx-tools/appkit-model-gateway",
+        "@dbx-tools/auth",
         "@dbx-tools/model"
       ]
     },
@@ -290,8 +330,11 @@
         "@dbx-tools/appkit-lakebox",
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-memory",
+        "@dbx-tools/appkit-slides",
+        "@dbx-tools/appkit-tunnel",
         "@dbx-tools/appkit-web-search",
         "@dbx-tools/auth",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/auth-gate",
         "@dbx-tools/cache",
         "@dbx-tools/cli",
@@ -348,22 +391,27 @@
         "@dbx-tools/appkit-lakebox",
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-memory",
+        "@dbx-tools/appkit-slides",
+        "@dbx-tools/appkit-tunnel",
         "@dbx-tools/appkit-web-search",
         "@dbx-tools/core",
         "@dbx-tools/databricks",
         "@dbx-tools/email",
+        "@dbx-tools/fs",
         "@dbx-tools/postgres",
         "@dbx-tools/search",
         "@dbx-tools/shared-auth",
         "@dbx-tools/shared-core",
         "@dbx-tools/shared-email-template",
+        "@dbx-tools/shared-fs",
         "@dbx-tools/shared-generator",
         "@dbx-tools/shared-mastra",
         "@dbx-tools/shared-search",
         "@dbx-tools/tunnel",
         "@dbx-tools/ui",
         "@dbx-tools/ui-lakebox",
-        "@dbx-tools/ui-mastra"
+        "@dbx-tools/ui-mastra",
+        "@dbx-tools/ui-slides"
       ],
       "reverseDependencies": []
     },
@@ -392,7 +440,8 @@
         "@dbx-tools/shared-fs"
       ],
       "reverseDependencies": [
-        "@dbx-tools/appkit-mastra"
+        "@dbx-tools/appkit-mastra",
+        "@dbx-tools/demo"
       ]
     },
     {
@@ -400,6 +449,7 @@
       "path": "packages/js/node/genie",
       "dependencies": [
         "@dbx-tools/appkit",
+        "@dbx-tools/auth-fetch",
         "@dbx-tools/databricks",
         "@dbx-tools/shared-core",
         "@dbx-tools/shared-genie"
@@ -533,9 +583,12 @@
     {
       "name": "@dbx-tools/shared-appkit",
       "path": "packages/js/shared/appkit",
-      "dependencies": [],
+      "dependencies": [
+        "@dbx-tools/shared-core"
+      ],
       "reverseDependencies": [
         "@dbx-tools/appkit",
+        "@dbx-tools/appkit-slides",
         "@dbx-tools/ui"
       ]
     },
@@ -547,6 +600,7 @@
       ],
       "reverseDependencies": [
         "@dbx-tools/appkit",
+        "@dbx-tools/appkit-tunnel",
         "@dbx-tools/auth",
         "@dbx-tools/auth-fetch",
         "@dbx-tools/auth-gate",
@@ -570,6 +624,8 @@
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-memory",
         "@dbx-tools/appkit-model-gateway",
+        "@dbx-tools/appkit-slides",
+        "@dbx-tools/appkit-tunnel",
         "@dbx-tools/appkit-web-search",
         "@dbx-tools/auth",
         "@dbx-tools/auth-fetch",
@@ -593,6 +649,7 @@
         "@dbx-tools/postgres",
         "@dbx-tools/projen",
         "@dbx-tools/search",
+        "@dbx-tools/shared-appkit",
         "@dbx-tools/shared-auth",
         "@dbx-tools/shared-email-template",
         "@dbx-tools/shared-fs",
@@ -640,7 +697,10 @@
         "@dbx-tools/appkit",
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/databricks",
-        "@dbx-tools/fs"
+        "@dbx-tools/demo",
+        "@dbx-tools/fs",
+        "@dbx-tools/ui",
+        "@dbx-tools/ui-mastra"
       ]
     },
     {
@@ -714,6 +774,7 @@
         "@dbx-tools/shared-core"
       ],
       "reverseDependencies": [
+        "@dbx-tools/appkit-generator",
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-model-gateway",
         "@dbx-tools/appkit-web-search",
@@ -753,10 +814,18 @@
       ]
     },
     {
+      "name": "@dbx-tools/shared-slides",
+      "path": "packages/js/shared/slides",
+      "dependencies": [],
+      "reverseDependencies": [
+        "@dbx-tools/appkit-slides",
+        "@dbx-tools/ui-slides"
+      ]
+    },
+    {
       "name": "@dbx-tools/tunnel",
       "path": "packages/js/node/tunnel",
       "dependencies": [
-        "@dbx-tools/appkit",
         "@dbx-tools/auth-gate",
         "@dbx-tools/core",
         "@dbx-tools/email",
@@ -764,6 +833,7 @@
         "@dbx-tools/shared-core"
       ],
       "reverseDependencies": [
+        "@dbx-tools/appkit-tunnel",
         "@dbx-tools/cli",
         "@dbx-tools/demo"
       ]
@@ -777,6 +847,7 @@
         "@dbx-tools/shared-core",
         "@dbx-tools/shared-email",
         "@dbx-tools/shared-email-template",
+        "@dbx-tools/shared-fs",
         "@dbx-tools/shared-search"
       ],
       "reverseDependencies": [
@@ -804,11 +875,22 @@
       "dependencies": [
         "@dbx-tools/shared-auth",
         "@dbx-tools/shared-core",
+        "@dbx-tools/shared-fs",
         "@dbx-tools/shared-genie",
         "@dbx-tools/shared-mastra",
         "@dbx-tools/shared-model",
         "@dbx-tools/shared-model-gateway",
         "@dbx-tools/ui"
+      ],
+      "reverseDependencies": [
+        "@dbx-tools/demo"
+      ]
+    },
+    {
+      "name": "@dbx-tools/ui-slides",
+      "path": "packages/js/ui/slides",
+      "dependencies": [
+        "@dbx-tools/shared-slides"
       ],
       "reverseDependencies": [
         "@dbx-tools/demo"

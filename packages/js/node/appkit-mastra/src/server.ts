@@ -56,7 +56,7 @@ import {
   FOLLOW_UP_USER_TEXT_KEY,
 } from "./follow-up-suggestions.ts";
 import { initializeRequestMlflowTraceInfo } from "./mlflow.ts";
-import { MASTRA_ORIGIN_KEY } from "./request-context.ts";
+import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "./request-context.ts";
 import {
   extractAiDecideStrategy,
   extractModelOverride,
@@ -76,6 +76,7 @@ import { MASTRA_MLFLOW_TRACE_ID_KEY, stripUntrustedTraceParts } from "./trace-me
 const logger = log.logger("mastra/server");
 const INVALID_TRACE_ID = "0".repeat(32);
 const TRUSTED_REQUEST_CONTEXT_KEYS = [
+  MASTRA_APPLICATION_USER_KEY,
   MASTRA_MLFLOW_TRACE_ID_KEY,
   MASTRA_RESOURCE_ID_KEY,
   MASTRA_THREAD_ID_KEY,
@@ -162,6 +163,7 @@ export async function stampRequestContextUser(
   attributed: AttributedIdentity = {},
 ): Promise<void> {
   if ([MASTRA_USER_KEY, MASTRA_RESOURCE_ID_KEY].every((key) => requestContext.get(key))) return;
+  requestContext.set(MASTRA_APPLICATION_USER_KEY, attributed.userId ?? attributed.email ?? null);
   const executionContext = getExecutionContext();
   void initializeRequestMlflowTraceInfo(executionContext.client);
   const isUserContext = "isUserContext" in executionContext;

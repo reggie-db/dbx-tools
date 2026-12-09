@@ -7,19 +7,21 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Spinner,
   usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
 import {
   SLIDES_PLUGIN_NAME,
   SlidesClientConfigSchema,
   SlidesDecksSchema,
+  SlidesFullscreenMessageSchema,
   slidesDeckListUrl,
   slidesFrameUrl,
   type SlidesDeck,
   type SlidesFrameMode,
 } from "@dbx-tools/shared-slides";
-import { RefreshCwIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { MaximizeIcon, MinimizeIcon, RefreshCwIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 const MOBILE_VIEWER_QUERY = "(max-width: 767px)";
 
@@ -45,6 +47,10 @@ export function SlidesHost({ deckId, onDeckChange }: SlidesHostProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [refresh, setRefresh] = useState(0);
+  const [loadedFrame, setLoadedFrame] = useState<string>();
+  const [frameError, setFrameError] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const requestedId = deckId ?? localId ?? config.defaultDeckId;
   const selected =
     decks.find((deck) => deck.id === requestedId) ??
@@ -81,11 +87,62 @@ export function SlidesHost({ deckId, onDeckChange }: SlidesHostProps) {
 
   const mode = slidesFrameMode(mobile);
   const frameUrl = selected ? slidesFrameUrl(config.serviceUrl, selected.id, mode) : undefined;
+  const frameKey = `${refresh}:${mode}:${frameUrl}`;
+  const ready = !loading && frameUrl !== undefined && loadedFrame === frameKey;
+  const failure = error ?? frameError;
   const missing = !loading && requestedId !== undefined && decks.length > 0 && !selected;
 
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (
+        event.source !== frameRef.current?.contentWindow ||
+        event.origin !== new URL(config.serviceUrl, window.location.href).origin ||
+        !SlidesFullscreenMessageSchema.safeParse(event.data).success
+      ) {
+        return;
+      }
+      setExpanded((value) => !value);
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [config.serviceUrl]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", escape);
+    const frameWindow = frameRef.current?.contentWindow;
+    // Managed frames share the application origin. External frames use the close control.
+    let removeFrameListener = () => {};
+    try {
+      frameWindow?.addEventListener("keydown", escape);
+      removeFrameListener = () => frameWindow?.removeEventListener("keydown", escape);
+    } catch {
+      /* Cross-origin frame. */
+    }
+    return () => {
+      window.removeEventListener("keydown", escape);
+      removeFrameListener();
+    };
+  }, [expanded]);
+
   return (
-    <main className="flex h-full min-h-0 min-w-0 flex-col gap-3 p-3">
-      {mobile ? (
+    <main
+      className={`flex min-h-0 min-w-0 flex-col gap-3 p-3${expanded ? " fixed inset-0 z-50 h-dvh bg-background" : " relative h-full"}`}
+      aria-busy={!failure && !missing && !ready && (loading || decks.length > 0)}
+    >
+      {!failure && !missing && !ready && (loading || decks.length > 0) ? (
+        <div
+          role="status"
+          className="absolute inset-0 flex items-center justify-center gap-2 text-muted-foreground"
+        >
+          <Spinner aria-hidden="true" className="size-5 motion-reduce:animate-none" />
+          <span>Loading slides...</span>
+        </div>
+      ) : null}
+      {(mobile || expanded) && ready && !failure ? (
         <header className="flex shrink-0 items-center gap-2">
           <Select
             value={selected?.id ?? ""}
@@ -111,6 +168,15 @@ export function SlidesHost({ deckId, onDeckChange }: SlidesHostProps) {
           <Button
             variant="ghost"
             size="icon"
+            aria-label={expanded ? "Close expanded slides" : "Expand slides"}
+            className="size-11 shrink-0"
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? <MinimizeIcon className="size-4" /> : <MaximizeIcon className="size-4" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             aria-label="Refresh slides"
             disabled={loading}
             className="size-11 shrink-0"
@@ -120,12 +186,18 @@ export function SlidesHost({ deckId, onDeckChange }: SlidesHostProps) {
           </Button>
         </header>
       ) : null}
-      {error || missing || (!loading && decks.length === 0) ? (
-        <Alert variant={error || missing ? "destructive" : "default"}>
+      {failure || missing || (!loading && decks.length === 0) ? (
+        <Alert variant={failure || missing ? "destructive" : "default"}>
           <AlertDescription>
-            {error ?? (missing ? "This deck was not found." : "No slides are available.")}
-            {error ? (
-              <Button variant="outline" onClick={() => setRefresh((value) => value + 1)}>
+            {failure ?? (missing ? "This deck was not found." : "No slides are available.")}
+            {failure ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setFrameError(undefined);
+                  setRefresh((value) => value + 1);
+                }}
+              >
                 Retry
               </Button>
             ) : missing && (deckId === undefined || onDeckChange) ? (
@@ -142,13 +214,18 @@ export function SlidesHost({ deckId, onDeckChange }: SlidesHostProps) {
           </AlertDescription>
         </Alert>
       ) : null}
-      {selected && frameUrl && !error ? (
+      {!loading && selected && frameUrl && !failure ? (
         <iframe
-          key={`${mode}:${frameUrl}`}
+          ref={frameRef}
+          key={frameKey}
           title={selected.title}
           src={frameUrl}
+          onLoad={() => setLoadedFrame(frameKey)}
+          onError={() => setFrameError("Could not load the slides frame.")}
+          aria-hidden={!ready}
+          tabIndex={ready ? undefined : -1}
           allow="fullscreen; clipboard-read; clipboard-write"
-          className="min-h-0 w-full flex-1 rounded-md border border-border bg-background"
+          className={`min-h-0 w-full flex-1 rounded-md border border-border bg-background${ready ? "" : " invisible"}`}
         />
       ) : null}
     </main>

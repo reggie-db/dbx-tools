@@ -17,6 +17,7 @@ describe("managed slides service", () => {
       task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
       deck: "/released/default-deck",
     });
+    const published = vi.spyOn(SlidesPlugin.prototype, "clientConfig");
     const app = await createTestApp({ plugins: [slides()] });
     try {
       expect(provision).not.toHaveBeenCalled();
@@ -28,6 +29,18 @@ describe("managed slides service", () => {
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual([{ id: "file-deck", title: "File storage" }]);
       }
+      expect(provision).toHaveBeenCalledTimes(1);
+      const plugin = published.mock.contexts[0];
+      expect(plugin).toBeInstanceOf(SlidesPlugin);
+      if (!(plugin instanceof SlidesPlugin)) throw new Error("Missing native slides instance.");
+      expect(Object.keys(plugin!.toolkit())).toContain("slides.list_decks");
+      const info = await plugin!.executeAgentTool(
+        "read_action",
+        { action: "deck.info", input: {} },
+        undefined,
+        { applicationUserId: "authenticated-user" },
+      );
+      expect(info).toEqual({ id: "file-deck", user: "authenticated-user" });
       expect(provision).toHaveBeenCalledTimes(1);
       const frame = await app.get(`${SLIDES_HOST_PATH}/editor?user=untrusted`, {
         headers: {
@@ -56,6 +69,7 @@ describe("managed slides service", () => {
     } finally {
       await app.close();
       provision.mockReset();
+      published.mockRestore();
     }
   });
   it("rejects managed mode without a server to register its routes", async () => {

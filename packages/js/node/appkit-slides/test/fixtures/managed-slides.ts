@@ -32,6 +32,16 @@ const service = Bun.serve({
     if (path === "/favicon.ico") {
       return new Response(null, { status: 204 });
     }
+    if (path.startsWith("/api/actions/") && request.method === "GET") {
+      return Response.json({
+        implemented: true,
+        mutates: path.endsWith("slide.skip"),
+        input: { type: "object" },
+      });
+    }
+    if (path === "/api/actions/deck.info") {
+      return Response.json({ id: deck.id, user: request.headers.get("x-turboslide-user") });
+    }
     if (path === "/editor") {
       return Response.json(
         {

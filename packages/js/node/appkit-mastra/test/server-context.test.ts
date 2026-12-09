@@ -21,7 +21,7 @@ import {
   FOLLOW_UP_RUN_ID_KEY,
   FOLLOW_UP_USER_TEXT_KEY,
 } from "../src/follow-up-suggestions.ts";
-import { MASTRA_ORIGIN_KEY } from "../src/request-context.ts";
+import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "../src/request-context.ts";
 import {
   attachStaleResumeRecovery,
   clearTrustedRequestContext,
@@ -54,6 +54,7 @@ describe("application request context boundary", () => {
   it("keeps application values and removes client-spoofable trusted fields", () => {
     const context = new RequestContext();
     context.setRaw("storeId", "store-1");
+    context.setRaw(MASTRA_APPLICATION_USER_KEY, "attacker");
     context.setRaw(MASTRA_RESOURCE_ID_KEY, "attacker");
     context.setRaw(MASTRA_THREAD_ID_KEY, "attacker-thread");
     context.setRaw(MASTRA_USER_KEY, { id: "attacker" });
@@ -70,6 +71,7 @@ describe("application request context boundary", () => {
 
     assert.equal(context.getRaw("storeId"), "store-1");
     for (const key of [
+      MASTRA_APPLICATION_USER_KEY,
       MASTRA_RESOURCE_ID_KEY,
       MASTRA_THREAD_ID_KEY,
       MASTRA_USER_KEY,

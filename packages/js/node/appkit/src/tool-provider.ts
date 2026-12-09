@@ -20,6 +20,8 @@ export interface AgentToolProgressOptions {
 
 /** Optional request state supplied by an agent host when dispatching a plugin tool. */
 export interface AgentToolExecutionContext {
+  /** Trusted application HTTP identity; null marks a local request without forwarded identity. */
+  readonly applicationUserId?: string | null;
   /** Resource identity associated with the current agent turn. */
   readonly resourceId?: string;
   /** Conversation identity supplied by the agent host for conversation-scoped tool state. */

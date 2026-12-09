@@ -95,6 +95,7 @@ describe("slides plugin", () => {
     upstreamUrl.searchParams.set("user", "reggie.pierce");
     const plugin = new SlidesPlugin({
       serviceUrl: upstreamUrl,
+      mcpUrl: new URL(`mcp${upstreamUrl.search}&deck=company-brief`, upstreamUrl),
       defaultDeckId: "company-brief",
     });
     const routes = registeredRoutes(plugin);

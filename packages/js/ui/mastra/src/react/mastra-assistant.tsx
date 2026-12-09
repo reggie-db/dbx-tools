@@ -278,7 +278,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
 
   const chatView = useMastraChat<TValues>({
     ...chat,
-    threadPlacement: chat.threadPlacement ?? "top",
+    threadPlacement: chat.threadPlacement ?? (isNarrow ? "left" : "top"),
     requestContext,
   });
 
@@ -290,6 +290,13 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusFrame = window.requestAnimationFrame(() => panel.focus());
     const handleKeyDown = (event: KeyboardEvent) => {
+      // Portalled dialogs (including conversation history) own their focus and Escape.
+      if (
+        event.defaultPrevented ||
+        (event.target instanceof Element && event.target.closest('[role="dialog"]') !== panel)
+      ) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         close();

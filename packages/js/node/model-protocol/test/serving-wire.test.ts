@@ -478,16 +478,21 @@ describe("serving response sanitize", () => {
     const cleanup = new Promise<void>((resolve) => {
       resolveCleanup = resolve;
     });
-    const set = spyOn(globalThis, "setTimeout").mockImplementation((callback, ms, ...args) => {
-      const handle = originalSetTimeout(callback, ms, ...args);
-      if (ms === 60_000) diagnosticTimer = handle;
-      return handle;
-    });
-    const clear = spyOn(globalThis, "clearTimeout").mockImplementation((handle) => {
-      cleared.add(handle);
-      if (handle === diagnosticTimer) resolveCleanup();
-      originalClearTimeout(handle);
-    });
+    const set = spyOn(globalThis, "setTimeout").mockImplementation(
+      Object.assign((...args: Parameters<typeof setTimeout>) => {
+        const handle = originalSetTimeout(...args);
+        if (args[1] === 60_000) diagnosticTimer = handle;
+        return handle;
+      }, originalSetTimeout),
+    );
+    const clear = spyOn(globalThis, "clearTimeout").mockImplementation(
+      Object.assign((...args: Parameters<typeof clearTimeout>) => {
+        const [handle] = args;
+        cleared.add(handle);
+        if (handle === diagnosticTimer) resolveCleanup();
+        originalClearTimeout(...args);
+      }, originalClearTimeout),
+    );
     let upstreamCancelled = false;
     const frames = [created("resp-cancel"), ...itemFrames(0, finalMessage("msg-cancel", "done"))];
     const source = new ReadableStream<Uint8Array>({

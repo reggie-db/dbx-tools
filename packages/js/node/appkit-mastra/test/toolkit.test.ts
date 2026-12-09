@@ -23,7 +23,7 @@ import { z } from "zod";
 import { buildAgents, type MastraTools } from "../src/agents.ts";
 import { DATABRICKS_OAUTH_SCOPES_KEY, MASTRA_USER_KEY, type User } from "../src/config.ts";
 import { createMemoryBuilder } from "../src/memory.ts";
-import { MASTRA_ORIGIN_KEY } from "../src/request-context.ts";
+import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "../src/request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "../src/serving.ts";
 
 interface RecordsPluginConfig extends BasePluginConfig {
@@ -105,12 +105,75 @@ class MemoryToolkitPlugin extends Plugin {
     };
   }
 
-  async executeAgentTool(_name: string, args: unknown) {
+  async executeAgentTool(
+    _name: string,
+    args: unknown,
+    _signal?: AbortSignal,
+    _context?: AgentToolExecutionContext,
+  ) {
     return args;
   }
 }
 
 describe("AppKit toolkit adaptation", () => {
+  it("automatically inherits only opted-in native toolkit entries and preserves explicit overrides and identity", async () => {
+    const calls: AgentToolExecutionContext[] = [];
+    class AutomaticPlugin extends MemoryToolkitPlugin {
+      override async toolkit() {
+        const entries = await super.toolkit();
+        entries.hidden = { ...entries.save!, localName: "hidden", autoInheritable: false };
+        entries.save!.autoInheritable = true;
+        return entries;
+      }
+      override async executeAgentTool(
+        _name: string,
+        args: unknown,
+        _signal?: AbortSignal,
+        context?: AgentToolExecutionContext,
+      ) {
+        calls.push(context ?? {});
+        return args;
+      }
+    }
+    const fixture = createTestPluginContext();
+    await fixture.attach(new AutomaticPlugin({}));
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        styleInstructions: false,
+        agents: {
+          default: { instructions: "Use application tools." },
+          isolated: { instructions: "No ambient tools.", ambientTools: false },
+          custom: {
+            instructions: "Override.",
+            tools: {
+              save: createTool({
+                id: "replacement",
+                description: "Replacement",
+                inputSchema: z.object({}),
+                execute: async () => "replacement",
+              }),
+            },
+          },
+        },
+      },
+      context: fixture.ctx,
+      log: logger("test/toolkit"),
+    });
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_APPLICATION_USER_KEY, "alice");
+    requestContext.set(MASTRA_RESOURCE_ID_KEY, "credential-identity");
+    const tools = await built.agents.default!.listTools({ requestContext });
+    assert.ok(tools.save);
+    assert.ok(!("hidden" in tools));
+    assert.ok(!("save" in (await built.agents.isolated!.listTools({ requestContext }))));
+    const custom = await built.agents.custom!.listTools({ requestContext });
+    assert.equal((custom.save as Tool).description, "Replacement");
+    await (tools.save as Tool).execute!({ value: "saved" }, { requestContext } as never);
+    assert.equal(calls[0]?.applicationUserId, "alice");
+    assert.equal(calls[0]?.resourceId, "credential-identity");
+  });
+
   it("discovers Genie One through native request-resolved tools without startup probes or overriding explicit tools", async () => {
     const fetcher = vi
       .spyOn(globalThis, "fetch")

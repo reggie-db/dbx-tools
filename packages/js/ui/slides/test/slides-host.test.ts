@@ -27,18 +27,24 @@ describe("slides iframe mode", () => {
     expect(slidesFrameMode(true)).toBe("viewer");
   });
 
-  it.each([true, false])("renders the outer deck selector only on mobile (%s)", (mobile) => {
-    Object.defineProperty(globalThis, "window", {
-      configurable: true,
-      value: {
-        matchMedia: (query: string) => {
-          expect(query).toBe("(max-width: 767px)");
-          return { matches: mobile };
+  it.each([true, false])(
+    "hides controls and frame behind an accessible loading state (%s)",
+    (mobile) => {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: {
+          matchMedia: (query: string) => {
+            expect(query).toBe("(max-width: 767px)");
+            return { matches: mobile };
+          },
         },
-      },
-    });
-    const html = renderToStaticMarkup(createElement(SlidesHost));
-    expect(html.includes('aria-label="Slides"')).toBe(mobile);
-    expect(html.includes('aria-label="Refresh slides"')).toBe(mobile);
-  });
+      });
+      const html = renderToStaticMarkup(createElement(SlidesHost));
+      expect(html).toContain('role="status"');
+      expect(html).toContain('aria-busy="true"');
+      expect(html.includes('aria-label="Slides"')).toBe(false);
+      expect(html.includes('aria-label="Refresh slides"')).toBe(false);
+      expect(html.includes("<iframe")).toBe(false);
+    },
+  );
 });

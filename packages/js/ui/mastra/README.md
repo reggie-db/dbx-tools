@@ -334,7 +334,7 @@ Conversation management is on by default. Where it lives is one option:
 
 | `threadPlacement` | Layout                                                                     |
 | ----------------- | -------------------------------------------------------------------------- |
-| `auto` (default)  | `left` while the chat is wide, `top` once it is too narrow for a panel     |
+| `auto` (default)  | Left conversation list, collapsing to a drawer on a narrow chat            |
 | `left` / `right`  | List docked to that edge, collapsing to an overlay drawer on a narrow chat |
 | `top`             | Tab strip of open conversations, with a history menu for the rest          |
 | `disabled`        | No thread UI. Uses a single thread on the session cookie                   |

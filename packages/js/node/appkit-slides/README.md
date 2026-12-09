@@ -1,8 +1,9 @@
 # @dbx-tools/appkit-slides
 
 Connect an AppKit application to a deck service. The plugin publishes
-iframe configuration, forwards the native `deck.list` HTTP action, and can
-forward Streamable HTTP MCP traffic when the service supports it.
+iframe configuration, forwards the native `deck.list` HTTP action, and
+automatically supplies agent tools for the same user-owned decks. It can also
+forward Streamable HTTP MCP traffic when an external service supports it.
 
 ## Start a same-application dbx-slides process
 
@@ -41,9 +42,8 @@ request can retry.
 Managed mode requires a native `server()` plugin. If a native `lakebase()`
 plugin is configured, the child uses its app-owned PostgreSQL connection.
 Without Lakebase, no broker endpoint or token is supplied and dbx-slides uses
-its file storage. MCP forwarding is disabled by default because the standalone dbx-slides server does not expose
-MCP. Extra arguments cannot override the managed port, connection endpoint, or
-broker authentication.
+its file storage. Extra arguments cannot override the managed port, connection
+endpoint, or broker authentication.
 
 Managed browser traffic is proxied through `/api/slides/host/` on the AppKit
 origin, including editor assets and actions. The loopback address and broker
@@ -52,6 +52,31 @@ before forwarding; the plugin supplies the authenticated AppKit user identity.
 Native dbx-slides owns user-isolated storage. File mode defaults to
 `.dbx-tools/slides` under the app working directory; set `sidecar.fileStorageDir`
 to use a persistent mounted directory. The bundled seed deck is not modified.
+
+## Let agents use the same decks
+
+`agentTools: "auto"` is the default: managed mode offers `list_decks`,
+`read_deck`, `action_contract`, `read_action`, and `write_action` through the native AppKit
+ToolProvider contract. Mastra automatically inherits tools whose native toolkit
+entries opt into inheritance. No MCP URL or separate CLI process is required.
+Set `agentTools: false` to disable the provider, or `ambientTools: false` on a
+Mastra agent to exclude inherited tools from that agent. Explicit agent tools
+and plugin-level tool overrides take precedence over inherited tools.
+
+The tools call dbx-slides' native HTTP actions, using the same trusted request
+identity, storage, lazy startup, and teardown as the iframe. The agent reads content and revisions from the native editor document endpoint,
+then reads an action's native contract; dbx-slides still owns input validation,
+revision checks, and mutation behavior. The read tool rejects mutating actions.
+The write tool requires approval, including for edits that remove slides or
+replace text. The model selects a deck id, not a deck directory. User identity comes from
+trusted application middleware, not tool arguments.
+
+Independently managed services do not enable agent tools automatically. Set
+`agentTools: true` only when that service provides the same native HTTP action
+API and trusts the application-supplied identity header. `mcpUrl` controls only
+raw protocol forwarding; it does not control these agent tools. The standalone
+native server does not expose an MCP listener, so managed mode does not invent
+one. Mastra's own MCP export retains its normal read-only/approval policy.
 
 ## Connect an independently managed service
 
@@ -73,8 +98,7 @@ await createApp({
 `serviceUrl` is the browser-reachable URL for the viewer and editor. Query values
 such as `user` are preserved. In external mode it is also the upstream for
 `POST /api/actions/deck.list`. `defaultDeckId` selects a deck when the
-host route has no selection. External mode defaults to `/mcp` on `serviceUrl`;
-set `mcpUrl: false` if that service does not expose MCP.
+host route has no selection. Raw MCP forwarding is disabled unless `mcpUrl` is explicitly configured.
 
 ## Forward native HTTP and MCP requests
 
@@ -82,5 +106,5 @@ The local AppKit routes are `POST /api/slides/decks` and, when enabled,
 `GET`, `POST`, and `DELETE /api/slides/mcp`. MCP bodies, headers, session
 identifiers, query values, and streaming responses pass through the HTTP proxy.
 Authentication and protocol semantics remain owned by the upstream service.
-Slides storage stays in dbx-slides. The plugin does not rebuild MCP tools
-or register slides tools with Mastra.
+Slides storage and action semantics stay in dbx-slides. The plugin does not
+rebuild the native MCP server or its action implementations.
