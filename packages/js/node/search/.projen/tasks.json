@@ -99,7 +99,7 @@
       "description": "Run tests",
       "steps": [
         {
-          "exec": "bun test --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/lakebase-plugin.test.ts"
+          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/lakebase-plugin.test.ts"
         },
         {
           "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/lakebase-plugin.test.ts"

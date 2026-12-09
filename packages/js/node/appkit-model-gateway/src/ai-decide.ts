@@ -443,7 +443,8 @@ function strategyInstructions(strategy: AiDecideStrategy): string {
   return `${objective} Judge current_request as the work that must be completed now; use task only as conversation context, and do not let simpler earlier turns reduce the current request's difficulty. A model is sufficient only if it is likely to produce a complete, correct answer in one response. Treat partial or truncated output as insufficient. Software implementation that requires dependencies, configuration, APIs, and multiple code artifacts needs materially more quality than a short explanation, even when the request itself is concise. Optimize for the selected strategy only among sufficient candidates. Use the supplied rank, version, capability class, quality, measured latency, throughput, cost, tool, structured-output, family, and reasoning metadata. Lower best_catalog_rank, normalized_response_time_ms, and time_to_first_token_ms are better; higher preference_rating and output_tokens_per_second are better. Treat a newer unscored model as potentially stronger than an older scored predecessor rather than penalizing missing profile scores. Prefer simpler models for genuinely simple requests and reserve stronger models for implementation, multi-constraint reasoning, architecture, and debugging.`;
 }
 
-async function invokeAiDecide(
+/** Call Databricks ai_decide with the caller's identity, cancellation, and timeout. */
+export async function invokeAiDecide(
   client: WorkspaceClient,
   body: Readonly<Record<string, unknown>>,
   signal: AbortSignal,

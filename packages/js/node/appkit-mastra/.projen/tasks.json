@@ -99,7 +99,7 @@
       "description": "Run tests",
       "steps": [
         {
-          "exec": "bun test --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/toolkit.test.ts --path-ignore-patterns=test/genie-visualization-route.test.ts --path-ignore-patterns=test/genie-diagnostics.test.ts --path-ignore-patterns=test/trace-message.test.ts --path-ignore-patterns=test/embed-route.test.ts --path-ignore-patterns=test/mcp.test.ts"
+          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/toolkit.test.ts --path-ignore-patterns=test/genie-visualization-route.test.ts --path-ignore-patterns=test/genie-diagnostics.test.ts --path-ignore-patterns=test/trace-message.test.ts --path-ignore-patterns=test/embed-route.test.ts --path-ignore-patterns=test/mcp.test.ts"
         },
         {
           "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/toolkit.test.ts test/genie-visualization-route.test.ts test/genie-diagnostics.test.ts test/trace-message.test.ts test/embed-route.test.ts test/mcp.test.ts"

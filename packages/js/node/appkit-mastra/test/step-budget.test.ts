@@ -1,0 +1,464 @@
+import assert from "node:assert/strict";
+import { after, afterEach, before, describe, it, mock } from "node:test";
+import { ServiceContext, type WorkspaceClient } from "@databricks/appkit";
+import { countModelTokens } from "@dbx-tools/appkit-model-gateway";
+import { log } from "@dbx-tools/shared-core";
+import { MessageList, type AgentExecutionOptions } from "@mastra/core/agent";
+import { Mastra } from "@mastra/core/mastra";
+import { RequestContext } from "@mastra/core/request-context";
+import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
+import { createTool } from "@mastra/core/tools";
+import { z } from "zod";
+
+// Exercise the published package and native registration, not just helper output.
+import { buildAgents, MASTRA_USER_KEY } from "../index.ts";
+import {
+  ProgressRequestSchema,
+  stepBudgetOptions,
+  type ProgressRequest,
+} from "../src/_step-budget.ts";
+import { closeModelCatalogs, serviceModelWorkspaceClient } from "../src/model.ts";
+
+type NativeStopWhen = Exclude<NonNullable<AgentExecutionOptions["stopWhen"]>, readonly unknown[]>;
+type StopWhen = (context: Parameters<NativeStopWhen>[0]) => ReturnType<NativeStopWhen>;
+type Step = Parameters<StopWhen>[0]["steps"][number];
+type BudgetOptions = Awaited<ReturnType<typeof stepBudgetOptions>>;
+
+let previousCatalogPath: string | undefined;
+before(() => {
+  previousCatalogPath = process.env.DBX_MODEL_CATALOG_PATH;
+  process.env.DBX_MODEL_CATALOG_PATH = new URL(
+    "../../model/test/fixtures/model-catalog/catalog.json",
+    import.meta.url,
+  ).pathname;
+});
+after(async () => {
+  await closeModelCatalogs();
+  if (previousCatalogPath === undefined) delete process.env.DBX_MODEL_CATALOG_PATH;
+  else process.env.DBX_MODEL_CATALOG_PATH = previousCatalogPath;
+});
+afterEach(() => mock.restoreAll());
+
+function serviceClient(): WorkspaceClient {
+  const client = {
+    authenticate: async (headers: Headers) => {
+      headers.set("authorization", "Bearer app-sp");
+    },
+    servingEndpoints: {
+      async *list() {
+        for (const name of ["databricks-gpt-5-4", "databricks-gpt-5-4-mini"]) {
+          yield {
+            name,
+            task: "llm/v1/chat",
+            config: { served_entities: [{ foundation_model: { name: `system.ai.${name}` } }] },
+          };
+        }
+      },
+    },
+  } as unknown as WorkspaceClient;
+  const host = new URL(`https://${crypto.randomUUID()}.example.com`);
+  client.getHost = async () => host.href;
+  mock.method(ServiceContext, "isInitialized", () => true);
+  mock.method(ServiceContext, "get", () => ({
+    client,
+    serviceUserId: "app-sp",
+    workspaceId: Promise.resolve("workspace"),
+  }));
+  return client;
+}
+
+function decide(handler: (request: Request) => Response | Promise<Response>): void {
+  mock.method(
+    globalThis,
+    "fetch",
+    async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+      const request =
+        input instanceof Request ? new Request(input, init) : new Request(String(input), init);
+      assert.match(request.url, /\/api\/2\.0\/ai-functions\/ai-decide$/);
+      assert.equal(request.headers.get("authorization"), "Bearer app-sp");
+      return handler(request);
+    },
+  );
+}
+
+function answer(choice: string): Response {
+  return Response.json({ response: { answers: { progress: { type: "choice", choice } } } });
+}
+
+async function prepare(
+  options: BudgetOptions,
+  text = "Finish the requested analysis.",
+  signal?: AbortSignal,
+) {
+  const messageList = new MessageList();
+  messageList.add({ role: "user", content: text }, "input");
+  await options.prepareStep?.({
+    messageList,
+    messages: messageList.get.input.db(),
+    tools: {},
+    systemMessages: [],
+    state: {},
+    steps: [],
+    stepNumber: 0,
+    retryCount: 0,
+    model: new MastraLanguageModelV2Mock({}),
+    abortSignal: signal,
+    abort: () => {
+      throw new Error("Unexpected abort");
+    },
+  });
+}
+
+function steps(count: number): Step[] {
+  return Array.from(
+    { length: count },
+    (_, index) =>
+      ({
+        finishReason: "tool-calls",
+        text: `Verified result ${index + 1}.`,
+        toolResults: [{ toolName: "inspect", result: { message: `Found ${index + 1} records.` } }],
+      }) as unknown as Step,
+  );
+}
+
+function stopped(options: BudgetOptions, count: number | Step[]) {
+  assert.equal(typeof options.stopWhen, "function");
+  return (options.stopWhen as StopWhen)({
+    steps: typeof count === "number" ? steps(count) : count,
+  } as Parameters<StopWhen>[0]);
+}
+
+describe("agent progress checkpoints", () => {
+  it("keeps an explicit hard limit without probing when disabled", async () => {
+    mock.method(ServiceContext, "isInitialized", () => {
+      throw new Error("Must not resolve auth");
+    });
+    assert.deepEqual(await stepBudgetOptions({ agentMaxStepsCheck: false }, 7), { maxSteps: 7 });
+  });
+
+  it("retains the hard limit when the automatic probe fails", async () => {
+    serviceClient();
+    decide(() => new Response("denied", { status: 403 }));
+    const options = await stepBudgetOptions({}, 7);
+    assert.deepEqual(options, { maxSteps: 7 });
+  });
+
+  it("reuses the stable service-principal availability cache across turns", async () => {
+    serviceClient();
+    let probes = 0;
+    decide(async (request) => {
+      probes += 1;
+      const body: unknown = await request.json();
+      assert.ok(body && typeof body === "object" && "questions" in body);
+      const questions = body.questions as Record<string, unknown>;
+      return Response.json({
+        response: {
+          answers:
+            "task_complexity" in questions
+              ? { task_complexity: { type: "choice", choice: "simple" } }
+              : { model: { type: "choice", choice: "model_1" } },
+        },
+      });
+    });
+    const first = await stepBudgetOptions({}, 7);
+    const second = await stepBudgetOptions({}, 7);
+    assert.equal(first.maxSteps, undefined);
+    assert.equal(typeof first.stopWhen, "function");
+    assert.equal(typeof second.stopWhen, "function");
+    assert.equal(probes, 2, "One probe consists of complexity and model decisions");
+  });
+
+  it("rejects invalid budgets instead of creating an unbounded run", async () => {
+    for (const value of [0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      await assert.rejects(stepBudgetOptions({ agentMaxStepsCheck: false }, value));
+    }
+    await assert.rejects(stepBudgetOptions({ agentMaxStepsCheckInterval: 0 }, 5));
+  });
+
+  it("checks at the threshold, every five extra steps, and latches a stop", async () => {
+    serviceClient();
+    let clock = 100;
+    mock.method(performance, "now", () => clock);
+    const requests: ProgressRequest[] = [];
+    decide(async (request) => {
+      requests.push(ProgressRequestSchema.parse(await request.json()));
+      return answer(requests.length === 3 ? "stop" : "continue");
+    });
+    const options = await stepBudgetOptions({ agentMaxStepsCheck: true }, 3);
+    assert.equal("maxSteps" in options, false);
+    await prepare(options);
+    assert.equal(await stopped(options, 2), false);
+    clock = 1_600;
+    assert.equal(await stopped(options, 3), false);
+    assert.equal(await stopped(options, 3), false);
+    assert.equal(await stopped(options, 7), false);
+    assert.equal(await stopped(options, 8), false);
+    assert.equal(await stopped(options, 12), false);
+    assert.equal(await stopped(options, 13), true);
+    assert.equal(await stopped(options, 14), true);
+    assert.deepEqual(
+      requests.map(({ state }) => state.total_steps),
+      [3, 8, 13],
+    );
+    assert.equal(requests[0]?.state.original_request, "Finish the requested analysis.");
+    assert.equal(requests[0]?.state.total_elapsed_ms, 1_500);
+    assert.match(requests[0]!.state.recent_history, /inspect: Found 3 records/);
+  });
+
+  it("does not count processor retries or share budgets between concurrent turns", async () => {
+    serviceClient();
+    const requests: ProgressRequest[] = [];
+    decide(async (request) => {
+      requests.push(ProgressRequestSchema.parse(await request.json()));
+      return answer("continue");
+    });
+    const config = { agentMaxStepsCheck: true, agentMaxStepsCheckInterval: 2 } as const;
+    const first = await stepBudgetOptions(config, 2);
+    const second = await stepBudgetOptions(config, 2);
+    await prepare(first, "First request.");
+    await prepare(second, "Second request.");
+    const retry = { ...steps(1)[0], finishReason: "retry" } as unknown as Step;
+    assert.equal(await stopped(first, [...steps(1), retry]), false);
+    await Promise.all([stopped(first, 2), stopped(first, 2), stopped(second, 2)]);
+    assert.deepEqual(requests.map(({ state }) => state.original_request).sort(), [
+      "First request.",
+      "Second request.",
+    ]);
+    await stopped(first, 4);
+    assert.deepEqual(
+      requests.map(({ state }) => state.total_steps),
+      [2, 2, 4],
+    );
+  });
+
+  it("keeps using the captured app client after request context is gone", async () => {
+    serviceClient();
+    decide(() => answer("continue"));
+    const options = await stepBudgetOptions({ agentMaxStepsCheck: true }, 1);
+    await prepare(options);
+    mock.method(ServiceContext, "get", () => {
+      throw new Error("No client context remains");
+    });
+    assert.equal(await stopped(options, 1), false);
+  });
+
+  it("bounds request/history tokens and omits reasoning, tool arguments, and images", async () => {
+    serviceClient();
+    let captured: ProgressRequest | undefined;
+    decide(async (request) => {
+      captured = ProgressRequestSchema.parse(await request.json());
+      return answer("stop");
+    });
+    const options = await stepBudgetOptions({ agentMaxStepsCheck: true }, 1);
+    await prepare(options, "request ".repeat(3_000));
+    const history = steps(15).map(
+      (step) =>
+        ({
+          ...step,
+          text: "progress ".repeat(800),
+          reasoning: "private-reasoning",
+          toolCalls: [{ toolName: "inspect", args: { secret: "private-arguments" } }],
+          toolResults: [
+            {
+              toolName: "inspect",
+              result: {
+                messages: [
+                  {
+                    role: "assistant",
+                    content: [
+                      { type: "text", text: "Verified useful result. ".repeat(400) },
+                      { type: "image", image: "private-image" },
+                      { type: "reasoning", text: "private-reasoning" },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+        }) as unknown as Step,
+    );
+    assert.equal(await stopped(options, history), true);
+    assert.ok(captured);
+    assert.ok(countModelTokens(captured.state.original_request) <= 1_024);
+    assert.ok(countModelTokens(captured.state.recent_history) <= 3_072);
+    assert.doesNotMatch(JSON.stringify(captured), /private-(reasoning|arguments|image)/);
+  });
+
+  it("fails closed on invalid decisions and service errors", async () => {
+    serviceClient();
+    for (const response of [
+      answer("maybe"),
+      Response.json({}),
+      new Response("unavailable", { status: 503 }),
+    ]) {
+      decide(() => response);
+      const options = await stepBudgetOptions({ agentMaxStepsCheck: true }, 1);
+      await prepare(options);
+      assert.equal(await stopped(options, 1), true);
+      assert.equal(await stopped(options, 2), true);
+    }
+  });
+
+  it("cancels an in-flight decision through the native step abort signal", async () => {
+    serviceClient();
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    decide(
+      (request) =>
+        new Promise((_resolve, reject) => {
+          request.signal.addEventListener("abort", () => reject(request.signal.reason), {
+            once: true,
+          });
+          entered();
+        }),
+    );
+    const abort = new AbortController();
+    const options = await stepBudgetOptions({ agentMaxStepsCheck: true }, 1);
+    await prepare(options, "Finish the analysis.", abort.signal);
+    const decision = stopped(options, 1);
+    await started;
+    abort.abort();
+    assert.equal(await decision, true);
+  });
+
+  it("stops when the decision request timeout expires", async () => {
+    serviceClient();
+    const timeout = new AbortController();
+    mock.method(AbortSignal, "timeout", () => timeout.signal);
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    decide(
+      (request) =>
+        new Promise((_resolve, reject) => {
+          request.signal.addEventListener("abort", () => reject(request.signal.reason), {
+            once: true,
+          });
+          entered();
+        }),
+    );
+    const options = await stepBudgetOptions({ agentMaxStepsCheck: true }, 1);
+    await prepare(options);
+    const decision = stopped(options, 1);
+    await started;
+    timeout.abort(new DOMException("Decision timed out", "TimeoutError"));
+    assert.equal(await decision, true);
+  });
+});
+
+describe("native Mastra continuation", () => {
+  for (const backgroundTurns of [false, true]) {
+    for (const scenario of [
+      { name: "progress checks", enabled: true, expectedSteps: 4, checks: [2, 4] },
+      { name: "disabled checks", enabled: false, expectedSteps: 2, checks: [] },
+      { name: "explicit per-call cap", enabled: true, callLimit: 3, expectedSteps: 3, checks: [2] },
+      { name: "normal final answer", enabled: true, finalAt: 2, expectedSteps: 2, checks: [] },
+    ]) {
+      it(`${backgroundTurns ? "durable" : "plain"} agent honors ${scenario.name}`, async () => {
+        const sp = serviceClient();
+        assert.equal(serviceModelWorkspaceClient(), sp);
+        const requests: ProgressRequest[] = [];
+        decide(async (request) => {
+          requests.push(ProgressRequestSchema.parse(await request.json()));
+          return answer(requests.length === 1 ? "continue" : "stop");
+        });
+        let modelSteps = 0;
+        const model = new MastraLanguageModelV2Mock({
+          doStream: async () => {
+            modelSteps += 1;
+            assert.ok(modelSteps <= 5, "Native loop must respect the stop decision");
+            const final = modelSteps === scenario.finalAt;
+            return {
+              stream: new ReadableStream({
+                start(controller) {
+                  controller.enqueue({ type: "stream-start", warnings: [] });
+                  if (final) {
+                    controller.enqueue({ type: "text-start", id: "answer" });
+                    controller.enqueue({
+                      type: "text-delta",
+                      id: "answer",
+                      delta: "Inspection complete.",
+                    });
+                    controller.enqueue({ type: "text-end", id: "answer" });
+                  } else {
+                    controller.enqueue({
+                      type: "tool-call",
+                      toolCallId: `call-${modelSteps}`,
+                      toolName: "inspect",
+                      input: "{}",
+                    });
+                  }
+                  controller.enqueue({
+                    type: "finish",
+                    finishReason: final ? "stop" : "tool-calls",
+                    usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                  });
+                  controller.close();
+                },
+              }),
+            };
+          },
+        });
+        const built = await buildAgents({
+          config: {
+            agentMaxSteps: 2,
+            agentMaxStepsCheck: scenario.enabled,
+            agentMaxStepsCheckInterval: 2,
+            agents: {
+              analyst: {
+                model,
+                backgroundTurns,
+                ambientTools: false,
+                codeMode: false,
+                workspace: () => undefined,
+                instructions: "Inspect until done.",
+                tools: {
+                  inspect: createTool({
+                    id: "inspect",
+                    description: "Inspect progress.",
+                    inputSchema: z.object({}),
+                    execute: async () => ({ message: "Verified another result." }),
+                  }),
+                },
+              },
+            },
+          },
+          context: undefined,
+          log: log.logger("test/step-budget"),
+        });
+        const mastra = new Mastra({ agents: built.agents, logger: false });
+        const agent = mastra.getAgent("analyst");
+        const requestContext = new RequestContext();
+        requestContext.set(MASTRA_USER_KEY, {
+          id: "caller",
+          executionContext: {
+            client: {
+              authenticate: () => {
+                throw new Error("Must not use OBO for decisions");
+              },
+            },
+          },
+        });
+        const result = await agent.stream("Complete the inspection.", {
+          requestContext,
+          ...(scenario.callLimit ? { maxSteps: scenario.callLimit } : {}),
+        });
+        for await (const chunk of result.fullStream) {
+          assert.notEqual(chunk.type, "error", JSON.stringify(chunk));
+        }
+        assert.equal(modelSteps, scenario.expectedSteps);
+        assert.deepEqual(
+          requests.map(({ state }) => state.total_steps),
+          scenario.checks,
+        );
+        if (requests.length) {
+          assert.equal(requests[0]?.state.original_request, "Complete the inspection.");
+          assert.match(requests[0]!.state.recent_history, /Verified another result/);
+        }
+      });
+    }
+  }
+});

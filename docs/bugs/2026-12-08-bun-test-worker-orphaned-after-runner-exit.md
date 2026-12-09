@@ -1,8 +1,8 @@
 ---
-status: investigating
+status: fixed-unverified
 created: 2026-12-08
 severity: medium
-specs: []
+specs: [projen/README.md]
 decisions: []
 ---
 
@@ -10,10 +10,16 @@ decisions: []
 
 ## Outcome
 
-Open. A Bun test worker from `test:unit:bun` survived after its runner exited,
-was reparented to PID 1, and consumed one CPU core for more than eight hours.
-The worker was terminated manually. The exact test or Bun failure that left it
-running has not been identified.
+Mitigated with Bun's native `--no-orphans` guard on every generated Bun
+correctness command. Controlled smoke tests verify Bun worker and Bun descendant
+cleanup after normal completion, failure, signals, abrupt runner loss, and
+launcher loss. The original CPU-spin trigger has not been reproduced, so the
+investigation remains open.
+
+The native guard is not a complete cross-runtime supervisor. A separate probe
+found that a descendant which removes its inherited Bun guard can survive
+`SIGINT` or `SIGTERM` shutdown. Closing that broader gap requires work in the
+existing core process owner rather than another test-runner wrapper.
 
 ## Symptom
 
@@ -90,8 +96,8 @@ need separate reproduction attempts:
 - The last visible area includes `projen/test/dev-watch.test.ts`, but that does
   not establish which test or runtime path caused the worker to spin.
 - `projen/src/project-js.ts` owns generation of `test:unit:bun`.
-- `projen/src/workspace-validation.ts` owns `BUN_CORRECTNESS_ARGS`, currently
-  `--isolate --timeout=0`.
+- `projen/src/workspace-validation.ts` owns `BUN_CORRECTNESS_ARGS`. At the time
+  of the incident it contained only `--isolate --timeout=0`.
 - The generated command is visible in `.projen/tasks.json`; that file is
   derived and is not the fix location.
 - The pinned workspace Bun currently documents this native option:
@@ -123,35 +129,45 @@ signals or explicit shutdown. Its current shutdown path returns when the root
 child has already exited, so it should not be assumed to clean a worker that
 has already been reparented.
 
-Open questions:
+Remaining questions:
 
 1. Did Bun fail to apply its normal internal worker cleanup?
 2. Did one test or fixture create a process state that prevented the worker
    from observing runner shutdown?
 3. Did termination of an ancestor bypass cleanup that a normal run performs?
-4. Does Bun's native `--no-orphans` cover isolated test workers in all relevant
-   normal-exit and signal paths?
+4. Does the native guard prevent recurrence in the full suite when the original
+   CPU-spin trigger occurs?
 
 ## Fix
 
-Prefer Bun's native lifecycle owner before adding another process supervisor.
+### Implemented native mitigation
 
-1. Add `--no-orphans` to `BUN_CORRECTNESS_ARGS` in
-   `projen/src/workspace-validation.ts` so every generated Bun correctness run
-   exits when its parent dies and asks Bun to terminate its descendants on
-   exit.
-2. Regenerate `.projen/tasks.json` through Projen. Do not edit the generated
-   command directly.
-3. Add a process-lifecycle smoke test that proves the generated runner does not
-   leave a descendant after normal runner exit, `SIGINT`, or `SIGTERM`.
-4. Preserve `--timeout=0`; lifecycle cleanup must not become an elapsed-time
-   correctness assertion.
-5. Preserve the parallel and serial file split, timing capture, sequential
-   validation override, and original test exit status.
+- `BUN_CORRECTNESS_ARGS` now contains
+  `--no-orphans --isolate --timeout=0`. Package, parallel, serial, integration,
+  focused, and changed Bun runs reuse this owner.
+- Root and package task manifests are regenerated through Projen.
+- Task-generation tests cover every emitted Bun correctness command, including
+  both halves of the parallel/serial split and mixed Bun/Vitest packages.
+- Dynamic runner tests capture the actual selected Bun arguments with sequential
+  validation both enabled and disabled.
+- `projen/test/bun-test-lifecycle.smoke.test.ts` exercises the native runner with
+  a signal-resistant Bun descendant. It clears inherited guard configuration at
+  the runner boundary, so the child runner's explicit flag enables protection.
+  Bun then propagates that protection to its workers and descendants normally.
+- Per-test deadlines remain disabled. The parallel/serial split, timing capture,
+  sequential override, and existing task status aggregation are unchanged.
 
-If the native flag does not cover an internal test worker, extend the existing
+### Remaining broader lifecycle work
+
+The same fixture was also probed with the descendant's inherited guard
+explicitly removed. Normal exit, runner loss, and launcher loss cleaned it up,
+but `SIGINT` and `SIGTERM` could leave that descendant running. Those probes were
+cleaned up using only PIDs created by the fixture.
+
+If cleanup of unguarded or non-Bun descendants is required, extend the existing
 `@dbx-tools/core` process owner rather than adding an inline shell trap or a
-second local subprocess helper. The fallback supervisor must:
+second local subprocess helper. This is outside the native-flag mitigation. The
+process owner would need to:
 
 - start the Bun runner in a dedicated process group;
 - retain the process identity or group after the root runner exits;
@@ -163,17 +179,20 @@ second local subprocess helper. The fallback supervisor must:
 
 ## Verification
 
-- A smoke fixture leaves a stubborn worker or grandchild behind when launched
-  without the fix.
-- The generated runner removes that descendant after normal root-runner exit.
-- `SIGINT` and `SIGTERM` remove the complete task process tree.
-- Parent-launcher exit causes the Bun task and its descendants to exit.
-- The test command returns the original success or failure status only after
-  lifecycle cleanup completes.
-- No matching worker remains with PPID 1 after the smoke cases.
-- `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` retains the same cleanup behavior.
-- Generated task tests assert `--no-orphans` is present in every Bun
-  correctness command.
-- Run the focused Projen task-generation tests and the new process-lifecycle
-  smoke test.
-- Run `bunx projen`, `bun run format:check`, and the project-doc lint.
+The focused task-generation, test-selection, mixed-runner, and process-lifecycle
+suites pass: 36 tests across four files. The lifecycle suite verifies:
+
+- An unprotected runner leaves its Bun descendant alive; fixture cleanup removes
+  it.
+- Protected parallel, sequential (`--parallel=1`), and serial runners remove the
+  recorded worker and descendant after success, failure, `SIGINT`, and `SIGTERM`.
+- A protected parallel runner also cleans up after its launcher or the runner
+  itself receives `SIGKILL`.
+- Normal success and failure preserve native exit status.
+
+This verifies controlled Bun process cleanup, not the cause of the original
+eight-hour CPU spin or arbitrary cross-runtime descendant cleanup.
+
+Focused source/test typechecking, ESLint, formatting, synthesis, generated-task
+comparison, and documentation link checks pass. Project-doc lint reports only
+pre-existing missing metadata in archived items; none are changed here.

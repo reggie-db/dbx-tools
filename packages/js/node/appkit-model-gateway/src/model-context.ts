@@ -64,7 +64,7 @@ export async function normalizeModelContext(
   if (events.length > 0) return contextFromEvents(events, tokenLimit, stateEvents);
 
   const values = collectTaskStrings(normalized);
-  const task = truncateText(values.join("\n"), tokenLimit, "start");
+  const task = truncateModelText(values.join("\n"), tokenLimit, "start");
   return {
     task,
     logicalTurn: task,
@@ -136,7 +136,7 @@ function contextFromEvents(
 ): NormalizedModelContext {
   const latestUserIndex = lastEventIndex(events, "user");
   const taskEvent = latestUserIndex >= 0 ? events[latestUserIndex] : events.at(-1);
-  const task = truncateText(taskEvent?.text ?? "", tokenLimit, "start");
+  const task = truncateModelText(taskEvent?.text ?? "", tokenLimit, "start");
   let remaining = Math.max(0, tokenLimit - countModelTokens(task));
   const context: string[] = [];
   for (
@@ -147,7 +147,7 @@ function contextFromEvents(
     const event = events[index];
     if (!event || !event.text || event.role === "tool") continue;
     const value = `${event.role}: ${event.text}`;
-    const retained = truncateText(value, remaining, "end");
+    const retained = truncateModelText(value, remaining, "end");
     if (!retained) break;
     context.unshift(retained);
     remaining -= countModelTokens(retained);
@@ -283,7 +283,8 @@ export function countModelTokens(text: string): number {
   return CONTEXT_ENCODING.encode(text, [], []).length;
 }
 
-function truncateText(text: string, tokenLimit: number, edge: "start" | "end"): string {
+/** Retain one edge of text within an o200k_base token budget. */
+export function truncateModelText(text: string, tokenLimit: number, edge: "start" | "end"): string {
   if (tokenLimit <= 0 || !text) return "";
   const tokens = CONTEXT_ENCODING.encode(text, [], []);
   if (tokens.length <= tokenLimit) return text;

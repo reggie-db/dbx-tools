@@ -6,6 +6,7 @@ import { delimiter, join } from "node:path";
 import { afterEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  BUN_CORRECTNESS_ARGS,
   isIntegrationTest,
   runWorkspaceTests,
   VITEST_CORRECTNESS_ARGS,
@@ -56,6 +57,38 @@ it("keeps explicitly named live smoke tests out of the unit tier", () => {
   assert.equal(isIntegrationTest("packages/service/test/host.smoke.test.ts"), true);
   assert.equal(isIntegrationTest("packages/service/test/control.test.ts"), false);
 });
+
+for (const sequential of ["0", "1"]) {
+  it(`protects selected Bun runners with sequential validation=${sequential}`, async () => {
+    const root = fixture();
+    const bin = join(root, "bin");
+    const output = join(root, "bun-args.json");
+    const file = join(root, "selected.test.ts");
+    mkdirSync(bin);
+    writeFileSync(file, 'throw new Error("must run through the argument probe");');
+    const executable = join(bin, "bun");
+    writeFileSync(
+      executable,
+      `#!${process.execPath}\nimport { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(output)}, JSON.stringify(process.argv.slice(2)));\n`,
+    );
+    chmodSync(executable, 0o755);
+    const previousPath = process.env.PATH;
+    const previousSequential = process.env.DBX_TOOLS_SEQUENTIAL_VALIDATION;
+    process.env.PATH = `${bin}${delimiter}${previousPath ?? ""}`;
+    process.env.DBX_TOOLS_SEQUENTIAL_VALIDATION = sequential;
+    try {
+      await runWorkspaceTests(root, [file]);
+      const args: unknown = JSON.parse(readFileSync(output, "utf8"));
+      assert.deepEqual(args, ["test", ...BUN_CORRECTNESS_ARGS, "selected.test.ts"]);
+      assert.ok(BUN_CORRECTNESS_ARGS.includes("--no-orphans"));
+    } finally {
+      if (previousPath === undefined) delete process.env.PATH;
+      else process.env.PATH = previousPath;
+      if (previousSequential === undefined) delete process.env.DBX_TOOLS_SEQUENTIAL_VALIDATION;
+      else process.env.DBX_TOOLS_SEQUENTIAL_VALIDATION = previousSequential;
+    }
+  });
+}
 
 it("uses the generated native Vitest runner for only the selected files", async () => {
   const root = fixture();

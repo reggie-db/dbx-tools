@@ -169,6 +169,50 @@ Agents are also told to issue independent tool calls together in one turn and
 to keep dependent or conflicting calls sequential. Models that do not support
 parallel tool calls continue through the normal multi-step agent loop.
 
+## Agent step budgets
+
+`agentMaxSteps` is the initial model-step budget (25 by default). A model step
+includes all parallel tools from that call. Processor retries do not consume
+this budget.
+
+By default, `agentMaxStepsCheck: "auto"` reuses the existing cached `ai_decide`
+availability probe with the app's service-principal client. A successful probe
+replaces the hard limit with a progress checkpoint at the initial budget, then
+every five additional steps. For a budget of 25, checks run at 25, 30, 35, and
+so on while the model still wants to use tools. A normal final answer ends the
+turn without another check.
+
+```ts
+mastra({
+  agentMaxSteps: 25,
+  agentMaxStepsCheck: "auto",
+  agentMaxStepsCheckInterval: 5,
+});
+```
+
+Use `true` to skip the availability probe and require progress checks. Use
+`false` to retain the hard limit. Auto mode also retains the hard limit when
+the probe is denied, unavailable, or fails. A failed, malformed, timed-out,
+or negative continuation decision stops further steps.
+
+Each decision receives the current turn's original request, total completed
+steps, elapsed milliseconds, and a token-bounded history of recent assistant
+text and tool outcomes. Requests are capped at 1,024 tokens and recent progress
+at 3,072 tokens; tool arguments, reasoning, and media are not included. Only
+evidence of useful progress toward completing the request permits another
+batch. The checks use the service principal independently of the caller's OBO
+context, including durable background turns. Grant that principal access to
+`ai_decide`; enabling checks does not change the identity of agent tools or
+model inference.
+
+These checks use Mastra's native `stopWhen` and `prepareStep` options. Explicit
+per-call `maxSteps` limits still take precedence. Durable Mastra also requires
+a numeric wrapper ceiling; the wrapper uses JavaScript's maximum safe integer
+so the request's hard limit or progress decisions own ordinary stopping.
+Mastra cannot serialize these callbacks for cross-process execution engines
+or worker-restart recovery. Use `agentMaxStepsCheck: false` when runs need a
+persisted hard limit across processes.
+
 ## Typed application request context
 
 Use Mastra's native `requestContextSchema` for UI selections that should shape a

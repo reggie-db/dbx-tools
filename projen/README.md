@@ -655,8 +655,13 @@ aggregation while running them sequentially. VS Code starts the continuous sync
 task on folder open. Outside VS Code, run `bun run sync -- --watch` for the same
 behavior or `bun run sync` for one synthesis. Work from the root:
 
-Bun correctness suites isolate each file's globals and disable per-test elapsed
-deadlines. Vitest correctness suites likewise disable test and hook deadlines.
+Bun correctness suites enable the native `--no-orphans` guard, isolate each
+file's globals, and disable per-test elapsed deadlines. The guard propagates to
+spawned Bun runtimes so test workers exit after losing their parent. Tests that
+launch other runtimes or remove Bun's inherited guard still need to own and
+verify their process-tree cleanup; the native flag does not guarantee their
+termination on signal shutdown. Vitest correctness suites likewise disable test
+and hook deadlines.
 Use events, controlled promises, or fake clocks for ordering, cancellation, and
 expiry assertions; elapsed-time budgets belong in explicit smoke or performance
 tests. CI job limits remain the backstop for a stuck validation process.

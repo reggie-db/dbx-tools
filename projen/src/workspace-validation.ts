@@ -11,8 +11,8 @@ const logger = log.logger("projen:test");
 const PROJEN_INTEGRATION_TEST =
   /(?:local-publish|npm-release|packed-consumer|project-py|publish|python-sync|release|root-install|sdk-boundary).*\.test\.ts$/;
 
-/** Native Bun correctness policy: isolate file globals and impose no elapsed-time budget. */
-export const BUN_CORRECTNESS_ARGS = ["--isolate", "--timeout=0"] as const;
+/** Native Bun correctness policy: clean up descendants, isolate files, and impose no time budget. */
+export const BUN_CORRECTNESS_ARGS = ["--no-orphans", "--isolate", "--timeout=0"] as const;
 
 /** Native Vitest correctness policy: impose no test or hook elapsed-time budget. */
 export const VITEST_CORRECTNESS_ARGS = ["--testTimeout=0", "--hookTimeout=0"] as const;

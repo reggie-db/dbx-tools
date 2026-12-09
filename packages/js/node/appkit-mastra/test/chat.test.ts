@@ -515,7 +515,10 @@ describe("background chat routes", () => {
     requestContext.set(MASTRA_THREAD_ID_KEY, "thread-7");
     requestContext.set(MASTRA_RESOURCE_ID_KEY, "resource-7");
     const built = await buildAgents({
-      config: { agents: { analyst: { instructions: "Answer directly." } } },
+      config: {
+        agents: { analyst: { instructions: "Answer directly." } },
+        agentMaxStepsCheck: false,
+      },
       context: undefined,
       memoryBuilder: Object.assign(new MemoryBuilder({}), { forAgent: () => new Memory() }),
       log: logger("test/chat"),

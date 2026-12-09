@@ -58,6 +58,28 @@ export const GenieOneModeSchema = z
     'Genie One API tools. Defaults to false. "auto" checks API access with the caller\'s OBO identity once per workspace, user, and OAuth scope set; true enables tools without an availability probe. Requires genie OAuth scope. No service-principal fallback.',
   );
 
+/** Availability policy for ai_decide checks after the initial model-step budget. */
+export const AgentMaxStepsCheckSchema = z
+  .union([z.boolean(), z.literal("auto")])
+  .default("auto")
+  .describe(
+    'Check continued progress with ai_decide at agentMaxSteps and every agentMaxStepsCheckInterval steps afterward. Checks use the app service principal. "auto" reuses its availability probe; true skips the probe; false preserves the hard step limit. Failed checks stop further steps. Defaults to "auto".',
+  );
+
+/** Resolved ai_decide progress-check policy. */
+export type AgentMaxStepsCheck = z.infer<typeof AgentMaxStepsCheckSchema>;
+
+/** Number of additional model steps between progress decisions. */
+export const AgentMaxStepsCheckIntervalSchema = z
+  .number()
+  .int()
+  .positive()
+  .default(5)
+  .describe("Additional model steps between ai_decide progress checks. Defaults to 5.");
+
+/** Resolved number of additional steps between progress checks. */
+export type AgentMaxStepsCheckInterval = z.infer<typeof AgentMaxStepsCheckIntervalSchema>;
+
 /** MLflow experiment resolved through the shared configuration sources. */
 export function configuredMlflowExperiment(options?: ConfigOptions): {
   id?: string;
@@ -543,7 +565,7 @@ export interface MastraPluginConfig extends BasePluginConfig {
    */
   genieSpaceCacheTtlMs?: number;
   /**
-   * Maximum model steps each agent gets per turn. A step is one
+   * Initial model-step budget each agent gets per turn. A step is one
    * model call plus all tools it calls; parallel tool calls do not
    * each consume a separate step. A final-text model call also counts.
    * Applies to every agent registered through
@@ -556,11 +578,15 @@ export interface MastraPluginConfig extends BasePluginConfig {
    * answering. Mastra's own default is 5 model steps when neither
    * `maxSteps` nor `stopWhen` is set.
    *
-   * Lower when an unusually slow or expensive model makes long
-   * turns unaffordable; raise for exploratory workloads that need
-   * to drill deep into a dataset within a single turn.
+   * With {@link MastraPluginConfig.agentMaxStepsCheck} enabled, this is the
+   * first progress checkpoint rather than a hard limit. Otherwise it remains
+   * a hard limit.
    */
   agentMaxSteps?: number;
+  /** ai_decide progress-check policy. Defaults to "auto". */
+  agentMaxStepsCheck?: z.input<typeof AgentMaxStepsCheckSchema>;
+  /** Additional steps between progress checks. Defaults to 5. */
+  agentMaxStepsCheckInterval?: z.input<typeof AgentMaxStepsCheckIntervalSchema>;
   /**
    * Optional post-turn follow-up questions. `true` selects sources
    * automatically; `"generated"` or `"genie"` pins one source; `false` or
@@ -872,8 +898,16 @@ export const MASTRA_CONFIG_SCHEMA: ConfigSchema = {
     agentMaxSteps: {
       type: "number",
       description:
-        "Maximum model steps each agent gets per turn. A step is one model call plus all tools it calls, not one step per tool call. Defaults to 25.",
+        "Initial model-step budget per turn, or a hard limit when agentMaxStepsCheck is disabled or unavailable. A step is one model call plus its tools, not one step per tool. Defaults to 25.",
     },
+    agentMaxStepsCheck: z.toJSONSchema(AgentMaxStepsCheckSchema, {
+      target: "draft-7",
+      io: "input",
+    }) as ConfigSchema,
+    agentMaxStepsCheckInterval: z.toJSONSchema(AgentMaxStepsCheckIntervalSchema, {
+      target: "draft-7",
+      io: "input",
+    }) as ConfigSchema,
     followUpSuggestions: {
       type: ["boolean", "string", "object"],
       description:

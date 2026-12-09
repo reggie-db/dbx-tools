@@ -23,6 +23,7 @@ function synthTasks(): {
     outdir,
     defaultTagMixins: false,
     extraWorkspaceMembers: ["tooling"],
+    serialTestFiles: ["test/serial.test.ts"],
   });
   new DBXToolsTypeScriptProject({
     parent: root,
@@ -31,6 +32,7 @@ function synthTasks(): {
   });
   root.addTask("py:test", { exec: "uv run pytest" });
   mkdirSync(join(outdir, "test"), { recursive: true });
+  writeFileSync(join(outdir, "test/serial.test.ts"), "export {};\n");
   writeFileSync(join(outdir, "test/root.test.ts"), "export {};\n");
   writeFileSync(join(outdir, "test/root.integration.test.ts"), "export {};\n");
   root.synth();
@@ -116,10 +118,30 @@ describe("workspace validation tasks", () => {
     assert.deepEqual(tasks.root.tasks["test:integration"]?.steps?.[0]?.execArgs, [
       "bun",
       "test",
+      "--no-orphans",
       "--isolate",
       "--timeout=0",
       "test/root.integration.test.ts",
     ]);
+  });
+
+  it("protects every generated Bun correctness invocation from orphaned descendants", () => {
+    for (const manifest of [tasks.root, tasks.child]) {
+      for (const task of Object.values(manifest.tasks)) {
+        for (const step of task.steps ?? []) {
+          if (step.execArgs?.[0] === "bun" && step.execArgs[1] === "test") {
+            assert.ok(step.execArgs.includes("--no-orphans"));
+            assert.ok(step.execArgs.includes("--timeout=0"));
+          }
+          for (const command of step.exec?.match(/bun test\b[^;]*/g) ?? []) {
+            assert.match(command, /--no-orphans\b/);
+            assert.match(command, /--timeout=0\b/);
+          }
+        }
+      }
+    }
+    const unit = tasks.root.tasks["test:unit:bun"]?.steps?.[0]?.exec ?? "";
+    assert.equal(unit.match(/bun test\b/g)?.length, 2, "parallel and serial commands covered");
   });
 
   it("checks lint without mutating and exposes fixes explicitly", () => {
@@ -201,7 +223,7 @@ describe("workspace validation tasks", () => {
   it("does not swallow package test failures", () => {
     const command = tasks.child.tasks.test.steps?.find((step) => step.exec)?.exec ?? "";
     const condition = tasks.child.tasks.test.steps?.find((step) => step.exec)?.condition ?? "";
-    assert.equal(command, "bun test --isolate --timeout=0 test --pass-with-no-tests");
+    assert.equal(command, "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests");
     assert.equal(condition, "");
   });
 

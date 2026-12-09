@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ConfigurationError } from "@databricks/appkit";
 
-import { GenieOneModeSchema, MASTRA_CONFIG_SCHEMA } from "../src/config.ts";
+import {
+  AgentMaxStepsCheckIntervalSchema,
+  AgentMaxStepsCheckSchema,
+  GenieOneModeSchema,
+  MASTRA_CONFIG_SCHEMA,
+} from "../src/config.ts";
 import { normalizeGenieSpaces } from "../src/genie.ts";
 import { invalidFields } from "../src/validation.ts";
 
@@ -36,6 +41,30 @@ describe("mastra config schema", () => {
     for (const mode of [null, 0, "true", "false", "AUTO", {}]) {
       assert.equal(GenieOneModeSchema.safeParse(mode).success, false);
     }
+  });
+
+  it("defaults progress checks to auto with five additional steps", () => {
+    assert.equal(AgentMaxStepsCheckSchema.parse(undefined), "auto");
+    assert.equal(AgentMaxStepsCheckIntervalSchema.parse(undefined), 5);
+    for (const mode of [false, true, "auto"]) {
+      assert.equal(AgentMaxStepsCheckSchema.parse(mode), mode);
+    }
+    for (const mode of [null, 0, "true", "false", "AUTO", {}]) {
+      assert.equal(AgentMaxStepsCheckSchema.safeParse(mode).success, false);
+    }
+    for (const interval of [0, -1, 1.5, NaN, Infinity, "5", null]) {
+      assert.equal(AgentMaxStepsCheckIntervalSchema.safeParse(interval).success, false);
+    }
+    assert.equal(AgentMaxStepsCheckIntervalSchema.parse(3), 3);
+    assert.equal(
+      (MASTRA_CONFIG_SCHEMA.properties?.agentMaxStepsCheck as { default?: unknown }).default,
+      "auto",
+    );
+    assert.equal(
+      (MASTRA_CONFIG_SCHEMA.properties?.agentMaxStepsCheckInterval as { default?: unknown })
+        .default,
+      5,
+    );
   });
 });
 

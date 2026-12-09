@@ -24,6 +24,7 @@
 
 import {
   createWorkspaceClient as createNativeWorkspaceClient,
+  ServiceContext,
   type WorkspaceClient,
 } from "@databricks/appkit";
 import {
@@ -91,6 +92,7 @@ const MASTRA_AI_DECIDE_RESOLUTION_KEY = "mastra__ai_decide_resolution";
 const modelCatalogs = new Map<string, Promise<ModelCatalogClient>>();
 const workspaceClientIds = new WeakMap<object, string>();
 let nextWorkspaceClientId = 0;
+let defaultServiceClient: WorkspaceClient | undefined;
 
 const ModelServiceSchema = z
   .object({
@@ -260,7 +262,7 @@ function resolveModelWorkspaceContext(
     };
   }
   return {
-    client: createWorkspaceClient(createNativeWorkspaceClient()),
+    client: serviceModelWorkspaceClient(),
     auth: "service-principal",
     catalogIdentity: "default-service-principal",
   };
@@ -345,6 +347,28 @@ export async function closeModelCatalogs(): Promise<void> {
 /** Resolve the workspace client used for model discovery and inference. */
 export function resolveModelWorkspaceClient(requestContext?: RequestContext): WorkspaceClient {
   return resolveModelWorkspaceContext(requestContext).client;
+}
+
+/** Stable app-owned client for internal decisions, independent of caller/OBO context. */
+export function serviceModelWorkspaceClient(): WorkspaceClient {
+  if (ServiceContext.isInitialized()) return ServiceContext.get().client;
+  return (defaultServiceClient ??= createWorkspaceClient(createNativeWorkspaceClient()));
+}
+
+/** Reuse the model router's identity-scoped ai_decide availability probe for a client. */
+export async function aiDecideAvailable(
+  config: MastraPluginConfig,
+  client: WorkspaceClient,
+): Promise<boolean> {
+  const host = await client.getHost();
+  const catalog = await modelCatalogClient(
+    client,
+    host,
+    workspaceClientIdentity(client),
+    resolveServingConfig(config).ttlMs,
+  );
+  const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog, client);
+  return aiDecideRouter.isEnabled(endpoints, client);
 }
 
 function selectionInput(

@@ -59,6 +59,7 @@ import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
 import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
+import { stepBudgetOptions } from "./_step-budget.ts";
 import { withMastraSpan } from "./_telemetry.ts";
 import {
   bindDatabricksWorkspaceContext,
@@ -513,7 +514,7 @@ export type MastraOutputProcessorFactory = (agentId: string) => OutputProcessor 
 export const FALLBACK_AGENT_ID = "default";
 
 /**
- * Default per-turn step ceiling applied to every registered agent
+ * Default initial per-turn step budget applied to every registered agent
  * when {@link MastraPluginConfig.agentMaxSteps} is unset. Sized to
  * fit a decomposed Genie turn (grounding + several `ask_genie`
  * calls + `prepare_chart` per dataset + the final-text reply) with
@@ -553,7 +554,7 @@ export function backgroundTurnsAvailable(agents: Readonly<Record<string, unknown
  * probe avoids an eager service-principal lookup while preserving the wrapped
  * agent's request-scoped model resolver for real turns.
  */
-function createBackgroundAgent(agent: Agent, maxSteps: number): Agent {
+function createBackgroundAgent(agent: Agent): Agent {
   const modelSlot = "__model";
   const descriptor = Object.getOwnPropertyDescriptor(agent, modelSlot);
   Object.defineProperty(agent, modelSlot, {
@@ -561,7 +562,9 @@ function createBackgroundAgent(agent: Agent, maxSteps: number): Agent {
     value: DURABLE_CONSTRUCTOR_MODEL,
   });
   try {
-    return createDurableAgent({ agent, maxSteps }) as unknown as Agent;
+    // Durable Mastra requires a numeric ceiling even with stopWhen. The wrapped
+    // agent's request-resolved options own the real budget and continuation checks.
+    return createDurableAgent({ agent, maxSteps: Number.MAX_SAFE_INTEGER }) as unknown as Agent;
   } finally {
     if (descriptor) Object.defineProperty(agent, modelSlot, descriptor);
     else delete (agent as Agent & { __model?: unknown }).__model;
@@ -1118,9 +1121,9 @@ export async function buildAgents(opts: {
       instructions: composeInstructions(id, def.instructions, style, resolveCodeMode),
       ...(def.requestContextSchema ? { requestContextSchema: def.requestContextSchema } : {}),
       model: resolveModel(config, def.model),
-      defaultOptions: ({ requestContext }) => {
+      defaultOptions: async ({ requestContext }) => {
         const options: AgentExecutionOptions<undefined> = {
-          maxSteps: config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS,
+          ...(await stepBudgetOptions(config, config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS)),
           onFinish: (event, context) =>
             emitModelUsagePart(requestContext, event.totalUsage, context?.writer, event.runId),
           onChunk: (part) => {
@@ -1171,10 +1174,7 @@ export async function buildAgents(opts: {
       ],
     });
     const backgroundSetting = def.backgroundTurns ?? config.backgroundTurns;
-    agents[id] =
-      backgroundSetting !== false
-        ? createBackgroundAgent(agent, config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS)
-        : agent;
+    agents[id] = backgroundSetting !== false ? createBackgroundAgent(agent) : agent;
     // Surface the effective default model per agent so operators can
     // see at a glance which endpoint each agent points at without
     // having to fire a request and inspect a trace. The value is the

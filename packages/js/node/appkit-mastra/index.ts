@@ -50,8 +50,8 @@ export type { MastraTools, AppKitToolOptions, ToolkitOptions, MastraPluginToolki
 export { chartPlanSchema, chartPlannerRequestSchema, chartToolOutputSchema, prepareChart, fetchChart, planToEchartsOption, buildRenderDataTool } from "./src/chart.ts";
 export type { ChartPlannerRequest, ChartToolOutput, PrepareChartOptions, FetchChartOptions } from "./src/chart.ts";
 export { CHAT_STREAM_KEEPALIVE_MS, CHAT_RUN_OBSERVE_IDLE_TIMEOUT_MS, buildResponseCompleteTransform, buildModelRouteTransform, buildModelUsageTransform, startThreadTitle, buildThreadTitleTransform, agentAbortSignal, agentChatRoutes } from "./src/chat.ts";
-export { GenieOneModeSchema, configuredMlflowExperiment, MASTRA_USER_KEY, MASTRA_USER_NAME_KEY, MASTRA_USER_EMAIL_KEY, MASTRA_AUTH_MODE_KEY, MASTRA_REQUEST_ID_KEY, DATABRICKS_OAUTH_SCOPES_KEY, TRACE_REQUEST_CONTEXT_KEYS, executionContextUserId, attributedUserId, resolveUserKey, DEFAULT_TOOL_SEARCH_RESULTS, MASTRA_CONFIG_SCHEMA } from "./src/config.ts";
-export type { User, MastraMemoryConfig, MastraWorkspaceSkillsConfig, MastraSkillToolsConfig, MastraCodeModeTransport, MastraCodeModeConfig, MastraMcpConfig, FollowUpSuggestionsConfig, MastraPluginConfig } from "./src/config.ts";
+export { GenieOneModeSchema, AgentMaxStepsCheckSchema, AgentMaxStepsCheckIntervalSchema, configuredMlflowExperiment, MASTRA_USER_KEY, MASTRA_USER_NAME_KEY, MASTRA_USER_EMAIL_KEY, MASTRA_AUTH_MODE_KEY, MASTRA_REQUEST_ID_KEY, DATABRICKS_OAUTH_SCOPES_KEY, TRACE_REQUEST_CONTEXT_KEYS, executionContextUserId, attributedUserId, resolveUserKey, DEFAULT_TOOL_SEARCH_RESULTS, MASTRA_CONFIG_SCHEMA } from "./src/config.ts";
+export type { AgentMaxStepsCheck, AgentMaxStepsCheckInterval, User, MastraMemoryConfig, MastraWorkspaceSkillsConfig, MastraSkillToolsConfig, MastraCodeModeTransport, MastraCodeModeConfig, MastraMcpConfig, FollowUpSuggestionsConfig, MastraPluginConfig } from "./src/config.ts";
 export { modelCatalogueDefaults, genieSuggestionDefaults, genieConversationReadDefaults, genieConversationWriteDefaults, statementDataDefaults, chartFetchDefaults, feedbackWriteDefaults } from "./src/defaults.ts";
 export { createMastraEvalDriver } from "./src/evaluation.ts";
 export type { MastraEvalDriverOptions } from "./src/evaluation.ts";
@@ -75,7 +75,7 @@ export { AgentTraceSpanProcessor, ucTracePrefixFromExperimentTags, resetUcTraceP
 export type { AppMlflowTraceInfo, LogFeedbackParams } from "./src/mlflow.ts";
 export { modelRoutePartData, modelUsagePartData, emitModelRoutePart, emitModelUsagePart } from "./src/model-usage.ts";
 export type { MastraTurnUsage, MastraFinishWriter } from "./src/model-usage.ts";
-export { SMART_ROUTER_ENDPOINT, AI_DECIDE_ENDPOINT, RESPONSES_PROVIDER_OPTIONS, servingApi, closeModelCatalogs, resolveModelWorkspaceClient, resolveDefaultModelId, buildModel, buildImageModels, withModelRouterEndpoints } from "./src/model.ts";
+export { SMART_ROUTER_ENDPOINT, AI_DECIDE_ENDPOINT, RESPONSES_PROVIDER_OPTIONS, servingApi, closeModelCatalogs, resolveModelWorkspaceClient, serviceModelWorkspaceClient, aiDecideAvailable, resolveDefaultModelId, buildModel, buildImageModels, withModelRouterEndpoints } from "./src/model.ts";
 export type { BuildModelOverrides, BuildImageModelOverrides } from "./src/model.ts";
 export { montyMaxProcesses, MontySandbox } from "./src/monty-sandbox.ts";
 export type { MontySandboxOptions } from "./src/monty-sandbox.ts";
