@@ -507,11 +507,14 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
       tabIndex={isNarrow ? -1 : undefined}
       style={panelStyle}
       className={cn(
-        "relative z-40 flex min-h-0 min-w-0 flex-col bg-background text-foreground shadow-xl",
+        "z-40 flex min-h-0 min-w-0 flex-col bg-background text-foreground shadow-xl",
         "transition-[transform,visibility] duration-200 ease-out",
-        (effectiveMode === "overlay" || !isOpen) && "fixed",
+        !isNarrow && "relative",
+        !isNarrow && (effectiveMode === "overlay" || !isOpen) && "fixed",
         (effectiveMode === "overlay" || !isOpen) && !isNarrow && panelPositionClasses[side],
-        isNarrow && "fixed inset-0",
+        // Stay inside the host's visible viewport; fixed positioning escapes
+        // its keyboard-aware height on iOS and hides the composer.
+        isNarrow && "absolute inset-0",
         effectiveMode === "dock" && vertical && "w-full",
         effectiveMode === "dock" && !vertical && "h-full",
         !isOpen && panelClosedClasses[side],

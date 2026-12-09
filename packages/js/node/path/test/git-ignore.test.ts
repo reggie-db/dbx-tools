@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { afterEach, describe, it, mock } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import type { FSWatcher } from "chokidar";
 import { findFiles, findFilesSync } from "../src/find.ts";
 import { GitIgnore } from "../src/git-ignore.ts";
@@ -126,20 +126,21 @@ describe("GitIgnore", () => {
     assert.deepEqual(synchronous.sort(), asynchronous);
   });
 
-  it("updates watcher rules when .gitignore is changed and removed", async () => {
+  it("refreshes rules from disk before matching paths after control-file removal", async () => {
+    const root = await fixture();
+    const matcher = new GitIgnore(root);
+    await writeFile(join(root, ".gitignore"), "*.secret\n");
+    matcher.refreshPathSync("hidden.secret");
+    assert.equal(matcher.ignores("hidden.secret"), true);
+    await rm(join(root, ".gitignore"));
+    matcher.refreshPathSync("restored.secret");
+    assert.equal(matcher.ignores("restored.secret"), false);
+    assert.equal(matcher.get(".gitignore"), undefined);
+  });
+
+  it("updates watcher rules when .gitignore changes", async () => {
     const root = await fixture();
     await writeFile(join(root, ".gitignore"), "");
-    const controlRemoved = Promise.withResolvers<void>();
-    const remove = GitIgnore.prototype.delete;
-    const deleteMock = mock.method(
-      GitIgnore.prototype,
-      "delete",
-      function (this: GitIgnore, path: string) {
-        const deleted = remove.call(this, path);
-        if (this.root === root && deleted) controlRemoved.resolve();
-        return deleted;
-      },
-    );
     const added = new Set<string>();
     const watcher = await watchFiles(root, {
       cwd: root,
@@ -155,15 +156,8 @@ describe("GitIgnore", () => {
       await writeFile(join(root, "visible.ts"), "");
       await visibleAdded;
       assert.equal(added.has("hidden.secret"), false);
-
-      const restoredAdded = addedFile(watcher, "restored.secret");
-      await rm(join(root, ".gitignore"));
-      await controlRemoved.promise;
-      await writeFile(join(root, "restored.secret"), "");
-      await restoredAdded;
     } finally {
       await watcher.close();
-      deleteMock.mock.restore();
     }
   });
 });

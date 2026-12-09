@@ -11,6 +11,16 @@ import { ThreadSidebar } from "../src/react/thread-sidebar.tsx";
 import { ThreadTabs } from "../src/react/thread-tabs.tsx";
 
 describe("chat thread layout", () => {
+  it("keeps the narrow assistant inside the host's keyboard-aware viewport", async () => {
+    const source = await readFile(
+      new URL("../src/react/mastra-assistant.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(source, /isNarrow && "absolute inset-0"/);
+    assert.doesNotMatch(source, /isNarrow && "fixed inset-0"/);
+    assert.match(source, /!isNarrow && \(effectiveMode === "overlay" \|\| !isOpen\) && "fixed"/);
+  });
+
   it("allows the frame to shrink inside narrow host panes", () => {
     const html = renderToStaticMarkup(
       createElement(ChatThreadLayout, {
