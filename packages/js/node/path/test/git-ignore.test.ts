@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
+import type { FSWatcher } from "chokidar";
 import { findFiles, findFilesSync } from "../src/find.ts";
 import { GitIgnore } from "../src/git-ignore.ts";
 import { watchFiles } from "../src/watch.ts";
@@ -16,10 +17,24 @@ async function fixture(): Promise<string> {
   return root;
 }
 
-async function waitFor(check: () => boolean): Promise<void> {
-  while (!check()) {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
+function addedFile(watcher: FSWatcher, name: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      watcher.off("add", onAdd);
+      watcher.off("error", onError);
+    };
+    const onAdd = (path: string) => {
+      if (basename(path) !== name) return;
+      cleanup();
+      resolve();
+    };
+    const onError = (error: unknown) => {
+      cleanup();
+      reject(error);
+    };
+    watcher.on("add", onAdd);
+    watcher.on("error", onError);
+  });
 }
 
 afterEach(async () => {
@@ -122,15 +137,17 @@ describe("GitIgnore", () => {
     watcher.on("add", (path) => added.add(basename(path)));
     try {
       await once(watcher, "ready");
+      const visibleAdded = addedFile(watcher, "visible.ts");
       await writeFile(join(root, ".gitignore"), "*.secret\n");
       await writeFile(join(root, "hidden.secret"), "");
       await writeFile(join(root, "visible.ts"), "");
-      await waitFor(() => added.has("visible.ts"));
+      await visibleAdded;
       assert.equal(added.has("hidden.secret"), false);
 
+      const restoredAdded = addedFile(watcher, "restored.secret");
       await rm(join(root, ".gitignore"));
       await writeFile(join(root, "restored.secret"), "");
-      await waitFor(() => added.has("restored.secret"));
+      await restoredAdded;
     } finally {
       await watcher.close();
     }
