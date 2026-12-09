@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createShikiPlugin, highlightToHtml } from "@dbx-tools/ui/react";
-import { createElement } from "react";
+import { Activity, createShikiPlugin, highlightToHtml } from "@dbx-tools/ui/react";
+import { Window } from "happy-dom";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
@@ -392,7 +394,12 @@ describe("native nested Genie projection", () => {
     assert.match(html, /select 2 as total/);
     assert.doesNotMatch(html, /select 1 as total/);
     assert.equal(toolActivityItem(event).title, "How many orders?");
-    assert.equal(toolActivityItem(event).getChildren?.().length, 3);
+    const item = toolActivityItem(event);
+    assert.equal(item.renderDetails, undefined);
+    assert.deepEqual(
+      item.getChildren?.().map((child) => child.title),
+      ["Thought", "Query", "Result", "Raw request / response"],
+    );
   });
   it("scopes reused ids and anonymous positional artifacts to their own native message", async () => {
     const { genieMessage } = await import("./fixtures/genie-events.ts");
@@ -435,16 +442,117 @@ describe("native nested Genie projection", () => {
   });
   it("recovers output-only history without creating a second top-level thought", async () => {
     const { genieMessage } = await import("./fixtures/genie-events.ts");
-    assert.equal(
-      genieActivityItems({
+    for (const message of [genieMessage(), { message: genieMessage() }]) {
+      const event = {
         id: "call",
         toolName: "ask_genie",
-        status: "done",
-        output: { message: genieMessage() },
-      }).length,
-      3,
-    );
+        status: "done" as const,
+        output: message,
+      };
+      assert.equal(genieActivityItems(event).length, 3);
+      const item = toolActivityItem(event);
+      assert.equal(item.renderDetails, undefined);
+      assert.deepEqual(
+        item.getChildren?.().map((child) => child.title),
+        ["Thought", "Query", "Result", "Raw request / response"],
+      );
+    }
   });
+});
+
+it("opens Genie semantic rows before lazily mounting raw inspection in live and reloaded activity", async () => {
+  const { genieSnapshotEvent, genieMessage } = await import("./fixtures/genie-events.ts");
+  const browser = new Window({ url: "https://example.test" });
+  const names = [
+    "window",
+    "document",
+    "Element",
+    "HTMLElement",
+    "Node",
+    "MutationObserver",
+    "ResizeObserver",
+    "getComputedStyle",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+    "IS_REACT_ACT_ENVIRONMENT",
+  ];
+  const originals = names.map((name) => ({
+    name,
+    descriptor: Object.getOwnPropertyDescriptor(globalThis, name),
+  }));
+  for (const name of names) {
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      writable: true,
+      value: name === "IS_REACT_ACT_ENVIRONMENT" ? true : Reflect.get(browser, name),
+    });
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const click = async (label: string) => {
+    const button = [...container.querySelectorAll("button")].find(
+      (element) =>
+        element.getAttribute("aria-label") === label ||
+        element.textContent === label ||
+        element.querySelector('[data-slot="activity-row-title"]')?.textContent === label,
+    );
+    assert.ok(button, `Missing ${label}`);
+    await act(async () => button.click());
+  };
+  try {
+    for (const status of ["running", "done", "error", "cancelled"] as const) {
+      const event = {
+        ...genieSnapshotEvent(),
+        status,
+        input: { question: "How many orders?", diagnostic: "REQUEST_ONLY" },
+        output: {
+          message: genieMessage(
+            "message-1",
+            status === "error" ? "FAILED" : status === "cancelled" ? "CANCELLED" : "COMPLETED",
+          ),
+          diagnostic: "RESPONSE_ONLY",
+        },
+        ...(status === "done" ? { progress: [] } : {}),
+      };
+      const item = toolActivityItem(event);
+      await act(async () =>
+        root.render(
+          createElement(Activity, {
+            key: status,
+            items: [item],
+            status: status === "running" ? "running" : "complete",
+            label: "Activity",
+            presentation: "expanded",
+          }),
+        ),
+      );
+      await click(item.title);
+      const titles = [...container.querySelectorAll('[data-slot="activity-row-title"]')].map(
+        (element) => element.textContent,
+      );
+      assert.deepEqual(titles.slice(1, 4), ["Thought", "Query", "Result"]);
+      assert.equal(titles.at(-1), "Raw request / response");
+      assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
+      assert.equal(container.querySelector('[data-slot="record-preview-header"]'), null);
+      await click("Raw request / response");
+      assert.match(container.textContent ?? "", /REQUEST_ONLY/);
+      assert.match(container.textContent ?? "", /RESPONSE_ONLY/);
+      await click("Raw request / response");
+      assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
+      await click("Expand all activity details");
+      assert.match(container.textContent ?? "", /RESPONSE_ONLY/);
+      await click("Collapse all activity details");
+      assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    await browser.happyDOM.close();
+    for (const { name, descriptor } of originals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  }
 });
 
 describe("minimal payload sections", () => {

@@ -210,7 +210,7 @@ export type ChatViewProps = {
   showSelectedModel?: boolean;
   /** Density of the ordered native activity stream. */
   activityPresentation?: ActivityPresentation;
-  /** Reasoning disclosure: defaults to auto, opens during native streaming, then collapses at completion or answer start. Manual choices take precedence. */
+  /** Reasoning disclosure within an open parent: defaults to auto, opens during native streaming, then collapses at completion or answer start. Never opens a closed parent. Manual choices take precedence. */
   expandReasoning?: boolean | "auto";
   /**
    * Per-turn metrics shown at the right edge of the assistant footer.

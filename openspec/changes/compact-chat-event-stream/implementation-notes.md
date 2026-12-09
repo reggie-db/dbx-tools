@@ -1,5 +1,60 @@
 # Implementation audit
 
+## User-review corrections
+
+The initial browser review missed a default-view defect: expanding Genie mounted
+the raw response before its semantic child stream, filling the bounded viewport.
+The screenshot supplied during review demonstrated that the prior raw-inspection
+check did not establish mockup parity.
+
+- `toolActivityItem` now supplies semantic children first and a trailing, initially
+  closed **Raw request / response** row. It uses the existing shared Activity
+  disclosure and `ToolCallDetails`/`RecordPreview` owners; no second tree or
+  disclosure state was added. Opening Genie no longer mounts its raw preview.
+  Raw inspection includes native request fields, and wrapped output-only history
+  is recognized through the same native message schema used by the projection.
+- The follow-up parent rule supersedes the original automatic-root-opening
+  decision. Shared Activity and the Genie adapter no longer open ancestors when
+  thinking starts. Active thought rows expand only within already-open parents;
+  completion collapses the automatic thought while preserving the parent's
+  manual state.
+- New model selection emits only native route metadata. The UI reconciles the
+  older status against its correlated route identity, retaining unrelated setup
+  statuses and updating the actual selected model in one row.
+- The reported `external_get_space_description` failure came from using a native
+  Code Mode sandbox function name as a direct tool name. Installed Mastra 1.86.0
+  generates those declarations in `createCodeMode`; its native tool-search
+  processor exposes `search_tools`/`load_tool` until catalog tools are loaded.
+  Routing instructions now explicitly scope `external_*` to TypeScript code and
+  require successful loading of the exact catalog name for direct calls. No
+  namespace-repair alias, execution wrapper, or native error suppression was added.
+
+Correction verification on December 9, 2026:
+
+- Focused isolated suite: 150 passed, 2 existing streaming-Copy expectation
+  failures across 152 tests/9 files. The prior released-baseline failures remain
+  unchanged. Mounted tests cover Genie live/output-only/failed/cancelled views,
+  raw lazy mounting and unmounting, root expand/collapse, closed ancestors,
+  completion, and persisted model correlation in either event order.
+- UI AppKit/UI Mastra source and test typechecks and node AppKit-Mastra source
+  typecheck passed. Native tool-search/workspace and durable replay tests passed,
+  including preserved generated Code Mode functions and route-only selection.
+- One final Playwriter batch used current production components/CSS, compiled
+  through installed Vite/Tailwind in an ignored file harness. Desktop and 390px
+  checks verified semantic Genie rows before optional raw inspection, native SQL
+  and Markdown, raw unmounting, active nested thoughts, closed-parent behavior
+  across chunks, parent preservation at completion, and one selected-model row.
+  The activity viewport remained bounded at 352px; mobile root controls measured
+  40px; no page-wide horizontal overflow or browser errors were observed.
+- The standalone mockup's Genie scene opened without errors and confirmed the
+  semantic-child-first composition. Harness screenshots and interaction logs are
+  retained under ignored `.tmp/genie-correction-validation/`. No app server was
+  started/restarted, no download was triggered, and no release/deploy was run.
+
+This correction supersedes conflicting automatic-root and raw-first claims in
+the original audit below. It does not claim a new live-model inference or remote
+deployment verification.
+
 ## Snapshot boundary
 
 The initial isolated worktree at `feature/chat-event-rendering` was seeded from root `e6c1f04a0` with 84 dirty/untracked paths, while another agent owned the root checkout. The root subsequently released those same paths as `v0.11.52` (`670568bcc`). Before implementation, the isolated seed was backed up in ignored root `.tmp/chat-event-rendering-seed.patch` and `.tmp/chat-event-rendering-seed-untracked.tar.gz`, and the worktree was reset to the released tag. The differences were generated/package-version outputs and the standalone mockup formatter rebuild required by the pre-commit scanner; no isolated implementation edits had been made. The root checkout remains separate. Another chat-event agent was cancelled after creating the seed worktree; it did not implement production code.

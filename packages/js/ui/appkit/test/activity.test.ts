@@ -404,6 +404,7 @@ describe("Activity", () => {
         ],
         status: "running",
         label: "Activity",
+        presentation: "expanded",
       }),
     );
     assert.match(html, /Compare official sources/);

@@ -68,6 +68,11 @@ keyword-search round trip. Full schemas remain deferred until explicitly loaded;
 search suggestions never load unrelated schemas automatically. Exact catalog
 names can load a known tool even when broad keyword search ranks unrelated
 actions above it; a search result page is not the complete capability list.
+
+The generated `external_*` functions exist only inside `execute_typescript`;
+they are not direct tool names or loading aliases. Load the exact catalog name,
+wait for success, then call that same name directly.
+
 Searches return up to ten matches by default. Set native ranking options with
 `toolSearch: { topK: 20, minScore: 0 }`; an explicit `topK` overrides the default.
 

@@ -31,8 +31,9 @@ uses a collapsible root; `"expanded"` opens the timeline without changing order.
 The root expand-all/collapse-all control applies to nested activity and newly
 paged rows, not JSON nodes or approval controls. Per-row choices override the
 current automatic `defaultOpen`; a later root all-choice clears row overrides.
-Manual expansion stays visible after completion. Manual root collapse prevents
-streamed updates from reopening it. Single status updates omit disclosures;
+Manual expansion stays visible after completion. A child's `defaultOpen` applies
+only within an open parent; streamed updates never open a closed root or ancestor.
+Single status updates omit disclosures;
 expandable operations retain their row headers.
 
 The caller supplies the overall run status: a failed child remains reviewable

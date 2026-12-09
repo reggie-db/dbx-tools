@@ -143,7 +143,7 @@ describe("native durable Raw Events replay", () => {
     assert.equal(response.status, 200);
     const replay = await response.text();
     assert.match(replay, /READY/);
-    assert.match(replay, /Model selected/);
+    assert.doesNotMatch(replay, /Model selected/);
     assert.match(replay, /"requestedModel":"auto"/);
     assert.match(replay, /"model":"selected-model"/);
     assert.match(replay, /"type":"finish"/);

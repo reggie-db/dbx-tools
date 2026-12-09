@@ -1571,6 +1571,15 @@ describe("agent workspace selection", () => {
     );
     assert.match(instructions, /Use search_tools to find relevant tools/);
     assert.match(instructions, /Call load_tool with an exact catalog toolName/);
+    assert.match(
+      instructions,
+      /external_\* function declarations above exist only inside execute_typescript code/,
+    );
+    assert.match(instructions, /not direct tool names or load_tool aliases/);
+    assert.match(
+      instructions,
+      /wait for a successful load, then call that exact name without adding a prefix/,
+    );
     assert.match(instructions, /Never use execute_typescript merely to wrap a single tool call/);
     assert.match(instructions, /Keep dependent calls as direct sequential tool calls/);
     assert.match(instructions, /A single await, return, argument construction, or try\/catch/);

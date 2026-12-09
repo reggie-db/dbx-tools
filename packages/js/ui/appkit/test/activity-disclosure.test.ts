@@ -77,6 +77,8 @@ const render = async (items: ActivityItem[], active = true) =>
 describe("shared disclosure policy", () => {
   it("respects manual row/root choices through chunks and native completion", async () => {
     await render([thought()]);
+    assert.doesNotMatch(container.textContent ?? "", /Native Markdown/);
+    await click(container.querySelector<HTMLElement>('[data-slot="activity-summary"]')!);
     assert.match(container.textContent ?? "", /Native Markdown/);
     await click(button("Reasoning"));
     await render([thought()]);
@@ -87,6 +89,32 @@ describe("shared disclosure policy", () => {
     await click(container.querySelector<HTMLElement>('[data-slot="activity-summary"]')!);
     await render([thought()]);
     assert.equal(container.querySelector('[data-slot="activity-viewport"]'), null);
+  });
+  it("does not open a closed parent for active children and collapses only the automatic thought at completion", async () => {
+    const parent = (active: boolean): ActivityItem => ({
+      id: "parent",
+      kind: "call",
+      title: "Query orders",
+      status: active ? "running" : "complete",
+      children: [thought(active)],
+    });
+    await render([parent(true)]);
+    assert.equal(container.querySelector('[data-slot="activity-viewport"]'), null);
+    await click(container.querySelector<HTMLElement>('[data-slot="activity-summary"]')!);
+    assert.doesNotMatch(container.textContent ?? "", /Native Markdown/);
+    await render([parent(true)]);
+    assert.doesNotMatch(container.textContent ?? "", /Native Markdown/);
+    await click(button("Query orders"));
+    assert.match(container.textContent ?? "", /Native Markdown/);
+    await render([parent(false)], false);
+    assert.doesNotMatch(container.textContent ?? "", /Native Markdown/);
+    assert.ok(container.querySelector('[data-slot="activity-viewport"]'));
+    assert.match(container.textContent ?? "", /Reasoned/);
+    await render([parent(true)]);
+    assert.match(container.textContent ?? "", /Native Markdown/);
+    await click(button("Query orders"));
+    await render([parent(true)]);
+    assert.doesNotMatch(container.textContent ?? "", /Native Markdown/);
   });
   it("inherits expand-all on newly paged rows without realizing unloaded payloads", async () => {
     let mounts = 0;

@@ -37,12 +37,7 @@ import {
   toUniqueSlug,
   toIdentifier,
 } from "@dbx-tools/shared-core";
-import {
-  AGENT_STATUS_PART_TYPE,
-  TOOL_PROGRESS_PART_TYPE,
-  ToolProgressEventSchema,
-} from "@dbx-tools/shared-mastra";
-import { toModelDisplayName } from "@dbx-tools/shared-model";
+import { TOOL_PROGRESS_PART_TYPE, ToolProgressEventSchema } from "@dbx-tools/shared-mastra";
 import type {
   AgentConfig,
   AgentExecutionOptions,
@@ -616,6 +611,7 @@ export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Tool routing:",
   "Use search_tools to find relevant tools only when the request needs external capabilities.",
   "The native catalog lists available tool names and short descriptions. Call load_tool with an exact catalog toolName or toolNames array to load only the tools you need; keyword search returns suggestions, not executable schemas.",
+  "The external_* function declarations above exist only inside execute_typescript code. They are not direct tool names or load_tool aliases. For direct calls, load the exact catalog name with load_tool, wait for a successful load, then call that exact name without adding a prefix.",
   "The native tool catalog lists available names; search for an exact catalog name when a broad query misses it. A top-ranked search result list is not the complete capability list.",
   "Never use execute_typescript merely to wrap a single tool call. Call that tool directly, including generation, search, open, read, and export tools.",
   "Call independent loaded tools directly in parallel when their results do not require code-side transformation.",
@@ -1162,15 +1158,6 @@ export async function buildAgents(opts: {
             const route = modelRoutePartData(requestContext, args.runId);
             if (!route || route.model === lastModel || !args.writer) return;
             lastModel = route.model;
-            await args.writer.custom({
-              type: AGENT_STATUS_PART_TYPE,
-              data: {
-                id: `model-${args.runId ?? id}`,
-                label: "Model selected",
-                status: "complete",
-                detail: toModelDisplayName(route.model),
-              },
-            });
             await emitModelRoutePart(requestContext, args.writer, args.runId);
           },
           onFinish: (event, context) =>

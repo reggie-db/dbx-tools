@@ -15,7 +15,7 @@ import { ThreadTabs } from "../src/react/thread-tabs.tsx";
 import type { ToolEvent } from "../src/react/types.ts";
 
 describe("assistant turn activity", () => {
-  it("keeps native reasoning inline and opens live content by default", () => {
+  it("opens live reasoning only within an already-open activity parent", () => {
     const items = assistantActivityItems(
       [
         { type: "reasoning", text: "Compare **evidence**", state: "streaming" },
@@ -28,16 +28,25 @@ describe("assistant turn activity", () => {
     );
     for (const expandReasoning of [undefined, false, true, "auto"] as const) {
       const html = renderToStaticMarkup(
-        createElement(AssistantActivity, { items, status: "running", expandReasoning }),
+        createElement(AssistantActivity, {
+          items,
+          status: "running",
+          expandReasoning,
+          presentation: "expanded",
+        }),
       );
       const expanded = expandReasoning !== false;
       assert.equal(html.includes("Compare"), expanded);
-      assert.equal((html.match(/data-kind="thought"/g) ?? []).length, expanded ? 1 : 0);
+      assert.equal((html.match(/data-kind="thought"/g) ?? []).length, 1);
       assert.doesNotMatch(html, /Streaming reasoning|Calls and events|inline-reasoning/);
       if (expanded) {
         assert.ok(html.indexOf('data-kind="thought"') < html.indexOf('data-kind="event"'));
       }
     }
+    const closed = renderToStaticMarkup(
+      createElement(AssistantActivity, { items, status: "running" }),
+    );
+    assert.doesNotMatch(closed, /Compare|data-kind="thought"/);
     const interrupted = renderToStaticMarkup(
       createElement(AssistantActivity, { items, status: "error", presentation: "expanded" }),
     );
@@ -335,8 +344,7 @@ describe("assistant turn activity", () => {
     assert.match(html, /Final answer stays visible/);
     assert.match(html, />Approve</);
     assert.match(html, />Deny</);
-    assert.match(html, /Compare evidence/);
-    assert.match(html, /data-kind="thought"/);
+    assert.doesNotMatch(html, /Compare evidence|data-kind="thought"/);
   });
 
   it("retains native progress when a later segment repeats the completed call", () => {
@@ -662,6 +670,38 @@ it("updates the actual selected route in place without inventing a requested-mod
   );
   assert.equal(items[0]?.type === "model" && items[0].route.model, "resolved");
   assert.equal(items[1]?.type === "thought" && items[1].text, "Native **Markdown**\n\n- Preserved");
+});
+
+it("reconciles persisted model-selection status and native route into one event without hiding unrelated setup", () => {
+  const route = {
+    type: "data-model-route",
+    data: { model: "selected-model", selection: "explicit", runId: "run" },
+  };
+  const selected = {
+    type: AGENT_STATUS_PART_TYPE,
+    data: {
+      id: "model-run",
+      label: "Model selected",
+      detail: "Selected Model",
+      status: "complete",
+    },
+  };
+  const setup = {
+    type: AGENT_STATUS_PART_TYPE,
+    data: { id: "workspace", label: "Workspace ready", status: "complete" },
+  };
+  for (const parts of [
+    [selected, route, setup],
+    [route, selected, setup],
+  ]) {
+    const items = assistantActivityItems(parts as UIMessage["parts"], []);
+    assert.deepEqual(
+      items.map((item) => item.type),
+      ["model", "status"],
+    );
+    assert.equal(items[1]?.type === "status" && items[1].data.id, "workspace");
+  }
+  assert.equal(assistantActivityItems([selected] as UIMessage["parts"], [])[0]?.type, "status");
 });
 
 it("ends automatic explicit thinking disclosure when answer text begins", () => {

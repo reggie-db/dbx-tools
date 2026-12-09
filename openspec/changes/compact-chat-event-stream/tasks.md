@@ -65,6 +65,11 @@ These are implementation tasks, not authorization to apply the plan. Follow [des
 
 ## Workflow follow-up
 
+- [x] 9.1 Correct the Genie raw-first regression: semantic children lead on expansion, native payloads require a separate trailing shared disclosure, and output-only wrapped history uses the same adapter. Verify mounted live/history/terminal/root-disclosure behavior and desktop/390px parity with the mockup.
+- [x] 9.2 Clarify the native Code Mode namespace boundary after the reported `external_get_space_description` call failure. Verify generated sandbox declarations remain intact and routing instructions require exact catalog loading/direct names.
+- [x] 9.3 Restrict automatic thought expansion to already-open parents, including nested Genie calls. Verify streaming chunks/completion never open a closed root or parent and manual choices remain authoritative.
+- [x] 9.4 Remove redundant model-selection status production and reconcile the same correlated status from existing history against the native route. Verify one actual selected-model row without hiding unrelated setup.
+
 - Present implementation and validation results for user review; keep the change open if required work remains.
 - Sync/archive through the OpenSpec workflow only after implementation and validation are complete.
 - Release or deployment requires separate explicit authorization; this plan does not lift any hold.

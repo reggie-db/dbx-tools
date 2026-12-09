@@ -329,12 +329,7 @@ export function Activity({
       singleItem?.renderDetails ||
       progress,
     );
-  const expanded =
-    expandable &&
-    (open ??
-      (presentation === "expanded" ||
-        items.some((item) => item.defaultOpen) ||
-        [...disclosure.rows.values()].some(Boolean)));
+  const expanded = expandable && (open ?? presentation === "expanded");
   const allExpanded =
     disclosure.all === true && ![...disclosure.rows.values()].some((value) => !value);
   const callCount = items.filter((item) => item.kind === "call").length;

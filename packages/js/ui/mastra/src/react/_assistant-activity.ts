@@ -105,5 +105,8 @@ export const assistantActivityItems = (
     }
   }
   for (const event of events) appendTool(event);
-  return items;
+  // Older runs persisted a correlated status before the authoritative model route.
+  return items.filter(
+    (item) => item.type !== "status" || !modelItem || item.data.id !== modelItem.key,
+  );
 };

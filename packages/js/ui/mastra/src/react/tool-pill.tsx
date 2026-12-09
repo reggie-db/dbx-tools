@@ -22,6 +22,7 @@ import {
   ListTreeIcon,
   DatabaseIcon,
   Table2Icon,
+  BracesIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { thoughtActivityItem } from "./_thought-activity.tsx";
@@ -734,7 +735,7 @@ export const ToolCallDetails = ({
       ) : null}
       {inputPresentation ? (
         <ToolInputSource presentation={inputPresentation} />
-      ) : "input" in event && !hasQuestion ? (
+      ) : "input" in event && (rawOutput || !hasQuestion) ? (
         <RawToolPayload label="Request" value={event.input} />
       ) : null}
       <WebSearchProgressDetails event={event} />
@@ -793,6 +794,9 @@ export function toolActivityItem(
     (update) => update.type !== "tool_status" || !update.presentation,
   );
   const presentation = toolEventPresentation(event);
+  const outputMessage = GenieMessageSchema.safeParse(
+    isRecord(event.output) && "message" in event.output ? event.output.message : event.output,
+  );
   const genie =
     (event.progress ?? []).some((update) =>
       ["thinking", "query", "message", "result", "ask_genie_done", "question"].includes(
@@ -800,7 +804,7 @@ export function toolActivityItem(
       ),
     ) ||
     GenieAgentResultSchema.safeParse(event.output).success ||
-    GenieMessageSchema.safeParse(event.output).success;
+    outputMessage.success;
   let headline: string | undefined;
   const issues = new Set<string>();
   for (const update of progress) {
@@ -824,9 +828,6 @@ export function toolActivityItem(
       );
     }
   }
-  const outputMessage = GenieMessageSchema.safeParse(
-    isRecord(event.output) && "message" in event.output ? event.output.message : event.output,
-  );
   if (
     outputMessage.success &&
     (["FAILED", "CANCELLED"].includes(outputMessage.data.status ?? "") || outputMessage.data.error)
@@ -851,15 +852,6 @@ export function toolActivityItem(
       : presentation
         ? { icon: activitySemanticIcon(presentation.kind) }
         : {}),
-    defaultOpen:
-      genie &&
-      expandReasoning !== false &&
-      event.status === "running" &&
-      [...(event.progress ?? [])]
-        .reverse()
-        .find((update) =>
-          ["thinking", "query", "text", "result", "error", "ask_genie_done"].includes(update.type),
-        )?.type === "thinking",
     status:
       event.status === "error"
         ? "error"
@@ -868,11 +860,26 @@ export function toolActivityItem(
           : (presentation?.status ?? (event.status === "done" ? "complete" : event.status)),
     description: presentation?.detail ?? (genie ? undefined : askGenieQuestion(event)),
     headline,
-    ...(presentation?.details !== "none" && hasExpandableDetails(event)
-      ? { renderDetails: () => <ToolCallDetails event={event} rawOutput={genie} /> }
+    ...(!genie && presentation?.details !== "none" && hasExpandableDetails(event)
+      ? { renderDetails: () => <ToolCallDetails event={event} /> }
       : {}),
     getChildren: genie
-      ? () => genieActivityItems(event, expandReasoning)
+      ? () => [
+          ...genieActivityItems(event, expandReasoning),
+          ...("input" in event || event.output !== undefined
+            ? [
+                {
+                  id: `payload-${event.id}`,
+                  kind: "event" as const,
+                  title: "Raw request / response",
+                  status: "complete" as const,
+                  icon: <BracesIcon aria-hidden="true" />,
+                  defaultOpen: false,
+                  renderDetails: () => <ToolCallDetails event={event} rawOutput />,
+                },
+              ]
+            : []),
+        ]
       : progress.length
         ? () => [
             {

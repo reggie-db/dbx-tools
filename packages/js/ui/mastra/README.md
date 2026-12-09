@@ -225,9 +225,14 @@ precomputed `uiMessages` projection, history hydration uses Mastra's native
 Activity retains native order in one shared recursive tree. Genie snapshots enrich
 nested thought, query, and result rows by call/message/attachment identity. SQL,
 Markdown, recursive JSON, and available datasets use the existing formatters and
-interactive table; no extra result fetch is made. Complete bounded output stays
-explicitly inspectable in its raw view rather than repeating the semantic tree.
+interactive table; no extra result fetch is made. Opening Genie shows those
+semantic rows first. A trailing, initially closed **Raw request / response** row
+keeps native payload inspection separate and lazy, using the existing bounded
+preview rather than repeating the semantic tree.
 Direct Genie answer placement and diagnostic permissions are unchanged.
+Active thoughts expand only within an open parent and collapse when finished;
+they never open a closed activity group. Model selection uses one native route
+row, including when history also contains the older correlated status update.
 
 Built-in labels come from optional producer metadata, not result interpretation
 in the UI. Successful positive batch loading reads `Loaded N tools`; structured
@@ -252,7 +257,7 @@ Configure the client with these options:
   soon as routing completes, with the concrete serving endpoint on hover or
   keyboard focus. It is off by default.
 - `expandReasoning` controls inline native Reasoning and explicitly typed Thinking
-  rows. It defaults to `"auto"`: active content opens through the compact root and
+  rows. It defaults to `"auto"`: active content opens within an already-open parent and
   collapses at native completion or answer start. `false` starts closed and `true`
   starts open. Manual row and root choices win over streaming updates, including
   completion. Ordinary pre-tool prose remains progress, never inferred reasoning.
@@ -511,12 +516,12 @@ The UI understands the extra events produced by
   short explanation through the plugin's configured fast-model resolver, with
   unchanged arguments collapsed under Request details. Controlled `ChatView`
   hosts can provide `summarizeApproval` to use the same flow.
-- Native tool-call and tool-result payloads remain complete. Expanding a tool
-  row reveals default-closed Request and Response viewers. Large values scroll
-  without string or collection truncation.
-- Genie `thinking` events stream into the assistant's collapsed Thoughts
-  panel. Intermediate answer attachments and query-result tables stay on tool
-  progress, not in Thoughts. Other writer events remain attached to tool
+- Native tool-call and tool-result payloads remain complete. Event previews
+  bound large strings and collections without modifying the native payload.
+  Genie raw inspection stays collapsed after its semantic child rows.
+- Genie `thinking` events use the shared nested thought row. Intermediate
+  answer attachments and query-result tables stay on tool
+  progress, not in thoughts. Other writer events remain attached to tool
   progress, including SQL, row counts, result summaries, and chart/data
   markers.
 - `[chart:<id>]` markers long-poll the chart cache and render ECharts inline.
