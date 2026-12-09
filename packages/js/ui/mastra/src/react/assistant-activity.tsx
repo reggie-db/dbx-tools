@@ -13,6 +13,7 @@ import { thoughtActivityItem } from "./_thought-activity.tsx";
 import { ToolMarkdown } from "./markdown.tsx";
 import { activitySemanticIcon, toolActivityItem } from "./tool-pill.tsx";
 import type { ChatViewProps } from "./types.ts";
+import type { BrowserMessageTimestamps } from "../support/browser-transcript.ts";
 
 /** Present one assistant turn's native tools and reasoning through the shared activity component. */
 export function AssistantActivity({
@@ -20,11 +21,13 @@ export function AssistantActivity({
   status,
   presentation,
   expandReasoning = "auto",
+  timestamps,
 }: {
   items: AssistantActivityItem[];
   status: ActivityStatus;
   presentation?: ActivityPresentation;
   expandReasoning?: ChatViewProps["expandReasoning"];
+  timestamps?: BrowserMessageTimestamps;
 }) {
   const observations = useMemo(
     () =>
@@ -52,7 +55,7 @@ export function AssistantActivity({
       })),
     [items],
   );
-  const timing = useActivityTiming(observations, status === "running");
+  const timing = useActivityTiming(observations, status === "running", timestamps);
   if (!items.length) return null;
   const activity = items.map((item): ActivityItem => {
     const duration = timing.duration(item.key);
@@ -135,23 +138,14 @@ export function AssistantActivity({
     };
   });
   const latestRunning = [...activity].reverse().find((item) => item.status === "running");
-  const eventCount = items.reduce(
-    (count, item) => count + (item.type === "tool" ? (item.event.progress?.length ?? 0) : 0),
-    0,
-  );
   return (
     <Activity
       items={activity}
       status={status}
       presentation={presentation}
-      label={
-        status === "running"
-          ? (latestRunning?.title ?? "Activity")
-          : status === "error"
-            ? "Response interrupted"
-            : "Activity"
-      }
-      eventCount={eventCount || undefined}
+      label="Activity"
+      headline={status === "running" ? latestRunning?.title : undefined}
+      elapsed={timing.elapsed()}
     />
   );
 }

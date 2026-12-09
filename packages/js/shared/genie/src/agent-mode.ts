@@ -258,6 +258,7 @@ function agentModeStatus(value: string, items: GenieAgentOutputItem[]): GenieMes
 
 function itemAttachments(item: GenieAgentOutputItem): GenieAttachment[] {
   const id = item.id ?? item.call_id;
+  const lifecycle = item.status !== undefined ? { operation_status: item.status } : {};
   if (item.type === "reasoning") {
     const thoughts = contentText(item.content, "reasoning_text").map(
       (thoughtContent): GenieThought => ({
@@ -267,7 +268,7 @@ function itemAttachments(item: GenieAgentOutputItem): GenieAttachment[] {
     );
     return thoughts.length === 0
       ? []
-      : [{ attachment_id: id, attachment_type: "query", query: { id, thoughts } }];
+      : [{ attachment_id: id, attachment_type: "query", query: { id, thoughts }, ...lifecycle }];
   }
   if (item.type === "function_call") {
     const callId = item.call_id ?? item.id;
@@ -284,6 +285,7 @@ function itemAttachments(item: GenieAgentOutputItem): GenieAttachment[] {
           {
             attachment_id: callId,
             attachment_type: "query",
+            ...lifecycle,
             query: {
               id: callId,
               query,
@@ -300,6 +302,7 @@ function itemAttachments(item: GenieAgentOutputItem): GenieAttachment[] {
         {
           attachment_id: viz.attachment_id,
           attachment_type: "viz",
+          ...lifecycle,
           viz: {
             ...(item.output ? { title: item.output } : {}),
             ...(typeof viz.query_attachment_id === "string"
@@ -309,15 +312,24 @@ function itemAttachments(item: GenieAgentOutputItem): GenieAttachment[] {
         },
       ];
     }
-    return [textAttachment(id, item.output, item.metadata)];
+    const attachment = textAttachment(id, item.output, item.metadata);
+    if (item.call_id !== undefined && attachment.text) {
+      attachment.text.query_attachment_id = item.call_id;
+    }
+    return [{ ...attachment, ...lifecycle }];
   }
   if (item.type === "message") {
-    return (item.content ?? []).flatMap((part) =>
-      part.type === "output_text" &&
-      (part.text !== undefined || visualizationAttachmentId(part.metadata))
-        ? [textAttachment(id, part.text ?? "", part.metadata)]
-        : [],
-    );
+    return (item.content ?? []).flatMap((part, contentIndex) => {
+      if (
+        part.type !== "output_text" ||
+        (part.text === undefined && !visualizationAttachmentId(part.metadata))
+      ) {
+        return [];
+      }
+      const attachment = textAttachment(id, part.text ?? "", part.metadata);
+      if (attachment.text) attachment.text.content_index = contentIndex;
+      return [{ ...attachment, ...lifecycle }];
+    });
   }
   return [];
 }

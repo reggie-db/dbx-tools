@@ -40,10 +40,12 @@ Package contents:
   resumed-stream handling. An email-shaped input (the `send_email` tool)
   renders as a formatted To / Cc / Subject / Markdown-body preview rather than
   raw JSON.
-- Complete native tool input/results retained behind expandable Request and
-  Response rows in each tool pill. Structured payloads use the shared
-  `RecordPreview`, including recursively encoded JSON fields and embedded
-  Markdown, with an original JSON view available.
+- Complete native tool input/results retained behind expandable details.
+  Meaningful request/response pairs use compact accessible tabs with one JSON
+  control on the tab row. Structured payloads use the shared `RecordPreview`,
+  remove sole conventional envelope fields recursively, and retain encoded
+  JSON and embedded Markdown. Raw JSON preserves the original document and
+  uses the shared sticky copy control.
 - Streaming response Markdown uses Streamdown. The package stylesheet enables
   Tailwind Typography for paragraph, heading, and list spacing; consuming apps
   do not need to register that plugin separately. Scope app-specific Markdown
@@ -234,6 +236,19 @@ Active thoughts expand only within an open parent and collapse when finished;
 they never open a closed activity group. Model selection uses one native route
 row, including when history also contains the older correlated status update.
 
+Agent Mode preserves native content-part indices, operation status and
+query/statement relationships. Repeated query-output and typed-preview artifacts
+enrich one result while separate narrative parts remain visible. Typed previews
+use DataGrid's numeric sorting, formatted headers/values, column controls and CSV;
+their original cell values remain available for export. The activity preview
+bounds rows, columns and displayed cell text without another result fetch.
+Genie uses the existing lamp icon and keeps the full question inside its details.
+
+Meaningful request and response payloads use subtle keyboard-operable tabs.
+Empty-object placeholders remain plain Request / Empty response sections;
+missing output never creates a response tab. Each panel keeps its existing
+bounded payload formatter and header braces control.
+
 Built-in labels come from optional producer metadata, not result interpretation
 in the UI. Successful positive batch loading reads `Loaded N tools`; structured
 search distinguishes results from actual auto-loaded tools; structured skill
@@ -247,6 +262,11 @@ thoughts omit durations. Session clocks freeze on termination; completed thought
 labels include a duration only at one second or more. A single shared subscription
 updates mounted clocks. Semantic icons pulse with stable independent phases;
 pending/terminal rows and reduced-motion layouts do not animate.
+The root remains Activity with subordinate current-operation context and semantic
+step/thought counts rather than raw snapshot volume. Its right-aligned total uses
+the native turn timestamps or an observed live turn transition, never a sum of
+overlapping calls. Terminal totals freeze; history without a reliable interval
+stays untimed.
 
 Configure the client with these options:
 
@@ -518,7 +538,13 @@ The UI understands the extra events produced by
   hosts can provide `summarizeApproval` to use the same flow.
 - Native tool-call and tool-result payloads remain complete. Event previews
   bound large strings and collections without modifying the native payload.
-  Genie raw inspection stays collapsed after its semantic child rows.
+  Genie keeps a trailing, initially closed Details row after its semantic
+  children. Details starts structured, uses a file icon distinct from the JSON
+  control, and exposes full raw request/response documents on demand.
+- Tables inside event details keep sorting, column visibility and export where
+  available, but use a smaller header, cells and toolbar. Final response tables
+  retain their normal size. Both use the same themed table surface and medium
+  weight headers; Request/Response tabs use that header surface as well.
 - Genie `thinking` events use the shared nested thought row. Intermediate
   answer attachments and query-result tables stay on tool
   progress, not in thoughts. Other writer events remain attached to tool

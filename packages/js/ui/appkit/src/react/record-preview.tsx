@@ -18,7 +18,7 @@ import { BracesIcon, Table2Icon } from "lucide-react";
 import { type ReactNode, createContext, Fragment, useContext, useState } from "react";
 import { Streamdown, type LinkSafetyConfig } from "streamdown";
 
-import { detectCodeLanguage, HighlightedCodeBlock, JsonBlock } from "./highlighted-code.tsx";
+import { CODE_COPY_CONTROLS, CopyableCodeBlock, detectCodeLanguage } from "./highlighted-code.tsx";
 import { IconTooltipButton } from "./icon-tooltip-button.tsx";
 import {
   formatRecordPreviewJson,
@@ -26,12 +26,13 @@ import {
   markdownForPreview,
   parseNestedJsonText,
   recordPreviewRows,
+  unwrapRecordPreviewEnvelope,
   type RecordPreviewRow,
 } from "./record-preview-data.ts";
 
 /** Compact Streamdown in a table cell: match 11px rows, keep lists tight. */
 const MARKDOWN_CELL_CLASSES = cn(
-  "min-w-0 max-w-full text-[11px] leading-snug",
+  "dbx-copyable-markdown min-w-0 max-w-full text-[11px] leading-snug",
   "[&>div]:space-y-1 [&_p]:my-0.5 [&_p]:leading-snug",
   "[&_ul]:my-0.5 [&_ol]:my-0.5 [&_li]:my-0",
   "[&_h1]:my-1 [&_h1]:text-[11px] [&_h1]:font-semibold",
@@ -66,8 +67,27 @@ export interface RecordPreviewProps {
   header?: ReactNode;
   /** Initially show bounded raw source, for payloads already presented semantically elsewhere. */
   defaultRaw?: boolean;
+  /** Controlled body-only view when a parent owns the view control, such as a tab toolbar. */
+  raw?: boolean;
   /** Optional Streamdown confirmation behavior for detected links. */
   linkSafety?: LinkSafetyConfig;
+}
+
+/** Compact view control shared by payload headers and parent tab toolbars. */
+export function RecordPreviewToggle({ raw, onClick }: { raw: boolean; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className="size-6 shrink-0 text-muted-foreground"
+      aria-label={raw ? "Show structured value" : "Show raw JSON"}
+      aria-pressed={raw}
+      onClick={onClick}
+    >
+      <BracesIcon aria-hidden="true" className="size-3.5" />
+    </Button>
+  );
 }
 
 /** Compact labeled table of a JSON object, with a JSON/raw icon toggle. */
@@ -77,9 +97,17 @@ export function RecordPreview({
   linkSafety,
   header,
   defaultRaw = false,
+  raw: controlledRaw,
 }: RecordPreviewProps) {
-  const [raw, setRaw] = useState(defaultRaw);
-  const rows = recordPreviewRows(value);
+  const [uncontrolledRaw, setRaw] = useState(defaultRaw);
+  const raw = controlledRaw ?? uncontrolledRaw;
+  const envelope = unwrapRecordPreviewEnvelope(value);
+  const display = {
+    ...envelope,
+    value: envelope.unwrapped
+      ? (parseNestedJsonText(envelope.value) ?? envelope.value)
+      : envelope.value,
+  };
   const rawJson = formatRecordPreviewJson(value);
   return (
     <RecordPreviewLinkSafetyContext.Provider value={linkSafety}>
@@ -89,22 +117,13 @@ export function RecordPreview({
           className,
         )}
       >
-        {header !== undefined ? (
+        {controlledRaw !== undefined ? null : header !== undefined ? (
           <div
             className="flex min-w-0 items-center justify-between gap-2 px-1 text-xs text-muted-foreground"
             data-slot="record-preview-header"
           >
             <span>{header}</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={raw ? "Show structured value" : "Show raw JSON"}
-              aria-pressed={raw}
-              onClick={() => setRaw((current) => !current)}
-            >
-              <BracesIcon aria-hidden="true" className="size-3" />
-            </Button>
+            <RecordPreviewToggle raw={raw} onClick={() => setRaw((current) => !current)} />
           </div>
         ) : (
           <div className="pointer-events-none sticky top-1 z-20 flex h-0 justify-end pr-1">
@@ -120,28 +139,41 @@ export function RecordPreview({
           </div>
         )}
         {raw ? (
-          <JsonBlock json={rawJson} className="rounded bg-background/40 p-2 pr-8 text-[11px]" />
-        ) : rows.length === 0 ? (
-          <pre className="whitespace-pre-wrap break-words rounded bg-background/40 p-2 pr-8 font-mono text-[11px] leading-relaxed">
-            {rawJson}
-          </pre>
+          <CopyableCodeBlock
+            source={rawJson}
+            language="json"
+            className={
+              controlledRaw === undefined && header === undefined
+                ? "[&_[data-slot=code-copy]]:mr-7"
+                : undefined
+            }
+            codeClassName="rounded bg-background/40 p-2 text-[11px]"
+          />
+        ) : display.unwrapped && (display.value === null || typeof display.value !== "object") ? (
+          <div className="min-w-0 px-2 py-1 text-[11px]">
+            <RecordValue value={display.value} depth={0} />
+          </div>
+        ) : display.value == null ||
+          (typeof display.value === "object" && Object.keys(display.value).length === 0) ? (
+          <CopyableCodeBlock
+            source={formatRecordPreviewJson(display.value)}
+            language="json"
+            codeClassName="rounded bg-background/40 p-2 text-[11px]"
+          />
         ) : (
-          <RecordTable rows={rows} />
+          <RecordTable value={display.value} />
         )}
       </div>
     </RecordPreviewLinkSafetyContext.Provider>
   );
 }
 
-function RecordTable({ rows }: { rows: RecordPreviewRow[] }) {
-  if (rows.length === 0) return null;
+function RecordTable({ value }: { value: unknown }) {
   return (
     <div className="min-w-0 px-2 pb-2">
       <Table className="table-fixed text-[11px]">
         <TableBody>
-          {rows.map((row) => (
-            <RecordRow key={row.key} row={row} depth={0} path={row.key} />
-          ))}
+          <NestedRows value={value} depth={0} path="value" />
         </TableBody>
       </Table>
     </div>
@@ -191,7 +223,7 @@ function FieldRow({
     <TableRow className={cn("hover:bg-transparent", divided && "border-t-2 border-border/50")}>
       <TableCell
         colSpan={2}
-        className="min-w-0 whitespace-normal px-0 py-1.5 pr-8 align-top [overflow-wrap:anywhere]"
+        className="min-w-0 whitespace-normal px-0 py-1 pr-2 align-top [overflow-wrap:anywhere]"
         style={{ paddingLeft: rowIndent(depth) }}
       >
         <div
@@ -229,7 +261,7 @@ function SectionRow({
     >
       <TableHead
         colSpan={2}
-        className="h-auto px-0 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wide text-foreground/85"
+        className="h-auto px-0 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-foreground/85"
         style={{ paddingLeft: rowIndent(depth) }}
       >
         <span className="inline-flex items-center gap-1">
@@ -250,6 +282,9 @@ function NestedRows({ value, depth, path }: { value: unknown; depth: number; pat
   if (depth > MAX_NESTED_DEPTH) {
     return <ValueRow value={value} depth={depth} />;
   }
+  value = unwrapRecordPreviewEnvelope(value).value;
+  const parsed = parseNestedJsonText(value);
+  if (parsed) return <NestedRows value={parsed} depth={depth + 1} path={path} />;
   if (Array.isArray(value)) {
     return (
       <Fragment>
@@ -295,6 +330,7 @@ function ArrayItemRows({
   path: string;
   divided: boolean;
 }) {
+  value = unwrapRecordPreviewEnvelope(value).value;
   const nested = nestedRecordValue(value);
   if (nested?.parsedFromText) {
     return (
@@ -389,16 +425,16 @@ function RecordValue({ value, depth }: { value: unknown; depth: number }) {
     const language = detectCodeLanguage(value);
     if (language === "sql") {
       return (
-        <HighlightedCodeBlock
+        <CopyableCodeBlock
           source={value}
           language={language}
-          className="rounded bg-background/60 p-1.5 text-[10px]"
+          codeClassName="rounded bg-background/60 p-1.5 text-[10px]"
         />
       );
     }
     return (
       <div className={MARKDOWN_CELL_CLASSES}>
-        <Streamdown controls={false} linkSafety={linkSafety}>
+        <Streamdown controls={CODE_COPY_CONTROLS} linkSafety={linkSafety}>
           {markdownForPreview(value)}
         </Streamdown>
       </div>
@@ -408,7 +444,7 @@ function RecordValue({ value, depth }: { value: unknown; depth: number }) {
     if (value.every((item) => item == null || typeof item !== "object")) {
       return (
         <div className={MARKDOWN_CELL_CLASSES}>
-          <Streamdown controls={false} linkSafety={linkSafety}>
+          <Streamdown controls={CODE_COPY_CONTROLS} linkSafety={linkSafety}>
             {value.map(String).join(", ")}
           </Streamdown>
         </div>
@@ -427,8 +463,10 @@ function RecordValue({ value, depth }: { value: unknown; depth: number }) {
     }
   }
   return (
-    <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed">
-      {formatRecordPreviewJson(value)}
-    </pre>
+    <CopyableCodeBlock
+      source={formatRecordPreviewJson(value)}
+      language="json"
+      codeClassName="text-[11px]"
+    />
   );
 }

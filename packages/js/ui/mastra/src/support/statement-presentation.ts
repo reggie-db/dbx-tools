@@ -9,7 +9,7 @@
  * @module
  */
 
-import { toLabel } from "@dbx-tools/shared-core";
+import { toLabel, toNumber } from "@dbx-tools/shared-core";
 
 /** Column metadata available from a Statement Execution manifest. */
 export interface StatementColumnPresentation {
@@ -113,6 +113,28 @@ export function statementColumnLabel(name: string): string {
     .split(" ")
     .map((token) => ANALYTICS_ACRONYMS.get(token.toLowerCase()) ?? token)
     .join(" ");
+}
+
+/**
+ * Normalize typed numeric strings for grid sorting and display only. Original
+ * row values remain authoritative for CSV; identifiers and unsafe integers stay
+ * strings rather than losing leading zeroes or precision.
+ */
+export function statementCellSortValue(
+  column: StatementColumnPresentation,
+  value: unknown,
+): unknown {
+  if (
+    typeof value !== "string" ||
+    /^[+-]?0\d/.test(value) ||
+    !/^(?:TINYINT|SMALLINT|INT|INTEGER|BIGINT|LONG|SHORT|BYTE|FLOAT|DOUBLE|DECIMAL|NUMERIC|REAL)(?:\(\d+(?:,\s*\d+)?\))?$/.test(
+      column.typeName?.toUpperCase() ?? "",
+    )
+  ) {
+    return value;
+  }
+  const numeric = toNumber(value, { separators: false, percent: false });
+  return numeric === undefined || Math.abs(numeric) > Number.MAX_SAFE_INTEGER ? value : numeric;
 }
 
 /**

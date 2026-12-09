@@ -11,5 +11,7 @@ investigations to `docs/archived/bugs`.
 
 - [Created slide deck receives no content writes](2026-12-09-created-slides-deck-not-targeted.md): native per-call targeting and host guidance pass local checks; publication and approved model verification remain pending.
 
+- [Chat event stream differs from the reference](2026-12-09-chat-event-stream-parity/README.md): source corrections and focused/native application checks complete; broader stable-checkpoint browser acceptance remains open.
+
 See [archived bugs](../archived/bugs/README.md) for resolved, abandoned, and
 obsolete reports.

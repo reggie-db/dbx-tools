@@ -171,6 +171,54 @@ export const GenieTextAttachmentPurposeSchema = z
 
 export type GenieTextAttachmentPurpose = z.infer<typeof GenieTextAttachmentPurposeSchema>;
 
+/** Native Agent Mode text metadata, without discarding additive upstream fields. */
+export const GenieAgentTextMetadataSchema = z
+  .object({
+    message_id: z.string().optional().describe("Native message containing the text artifact."),
+    statement_id: z
+      .string()
+      .optional()
+      .describe("Statement Execution id answered by this artifact."),
+    query_attachment_id: z
+      .string()
+      .optional()
+      .describe("Native query attachment referenced by this artifact, when provided."),
+    sql: z.string().optional().describe("Native SQL associated with a structured result preview."),
+    columns: z
+      .array(
+        z
+          .object({
+            name: z.string().describe("Raw result column name."),
+            type: z.string().optional().describe("Native SQL type of this result column."),
+          })
+          .loose()
+          .describe("Column metadata accompanying a native result preview."),
+      )
+      .optional()
+      .describe("Ordered native result columns."),
+    preview_rows: z
+      .array(z.array(z.unknown()).describe("Native cell values in column order."))
+      .optional()
+      .describe("Available native result rows, which may be a bounded preview."),
+    total_row_count: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe("Total result rows reported by Agent Mode."),
+    row_count: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe("Native preview row-count metadata when no total is supplied."),
+    status: z.string().optional().describe("Native result availability or lifecycle status."),
+  })
+  .loose()
+  .describe("Known Agent Mode text metadata; unknown fields are preserved.");
+/** Validated native text metadata; preview values retain their original wire representation. */
+export type GenieAgentTextMetadata = z.infer<typeof GenieAgentTextMetadataSchema>;
+
 /**
  * Text attachment widened for forward-compatible purpose values and optional
  * Agent Mode table metadata.
@@ -178,6 +226,16 @@ export type GenieTextAttachmentPurpose = z.infer<typeof GenieTextAttachmentPurpo
 export const GenieTextAttachmentSchema = dashboards.textAttachmentSchema.extend({
   purpose: GenieTextAttachmentPurposeSchema.optional(),
   metadata: z.unknown().optional().describe("Agent Mode metadata attached to this text response."),
+  query_attachment_id: z
+    .string()
+    .optional()
+    .describe("Native function call id whose output this text attachment contains."),
+  content_index: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe("Index of this output_text part in its native Agent Mode message item's content."),
 });
 /** Narrative text attachment, including its optional semantic purpose. */
 export type GenieTextAttachment = z.infer<typeof GenieTextAttachmentSchema>;
@@ -224,6 +282,10 @@ export const GenieAttachmentSchema = SDKGenieAttachmentSchema.extend({
   text: GenieTextAttachmentSchema.optional(),
   viz: GenieVizAttachmentSchema.optional(),
   attachment_type: AttachmentTypeSchema.optional(),
+  operation_status: z
+    .string()
+    .optional()
+    .describe("Native Agent Mode output-item status; absent when the source supplies no status."),
 });
 /** Genie message attachment with an optional computed discriminator. */
 export type GenieAttachment = z.infer<typeof GenieAttachmentSchema>;
@@ -392,7 +454,7 @@ export function detectAttachmentType(att: GenieAttachment): AttachmentType {
   if (att.suggested_questions) return "suggested_questions";
   if (att.viz) return "viz";
   for (const k of Object.keys(att)) {
-    if (k !== "attachment_id" && k !== "attachment_type") return k;
+    if (k !== "attachment_id" && k !== "attachment_type" && k !== "operation_status") return k;
   }
   return "unknown";
 }
@@ -503,12 +565,14 @@ export type AttachmentEvent = z.infer<typeof AttachmentEventSchema>;
  * `(thought_type, content)` tuple within an attachment so
  * subscribers don't see the same thought multiple times - Genie
  * sometimes mutates existing thought slots in place, so the diff
- * is value-based rather than positional.
+ * is value-based rather than positional. A native item-status
+ * transition republishes its current thoughts with the new status.
  */
 export const ThinkingEventSchema = GenieChatLocationSchema.extend({
   type: z.literal("thinking"),
   text: z.string(),
   thought_type: GenieThoughtTypeSchema,
+  operation_status: GenieAttachmentSchema.shape.operation_status,
 });
 /** Incremental Genie reasoning event derived from query thoughts. */
 export type ThinkingEvent = z.infer<typeof ThinkingEventSchema>;
@@ -516,11 +580,16 @@ export type ThinkingEvent = z.infer<typeof ThinkingEventSchema>;
 /**
  * A text-attachment `content` field appeared or changed
  * (`attachments[i].text.content`). Fires whenever the snapshot
- * value differs from the previous one for the same attachment.
+ * value, metadata, native call relationship, or item status differs
+ * from the previous snapshot for the same attachment.
  */
 export const TextEventSchema = GenieChatLocationSchema.extend({
   type: z.literal("text"),
   text: z.string(),
+  metadata: GenieTextAttachmentSchema.shape.metadata,
+  query_attachment_id: GenieTextAttachmentSchema.shape.query_attachment_id,
+  content_index: GenieTextAttachmentSchema.shape.content_index,
+  operation_status: GenieAttachmentSchema.shape.operation_status,
 });
 /** Narrative answer fragment emitted from a Genie text attachment. */
 export type TextEvent = z.infer<typeof TextEventSchema>;
@@ -538,6 +607,8 @@ export const QueryEventSchema = GenieChatLocationSchema.extend({
   sql: z.string(),
   title: z.string().optional(),
   description: z.string().optional(),
+  statement_id: GenieQueryAttachmentSchema.shape.statement_id,
+  operation_status: GenieAttachmentSchema.shape.operation_status,
 });
 /** Finalized or rewritten SQL emitted for a Genie query attachment. */
 export type QueryEvent = z.infer<typeof QueryEventSchema>;

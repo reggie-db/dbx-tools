@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { agentMode } from "../index.ts";
+import { agentMode, genieModel } from "../index.ts";
 
 describe("Genie Agent Mode contracts", () => {
   it("projects SQL titles, result output, and cancelled status", () => {
@@ -16,12 +16,14 @@ describe("Genie Agent Mode contracts", () => {
           call_id: "call-1",
           name: "execute_sql",
           arguments: JSON.stringify({ title: "Top customers", sql: "SELECT 1" }),
+          status: "in_progress",
         },
         {
           type: "function_call_output",
           id: "call-1_output",
           call_id: "call-1",
           output: "Top customers\n\n| value |\n| --- |\n| 1 |",
+          status: "completed",
           metadata: { statement_id: "statement-1" },
         },
         {
@@ -64,6 +66,9 @@ describe("Genie Agent Mode contracts", () => {
     assert.equal(message.attachments?.[0]?.query?.title, "Top customers");
     assert.equal(message.attachments?.[0]?.query?.query, "SELECT 1");
     assert.equal(message.attachments?.[0]?.query?.statement_id, "statement-1");
+    assert.equal(message.attachments?.[0]?.operation_status, "in_progress");
+    assert.equal(message.attachments?.[1]?.operation_status, "completed");
+    assert.equal(message.attachments?.[1]?.text?.query_attachment_id, "call-1");
     assert.equal(message.attachments?.[1]?.text?.content?.includes("| value |"), true);
     assert.deepEqual(message.attachments?.[2]?.viz, {
       title: "Top customers",
@@ -76,6 +81,80 @@ describe("Genie Agent Mode contracts", () => {
       status: "completed",
       sql: "SELECT 1",
     });
+  });
+
+  it("keeps native reasoning, text, and call lifecycle separate from the parent", () => {
+    const message = agentMode.projectAgentModeMessage(
+      "space-1",
+      "Question",
+      { id: "response-1", status: "in_progress" },
+      [
+        {
+          type: "reasoning",
+          id: "thought-1",
+          status: "completed",
+          content: [{ type: "reasoning_text", text: "Plan." }],
+        },
+        {
+          type: "function_call",
+          id: "query-item",
+          call_id: "query-call",
+          status: "in_progress",
+          arguments: JSON.stringify({ sql: "SELECT 1" }),
+        },
+        {
+          type: "function_call_output",
+          id: "result-1",
+          call_id: "query-call",
+          status: "completed",
+          output: "One",
+        },
+        {
+          type: "message",
+          id: "answer-1",
+          status: "in_progress",
+          content: [{ type: "output_text", text: "Working" }],
+        },
+      ],
+    );
+    assert.equal(message.status, "EXECUTING_QUERY");
+    assert.deepEqual(
+      message.attachments?.map((attachment) => attachment.operation_status),
+      ["completed", "in_progress", "completed", "in_progress"],
+    );
+    assert.equal(message.attachments?.[2]?.text?.query_attachment_id, "query-call");
+    assert.equal(message.attachments?.[3]?.text?.query_attachment_id, undefined);
+    assert.equal(
+      genieModel.GenieMessageSchema.parse(message).attachments?.[2]?.operation_status,
+      "completed",
+    );
+  });
+
+  it("validates known preview metadata without narrowing forward-compatible raw metadata", () => {
+    const native = {
+      statement_id: "statement-1",
+      columns: [
+        { name: "week", type: "DATE", native_note: 1 },
+        { name: "sales", type: "DOUBLE" },
+      ],
+      preview_rows: [["2025-12-28", "8472350.82"]],
+      total_row_count: 15,
+      status: "available",
+      future_field: { kept: true },
+    };
+    assert.deepEqual(genieModel.GenieAgentTextMetadataSchema.parse(native), native);
+    assert.equal(
+      genieModel.GenieAgentTextMetadataSchema.safeParse({
+        columns: [{ name: "week" }],
+        preview_rows: [{ week: "2025-12-28" }],
+      }).success,
+      false,
+    );
+    const text = genieModel.GenieTextAttachmentSchema.parse({
+      content: "Native text",
+      metadata: { preview_rows: "future representation" },
+    });
+    assert.deepEqual(text.metadata, { preview_rows: "future representation" });
   });
 
   it("preserves the latest in-progress status during history projection", () => {
@@ -174,11 +253,12 @@ describe("Genie Agent Mode contracts", () => {
       message.attachments?.map((attachment) => ({
         content: attachment.text?.content,
         metadata: attachment.text?.metadata,
+        contentIndex: attachment.text?.content_index,
       })),
       [
-        { content: "Before chart.", metadata: undefined },
-        { content: "", metadata: { viz: { attachment_id: "viz-1" } } },
-        { content: "After chart.", metadata: undefined },
+        { content: "Before chart.", metadata: undefined, contentIndex: 0 },
+        { content: "", metadata: { viz: { attachment_id: "viz-1" } }, contentIndex: 1 },
+        { content: "After chart.", metadata: undefined, contentIndex: 2 },
       ],
     );
   });

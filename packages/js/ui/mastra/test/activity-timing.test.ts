@@ -39,6 +39,59 @@ describe("activity timing evidence", () => {
     clock.observe([], false, 200);
     assert.equal(clock.elapsed("a", 500), undefined);
   });
+  it("uses the turn's native browser lifecycle instead of summing overlapping child clocks", () => {
+    const clock = new ActivityTimingProjection();
+    const stamp = {
+      createdAt: "2026-12-09T12:00:00.000Z",
+    };
+    clock.observe([], true, 100, stamp, Date.parse(stamp.createdAt) + 1000);
+    assert.equal(clock.elapsed(undefined, 3_100), 4_000);
+    clock.observe(
+      [running("first"), running("second")],
+      true,
+      3_100,
+      stamp,
+      Date.parse(stamp.createdAt) + 4_000,
+    );
+    assert.equal(clock.elapsed("first", 3_100), 0);
+    assert.equal(clock.elapsed("second", 3_100), 0);
+    assert.equal(clock.elapsed(undefined, 3_100), 4_000);
+    clock.observe(
+      [ended("first"), ended("second")],
+      false,
+      5_100,
+      { ...stamp, completedAt: "2026-12-09T12:00:05.000Z" },
+      Date.parse(stamp.createdAt) + 6_000,
+    );
+    assert.equal(clock.elapsed(undefined, 9_100), 5_000);
+    assert.equal(clock.running(), false);
+  });
+  it("omits unavailable historical turn timing and freezes an observed live transition", () => {
+    const clock = new ActivityTimingProjection();
+    clock.observe([running("history")], false, 100);
+    assert.equal(clock.elapsed(undefined, 500), undefined);
+    clock.observe([], true, 600);
+    assert.equal(clock.elapsed(undefined, 1_600), 1_000);
+    clock.observe([], false, 1_700);
+    assert.equal(clock.elapsed(undefined, 9_000), 1_100);
+  });
+  it("does not freeze an active turn at an earlier assistant segment's completion", () => {
+    const clock = new ActivityTimingProjection();
+    const createdAt = "2026-12-09T12:00:00.000Z";
+    const completedAt = "2026-12-09T12:00:01.000Z";
+    clock.observe([], true, 2_000, { createdAt, completedAt }, Date.parse(createdAt) + 2_000);
+    assert.equal(clock.running(), true);
+    assert.equal(clock.elapsed(undefined, 4_000), 4_000);
+    clock.observe(
+      [],
+      false,
+      5_000,
+      { createdAt, completedAt: "2026-12-09T12:00:04.000Z" },
+      Date.parse(createdAt) + 5_000,
+    );
+    assert.equal(clock.elapsed(undefined, 9_000), 4_000);
+    assert.equal(clock.running(), false);
+  });
   it("uses the existing duration formatter without duplicate thought timers", () => {
     for (const variant of ["thinking", "reasoning"] as const) {
       const past = variant === "thinking" ? "Thought" : "Reasoned";

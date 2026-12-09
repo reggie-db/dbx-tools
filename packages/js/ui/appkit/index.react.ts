@@ -34,13 +34,13 @@ export type { BrowserDebugCaptureTarget, UseBrowserDebugCaptureOptions, BrowserD
 export { useElementSize } from "./src/react/element-size.ts";
 export type { ElementSize } from "./src/react/element-size.ts";
 export { ErrorBoundary } from "./src/react/error-boundary.tsx";
-export { detectCodeLanguage, useHighlightedHtml, HighlightedCodeBlock, JsonBlock } from "./src/react/highlighted-code.tsx";
+export { CODE_COPY_CONTROLS, detectCodeLanguage, useHighlightedHtml, HighlightedCodeBlock, JsonBlock, CopyableCodeBlock } from "./src/react/highlighted-code.tsx";
 export type { DetectedCodeLanguage } from "./src/react/highlighted-code.tsx";
 export { IconTooltipButton } from "./src/react/icon-tooltip-button.tsx";
 export type { IconTooltipButtonProps } from "./src/react/icon-tooltip-button.tsx";
-export { recordPreviewRows, formatRecordPreviewJson, parseNestedJsonText, looksLikeMarkdown, markdownForPreview } from "./src/react/record-preview-data.ts";
+export { unwrapRecordPreviewEnvelope, recordPreviewRows, formatRecordPreviewJson, parseNestedJsonText, looksLikeMarkdown, markdownForPreview } from "./src/react/record-preview-data.ts";
 export type { RecordPreviewRow } from "./src/react/record-preview-data.ts";
-export { RecordPreview } from "./src/react/record-preview.tsx";
+export { RecordPreviewToggle, RecordPreview } from "./src/react/record-preview.tsx";
 export type { RecordPreviewProps } from "./src/react/record-preview.tsx";
 export { highlightToHtml, createShikiPlugin } from "./src/react/shiki-plugin.ts";
 export { browserStorage, browserStorageFileSystem, readStoredItem, writeStoredItem, removeStoredItem, useStoredState } from "./src/react/storage.ts";

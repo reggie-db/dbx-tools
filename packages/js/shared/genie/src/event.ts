@@ -171,12 +171,15 @@ export const detectAttachmentAdded = eventDetector(
  * thought slots in place (e.g. re-typing index 0 from
  * `DATA_SOURCING` to `DESCRIPTION` while re-appending the
  * original at index 1), so positional / append-only diff would
- * miss re-types and double-count re-orders.
+ * miss re-types and double-count re-orders. Republish existing
+ * thoughts once on a native item-status transition so consumers
+ * can settle the same thought without appending new content.
  */
 export const detectThinking = eventDetector("thinking", (current, previous, location) => {
   const currThoughts = current.query?.thoughts ?? [];
   if (currThoughts.length === 0) return;
-  const seen = new Set((previous?.query?.thoughts ?? []).map(thoughtKey));
+  const lifecycleChanged = current.operation_status !== previous?.operation_status;
+  const seen = new Set(lifecycleChanged ? [] : (previous?.query?.thoughts ?? []).map(thoughtKey));
   const out: GenieChatEventFields<"thinking">[] = [];
   for (const t of currThoughts) {
     const key = thoughtKey(t);
@@ -184,29 +187,61 @@ export const detectThinking = eventDetector("thinking", (current, previous, loca
     // Defensive: dedupe within a single snapshot in case Genie
     // ever ships the same thought twice in one `thoughts[]`.
     seen.add(key);
-    out.push({ ...location, text: t.content, thought_type: t.thought_type });
+    out.push({
+      ...location,
+      text: t.content,
+      thought_type: t.thought_type,
+      operation_status: current.operation_status,
+    });
   }
   return out;
 });
 
-/** Text-attachment `content` appeared or changed. */
+/** Text content, metadata, native call relationship, or item lifecycle changed. */
 export const detectText = eventDetector("text", (current, previous, location) => {
   const curr = current.text?.content;
   const prev = previous?.text?.content;
-  if (curr === undefined || curr === prev) return;
-  return { ...location, text: curr };
+  if (
+    curr === undefined ||
+    (curr === prev &&
+      current.operation_status === previous?.operation_status &&
+      current.text?.query_attachment_id === previous?.text?.query_attachment_id &&
+      current.text?.content_index === previous?.text?.content_index &&
+      deepEqual(current.text?.metadata, previous?.text?.metadata))
+  ) {
+    return;
+  }
+  return {
+    ...location,
+    text: curr,
+    metadata: current.text?.metadata,
+    query_attachment_id: current.text?.query_attachment_id,
+    content_index: current.text?.content_index,
+    operation_status: current.operation_status,
+  };
 });
 
-/** SQL transitioned undefined -> string, or changed. */
+/** SQL or its native query metadata/lifecycle changed. */
 export const detectQuery = eventDetector("query", (current, previous, location) => {
   const curr = current.query?.query;
   const prev = previous?.query?.query;
-  if (!curr || curr === prev) return;
+  if (
+    !curr ||
+    (curr === prev &&
+      current.query?.title === previous?.query?.title &&
+      current.query?.description === previous?.query?.description &&
+      current.query?.statement_id === previous?.query?.statement_id &&
+      current.operation_status === previous?.operation_status)
+  ) {
+    return;
+  }
   return {
     ...location,
     sql: curr,
     title: current.query?.title,
     description: current.query?.description,
+    statement_id: current.query?.statement_id,
+    operation_status: current.operation_status,
   };
 });
 
@@ -329,7 +364,8 @@ export function* eventsFromMessage(
 
 /**
  * Find the prior version of `curr` in `prevAtts`. Attachments
- * with ids match by id (Genie keeps ids stable across polls);
+ * with ids match by id (Genie keeps ids stable across polls); Agent Mode
+ * message content parts can reuse that id and require their native part index;
  * anonymous attachments (Genie's main-answer text doesn't get
  * one) match positionally against an anonymous prev at the same
  * index, so they don't accidentally bind to an id'd predecessor
@@ -341,7 +377,11 @@ function matchPrevAttachment(
   i: number,
 ): GenieAttachment | undefined {
   if (curr.attachment_id) {
-    return prevAtts.find((a) => a.attachment_id === curr.attachment_id);
+    return prevAtts.find(
+      (a) =>
+        a.attachment_id === curr.attachment_id &&
+        a.text?.content_index === curr.text?.content_index,
+    );
   }
   const p = prevAtts[i];
   return p && !p.attachment_id ? p : undefined;

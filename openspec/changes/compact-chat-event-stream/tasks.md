@@ -70,6 +70,17 @@ These are implementation tasks, not authorization to apply the plan. Follow [des
 - [x] 9.3 Restrict automatic thought expansion to already-open parents, including nested Genie calls. Verify streaming chunks/completion never open a closed root or parent and manual choices remain authoritative.
 - [x] 9.4 Remove redundant model-selection status production and reconcile the same correlated status from existing history against the native route. Verify one actual selected-model row without hiding unrelated setup.
 
+## 10. Recorded application parity corrections
+
+- [x] 10.1 Reuse the Genie lamp and ordinary tool icons, keep raw inspection secondary, and move full questions into details. Verify semantic icons and independent pulse/reduced motion in the application.
+- [x] 10.2 Preserve native Agent Mode operation status and query-output relationships at the shared contract owner. Reconcile statement-linked results, separate thought/query IDs, narrative parts and cumulative snapshots using representative deterministic fixtures.
+- [x] 10.3 Render typed native preview rows with the existing DataGrid and statement presentation, preserving original values, preview bounds and controls without new fetches or caches.
+- [x] 10.4 Configure the installed tabs owner for one compact themed Request/Response panel when both payloads are meaningful. Verify empty objects, absent output, null/arrays/strings, recursive JSON, errors and keyboard operation.
+- [x] 10.5 Keep Activity as the root label with concise subordinate operation context, semantic counts and a reliable right-aligned total timer. Freeze terminal timing and omit unavailable history.
+- [ ] 10.6 Validate the completed batch through native application projection/replay, not a component-only harness, including live/terminal Genie, parallel work, closed/open roots, footer, approvals, desktop/390px and reduced motion. Identify Render Data from native events before changing waiting/fallback logic.
+- [x] 10.7 Update the bug outcomes, current behavior documentation and focused ownership audit with actual evidence; retain unverified acceptance items explicitly.
+- [x] 10.8 Place one JSON toggle on the compact Request/Response tab row, make Genie Details structured-first, recursively collapse sole-field payload envelopes only in structured views, and retain the exact raw document. Reuse the shared copy control on code and raw JSON with sticky hover access, keep numeric citations together, and verify focused tests plus desktop/mobile application behavior.
+
 - Present implementation and validation results for user review; keep the change open if required work remains.
 - Sync/archive through the OpenSpec workflow only after implementation and validation are complete.
 - Release or deployment requires separate explicit authorization; this plan does not lift any hold.

@@ -7,6 +7,18 @@ the raw response before its semantic child stream, filling the bounded viewport.
 The screenshot supplied during review demonstrated that the prior raw-inspection
 check did not establish mockup parity.
 
+The final payload review also found excess chrome and weak distinction between
+the Details row and its JSON action. Details now uses a file icon, while the
+braces icon remains the structured/raw control. Request/Response tabs share that
+control in one tinted table-header-style row, use a medium-weight selected label
+and underline, and retain only a 6px gap before the compact body. Event tables
+opt into smaller themed header, cell and toolbar spacing while final response
+tables remain full-sized; headers use medium weight in both contexts. Structured
+views recursively remove sole
+conventional payload envelopes; raw JSON preserves the exact source document.
+Raw JSON and other source blocks reuse the compact sticky copy control, and
+numeric Markdown citations keep both brackets with the link.
+
 - `toolActivityItem` now supplies semantic children first and a trailing, initially
   closed **Raw request / response** row. It uses the existing shared Activity
   disclosure and `ToolCallDetails`/`RecordPreview` owners; no second tree or
@@ -31,6 +43,19 @@ check did not establish mockup parity.
 
 Correction verification on December 9, 2026:
 
+- The final focused payload/Markdown suite passed 73 tests across three files.
+  UI AppKit and UI Mastra source typechecks passed. The live application verified
+  the 29px themed toolbar, 500-weight selected tab, 6px body gap, distinct Details file
+  icon, structured/raw switching, a 24px sticky copy action through vertical
+  scrolling, and the same toolbar without overflow at 390px. Event table headers
+  measured 28px/11px/medium, while final response headers stayed
+  40px/12px/medium. Citation grouping
+  is covered deterministically because the inspected conversation did not expose
+  a numeric citation in the final answer surface.
+- The final requested underline refinement uses a 1px, theme-foreground rule at
+  70% opacity in light and dark themes. Its focused markup test passes. The
+  shared demo then stopped listening on port 8585, preventing the last live
+  underline/copy-hover recheck; it was not restarted by this task.
 - Focused isolated suite: 150 passed, 2 existing streaming-Copy expectation
   failures across 152 tests/9 files. The prior released-baseline failures remain
   unchanged. Mounted tests cover Genie live/output-only/failed/cancelled views,

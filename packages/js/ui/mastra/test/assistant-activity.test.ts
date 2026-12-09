@@ -15,6 +15,39 @@ import { ThreadTabs } from "../src/react/thread-tabs.tsx";
 import type { ToolEvent } from "../src/react/types.ts";
 
 describe("assistant turn activity", () => {
+  it("keeps Activity as the root and uses semantic steps instead of snapshot-array counts", () => {
+    const html = renderToStaticMarkup(
+      createElement(AssistantActivity, {
+        items: [
+          {
+            type: "tool",
+            key: "query",
+            event: {
+              id: "query",
+              toolName: "query",
+              status: "running",
+              progress: Array.from({ length: 19 }, () => ({
+                type: "tool_status" as const,
+                status: "running",
+                message: "Running query",
+              })),
+            },
+          },
+          {
+            type: "tool",
+            key: "other",
+            event: { id: "other", toolName: "search", status: "done" },
+          },
+        ],
+        status: "running",
+      }),
+    );
+    assert.match(html, /data-slot="activity-label"[^>]*>Activity/);
+    assert.match(html, /data-slot="activity-headline"[^>]*>Running query/);
+    assert.match(html, /2 steps/);
+    assert.doesNotMatch(html, /19 events/);
+  });
+
   it("opens live reasoning only within an already-open activity parent", () => {
     const items = assistantActivityItems(
       [
@@ -185,7 +218,8 @@ describe("assistant turn activity", () => {
         },
       }),
     );
-    assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 1);
+    assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 0);
+    assert.match(html, /data-pulsing="true"/);
     assert.match(html, /Reading official sources/);
     assert.doesNotMatch(html, /Preparing response|Response in progress|animate-spin/);
   });
@@ -221,15 +255,18 @@ describe("assistant turn activity", () => {
         }),
       );
     const started = render();
-    assert.match(started, /data-slot="activity-label"[^>]*>Ask Genie/);
+    assert.match(started, /data-slot="activity-label"[^>]*>Activity/);
+    assert.match(started, /data-slot="activity-headline"[^>]*>Ask Genie/);
     assert.doesNotMatch(started, /Workspace skills ready/);
     assert.equal((started.match(/data-spinning="true"/g) ?? []).length, 1);
+    assert.match(started, /data-pulsing="true"/);
 
     tool.progress = [{ type: "tool_status", status: "running", message: "Reading table metadata" }];
     const progressed = render();
     assert.match(progressed, /Reading table metadata/);
     assert.doesNotMatch(progressed, /Workspace skills ready/);
     assert.equal((progressed.match(/data-spinning="true"/g) ?? []).length, 1);
+    assert.match(progressed, /data-pulsing="true"/);
 
     tool.status = "done";
     tool.progress = [];

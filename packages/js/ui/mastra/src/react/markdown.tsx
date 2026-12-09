@@ -10,14 +10,18 @@ import {
   cn,
 } from "@databricks/appkit-ui/react";
 import {
-  CopyButton,
-  HighlightedCodeBlock,
+  CODE_COPY_CONTROLS,
+  CopyableCodeBlock,
   createShikiPlugin,
   highlightToHtml,
-  useHighlightedHtml,
 } from "@dbx-tools/ui/react";
 import React, { useEffect, useState } from "react";
-import { Streamdown, type LinkSafetyConfig } from "streamdown";
+import {
+  Streamdown,
+  defaultRehypePlugins,
+  type ExtraProps,
+  type LinkSafetyConfig,
+} from "streamdown";
 import { ExternalLinkDialog, isSameOriginLink } from "./_external-link-dialog.tsx";
 import { DataGrid, TABLE_WRAPPER_CLASSES, colorizeDelta, type DataRow } from "./data-grid.tsx";
 
@@ -95,8 +99,16 @@ function markdownTableData(
  * renderer tool-detail copy uses unconditionally (a sort/column/export
  * toolbar would dwarf the tiny inline pills it renders in).
  */
-const plainMarkdownTable = ({ children, ...rest }: React.HTMLAttributes<HTMLTableElement>) => (
-  <div data-slot="aui_chat-table" className={TABLE_WRAPPER_CLASSES}>
+const plainMarkdownTable = ({
+  children,
+  compact = false,
+  ...rest
+}: React.HTMLAttributes<HTMLTableElement> & { compact?: boolean }) => (
+  <div
+    data-slot="aui_chat-table"
+    data-density={compact ? "compact" : undefined}
+    className={TABLE_WRAPPER_CLASSES}
+  >
     <Table {...rest}>{children}</Table>
   </div>
 );
@@ -142,6 +154,7 @@ const PLACEHOLDER_LINK_TARGETS = new Set(["undefined", "null"]);
 const MarkdownSpan = ({
   children,
   title,
+  node: _node,
   ...rest
 }: React.HTMLAttributes<HTMLSpanElement> & { node?: MarkdownNode }) => {
   const blockedTarget = title?.startsWith(BLOCKED_URL_PREFIX)
@@ -230,7 +243,8 @@ const STREAMING_MARKDOWN_COMPONENTS = {
 const TOOL_MARKDOWN_COMPONENTS = {
   ...MARKDOWN_TABLE_PARTS,
   span: MarkdownSpan,
-  table: plainMarkdownTable,
+  table: (props: React.HTMLAttributes<HTMLTableElement>) =>
+    plainMarkdownTable({ ...props, compact: true }),
 };
 
 /**
@@ -240,6 +254,54 @@ const TOOL_MARKDOWN_COMPONENTS = {
  * plaintext. One instance keeps a single lazily-loaded highlighter.
  */
 const SHIKI_PLUGIN = { code: createShikiPlugin() };
+
+/** Group parsed numeric citations without rewriting code, URLs, or link-safety behavior. */
+const keepCitationsTogether = () => {
+  type Element = NonNullable<ExtraProps["node"]>;
+  const visit = (parent: Pick<Element, "children">): void => {
+    for (let index = 0; index < parent.children.length; index++) {
+      const child = parent.children[index];
+      if (child?.type !== "element" || child.tagName === "pre" || child.tagName === "code") {
+        continue;
+      }
+      const before = parent.children[index - 1];
+      const after = parent.children[index + 1];
+      if (
+        child.tagName === "a" &&
+        child.children.length === 1 &&
+        child.children[0]?.type === "text" &&
+        /^\d+$/u.test(child.children[0].value) &&
+        before?.type === "text" &&
+        before.value.endsWith("[") &&
+        after?.type === "text" &&
+        after.value.startsWith("]")
+      ) {
+        before.value = before.value.slice(0, -1);
+        after.value = after.value.slice(1);
+        parent.children[index] = {
+          type: "element",
+          tagName: "span",
+          properties: {
+            className: ["inline-block", "whitespace-nowrap", "[overflow-wrap:normal]"],
+          },
+          children: [{ type: "text", value: "[" }, child, { type: "text", value: "]" }],
+        };
+      } else {
+        if (
+          child.tagName === "a" &&
+          child.children.length === 1 &&
+          child.children[0]?.type === "text" &&
+          /^\[\d+\]$/u.test(child.children[0].value)
+        ) {
+          child.properties.className = ["whitespace-nowrap", "[overflow-wrap:normal]"];
+        }
+        visit(child);
+      }
+    }
+  };
+  return visit;
+};
+const CHAT_REHYPE_PLUGINS = [...Object.values(defaultRehypePlugins), keepCitationsTogether];
 
 /** Keep Streamdown's link confirmation while matching the chat's AppKit UI. */
 export const CHAT_LINK_SAFETY = {
@@ -284,9 +346,8 @@ const ANIMATE_OPTIONS = {
  * all out of the box. Syntax highlighting is provided via the
  * {@link SHIKI_PLUGIN} `code` plugin. We layer on the project's heading
  * rhythm and route tables through AppKit's Table primitives via
- * {@link MARKDOWN_COMPONENTS}, then disable the noisy in-block copy/
- * download buttons since this UI lives inside a chat bubble that
- * already has its own copy button. `animate` opts the block into the
+ * {@link MARKDOWN_COMPONENTS}, retaining native source copying without
+ * download or table chrome. `animate` opts the block into the
  * {@link ANIMATE_OPTIONS} word-by-word fade-in (and drives
  * `isAnimating` for the streaming caret); callers pass it only for the
  * actively streaming bubble so settled history renders plain.
@@ -301,12 +362,13 @@ export const AssistantMarkdown = ({
   <Streamdown
     components={animate ? STREAMING_MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS}
     plugins={SHIKI_PLUGIN}
-    controls={false}
+    rehypePlugins={CHAT_REHYPE_PLUGINS}
+    controls={CODE_COPY_CONTROLS}
     linkSafety={CHAT_LINK_SAFETY}
     animated={animate ? ANIMATE_OPTIONS : false}
     isAnimating={animate}
     className={cn(
-      "aui-assistant-markdown prose prose-sm dark:prose-invert min-w-0 max-w-full space-y-3 overflow-x-hidden break-words text-foreground",
+      "aui-assistant-markdown dbx-copyable-markdown prose prose-sm dark:prose-invert min-w-0 max-w-full space-y-3 overflow-x-hidden break-words text-foreground",
       "leading-snug prose-p:my-1.5 prose-p:leading-snug sm:leading-relaxed sm:prose-p:leading-relaxed",
       "prose-ul:my-1.5 prose-ol:my-1.5 prose-li:my-0.5 prose-li:py-0",
       "prose-headings:font-semibold prose-headings:tracking-tight",
@@ -347,12 +409,13 @@ export const ToolMarkdown = ({
   <Streamdown
     components={TOOL_MARKDOWN_COMPONENTS}
     plugins={SHIKI_PLUGIN}
-    controls={false}
+    rehypePlugins={CHAT_REHYPE_PLUGINS}
+    controls={CODE_COPY_CONTROLS}
     animated={animate ? ANIMATE_OPTIONS : false}
     isAnimating={animate}
     linkSafety={CHAT_LINK_SAFETY}
     className={cn(
-      "aui-tool-markdown prose prose-sm dark:prose-invert min-w-0 max-w-full space-y-1 overflow-x-hidden break-words",
+      "aui-tool-markdown dbx-copyable-markdown prose prose-sm dark:prose-invert min-w-0 max-w-full space-y-1 overflow-x-hidden break-words",
       "!text-xs leading-tight text-muted-foreground sm:leading-snug",
       "prose-p:my-0.5 prose-p:leading-tight [&_p]:!text-xs [&_p]:!leading-tight sm:prose-p:leading-snug sm:[&_p]:!leading-snug",
       "prose-ul:my-0.5 prose-ul:pl-4 prose-ol:my-0.5 prose-ol:pl-4",
@@ -410,17 +473,12 @@ export const SqlBlock = ({ sql }: { sql: string }) => {
     };
   }, [sql]);
   return (
-    <div className="group relative">
-      <CopyButton
-        value={formatted}
-        className="absolute right-1.5 top-1.5 z-10 bg-background/70 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-      />
-      <HighlightedCodeBlock
-        source={formatted}
-        language="sql"
-        className="whitespace-pre rounded-md border border-border bg-background p-3 pr-10 leading-tight sm:leading-relaxed"
-      />
-    </div>
+    <CopyableCodeBlock
+      source={formatted}
+      language="sql"
+      className="rounded-md border border-border bg-background"
+      codeClassName="whitespace-pre p-3 leading-tight sm:leading-relaxed"
+    />
   );
 };
 
@@ -434,19 +492,15 @@ export const SourceBlock = ({
   language: string;
   className?: string;
 }) => {
-  const html = useHighlightedHtml(source, language);
   return (
-    <pre
+    <CopyableCodeBlock
+      source={source}
+      language={language}
       className={cn(
-        "max-w-full overflow-auto whitespace-pre font-mono text-xs leading-tight sm:leading-snug",
+        "max-w-full overflow-auto overscroll-contain text-xs leading-tight sm:leading-snug",
         className,
       )}
-    >
-      {html === null ? (
-        <code>{source}</code>
-      ) : (
-        <code data-dbx-highlighted-code dangerouslySetInnerHTML={{ __html: html }} />
-      )}
-    </pre>
+      codeClassName="whitespace-pre"
+    />
   );
 };

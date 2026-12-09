@@ -242,7 +242,7 @@
 [data-slot="aui_chat-table"] th {
   font-size: var(--brand-font-caption-size, 0.75rem);
   line-height: var(--brand-font-caption-line-height, 1rem);
-  font-weight: var(--brand-font-title-weight, 600);
+  font-weight: 500;
 }
 
 [data-slot="aui_chat-table"],
@@ -250,6 +250,48 @@
   font-size: var(--brand-font-caption-size, 0.75rem);
   line-height: var(--brand-font-caption-line-height, 1rem);
   font-weight: var(--brand-font-caption-weight, 400);
+}
+
+/* Event tables share the same themed surface and controls, at a smaller density. */
+[data-slot="aui_chat-table"][data-density="compact"] {
+  --chat-event-table-font-size: calc(var(--brand-font-caption-size, 0.75rem) - 0.0625rem);
+
+  margin-block: 0.25rem;
+  border-radius: 0.375rem;
+  box-shadow: none;
+}
+
+[data-slot="aui_chat-table"][data-density="compact"] [data-slot="table-head"] {
+  height: 1.75rem;
+  padding-inline: 0.5rem;
+  font-size: var(--chat-event-table-font-size);
+  line-height: 1rem;
+}
+
+[data-slot="aui_chat-table"][data-density="compact"] [data-slot="table-cell"] {
+  padding: 0.375rem 0.5rem;
+  font-size: var(--chat-event-table-font-size);
+  line-height: 1rem;
+}
+
+[data-slot="aui_chat-table"][data-density="compact"] [data-slot="data-grid-toolbar"] {
+  padding: 0.125rem 0.5rem;
+  font-size: var(--chat-event-table-font-size);
+}
+
+[data-slot="aui_chat-table"][data-density="compact"] [data-slot="data-grid-toolbar"] button {
+  height: 1.5rem;
+  padding-inline: 0.375rem;
+  font-size: inherit;
+}
+
+[data-slot="tool-payload-toolbar"] [data-slot="tabs-trigger"] {
+  font-size: calc(var(--brand-font-caption-size, 0.75rem) - 0.0625rem);
+  line-height: var(--brand-font-caption-line-height, 1rem);
+}
+
+[data-slot="tool-payload-toolbar"] [data-slot="tabs-trigger"][data-state="active"] {
+  font-weight: 500;
 }
 
 [data-slot="aui_suggestion-pills"] button {

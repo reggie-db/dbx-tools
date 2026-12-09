@@ -10,6 +10,7 @@ import {
   markdownForPreview,
   parseNestedJsonText,
   recordPreviewRows,
+  unwrapRecordPreviewEnvelope,
 } from "../src/react/record-preview-data.ts";
 import { RecordPreview } from "../src/react/record-preview.tsx";
 
@@ -176,6 +177,69 @@ describe("recordPreviewRows", () => {
   it("returns no rows for nullish values", () => {
     assert.deepEqual(recordPreviewRows(null), []);
     assert.deepEqual(recordPreviewRows(undefined), []);
+  });
+
+  it("recursively removes sole payload envelopes without changing raw JSON", () => {
+    const value = { output: { message: { result: { rows: [{ id: 1 }] } } } };
+    const html = renderToStaticMarkup(createElement(RecordPreview, { value }));
+    assert.match(html, />Id</);
+    assert.doesNotMatch(html, />Output|>Message|>Result/);
+    assert.match(formatRecordPreviewJson(value), /"output"/);
+    assert.match(formatRecordPreviewJson(value), /"message"/);
+    assert.match(formatRecordPreviewJson(value), /"result"/);
+  });
+
+  it("stops at siblings and preserves meaningful fields and error metadata", () => {
+    const result = { result: { count: 42 }, error: null, requestId: "native-id" };
+    const value = { response: { output: result } };
+    assert.equal(unwrapRecordPreviewEnvelope(value).value, result);
+    assert.deepEqual(
+      recordPreviewRows(value).map((row) => row.key),
+      ["result", "error", "requestId"],
+    );
+    assert.deepEqual(recordPreviewRows({ question: "Keep its label" }), [
+      { key: "question", label: "Question", value: "Keep its label" },
+    ]);
+  });
+
+  it("collapses envelopes inside arrays and nested records while retaining falsy leaves", () => {
+    const value = {
+      entries: [
+        { output: { message: { result: { amount: 0 } } } },
+        { response: { data: { body: { enabled: false } } } },
+      ],
+    };
+    const html = renderToStaticMarkup(createElement(RecordPreview, { value }));
+    assert.match(html, />Amount</);
+    assert.match(html, />Enabled</);
+    assert.match(html, />false</);
+    assert.doesNotMatch(html, />(?:Output|Message|Result|Response|Data|Body)<\/span>/);
+    for (const leaf of [0, false, "", null, []]) {
+      assert.deepEqual(
+        unwrapRecordPreviewEnvelope({ output: { message: { result: leaf } } }).value,
+        leaf,
+      );
+    }
+  });
+
+  it("keeps all envelope fields and a small shared copy action in raw mode", () => {
+    const value = { output: { message: { result: { amount: 0 } } } };
+    const html = renderToStaticMarkup(createElement(RecordPreview, { value, raw: true }));
+    for (const field of ["output", "message", "result", "amount"])
+      assert.match(html, new RegExp(`&quot;${field}&quot;`));
+    assert.match(html, /data-slot="code-copy"/);
+    assert.match(html, /text-muted-foreground/);
+    assert.match(html, /size-3\.5/);
+    assert.match(html, /sticky top-1/);
+    assert.match(html, /hover:bg-transparent hover:text-muted-foreground/);
+    assert.doesNotMatch(html, /Show raw JSON|Show structured value|record-preview-header/);
+    assert.deepEqual(value, { output: { message: { result: { amount: 0 } } } });
+  });
+
+  it("does not loop on a cyclic wrapper", () => {
+    const value: { output?: unknown } = {};
+    value.output = value;
+    assert.equal(unwrapRecordPreviewEnvelope(value).value, value);
   });
 });
 

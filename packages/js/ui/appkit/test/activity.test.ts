@@ -469,3 +469,39 @@ it("retains semantic icons, timer accessibility, and native error precedence", (
   assert.match(html, /data-slot="activity-time" aria-hidden="true">3s/);
   assert.doesNotMatch(html.match(/role="status"[^]*?<\/span>/)?.[0] ?? "", /3s/);
 });
+
+it("keeps a root total separate from row clocks and renders raw inspection quietly", () => {
+  const html = renderToStaticMarkup(
+    createElement(Activity, {
+      items: [
+        {
+          id: "genie",
+          kind: "call",
+          title: "Ask Genie",
+          status: "running",
+          elapsed: "2s",
+          defaultOpen: true,
+          children: [
+            {
+              id: "raw",
+              kind: "event",
+              title: "Raw request / response",
+              status: "complete",
+              tone: "secondary",
+              renderDetails: () => "Payload",
+            },
+          ],
+        },
+      ],
+      status: "running",
+      label: "Activity",
+      headline: "Running query",
+      elapsed: "5s",
+      presentation: "expanded",
+    }),
+  );
+  assert.match(html, /data-slot="activity-label"[^>]*>Activity/);
+  assert.match(html, /data-slot="activity-time" aria-hidden="true">5s/);
+  assert.match(html, /data-tone="secondary"/);
+  assert.doesNotMatch(html.match(/role="status"[^]*?<\/span>/)?.[0] ?? "", /5s/);
+});

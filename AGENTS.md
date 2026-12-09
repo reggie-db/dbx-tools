@@ -229,6 +229,13 @@ and collapse at native completion or answer start. Never open a closed parent
 because a child thought starts. Explicit false/true remain available; manual row and root choices
 take precedence over automatic disclosure. Use semantic icons with reduced-motion
 safe running indicators. Keep expanded activity and payload rendering lazy and bounded.
+Keep Activity as the root label, with a concise subordinate operation summary
+and a total timer only when reliable turn timing is available. Do not expose
+cumulative raw snapshot counts as semantic step counts. Genie uses the existing
+lamp glyph; its full question belongs in details. Reconcile native result
+artifacts through statement/query relationships, preserving separate narrative
+parts and native operation completion. Use the existing interactive grid for
+typed previews and subtle Request/Response tabs only for two meaningful payloads.
 Keep final model/metric and action footers hidden while a turn is submitted,
 streaming or finishing, including earlier assistant segments in that turn.
 Show only a necessary response-in-progress indicator until the turn settles.

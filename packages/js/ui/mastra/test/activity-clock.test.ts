@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it, mock } from "node:test";
+import type { UIMessage } from "ai";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,6 +9,7 @@ import {
   type ActivityTimingObservation,
 } from "../src/react/_activity-timing.ts";
 import { AssistantActivity } from "../src/react/assistant-activity.tsx";
+import { ChatView } from "../src/react/chat-view.tsx";
 import type { ToolEvent } from "../src/react/types.ts";
 
 it("uses one shared tick only while timed elapsed fields are mounted, freezing on parent termination", async () => {
@@ -38,6 +40,8 @@ it("uses one shared tick only while timed elapsed fields are mounted, freezing o
   const intervals = mock.method(globalThis, "setInterval");
   const cleared = mock.method(globalThis, "clearInterval");
   mock.method(performance, "now", () => now);
+  const epoch = Date.parse("2026-12-09T12:00:00.000Z");
+  mock.method(Date, "now", () => epoch + now);
   const container = document.createElement("div");
   const root = createRoot(container);
   function Probe({
@@ -124,6 +128,60 @@ it("uses one shared tick only while timed elapsed fields are mounted, freezing o
     now = 15_000;
     await act(async () => mock.timers.tick(1000));
     assert.equal(container.querySelector('[data-slot="activity-time"]')?.textContent, "2.0s");
+
+    const messages: UIMessage[] = [
+      { id: "user", role: "user", parts: [{ type: "text", text: "Orders?" }] },
+      {
+        id: "first-segment",
+        role: "assistant",
+        metadata: {
+          createdAt: "2026-12-09T12:00:19.000Z",
+          completedAt: "2026-12-09T12:00:20.000Z",
+        },
+        parts: [
+          {
+            type: "tool-search",
+            toolCallId: "search",
+            state: "output-available",
+            input: {},
+            output: {},
+          },
+        ],
+      },
+      {
+        id: "second-segment",
+        role: "assistant",
+        metadata: { createdAt: "2026-12-09T12:00:19.000Z" },
+        parts: [{ type: "tool-fetch", toolCallId: "fetch", state: "input-available", input: {} }],
+      },
+    ];
+    const renderTurn = async (active = true) =>
+      act(async () =>
+        root.render(
+          createElement(ChatView, {
+            messages,
+            status: active ? "streaming" : "ready",
+            sendMessage: () => undefined,
+          }),
+        ),
+      );
+    now = 20_000;
+    await renderTurn();
+    assert.equal(container.querySelector('[data-slot="activity-time"]')?.textContent, "1.0s");
+    now = 22_000;
+    await act(async () => mock.timers.tick(1000));
+    assert.equal(container.querySelector('[data-slot="activity-time"]')?.textContent, "3.0s");
+    messages[2] = {
+      ...messages[2]!,
+      metadata: {
+        createdAt: "2026-12-09T12:00:19.000Z",
+        completedAt: "2026-12-09T12:00:22.000Z",
+      },
+    };
+    await renderTurn(false);
+    now = 30_000;
+    await act(async () => mock.timers.tick(1000));
+    assert.equal(container.querySelector('[data-slot="activity-time"]')?.textContent, "3.0s");
   } finally {
     await act(async () => root.unmount());
     mock.restoreAll();

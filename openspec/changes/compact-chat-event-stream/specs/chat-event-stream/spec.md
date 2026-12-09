@@ -176,7 +176,7 @@ The system SHALL show a right-aligned, incrementing elapsed time for running eve
 
 ### Requirement: Payload controls remain minimal and truthful
 
-The system SHALL present an empty object request as Request and an empty object result as Empty response without a table or tab surface. Nonempty structured payloads SHALL retain recursive JSON-in-string formatting with a minimal braces view toggle in the payload header, without a second JSON icon, JSON text label, or an extra arrow beneath it.
+The system SHALL present an empty object request as Request and an empty object result as Empty response without a table or tab surface. Nonempty structured payloads SHALL retain recursive JSON-in-string formatting and a minimal braces view toggle. For two meaningful sides, the toggle SHALL sit on the Request/Response tab row rather than create another payload header. For a lone side, it SHALL stay in that payload header.
 
 #### Scenario: Empty input and completed output
 
@@ -201,6 +201,13 @@ The system SHALL present an empty object request as Request and an empty object 
 - **THEN** its structured view retains the existing recursive formatting and bounded preview behavior
 - **AND** the header braces control switches views without introducing a duplicate disclosure arrow
 
+#### Scenario: Sole-field payload envelopes
+
+- **WHEN** a structured payload contains a sole `input`, `request`, `output`, `response`, `message`, `result`, `payload`, `data`, or `body` field, including a nested chain such as `output.message.result`
+- **THEN** its structured presentation omits those redundant levels recursively, including inside arrays and nested records
+- **AND** a node with siblings or an unrelated field retains its labels and content
+- **AND** raw JSON still contains the complete unmodified envelope and metadata
+
 ### Requirement: Event content retains existing formatter capabilities
 
 The system SHALL preserve the existing SQL, Markdown, recursive JSON, and table formatting capabilities inside event details. The HTML mockup SHALL NOT replace existing formatters or reduce table sorting, column controls, CSV export, numeric/date presentation, source copying, or link safety where those capabilities already apply.
@@ -211,10 +218,18 @@ The system SHALL preserve the existing SQL, Markdown, recursive JSON, and table 
 - **THEN** it uses the existing SQL formatting, highlighting, and copy behavior
 - **AND** incomplete or unsupported syntax remains inspectable through the existing raw-source fallback
 
+#### Scenario: Copyable raw source and citations
+
+- **WHEN** raw JSON, SQL, another code preview, or a fenced Markdown code block is visible
+- **THEN** the existing compact copy action can copy its source and stays at the upper right while that block scrolls
+- **AND** an escaped numeric citation such as `\[[1](url)\]` keeps both brackets with its link when wrapping without changing link safety
+
 #### Scenario: Tabular result inside an event
 
 - **WHEN** a structured query result is available in event details
 - **THEN** it uses the existing interactive result-table presentation and value formatting rather than the mockup's plain table
+- **AND** its themed header, cells and controls use a compact event density while full response tables retain their normal dimensions
+- **AND** table header text is medium-weight rather than heavy-bold in both densities
 - **AND** sorting and export continue to use the original values
 
 #### Scenario: Markdown document inside an event
@@ -272,9 +287,11 @@ The system SHALL present Genie execution details as nested events with the same 
 #### Scenario: Explicit native payload inspection
 
 - **WHEN** a Genie row is opened in live activity or output-only history
-- **THEN** the nested thought, query, and result rows precede a separate, initially closed raw request/response row
-- **AND** raw payload renderers remain unmounted until that row is explicitly opened or the user expands all activity
-- **AND** native request/response fields remain available through the existing bounded preview without duplicating semantic children
+- **THEN** the nested thought, query, and result rows precede a separate, initially closed Details row
+- **AND** Details starts in the structured bounded preview, with Request/Response tabs when both sides are meaningful
+- **AND** its compact braces control toggles the active payload between structured and full raw JSON without an extra Input/Output header or duplicated semantic children
+- **AND** Details uses a document-style event icon distinct from the braces icon reserved for its JSON view control
+- **AND** Details remains unmounted until explicitly opened or the user expands all activity
 
 #### Scenario: Multiple Genie sub-calls
 
@@ -351,3 +368,37 @@ The change SHALL include an ownership and DRY audit of event elements and their 
 - **THEN** the review records the owners, removed duplicate paths, justified distinctions, and validation evidence
 - **AND** it covers thought construction, recursive rows, disclosures, clocks, pulse, payload chrome, count labels, snapshot reconciliation, formatters, approvals, and answer actions
 - **AND** a duplicate-code scanner alone is not accepted as proof of the audit
+
+### Requirement: Recorded native application parity
+
+The system SHALL preserve native Agent Mode artifact relationships and operation lifecycle in the compact application stream, using the existing semantic icons, interactive grid, payload controls and timing owners.
+
+#### Scenario: Agent Mode artifacts and lifecycle
+
+- **WHEN** native snapshots use separate thought/query identifiers and repeat a statement result under a later answer artifact
+- **THEN** native statement/query relationships reconcile one interactive result while preserving distinct narrative parts and other queries
+- **AND** native operation status or subsequent phase evidence closes preceding thoughts without prematurely completing SQL or streaming results
+- **AND** independently completed operations remain complete when later work fails or is cancelled
+
+#### Scenario: Two meaningful payloads
+
+- **WHEN** both request and response contain meaningful payloads
+- **THEN** compact keyboard-operable Request/Response tabs expose one panel at a time with a table-header-like themed tint, medium-weight selected label and visible underline
+- **AND** the selected underline is a restrained single-pixel rule matching the lighter header typography
+- **AND** one compact braces control shares the tab row, switches the selected panel without a second payload header, and leaves the original raw JSON available
+- **AND** only a small gap separates the tab row from the compact body
+- **AND** absent output or an empty-object placeholder does not create tab chrome
+
+#### Scenario: Compact root metadata
+
+- **WHEN** an activity turn contains multiple operations
+- **THEN** its root remains Activity with concise subordinate current-operation context and meaningful operation/thought counts
+- **AND** available reliable total turn timing is right-aligned, ticks while active and freezes at termination without summing overlapping calls
+- **AND** full Genie questions stay in details and raw snapshot counts stay out of primary metadata
+
+#### Scenario: Dedicated operation icons
+
+- **WHEN** an ordinary tool or Genie operation is active
+- **THEN** it uses the ordinary tool glyph or existing Genie lamp respectively
+- **AND** SQL, skills and thoughts retain their distinct icons
+- **AND** running icons pulse independently while terminal/pending icons stay static and reduced motion disables animation

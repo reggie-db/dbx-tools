@@ -53,6 +53,16 @@ initially closed shared activity row. Opening its parent must reveal semantic
 thought/query/result rows without mounting a raw response first. Root expand-all
 still applies to this row; no independent disclosure state or renderer is added.
 
+The recorded application parity follow-up retains Activity as the root label,
+with subordinate current-operation context and reliable total elapsed time.
+Raw snapshot volume is diagnostic data, not a step count. The Genie adapter
+reuses the launcher lamp artwork. Native Agent Mode item status and call/statement
+relationships stay in shared Genie contracts; they distinguish independently
+completed queries, streamed results and narrative parts. Typed previews use
+DataGrid. Payloads with two meaningful sides use the installed accessible tabs,
+styled with muted text and a small active indicator; empty-object placeholders
+remain plain sections.
+
 ### 1. Extend shared Activity and remove superseded paths
 
 Extend `ActivityItem` only with the in-process presentation fields required for caller-supplied semantic icon, optional timing, and disclosure policy. These fields remain React/in-process contracts, not duplicate Zod wire models. Translate wire metadata into this owner at the Mastra boundary. Share status, error precedence, and icon/pulse rendering at the row level.
@@ -117,7 +127,7 @@ Refactor existing Genie progress grouping into a pure projection producing ordin
 
 Live progress and completed native output enrich the same children, including a result only when native data is available. Use existing statement/data-grid composition; do not add an automatic statement fetch to make the reference fixture look complete. Anonymous artifacts require a deterministic, scope-limited projection slot, never global text equality. Retire redundant top-level Genie thought extraction and nested bespoke disclosure components once their callers use the shared path.
 
-Do not show the same semantic artifacts again as ordinary raw progress rows. Complete request/response payloads remain explicitly inspectable when useful, using the existing bounded formatter; do not render a second formatted thought/query/result tree from the output object. A deliberate raw payload view is distinct from duplicating semantic event rows.
+Do not show the same semantic artifacts again as ordinary raw progress rows. A trailing, initially closed Details row exposes complete request/response fields through the bounded formatter, starting structured rather than raw-first. Give that row its own document-style event icon rather than reusing the braces icon reserved for the JSON view control. One braces control on the Request/Response tab row switches the active side to full raw JSON. Do not render a second formatted thought/query/result tree from the output object.
 
 Show one Genie icon with a useful operation/question label; do not repeat the word Genie solely to explain that icon. Thought, query, and result child rows use the ordinary shared row/payload construction. The supplied run's 19 progress records are evidence of repeated snapshots, not a rule that every Genie run must have exactly three children.
 
@@ -130,8 +140,9 @@ Preserve the existing [direct Genie answer contract](../../specs/direct-genie-pr
 - SQL: render through `SqlBlock` and existing source/highlight owners; preserve formatter failure/partial-query fallback and copy.
 - Markdown/README-style content: reuse `ToolMarkdown` / `AssistantMarkdown`. Add an existing-owner streaming option where required, sharing reveal configuration. No trailing caret. Preserve existing safe-link behavior.
 - Structured results: reuse `DataGrid`, statement value formatting, sorting on raw values, column controls, and CSV export. A compact event container must not force tables into the HTML reference's numeric/plain table presentation.
-- Recursive JSON: use `RecordPreview`, its nested-string parser, and existing bounds. If header placement needs an extension, expose a documented owner-level control slot/controlled view API rather than duplicate raw/structured state in `ToolCallDetails`.
-- Payload chrome: one section constructor handles Input/Output header and optional braces toggle. Only a true empty object becomes plain `Request` / `Empty response`. Missing output, errors, null, arrays, strings, and truncation remain distinct. Use no tab bar when either side would contain only an empty-state placeholder. Avoid a disclosure that only repeats a completed adapter label.
+- Recursive JSON: use `RecordPreview`, its nested-string parser, and existing bounds. Its controlled view and shared braces control allow a parent tab toolbar to own one view switch. The structured row owner recursively collapses sole-field conventional payload envelopes, including nested array items; raw JSON retains the source exactly and siblings stop collapse.
+- Payload chrome: one section constructor handles the active Request/Response panel. The tab bar also owns its braces control, without another Input/Output label or extra vertical row; its theme-token tint, medium-weight selected label and underline borrow the table-header treatment, with only a small gap before the compact body. Lone payloads keep their existing header. Only a true empty object becomes plain `Request` / `Empty response`. Missing output, errors, null, arrays, strings, and truncation remain distinct. Use no tab bar when either side would contain only an empty-state placeholder. Avoid a disclosure that only repeats a completed adapter label.
+- Density: AppKit Table and the current DataGrid retain sorting, column controls and CSV. Event-detail instances opt into compact header/cell/toolbar sizing through a presentation prop; final responses keep their default dimensions. Both use the existing themed surface and medium-weight headers rather than separate colors or a new table owner.
 
 The scratch formatter bundle and plain fixture tables are expressly non-authoritative for these details. This applies inside nested Genie, generic tools, setup details, and thoughts, not only the final answer.
 

@@ -7,8 +7,18 @@
 import { cn } from "@databricks/appkit-ui/react";
 import { parse } from "@dbx-tools/shared-core";
 import { useEffect, useState } from "react";
+import type { ControlsConfig } from "streamdown";
 
+import { CopyButton } from "./copy-button.tsx";
 import { highlightToHtml } from "./shiki-plugin.ts";
+
+/** Native Markdown controls: source copying without competing download/table chrome. */
+export const CODE_COPY_CONTROLS = {
+  code: { copy: true, download: false },
+  table: false,
+  mermaid: false,
+  image: false,
+} satisfies ControlsConfig;
 
 /** Code languages detected automatically in free-form text fields. */
 export type DetectedCodeLanguage = "sql" | "python" | "typescript" | "bash" | "json";
@@ -85,5 +95,34 @@ export const HighlightedCodeBlock = ({
 
 /** Render formatted JSON with the shared lazily loaded Shiki runtime. */
 export const JsonBlock = ({ json, className }: { json: string; className?: string }) => (
-  <HighlightedCodeBlock source={json} language="json" className={className} />
+  <CopyableCodeBlock source={json} language="json" codeClassName={className} />
+);
+
+/** Scrollable code surface with the shared copy action pinned above the source. */
+export const CopyableCodeBlock = ({
+  source,
+  language,
+  className,
+  codeClassName,
+}: {
+  source: string;
+  language: string;
+  className?: string;
+  codeClassName?: string;
+}) => (
+  <div className={cn("group relative min-w-0 max-w-full", className)}>
+    <div className="pointer-events-none sticky top-1 z-10 flex h-0 justify-end pr-1">
+      <CopyButton
+        value={source}
+        data-slot="code-copy"
+        className="pointer-events-auto size-6 bg-transparent text-muted-foreground opacity-0 transition-opacity hover:bg-transparent hover:text-muted-foreground group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+        iconClassName="size-3.5"
+      />
+    </div>
+    <HighlightedCodeBlock
+      source={source}
+      language={language}
+      className={cn("whitespace-pre pr-8", codeClassName)}
+    />
+  </div>
 );

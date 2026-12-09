@@ -33,6 +33,7 @@ import React, { useMemo, useState } from "react";
 import { downloadFile } from "../support/download.ts";
 import {
   statementCellText,
+  statementCellSortValue,
   statementColumnLabel,
   type StatementColumnPresentation,
 } from "../support/statement-presentation.ts";
@@ -129,7 +130,7 @@ function downloadCsv(columns: string[], rows: DataRow[], filename: string): void
  *     in its own scroll container (`<div>` - the wrapper's only child),
  *     so the cap + overflow land there, making it the scroll ancestor
  *     the sticky header pins to.
- *   - a prominent, sticky header: tinted (`bg-muted`), bold, opaque
+ *   - a sticky header: tinted (`bg-muted`), medium-weight, opaque
  *     (so rows don't bleed through while scrolling), and divided from
  *     the body with a bottom border.
  */
@@ -142,10 +143,10 @@ export const TABLE_WRAPPER_CLASSES = cn(
   // The inner AppKit scroll container is the scroll surface for both
   // axes; cap its height so tall tables scroll their body in place.
   "[&>div]:max-h-[60vh] [&>div]:overflow-auto",
-  // Make the header read as a header: opaque, tinted, bold, and pinned
+  // Keep the header opaque, tinted, medium-weight, and pinned
   // to the top of the scroll container with a divider beneath it.
   "[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10",
-  "[&_thead_th]:bg-muted [&_thead_th]:font-semibold [&_thead_th]:text-foreground",
+  "[&_thead_th]:bg-muted [&_thead_th]:font-medium [&_thead_th]:text-foreground",
   "[&_thead_th]:border-b [&_thead_th]:border-border",
 );
 
@@ -174,13 +175,13 @@ const DATA_GRID_TOOLBAR_CLASSES = cn(
  * box the sticky header pins to, and the header rides up with the body
  * as the outer wrapper scrolls. With the cap on the inner div the
  * sticky header pins to it and stays put. Header cells are tinted,
- * bold, and opaque so rows don't bleed through while scrolling.
+ * medium-weight, and opaque so rows don't bleed through while scrolling.
  */
 const DATA_GRID_SCROLL_CLASSES = cn(
   "[&>div]:max-h-[60vh] [&>div]:overflow-auto",
   "[&_th:not(:first-child)]:text-right [&_td:not(:first-child)]:text-right",
   "[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10",
-  "[&_thead_th]:bg-muted [&_thead_th]:font-semibold [&_thead_th]:text-foreground",
+  "[&_thead_th]:bg-muted [&_thead_th]:font-medium [&_thead_th]:text-foreground",
   "[&_thead_th]:border-b [&_thead_th]:border-border",
 );
 
@@ -201,6 +202,8 @@ export const DataGrid = ({
   rowCount,
   humanizeHeaders = false,
   statementColumns,
+  maxCellLength,
+  compact = false,
 }: {
   columns: string[];
   rows: DataRow[];
@@ -217,6 +220,10 @@ export const DataGrid = ({
    * Databricks-style number formatting and headers retain analytics acronyms.
    */
   statementColumns?: StatementColumnPresentation[];
+  /** Bound displayed cell text without changing raw values used for CSV export. */
+  maxCellLength?: number;
+  /** Use the smaller event-detail presentation; final responses keep the full table. */
+  compact?: boolean;
 }) => {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
@@ -227,20 +234,27 @@ export const DataGrid = ({
       const statementColumn = statementColumnByName.get(col);
       return {
         id: col,
-        accessorFn: (row) => row[col],
+        accessorFn: (row) =>
+          statementColumn ? statementCellSortValue(statementColumn, row[col]) : row[col],
         header: statementColumn
           ? statementColumnLabel(col)
           : humanizeHeaders
             ? humanizeLabel(col)
             : col,
-        cell: (info) =>
-          renderDataCell(
-            statementColumn ? statementCellText(statementColumn, info.getValue()) : info.getValue(),
-          ),
+        cell: (info) => {
+          const value = statementColumn
+            ? statementCellText(statementColumn, info.getValue())
+            : info.getValue();
+          return renderDataCell(
+            maxCellLength !== undefined && typeof value === "string"
+              ? value.slice(0, maxCellLength)
+              : value,
+          );
+        },
         sortUndefined: "last",
       };
     });
-  }, [columns, humanizeHeaders, statementColumns]);
+  }, [columns, humanizeHeaders, statementColumns, maxCellLength]);
 
   const table = useReactTable({
     data: rows,
@@ -260,8 +274,12 @@ export const DataGrid = ({
     );
 
   return (
-    <div data-slot="aui_chat-table" className={DATA_GRID_CARD_CLASSES}>
-      <div className={DATA_GRID_TOOLBAR_CLASSES}>
+    <div
+      data-slot="aui_chat-table"
+      data-density={compact ? "compact" : undefined}
+      className={DATA_GRID_CARD_CLASSES}
+    >
+      <div data-slot="data-grid-toolbar" className={DATA_GRID_TOOLBAR_CLASSES}>
         <span>
           {truncated
             ? `Showing ${rows.length} of ${rowCount} rows`

@@ -54,6 +54,8 @@ export interface ActivityItem {
   headline?: string;
   /** Optional event count or progress supplied by the adapter. */
   meta?: string;
+  /** Quieter diagnostic content such as an optional raw payload disclosure. */
+  tone?: "secondary";
   /** Ordered children, mounted only when their parent is open. */
   children?: readonly ActivityItem[];
   /** Compute large child logs only when the row is opened. */
@@ -84,6 +86,10 @@ export interface ActivityProps {
   status: ActivityStatus;
   /** Current operation while running, or outcome after completion. */
   label: string;
+  /** Concise current-operation summary, independent of the root label. */
+  headline?: string;
+  /** Trustworthy total turn elapsed time, formatted by the caller. */
+  elapsed?: ReactNode;
   /** Optional native event total shown beside operation and thought counts. */
   eventCount?: number;
   /** Completed units and known total; omit for open-ended work. */
@@ -222,6 +228,7 @@ function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean
       data-slot="activity-item"
       data-kind={item.kind}
       data-status={item.status}
+      data-tone={item.tone}
       style={activityPulseStyle(item.id)}
     >
       {expandable ? (
@@ -297,6 +304,8 @@ export function Activity({
   items,
   status,
   label,
+  headline: suppliedHeadline,
+  elapsed,
   eventCount,
   progress,
   presentation = "compact",
@@ -336,7 +345,9 @@ export function Activity({
   const thoughtCount = items.filter((item) => item.kind === "thought").length;
   const latestItem = items.at(-1);
   const latestHeadline =
-    latestItem?.headline ?? (latestItem?.title !== label ? latestItem?.title : undefined);
+    suppliedHeadline ??
+    latestItem?.headline ??
+    (latestItem?.title !== label ? latestItem?.title : undefined);
   const headline =
     latestHeadline?.trim().toLocaleLowerCase() === label.trim().toLocaleLowerCase()
       ? undefined
@@ -388,16 +399,18 @@ export function Activity({
         >
           {label}
         </span>
-        {!expanded && headline && headline !== label ? (
+        {(!expanded || (status === "running" && suppliedHeadline)) &&
+        headline &&
+        headline !== label ? (
           <span data-slot="activity-headline" title={headline}>
             {headline}
           </span>
         ) : null}
         {counts ? <span data-slot="activity-meta">{counts}</span> : null}
       </span>
-      {!expanded && singleItem?.elapsed ? (
+      {(elapsed ?? (!expanded ? singleItem?.elapsed : undefined)) ? (
         <span data-slot="activity-time" aria-hidden="true">
-          {singleItem.elapsed}
+          {elapsed ?? singleItem?.elapsed}
         </span>
       ) : null}
       {issueCount > 0 && !expanded ? (

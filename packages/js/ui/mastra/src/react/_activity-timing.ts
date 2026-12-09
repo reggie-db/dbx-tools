@@ -1,5 +1,6 @@
 import { createElement, useLayoutEffect, useReducer, useRef, useSyncExternalStore } from "react";
 import { formatChatMetricValue } from "./selected-model-pill.tsx";
+import type { BrowserMessageTimestamps } from "../support/browser-transcript.ts";
 
 /** A lifecycle observation, never a copy of native events or tool payloads. */
 export interface ActivityTimingObservation {
@@ -13,9 +14,42 @@ export interface ActivityTimingObservation {
 export class ActivityTimingProjection {
   private initialized = false;
   private entries = new Map<string, { started?: number; ended?: number; running: boolean }>();
+  private turn: { started?: number; ended?: number; running: boolean } | undefined;
+  private active = false;
 
-  observe(observations: readonly ActivityTimingObservation[], active: boolean, now: number): void {
+  observe(
+    observations: readonly ActivityTimingObservation[],
+    active: boolean,
+    now: number,
+    timestamps?: BrowserMessageTimestamps,
+    wallNow = Date.now(),
+  ): void {
     if (!Number.isFinite(now) || now < 0) return;
+    const started = timestamps ? Date.parse(timestamps.createdAt) : NaN;
+    const completed = timestamps?.completedAt ? Date.parse(timestamps.completedAt) : NaN;
+    if (
+      Number.isFinite(started) &&
+      Number.isFinite(wallNow) &&
+      started <= wallNow &&
+      (!Number.isFinite(completed) || completed >= started)
+    ) {
+      if (active || Number.isFinite(completed)) {
+        this.turn ??= { started: now - (wallNow - started), running: active };
+        if (!active && Number.isFinite(completed)) {
+          // A native pair is authoritative even if the wall clock moved during the turn.
+          this.turn.started = now - (completed - started);
+          this.turn.ended = now;
+          this.turn.running = false;
+        }
+      }
+    } else if (this.initialized && !this.active && active) {
+      // A witnessed turn transition is usable; mounting a running-looking history row is not.
+      this.turn = { started: now, running: true };
+    }
+    if (this.turn?.running && !active) {
+      this.turn.ended ??= now;
+      this.turn.running = false;
+    }
     const present = new Set(observations.map((item) => item.id));
     for (const id of this.entries.keys()) if (!present.has(id)) this.entries.delete(id);
     for (const item of observations) {
@@ -32,20 +66,24 @@ export class ActivityTimingProjection {
         entry.running = running && entry.ended === undefined;
       }
     }
+    this.active = active;
     this.initialized = true;
   }
 
-  running(id: string): boolean {
-    const entry = this.entries.get(id);
+  running(id?: string): boolean {
+    const entry = id === undefined ? this.turn : this.entries.get(id);
     return entry?.running === true && entry.started !== undefined;
   }
 
   get ticking(): boolean {
-    return [...this.entries.values()].some((entry) => entry.running && entry.started !== undefined);
+    return (
+      this.running() ||
+      [...this.entries.values()].some((entry) => entry.running && entry.started !== undefined)
+    );
   }
 
-  elapsed(id: string, now: number): number | undefined {
-    const entry = this.entries.get(id);
+  elapsed(id: string | undefined, now: number): number | undefined {
+    const entry = id === undefined ? this.turn : this.entries.get(id);
     if (entry?.started === undefined || !Number.isFinite(now)) return undefined;
     const elapsed = (entry.ended ?? now) - entry.started;
     return elapsed >= 0 ? elapsed : undefined;
@@ -81,7 +119,7 @@ function ActivityElapsed({
   active,
 }: {
   projection: ActivityTimingProjection;
-  id: string;
+  id?: string;
   active: boolean;
 }) {
   useSyncExternalStore(
@@ -97,16 +135,25 @@ function ActivityElapsed({
 export function useActivityTiming(
   observations: readonly ActivityTimingObservation[],
   active: boolean,
+  timestamps?: BrowserMessageTimestamps,
 ) {
   const projection = useRef(new ActivityTimingProjection());
   const [, update] = useReducer((value: number) => value + 1, 0);
   const prior = useRef<
-    { observations: readonly ActivityTimingObservation[]; active: boolean } | undefined
+    | {
+        observations: readonly ActivityTimingObservation[];
+        active: boolean;
+        createdAt?: string;
+        completedAt?: string;
+      }
+    | undefined
   >(undefined);
   useLayoutEffect(() => {
     const previous = prior.current;
     if (
       previous?.active === active &&
+      previous.createdAt === timestamps?.createdAt &&
+      previous.completedAt === timestamps?.completedAt &&
       previous.observations.length === observations.length &&
       observations.every((item, index) => {
         const earlier = previous.observations[index];
@@ -119,13 +166,18 @@ export function useActivityTiming(
     ) {
       return;
     }
-    projection.current.observe(observations, active, performance.now());
-    prior.current = { observations, active };
+    projection.current.observe(observations, active, performance.now(), timestamps);
+    prior.current = {
+      observations,
+      active,
+      createdAt: timestamps?.createdAt,
+      completedAt: timestamps?.completedAt,
+    };
     update();
-  }, [observations, active]);
+  }, [observations, active, timestamps?.createdAt, timestamps?.completedAt]);
   return {
     duration: (id: string) => projection.current.elapsed(id, performance.now()),
-    elapsed: (id: string) =>
+    elapsed: (id?: string) =>
       projection.current.elapsed(id, performance.now()) === undefined
         ? undefined
         : createElement(ActivityElapsed, { projection: projection.current, id, active }),

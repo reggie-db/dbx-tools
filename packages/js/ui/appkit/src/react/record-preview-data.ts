@@ -16,8 +16,42 @@ export interface RecordPreviewRow {
   value: unknown;
 }
 
+const PAYLOAD_ENVELOPES = new Set([
+  "input",
+  "request",
+  "output",
+  "response",
+  "message",
+  "result",
+  "payload",
+  "data",
+  "body",
+]);
+
+/** Collapse sole-field payload envelopes; raw JSON keeps the original value. */
+export function unwrapRecordPreviewEnvelope(value: unknown): {
+  value: unknown;
+  unwrapped: boolean;
+} {
+  const seen = new Set<unknown>();
+  let unwrapped = false;
+  while (isRecord(value) && !seen.has(value)) {
+    seen.add(value);
+    const entries = Object.entries(value);
+    if (entries.length !== 1) break;
+    const [key, nested] = entries[0]!;
+    if (!PAYLOAD_ENVELOPES.has(key.toLowerCase()) || nested === undefined || seen.has(nested)) {
+      break;
+    }
+    value = nested;
+    unwrapped = true;
+  }
+  return { value, unwrapped };
+}
+
 /** Walk a JSON value into humanized key/value rows. */
 export function recordPreviewRows(value: unknown): RecordPreviewRow[] {
+  value = unwrapRecordPreviewEnvelope(value).value;
   if (value == null) return [];
   if (typeof value !== "object" || Array.isArray(value)) {
     return [{ key: "value", label: "Value", value }];

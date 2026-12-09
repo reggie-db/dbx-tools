@@ -59,6 +59,7 @@ import {
   type PendingApproval,
   type ToolEvent,
 } from "./types.ts";
+import { readBrowserMessageTimestamps } from "../support/browser-transcript.ts";
 import type { ExportFormat } from "../support/export.ts";
 import { assistantTextSections, lastToolPartIndex } from "../support/message-text.ts";
 import { mergeToolEvents, toolEventsFromParts } from "../support/tool-events.ts";
@@ -681,6 +682,7 @@ export const AssistantBubble = ({
         ) : (
           <AssistantActivity
             items={activityItems}
+            timestamps={readBrowserMessageTimestamps(message)}
             status={
               isLast && status === "error"
                 ? "error"

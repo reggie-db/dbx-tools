@@ -73,6 +73,16 @@ describe("Markdown links", () => {
     assert.match(html, />https:\/\/example\.com\/docs<\/button>/);
   });
 
+  it("keeps numeric citation brackets with the citation link", () => {
+    const html = renderToStaticMarkup(
+      createElement(ToolMarkdown, {
+        children: String.raw`Answer. \[[1](https://example.com/source)\]`,
+      }),
+    );
+    assert.match(html, /whitespace-nowrap/);
+    assert.match(html, />\[<button[^>]*>1<\/button>\]<\/span>/);
+  });
+
   it("renders missing placeholder link targets as plain text", () => {
     const html = renderToStaticMarkup(
       createElement(AssistantMarkdown, {
@@ -97,6 +107,14 @@ describe("Markdown links", () => {
 });
 
 describe("tool Markdown typography", () => {
+  it("keeps event tables compact without reducing final response tables", () => {
+    const event = renderToStaticMarkup(createElement(ToolMarkdown, { children: TABLE }));
+    const response = renderToStaticMarkup(createElement(AssistantMarkdown, { children: TABLE }));
+    assert.match(event, /data-slot="aui_chat-table" data-density="compact"/);
+    assert.doesNotMatch(response, /data-density="compact"/);
+    assert.match(response, /Columns/);
+  });
+
   it("pins prose and inline code to one text size", () => {
     const html = renderToStaticMarkup(
       createElement(ToolMarkdown, {

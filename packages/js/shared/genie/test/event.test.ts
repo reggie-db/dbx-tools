@@ -19,6 +19,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { projectAgentModeMessage } from "../src/agent-mode.ts";
 import {
   detectAttachmentAdded,
   detectQuery,
@@ -31,6 +32,7 @@ import {
   eventDetector,
   eventsFromMessage,
 } from "../src/event.ts";
+import { GenieChatEventSchema } from "../src/genie-model.ts";
 import type {
   AttachmentEvent,
   GenieAttachment,
@@ -301,6 +303,24 @@ describe("detectThinking", () => {
     const out = detectThinking.detect(att, undefined, makeLoc(), 0);
     equalPayload(out, [{ ...makeLoc(), text: "step", thought_type: "THOUGHT_TYPE_STEPS" }]);
   });
+
+  it("re-emits a thought only when its native item status changes", () => {
+    const previous: GenieAttachment = {
+      attachment_id: "thought-1",
+      operation_status: "in_progress",
+      query: { thoughts: [thought("THOUGHT_TYPE_STEPS", "Plan")] },
+    };
+    const current: GenieAttachment = { ...previous, operation_status: "completed" };
+    equalPayload(detectThinking.detect(current, previous, makeLoc(), 0), [
+      {
+        ...makeLoc(),
+        text: "Plan",
+        thought_type: "THOUGHT_TYPE_STEPS",
+        operation_status: "completed",
+      },
+    ]);
+    assert.deepEqual(detectThinking.detect(current, current, makeLoc(), 0), []);
+  });
 });
 
 /* ----------------------------- detectText --------------------------- */
@@ -329,6 +349,30 @@ describe("detectText", () => {
   it("does not emit when content is unchanged", () => {
     const same: GenieAttachment = { attachment_id: "t1", text: { content: "x" } };
     assert.equal(detectText.detect(same, same, makeLoc(), 0), undefined);
+  });
+
+  it("carries native metadata and call identity when those change without text", () => {
+    const previous: GenieAttachment = {
+      attachment_id: "answer-1",
+      text: { content: "One" },
+    };
+    const current: GenieAttachment = {
+      attachment_id: "answer-1",
+      operation_status: "completed",
+      text: {
+        content: "One",
+        query_attachment_id: "query-1",
+        metadata: { statement_id: "statement-1", preview_rows: [[1]] },
+      },
+    };
+    equalPayload(detectText.detect(current, previous, makeLoc(), 0), {
+      ...makeLoc(),
+      text: "One",
+      query_attachment_id: "query-1",
+      metadata: { statement_id: "statement-1", preview_rows: [[1]] },
+      operation_status: "completed",
+    });
+    assert.equal(detectText.detect(current, current, makeLoc(), 0), undefined);
   });
 
   it("does not emit when text is undefined", () => {
@@ -369,6 +413,26 @@ describe("detectQuery", () => {
       detectQuery.detect({ attachment_id: "q1", query: {} }, undefined, makeLoc(), 0),
       undefined,
     );
+  });
+
+  it("carries a later statement and native call status without repeating SQL changes", () => {
+    const previous: GenieAttachment = {
+      attachment_id: "query-1",
+      operation_status: "in_progress",
+      query: { query: "SELECT 1" },
+    };
+    const current: GenieAttachment = {
+      attachment_id: "query-1",
+      operation_status: "completed",
+      query: { query: "SELECT 1", statement_id: "statement-1" },
+    };
+    equalPayload(detectQuery.detect(current, previous, makeLoc(), 0), {
+      ...makeLoc(),
+      sql: "SELECT 1",
+      statement_id: "statement-1",
+      operation_status: "completed",
+    });
+    assert.equal(detectQuery.detect(current, current, makeLoc(), 0), undefined);
   });
 });
 
@@ -661,5 +725,106 @@ describe("eventsFromMessage", () => {
     assert.equal(thinking.length, 2);
     assert.equal(thinking[0]!.thought_type, "THOUGHT_TYPE_DESCRIPTION");
     assert.equal(thinking[1]!.thought_type, "THOUGHT_TYPE_STEPS");
+  });
+
+  it("retains native lifecycle and structured preview data through validated live events", () => {
+    const message = projectAgentModeMessage(
+      SPACE_ID,
+      "Question",
+      { id: MSG_ID, conversation_id: CONV_ID, status: "in_progress" },
+      [
+        {
+          type: "reasoning",
+          id: "thought-1",
+          status: "completed",
+          content: [{ type: "reasoning_text", text: "Plan" }],
+        },
+        {
+          type: "function_call",
+          call_id: "query-1",
+          status: "completed",
+          arguments: JSON.stringify({ sql: "SELECT 1" }),
+        },
+        {
+          type: "function_call_output",
+          id: "result-1",
+          call_id: "query-1",
+          status: "completed",
+          output: "One",
+          metadata: {
+            statement_id: "statement-1",
+            columns: [{ name: "value", type: "INT" }],
+            preview_rows: [[1]],
+            total_row_count: 1,
+          },
+        },
+      ],
+    );
+    const events = collect(message, undefined).map((event) => GenieChatEventSchema.parse(event));
+    const text = events.find((event) => event.type === "text");
+    assert.equal(text?.query_attachment_id, "query-1");
+    assert.equal(text?.operation_status, "completed");
+    assert.deepEqual(text?.metadata, message.attachments?.[2]?.text?.metadata);
+    assert.equal(events.find((event) => event.type === "thinking")?.operation_status, "completed");
+    const query = events.find((event) => event.type === "query");
+    assert.equal(query?.statement_id, "statement-1");
+    assert.equal(query?.operation_status, "completed");
+  });
+
+  it("distinguishes native narrative and table parts that share one message item id", () => {
+    const snapshot = (narrative: string, withTable: boolean): GenieMessage =>
+      projectAgentModeMessage(
+        SPACE_ID,
+        "Question",
+        { id: MSG_ID, conversation_id: CONV_ID, status: "in_progress" },
+        [
+          {
+            type: "message",
+            id: "answer-1",
+            status: "in_progress",
+            content: [
+              { type: "output_text", text: narrative },
+              ...(withTable
+                ? [
+                    {
+                      type: "output_text",
+                      text: "Result table",
+                      metadata: {
+                        columns: [{ name: "value", type: "INT" }],
+                        preview_rows: [[1]],
+                      },
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ],
+      );
+    const first = snapshot("Narrative", false);
+    const second = snapshot("Narrative", true);
+    assert.deepEqual(
+      second.attachments?.map((attachment) => [
+        attachment.attachment_id,
+        attachment.text?.content_index,
+      ]),
+      [
+        ["answer-1", 0],
+        ["answer-1", 1],
+      ],
+    );
+    const appended = collect(second, first).map((event) => GenieChatEventSchema.parse(event));
+    assert.equal(appended.filter((event) => event.type === "attachment").length, 1);
+    const text = appended.filter((event) => event.type === "text");
+    assert.deepEqual(
+      text.map((event) => [event.attachment_id, event.content_index, event.text]),
+      [["answer-1", 1, "Result table"]],
+    );
+    const third = snapshot("Narrative extended", true);
+    const changed = collect(third, second).filter((event) => event.type === "text");
+    assert.deepEqual(
+      changed.map((event) => [event.attachment_id, event.content_index, event.text]),
+      [["answer-1", 0, "Narrative extended"]],
+    );
+    assert.equal(collect(third, third).length, 0);
   });
 });

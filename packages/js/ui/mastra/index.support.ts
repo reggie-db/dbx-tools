@@ -38,7 +38,7 @@ export { messageTextFromParts, lastToolPartIndex, assistantTextSections } from "
 export { defaultReasoningEffort, modelStorageKey, readStoredModel, storeSelectedModel } from "./src/support/model-selection.ts";
 export { snapshotRequestContext } from "./src/support/request-context.ts";
 export type { MastraRequestContextInput, MastraRequestContextSource } from "./src/support/request-context.ts";
-export { statementColumnLabel, statementCellText } from "./src/support/statement-presentation.ts";
+export { statementColumnLabel, statementCellSortValue, statementCellText } from "./src/support/statement-presentation.ts";
 export type { StatementColumnPresentation } from "./src/support/statement-presentation.ts";
 export { threadTitle, threadPreview, relativeTime } from "./src/support/thread-labels.ts";
 export { threadStorageKey } from "./src/support/thread-persistence.ts";

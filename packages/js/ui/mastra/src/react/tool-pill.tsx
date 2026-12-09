@@ -1,12 +1,26 @@
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@databricks/appkit-ui/react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@databricks/appkit-ui/react";
 import { capitalize, isRecord, toLabel } from "@dbx-tools/shared-core";
-import { GenieMessageSchema, type GenieMessage } from "@dbx-tools/shared-genie";
+import {
+  GenieAgentTextMetadataSchema,
+  GenieMessageSchema,
+  type GenieAgentTextMetadata,
+  type GenieMessage,
+} from "@dbx-tools/shared-genie";
 import { humanizeStatus } from "@dbx-tools/shared-genie";
 import { GenieAgentResultSchema, type ActivityPresentationData } from "@dbx-tools/shared-mastra";
 import {
   detectCodeLanguage,
   parseNestedJsonText,
   RecordPreview,
+  RecordPreviewToggle,
   type ActivityItem,
 } from "@dbx-tools/ui/react";
 import {
@@ -22,9 +36,10 @@ import {
   ListTreeIcon,
   DatabaseIcon,
   Table2Icon,
-  BracesIcon,
+  FileTextIcon,
 } from "lucide-react";
 import { useState } from "react";
+import { GenieLauncherIcon } from "./_genie-launcher-icon.tsx";
 import { thoughtActivityItem } from "./_thought-activity.tsx";
 import { DataGrid } from "./data-grid.tsx";
 import { CHAT_LINK_SAFETY, SourceBlock, SqlBlock, ToolMarkdown } from "./markdown.tsx";
@@ -93,25 +108,104 @@ const runningLabelFor = (event: ToolEvent): string => {
 const MAX_PREVIEW_ITEMS = 100;
 const MAX_PREVIEW_STRING_LENGTH = 8_000;
 
+/** Adapt native preview rows to the existing interactive statement grid without fetching. */
+const geniePreviewData = (metadata: GenieAgentTextMetadata | undefined) => {
+  if (!metadata?.columns || !metadata.preview_rows) return undefined;
+  const previewColumns = metadata.columns.slice(0, MAX_PREVIEW_ITEMS);
+  const columns = previewColumns.map((column) => column.name);
+  const sourceRows = metadata.preview_rows;
+  let shortenedCell = false;
+  const rows = sourceRows.slice(0, MAX_PREVIEW_ITEMS).map((cells) =>
+    Object.fromEntries(
+      previewColumns.map((column, index) => {
+        const value = cells[index] ?? null;
+        if (typeof value === "string" && value.length > MAX_PREVIEW_STRING_LENGTH) {
+          shortenedCell = true;
+        }
+        return [column.name, value];
+      }),
+    ),
+  );
+  const rowCount = Math.max(
+    metadata.total_row_count ?? metadata.row_count ?? sourceRows.length,
+    sourceRows.length,
+  );
+  return {
+    columns,
+    rows,
+    rowCount,
+    truncated: rowCount > rows.length,
+    limitedColumns: metadata.columns.length > previewColumns.length ? metadata.columns.length : 0,
+    shortenedCell,
+  };
+};
+
 /** Read a useful question without repeating the service name next to its semantic icon. */
 const askGenieQuestion = (event: ToolEvent): string | undefined => {
   for (const update of event.progress ?? []) {
     if (update.type === "started" && update.content) return update.content;
     if (update.type === "question" && update.content) return update.content;
   }
+  const input = isRecord(event.input) ? event.input : undefined;
+  if (typeof input?.question === "string") return input.question;
+  const output =
+    isRecord(event.output) && isRecord(event.output.message) ? event.output.message : event.output;
+  if (isRecord(output) && typeof output.content === "string") return output.content;
   return undefined;
 };
 
-/** Reconcile native Genie snapshots into ordinary rows, scoped by call/message/attachment/kind. */
+/** Reconcile native Genie snapshots by message, attachment and statement relationships. */
 export function genieActivityItems(
   event: ToolEvent,
   expandReasoning: Parameters<typeof thoughtActivityItem>[3] = "auto",
 ): ActivityItem[] {
   const rows = new Map<string, ActivityItem>();
-  const thoughts = new Map<string, { text: string[]; message: string; attachment: string }>();
+  const thoughts = new Map<
+    string,
+    { text: string[]; message: string; closed: boolean; status?: ActivityItem["status"] }
+  >();
+  const queries = new Map<
+    string,
+    {
+      message: string;
+      attachment: string;
+      sql: string;
+      executing: boolean;
+      status?: ActivityItem["status"];
+      statementId?: string;
+    }
+  >();
+  const results = new Map<
+    string,
+    {
+      message: string;
+      content: string;
+      metadata?: GenieAgentTextMetadata;
+      queryOutput: boolean;
+      status?: ActivityItem["status"];
+    }
+  >();
+  const resultStatements = new Map<string, Set<string>>();
+  const resultAliases = new Map<string, string>();
+  const queryReferences = new Map<
+    string,
+    { attachment: string; sql: string; statementId?: string }[]
+  >();
+  const textIndices = new Map<string, number[]>();
+  const textSlots = new Map<string, number>();
+  const registerTextSlot = (
+    messageId: string | undefined,
+    attachmentId: string | undefined,
+    index: number,
+  ) => {
+    const scope = JSON.stringify([messageId, attachmentId]);
+    const indices = textIndices.get(scope) ?? [];
+    if (!indices.includes(index)) indices.push(index);
+    textIndices.set(scope, indices);
+    textSlots.set(scope, indices.indexOf(index));
+  };
   const anonymous = new Map<string, number>();
   const ended = new Map<string, ActivityItem["status"]>();
-  const queried = new Set<string>();
   const messageKey = (messageId: string | undefined) => messageId ?? "anonymous-message";
   const attachmentKey = (message: string, attachment: string | undefined, kind: string) =>
     attachment ?? `anonymous-${anonymous.get(`${message}:${kind}`) ?? 0}`;
@@ -119,19 +213,27 @@ export function genieActivityItems(
     const message = messageKey(messageId);
     return JSON.stringify([event.id, message, attachmentKey(message, attachmentId, kind), kind]);
   };
+  const operationStatus = (value: string | undefined): ActivityItem["status"] | undefined =>
+    value === "completed" || value === "available"
+      ? "complete"
+      : value === "failed"
+        ? "error"
+        : value === "cancelled"
+          ? "cancelled"
+          : undefined;
   const upsertThought = (
     messageId: string | undefined,
     attachmentId: string | undefined,
     type: string,
     text: string,
+    status?: string,
   ) => {
-    const message = messageKey(messageId);
-    const attachment = attachmentKey(message, attachmentId, "thinking");
     const id = `${key(messageId, attachmentId, "thinking")}:${type}`;
-    const source = thoughts.get(id) ?? { text: [], message, attachment };
+    const source = thoughts.get(id) ?? { text: [], message: messageKey(messageId), closed: false };
     const previous = source.text.at(-1);
     if (previous && text.startsWith(previous)) source.text[source.text.length - 1] = text;
     else if (!source.text.includes(text) && !previous?.startsWith(text)) source.text.push(text);
+    source.status = operationStatus(status) ?? source.status;
     thoughts.set(id, source);
     if (!rows.has(id)) rows.set(id, { id, kind: "thought", title: "Thinking", status: "running" });
   };
@@ -141,19 +243,35 @@ export function genieActivityItems(
     sql: string,
     title?: string,
     description?: string,
+    statementId?: string,
+    status?: string,
   ) => {
-    queried.add(
-      JSON.stringify([
-        messageKey(messageId),
-        attachmentKey(messageKey(messageId), attachmentId, "query"),
-      ]),
-    );
+    const message = messageKey(messageId);
     const id = key(messageId, attachmentId, "query");
+    if (!queries.has(id)) {
+      for (const thought of thoughts.values()) {
+        if (thought.message === message) thought.closed = true;
+      }
+    }
+    const previous = queries.get(id);
+    queries.set(id, {
+      message,
+      attachment: attachmentKey(message, attachmentId, "query"),
+      sql,
+      executing: Boolean(statementId || previous?.executing),
+      statementId: statementId ?? previous?.statementId,
+      // Function-call completion only means SQL was emitted; the warehouse result
+      // remains active until its matching output or a terminal message arrives.
+      status:
+        operationStatus(status) === "complete"
+          ? previous?.status
+          : (operationStatus(status) ?? previous?.status),
+    });
     rows.set(id, {
       id,
       kind: "event",
       title: title ?? "Query",
-      status: "complete",
+      status: "running",
       icon: <DatabaseIcon aria-hidden="true" />,
       renderDetails: () => (
         <>
@@ -165,21 +283,126 @@ export function genieActivityItems(
       ),
     });
   };
+  const statementFor = (
+    message: string,
+    metadata: GenieAgentTextMetadata | undefined,
+    queryAttachmentId?: string,
+  ) => {
+    if (metadata?.statement_id) return metadata.statement_id;
+    if (queryAttachmentId) {
+      const match = queries.get(key(message, queryAttachmentId, "query"));
+      const preindexed = queryReferences
+        .get(message)
+        ?.find((item) => item.attachment === queryAttachmentId);
+      if (match || preindexed) {
+        return match?.statementId ?? preindexed?.statementId ?? `query:${queryAttachmentId}`;
+      }
+    }
+    if (!metadata?.sql) return undefined;
+    const matches =
+      queryReferences.get(message)?.filter((item) => item.sql === metadata.sql) ??
+      [...queries.values()].filter((item) => item.message === message && item.sql === metadata.sql);
+    return matches.length === 1
+      ? (matches[0]?.statementId ?? `query:${matches[0]?.attachment}`)
+      : undefined;
+  };
   const text = (
     messageId: string | undefined,
     attachmentId: string | undefined,
     content: string,
+    rawMetadata?: unknown,
+    queryAttachmentId?: string,
+    status?: string,
+    contentIndex?: number,
   ) => {
-    const id = key(messageId, attachmentId, "result");
+    const message = messageKey(messageId);
+    const parsed = GenieAgentTextMetadataSchema.safeParse(rawMetadata);
+    const metadata = parsed.success ? parsed.data : undefined;
+    const statement = statementFor(
+      message,
+      metadata,
+      queryAttachmentId ?? metadata?.query_attachment_id,
+    );
+    const slot = contentIndex ?? textSlots.get(JSON.stringify([messageId, attachmentId])) ?? 0;
+    const nativeKey = key(messageId, attachmentId, slot ? `result:${slot}` : "result");
+    const statementKey = statement ? JSON.stringify([message, statement]) : undefined;
+    const queryOutput = Boolean(queryAttachmentId);
+    const equivalent = statementKey
+      ? [...(resultStatements.get(statementKey) ?? [])].find((candidateId) => {
+          const candidate = results.get(candidateId);
+          return (
+            candidate &&
+            (metadata?.preview_rows !== undefined ||
+              candidate.metadata?.preview_rows !== undefined) &&
+            candidate.content.length > 0 &&
+            content.length > 0 &&
+            // Older persisted call outputs retain a statement id but no call link.
+            // Only an identical statement-linked preview may enrich that artifact.
+            ((Boolean(metadata?.preview_rows) !== Boolean(candidate.metadata?.preview_rows) &&
+              candidate.content === content) ||
+              (queryOutput !== candidate.queryOutput &&
+                (candidate.content.startsWith(content) || content.startsWith(candidate.content))))
+          );
+        })
+      : undefined;
+    const id = resultAliases.get(nativeKey) ?? equivalent ?? nativeKey;
+    if (statementKey) {
+      const candidates = resultStatements.get(statementKey) ?? new Set<string>();
+      candidates.add(id);
+      resultStatements.set(statementKey, candidates);
+    }
+    if (id !== nativeKey) {
+      results.delete(nativeKey);
+      rows.delete(nativeKey);
+      resultAliases.set(nativeKey, id);
+    }
+    const previous = results.get(id);
+    const result = {
+      message,
+      content,
+      metadata: metadata?.preview_rows ? metadata : (previous?.metadata ?? metadata),
+      queryOutput: queryOutput || previous?.queryOutput === true,
+      status: operationStatus(status) ?? operationStatus(metadata?.status) ?? previous?.status,
+    };
+    results.set(id, result);
     rows.set(id, {
       id,
       kind: "event",
       title: "Result",
-      status: "complete",
+      status: "running",
       icon: <Table2Icon aria-hidden="true" />,
-      renderDetails: () => (
-        <ToolMarkdown>{content.slice(0, MAX_PREVIEW_STRING_LENGTH)}</ToolMarkdown>
-      ),
+      renderDetails: () => {
+        const preview = geniePreviewData(result.metadata);
+        return preview ? (
+          <>
+            <DataGrid
+              compact
+              columns={preview.columns}
+              rows={preview.rows}
+              rowCount={preview.rowCount}
+              truncated={preview.truncated}
+              humanizeHeaders
+              maxCellLength={MAX_PREVIEW_STRING_LENGTH}
+              statementColumns={result.metadata?.columns
+                ?.slice(0, MAX_PREVIEW_ITEMS)
+                .map((column) => ({
+                  name: column.name,
+                  typeName: column.type,
+                }))}
+            />
+            {preview.limitedColumns ? (
+              <p className="text-xs text-muted-foreground">
+                Showing first {MAX_PREVIEW_ITEMS} of {preview.limitedColumns} columns
+              </p>
+            ) : null}
+            {preview.shortenedCell ? (
+              <p className="text-xs text-muted-foreground">Long cell values shortened in preview</p>
+            ) : null}
+          </>
+        ) : (
+          <ToolMarkdown>{result.content.slice(0, MAX_PREVIEW_STRING_LENGTH)}</ToolMarkdown>
+        );
+      },
     });
   };
   const terminate = (messageId: string | undefined, status: GenieMessage["status"]) => {
@@ -199,14 +422,34 @@ export function genieActivityItems(
   };
   const snapshot = (message: GenieMessage) => {
     const messageId = message.message_id ?? message.id;
+    queryReferences.set(
+      messageKey(messageId),
+      (message.attachments ?? []).flatMap((attachment) =>
+        attachment.query?.query
+          ? [
+              {
+                attachment: attachmentKey(messageKey(messageId), attachment.attachment_id, "query"),
+                sql: attachment.query.query,
+                statementId: attachment.query.statement_id,
+              },
+            ]
+          : [],
+      ),
+    );
     for (const [index, attachment] of (message.attachments ?? []).entries()) {
       if (!attachment.attachment_id) {
-        for (const kind of ["query", "thinking", "result"]) {
+        for (const kind of ["query", "thinking", "result", "preview-result"]) {
           anonymous.set(`${messageKey(messageId)}:${kind}`, index);
         }
       }
       for (const thought of attachment.query?.thoughts ?? []) {
-        upsertThought(messageId, attachment.attachment_id, thought.thought_type, thought.content);
+        upsertThought(
+          messageId,
+          attachment.attachment_id,
+          thought.thought_type,
+          thought.content,
+          attachment.operation_status,
+        );
       }
       if (attachment.query?.query) {
         query(
@@ -215,10 +458,21 @@ export function genieActivityItems(
           attachment.query.query,
           attachment.query.title,
           attachment.query.description,
+          attachment.query.statement_id,
+          attachment.operation_status,
         );
       }
-      if (attachment.text?.content) {
-        text(messageId, attachment.attachment_id, attachment.text.content);
+      if (attachment.text?.content !== undefined) {
+        registerTextSlot(messageId, attachment.attachment_id, index);
+        text(
+          messageId,
+          attachment.attachment_id,
+          attachment.text.content,
+          attachment.text.metadata,
+          attachment.text.query_attachment_id,
+          attachment.operation_status,
+          attachment.text.content_index,
+        );
       }
     }
     terminate(messageId, message.status);
@@ -236,21 +490,71 @@ export function genieActivityItems(
   for (const update of event.progress ?? []) {
     if (update.type === "message" || update.type === "result") {
       snapshot(update.message);
-    } else if (update.type === "attachment" && !update.attachment_id) {
-      anonymous.set(
-        `${messageKey(update.message_id)}:${update.attachment_type === "text" ? "result" : update.attachment_type}`,
-        update.index,
-      );
-      if (update.attachment_type === "query") {
+    } else if (update.type === "attachment") {
+      if (update.attachment_type === "text") {
+        registerTextSlot(update.message_id, update.attachment_id, update.index);
+      }
+      if (update.attachment_id) continue;
+      const kind = update.attachment_type === "text" ? "result" : update.attachment_type;
+      anonymous.set(`${messageKey(update.message_id)}:${kind}`, update.index);
+      if (kind === "query") {
         anonymous.set(`${messageKey(update.message_id)}:thinking`, update.index);
       }
     } else if (update.type === "thinking") {
-      upsertThought(update.message_id, update.attachment_id, update.thought_type, update.text);
+      upsertThought(
+        update.message_id,
+        update.attachment_id,
+        update.thought_type,
+        update.text,
+        update.operation_status,
+      );
     } else if (update.type === "query") {
-      query(update.message_id, update.attachment_id, update.sql, update.title, update.description);
+      query(
+        update.message_id,
+        update.attachment_id,
+        update.sql,
+        update.title,
+        update.description,
+        update.statement_id,
+        update.operation_status,
+      );
+    } else if (update.type === "statement") {
+      const id = key(update.message_id, update.attachment_id, "query");
+      const source = queries.get(id);
+      if (source) {
+        source.statementId = update.statement_id;
+        source.executing = true;
+      }
+    } else if (update.type === "rows") {
+      const source = queries.get(key(update.message_id, update.attachment_id, "query"));
+      if (source) {
+        source.statementId ??= update.statement_id;
+        source.executing ||= Boolean(update.statement_id);
+        // The native initial zero is also used before a warehouse finishes.
+        // Empty results settle from their output or terminal message, not count alone.
+        if (update.row_count > 0) source.status = "complete";
+      }
     } else if (update.type === "text") {
-      text(update.message_id, update.attachment_id, update.text);
+      text(
+        update.message_id,
+        update.attachment_id,
+        update.text,
+        update.metadata,
+        update.query_attachment_id,
+        update.operation_status,
+        update.content_index,
+      );
     } else if (update.type === "status") {
+      if (update.status === "EXECUTING_QUERY") {
+        for (const source of thoughts.values()) {
+          if (source.message === messageKey(update.message_id)) source.closed = true;
+        }
+        for (const source of queries.values()) {
+          if (source.message === messageKey(update.message_id) && !source.status) {
+            source.executing = true;
+          }
+        }
+      }
       terminate(update.message_id, update.status);
     } else if (update.type === "ask_genie_done") {
       terminate(update.messageId, update.status);
@@ -264,18 +568,12 @@ export function genieActivityItems(
     isRecord(event.output) && "message" in event.output ? event.output.message : event.output,
   );
   if (nativeOutput.success) snapshot(nativeOutput.data);
+  const finalStatus = (message: string, source?: ActivityItem["status"]): ActivityItem["status"] =>
+    source ??
+    ended.get(message) ??
+    (event.status === "running" ? "running" : event.status === "done" ? "complete" : event.status);
   for (const [id, source] of thoughts) {
-    const status =
-      ended.get(source.message) ??
-      (queried.has(JSON.stringify([source.message, source.attachment]))
-        ? "complete"
-        : event.status === "running"
-          ? "running"
-          : event.status === "error"
-            ? "error"
-            : event.status === "cancelled"
-              ? "cancelled"
-              : "complete");
+    const status = source.status ?? (source.closed ? "complete" : finalStatus(source.message));
     rows.set(
       id,
       thoughtActivityItem(
@@ -291,6 +589,34 @@ export function genieActivityItems(
       ),
     );
   }
+  for (const [id, source] of queries) {
+    const related = [source.statementId, `query:${source.attachment}`].some((statement) => {
+      const resultIds = resultStatements.get(JSON.stringify([source.message, statement]));
+      return [...(resultIds ?? [])].some(
+        (resultId) => results.get(resultId)?.status === "complete",
+      );
+    });
+    const row = rows.get(id);
+    if (row) {
+      rows.set(id, {
+        ...row,
+        status:
+          source.status ??
+          (related
+            ? "complete"
+            : finalStatus(
+                source.message,
+                event.status === "running" && !ended.has(source.message) && !source.executing
+                  ? "pending"
+                  : undefined,
+              )),
+      });
+    }
+  }
+  for (const [id, source] of results) {
+    const row = rows.get(id);
+    if (row) rows.set(id, { ...row, status: finalStatus(source.message, source.status) });
+  }
   const agentOutput = GenieAgentResultSchema.safeParse(event.output);
   if (agentOutput.success) {
     for (const item of agentOutput.data.summary) {
@@ -304,6 +630,7 @@ export function genieActivityItems(
         icon: <Table2Icon aria-hidden="true" />,
         renderDetails: () => (
           <DataGrid
+            compact
             {...item.dataset.data}
             rows={item.dataset.data.rows.slice(0, MAX_PREVIEW_ITEMS)}
             truncated={item.dataset.data.rows.length > MAX_PREVIEW_ITEMS}
@@ -335,16 +662,24 @@ export const isEmptyToolObject = (value: unknown): boolean =>
 const RawToolPayload = ({
   label,
   value,
+  showLabel = true,
+  raw,
 }: {
   label: "Request" | "Response" | "Output";
   value: unknown;
+  showLabel?: boolean;
+  raw?: boolean;
 }) =>
   isEmptyToolObject(value) ? (
     <p className="px-1 py-1 text-xs text-muted-foreground">
       {label === "Request" ? "Request" : "Empty response"}
     </p>
   ) : (
-    <ToolPayloadPreview value={value} label={label === "Request" ? "Input" : "Output"} />
+    <ToolPayloadPreview
+      value={value}
+      label={showLabel ? (label === "Request" ? "Input" : "Output") : ""}
+      raw={raw}
+    />
   );
 
 /** Bound recursive tool payloads before mounting the table/Markdown renderers. */
@@ -409,10 +744,12 @@ const ToolPayloadPreview = ({
   value,
   label,
   defaultRaw,
+  raw,
 }: {
   value: unknown;
   label?: string;
   defaultRaw?: boolean;
+  raw?: boolean;
 }) => {
   const nested =
     typeof value === "string" && value.length <= MAX_PREVIEW_STRING_LENGTH
@@ -429,6 +766,7 @@ const ToolPayloadPreview = ({
       <RecordPreview
         value={preview.value}
         defaultRaw={defaultRaw}
+        raw={raw}
         header={label}
         linkSafety={CHAT_LINK_SAFETY}
         className="max-w-full bg-transparent text-foreground [&_pre]:rounded-none [&_pre]:bg-transparent"
@@ -707,48 +1045,98 @@ const hasExpandableDetails = (event: ToolEvent): boolean => {
   );
 };
 
-/** Bounded native request/response details; raw inspection never duplicates semantic Genie rows. */
+/** Bounded native request/response details with the shared structured/raw payload toggle. */
 export const ToolCallDetails = ({
   event,
   showQuestion = false,
-  rawOutput = false,
 }: {
   event: ToolEvent;
   showQuestion?: boolean;
-  rawOutput?: boolean;
 }) => {
+  const [raw, setRaw] = useState(false);
   const question = askGenieQuestion(event);
+  const tabs =
+    event.input !== undefined &&
+    event.output !== undefined &&
+    !isEmptyToolObject(event.input) &&
+    !isEmptyToolObject(event.output);
   const inputPresentation =
     "input" in event ? toolInputPresentation(event.toolName, event.input) : undefined;
   const outputPresentation =
     event.toolName === "execute_typescript" && "output" in event
       ? toolOutputPresentation(event.toolName, boundedToolPayload(event.output).value)
       : undefined;
-  const hasQuestion = Boolean(question);
+  const input =
+    inputPresentation && !raw ? (
+      <ToolInputSource presentation={inputPresentation} />
+    ) : "input" in event ? (
+      <RawToolPayload
+        label="Request"
+        value={event.input}
+        showLabel={!tabs}
+        raw={tabs ? raw : undefined}
+      />
+    ) : null;
+  const output =
+    outputPresentation?.language === "json" && !raw ? (
+      <RawToolPayload
+        label="Output"
+        value={outputPresentation.source}
+        showLabel={!tabs}
+        raw={tabs ? raw : undefined}
+      />
+    ) : outputPresentation && !raw ? (
+      <ToolInputSource presentation={outputPresentation} />
+    ) : event.output !== undefined ? (
+      <RawToolPayload
+        label="Response"
+        value={event.output}
+        showLabel={!tabs}
+        raw={tabs ? raw : undefined}
+      />
+    ) : null;
 
   return (
     <div className="flex flex-col gap-0.5">
-      {showQuestion && question ? (
+      {showQuestion && question && (!isRecord(event.input) || event.input.question !== question) ? (
         <p className="break-words px-0.5 text-[11px] leading-tight text-muted-foreground sm:leading-snug">
           {question}
         </p>
       ) : null}
-      {inputPresentation ? (
-        <ToolInputSource presentation={inputPresentation} />
-      ) : "input" in event && (rawOutput || !hasQuestion) ? (
-        <RawToolPayload label="Request" value={event.input} />
-      ) : null}
+      {tabs ? (
+        <Tabs defaultValue="request" className="min-w-0 max-w-full gap-1.5">
+          <div
+            className="flex min-w-0 items-center justify-between gap-2 rounded-t-md border-b border-border bg-muted px-2"
+            data-slot="tool-payload-toolbar"
+          >
+            <TabsList className="h-7 gap-2 rounded-none bg-transparent p-0">
+              {(["request", "response"] as const).map((value) => (
+                <TabsTrigger
+                  key={value}
+                  value={value}
+                  className="h-full flex-none rounded-none border-0 border-b border-transparent bg-transparent px-1.5 text-xs font-normal text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-foreground/70 data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-foreground/70 dark:data-[state=active]:bg-transparent"
+                >
+                  {value === "request" ? "Request" : "Response"}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <RecordPreviewToggle raw={raw} onClick={() => setRaw((current) => !current)} />
+          </div>
+          <TabsContent value="request" className="min-w-0 mt-0">
+            {input}
+          </TabsContent>
+          <TabsContent value="response" className="min-w-0 mt-0">
+            {output}
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <>
+          {input}
+          {output}
+        </>
+      )}
       <WebSearchProgressDetails event={event} />
       <ToolStatusProgressDetails event={event} />
-      {rawOutput && event.output !== undefined ? (
-        <ToolPayloadPreview value={event.output} label="Output" defaultRaw />
-      ) : outputPresentation?.language === "json" ? (
-        <RawToolPayload label="Output" value={outputPresentation.source} />
-      ) : outputPresentation ? (
-        <ToolInputSource presentation={outputPresentation} />
-      ) : "output" in event ? (
-        <RawToolPayload label="Response" value={event.output} />
-      ) : null}
     </div>
   );
 };
@@ -780,7 +1168,7 @@ export function activitySemanticIcon(kind: ActivityPresentationData["kind"]) {
               : kind === "reasoning"
                 ? ListTreeIcon
                 : kind === "genie"
-                  ? DatabaseIcon
+                  ? GenieLauncherIcon
                   : WrenchIcon;
   return <Icon aria-hidden="true" />;
 }
@@ -835,23 +1223,20 @@ export function toolActivityItem(
     issues.add(outputMessage.data.message_id ?? outputMessage.data.id ?? "genie-error");
   }
   const issueCount = issues.size;
+  const question = genie ? askGenieQuestion(event) : undefined;
   return {
     id: `tool-${event.id}`,
     kind: "call",
     title:
-      genie && askGenieQuestion(event)
-        ? askGenieQuestion(event)!
-        : event.status === "error" || event.status === "cancelled"
-          ? humanizeToolName(event.toolName)
-          : (presentation?.label ??
-            (event.status === "running"
-              ? runningLabelFor(event)
-              : humanizeToolName(event.toolName))),
+      event.status === "error" || event.status === "cancelled"
+        ? humanizeToolName(event.toolName)
+        : (presentation?.label ??
+          (event.status === "running" ? runningLabelFor(event) : humanizeToolName(event.toolName))),
     ...(genie
-      ? { icon: <DatabaseIcon aria-hidden="true" /> }
+      ? { icon: <GenieLauncherIcon className="size-4 shrink-0" /> }
       : presentation
         ? { icon: activitySemanticIcon(presentation.kind) }
-        : {}),
+        : { icon: <WrenchIcon aria-hidden="true" /> }),
     status:
       event.status === "error"
         ? "error"
@@ -860,9 +1245,17 @@ export function toolActivityItem(
           : (presentation?.status ?? (event.status === "done" ? "complete" : event.status)),
     description: presentation?.detail ?? (genie ? undefined : askGenieQuestion(event)),
     headline,
-    ...(!genie && presentation?.details !== "none" && hasExpandableDetails(event)
-      ? { renderDetails: () => <ToolCallDetails event={event} /> }
-      : {}),
+    ...(question
+      ? {
+          renderDetails: () => (
+            <p className="break-words text-xs text-muted-foreground">
+              {question.slice(0, MAX_PREVIEW_STRING_LENGTH)}
+            </p>
+          ),
+        }
+      : !genie && presentation?.details !== "none" && hasExpandableDetails(event)
+        ? { renderDetails: () => <ToolCallDetails event={event} /> }
+        : {}),
     getChildren: genie
       ? () => [
           ...genieActivityItems(event, expandReasoning),
@@ -871,11 +1264,12 @@ export function toolActivityItem(
                 {
                   id: `payload-${event.id}`,
                   kind: "event" as const,
-                  title: "Raw request / response",
+                  title: "Details",
                   status: "complete" as const,
-                  icon: <BracesIcon aria-hidden="true" />,
+                  icon: <FileTextIcon aria-hidden="true" />,
                   defaultOpen: false,
-                  renderDetails: () => <ToolCallDetails event={event} rawOutput />,
+                  tone: "secondary" as const,
+                  renderDetails: () => <ToolCallDetails event={event} showQuestion />,
                 },
               ]
             : []),

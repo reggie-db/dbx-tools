@@ -33,6 +33,10 @@ import {
 } from "./selected-model-pill.tsx";
 import { SuggestionPills } from "./suggestion-pills.tsx";
 import { isActiveChatStatus, type ChatViewProps, type ToolEvent } from "./types.ts";
+import {
+  readBrowserMessageTimestamps,
+  type BrowserMessageTimestamps,
+} from "../support/browser-transcript.ts";
 
 const BOTTOM_THRESHOLD_PX = 24;
 const TOP_LOAD_MORE_THRESHOLD_PX = 120;
@@ -306,6 +310,26 @@ export const ChatTranscript = ({
     pendingApprovalsByMessage,
     status,
   );
+  const turnTimestamps = new Map<string, BrowserMessageTimestamps>();
+  let turnRoot: string | undefined;
+  for (const candidate of messages) {
+    if (candidate.role !== "assistant") {
+      turnRoot = undefined;
+      continue;
+    }
+    turnRoot ??= candidate.id;
+    const stamp = readBrowserMessageTimestamps(candidate);
+    const prior = turnTimestamps.get(turnRoot);
+    if (stamp) {
+      turnTimestamps.set(turnRoot, {
+        createdAt: prior?.createdAt ?? stamp.createdAt,
+        ...(stamp.completedAt ? { completedAt: stamp.completedAt } : {}),
+      });
+    } else if (prior) {
+      // Earlier segments ending does not establish that the current turn has ended.
+      turnTimestamps.set(turnRoot, { createdAt: prior.createdAt });
+    }
+  }
   const answerStarts = assistantTurnAnswerStarts(messages);
   const activeTurnHasActivity =
     activeAssistantIndex !== -1 && Boolean([...turnActivities.values()].at(-1)?.length);
@@ -494,6 +518,7 @@ export const ChatTranscript = ({
                         turnActivities.has(message.id) ? (
                           <AssistantActivity
                             items={turnActivities.get(message.id)!}
+                            timestamps={turnTimestamps.get(message.id)}
                             presentation={activityPresentation}
                             expandReasoning={expandReasoning}
                             status={

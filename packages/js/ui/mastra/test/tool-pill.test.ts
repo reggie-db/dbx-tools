@@ -2,9 +2,17 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Activity, createShikiPlugin, highlightToHtml } from "@dbx-tools/ui/react";
 import { Window } from "happy-dom";
-import { act, createElement } from "react";
+import {
+  act,
+  Children,
+  createElement,
+  isValidElement,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { DataGrid } from "../src/react/data-grid.tsx";
 
 import {
   boundedToolPayload,
@@ -376,6 +384,355 @@ describe("streaming web-search progress", () => {
 });
 
 describe("native nested Genie projection", () => {
+  it("reconciles Agent Mode statement artifacts without dropping narrative or separate thought identity", async () => {
+    const { agentModeGenieEvent } = await import("./fixtures/genie-events.ts");
+    const event = agentModeGenieEvent();
+    const rows = genieActivityItems(event);
+    assert.deepEqual(
+      rows.map((row) => row.title),
+      ["Thought", "Query", "Result", "Result"],
+    );
+    assert.equal(new Set(rows.map((row) => row.id)).size, rows.length);
+    assert.ok(rows.every((row) => row.status === "complete"));
+    const details = rows.map((row) =>
+      renderToStaticMarkup(createElement("div", {}, row.renderDetails?.())),
+    );
+    assert.match(details[2]!, /data-slot="aui_chat-table"/);
+    assert.match(details[2]!, /data-density="compact"/);
+    assert.match(details[2]!, /Columns/);
+    assert.match(details[2]!, /1,200.5/);
+    assert.match(details[3]!, /Sales increased/);
+    assert.equal(details.filter((html) => html.includes('data-slot="aui_chat-table"')).length, 1);
+    const resultDetails = rows[2]!.renderDetails?.();
+    assert.ok(isValidElement<{ children: ReactNode }>(resultDetails));
+    const grid = Children.toArray(resultDetails.props.children).find(
+      (child) => isValidElement(child) && child.type === DataGrid,
+    );
+    assert.ok(isValidElement<ComponentProps<typeof DataGrid>>(grid));
+    assert.equal(grid.props.rows[0]?.sales, "1200.50");
+    const prefix = genieActivityItems({
+      ...event,
+      status: "running",
+      output: undefined,
+      progress: event.progress?.slice(0, 4),
+    });
+    assert.deepEqual(
+      prefix.map((row) => row.status),
+      ["complete", "pending"],
+    );
+    const textPrefix = genieActivityItems({
+      ...event,
+      status: "running",
+      output: undefined,
+      progress: event.progress?.slice(0, 6),
+    });
+    assert.deepEqual(
+      textPrefix.map((row) => row.status),
+      ["complete", "running", "running"],
+    );
+    const history = genieActivityItems({ ...event, progress: [] });
+    assert.deepEqual(
+      history.map((row) => row.title),
+      ["Thought", "Query", "Result", "Result"],
+    );
+    const legacyMessage = structuredClone(
+      (event.output as { message: import("@dbx-tools/shared-genie").GenieMessage }).message,
+    );
+    delete legacyMessage.attachments![2]!.text!.query_attachment_id;
+    const legacy = genieActivityItems({
+      ...event,
+      progress: [],
+      output: { message: legacyMessage },
+    });
+    assert.equal(legacy.length, 4);
+    assert.equal(
+      legacy.filter((row) =>
+        renderToStaticMarkup(createElement("div", {}, row.renderDetails?.())).includes(
+          'data-slot="aui_chat-table"',
+        ),
+      ).length,
+      1,
+    );
+  });
+
+  it("projects native live content parts through the real Agent Mode event boundary", async () => {
+    const { projectAgentModeMessage, eventsFromMessage, GenieChatEventSchema } =
+      await import("@dbx-tools/shared-genie");
+    const output = [
+      {
+        id: "call-1",
+        call_id: "call-1",
+        type: "function_call",
+        status: "completed",
+        arguments: '{"sql":"select 1 as total"}',
+      },
+      {
+        id: "call-output",
+        call_id: "call-1",
+        type: "function_call_output",
+        status: "completed",
+        output: "| total |\n| --- |\n| 1 |",
+        metadata: { statement_id: "statement-1" },
+      },
+      {
+        id: "answer",
+        type: "message",
+        status: "in_progress",
+        content: [
+          {
+            type: "output_text",
+            text: "The total is one.",
+            metadata: { statement_id: "statement-1" },
+          },
+          {
+            type: "output_text",
+            text: "| total |\n| --- |\n| 1 |",
+            metadata: {
+              sql: "select 1 as total",
+              columns: [{ name: "total", type: "INT" }],
+              preview_rows: [["1"]],
+              status: "available",
+            },
+          },
+        ],
+      },
+    ];
+    const message = projectAgentModeMessage(
+      "space",
+      "Count?",
+      {
+        id: "response",
+        status: "in_progress",
+      },
+      output,
+    );
+    const progress = [...eventsFromMessage(message, undefined, "space")].map((part) =>
+      GenieChatEventSchema.parse(part),
+    );
+    const event = { id: "call", toolName: "ask_genie", status: "running" as const, progress };
+    const live = genieActivityItems(event);
+    assert.deepEqual(
+      live.map((row) => row.status),
+      ["complete", "complete", "running"],
+    );
+    const details = live.map((row) =>
+      renderToStaticMarkup(createElement("div", {}, row.renderDetails?.())),
+    );
+    assert.match(details[1]!, /Columns/);
+    assert.match(details[2]!, /The total is one/);
+    const history = genieActivityItems({ ...event, progress: [], output: { message } });
+    assert.deepEqual(
+      history.map((row) => row.id),
+      live.map((row) => row.id),
+    );
+    assert.deepEqual(
+      history.map((row) => row.status),
+      live.map((row) => row.status),
+    );
+  });
+
+  it("does not mark completed call emission as completed SQL or reuse an earlier query phase", () => {
+    const progress = [
+      {
+        type: "query" as const,
+        space_id: "s",
+        message_id: "m",
+        attachment_id: "q1",
+        sql: "select 1",
+        operation_status: "completed",
+      },
+      {
+        type: "statement" as const,
+        space_id: "s",
+        message_id: "m",
+        attachment_id: "q1",
+        statement_id: "s1",
+      },
+      {
+        type: "text" as const,
+        space_id: "s",
+        message_id: "m",
+        attachment_id: "o1",
+        text: "One",
+        query_attachment_id: "q1",
+        operation_status: "completed",
+      },
+      {
+        type: "query" as const,
+        space_id: "s",
+        message_id: "m",
+        attachment_id: "q2",
+        sql: "select 2",
+        operation_status: "completed",
+      },
+    ];
+    const event = { id: "call", toolName: "ask_genie", status: "running" as const, progress };
+    assert.deepEqual(
+      genieActivityItems(event).map((row) => row.status),
+      ["complete", "complete", "pending"],
+    );
+    assert.deepEqual(
+      genieActivityItems({ ...event, status: "error" }).map((row) => row.status),
+      ["complete", "complete", "error"],
+    );
+    assert.deepEqual(
+      genieActivityItems({ ...event, status: "cancelled" }).map((row) => row.status),
+      ["complete", "complete", "cancelled"],
+    );
+  });
+
+  it("keeps an initial zero count active and settles an explicitly available empty output", () => {
+    const event: import("../src/react/types.ts").ToolEvent = {
+      id: "call",
+      toolName: "ask_genie",
+      status: "running",
+      progress: [
+        { type: "query", space_id: "s", message_id: "m", attachment_id: "q", sql: "select 1" },
+        {
+          type: "rows",
+          space_id: "s",
+          message_id: "m",
+          attachment_id: "q",
+          statement_id: "s1",
+          row_count: 0,
+        },
+      ],
+    };
+    assert.deepEqual(
+      genieActivityItems(event).map((row) => row.status),
+      ["running"],
+    );
+    event.progress!.push({
+      type: "text",
+      space_id: "s",
+      message_id: "m",
+      attachment_id: "output",
+      text: "",
+      query_attachment_id: "q",
+      metadata: {
+        status: "available",
+        columns: [{ name: "total", type: "INT" }],
+        preview_rows: [],
+      },
+    });
+    assert.deepEqual(
+      genieActivityItems(event).map((row) => row.status),
+      ["complete", "complete"],
+    );
+  });
+
+  it("retains distinct same-statement narrative parts and clears explicitly emptied content", () => {
+    const event: import("../src/react/types.ts").ToolEvent = {
+      id: "call",
+      toolName: "ask_genie",
+      status: "running",
+      progress: [
+        {
+          type: "text",
+          space_id: "s",
+          message_id: "m",
+          attachment_id: "answer",
+          content_index: 0,
+          text: "One",
+          metadata: { statement_id: "s1" },
+        },
+        {
+          type: "text",
+          space_id: "s",
+          message_id: "m",
+          attachment_id: "answer",
+          content_index: 1,
+          text: "One again",
+          metadata: { statement_id: "s1" },
+        },
+        {
+          type: "text",
+          space_id: "s",
+          message_id: "m",
+          attachment_id: "answer",
+          content_index: 0,
+          text: "",
+          metadata: { statement_id: "s1" },
+        },
+      ],
+    };
+    const rows = genieActivityItems(event);
+    assert.equal(rows.length, 2);
+    assert.equal(
+      renderToStaticMarkup(createElement("div", {}, rows[0]!.renderDetails?.())).replace(
+        /<[^>]*>/g,
+        "",
+      ),
+      "",
+    );
+    assert.match(
+      renderToStaticMarkup(createElement("div", {}, rows[1]!.renderDetails?.())),
+      /One again/,
+    );
+  });
+
+  it("preserves same-valued results on different statements and resolves later query relationships", async () => {
+    const { agentModeGenieEvent } = await import("./fixtures/genie-events.ts");
+    const event = agentModeGenieEvent();
+    const message = structuredClone(
+      (event.output as { message: import("@dbx-tools/shared-genie").GenieMessage }).message,
+    );
+    const query = message.attachments![1]!;
+    message.attachments!.push(
+      {
+        attachment_id: "q2",
+        query: { query: "select 1", statement_id: "statement-2" },
+      },
+      {
+        attachment_id: "o2",
+        text: {
+          content: message.attachments![2]!.text!.content,
+          metadata: { statement_id: "statement-2" },
+        },
+      },
+    );
+    message.attachments = [...message.attachments!.filter((item) => item !== query), query];
+    const rows = genieActivityItems({ ...event, progress: [], output: { message } });
+    const details = rows.map((row) =>
+      renderToStaticMarkup(createElement("div", {}, row.renderDetails?.())),
+    );
+    assert.equal(details.filter((html) => html.includes('data-slot="aui_chat-table"')).length, 2);
+    assert.equal(details.filter((html) => html.includes("Sales increased")).length, 1);
+  });
+
+  it("bounds structured previews and keeps zero-row results distinct from absent data", async () => {
+    const { agentModeGenieEvent } = await import("./fixtures/genie-events.ts");
+    const event = agentModeGenieEvent();
+    const message = (event.output as { message: import("@dbx-tools/shared-genie").GenieMessage })
+      .message;
+    const preview = message.attachments!.at(-1)!.text!;
+    preview.metadata = {
+      statement_id: "statement-1",
+      columns: [{ name: "total", type: "INT" }],
+      preview_rows: [],
+      total_row_count: 0,
+      status: "available",
+    };
+    preview.content = message.attachments![2]!.text!.content;
+    let rows = genieActivityItems({ ...event, progress: [], output: { message } });
+    let html = rows
+      .map((row) => renderToStaticMarkup(createElement("div", {}, row.renderDetails?.())))
+      .join("");
+    assert.match(html, /0 rows/);
+    preview.metadata = {
+      statement_id: "statement-1",
+      columns: [{ name: "total", type: "INT" }],
+      preview_rows: Array.from({ length: 150 }, (_, index) => [index]),
+      total_row_count: 200,
+      status: "available",
+    };
+    rows = genieActivityItems({ ...event, progress: [], output: { message } });
+    html = rows
+      .map((row) => renderToStaticMarkup(createElement("div", {}, row.renderDetails?.())))
+      .join("");
+    assert.match(html, /Showing 100 of 200 rows/);
+  });
+
   it("reconciles repeated native snapshots in place with updated SQL and preserved Markdown", async () => {
     const { genieSnapshotEvent } = await import("./fixtures/genie-events.ts");
     const event = genieSnapshotEvent();
@@ -393,12 +750,19 @@ describe("native nested Genie projection", () => {
     assert.match(html, /data-streamdown="strong">orders<\/span>/);
     assert.match(html, /select 2 as total/);
     assert.doesNotMatch(html, /select 1 as total/);
-    assert.equal(toolActivityItem(event).title, "How many orders?");
+    assert.equal(toolActivityItem(event).title, "Ask Genie");
     const item = toolActivityItem(event);
-    assert.equal(item.renderDetails, undefined);
+    assert.match(
+      renderToStaticMarkup(createElement("div", {}, item.renderDetails?.())),
+      /How many orders/,
+    );
     assert.deepEqual(
       item.getChildren?.().map((child) => child.title),
-      ["Thought", "Query", "Result", "Raw request / response"],
+      ["Thought", "Query", "Result", "Details"],
+    );
+    assert.match(
+      renderToStaticMarkup(createElement("div", {}, item.getChildren?.().at(-1)?.icon)),
+      /lucide-file-text/,
     );
   });
   it("scopes reused ids and anonymous positional artifacts to their own native message", async () => {
@@ -451,10 +815,13 @@ describe("native nested Genie projection", () => {
       };
       assert.equal(genieActivityItems(event).length, 3);
       const item = toolActivityItem(event);
-      assert.equal(item.renderDetails, undefined);
+      assert.match(
+        renderToStaticMarkup(createElement("div", {}, item.renderDetails?.())),
+        /How many orders/,
+      );
       assert.deepEqual(
         item.getChildren?.().map((child) => child.title),
-        ["Thought", "Query", "Result", "Raw request / response"],
+        ["Thought", "Query", "Result", "Details"],
       );
     }
   });
@@ -532,16 +899,25 @@ it("opens Genie semantic rows before lazily mounting raw inspection in live and 
         (element) => element.textContent,
       );
       assert.deepEqual(titles.slice(1, 4), ["Thought", "Query", "Result"]);
-      assert.equal(titles.at(-1), "Raw request / response");
+      assert.equal(titles.at(-1), "Details");
       assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
       assert.equal(container.querySelector('[data-slot="record-preview-header"]'), null);
-      await click("Raw request / response");
+      await click("Details");
       assert.match(container.textContent ?? "", /REQUEST_ONLY/);
-      assert.match(container.textContent ?? "", /RESPONSE_ONLY/);
-      await click("Raw request / response");
+      assert.doesNotMatch(container.textContent ?? "", /RESPONSE_ONLY/);
+      assert.equal(container.querySelectorAll('[role="tab"]').length, 2);
+      const toolbar = container.querySelector('[data-slot="tool-payload-toolbar"]');
+      assert.equal(toolbar?.querySelectorAll('button[aria-label="Show raw JSON"]').length, 1);
+      assert.equal(container.querySelector('[data-slot="record-preview-header"]'), null);
+      await click("Show raw JSON");
+      assert.match(container.querySelector("pre")?.textContent ?? "", /"question"/);
+      assert.ok(container.querySelector('[data-slot="code-copy"]'));
+      await click("Show structured value");
+      assert.equal(container.querySelector("pre"), null);
+      await click("Details");
       assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
       await click("Expand all activity details");
-      assert.match(container.textContent ?? "", /RESPONSE_ONLY/);
+      assert.match(container.textContent ?? "", /REQUEST_ONLY/);
       await click("Collapse all activity details");
       assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
     }
@@ -556,6 +932,29 @@ it("opens Genie semantic rows before lazily mounting raw inspection in live and 
 });
 
 describe("minimal payload sections", () => {
+  it("uses the installed accessible tabs only when request and response are both meaningful", () => {
+    const html = renderToStaticMarkup(
+      createElement(ToolCallDetails, {
+        event: {
+          id: "a",
+          toolName: "native",
+          status: "done",
+          input: { question: "What changed?" },
+          output: { answer: { nested: '{"value":42}' } },
+        },
+      }),
+    );
+    assert.match(html, /role="tablist"/);
+    assert.match(html, /role="tab"[^>]*>Request</);
+    assert.match(html, /role="tab"[^>]*>Response</);
+    assert.match(html, /border-b border-transparent/);
+    assert.doesNotMatch(html, /border-b-2/);
+    assert.match(html, /data-\[state=active\]:border-foreground\/70/);
+    assert.match(html, /data-\[state=active\]:font-medium/);
+    assert.match(html, /gap-1\.5/);
+    assert.match(html, /border-b border-border bg-muted/);
+  });
+
   it("distinguishes real empty objects from all other empty-looking values", () => {
     assert.equal(isEmptyToolObject({}), true);
     for (const value of [undefined, null, [], "", "{}", 0]) {
@@ -575,12 +974,23 @@ describe("minimal payload sections", () => {
       }),
     );
     assert.doesNotMatch(pending, /Empty response/);
+    const absentOutput = renderToStaticMarkup(
+      createElement(ToolCallDetails, {
+        event: {
+          id: "a",
+          toolName: "native",
+          status: "running",
+          input: { code: "select 1" },
+          output: undefined,
+        },
+      }),
+    );
+    assert.doesNotMatch(absentOutput, /tablist|role="tab"|Empty response/);
   });
-  it("keeps raw native Genie output explicitly inspectable without another formatted tree", async () => {
+  it("starts Genie details structured and keeps raw JSON available from the payload header", async () => {
     const { genieMessage } = await import("./fixtures/genie-events.ts");
     const html = renderToStaticMarkup(
       createElement(ToolCallDetails, {
-        rawOutput: true,
         event: {
           id: "a",
           toolName: "ask_genie",
@@ -589,8 +999,9 @@ describe("minimal payload sections", () => {
         },
       }),
     );
-    assert.match(html, /Show structured value/);
-    assert.doesNotMatch(html, /data-streamdown="strong">orders<\/span>/);
+    assert.match(html, /Show raw JSON/);
+    assert.match(html, /Attachment Id/);
+    assert.doesNotMatch(html, />Message<\/span>/);
   });
 });
 
