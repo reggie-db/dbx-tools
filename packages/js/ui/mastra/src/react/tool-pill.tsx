@@ -1,15 +1,32 @@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@databricks/appkit-ui/react";
 import { capitalize, isRecord, toLabel } from "@dbx-tools/shared-core";
+import { GenieMessageSchema, type GenieMessage } from "@dbx-tools/shared-genie";
 import { humanizeStatus } from "@dbx-tools/shared-genie";
+import { GenieAgentResultSchema, type ActivityPresentationData } from "@dbx-tools/shared-mastra";
 import {
   detectCodeLanguage,
   parseNestedJsonText,
   RecordPreview,
   type ActivityItem,
 } from "@dbx-tools/ui/react";
-import { CheckIcon, ChevronDownIcon, CircleIcon, LoaderCircleIcon } from "lucide-react";
-import { useEffect, useState } from "react";
-import { CHAT_LINK_SAFETY, SourceBlock, ToolMarkdown } from "./markdown.tsx";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CircleIcon,
+  WrenchIcon,
+  SearchIcon,
+  BookOpenIcon,
+  Settings2Icon,
+  RouteIcon,
+  BrainIcon,
+  ListTreeIcon,
+  DatabaseIcon,
+  Table2Icon,
+} from "lucide-react";
+import { useState } from "react";
+import { thoughtActivityItem } from "./_thought-activity.tsx";
+import { DataGrid } from "./data-grid.tsx";
+import { CHAT_LINK_SAFETY, SourceBlock, SqlBlock, ToolMarkdown } from "./markdown.tsx";
 import type { ToolEvent, ToolProgress } from "./types.ts";
 
 // Consolidated tool-session pill and its Genie progress detail view:
@@ -65,327 +82,238 @@ const runningLabelFor = (event: ToolEvent): string => {
   const progress = event.progress ?? [];
   for (let index = progress.length - 1; index >= 0; index--) {
     const update = progress[index];
+    if (update?.type === "tool_status" && update.presentation?.phase === "after") continue;
     if (update?.type === "tool_status" && update.message.trim()) return update.message.trim();
     if (update?.type === "status") return capitalize(humanizeStatus(update.status));
   }
   return humanizeToolName(event.toolName);
 };
 
-/**
- * One Genie attachment's worth of SQL progress. Reasoning and intermediate
- * text attachments render in the assistant bubble's Thoughts panel.
- *
- * The `key` is the wire `attachment_id` when Genie supplied one;
- * for the rare anonymous attachment (Genie's "main answer" text
- * sometimes arrives without an id) we fall back to a synthetic
- * `__anon` bucket. That bucket only ever receives events that
- * weren't tied to a query attachment in the first place, so the
- * conflation is harmless.
- */
-type AttachmentBucket = {
-  key: string;
-  /**
-   * Genie emits one SQL string per query attachment. When it
-   * rewrites the SQL mid-turn the later event supersedes the
-   * earlier one (so the bucket always shows the final SQL).
-   */
-  query?: Extract<ToolProgress, { type: "query" }>;
-};
-
-/**
- * One Genie sub-call's worth of progress, keyed by the assigned
- * `message_id`. Every event coming back from a single
- * `genieEventChat` turn shares the same `message_id` (including
- * the `question` event, which `genieEventChat` defers until
- * the first snapshot so it can carry that id). Grouping by
- * `message_id` keeps each LLM-driven sub-call (question + all its
- * attachments) visually distinct from the next sub-call's
- * sub-question and attachments.
- *
- * `messageId` is optional only to keep the wire flexible: events
- * before Genie assigns one (none expected today, since `question`
- * is emitted from the first snapshot) end up in a leading anon
- * group. The grouping algorithm assigns subsequent events to the
- * group whose id matches their `message_id`, opening a new group
- * the first time a new id appears.
- */
-type MessageGroup = {
-  messageId?: string;
-  /** Prompt this Genie call asked, from the `question` event. */
-  question?: string;
-  attachments: AttachmentBucket[];
-  /** Errors emitted under this `message_id` (turn-scoped). */
-  errors: Extract<ToolProgress, { type: "error" }>[];
-};
-
-/**
- * Shape of the detail rows we extract from a single tool's progress
- * stream. Pulled out so the pill header can show a one-line summary
- * (e.g. `2 queries`) without expanding the collapsible. Charts and
- * suggested follow-up questions are intentionally excluded: charts
- * are resolved out-of-band via the chart cache; suggestions live at
- * message scope.
- *
- * Genie `thinking` entries render as interleaved Thoughts disclosures in the
- * assistant activity timeline and are intentionally omitted here.
- *
- * `groups` preserves first-seen order so the rendered detail view
- * walks Genie sub-calls in the order the LLM dispatched them.
- * Within a group, `attachments` preserves first-seen order too so
- * queries render in the order Genie produced them.
- */
-type ToolDetailSummary = {
-  groups: MessageGroup[];
-};
-
-const ANON_GROUP_KEY = "__anon-group";
-const ANON_ATTACHMENT_KEY = "__anon";
 const MAX_PREVIEW_ITEMS = 100;
 const MAX_PREVIEW_STRING_LENGTH = 8_000;
 
-const summarizeProgress = (progress: ToolProgress[]): ToolDetailSummary => {
-  const groupByMessageId = new Map<string, MessageGroup>();
-  const bucketByGroup = new WeakMap<MessageGroup, Map<string, AttachmentBucket>>();
-  const groups: MessageGroup[] = [];
-
-  // Resolve the group an event belongs to. When the event carries a
-  // `message_id` we trust it as the canonical key; we open a new
-  // group the first time a new id appears so out-of-order arrivals
-  // (or `question` re-emits, currently impossible but the union
-  // allows it) all converge. When there's no `message_id` (e.g. an
-  // anonymous status event before the first snapshot lands) we
-  // funnel into a single anon group keyed by ANON_GROUP_KEY.
-  const groupFor = (messageId: string | undefined): MessageGroup => {
-    const key = messageId ?? ANON_GROUP_KEY;
-    let group = groupByMessageId.get(key);
-    if (!group) {
-      group = {
-        ...(messageId ? { messageId } : {}),
-        attachments: [],
-        errors: [],
-      };
-      groupByMessageId.set(key, group);
-      groups.push(group);
-    }
-    return group;
-  };
-
-  // Per-group attachment bucket resolution. Attachments scoped to
-  // different `message_id`s can collide on `attachment_id` (Genie
-  // restarts numbering per message), so the bucket map is owned by
-  // the group, not the summary.
-  const bucketFor = (group: MessageGroup, attachmentId: string | undefined): AttachmentBucket => {
-    const key = attachmentId ?? ANON_ATTACHMENT_KEY;
-    let index = bucketByGroup.get(group);
-    if (!index) {
-      index = new Map();
-      bucketByGroup.set(group, index);
-    }
-    let bucket = index.get(key);
-    if (!bucket) {
-      bucket = { key };
-      index.set(key, bucket);
-      group.attachments.push(bucket);
-    }
-    return bucket;
-  };
-
-  for (const p of progress) {
-    switch (p.type) {
-      case "question": {
-        // Latest question wins (today's emitter only fires once per
-        // turn, but the union allows future re-emits to update the
-        // displayed prompt without orphaning attachments).
-        const g = groupFor(p.message_id);
-        g.question = p.content;
-        break;
-      }
-      case "thinking": {
-        // Reasoning is rendered once in the assistant activity timeline.
-        break;
-      }
-      case "query": {
-        const g = groupFor(p.message_id);
-        bucketFor(g, p.attachment_id).query = p;
-        break;
-      }
-      case "text": {
-        // Intermediate answers render in the assistant bubble's Thoughts panel.
-        break;
-      }
-      case "error": {
-        // Mastra's error event is camelCase (`messageId`) where the
-        // wire-derived events are snake_case (`message_id`); align
-        // here so an errored Genie call still files under its group.
-        const g = groupFor(p.messageId);
-        g.errors.push(p);
-        break;
-      }
-      default:
-        break;
-    }
-  }
-  return { groups };
-};
-
-/**
- * Read the question text for an `ask_genie` tool event. Prefers
- * the `started` event (emitted by `ask_genie` the instant it
- * runs, before any Genie round-trip) so the question appears in
- * the UI immediately; falls back to the wire `question` event
- * for transports that don't carry `started`. Returns `undefined`
- * for non-`ask_genie` tools so callers can skip rendering the
- * inline question line.
- */
+/** Read a useful question without repeating the service name next to its semantic icon. */
 const askGenieQuestion = (event: ToolEvent): string | undefined => {
-  for (const p of event.progress ?? []) {
-    if (p.type === "started" && p.content) return p.content;
-  }
-  for (const p of event.progress ?? []) {
-    if (p.type === "question" && p.content) return p.content;
+  for (const update of event.progress ?? []) {
+    if (update.type === "started" && update.content) return update.content;
+    if (update.type === "question" && update.content) return update.content;
   }
   return undefined;
 };
 
-/**
- * Genie attaches one of three payload kinds per attachment slot:
- * `query` (SQL), `text` (prose answer), or `suggested_questions`.
- * `isQueryAttachment` true means this bucket got a SQL query, so
- * it earns a numbered "Query N" card in the UI.
- */
-const isQueryAttachment = (b: AttachmentBucket): boolean => Boolean(b.query);
-
-/** True when a bucket has SQL not already shown in the Thoughts panel. */
-const isAttachmentRenderable = (b: AttachmentBucket): boolean => Boolean(b.query);
-
-/** True when a group has any renderable content (question, attachments, or errors). */
-const isGroupRenderable = (g: MessageGroup): boolean =>
-  Boolean(g.question) || g.attachments.some(isAttachmentRenderable) || g.errors.length > 0;
-
-/**
- * Body of one Genie sub-call (one `message_id` group). Pulled out
- * so the same render can live either inline (when there's only one
- * group) or wrapped in a Collapsible sub-pill (when there are
- * multiple). Default-quiet layout: only the question stays visible
- * without interaction; every other lane is a Collapsible that
- * starts closed.
- *
- *   1. The LLM's sub-question for this Genie call, always
- *      visible, styled as a blockquote so it reads as provenance.
- *   2. One numbered "Query N" Collapsible per query attachment
- *      (or just "Query" when there's one). Opens directly to the SQL.
- *   3. Errors that landed under this `message_id`, always
- *      visible (red text - users need to see failures, not click
- *      to find them).
- *
- * `omitQuestion` skips the question blockquote when the surrounding
- * sub-pill already shows it in its trigger so we don't render the
- * same text twice.
- */
-const MessageGroupBody = ({
-  group,
-  omitQuestion,
-}: {
-  group: MessageGroup;
-  omitQuestion?: boolean;
-}) => {
-  const renderableAttachments = group.attachments.filter(isAttachmentRenderable);
-  // Query cards remain attached to their originating Genie sub-call.
-  const queryBuckets = renderableAttachments.filter(isQueryAttachment);
-  return (
-    <div className="flex flex-col gap-1.5">
-      {!omitQuestion && group.question && (
-        <div className="rounded border-l-2 border-primary/40 bg-background/40 px-2 py-1 text-xs italic leading-tight text-muted-foreground sm:leading-snug">
-          {group.question}
-        </div>
-      )}
-      {queryBuckets.length > 40 ? (
-        <p className="text-xs text-muted-foreground">
-          {queryBuckets.length - 40} earlier queries in the event log
-        </p>
-      ) : null}
-      {queryBuckets.slice(-40).map((bucket, i) => (
-        // Each query bucket is a single Collapsible (default
-        // closed) so the expanded group reads as just the
-        // question + a short stack of "Query N" rows. The query
-        // opens directly to its SQL instead of adding a redundant
-        // second "SQL" pill around the only child.
-        <Collapsible key={bucket.key} className="rounded border border-border/60 bg-background/40">
-          <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-1.5 py-1 pl-0 pr-1 text-left text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground sm:min-h-7">
-            <ChevronDownIcon className="size-3 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
-            <span>
-              {queryBuckets.length > 1
-                ? `Query ${queryBuckets.length - Math.min(40, queryBuckets.length) + i + 1}`
-                : "Query"}
-            </span>
-            {bucket.query?.title ? (
-              <span className="min-w-0 flex-1 truncate normal-case">{bucket.query.title}</span>
-            ) : null}
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            {bucket.query && (
-              <>
-                <SourceBlock
-                  source={bucket.query.sql.slice(0, MAX_PREVIEW_STRING_LENGTH)}
-                  language="sql"
-                  className="max-h-48 overflow-auto overscroll-contain border-t border-border/50 px-2 py-1.5 text-foreground sm:max-h-64"
-                />
-                {bucket.query.description && (
-                  <div className="border-t border-border/50 px-2 py-1.5">
-                    <ToolMarkdown>
-                      {bucket.query.description.slice(0, MAX_PREVIEW_STRING_LENGTH)}
-                    </ToolMarkdown>
-                  </div>
-                )}
-              </>
-            )}
-          </CollapsibleContent>
-        </Collapsible>
-      ))}
-      {group.errors.slice(-40).map((p, i) => (
-        <p key={`err-${i}`} className="text-xs text-destructive">
-          {p.error}
-        </p>
-      ))}
-    </div>
+/** Reconcile native Genie snapshots into ordinary rows, scoped by call/message/attachment/kind. */
+export function genieActivityItems(
+  event: ToolEvent,
+  expandReasoning: Parameters<typeof thoughtActivityItem>[3] = "auto",
+): ActivityItem[] {
+  const rows = new Map<string, ActivityItem>();
+  const thoughts = new Map<string, { text: string[]; message: string; attachment: string }>();
+  const anonymous = new Map<string, number>();
+  const ended = new Map<string, ActivityItem["status"]>();
+  const queried = new Set<string>();
+  const messageKey = (messageId: string | undefined) => messageId ?? "anonymous-message";
+  const attachmentKey = (message: string, attachment: string | undefined, kind: string) =>
+    attachment ?? `anonymous-${anonymous.get(`${message}:${kind}`) ?? 0}`;
+  const key = (messageId: string | undefined, attachmentId: string | undefined, kind: string) => {
+    const message = messageKey(messageId);
+    return JSON.stringify([event.id, message, attachmentKey(message, attachmentId, kind), kind]);
+  };
+  const upsertThought = (
+    messageId: string | undefined,
+    attachmentId: string | undefined,
+    type: string,
+    text: string,
+  ) => {
+    const message = messageKey(messageId);
+    const attachment = attachmentKey(message, attachmentId, "thinking");
+    const id = `${key(messageId, attachmentId, "thinking")}:${type}`;
+    const source = thoughts.get(id) ?? { text: [], message, attachment };
+    const previous = source.text.at(-1);
+    if (previous && text.startsWith(previous)) source.text[source.text.length - 1] = text;
+    else if (!source.text.includes(text) && !previous?.startsWith(text)) source.text.push(text);
+    thoughts.set(id, source);
+    if (!rows.has(id)) rows.set(id, { id, kind: "thought", title: "Thinking", status: "running" });
+  };
+  const query = (
+    messageId: string | undefined,
+    attachmentId: string | undefined,
+    sql: string,
+    title?: string,
+    description?: string,
+  ) => {
+    queried.add(
+      JSON.stringify([
+        messageKey(messageId),
+        attachmentKey(messageKey(messageId), attachmentId, "query"),
+      ]),
+    );
+    const id = key(messageId, attachmentId, "query");
+    rows.set(id, {
+      id,
+      kind: "event",
+      title: title ?? "Query",
+      status: "complete",
+      icon: <DatabaseIcon aria-hidden="true" />,
+      renderDetails: () => (
+        <>
+          <SqlBlock sql={sql.slice(0, MAX_PREVIEW_STRING_LENGTH)} />
+          {description ? (
+            <ToolMarkdown>{description.slice(0, MAX_PREVIEW_STRING_LENGTH)}</ToolMarkdown>
+          ) : null}
+        </>
+      ),
+    });
+  };
+  const text = (
+    messageId: string | undefined,
+    attachmentId: string | undefined,
+    content: string,
+  ) => {
+    const id = key(messageId, attachmentId, "result");
+    rows.set(id, {
+      id,
+      kind: "event",
+      title: "Result",
+      status: "complete",
+      icon: <Table2Icon aria-hidden="true" />,
+      renderDetails: () => (
+        <ToolMarkdown>{content.slice(0, MAX_PREVIEW_STRING_LENGTH)}</ToolMarkdown>
+      ),
+    });
+  };
+  const terminate = (messageId: string | undefined, status: GenieMessage["status"]) => {
+    if (!["COMPLETED", "FAILED", "CANCELLED"].includes(status ?? "")) return;
+    const outcome =
+      status === "FAILED" ? "error" : status === "CANCELLED" ? "cancelled" : "complete";
+    ended.set(messageKey(messageId), outcome);
+    if (outcome !== "complete") {
+      const id = key(messageId, undefined, "error");
+      rows.set(id, {
+        id,
+        kind: "event",
+        title: status === "FAILED" ? "Query failed" : "Query cancelled",
+        status: outcome,
+      });
+    }
+  };
+  const snapshot = (message: GenieMessage) => {
+    const messageId = message.message_id ?? message.id;
+    for (const [index, attachment] of (message.attachments ?? []).entries()) {
+      if (!attachment.attachment_id) {
+        for (const kind of ["query", "thinking", "result"]) {
+          anonymous.set(`${messageKey(messageId)}:${kind}`, index);
+        }
+      }
+      for (const thought of attachment.query?.thoughts ?? []) {
+        upsertThought(messageId, attachment.attachment_id, thought.thought_type, thought.content);
+      }
+      if (attachment.query?.query) {
+        query(
+          messageId,
+          attachment.attachment_id,
+          attachment.query.query,
+          attachment.query.title,
+          attachment.query.description,
+        );
+      }
+      if (attachment.text?.content) {
+        text(messageId, attachment.attachment_id, attachment.text.content);
+      }
+    }
+    terminate(messageId, message.status);
+    if (message.error) {
+      const id = key(messageId, undefined, "error");
+      rows.set(id, {
+        id,
+        kind: "event",
+        title: "Query failed",
+        status: "error",
+        renderDetails: () => <ToolPayloadPreview value={message.error} label="Error" />,
+      });
+    }
+  };
+  for (const update of event.progress ?? []) {
+    if (update.type === "message" || update.type === "result") {
+      snapshot(update.message);
+    } else if (update.type === "attachment" && !update.attachment_id) {
+      anonymous.set(
+        `${messageKey(update.message_id)}:${update.attachment_type === "text" ? "result" : update.attachment_type}`,
+        update.index,
+      );
+      if (update.attachment_type === "query") {
+        anonymous.set(`${messageKey(update.message_id)}:thinking`, update.index);
+      }
+    } else if (update.type === "thinking") {
+      upsertThought(update.message_id, update.attachment_id, update.thought_type, update.text);
+    } else if (update.type === "query") {
+      query(update.message_id, update.attachment_id, update.sql, update.title, update.description);
+    } else if (update.type === "text") {
+      text(update.message_id, update.attachment_id, update.text);
+    } else if (update.type === "status") {
+      terminate(update.message_id, update.status);
+    } else if (update.type === "ask_genie_done") {
+      terminate(update.messageId, update.status);
+    } else if (update.type === "error") {
+      const id = key(update.messageId, undefined, "error");
+      ended.set(messageKey(update.messageId), "error");
+      rows.set(id, { id, kind: "event", title: update.error, status: "error" });
+    }
+  }
+  const nativeOutput = GenieMessageSchema.safeParse(
+    isRecord(event.output) && "message" in event.output ? event.output.message : event.output,
   );
-};
-
-/**
- * Expanded detail view for one tool call. Walks the message
- * groups Genie produced (question + attachments + errors) and
- * renders each as a Collapsible card via {@link MessageGroupBody}.
- *
- * `omitQuestion` strips the inline question blockquote when the
- * caller already surfaces the question in the row header (the
- * typical case under {@link ToolCallRow}, since the question
- * is the most useful thing to keep always-visible).
- *
- * Charts produced by `prepare_chart` / `render_data` render at
- * message scope (alongside suggested questions), not inside the
- * pill.
- */
-const ToolProgressDetails = ({
-  summary,
-  omitQuestion,
-}: {
-  summary: ToolDetailSummary;
-  omitQuestion?: boolean;
-}) => {
-  const renderableGroups = summary.groups.filter(isGroupRenderable);
-  if (renderableGroups.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-1">
-      {renderableGroups.slice(-40).map((group, gi) => (
-        <MessageGroupBody
-          key={group.messageId ?? `anon-${gi}`}
-          group={group}
-          omitQuestion={omitQuestion}
-        />
-      ))}
-    </div>
-  );
-};
+  if (nativeOutput.success) snapshot(nativeOutput.data);
+  for (const [id, source] of thoughts) {
+    const status =
+      ended.get(source.message) ??
+      (queried.has(JSON.stringify([source.message, source.attachment]))
+        ? "complete"
+        : event.status === "running"
+          ? "running"
+          : event.status === "error"
+            ? "error"
+            : event.status === "cancelled"
+              ? "cancelled"
+              : "complete");
+    rows.set(
+      id,
+      thoughtActivityItem(
+        id,
+        {
+          variant: "thinking",
+          text: source.text.join("\n\n").slice(0, MAX_PREVIEW_STRING_LENGTH),
+          streaming: status === "running",
+          terminalStatus: status === "error" || status === "cancelled" ? status : undefined,
+        },
+        status,
+        expandReasoning,
+      ),
+    );
+  }
+  const agentOutput = GenieAgentResultSchema.safeParse(event.output);
+  if (agentOutput.success) {
+    for (const item of agentOutput.data.summary) {
+      if (item.type !== "visualize") continue;
+      const id = key(agentOutput.data.conversationId, item.statementId, "dataset");
+      rows.set(id, {
+        id,
+        kind: "event",
+        title: item.title ?? "Result",
+        status: "complete",
+        icon: <Table2Icon aria-hidden="true" />,
+        renderDetails: () => (
+          <DataGrid
+            {...item.dataset.data}
+            rows={item.dataset.data.rows.slice(0, MAX_PREVIEW_ITEMS)}
+            truncated={item.dataset.data.rows.length > MAX_PREVIEW_ITEMS}
+            humanizeHeaders
+          />
+        ),
+      });
+    }
+  }
+  return [...rows.values()];
+}
 
 /** Pretty-print a complete tool payload without slicing or summarizing it. */
 export function formatRawToolPayload(value: unknown): string {
@@ -399,42 +327,24 @@ export function structuredToolPayload(value: unknown): unknown | undefined {
   return parseNestedJsonText(value);
 }
 
+/** Only an actual empty JSON object is an empty request/result, not null, arrays or text. */
+export const isEmptyToolObject = (value: unknown): boolean =>
+  isRecord(value) && Object.keys(value).length === 0;
+
 const RawToolPayload = ({
   label,
   value,
 }: {
   label: "Request" | "Response" | "Output";
   value: unknown;
-}) => {
-  const [open, setOpen] = useState(false);
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (!open) {
-      setReady(false);
-      return;
-    }
-    const frame = requestAnimationFrame(() => setReady(true));
-    return () => cancelAnimationFrame(frame);
-  }, [open]);
-  return (
-    <Collapsible open={open} onOpenChange={setOpen} className="min-w-0 max-w-full overflow-hidden">
-      <CollapsibleTrigger className="group flex min-h-10 w-full min-w-0 items-center gap-1.5 py-1 text-left text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground sm:min-h-7">
-        <ChevronDownIcon className="size-3 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
-        <span>{label}</span>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="min-w-0 max-w-full overflow-hidden">
-        {open && ready ? (
-          <ToolPayloadPreview value={value} />
-        ) : open ? (
-          <div className="flex h-10 items-center gap-2 px-2 text-xs text-muted-foreground">
-            <LoaderCircleIcon className="size-3 animate-spin" aria-hidden />
-            Preparing preview
-          </div>
-        ) : null}
-      </CollapsibleContent>
-    </Collapsible>
+}) =>
+  isEmptyToolObject(value) ? (
+    <p className="px-1 py-1 text-xs text-muted-foreground">
+      {label === "Request" ? "Request" : "Empty response"}
+    </p>
+  ) : (
+    <ToolPayloadPreview value={value} label={label === "Request" ? "Input" : "Output"} />
   );
-};
 
 /** Bound recursive tool payloads before mounting the table/Markdown renderers. */
 export function boundedToolPayload(
@@ -494,7 +404,15 @@ export function boundedToolPayload(
   return { value: result, truncated };
 }
 
-const ToolPayloadPreview = ({ value }: { value: unknown }) => {
+const ToolPayloadPreview = ({
+  value,
+  label,
+  defaultRaw,
+}: {
+  value: unknown;
+  label?: string;
+  defaultRaw?: boolean;
+}) => {
   const nested =
     typeof value === "string" && value.length <= MAX_PREVIEW_STRING_LENGTH
       ? structuredToolPayload(value)
@@ -509,6 +427,8 @@ const ToolPayloadPreview = ({ value }: { value: unknown }) => {
       ) : null}
       <RecordPreview
         value={preview.value}
+        defaultRaw={defaultRaw}
+        header={label}
         linkSafety={CHAT_LINK_SAFETY}
         className="max-w-full bg-transparent text-foreground [&_pre]:rounded-none [&_pre]:bg-transparent"
       />
@@ -743,7 +663,9 @@ const progressEventStatus = (update: ToolProgress): ActivityItem["status"] =>
     : "complete";
 
 const progressEventItems = (event: ToolEvent): ActivityItem[] => {
-  const progress = event.progress ?? [];
+  const progress = (event.progress ?? []).filter(
+    (update) => update.type !== "tool_status" || !update.presentation,
+  );
   return progress.map((update, index): ActivityItem => ({
     id: `${event.id}-${index}`,
     kind: "event",
@@ -784,15 +706,17 @@ const hasExpandableDetails = (event: ToolEvent): boolean => {
   );
 };
 
-const ToolCallDetails = ({
+/** Bounded native request/response details; raw inspection never duplicates semantic Genie rows. */
+export const ToolCallDetails = ({
   event,
   showQuestion = false,
+  rawOutput = false,
 }: {
   event: ToolEvent;
   showQuestion?: boolean;
+  rawOutput?: boolean;
 }) => {
   const question = askGenieQuestion(event);
-  const summary = summarizeProgress(event.progress ?? []);
   const inputPresentation =
     "input" in event ? toolInputPresentation(event.toolName, event.input) : undefined;
   const outputPresentation =
@@ -815,8 +739,9 @@ const ToolCallDetails = ({
       ) : null}
       <WebSearchProgressDetails event={event} />
       <ToolStatusProgressDetails event={event} />
-      <ToolProgressDetails summary={summary} omitQuestion />
-      {outputPresentation?.language === "json" ? (
+      {rawOutput && event.output !== undefined ? (
+        <ToolPayloadPreview value={event.output} label="Output" defaultRaw />
+      ) : outputPresentation?.language === "json" ? (
         <RawToolPayload label="Output" value={outputPresentation.source} />
       ) : outputPresentation ? (
         <ToolInputSource presentation={outputPresentation} />
@@ -827,42 +752,140 @@ const ToolCallDetails = ({
   );
 };
 
+/** Latest producer-authored semantics; generic renderers never classify tool names or result prose. */
+export function toolEventPresentation(event: ToolEvent): ActivityPresentationData | undefined {
+  for (let index = (event.progress?.length ?? 0) - 1; index >= 0; index--) {
+    const update = event.progress?.[index];
+    if (update?.type !== "tool_status" || !update.presentation) continue;
+    if (event.status === "running" && update.presentation.phase === "after") continue;
+    return update.presentation;
+  }
+  return undefined;
+}
+
+/** Render the shared wire semantic vocabulary at the Mastra presentation boundary. */
+export function activitySemanticIcon(kind: ActivityPresentationData["kind"]) {
+  const Icon =
+    kind === "search"
+      ? SearchIcon
+      : kind === "skill"
+        ? BookOpenIcon
+        : kind === "setup"
+          ? Settings2Icon
+          : kind === "model"
+            ? RouteIcon
+            : kind === "thinking"
+              ? BrainIcon
+              : kind === "reasoning"
+                ? ListTreeIcon
+                : kind === "genie"
+                  ? DatabaseIcon
+                  : WrenchIcon;
+  return <Icon aria-hidden="true" />;
+}
+
 /** Adapt a native tool call and its complete event log to the shared activity presenter. */
-export function toolActivityItem(event: ToolEvent): ActivityItem {
-  const progress = event.progress ?? [];
+export function toolActivityItem(
+  event: ToolEvent,
+  expandReasoning: Parameters<typeof thoughtActivityItem>[3] = "auto",
+): ActivityItem {
+  const progress = (event.progress ?? []).filter(
+    (update) => update.type !== "tool_status" || !update.presentation,
+  );
+  const presentation = toolEventPresentation(event);
+  const genie =
+    (event.progress ?? []).some((update) =>
+      ["thinking", "query", "message", "result", "ask_genie_done", "question"].includes(
+        update.type,
+      ),
+    ) ||
+    GenieAgentResultSchema.safeParse(event.output).success ||
+    GenieMessageSchema.safeParse(event.output).success;
   let headline: string | undefined;
-  let issueCount = 0;
+  const issues = new Set<string>();
   for (const update of progress) {
+    if (
+      (update.type === "message" || update.type === "result") &&
+      (update.message.status === "FAILED" ||
+        update.message.status === "CANCELLED" ||
+        update.message.error)
+    ) {
+      issues.add(update.message.message_id ?? update.message.id ?? "genie-error");
+    }
+    if (update.type === "status" && (update.status === "FAILED" || update.status === "CANCELLED")) {
+      issues.add(update.message_id ?? "genie-error");
+    }
     if (update.type === "tool_status" && update.message.trim()) {
       headline = update.message.trim();
     }
     if (progressEventStatus(update) === "error" || progressEventStatus(update) === "warning") {
-      issueCount += 1;
+      issues.add(
+        update.type === "error" ? (update.messageId ?? update.error) : progressEventLabel(update),
+      );
     }
   }
+  const outputMessage = GenieMessageSchema.safeParse(
+    isRecord(event.output) && "message" in event.output ? event.output.message : event.output,
+  );
+  if (
+    outputMessage.success &&
+    (["FAILED", "CANCELLED"].includes(outputMessage.data.status ?? "") || outputMessage.data.error)
+  ) {
+    issues.add(outputMessage.data.message_id ?? outputMessage.data.id ?? "genie-error");
+  }
+  const issueCount = issues.size;
   return {
     id: `tool-${event.id}`,
     kind: "call",
-    title: event.status === "running" ? runningLabelFor(event) : humanizeToolName(event.toolName),
-    status: event.status === "done" ? "complete" : event.status,
-    description: askGenieQuestion(event),
+    title:
+      genie && askGenieQuestion(event)
+        ? askGenieQuestion(event)!
+        : event.status === "error" || event.status === "cancelled"
+          ? humanizeToolName(event.toolName)
+          : (presentation?.label ??
+            (event.status === "running"
+              ? runningLabelFor(event)
+              : humanizeToolName(event.toolName))),
+    ...(genie
+      ? { icon: <DatabaseIcon aria-hidden="true" /> }
+      : presentation
+        ? { icon: activitySemanticIcon(presentation.kind) }
+        : {}),
+    defaultOpen:
+      genie &&
+      expandReasoning !== false &&
+      event.status === "running" &&
+      [...(event.progress ?? [])]
+        .reverse()
+        .find((update) =>
+          ["thinking", "query", "text", "result", "error", "ask_genie_done"].includes(update.type),
+        )?.type === "thinking",
+    status:
+      event.status === "error"
+        ? "error"
+        : event.status === "cancelled"
+          ? "cancelled"
+          : (presentation?.status ?? (event.status === "done" ? "complete" : event.status)),
+    description: presentation?.detail ?? (genie ? undefined : askGenieQuestion(event)),
     headline,
-    ...(hasExpandableDetails(event)
-      ? { renderDetails: () => <ToolCallDetails event={event} /> }
+    ...(presentation?.details !== "none" && hasExpandableDetails(event)
+      ? { renderDetails: () => <ToolCallDetails event={event} rawOutput={genie} /> }
       : {}),
-    getChildren: progress.length
-      ? () => [
-          {
-            id: `log-${event.id}`,
-            kind: "event",
-            title: "Events",
-            status: "complete",
-            meta: progress.length > 1 ? `${progress.length}` : undefined,
-            getChildren: () => progressEventItems(event),
-            issueCount,
-          },
-        ]
-      : undefined,
+    getChildren: genie
+      ? () => genieActivityItems(event, expandReasoning)
+      : progress.length
+        ? () => [
+            {
+              id: `log-${event.id}`,
+              kind: "event",
+              title: "Events",
+              status: "complete",
+              meta: progress.length > 1 ? `${progress.length}` : undefined,
+              getChildren: () => progressEventItems(event),
+              issueCount,
+            },
+          ]
+        : undefined,
     issueCount,
   };
 }

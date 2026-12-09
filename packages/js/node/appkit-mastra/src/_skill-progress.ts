@@ -30,6 +30,7 @@ export function skillDiscoveryProgressProcessor(workspace: Workspace): InputProc
         const data: AgentStatusPartData = {
           id,
           label: "Discovering skills",
+          presentation: { kind: "setup" },
           status,
           ...(detail ? { detail } : {}),
         };

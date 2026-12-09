@@ -5,9 +5,17 @@
  * @module
  */
 
-import { Table, TableBody, TableCell, TableHead, TableRow, cn } from "@databricks/appkit-ui/react";
+import {
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  cn,
+} from "@databricks/appkit-ui/react";
 import { BracesIcon, Table2Icon } from "lucide-react";
-import { createContext, Fragment, useContext, useState } from "react";
+import { type ReactNode, createContext, Fragment, useContext, useState } from "react";
 import { Streamdown, type LinkSafetyConfig } from "streamdown";
 
 import { detectCodeLanguage, HighlightedCodeBlock, JsonBlock } from "./highlighted-code.tsx";
@@ -54,13 +62,23 @@ export interface RecordPreviewProps {
   value: unknown;
   /** Extra classes on the outer frame. */
   className?: string;
+  /** Optional payload header; moves the owning view control beside this label without a tooltip. */
+  header?: ReactNode;
+  /** Initially show bounded raw source, for payloads already presented semantically elsewhere. */
+  defaultRaw?: boolean;
   /** Optional Streamdown confirmation behavior for detected links. */
   linkSafety?: LinkSafetyConfig;
 }
 
 /** Compact labeled table of a JSON object, with a JSON/raw icon toggle. */
-export function RecordPreview({ value, className, linkSafety }: RecordPreviewProps) {
-  const [raw, setRaw] = useState(false);
+export function RecordPreview({
+  value,
+  className,
+  linkSafety,
+  header,
+  defaultRaw = false,
+}: RecordPreviewProps) {
+  const [raw, setRaw] = useState(defaultRaw);
   const rows = recordPreviewRows(value);
   const rawJson = formatRecordPreviewJson(value);
   return (
@@ -71,17 +89,36 @@ export function RecordPreview({ value, className, linkSafety }: RecordPreviewPro
           className,
         )}
       >
-        <div className="pointer-events-none sticky top-1 z-20 flex h-0 justify-end pr-1">
-          <IconTooltipButton
-            tooltip={raw ? "Table" : "JSON"}
-            aria-pressed={raw}
-            aria-label={raw ? "Show table" : "Show JSON"}
-            className="pointer-events-auto size-6 bg-background shadow-sm ring-1 ring-border/40"
-            onClick={() => setRaw((current) => !current)}
+        {header !== undefined ? (
+          <div
+            className="flex min-w-0 items-center justify-between gap-2 px-1 text-xs text-muted-foreground"
+            data-slot="record-preview-header"
           >
-            {raw ? <Table2Icon className="size-3" /> : <BracesIcon className="size-3" />}
-          </IconTooltipButton>
-        </div>
+            <span>{header}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={raw ? "Show structured value" : "Show raw JSON"}
+              aria-pressed={raw}
+              onClick={() => setRaw((current) => !current)}
+            >
+              <BracesIcon aria-hidden="true" className="size-3" />
+            </Button>
+          </div>
+        ) : (
+          <div className="pointer-events-none sticky top-1 z-20 flex h-0 justify-end pr-1">
+            <IconTooltipButton
+              tooltip={raw ? "Table" : "JSON"}
+              aria-pressed={raw}
+              aria-label={raw ? "Show table" : "Show JSON"}
+              className="pointer-events-auto size-6 bg-background shadow-sm ring-1 ring-border/40"
+              onClick={() => setRaw((current) => !current)}
+            >
+              {raw ? <Table2Icon className="size-3" /> : <BracesIcon className="size-3" />}
+            </IconTooltipButton>
+          </div>
+        )}
         {raw ? (
           <JsonBlock json={rawJson} className="rounded bg-background/40 p-2 pr-8 text-[11px]" />
         ) : rows.length === 0 ? (

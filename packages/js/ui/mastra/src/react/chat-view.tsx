@@ -31,7 +31,7 @@ export const ChatView = ({
   followUpSuggestionLimit = 3,
   showSelectedModel = false,
   activityPresentation = "compact",
-  expandReasoning = false,
+  expandReasoning = "auto",
   metrics,
   toolEventsByMessage = {},
   models,

@@ -1,4 +1,3 @@
-import { GenieMessageSchema } from "@dbx-tools/shared-genie";
 import {
   GENIE_PROGRESS_PART_TYPE,
   GenieProgressPartDataSchema,
@@ -7,70 +6,6 @@ import {
 } from "@dbx-tools/shared-mastra";
 import { getToolOrDynamicToolName, isToolUIPart, type UIMessage } from "ai";
 import type { ToolEvent } from "../react/types.ts";
-
-/** Collapse one reasoning event into a compact paragraph. */
-export function compactReasoningText(text: string): string {
-  return stripMarkdownTables(text)
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join(" ");
-}
-
-/** Read reasoning persisted in a completed Genie's message attachments. */
-export function genieOutputReasoningSections(output: unknown): string[] {
-  if (!output || typeof output !== "object") return [];
-  const candidate = "message" in output ? output.message : output;
-  const parsed = GenieMessageSchema.safeParse(candidate);
-  if (!parsed.success) return [];
-
-  return (parsed.data.attachments ?? []).flatMap((attachment) =>
-    (attachment.query?.thoughts ?? []).flatMap((thought) => {
-      const text = compactReasoningText(thought.content);
-      return text ? [text] : [];
-    }),
-  );
-}
-
-/** Collect one tool's streamed and persisted reasoning without duplicates. */
-export function toolReasoningSections(event: ToolEvent): string[] {
-  const sections: string[] = [];
-  const seen = new Set<string>();
-  const append = (text: string) => {
-    if (!text || seen.has(text)) return;
-    seen.add(text);
-    sections.push(text);
-  };
-
-  for (const progress of event.progress ?? []) {
-    if (progress.type !== "thinking") continue;
-    append(compactReasoningText(progress.text));
-  }
-  for (const text of genieOutputReasoningSections(event.output)) append(text);
-  return sections;
-}
-
-/**
- * Collect Genie `thinking` events for the assistant Thoughts panel.
- *
- * Intermediate `text` attachments stay out: Agent Mode often puts query
- * result tables there, and those belong in tool progress / the final answer,
- * not in reasoning.
- */
-export function genieReasoningText(events: ToolEvent[]): string {
-  const sections: string[] = [];
-  for (const event of events) sections.push(...toolReasoningSections(event));
-  return sections.join("\n");
-}
-
-/** Drop markdown table rows so query samples never land in Thoughts. */
-function stripMarkdownTables(text: string): string {
-  return text
-    .split("\n")
-    .filter((line) => !/^\s*\|/.test(line))
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n");
-}
 
 /** Project native AI SDK tool parts from persisted messages onto pill state. */
 export function toolEventsFromParts(parts: UIMessage["parts"]): ToolEvent[] {
@@ -129,7 +64,7 @@ export function mergeToolEvents(
     event.status === "running"
       ? {
           ...event,
-          status: terminalState,
+          status: terminalState === "done" ? "cancelled" : terminalState,
           ...(terminalState === "error"
             ? { output: { error: "The assistant stream ended before this tool returned." } }
             : {}),

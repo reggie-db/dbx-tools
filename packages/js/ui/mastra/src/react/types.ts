@@ -42,7 +42,7 @@ export const isRespondingChatStatus = (status: ChatStatus): boolean =>
 export type ToolEvent = {
   id: string;
   toolName: string;
-  status: "running" | "done" | "error";
+  status: "running" | "done" | "error" | "cancelled";
   /** Complete tool-call arguments as emitted by Mastra. */
   input?: unknown;
   /** Complete tool result/error as emitted by Mastra. */
@@ -208,9 +208,9 @@ export type ChatViewProps = {
    * arrives; the concrete endpoint id is available on hover or keyboard focus.
    */
   showSelectedModel?: boolean;
-  /** Activity density and placement of streamed reasoning summaries. */
+  /** Density of the ordered native activity stream. */
   activityPresentation?: ActivityPresentation;
-  /** Reasoning disclosure: collapsed by default; auto opens during reasoning and collapses on answer text. */
+  /** Reasoning disclosure: defaults to auto, opens during native streaming, then collapses at completion or answer start. Manual choices take precedence. */
   expandReasoning?: boolean | "auto";
   /**
    * Per-turn metrics shown at the right edge of the assistant footer.

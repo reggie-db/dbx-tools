@@ -335,11 +335,21 @@ export const AssistantMarkdown = ({
  * (bold) gets the foreground color so KPI names still pop against
  * the muted body.
  */
-export const ToolMarkdown = ({ children, className }: { children: string; className?: string }) => (
+export const ToolMarkdown = ({
+  children,
+  className,
+  animate = false,
+}: {
+  children: string;
+  className?: string;
+  animate?: boolean;
+}) => (
   <Streamdown
     components={TOOL_MARKDOWN_COMPONENTS}
     plugins={SHIKI_PLUGIN}
     controls={false}
+    animated={animate ? ANIMATE_OPTIONS : false}
+    isAnimating={animate}
     linkSafety={CHAT_LINK_SAFETY}
     className={cn(
       "aui-tool-markdown prose prose-sm dark:prose-invert min-w-0 max-w-full space-y-1 overflow-x-hidden break-words",

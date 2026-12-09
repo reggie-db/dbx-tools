@@ -45,10 +45,10 @@ const ACTIVITY_PRESENTATION_STORAGE_KEY = "demo-activity-presentation";
 const ACTIVITY_PRESENTATIONS = [
   { value: "compact", label: "Compact" },
   { value: "expanded", label: "Expanded" },
-  { value: "separate", label: "Separate thoughts" },
 ] as const satisfies ReadonlyArray<{ value: ActivityPresentation; label: string }>;
-const parseActivityPresentation = (value: string): ActivityPresentation =>
-  value === "expanded" || value === "separate" ? value : "compact";
+/** Read current activity density, falling back for removed stored choices. */
+export const parseActivityPresentation = (value: string): ActivityPresentation =>
+  value === "expanded" ? value : "compact";
 
 const parseLayout = (value: string): DemoChatLayout => (value === "sidebar" ? "sidebar" : "page");
 const parseBoolean = (value: string): boolean => value === "1";

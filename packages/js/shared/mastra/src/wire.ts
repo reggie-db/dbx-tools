@@ -622,10 +622,44 @@ export const GenieProgressPartDataSchema = z.object({
 /** Validated payload carried by a native Genie progress data part. */
 export type GenieProgressPartData = z.infer<typeof GenieProgressPartDataSchema>;
 
+/** Optional producer-owned semantics for the generic activity renderer. */
+export const ActivityPresentationDataSchema = z
+  .object({
+    kind: z
+      .enum(["tool", "search", "skill", "setup", "model", "thinking", "reasoning", "genie"])
+      .describe("Semantic event kind; never inferred from human-readable prose."),
+    label: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Evidence-based replacement for the producer's fallback label."),
+    detail: z.string().optional().describe("Useful context not repeated by the label."),
+    phase: z
+      .enum(["before", "after"])
+      .optional()
+      .describe("Native lifecycle point; after labels wait for the corresponding tool result."),
+    status: z
+      .enum(["warning", "error"])
+      .optional()
+      .describe("Structured failure evidence; never overrides a native error or cancellation."),
+    details: z
+      .enum(["payload", "none"])
+      .optional()
+      .describe("Whether an adapted payload adds information beyond the visible status."),
+  })
+  .describe("Generic persisted activity semantics, supplied by a trusted producer.");
+/** Validated producer-owned activity presentation. */
+export type ActivityPresentationData = z.infer<typeof ActivityPresentationDataSchema>;
+
 /** Generic progress status emitted by non-Genie agent tools. */
 export const ToolStatusProgressEventSchema = z
   .object({
     type: z.literal("tool_status").describe("Generic tool progress discriminator."),
+    presentation: ActivityPresentationDataSchema.optional()
+      .catch(undefined)
+      .describe(
+        "Optional semantic metadata; malformed metadata falls back to native event fields.",
+      ),
     status: z.string().describe("Machine-readable tool status."),
     message: z.string().describe("Human-readable progress label."),
     url: z.string().optional().describe("Related URL when the tool is reading a page."),
@@ -672,6 +706,9 @@ export const AgentStatusPartDataSchema = z
   .object({
     id: z.string().min(1).describe("Stable operation id shared by lifecycle updates."),
     label: z.string().min(1).describe("Concise label for the operation."),
+    presentation: ActivityPresentationDataSchema.optional()
+      .catch(undefined)
+      .describe("Optional foreground semantics, including explicitly typed thinking."),
     status: z.enum(["running", "complete", "error", "cancelled"]).describe("Operation state."),
     detail: z.string().optional().describe("Latest progress or failure detail."),
   })

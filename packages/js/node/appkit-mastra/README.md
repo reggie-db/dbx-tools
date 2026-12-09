@@ -199,3 +199,24 @@ trace. Export flushing runs only during graceful shutdown, never after a turn.
 - [Generated API reference](https://docs.dbx.tools/api/appkit-mastra/)
 - [React client package](../../ui/mastra)
 - [Browser-safe contracts](../../shared/mastra)
+
+## Built-in activity labels
+
+The native agent factory registers one output processor for built-in presentation
+metadata. It uses native processor hooks and the custom writer; it does not wrap
+tool execution or change results sent to the model. Durable writers persist the
+correlated before/after snapshots through native messages, including approval
+suspension and resume. A before label is not execution-start evidence.
+
+`load_tool` reports `Loaded N tools` only for a successful positive safe-integer
+batch count. Zero, missing, or invalid counts retain `Load Tool`. `search_tools`
+distinguishes search results from its actual auto-loaded list, including an empty
+loaded list. Structured `search_skills` reports its result count, and successful
+`load_skill` reports `Skill ready` with the supplied skill name. Native failures
+and unresolved targets override success-only labels. Text-returning `skill`,
+`skill_search`, and `skill_read` retain their output without prose-derived counts
+or persistent activation claims. Unknown tools receive no built-in semantics.
+
+Presentation is optional at the existing shared progress boundary. Malformed
+metadata degrades to native labels and payloads; older stored messages need no
+migration. Renderers consume this metadata without their own built-in result map.

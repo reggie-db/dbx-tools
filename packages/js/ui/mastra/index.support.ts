@@ -45,4 +45,4 @@ export { threadStorageKey } from "./src/support/thread-persistence.ts";
 export { DEFAULT_THREAD_SESSION_KEY, createThreadSession, isSessionRunning, lastUserMessage, interruptedTurnMessages, conversationRequestMessages, enqueueSteer, removeSteer, reorderSteers, sessionKey, rawEventsTurn } from "./src/support/thread-sessions.ts";
 export type { SessionQueuedSteer, SessionRun, ConversationHistorySource, ThreadSession } from "./src/support/thread-sessions.ts";
 export { threadTabsStorageKey, readStoredThreadTabs, storeThreadTabs, syncThreadTabs, closeThreadTab, closeThreadTabsToSide, nextActiveThreadTab } from "./src/support/thread-tabs.ts";
-export { compactReasoningText, genieOutputReasoningSections, toolReasoningSections, genieReasoningText, toolEventsFromParts, mergeToolEvents } from "./src/support/tool-events.ts";
+export { toolEventsFromParts, mergeToolEvents } from "./src/support/tool-events.ts";

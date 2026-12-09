@@ -5,6 +5,8 @@ import { bunWorkflow } from "@dbx-tools/projen";
 import { SCOPE } from "../constants.ts";
 import type { PackageSpec } from "../package-spec.ts";
 
+const DOM_TEST_DEPENDENCY = "happy-dom@^21.0.4";
+
 /** CLI, UI, and demo package dependency and metadata specifications. */
 export const CLI_UI_PACKAGE_SPECS = [
   {
@@ -84,6 +86,7 @@ export const CLI_UI_PACKAGE_SPECS = [
   },
   {
     identifier: "ui",
+    devDeps: [DOM_TEST_DEPENDENCY],
     tag: "ui",
     description:
       "AppKit React foundation with branding, authentication, data tables, email, and search surfaces",
@@ -115,6 +118,7 @@ export const CLI_UI_PACKAGE_SPECS = [
   },
   {
     identifier: "ui-mastra",
+    devDeps: [DOM_TEST_DEPENDENCY],
     tag: "ui",
     description: "React chat UI for the AppKit-Mastra plugin",
     workspaceDeps: [
@@ -152,7 +156,7 @@ export const CLI_UI_PACKAGE_SPECS = [
     description: "React controls for the app Lakebox, user services, and metrics",
     workspaceDeps: ["shared-core", "shared-lakebox", "ui"],
     catalogDeps: ["@databricks/appkit-ui", "eventsource-parser", "lucide-react"],
-    devDeps: ["happy-dom@^21.0.4"],
+    devDeps: [DOM_TEST_DEPENDENCY],
   },
   {
     identifier: "demo",

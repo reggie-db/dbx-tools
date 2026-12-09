@@ -23,35 +23,36 @@ import "@dbx-tools/ui/styles.css";
 compact menu, and unobtrusive application scrollbar styles for dbx-tools UI
 packages.
 
-`Activity` presents ordered work independently of its transport. Pass stable
-`ActivityItem` ids, observable statuses, optional child events, and lazy
-`renderDetails` callbacks. Set `presentation` to `compact` for a single expandable
-status row, `expanded` for an open timeline, or `separate` to give reasoning its
-own lane above calls.
+`Activity` presents one ordered recursive stream independently of its transport.
+Pass stable `ActivityItem` ids, observable statuses, optional semantic `icon`,
+child events, and lazy `renderDetails` callbacks. `presentation="compact"`
+uses a collapsible root; `"expanded"` opens the timeline without changing order.
 
-The caller supplies the overall run status: a failed child
-stays reviewable without marking a continuing run as failed. Fatal `error` text
-remains visible even when the activity is collapsed. Lists initially mount the
-latest 40 entries; earlier events stay available on demand.
+The root expand-all/collapse-all control applies to nested activity and newly
+paged rows, not JSON nodes or approval controls. Per-row choices override the
+current automatic `defaultOpen`; a later root all-choice clears row overrides.
+Manual expansion stays visible after completion. Manual root collapse prevents
+streamed updates from reopening it. Single status updates omit disclosures;
+expandable operations retain their row headers.
 
-The latest item's `headline` or title appears beside the root label, truncated to
-one line. Earlier headlines stay in history instead of carrying over into newer
-activity. Single step and event counts are omitted until there is more than one.
-Single status updates have no disclosure, and single-child groups open directly
-to their useful details rather than another identical row. Expanded activity is
-slightly indented beneath the root. Running items use the same spinning indicator
-as the root; queued items retain a static open circle. Animation respects reduced
-motion preferences.
+The caller supplies the overall run status: a failed child remains reviewable
+without failing a continuing run. Fatal `error` text stays visible when collapsed.
+Lists mount at most 40 entries per level. Deferred `getChildren` and
+`renderDetails` stay uncalled until opened, including under the root control.
 
-Pass `progress` only for work with a known total, such as completed targets or
-fixed stages. Progress appears inside the expanded details; collapsed rows retain
-their latest headline and an issue count. Open-ended calls show their current
-status without a percentage.
+Known semantic icons and running labels pulse together with a stable id-derived
+phase; unknown running rows use a spinner. Pending and terminal rows stay static,
+and reduced motion disables both animations. Optional caller-formatted `elapsed`
+is right-aligned outside live announcements. Callers must omit unavailable timing
+rather than derive it from the root duration.
 
 `RecordPreview` displays nested objects and arrays in one labeled table. It also
 expands complete JSON object or array strings, including repeated JSON string
 encoding, at each nested field. Markdown inside decoded fields keeps its
-headings, lists, and tables. The JSON toggle preserves the original payload.
+headings, lists, and tables. The JSON toggle preserves the original payload. Supply `header` to place its
+minimal braces control beside a payload label; `defaultRaw` starts with source
+when the same data already has a semantic presentation. Both views share the
+component's existing state and preview bounds.
 Malformed or truncated JSON remains text; the preview does not repair missing
 content.
 

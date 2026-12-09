@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AssistantBubble } from "../src/react/bubbles.tsx";
 
 describe("thoughts disclosure", () => {
-  it("shows reasoning in one collapsed block without nested detail chrome", () => {
+  it("keeps completed reasoning in the collapsed activity tree", () => {
     const message = {
       id: "assistant-1",
       role: "assistant",
@@ -22,7 +22,7 @@ describe("thoughts disclosure", () => {
       }),
     );
 
-    assert.match(html, /aria-label="Expand reasoning"/);
+    assert.match(html, /aria-label="Expand all activity details"/);
     assert.match(html, /aria-expanded="false"/);
     assert.match(html, /lucide-chevron-down/);
     assert.doesNotMatch(html, /1 thought/);

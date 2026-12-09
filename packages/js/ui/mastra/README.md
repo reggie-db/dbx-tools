@@ -222,6 +222,27 @@ the controlled `ChatView`. When Mastra returns persisted `messages` without a
 precomputed `uiMessages` projection, history hydration uses Mastra's native
 `convertMessages(...).to("AIV5.UI")` conversion.
 
+Activity retains native order in one shared recursive tree. Genie snapshots enrich
+nested thought, query, and result rows by call/message/attachment identity. SQL,
+Markdown, recursive JSON, and available datasets use the existing formatters and
+interactive table; no extra result fetch is made. Complete bounded output stays
+explicitly inspectable in its raw view rather than repeating the semantic tree.
+Direct Genie answer placement and diagnostic permissions are unchanged.
+
+Built-in labels come from optional producer metadata, not result interpretation
+in the UI. Successful positive batch loading reads `Loaded N tools`; structured
+search distinguishes results from actual auto-loaded tools; structured skill
+loading reads `Skill ready`. Failures and partial results take precedence.
+Text-returning skills keep their native output. Older messages without metadata
+retain generic labels.
+
+Timers use observed live execution transitions, never queued tool calls or
+approval waiting. Initial/reloaded events without starts and untimed Genie
+thoughts omit durations. Session clocks freeze on termination; completed thought
+labels include a duration only at one second or more. A single shared subscription
+updates mounted clocks. Semantic icons pulse with stable independent phases;
+pending/terminal rows and reduced-motion layouts do not animate.
+
 Configure the client with these options:
 
 - `agentId` selects a registered agent and defaults to the plugin default agent.
@@ -230,10 +251,11 @@ Configure the client with these options:
 - `showSelectedModel` adds the friendly model name to the assistant footer as
   soon as routing completes, with the concrete serving endpoint on hover or
   keyboard focus. It is off by default.
-- `expandReasoning` controls the single reasoning block after activity events. It
-  defaults to `false` (collapsed); `true` initially expands it, and `"auto"`
-  opens it while native reasoning streams and collapses it when answer text
-  begins. A spinner indicates active reasoning even when collapsed.
+- `expandReasoning` controls inline native Reasoning and explicitly typed Thinking
+  rows. It defaults to `"auto"`: active content opens through the compact root and
+  collapses at native completion or answer start. `false` starts closed and `true`
+  starts open. Manual row and root choices win over streaming updates, including
+  completion. Ordinary pre-tool prose remains progress, never inferred reasoning.
 - `metrics` adds one or more right-aligned per-turn footer counters: `tokens`,
   `time`, `dbu`, or `usd`. It is off by default. Hovering or focusing the
   metric group shows all four values even when only a subset is visible.

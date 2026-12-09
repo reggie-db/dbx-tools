@@ -15,10 +15,10 @@ import { ThreadTabs } from "../src/react/thread-tabs.tsx";
 import type { ToolEvent } from "../src/react/types.ts";
 
 describe("assistant turn activity", () => {
-  it("renders one reasoning block after events, collapsed by default and spinning only for native streaming", () => {
+  it("keeps native reasoning inline and opens live content by default", () => {
     const items = assistantActivityItems(
       [
-        { type: "reasoning", text: "Compare evidence", state: "streaming" },
+        { type: "reasoning", text: "Compare **evidence**", state: "streaming" },
         {
           type: AGENT_STATUS_PART_TYPE,
           data: { id: "lookup", label: "Looking up records", status: "running" },
@@ -28,23 +28,21 @@ describe("assistant turn activity", () => {
     );
     for (const expandReasoning of [undefined, false, true, "auto"] as const) {
       const html = renderToStaticMarkup(
-        createElement(AssistantActivity, {
-          items,
-          status: "running",
-          expandReasoning,
-        }),
+        createElement(AssistantActivity, { items, status: "running", expandReasoning }),
       );
-      assert.ok(html.indexOf('data-slot="activity"') < html.indexOf(">Reasoning<"));
-      assert.match(html, /Streaming reasoning/);
-      const expanded = expandReasoning === true || expandReasoning === "auto";
-      assert.match(html, new RegExp(`aria-label="${expanded ? "Collapse" : "Expand"} reasoning"`));
-      assert.equal(html.includes("Compare evidence"), expanded);
-      assert.equal((html.match(/>Reasoning</g) ?? []).length, 1);
+      const expanded = expandReasoning !== false;
+      assert.equal(html.includes("Compare"), expanded);
+      assert.equal((html.match(/data-kind="thought"/g) ?? []).length, expanded ? 1 : 0);
+      assert.doesNotMatch(html, /Streaming reasoning|Calls and events|inline-reasoning/);
+      if (expanded) {
+        assert.ok(html.indexOf('data-kind="thought"') < html.indexOf('data-kind="event"'));
+      }
     }
     const interrupted = renderToStaticMarkup(
-      createElement(AssistantActivity, { items, status: "error" }),
+      createElement(AssistantActivity, { items, status: "error", presentation: "expanded" }),
     );
-    assert.doesNotMatch(interrupted, /Streaming reasoning/);
+    assert.doesNotMatch(interrupted, /data-pulsing="true"|data-spinning="true"/);
+    assert.match(interrupted, /data-status="error"/);
   });
 
   it("uses native reasoning state and answer text across assistant segments for auto mode", () => {
@@ -66,7 +64,7 @@ describe("assistant turn activity", () => {
         sendMessage: () => undefined,
       }),
     );
-    assert.match(html, /Expand reasoning/);
+    assert.match(html, /Activity/);
     assert.doesNotMatch(html, /Streaming reasoning|Check evidence/);
     assert.match(html.replace(/<[^>]*>/g, ""), /Here is the answer/);
   });
@@ -95,7 +93,7 @@ describe("assistant turn activity", () => {
     assert.equal((sidebar.match(/animate-spin/g) ?? []).length, 1);
     assert.equal((sidebar.match(/aria-label="Conversation actions"/g) ?? []).length, 2);
   });
-  for (const presentation of ["compact", "expanded", "separate"] as const) {
+  for (const presentation of ["compact", "expanded"] as const) {
     it(`keeps one ${presentation} loading indicator across assistant segments`, () => {
       const messages: UIMessage[] = [
         { id: "user", role: "user", parts: [{ type: "text", text: "Research" }] },
@@ -284,7 +282,7 @@ describe("assistant turn activity", () => {
     );
     assert.match(completed, /data-status="complete"/);
     assert.match(completed, /Check sources/);
-    assert.match(completed, /aria-label="Collapse reasoning"/);
+    assert.match(completed, /data-kind="thought"/);
     assert.doesNotMatch(completed, /1 step/);
   });
 
@@ -338,7 +336,7 @@ describe("assistant turn activity", () => {
     assert.match(html, />Approve</);
     assert.match(html, />Deny</);
     assert.match(html, /Compare evidence/);
-    assert.match(html, /aria-label="Collapse reasoning"/);
+    assert.match(html, /data-kind="thought"/);
   });
 
   it("retains native progress when a later segment repeats the completed call", () => {
@@ -481,12 +479,13 @@ describe("assistantActivityItems", () => {
             ? `thought:${item.text}`
             : item.type === "progress"
               ? `progress:${item.text}`
-              : `status:${item.data.id}`,
+              : item.type === "status"
+                ? `status:${item.data.id}`
+                : `model:${item.route.model}`,
       ),
       [
         "thought:Planning the lookup.",
         "tool:tool-1",
-        "thought:Reading the store record.",
         "thought:Checking the result.",
         "tool:tool-2",
       ],
@@ -551,9 +550,11 @@ describe("assistantActivityItems", () => {
             ? item.text
             : item.type === "progress"
               ? `progress:${item.text}`
-              : `status:${item.data.id}`,
+              : item.type === "status"
+                ? `status:${item.data.id}`
+                : `model:${item.route.model}`,
       ),
-      ["tool:genie-1", "First thought.\n\nSecond thought."],
+      ["tool:genie-1"],
     );
   });
 
@@ -633,9 +634,54 @@ describe("assistantActivityItems", () => {
             ? `thought:${item.text}`
             : item.type === "progress"
               ? `progress:${item.text}`
-              : `status:${item.data.id}`,
+              : item.type === "status"
+                ? `status:${item.data.id}`
+                : `model:${item.route.model}`,
       ),
-      ["tool:genie-1", "thought:I'm pulling the latest complete reporting week."],
+      ["tool:genie-1"],
     );
   });
+});
+
+it("updates the actual selected route in place without inventing a requested-model event", () => {
+  const items = assistantActivityItems(
+    [
+      { type: "data-model-route", data: { requestedModel: "auto" } },
+      { type: "data-model-route", data: { model: "first", selection: "explicit", runId: "run" } },
+      { type: "reasoning", text: "Native **Markdown**\n\n- Preserved", state: "streaming" },
+      {
+        type: "data-model-route",
+        data: { model: "resolved", selection: "fallback", runId: "run" },
+      },
+    ],
+    [],
+  );
+  assert.deepEqual(
+    items.map((item) => item.type),
+    ["model", "thought"],
+  );
+  assert.equal(items[0]?.type === "model" && items[0].route.model, "resolved");
+  assert.equal(items[1]?.type === "thought" && items[1].text, "Native **Markdown**\n\n- Preserved");
+});
+
+it("ends automatic explicit thinking disclosure when answer text begins", () => {
+  const items = assistantActivityItems(
+    [
+      {
+        type: AGENT_STATUS_PART_TYPE,
+        data: {
+          id: "thought",
+          label: "Thinking",
+          status: "running",
+          detail: "Check the source.",
+          presentation: { kind: "thinking" },
+        },
+      },
+      { type: "text", text: "Here is the answer." },
+    ],
+    [],
+  );
+  const html = renderToStaticMarkup(createElement(AssistantActivity, { items, status: "running" }));
+  assert.doesNotMatch(html, /Check the source/);
+  assert.ok(items[0]?.type === "status" && items[0].answerStarted);
 });

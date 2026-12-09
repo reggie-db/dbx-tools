@@ -1,20 +1,17 @@
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  Spinner,
-} from "@databricks/appkit-ui/react";
+import { toModelDisplayName } from "@dbx-tools/shared-model";
 import {
   Activity,
   type ActivityItem,
   type ActivityPresentation,
   type ActivityStatus,
 } from "@dbx-tools/ui/react";
-import { ChevronDownIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Settings2Icon, MessageSquareIcon, RouteIcon } from "lucide-react";
+import { useMemo } from "react";
+import { useActivityTiming } from "./_activity-timing.ts";
 import type { AssistantActivityItem } from "./_assistant-activity.ts";
+import { thoughtActivityItem } from "./_thought-activity.tsx";
 import { ToolMarkdown } from "./markdown.tsx";
-import { toolActivityItem } from "./tool-pill.tsx";
+import { activitySemanticIcon, toolActivityItem } from "./tool-pill.tsx";
 import type { ChatViewProps } from "./types.ts";
 
 /** Present one assistant turn's native tools and reasoning through the shared activity component. */
@@ -22,22 +19,95 @@ export function AssistantActivity({
   items,
   status,
   presentation,
-  expandReasoning = false,
+  expandReasoning = "auto",
 }: {
   items: AssistantActivityItem[];
   status: ActivityStatus;
   presentation?: ActivityPresentation;
   expandReasoning?: ChatViewProps["expandReasoning"];
 }) {
+  const observations = useMemo(
+    () =>
+      items.map((item) => ({
+        id: item.key,
+        running:
+          item.type === "thought"
+            ? item.streaming === true && !item.answerStarted
+            : item.type === "status"
+              ? item.data.status === "running" && !item.answerStarted
+              : item.type === "tool" && item.event.status === "running",
+        execution:
+          item.type === "thought" ||
+          item.type === "status" ||
+          (item.type === "tool" &&
+            Boolean(
+              item.event.progress?.some(
+                (part) =>
+                  part.type === "started" ||
+                  (part.type === "tool_status" &&
+                    part.status === "running" &&
+                    part.presentation?.phase !== "before"),
+              ),
+            )),
+      })),
+    [items],
+  );
+  const timing = useActivityTiming(observations, status === "running");
   if (!items.length) return null;
-  const reasoning = items.filter((item) => item.type === "thought");
-  const operations = items.filter((item) => item.type !== "thought");
-  const activity = operations.map((item): ActivityItem => {
-    if (item.type === "tool") return toolActivityItem(item.event);
-    if (item.type === "status") {
+  const activity = items.map((item): ActivityItem => {
+    const duration = timing.duration(item.key);
+    const timer = timing.elapsed(item.key);
+    if (item.type === "model") {
       return {
         id: item.key,
         kind: "event",
+        title: `Selected ${toModelDisplayName(item.route.model)}`,
+        status: "complete",
+        icon: <RouteIcon aria-hidden="true" />,
+      };
+    }
+    if (item.type === "thought") {
+      const thought = thoughtActivityItem(item.key, item, status, expandReasoning, duration);
+      return { ...thought, elapsed: thought.status === "running" ? timer : undefined };
+    }
+    if (item.type === "tool") {
+      const event =
+        item.event.status === "running" && status !== "running"
+          ? {
+              ...item.event,
+              status: status === "error" ? ("error" as const) : ("cancelled" as const),
+            }
+          : item.event;
+      return {
+        ...toolActivityItem(event, expandReasoning),
+        elapsed: timer,
+      };
+    }
+    if (item.type === "status") {
+      const semantic = item.data.presentation;
+      if (semantic?.kind === "thinking" || semantic?.kind === "reasoning") {
+        const thought = thoughtActivityItem(
+          item.key,
+          {
+            variant: semantic.kind,
+            text: item.data.detail ?? "",
+            streaming: item.data.status === "running",
+            answerStarted: item.answerStarted,
+            terminalStatus:
+              item.data.status === "error" || item.data.status === "cancelled"
+                ? item.data.status
+                : undefined,
+          },
+          status === "running" ? item.data.status : status,
+          expandReasoning,
+          duration,
+        );
+        return { ...thought, elapsed: thought.status === "running" ? timer : undefined };
+      }
+      return {
+        id: item.key,
+        kind: "event",
+        icon: semantic ? activitySemanticIcon(semantic.kind) : <Settings2Icon aria-hidden="true" />,
         title: item.data.label,
         status:
           item.data.status === "running" && status !== "running"
@@ -45,6 +115,7 @@ export function AssistantActivity({
               ? "error"
               : "cancelled"
             : item.data.status,
+        elapsed: timer,
         headline: item.data.detail,
         description: item.data.detail,
       };
@@ -53,6 +124,7 @@ export function AssistantActivity({
       id: item.key,
       kind: "event",
       title: "Progress update",
+      icon: <MessageSquareIcon aria-hidden="true" />,
       status: "complete",
       headline: item.text,
       renderDetails: () => (
@@ -68,82 +140,18 @@ export function AssistantActivity({
     0,
   );
   return (
-    <>
-      {activity.length > 0 ? (
-        <Activity
-          items={activity}
-          status={status}
-          presentation={presentation}
-          label={
-            status === "running"
-              ? (latestRunning?.title ?? "Activity")
-              : status === "error"
-                ? "Response interrupted"
-                : "Activity"
-          }
-          eventCount={eventCount || undefined}
-        />
-      ) : null}
-      {reasoning.length > 0 ? (
-        <InlineReasoning
-          items={reasoning}
-          expandReasoning={expandReasoning}
-          active={status === "running"}
-        />
-      ) : null}
-    </>
-  );
-}
-
-/** Native reasoning follows operations and remains independently collapsible. */
-function InlineReasoning({
-  items,
-  expandReasoning,
-  active,
-}: {
-  expandReasoning: ChatViewProps["expandReasoning"];
-  active: boolean;
-  items: Extract<AssistantActivityItem, { type: "thought" }>[];
-}) {
-  const latest = [...items].reverse().find((item) => item.streaming !== undefined);
-  const answerStarted = latest?.answerStarted === true;
-  const streaming = active && latest?.streaming === true && !answerStarted;
-  const [open, setOpen] = useState(
-    expandReasoning === true || (expandReasoning === "auto" && streaming),
-  );
-  useEffect(() => {
-    if (expandReasoning === "auto") {
-      if (answerStarted) setOpen(false);
-      else if (streaming) setOpen(true);
-    }
-  }, [expandReasoning, streaming, answerStarted]);
-  useEffect(() => {
-    if (expandReasoning !== "auto") setOpen(expandReasoning === true);
-  }, [expandReasoning]);
-  return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className="min-w-0 text-sm text-muted-foreground"
-    >
-      <CollapsibleTrigger
-        className="flex min-h-8 items-center gap-1.5 rounded-sm px-1 text-xs hover:text-foreground"
-        aria-label={`${open ? "Collapse" : "Expand"} reasoning`}
-      >
-        {streaming ? <Spinner className="size-3" aria-label="Streaming reasoning" /> : null}
-        <span>Reasoning</span>
-        <ChevronDownIcon
-          className={`size-3 transition-transform ${open ? "rotate-180" : ""}`}
-          aria-hidden
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="max-h-80 overflow-y-auto border-l-2 border-border pl-3 italic">
-          {items.map((item) => (
-            <ToolMarkdown key={item.key}>{item.text}</ToolMarkdown>
-          ))}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+    <Activity
+      items={activity}
+      status={status}
+      presentation={presentation}
+      label={
+        status === "running"
+          ? (latestRunning?.title ?? "Activity")
+          : status === "error"
+            ? "Response interrupted"
+            : "Activity"
+      }
+      eventCount={eventCount || undefined}
+    />
   );
 }

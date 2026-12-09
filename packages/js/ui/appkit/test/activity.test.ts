@@ -13,7 +13,7 @@ const events = (count: number): ActivityItem[] =>
   }));
 
 describe("Activity", () => {
-  for (const presentation of ["expanded", "separate"] as const) {
+  for (const presentation of ["expanded"] as const) {
     it(`animates running children and leaves queued children static in ${presentation} activity`, () => {
       const html = renderToStaticMarkup(
         createElement(Activity, {
@@ -38,8 +38,8 @@ describe("Activity", () => {
       );
       const icons = html.match(/<svg\b[^>]*data-slot="activity-icon"[^>]*>/g) ?? [];
       const running = icons.filter((icon) => icon.includes('data-status="running"'));
-      assert.equal(running.length, 3);
-      for (const icon of running) {
+      assert.equal(running.filter((icon) => icon.includes('data-spinning="true"')).length, 2);
+      for (const icon of running.filter((icon) => icon.includes('data-spinning="true"'))) {
         assert.match(icon, /lucide-loader-circle/);
         assert.match(icon, /data-spinning="true"/);
       }
@@ -133,7 +133,7 @@ describe("Activity", () => {
             kind: "call",
             title: "Fetch",
             status: "complete",
-            getChildren: () => [
+            getChildren: (): ActivityItem[] => [
               {
                 id: "log",
                 kind: "event",
@@ -153,7 +153,8 @@ describe("Activity", () => {
       }),
     );
     assert.equal(enumerations, 0);
-    assert.match(html, />Events/);
+    assert.match(html, />Fetch/);
+    assert.doesNotMatch(html, />Events</);
     assert.doesNotMatch(html, /Event 99999/);
   });
 
@@ -297,7 +298,7 @@ describe("Activity", () => {
     assert.doesNotMatch(html, /data-slot="activity-chevron"/);
   });
 
-  for (const presentation of ["compact", "expanded", "separate"] as const) {
+  for (const presentation of ["compact", "expanded"] as const) {
     it(`does not add a one-row disclosure for a lone ${presentation} status`, () => {
       const html = renderToStaticMarkup(
         createElement(Activity, {
@@ -324,7 +325,8 @@ describe("Activity", () => {
     });
   }
 
-  it("opens a sole operation directly to its payload rather than a second disclosure", () => {
+  it("retains row headers and lazy payloads for singleton operations", () => {
+    let mounts = 0;
     const html = renderToStaticMarkup(
       createElement(Activity, {
         items: [
@@ -333,7 +335,10 @@ describe("Activity", () => {
             kind: "call",
             title: "Run query",
             status: "complete",
-            renderDetails: () => "Query result",
+            renderDetails: () => {
+              mounts++;
+              return "Query result";
+            },
           },
         ],
         status: "complete",
@@ -341,11 +346,12 @@ describe("Activity", () => {
         presentation: "expanded",
       }),
     );
-    assert.match(html, /Query result/);
-    assert.doesNotMatch(html, /data-slot="activity-row"/);
+    assert.match(html, /data-slot="activity-row"/);
+    assert.match(html, /Expand all activity details/);
+    assert.equal(mounts, 0);
   });
 
-  it("skips intermediate single-child groups on the way to the details", () => {
+  it("keeps nested row headers without eagerly mounting single-child payloads", () => {
     const html = renderToStaticMarkup(
       createElement(Activity, {
         items: [
@@ -354,21 +360,14 @@ describe("Activity", () => {
             kind: "call",
             title: "Research",
             status: "complete",
+            defaultOpen: true,
             children: [
               {
                 id: "step",
                 kind: "call",
                 title: "Read page",
                 status: "complete",
-                children: [
-                  {
-                    id: "result",
-                    kind: "event",
-                    title: "Read page",
-                    status: "complete",
-                    renderDetails: () => "Official page content",
-                  },
-                ],
+                renderDetails: () => "Official page content",
               },
             ],
           },
@@ -378,19 +377,21 @@ describe("Activity", () => {
         presentation: "expanded",
       }),
     );
-    assert.match(html, /Official page content/);
-    assert.doesNotMatch(html, /data-slot="activity-row"/);
+    assert.match(html, />Read page</);
+    assert.doesNotMatch(html, /Official page content/);
+    assert.equal((html.match(/data-slot="activity-row"/g) ?? []).length, 2);
   });
 
-  it("separates thoughts from calls while preserving full reasoning on demand", () => {
+  it("retains thought and call order in the same recursive list", () => {
     const html = renderToStaticMarkup(
       createElement(Activity, {
         items: [
           {
             id: "thought",
             kind: "thought",
-            title: "Thoughts",
-            status: "complete",
+            title: "Thinking",
+            status: "running",
+            defaultOpen: true,
             renderDetails: () => "Compare official sources.",
           },
           {
@@ -402,14 +403,12 @@ describe("Activity", () => {
           },
         ],
         status: "running",
-        label: "Web search",
-        presentation: "separate",
+        label: "Activity",
       }),
     );
-    assert.match(html, /aria-label="Thoughts"/);
-    assert.match(html, /aria-label="Calls and events"/);
     assert.match(html, /Compare official sources/);
-    assert.doesNotMatch(html, /Private payload/);
+    assert.ok(html.indexOf('data-kind="thought"') < html.indexOf('data-kind="call"'));
+    assert.doesNotMatch(html, /Calls and events|Private payload/);
   });
 
   it("omits inactive empty activity", () => {
@@ -424,4 +423,48 @@ describe("Activity", () => {
       "",
     );
   });
+});
+
+it("retains semantic icons, timer accessibility, and native error precedence", () => {
+  for (const status of ["running", "pending", "complete", "error"] as const) {
+    const html = renderToStaticMarkup(
+      createElement(Activity, {
+        items: [
+          {
+            id: "semantic",
+            kind: "call",
+            title: "Operation",
+            status,
+            icon: createElement("span", { "data-semantic": true }, "Icon"),
+            elapsed: "3s",
+          },
+        ],
+        status,
+        label: "Operation",
+        presentation: "expanded",
+      }),
+    );
+    // A terminal error replaces the supplied icon rather than looking successful.
+    assert.equal(html.includes('data-semantic="true"'), status !== "error");
+    assert.equal(html.includes('data-pulsing="true"'), status === "running");
+  }
+  const html = renderToStaticMarkup(
+    createElement(Activity, {
+      items: [
+        {
+          id: "timed",
+          kind: "call",
+          title: "Call",
+          status: "running",
+          elapsed: "3s",
+          renderDetails: () => "Details",
+        },
+      ],
+      status: "running",
+      label: "Activity",
+      presentation: "expanded",
+    }),
+  );
+  assert.match(html, /data-slot="activity-time" aria-hidden="true">3s/);
+  assert.doesNotMatch(html.match(/role="status"[^]*?<\/span>/)?.[0] ?? "", /3s/);
 });

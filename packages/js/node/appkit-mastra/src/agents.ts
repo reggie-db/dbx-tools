@@ -66,6 +66,7 @@ import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty
 import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
 import { stepBudgetOptions } from "./_step-budget.ts";
 import { withMastraSpan } from "./_telemetry.ts";
+import { buildToolPresentationProcessor } from "./_tool-presentation.ts";
 import {
   bindDatabricksWorkspaceContext,
   databricksWorkspace,
@@ -1216,6 +1217,7 @@ export async function buildAgents(opts: {
       ],
       maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
       outputProcessors: [
+        buildToolPresentationProcessor(log),
         buildTraceMessageProcessor(),
         modelUsageProcessor,
         emptyAnswerRetryProcessor(log),

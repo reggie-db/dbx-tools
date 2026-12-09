@@ -222,10 +222,12 @@ Emit user-visible lifecycle updates through the shared agent-status event contra
 Producers own readable labels and pertinent details; renderers must not maintain
 service-specific label maps. Distinguish native reasoning from ordinary text:
 pre-tool text may be shown as a progress update, never relabeled as reasoning
-based on its wording. Render native reasoning in one block after events. Default
-`expandReasoning` to false; true initially expands it, and `auto` opens streaming
-reasoning then collapses when answer text begins. Show its native streaming state
-with a spinner. Keep expanded activity and payload rendering lazy and bounded.
+based on its wording. Render native reasoning and explicitly typed thinking inline
+in native event order through the shared recursive Activity owner. Default
+`expandReasoning` to auto: active thoughts open and collapse at native completion
+or answer start. Explicit false/true remain available; manual row and root choices
+take precedence over automatic disclosure. Use semantic icons with reduced-motion
+safe running indicators. Keep expanded activity and payload rendering lazy and bounded.
 Keep final model/metric and action footers hidden while a turn is submitted,
 streaming or finishing, including earlier assistant segments in that turn.
 Show only a necessary response-in-progress indicator until the turn settles.

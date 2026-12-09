@@ -6,6 +6,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   boundedToolPayload,
+  genieActivityItems,
+  isEmptyToolObject,
+  ToolCallDetails,
   toolActivityItem,
   formatRawToolPayload,
   humanizeToolName,
@@ -368,4 +371,155 @@ describe("streaming web-search progress", () => {
     assert.equal(webSearchQueryLabel(current!), "Databricks MCP");
     assert.equal(webSearchResultLabel(current!), "1 result");
   });
+});
+
+describe("native nested Genie projection", () => {
+  it("reconciles repeated native snapshots in place with updated SQL and preserved Markdown", async () => {
+    const { genieSnapshotEvent } = await import("./fixtures/genie-events.ts");
+    const event = genieSnapshotEvent();
+    assert.equal(event.progress?.length, 19);
+    const children = genieActivityItems(event, true);
+    assert.equal(children.length, 3);
+    assert.deepEqual(
+      children.map((child) => child.title),
+      ["Thought", "Query", "Result"],
+    );
+    const html = children
+      .map((child) => renderToStaticMarkup(createElement("div", {}, child.renderDetails?.())))
+      .join("");
+    assert.equal((html.match(/Check/g) ?? []).length, 1);
+    assert.match(html, /data-streamdown="strong">orders<\/span>/);
+    assert.match(html, /select 2 as total/);
+    assert.doesNotMatch(html, /select 1 as total/);
+    assert.equal(toolActivityItem(event).title, "How many orders?");
+    assert.equal(toolActivityItem(event).getChildren?.().length, 3);
+  });
+  it("scopes reused ids and anonymous positional artifacts to their own native message", async () => {
+    const { genieMessage } = await import("./fixtures/genie-events.ts");
+    const first = genieMessage("first");
+    const second = genieMessage("second");
+    for (const message of [first, second]) {
+      for (const attachment of message.attachments ?? []) delete attachment.attachment_id;
+    }
+    const event = {
+      id: "call",
+      toolName: "ask_genie",
+      status: "done" as const,
+      progress: [first, second, first, second].map((message) => ({
+        type: "message" as const,
+        space_id: "space-1",
+        message_id: message.message_id,
+        message,
+      })),
+    };
+    const children = genieActivityItems(event);
+    assert.equal(children.length, 6);
+    assert.equal(new Set(children.map((child) => child.id)).size, 6);
+  });
+  it("terminates inner thinking before the outer tool completes and retains failed/cancelled snapshots", async () => {
+    const { genieMessage } = await import("./fixtures/genie-events.ts");
+    for (const status of ["COMPLETED", "FAILED", "CANCELLED"] as const) {
+      const children = genieActivityItems({
+        id: "call",
+        toolName: "ask_genie",
+        status: "running",
+        output: { message: genieMessage("first", status) },
+      });
+      assert.ok(children.every((child) => child.status !== "running"));
+      if (status !== "COMPLETED") {
+        assert.ok(
+          children.some((child) => child.status === (status === "FAILED" ? "error" : "cancelled")),
+        );
+      }
+    }
+  });
+  it("recovers output-only history without creating a second top-level thought", async () => {
+    const { genieMessage } = await import("./fixtures/genie-events.ts");
+    assert.equal(
+      genieActivityItems({
+        id: "call",
+        toolName: "ask_genie",
+        status: "done",
+        output: { message: genieMessage() },
+      }).length,
+      3,
+    );
+  });
+});
+
+describe("minimal payload sections", () => {
+  it("distinguishes real empty objects from all other empty-looking values", () => {
+    assert.equal(isEmptyToolObject({}), true);
+    for (const value of [undefined, null, [], "", "{}", 0]) {
+      assert.equal(isEmptyToolObject(value), false);
+    }
+    const html = renderToStaticMarkup(
+      createElement(ToolCallDetails, {
+        event: { id: "a", toolName: "native", status: "done", input: {}, output: {} },
+      }),
+    );
+    assert.match(html, />Request</);
+    assert.match(html, />Empty response</);
+    assert.doesNotMatch(html, /table|tablist|Show raw JSON/);
+    const pending = renderToStaticMarkup(
+      createElement(ToolCallDetails, {
+        event: { id: "a", toolName: "native", status: "running", input: {} },
+      }),
+    );
+    assert.doesNotMatch(pending, /Empty response/);
+  });
+  it("keeps raw native Genie output explicitly inspectable without another formatted tree", async () => {
+    const { genieMessage } = await import("./fixtures/genie-events.ts");
+    const html = renderToStaticMarkup(
+      createElement(ToolCallDetails, {
+        rawOutput: true,
+        event: {
+          id: "a",
+          toolName: "ask_genie",
+          status: "done",
+          output: { message: genieMessage() },
+        },
+      }),
+    );
+    assert.match(html, /Show structured value/);
+    assert.doesNotMatch(html, /data-streamdown="strong">orders<\/span>/);
+  });
+});
+
+it("waits for native completion before showing after labels and preserves custom live updates", () => {
+  const progress = [
+    {
+      type: "tool_status" as const,
+      status: "presentation",
+      message: "Load Tool",
+      presentation: { kind: "tool" as const, phase: "before" as const, label: "Load Tool" },
+    },
+    {
+      type: "tool_status" as const,
+      status: "presentation",
+      message: "Loaded 2 tools",
+      presentation: { kind: "tool" as const, phase: "after" as const, label: "Loaded 2 tools" },
+    },
+  ];
+  assert.equal(
+    toolActivityItem({ id: "load", toolName: "load_tool", status: "running", progress }).title,
+    "Load Tool",
+  );
+  assert.equal(
+    toolActivityItem({ id: "load", toolName: "load_tool", status: "done", progress }).title,
+    "Loaded 2 tools",
+  );
+  assert.equal(
+    toolActivityItem({ id: "load", toolName: "load_tool", status: "cancelled", progress }).title,
+    "Load Tool",
+  );
+  const custom = progress.map((part) => ({
+    ...part,
+    presentation: { ...part.presentation, phase: undefined },
+  }));
+  assert.equal(
+    toolActivityItem({ id: "custom", toolName: "custom", status: "running", progress: custom })
+      .title,
+    "Loaded 2 tools",
+  );
 });

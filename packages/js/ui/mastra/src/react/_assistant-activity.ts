@@ -1,20 +1,23 @@
 import {
   AGENT_STATUS_PART_TYPE,
   AgentStatusPartDataSchema,
+  MODEL_ROUTE_PART_TYPE,
   type AgentStatusPartData,
 } from "@dbx-tools/shared-mastra";
 import { isToolUIPart, type UIMessage } from "ai";
 
+import type { ThoughtSource } from "./_thought-activity.tsx";
+import { selectedModelRoute } from "./selected-model-pill.tsx";
 import type { ToolEvent } from "./types.ts";
 import { lastToolPartIndex } from "../support/message-text.ts";
-import { compactReasoningText, toolReasoningSections } from "../support/tool-events.ts";
 
 /** One ordered activity entry rendered before an assistant's answer text. */
 export type AssistantActivityItem =
   | { type: "tool"; key: string; event: ToolEvent }
-  | { type: "thought"; key: string; text: string; streaming?: boolean; answerStarted?: boolean }
+  | ({ type: "thought"; key: string } & ThoughtSource)
+  | { type: "model"; key: string; route: NonNullable<ReturnType<typeof selectedModelRoute>> }
   | { type: "progress"; key: string; text: string }
-  | { type: "status"; key: string; data: AgentStatusPartData };
+  | { type: "status"; key: string; data: AgentStatusPartData; answerStarted?: boolean };
 
 /** Preserve model reasoning and tool progress in the order they reached the message. */
 export const assistantActivityItems = (
@@ -25,19 +28,28 @@ export const assistantActivityItems = (
   const renderedEventIds = new Set<string>();
   const items: AssistantActivityItem[] = [];
   const statusById = new Map<string, Extract<AssistantActivityItem, { type: "status" }>>();
+  let modelItem: Extract<AssistantActivityItem, { type: "model" }> | undefined;
   const lastTool = lastToolPartIndex(parts);
 
   const appendTool = (event: ToolEvent) => {
     if (renderedEventIds.has(event.id)) return;
     renderedEventIds.add(event.id);
     items.push({ type: "tool", key: `tool-${event.id}`, event });
-    const thoughts = toolReasoningSections(event);
-    if (thoughts.length > 0) {
-      items.push({ type: "thought", key: `thought-${event.id}`, text: thoughts.join("\n\n") });
-    }
   };
 
   for (const [index, part] of parts.entries()) {
+    if (part.type === MODEL_ROUTE_PART_TYPE) {
+      const route = selectedModelRoute({ parts: [part] });
+      if (route) {
+        if (modelItem) {
+          modelItem.route = route;
+        } else {
+          modelItem = { type: "model", key: `model-${route.runId ?? "selected"}`, route };
+          items.push(modelItem);
+        }
+      }
+      continue;
+    }
     if (part.type === AGENT_STATUS_PART_TYPE) {
       const parsed = AgentStatusPartDataSchema.safeParse(part.data);
       if (!parsed.success) continue;
@@ -56,11 +68,12 @@ export const assistantActivityItems = (
       continue;
     }
     if (part.type === "reasoning") {
-      const text = compactReasoningText(part.text);
+      const text = part.text.trim();
       if (text || part.state === "streaming") {
         items.push({
           type: "thought",
           key: `reasoning-${index}`,
+          variant: "reasoning",
           text,
           streaming: part.state === "streaming",
           answerStarted: parts
@@ -71,7 +84,7 @@ export const assistantActivityItems = (
       continue;
     }
     if (part.type === "text" && index < lastTool) {
-      const text = compactReasoningText(part.text);
+      const text = part.text.trim();
       if (text) items.push({ type: "progress", key: `progress-${index}`, text });
       continue;
     }
@@ -80,6 +93,17 @@ export const assistantActivityItems = (
     if (event) appendTool(event);
   }
 
+  const answerStarted = parts
+    .slice(lastTool + 1)
+    .some((part) => part.type === "text" && part.text.trim().length > 0);
+  for (const item of items) {
+    if (
+      item.type === "status" &&
+      (item.data.presentation?.kind === "thinking" || item.data.presentation?.kind === "reasoning")
+    ) {
+      item.answerStarted = answerStarted;
+    }
+  }
   for (const event of events) appendTool(event);
   return items;
 };

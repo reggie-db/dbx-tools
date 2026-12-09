@@ -30,10 +30,11 @@ import type { ToolExecutionContext } from "@mastra/core/tools";
  */
 export async function safeWriteProgress(
   log: Logger,
-  writer: ToolExecutionContext["writer"],
+  writer: Pick<NonNullable<ToolExecutionContext["writer"]>, "custom"> | undefined,
   toolCallId: string | undefined,
   event: ToolProgressEvent,
   context: Record<string, unknown> = {},
+  partId?: string,
 ): Promise<void> {
   if (!writer || !toolCallId) {
     log.debug("writer:no-writer", context);
@@ -43,6 +44,7 @@ export async function safeWriteProgress(
     await writer.custom({
       type: event.type === "tool_status" ? TOOL_PROGRESS_PART_TYPE : GENIE_PROGRESS_PART_TYPE,
       data: { toolCallId, event },
+      ...(partId ? { id: partId } : {}),
     });
     log.debug("writer:ok", context);
   } catch (err) {

@@ -2,12 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { UIMessage } from "ai";
 
-import {
-  genieOutputReasoningSections,
-  genieReasoningText,
-  mergeToolEvents,
-  toolEventsFromParts,
-} from "../src/support/tool-events.ts";
+import { mergeToolEvents, toolEventsFromParts } from "../src/support/tool-events.ts";
 
 describe("native persisted tool events", () => {
   it("retains a presentation reference in historical tool output", () => {
@@ -221,14 +216,14 @@ describe("native persisted tool events", () => {
     );
   });
 
-  it("settles running tools as done when the assistant turn finishes", () => {
+  it("cancels unfinished tools rather than claiming success when the assistant turn finishes", () => {
     assert.deepEqual(
       mergeToolEvents(
         [{ id: "tool-running", toolName: "web_fetch", status: "running" }],
         undefined,
         "done",
       ),
-      [{ id: "tool-running", toolName: "web_fetch", status: "done" }],
+      [{ id: "tool-running", toolName: "web_fetch", status: "cancelled" }],
     );
   });
 
@@ -267,177 +262,6 @@ describe("native persisted tool events", () => {
           output: { skills: [] },
         },
       ],
-    );
-  });
-
-  it("collects Genie thinking for the assistant reasoning panel", () => {
-    assert.equal(
-      genieReasoningText([
-        {
-          id: "tool-1",
-          toolName: "ask_genie",
-          status: "running",
-          progress: [
-            {
-              type: "thinking",
-              space_id: "space-1",
-              conversation_id: "conversation-1",
-              message_id: "message-1",
-              attachment_id: "attachment-1",
-              thought_type: "THOUGHT_TYPE_DESCRIPTION",
-              text: "Finding the relevant sales data.",
-            },
-            {
-              type: "status",
-              space_id: "space-1",
-              conversation_id: "conversation-1",
-              message_id: "message-1",
-              status: "EXECUTING_QUERY",
-            },
-            {
-              type: "text",
-              space_id: "space-1",
-              conversation_id: "conversation-1",
-              message_id: "message-1",
-              attachment_id: "answer-1",
-              text: "Final intermediate answer.\n\n| store | sales |\n| --- | --- |\n| 1003 | 9407 |",
-            },
-            {
-              type: "thinking",
-              space_id: "space-1",
-              conversation_id: "conversation-1",
-              message_id: "message-1",
-              attachment_id: "attachment-1",
-              thought_type: "THOUGHT_TYPE_STEPS",
-              text: "Comparing the current period with last quarter.",
-            },
-          ],
-        },
-      ]),
-      "Finding the relevant sales data.\nComparing the current period with last quarter.",
-    );
-  });
-
-  it("recovers reasoning from completed Genie message attachments", () => {
-    assert.deepEqual(
-      genieOutputReasoningSections({
-        message: {
-          id: "message-1",
-          message_id: "message-1",
-          space_id: "space-1",
-          conversation_id: "conversation-1",
-          content: "What were inside sales this week?",
-          status: "COMPLETED",
-          attachments: [
-            {
-              attachment_id: "query-1",
-              attachment_type: "query",
-              query: {
-                id: "query-1",
-                thoughts: [
-                  {
-                    thought_type: "THOUGHT_TYPE_STEPS",
-                    content:
-                      "I'm pulling Inside Sales PSPW for the current reporting week, which is the latest complete week in the data.",
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      }),
-      [
-        "I'm pulling Inside Sales PSPW for the current reporting week, which is the latest complete week in the data.",
-      ],
-    );
-  });
-
-  it("does not repeat reasoning present in both the live stream and completed output", () => {
-    assert.equal(
-      genieReasoningText([
-        {
-          id: "tool-1",
-          toolName: "ask_genie",
-          status: "done",
-          progress: [
-            {
-              type: "thinking",
-              space_id: "space-1",
-              thought_type: "THOUGHT_TYPE_STEPS",
-              text: "Checking the latest complete week.",
-            },
-          ],
-          output: {
-            message: {
-              id: "message-1",
-              space_id: "space-1",
-              content: "What were inside sales this week?",
-              status: "COMPLETED",
-              attachments: [
-                {
-                  query: {
-                    thoughts: [
-                      {
-                        thought_type: "THOUGHT_TYPE_STEPS",
-                        content: "Checking the latest complete week.",
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-          },
-        },
-      ]),
-      "Checking the latest complete week.",
-    );
-  });
-
-  it("drops markdown tables from Genie thinking text", () => {
-    assert.equal(
-      genieReasoningText([
-        {
-          id: "tool-1",
-          toolName: "ask_genie",
-          status: "running",
-          progress: [
-            {
-              type: "thinking",
-              space_id: "space-1",
-              thought_type: "THOUGHT_TYPE_STEPS",
-              text: "Sampling the view.\n\n| store | sales |\n| --- | --- |\n| 1003 | 9407 |\n\nBeer leads.",
-            },
-          ],
-        },
-      ]),
-      "Sampling the view. Beer leads.",
-    );
-  });
-
-  it("removes blank lines and keeps distinct thoughts compact", () => {
-    assert.equal(
-      genieReasoningText([
-        {
-          id: "tool-1",
-          toolName: "ask_genie",
-          status: "running",
-          progress: [
-            {
-              type: "thinking",
-              space_id: "space-1",
-              thought_type: "THOUGHT_TYPE_STEPS",
-              text: "First sentence.\n\n   \nSecond sentence.",
-            },
-            {
-              type: "thinking",
-              space_id: "space-1",
-              thought_type: "THOUGHT_TYPE_STEPS",
-              text: "\n\nAnother thought.\n",
-            },
-          ],
-        },
-      ]),
-      "First sentence. Second sentence.\nAnother thought.",
     );
   });
 });

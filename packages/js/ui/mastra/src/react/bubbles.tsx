@@ -241,7 +241,7 @@ const ToolApprovalCard = ({
   };
 
   return (
-    <div className="not-prose my-2 rounded-md border border-warning/40 bg-warning/5 p-3">
+    <div className="not-prose mb-2 mt-1 rounded-md border border-warning/40 bg-warning/5 p-3">
       <div
         className="flex items-center gap-2 text-xs font-medium text-warning"
         aria-busy={summaryLoading}

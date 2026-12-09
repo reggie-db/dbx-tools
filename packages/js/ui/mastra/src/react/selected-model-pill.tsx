@@ -97,6 +97,8 @@ export interface ChatMetricFormatOptions {
   readonly includeUnit?: boolean;
   /** Put a space before duration units. Defaults to false. */
   readonly spacedDuration?: boolean;
+  /** Decimal places for seconds. Defaults to one; zero provides compact event timers. */
+  readonly durationPrecision?: number;
 }
 
 /** Format one chat metric consistently across per-turn and aggregate displays. */
@@ -114,7 +116,7 @@ export function formatChatMetricValue(
     const space = options.spacedDuration ? " " : "";
     return value < 1_000
       ? `${Math.round(value)}${space}ms`
-      : `${(value / 1_000).toFixed(1)}${space}s`;
+      : `${(value / 1_000).toFixed(options.durationPrecision ?? 1)}${space}s`;
   }
   if (metric === "dbu") {
     const formatted = value < 0.001 ? value.toFixed(6) : value.toFixed(4);

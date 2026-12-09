@@ -266,7 +266,7 @@
 }
 
 .dbx-activity button:is([data-slot="activity-summary"], [data-slot="activity-row"]) {
-  min-height: 2.5rem;
+  min-height: 2rem;
 }
 
 .dbx-activity button:is([data-slot="activity-summary"], [data-slot="activity-row"]):hover {
@@ -445,6 +445,15 @@
 }
 
 @media (max-width: 480px) {
+  .dbx-activity
+    button:is(
+      [data-slot="activity-row"],
+      [data-slot="activity-summary"],
+      [data-slot="activity-expand-all"]
+    ) {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+  }
   .dbx-activity [data-slot="activity-headline"] ~ [data-slot="activity-meta"] {
     display: none;
   }
@@ -458,7 +467,7 @@
 @keyframes dbx-activity-shimmer {
   0%,
   100% {
-    opacity: 0.55;
+    opacity: 0.42;
   }
   50% {
     opacity: 1;
@@ -468,9 +477,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .dbx-activity [data-slot="activity-icon"][data-spinning="true"] {
     animation: dbx-activity-spin 1.4s linear infinite;
-  }
-  .dbx-activity [data-slot="activity-label"][data-running="true"] {
-    animation: dbx-activity-shimmer 2.4s ease-in-out infinite;
   }
 }
 
@@ -488,5 +494,36 @@
   :root:not(.light) [data-streamdown="code-block-body"] code span,
   :root:not(.light) [data-dbx-highlighted-code] span {
     color: var(--shiki-dark, var(--sdm-c, inherit));
+  }
+}
+
+/* Ordered activity controls share the existing row and status presentation. */
+.dbx-activity [data-slot="activity-header"] {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+.dbx-activity [data-slot="activity-summary"] {
+  flex: 1;
+}
+.dbx-activity [data-slot="activity-expand-all"] {
+  flex: none;
+}
+.dbx-activity [data-slot="activity-icon"] > svg {
+  width: 100%;
+  height: 100%;
+}
+.dbx-activity [data-slot="activity-time"] {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dbx-activity [data-pulsing="true"] {
+    animation: dbx-activity-shimmer var(--activity-pulse-duration, 1750ms) ease-in-out
+      var(--activity-pulse-delay, 0ms) infinite;
   }
 }
