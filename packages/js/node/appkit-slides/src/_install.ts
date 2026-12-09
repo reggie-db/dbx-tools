@@ -179,8 +179,9 @@ export async function provisionSlidesRelease(signal?: AbortSignal): Promise<{
         check: true,
       })
     ).stdout.trim();
-  if (!/^\d+\.\d+\.\d+$/.test(bunVersion))
-    {throw new Error("Cannot determine the Bun runtime version.");}
+  if (!/^\d+\.\d+\.\d+$/.test(bunVersion)) {
+    throw new Error("Cannot determine the Bun runtime version.");
+  }
   const root = join(
     homedir(),
     ".dbx-tools",
@@ -255,8 +256,9 @@ export async function provisionSlidesRelease(signal?: AbortSignal): Promise<{
         try {
           const result = await child;
           signal?.throwIfAborted();
-          if (result.exitCode !== 0)
-            {throw new Error("dbx-slides runtime dependency preparation failed.");}
+          if (result.exitCode !== 0) {
+            throw new Error("dbx-slides runtime dependency preparation failed.");
+          }
         } finally {
           signal?.removeEventListener("abort", abort);
           if (signal?.aborted) await child.shutdown();

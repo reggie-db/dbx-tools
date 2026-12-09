@@ -88,7 +88,9 @@ ${missingReady ? "" : `await writeFile('.runtime-ready.json', JSON.stringify({ s
   if (linkedPrepare) {
     await writeFile(join(root, "outside", "prepare.mjs"), prepare);
     await symlink(join(root, "outside", "prepare.mjs"), join(cwd, "prepare.mjs"));
-  } else {await writeFile(join(cwd, "prepare.mjs"), prepare);}
+  } else {
+    await writeFile(join(cwd, "prepare.mjs"), prepare);
+  }
   if (preparedCache) {
     await mkdir(join(cwd, "node_modules"));
     await writeFile(join(cwd, ".runtime-ready.json"), JSON.stringify({ signature: digest }));
