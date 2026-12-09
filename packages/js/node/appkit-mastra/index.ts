@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-mastra";
-export const PACKAGE_VERSION = "0.11.49";
+export const PACKAGE_VERSION = "0.11.50";
 export * as agents from "./src/agents.ts";
 export * as approvalSummary from "./src/approval-summary.ts";
 export * as chart from "./src/chart.ts";
