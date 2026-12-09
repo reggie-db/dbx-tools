@@ -33,14 +33,17 @@ const service = Bun.serve({
       return new Response(null, { status: 204 });
     }
     if (path === "/editor") {
-      return Response.json({
-        path: new URL(request.url).pathname,
-        user: request.headers.get("x-turboslide-user"),
-        oauthPresent: request.headers.has("authorization"),
-        cookiePresent: request.headers.has("cookie"),
-        forwardedPresent: request.headers.has("x-forwarded-access-token"),
-        hostPresent: request.headers.has("x-forwarded-host"),
-      });
+      return Response.json(
+        {
+          path: new URL(request.url).pathname,
+          user: request.headers.get("x-turboslide-user"),
+          oauthPresent: request.headers.has("authorization"),
+          cookiePresent: request.headers.has("cookie"),
+          forwardedPresent: request.headers.has("x-forwarded-access-token"),
+          hostPresent: request.headers.has("x-forwarded-host"),
+        },
+        { headers: { "x-fixture-pid": String(process.pid) } },
+      );
     }
     return Response.json([deck]);
   },

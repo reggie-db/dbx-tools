@@ -130,6 +130,7 @@ describe("managed slides service", () => {
       ],
     });
     let serviceUrl: string | undefined;
+    let childPid: number | undefined;
     try {
       expect(providerCalls).toBe(0);
       const responses = await Promise.all([
@@ -150,9 +151,14 @@ describe("managed slides service", () => {
       expect(serialized).not.toContain("app-only-password");
       expect(serialized).not.toContain("bearerToken");
       expect((await app.get("/api/slides/mcp")).status).toBe(404);
+      const frame = await app.get(`${SLIDES_HOST_PATH}/editor`);
+      childPid = Number(frame.headers.get("x-fixture-pid"));
+      expect(childPid).toBeGreaterThan(0);
+      expect(() => process.kill(childPid!, 0)).not.toThrow();
     } finally {
       await app.close();
       published.mockRestore();
     }
+    expect(() => process.kill(childPid!, 0)).toThrow();
   });
 });
