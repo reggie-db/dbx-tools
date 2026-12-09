@@ -35,9 +35,14 @@ supplies it to the child through the dbx-slides credential environment variable,
 not command-line arguments or browser configuration. No persistent token file
 is needed in this mode.
 
-The first deck-list request starts the child after AppKit's native server is
-listening. `SlidesHost` loads that list before opening an iframe.
-Concurrent requests share startup. When Lakebase is configured, the child obtains
+The first deck-list or agent MCP request starts the child after AppKit's native
+server is listening. `SlidesHost` loads that list before opening an iframe.
+Concurrent requests share startup, and the MCP provider waits for the native
+dbx-slides `/health` endpoint before returning its endpoint to Mastra. That check
+initializes MCP and discovers its tools before reporting success. Startup probes
+stop after success; application startup never waits for the child.
+
+When Lakebase is configured, the child obtains
 the complete PostgreSQL
 connection from `POST /api/lakebase/connection` using the captured native
 Lakebase provider and app service identity. Requests cannot select a different
@@ -62,28 +67,27 @@ to use a persistent mounted directory. The bundled seed deck is not modified.
 
 ## Let agents use the same decks
 
-`agentTools: "auto"` is the default: managed mode offers `list_decks`,
-`read_deck`, `action_contract`, `read_action`, and `write_action` through the native AppKit
-ToolProvider contract. Mastra automatically inherits tools whose native toolkit
-entries opt into inheritance. No MCP URL or separate CLI process is required.
-Set `agentTools: false` to disable the provider, or `ambientTools: false` on a
-Mastra agent to exclude inherited tools from that agent. Explicit agent tools
-and plugin-level tool overrides take precedence over inherited tools.
+Managed `slides()` automatically supplies its randomly allocated loopback
+Streamable HTTP MCP endpoint to Mastra. Mastra's native `MCPClient` discovers
+all tools and schemas published by the current dbx-slides server for each
+request's trusted application identity. It connects at run time so durable
+turns can reestablish the session after client context is gone. Mastra reuses
+native clients per application user, and its serialized tool definitions are
+cached in bounded process memory for five minutes and hydrated through its
+native API without rediscovery on each turn. The native
+server owns implemented-tool filtering, deck storage, revision checks, and
+resources. No HTTP action-to-tool wrappers or tool catalog are maintained here.
 
-The tools call dbx-slides' native HTTP actions, using the same trusted request
-identity, storage, lazy startup, and teardown as the iframe. The agent reads content and revisions from the native editor document endpoint,
-then reads an action's native contract; dbx-slides still owns input validation,
-revision checks, and mutation behavior. The read tool rejects mutating actions.
-The write tool requires approval, including for edits that remove slides or
-replace text. The model selects a deck id, not a deck directory. User identity comes from
-trusted application middleware, not tool arguments.
-
-Independently managed services do not enable agent tools automatically. Set
-`agentTools: true` only when that service provides the same native HTTP action
-API and trusts the application-supplied identity header. `mcpUrl` controls only
-raw protocol forwarding; it does not control these agent tools. The standalone
-native server does not expose an MCP listener, so managed mode does not invent
-one. Mastra's own MCP export retains its normal read-only/approval policy.
+Read-only MCP tools run directly; every tool not marked read-only requires
+Mastra approval. The native server binds user identity to each MCP session,
+and clients disconnect at application shutdown. Set `agentTools: false`
+to disable automatic discovery or `ambientTools: false` on a Mastra agent to
+omit inherited MCP tools. Independently managed services remain opt-in with
+`agentTools: true` and a compatible native MCP endpoint. `mcpUrl` can override
+the target for an independently managed service; it is unnecessary in managed
+mode. Set `mcpUrl: false` to disable both discovery and the MCP proxy.
+AppKit's `/api/slides/mcp` route forwards raw protocol messages for
+clients that need the same-origin endpoint.
 
 ## Connect an independently managed service
 
@@ -105,7 +109,7 @@ await createApp({
 `serviceUrl` is the browser-reachable URL for the viewer and editor. Query values
 such as `user` are preserved. In external mode it is also the upstream for
 `POST /api/actions/deck.list`. `defaultDeckId` selects a deck when the
-host route has no selection. Raw MCP forwarding is disabled unless `mcpUrl` is explicitly configured.
+host route has no selection. Managed mode forwards MCP automatically; external mode requires `mcpUrl`.
 
 ## Forward native HTTP and MCP requests
 

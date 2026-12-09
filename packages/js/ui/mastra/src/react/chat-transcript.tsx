@@ -226,6 +226,8 @@ type ChatTranscriptProps = {
   onResolveToolApproval: ChatViewProps["onResolveToolApproval"];
   pendingApprovalsByMessage: NonNullable<ChatViewProps["pendingApprovalsByMessage"]>;
   onExportMessage: ChatViewProps["onExportMessage"];
+  onExportRawEvents?: ChatViewProps["onExportRawEvents"];
+  rawEventsByMessage?: ChatViewProps["rawEventsByMessage"];
   feedbackByMessage: NonNullable<ChatViewProps["feedbackByMessage"]>;
   feedbackModes: NonNullable<ChatViewProps["feedbackModes"]>;
   onFeedback: ChatViewProps["onFeedback"];
@@ -254,6 +256,8 @@ export const ChatTranscript = ({
   onResolveToolApproval,
   pendingApprovalsByMessage,
   onExportMessage,
+  onExportRawEvents,
+  rawEventsByMessage = {},
   feedbackByMessage,
   feedbackModes,
   onFeedback,
@@ -445,6 +449,9 @@ export const ChatTranscript = ({
                       metrics={metrics}
                       {...(onExportMessage
                         ? { onExport: (format) => onExportMessage(message, format) }
+                        : {})}
+                      {...(onExportRawEvents && rawEventsByMessage[message.id]?.length
+                        ? { onExportRawEvents: () => onExportRawEvents(message) }
                         : {})}
                       {...(onFeedback && feedbackDestinations.length > 0
                         ? {

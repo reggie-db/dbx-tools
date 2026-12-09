@@ -58,6 +58,7 @@ import { createSkillTools, createWorkspaceTools } from "@mastra/core/workspace";
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
+import { registerMCP } from "./_plugin-mcp.ts";
 import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
 import { stepBudgetOptions } from "./_step-budget.ts";
 import { withMastraSpan } from "./_telemetry.ts";
@@ -505,6 +506,8 @@ export interface BuiltAgents {
    * the HTTP and MCP tool surfaces use the same definitions as the agents.
    */
   ambientTools: MastraTools;
+  /** Close native MCP clients when the owning Mastra application shuts down. */
+  disconnectMcpClients: () => Promise<void>;
 }
 
 /** Builds one optional output processor for a registered Mastra agent. */
@@ -1025,6 +1028,7 @@ export async function buildAgents(opts: {
     };
   }
   const inheritedPluginTools: MastraTools = {};
+  const nativeMcpTools = registerMCP(context);
   for (const plugin of context?.getPlugins().values() ?? []) {
     const provider = plugin as ContextualToolProvider;
     if (typeof provider.toolkit !== "function" || typeof provider.executeAgentTool !== "function") {
@@ -1064,9 +1068,11 @@ export async function buildAgents(opts: {
     const staticTools = def.ambientTools === false ? {} : ambientTools;
     const explicitTools = composeMastraTools(staticTools, configuredTools);
     const tools: MastraAgentTools =
-      def.ambientTools !== false && typeof genieOneTools === "function"
+      def.ambientTools !== false &&
+      (typeof genieOneTools === "function" || nativeMcpTools.available)
         ? async (args) => ({
-            ...(await genieOneTools(args)),
+            ...(await nativeMcpTools.resolve(args.requestContext)),
+            ...(typeof genieOneTools === "function" ? await genieOneTools(args) : {}),
             ...(await resolveMastraTools(explicitTools, args)),
           })
         : explicitTools;
@@ -1207,7 +1213,13 @@ export async function buildAgents(opts: {
   assertApprovalGatedToolsHaveStorage(approvalGatedByAgent, memoryBuilder);
 
   log.info("agents ready", { ids, defaultAgentId });
-  return { agents, defaultAgentId, defaultModels, ambientTools };
+  return {
+    agents,
+    defaultAgentId,
+    defaultModels,
+    ambientTools,
+    disconnectMcpClients: nativeMcpTools.shutdown,
+  };
 }
 
 function workspaceSkillInputProcessors(

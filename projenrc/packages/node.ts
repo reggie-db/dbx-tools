@@ -13,6 +13,7 @@ export const NODE_PACKAGE_SPECS = [
     description: "AppKit slides proxy with an optional managed dbx-slides sidecar",
     workspaceDeps: [
       "appkit",
+      "appkit-mastra",
       "auth-fetch",
       "core",
       "shared-appkit",

@@ -31,6 +31,7 @@ export const SLIDES_SERVICE_PATHS = {
   decks: "/api/actions/deck.list",
   document: "/api/document",
   mcp: "/mcp",
+  health: "/health",
 } as const;
 
 /** The deck-list fields the iframe selector consumes from the native HTTP action. */
@@ -91,6 +92,11 @@ export function slidesServiceMcpUrl(serviceUrl: string | URL, defaultDeckId?: st
   return url;
 }
 
+/** Build the native readiness URL, which succeeds only after MCP initialization and discovery. */
+export function slidesServiceHealthUrl(serviceUrl: string | URL): URL {
+  return slidesServiceUrl(serviceUrl, SLIDES_SERVICE_PATHS.health);
+}
+
 /** Preserve client-supplied MCP query values while keeping configured defaults. */
 export function slidesMcpTargetUrl(target: string | URL, requestUrl?: string): URL {
   const url = new URL(target);
@@ -122,26 +128,5 @@ function slidesServiceUrl(serviceUrl: string | URL, path: string): URL {
   const url = new URL(serviceUrl, "http://slides.local");
   url.pathname = `${url.pathname.replace(/\/+$/, "")}${path}`;
   url.hash = "";
-  return url;
-}
-
-/** Build one native action URL without allowing a caller-selected host or path. */
-export function slidesServiceActionUrl(
-  serviceUrl: string | URL,
-  action: string,
-  deckId?: string,
-): URL {
-  if (!/^[a-zA-Z][a-zA-Z0-9]*\.[a-zA-Z][a-zA-Z0-9]*$/.test(action)) {
-    throw new Error("Invalid native slides action.");
-  }
-  const url = slidesServiceUrl(serviceUrl, `/api/actions/${action}`);
-  if (deckId) url.searchParams.set("deck", deckId);
-  return url;
-}
-
-/** Build the native editor document endpoint for a user-owned deck. */
-export function slidesServiceDocumentUrl(serviceUrl: string | URL, deckId?: string): URL {
-  const url = slidesServiceUrl(serviceUrl, SLIDES_SERVICE_PATHS.document);
-  if (deckId) url.searchParams.set("deck", deckId);
   return url;
 }

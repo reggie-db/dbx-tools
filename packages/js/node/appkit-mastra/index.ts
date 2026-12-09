@@ -69,7 +69,7 @@ export { DEFAULT_GENIE_ALIAS, askGenieToolId, GENIE_INSTRUCTIONS, normalizeGenie
 export type { GenieSpaceConfig, GenieSpacesConfig } from "./src/genie.ts";
 export { IDENTITY_ENV, resolveIdentityMode } from "./src/identity.ts";
 export { MASTRA_MCP_PATH, registeredMastraTools, mcpServerOptions } from "./src/mcp.ts";
-export type { RegisteredMastraTools } from "./src/mcp.ts";
+export type { MastraMcpProvider, RegisteredMastraTools } from "./src/mcp.ts";
 export { requestMemoryScope, withRequestMemoryScope, withSoftStorageInit, needsLakebase, createMemoryBuilder, createMastraLakebasePool, MemoryBuilder } from "./src/memory.ts";
 export { AgentTraceSpanProcessor, ucTracePrefixFromExperimentTags, resetUcTracePrefixCache, mlflowAssessmentTraceId, mlflowUcTracePrefix, directMlflowTrackingUri, directMlflowTraceLocation, directMlflowTracingConfigured, appMlflowTraceInfoConfigured, initializeAppMlflowTraceInfo, initializeRequestMlflowTraceInfo, persistAppMlflowTraceInfo, resetAppMlflowTraceInfo, initializeDirectMlflowTracing, updateActiveMlflowTrace, updateActiveMlflowTraceTags, directMlflowTracingActive, flushDirectMlflowTracing, mlflowEnabled, mlflowExperimentManagerUrl, mlflowExperimentViewerUrl, logFeedback } from "./src/mlflow.ts";
 export type { AppMlflowTraceInfo, LogFeedbackParams } from "./src/mlflow.ts";

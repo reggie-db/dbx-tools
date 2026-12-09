@@ -1,5 +1,5 @@
 import type { RequestContext } from "@mastra/client-js";
-import type { UIMessage } from "ai";
+import type { UIMessage, UIMessageChunk } from "ai";
 import {
   isActiveChatStatus,
   type ChatStatus,
@@ -25,6 +25,8 @@ export type ConversationHistorySource = "memory" | "browser";
 /** Session-scoped transcript + stream state for one conversation thread. */
 export type ThreadSession = {
   messages: UIMessage[];
+  /** Exact AI SDK chunks received for each assistant turn in this browser session. */
+  rawEventsByMessage: Record<string, UIMessageChunk[]>;
   status: ChatStatus;
   error: Error | null;
   pendingApprovalsByMessage: Record<string, PendingApproval[]>;
@@ -53,6 +55,7 @@ export const DEFAULT_THREAD_SESSION_KEY = "__session__";
 export function createThreadSession(): ThreadSession {
   return {
     messages: [],
+    rawEventsByMessage: {},
     status: "ready",
     error: null,
     pendingApprovalsByMessage: {},

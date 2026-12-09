@@ -528,6 +528,14 @@ resolved during export: charts are rendered to inline SVG with ECharts' server
 renderer, and data markers become real tables. Expired or missing embeds are
 skipped so old transcripts still export cleanly.
 
+The per-turn download menu also offers **Raw Events** as JSON for assistant
+turns streamed in the current browser session. The JSON contains `userInput`
+(the user message, including attachment parts) and `events` (every captured AI
+SDK stream chunk in arrival order, including transient events). Historic turns
+loaded from memory do not expose Raw Events because their original wire chunks
+were not retained. A durable replay replaces the interrupted stream's chunks
+rather than exporting two copies of the same turn.
+
 ## Copy and download content
 
 Copy and download controls appear in message bubbles, code blocks, conversation

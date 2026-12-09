@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { SLIDES_CONNECTION_TOKEN_ENV } from "@dbx-tools/shared-slides";
+import { SLIDES_CONNECTION_TOKEN_ENV, SLIDES_SERVICE_PATHS } from "@dbx-tools/shared-slides";
 
 const { values } = parseArgs({
   args: process.argv.slice(2),
@@ -29,7 +29,7 @@ const service = Bun.serve({
   port: Number(values.port),
   fetch(request) {
     const path = new URL(request.url).pathname.slice(values["base-path"]?.length ?? 0);
-    if (path === "/favicon.ico") {
+    if (path === SLIDES_SERVICE_PATHS.health) {
       return new Response(null, { status: 204 });
     }
     if (path.startsWith("/api/actions/") && request.method === "GET") {

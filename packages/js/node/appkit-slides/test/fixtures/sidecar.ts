@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { SLIDES_CONNECTION_TOKEN_ENV } from "@dbx-tools/shared-slides";
+import { SLIDES_CONNECTION_TOKEN_ENV, SLIDES_SERVICE_PATHS } from "@dbx-tools/shared-slides";
 
 const args = process.argv.slice(2);
 const endpointIndex = args.indexOf("--postgres-connection-endpoint");
@@ -29,7 +29,7 @@ const server = createServer((request, response) => {
     );
     return;
   }
-  response.statusCode = request.url === `${basePath}/favicon.ico` ? 204 : 404;
+  response.statusCode = request.url === `${basePath}${SLIDES_SERVICE_PATHS.health}` ? 204 : 404;
   response.end();
 });
 server.listen(port, "127.0.0.1");

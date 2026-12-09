@@ -7,7 +7,7 @@ import type {
 } from "@dbx-tools/shared-mastra";
 import type { ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type { ActivityPresentation } from "@dbx-tools/ui/react";
-import type { FileUIPart, UIMessage } from "ai";
+import type { FileUIPart, UIMessage, UIMessageChunk } from "ai";
 import type { ReactNode } from "react";
 import type { ExportFormat } from "../support/export.ts";
 
@@ -217,6 +217,8 @@ export type ChatViewProps = {
    */
   metrics?: ChatMetrics;
   toolEventsByMessage?: Record<string, ToolEvent[]>;
+  /** Exact stream chunks captured for each assistant turn in this browser session. */
+  rawEventsByMessage?: Record<string, UIMessageChunk[]>;
   /** Available model endpoints. Pass an empty array (or omit) to hide the picker. */
   models?: ChatModelOption[];
   /** Currently selected model name; empty string means "use server default". */
@@ -408,6 +410,8 @@ export type ChatViewProps = {
    * provided, each assistant bubble shows a per-message export menu.
    */
   onExportMessage?: (message: UIMessage, format: ExportFormat) => void | Promise<void>;
+  /** Download the captured stream chunks for one turn as JSON, when available. */
+  onExportRawEvents?: (message: UIMessage) => void | Promise<void>;
   /**
    * Feedback state keyed by assistant message id. Only messages with an
    * entry (i.e. a captured MLflow trace id) show feedback controls, so

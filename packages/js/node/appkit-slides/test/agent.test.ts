@@ -1,152 +1,56 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import { once } from "node:events";
-import { createServer } from "node:http";
+import { describe, expect, it } from "bun:test";
+import { SLIDES_LOCAL_USER, SLIDES_USER_HEADER } from "@dbx-tools/shared-slides";
 import { SlidesPlugin, slides } from "../index.ts";
 
-const servers: ReturnType<typeof createServer>[] = [];
-afterEach(async () => {
-  await Promise.all(
-    servers
-      .splice(0)
-      .map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
-  );
-});
-
-async function fixture() {
-  const calls: Array<{ method?: string; url?: string; user?: string; body: unknown }> = [];
-  const server = createServer(async (req, res) => {
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    calls.push({
-      method: req.method,
-      url: req.url,
-      user: req.headers["x-turboslide-user"] as string,
-      body: body ? JSON.parse(body) : undefined,
-    });
-    res.setHeader("content-type", "application/json");
-    if (req.url?.includes("deck.failure")) {
-      res.statusCode = 500;
-      res.end("secret provider error");
-      return;
-    }
-    if (req.url?.includes("/api/document")) {
-      res.end(JSON.stringify({ deck: { id: "dbx-tools", revision: 2 }, slides: {} }));
-    } else if (req.method === "GET") {
-      res.end(
-        JSON.stringify({
-          implemented: !req.url?.includes("deck.missing"),
-          mutates: req.url?.includes("slide.skip"),
-          input: { type: "object" },
-        }),
-      );
-    } else {
-      res.end(
-        JSON.stringify(
-          req.url?.includes("deck.list")
-            ? [{ id: "dbx-tools", title: "dbx.tools" }]
-            : { revision: 2 },
-        ),
-      );
-    }
-  });
-  servers.push(server);
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Missing test port");
-  return { calls, url: new URL(`http://127.0.0.1:${address.port}/prefix/`) };
-}
-
-const context = { applicationUserId: "alice" };
-
-describe("published slides agent provider", () => {
-  it("offers lazy automatically inheritable tools by default, with explicit opt-out", () => {
+describe("published native slides MCP connection", () => {
+  it("keeps independent services opt-in and managed discovery explicitly disableable", async () => {
     expect(slides().name).toBe("slides");
-    const plugin = new SlidesPlugin();
-    expect(plugin.getAgentTools().map((tool) => tool.name)).toEqual([
-      "list_decks",
-      "read_deck",
-      "action_contract",
-      "read_action",
-      "write_action",
-    ]);
-    expect(Object.values(plugin.toolkit()).every((entry) => entry.autoInheritable)).toBe(true);
-    expect(new SlidesPlugin({ agentTools: false }).getAgentTools()).toEqual([]);
+    expect(await new SlidesPlugin({ agentTools: false }).mastraMcpServer("alice")).toBeUndefined();
+    expect(await new SlidesPlugin({ mcpUrl: false }).mastraMcpServer("alice")).toBeUndefined();
     expect(
-      new SlidesPlugin({ serviceUrl: new URL("http://external.example/") }).getAgentTools(),
-    ).toEqual([]);
+      await new SlidesPlugin({
+        serviceUrl: new URL("http://external.example/"),
+      }).mastraMcpServer("alice"),
+    ).toBeUndefined();
   });
 
-  it("lists and edits the same caller's decks, checking the native contract before dispatch", async () => {
-    const { calls, url } = await fixture();
-    const plugin = new SlidesPlugin({ serviceUrl: url, agentTools: true });
-    expect(await plugin.executeAgentTool("list_decks", {}, undefined, context)).toEqual([
-      { id: "dbx-tools", title: "dbx.tools" },
-    ]);
-    expect(
-      await plugin.executeAgentTool("read_deck", { deckId: "selected" }, undefined, context),
-    ).toEqual({ deck: { id: "dbx-tools", revision: 2 }, slides: {} });
-    await plugin.executeAgentTool(
-      "read_action",
-      { action: "deck.info", deckId: "selected", input: {} },
-      undefined,
-      context,
-    );
-    await plugin.executeAgentTool(
-      "write_action",
-      {
-        action: "slide.skip",
-        deckId: "selected",
-        input: { baseRevision: 1, slideIds: ["intro"], skip: true },
-      },
-      undefined,
-      context,
-    );
-    expect(calls.map((call) => call.method)).toEqual(["POST", "GET", "GET", "POST", "GET", "POST"]);
-    expect(calls.every((call) => call.user === "alice")).toBe(true);
-    expect(calls[4]?.url).toBe("/prefix/api/actions/slide.skip?deck=selected");
-    expect(calls[5]?.body).toEqual({ baseRevision: 1, slideIds: ["intro"], skip: true });
-    expect(
-      plugin.getAgentTools().find((tool) => tool.name === "write_action")?.annotations?.effect,
-    ).toBe("destructive");
-    await plugin.shutdown();
-  });
-
-  it("refuses mutations through read tools, missing identity, selectors and unavailable actions", async () => {
-    const { calls, url } = await fixture();
-    const plugin = new SlidesPlugin({ serviceUrl: url, agentTools: true });
-    await expect(
-      plugin.executeAgentTool(
-        "read_action",
-        { action: "slide.skip", input: {} },
-        undefined,
-        context,
-      ),
-    ).rejects.toThrow("require write_action");
-    expect(calls.map((call) => call.method)).toEqual(["GET"]);
-    await expect(plugin.executeAgentTool("list_decks", {})).rejects.toThrow("request identity");
-    await expect(
-      plugin.executeAgentTool(
-        "read_action",
-        { action: "https://evil.example/", input: {} },
-        undefined,
-        context,
-      ),
-    ).rejects.toThrow();
-    await expect(
-      plugin.executeAgentTool("list_decks", { user: "bob" }, undefined, context),
-    ).rejects.toThrow();
-    await expect(
-      plugin.executeAgentTool(
-        "read_action",
-        { action: "deck.missing", input: {} },
-        undefined,
-        context,
-      ),
-    ).rejects.toThrow("not implemented");
-    await expect(
-      plugin.executeAgentTool("action_contract", { action: "deck.failure" }, undefined, context),
-    ).rejects.toThrow("failed (500)");
-    await plugin.shutdown();
+  it("hands Mastra the native URL and trusted identity without defining any tools", async () => {
+    const plugin = new SlidesPlugin({
+      serviceUrl: new URL("http://127.0.0.1:4321/prefix/"),
+      defaultDeckId: "selected",
+      agentTools: true,
+    });
+    try {
+      const config = await plugin.mastraMcpServer("alice");
+      expect(config?.url?.href).toBe("http://127.0.0.1:4321/prefix/mcp?deck=selected");
+      expect(new Headers(config?.requestInit?.headers).get(SLIDES_USER_HEADER)).toBe("alice");
+      expect(config?.forwardInstructions).toBe(true);
+      if (typeof config?.requireToolApproval !== "function") {
+        throw new Error("Missing native approval policy.");
+      }
+      expect(
+        await config.requireToolApproval({
+          toolName: "any_native_read",
+          args: {},
+          annotations: { readOnlyHint: true },
+        }),
+      ).toBe(false);
+      expect(
+        await config.requireToolApproval({
+          toolName: "any_native_write",
+          args: {},
+          annotations: { readOnlyHint: false },
+        }),
+      ).toBe(true);
+      expect(await config.requireToolApproval({ toolName: "unknown_effect", args: {} })).toBe(true);
+      const local = await plugin.mastraMcpServer(null);
+      expect(new Headers(local?.requestInit?.headers).get(SLIDES_USER_HEADER)).toBe(
+        SLIDES_LOCAL_USER,
+      );
+      expect("getAgentTools" in plugin).toBe(false);
+      expect("executeAgentTool" in plugin).toBe(false);
+    } finally {
+      await plugin.shutdown();
+    }
   });
 });

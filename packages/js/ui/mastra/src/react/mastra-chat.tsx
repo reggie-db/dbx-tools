@@ -910,10 +910,18 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             error: toError(initialError),
           });
           const messagesBeforeReplay = getSession(threadId).messages;
+          const eventsBeforeReplay = getSession(threadId).rawEventsByMessage[assistantId] ?? [];
           writeMessages(
             threadId,
             messagesBeforeReplay.filter((message) => message.id !== assistantId),
           );
+          updateSession(threadId, (session) => ({
+            ...session,
+            rawEventsByMessage: {
+              ...session.rawEventsByMessage,
+              [assistantId]: [],
+            },
+          }));
           const streamThreadId = threadId === DEFAULT_THREAD_SESSION_KEY ? undefined : threadId;
           try {
             const stream = await mastraClient.observeAgentStream({
@@ -933,6 +941,13 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             );
           } catch (reconnectError) {
             writeMessages(threadId, messagesBeforeReplay);
+            updateSession(threadId, (session) => ({
+              ...session,
+              rawEventsByMessage: {
+                ...session.rawEventsByMessage,
+                [assistantId]: eventsBeforeReplay,
+              },
+            }));
             throw reconnectError;
           }
         }
@@ -1730,6 +1745,21 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     },
     [exportResolver, exportUserLabel, exportBrand],
   );
+  const exportRawEvents = useCallback(
+    (message: UIMessage) => {
+      const session = getSession(activeKey);
+      const events = session.rawEventsByMessage[message.id];
+      if (!events) return;
+      const index = session.messages.findIndex((entry) => entry.id === message.id);
+      const userInput = lastUserMessage(session.messages.slice(0, Math.max(0, index)));
+      void _loadChatExport()
+        .then(({ exportRawTurnEvents }) => exportRawTurnEvents(message.id, userInput, events))
+        .catch((error: unknown) => {
+          logger.error("raw turn export error", { error: toError(error) });
+        });
+    },
+    [activeKey, getSession],
+  );
 
   // Merge optimistic rows over the server list, newest first, dropping any
   // optimistic entry the server already returns so a thread is never listed
@@ -1896,6 +1926,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       ? {
           onExportConversation: exportConversation,
           onExportMessage: exportMessage,
+          rawEventsByMessage: activeSession.rawEventsByMessage,
+          onExportRawEvents: exportRawEvents,
         }
       : {}),
     feedbackByMessage: activeSession.feedbackByMessage,

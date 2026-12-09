@@ -51,7 +51,7 @@ export const SlidesSidecarOptionsSchema = z
       .int()
       .positive()
       .default(60_000)
-      .describe("Maximum time to wait for the dbx-slides HTTP listener to become ready."),
+      .describe("Maximum time to wait for dbx-slides MCP readiness."),
   })
   .describe("Start one managed dbx-slides process on demand with app-owned Lakebase credentials.");
 

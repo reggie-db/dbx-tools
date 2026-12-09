@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SLIDES_CONNECTION_TOKEN_ENV } from "@dbx-tools/shared-slides";
+import { SLIDES_CONNECTION_TOKEN_ENV, slidesServiceHealthUrl } from "@dbx-tools/shared-slides";
 import getPort from "get-port";
 import { createSlidesSidecar } from "../src/_runtime.ts";
 
@@ -87,10 +87,51 @@ describe("managed slides runtime", () => {
       options.connectionEndpoint.href,
     ]);
     expect(request.args.join(" ")).not.toContain(token);
-    expect((await fetch(new URL("/favicon.ico", options.serviceUrl))).status).toBe(204);
+    expect((await fetch(slidesServiceHealthUrl(options.serviceUrl))).status).toBe(204);
     await result.child.shutdown();
     await result.child;
     expect(result.child.exitCode !== null || result.child.signalCode !== null).toBe(true);
+  });
+
+  it("waits for native MCP readiness rather than accepting an available HTTP listener", async () => {
+    const { options } = await inputs();
+    const entered = deferred<void>();
+    const ready = deferred<Response>();
+    const fetchNative = globalThis.fetch;
+    const readinessUrl = slidesServiceHealthUrl(options.serviceUrl).href;
+    let probes = 0;
+    const fetchMock = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(async (...[input, init]: Parameters<typeof fetch>) => {
+        if (String(input) !== readinessUrl) return fetchNative(input, init);
+        const response = await fetchNative(input, init);
+        if (!response.ok) return response;
+        await response.body?.cancel();
+        probes++;
+        entered.resolve();
+        return ready.promise;
+      }, fetchNative),
+    );
+    let started = false;
+    const starting = createSlidesSidecar(options).then((result) => {
+      started = true;
+      return result;
+    });
+    try {
+      await entered.promise;
+      expect((await fetch(new URL("fixture", options.serviceUrl))).ok).toBe(true);
+      expect(started).toBe(false);
+      ready.resolve(new Response(null, { status: 204 }));
+      const result = await starting;
+      cleanups.push(() => result.child.shutdown());
+      expect(started).toBe(true);
+      expect(probes).toBe(1);
+      await result.child.shutdown();
+      await result.child;
+      expect(probes).toBe(1);
+    } finally {
+      ready.resolve(new Response(null, { status: 503 }));
+      fetchMock.mockRestore();
+    }
   });
 
   it("uses file-backed mode without inheriting broker authentication", async () => {

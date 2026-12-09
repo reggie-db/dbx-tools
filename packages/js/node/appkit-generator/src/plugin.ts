@@ -131,7 +131,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
     const mutation = { effect: "write" as const, destructive: true, requiresUserContext: true };
     const read = { effect: "read" as const, requiresUserContext: true };
     const userKey = (): string => {
-      const identity = getCurrentActorId() ?? context?.resourceId;
+      const identity = getCurrentActorId() ?? context?.applicationUserId ?? context?.resourceId;
       if (!identity) throw new Error("Brand tools require an authorized caller identity.");
       return identity;
     };

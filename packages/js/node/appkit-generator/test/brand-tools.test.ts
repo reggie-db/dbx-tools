@@ -177,6 +177,27 @@ describe("generator brand tools", () => {
     }
   });
 
+  it("uses the trusted application identity rather than a durable resource id", async () => {
+    const { plugin, mastra, histories } = fixture(operations);
+    histories.set("alice", updateBrandHistory([], { name: "dbx tools" }, brand, 20));
+    try {
+      const context = {
+        applicationUserId: "alice",
+        resourceId: "alice@service-principal",
+      };
+      const entry = histories.get("alice")![0]!;
+      const summaries = await plugin.executeAgentTool("list_brands", {}, undefined, context);
+      assert.equal((summaries as Array<{ id: string }>)[0]?.id, entry.id);
+      assert.deepEqual(
+        await plugin.executeAgentTool("get_brand", { id: entry.id }, undefined, context),
+        entry,
+      );
+      assert.equal(histories.has(context.resourceId), false);
+    } finally {
+      await mastra.shutdown();
+    }
+  });
+
   it("edits one saved brand while retaining provenance", async () => {
     const { plugin, mastra, histories } = fixture(operations);
     histories.set("alice", updateBrandHistory([], { name: "dbx tools" }, brand, 20));

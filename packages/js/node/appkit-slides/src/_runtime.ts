@@ -7,6 +7,7 @@ import {
   SLIDES_CONNECTION_ENV,
   SLIDES_FILE_STORAGE_ENV,
   SlidesSidecarOptionsSchema,
+  slidesServiceHealthUrl,
   type SlidesSidecarOptions,
 } from "@dbx-tools/shared-slides";
 
@@ -31,7 +32,7 @@ export interface SlidesSidecar {
 
 const HEALTH_CHECK_INTERVAL_MS = 200;
 
-/** Start a Bun task and return only after its HTTP service becomes ready. */
+/** Start a Bun task and return only after native MCP readiness succeeds. */
 export async function createSlidesSidecar(
   options: SlidesSidecarRuntimeOptions,
 ): Promise<SlidesSidecar> {
@@ -103,7 +104,7 @@ async function waitForSlidesHealth(
   for await (const healthy of poll(
     async ({ signal: pollSignal }) => {
       try {
-        const response = await fetch(new URL("favicon.ico", serviceUrl), {
+        const response = await fetch(slidesServiceHealthUrl(serviceUrl), {
           signal: pollSignal,
         });
         await response.body?.cancel();

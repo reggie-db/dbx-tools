@@ -8,7 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@databricks/appkit-ui/react";
-import { DownloadIcon, FileTextIcon } from "lucide-react";
+import { DownloadIcon, FileJsonIcon, FileTextIcon } from "lucide-react";
 import type { ExportFormat } from "../support/export.ts";
 
 // Shared export affordance: a download button that opens a small menu of
@@ -38,11 +38,14 @@ export const ExportMenu = ({
   iconOnly = false,
   tooltip = "Export",
   disabled = false,
+  onExportRawEvents,
 }: {
   onExport: (format: ExportFormat) => void;
   iconOnly?: boolean;
   tooltip?: string;
   disabled?: boolean;
+  /** Only available when this turn's full stream was captured. */
+  onExportRawEvents?: () => void;
 }) => {
   const trigger = iconOnly ? (
     <Button
@@ -87,6 +90,12 @@ export const ExportMenu = ({
             {label}
           </DropdownMenuItem>
         ))}
+        {onExportRawEvents && (
+          <DropdownMenuItem onClick={onExportRawEvents}>
+            <FileJsonIcon className="size-3.5" />
+            Raw Events
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

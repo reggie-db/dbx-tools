@@ -370,6 +370,7 @@ type AssistantBubbleProps = {
    * action row shows a per-message export menu (charts / tables inlined).
    */
   onExport?: (format: ExportFormat) => void;
+  onExportRawEvents?: () => void;
   /**
    * Submit thumbs / comment feedback for this message. When set, the
    * action row shows the feedback controls; only wired by the parent
@@ -404,6 +405,7 @@ export const AssistantBubble = ({
   onResolveToolApproval,
   externalApprovals,
   onExport,
+  onExportRawEvents,
   onFeedback,
   feedbackValue,
   diagnosticDestination,
@@ -439,8 +441,12 @@ export const AssistantBubble = ({
       hasText || activityItems.length > 0 || pendingApprovals.length > 0,
     );
   const hasFooterActions =
-    hasText &&
-    (isLast || Boolean(onExport) || Boolean(onFeedback) || Boolean(diagnosticDestination?.url));
+    (hasText &&
+      (isLast ||
+        Boolean(onExport) ||
+        Boolean(onFeedback) ||
+        Boolean(diagnosticDestination?.url))) ||
+    Boolean(onExportRawEvents);
   const showTurnActivity =
     selectedModelActivity !== undefined &&
     (showSelectedModel || normalizeChatMetrics(metrics).length > 0);
@@ -453,7 +459,14 @@ export const AssistantBubble = ({
         </IconTooltipButton>
       )}
       {hasText && isLast && <CopyButton value={fullText} iconClassName="size-3" />}
-      {hasText && onExport && <ExportMenu onExport={onExport} iconOnly tooltip="Export message" />}
+      {(hasText || onExportRawEvents) && onExport && (
+        <ExportMenu
+          onExport={onExport}
+          onExportRawEvents={onExportRawEvents}
+          iconOnly
+          tooltip="Export message"
+        />
+      )}
       {hasText && onFeedback && (
         <FeedbackControls
           onSubmit={onFeedback}

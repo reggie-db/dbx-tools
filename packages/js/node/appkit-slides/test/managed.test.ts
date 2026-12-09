@@ -1,4 +1,8 @@
-import { SLIDES_HOST_PATH, SLIDES_USER_HEADER } from "@dbx-tools/shared-slides";
+import {
+  SLIDES_HOST_PATH,
+  SLIDES_USER_HEADER,
+  slidesServiceHealthUrl,
+} from "@dbx-tools/shared-slides";
 import { describe, expect, it, vi } from "vitest";
 import { SlidesPlugin } from "../index.ts";
 
@@ -33,14 +37,14 @@ describe("managed slides service", () => {
       const plugin = published.mock.contexts[0];
       expect(plugin).toBeInstanceOf(SlidesPlugin);
       if (!(plugin instanceof SlidesPlugin)) throw new Error("Missing native slides instance.");
-      expect(Object.keys(plugin!.toolkit())).toContain("slides.list_decks");
-      const info = await plugin!.executeAgentTool(
-        "read_action",
-        { action: "deck.info", input: {} },
-        undefined,
-        { applicationUserId: "authenticated-user" },
+      const mcp = await plugin!.mastraMcpServer("authenticated-user");
+      expect(mcp?.url?.hostname).toBe("127.0.0.1");
+      expect(Number(mcp?.url?.port)).toBeGreaterThan(0);
+      expect(mcp?.url?.pathname).toBe(`${SLIDES_HOST_PATH}/mcp`);
+      expect(mcp?.protocolVersion).toBeUndefined();
+      expect(new Headers(mcp?.requestInit?.headers).get(SLIDES_USER_HEADER)).toBe(
+        "authenticated-user",
       );
-      expect(info).toEqual({ id: "file-deck", user: "authenticated-user" });
       expect(provision).toHaveBeenCalledTimes(1);
       const frame = await app.get(`${SLIDES_HOST_PATH}/editor?user=untrusted`, {
         headers: {
@@ -111,6 +115,14 @@ describe("managed slides service", () => {
     const { slides } = await import("../index.ts");
     const { fileURLToPath } = await import("node:url");
     let providerCalls = 0;
+    let brokerRequested!: () => void;
+    const brokerStarted = new Promise<void>((resolve) => {
+      brokerRequested = resolve;
+    });
+    let releasePassword!: () => void;
+    const passwordReady = new Promise<void>((resolve) => {
+      releasePassword = resolve;
+    });
     const published = vi.spyOn(SlidesPlugin.prototype, "clientConfig");
     const app = await createTestApp({
       env: {
@@ -131,6 +143,8 @@ describe("managed slides service", () => {
             port: 5432,
             password: async () => {
               providerCalls++;
+              brokerRequested();
+              await passwordReady;
               return "app-only-password";
             },
           },
@@ -147,6 +161,22 @@ describe("managed slides service", () => {
     let childPid: number | undefined;
     try {
       expect(providerCalls).toBe(0);
+      const plugin = published.mock.contexts[0];
+      if (!(plugin instanceof SlidesPlugin)) throw new Error("Missing native slides instance.");
+      let mcpReady = false;
+      const connection = plugin.mastraMcpServer("authenticated-user").then((config) => {
+        mcpReady = true;
+        return config;
+      });
+      await brokerStarted;
+      // Discovery itself starts the service. It cannot return an endpoint
+      // while the child's credential acquisition and HTTP startup are blocked.
+      expect(mcpReady).toBe(false);
+      expect(providerCalls).toBe(1);
+      releasePassword();
+      const mcp = await connection;
+      expect(mcp?.url).toBeInstanceOf(URL);
+      expect((await fetch(slidesServiceHealthUrl(new URL(".", mcp!.url)))).status).toBe(204);
       const responses = await Promise.all([
         app.post("/api/slides/decks", { body: {} }),
         app.post("/api/slides/decks", { body: {} }),
@@ -164,12 +194,13 @@ describe("managed slides service", () => {
       const serialized = JSON.stringify(published.mock.results.map((result) => result.value));
       expect(serialized).not.toContain("app-only-password");
       expect(serialized).not.toContain("bearerToken");
-      expect((await app.get("/api/slides/mcp")).status).toBe(404);
+      expect((await app.get("/api/slides/mcp")).status).toBe(200);
       const frame = await app.get(`${SLIDES_HOST_PATH}/editor`);
       childPid = Number(frame.headers.get("x-fixture-pid"));
       expect(childPid).toBeGreaterThan(0);
       expect(() => process.kill(childPid!, 0)).not.toThrow();
     } finally {
+      releasePassword();
       await app.close();
       published.mockRestore();
     }

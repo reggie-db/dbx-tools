@@ -2,12 +2,19 @@
 
 import type { ServerMCPConfig } from "@mastra/core/server";
 import type { ToolAction } from "@mastra/core/tools";
+import type { MastraMCPServerDefinition } from "@mastra/mcp";
 
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpConfig } from "./config.ts";
 
 /** Mount-relative path of the single Streamable HTTP MCP endpoint. */
 export const MASTRA_MCP_PATH = "/mcp";
+
+/** A sibling service supplying a native MCP connection for the authenticated caller. */
+export interface MastraMcpProvider {
+  /** Resolve the service URL and transport settings without translating its tools. */
+  mastraMcpServer(applicationUserId: string | null): Promise<MastraMCPServerDefinition | undefined>;
+}
 
 /** Native Mastra tools that can be registered on the application instance. */
 export type RegisteredMastraTools = Record<

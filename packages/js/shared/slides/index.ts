@@ -4,12 +4,9 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-slides";
 export const PACKAGE_VERSION = "0.11.48";
-export * as agent from "./src/agent.ts";
 export * as browser from "./src/browser.ts";
 export * as sidecar from "./src/sidecar.ts";
-export { SlidesDeckSelectionSchema, SlidesActionSelectionSchema, SlidesActionCallSchema, SlidesActionCapabilitySchema } from "./src/agent.ts";
-export type { SlidesDeckSelection, SlidesActionSelection, SlidesActionCall } from "./src/agent.ts";
-export { SlidesFullscreenMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesDeckSchema, SlidesDecksSchema, SlidesClientConfigSchema, slidesDeckListUrl, slidesMcpUrl, slidesServiceDeckListUrl, slidesServiceMcpUrl, slidesMcpTargetUrl, slidesFrameUrl, slidesServiceActionUrl, slidesServiceDocumentUrl } from "./src/browser.ts";
+export { SlidesFullscreenMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesDeckSchema, SlidesDecksSchema, SlidesClientConfigSchema, slidesDeckListUrl, slidesMcpUrl, slidesServiceDeckListUrl, slidesServiceMcpUrl, slidesServiceHealthUrl, slidesMcpTargetUrl, slidesFrameUrl } from "./src/browser.ts";
 export type { SlidesDeck, SlidesClientConfig, SlidesFrameMode } from "./src/browser.ts";
 export { SLIDES_CONNECTION_TOKEN_ENV, SLIDES_FILE_STORAGE_ENV, SLIDES_CONNECTION_ENV, SlidesSidecarOptionsSchema } from "./src/sidecar.ts";
 export type { SlidesSidecarOptions } from "./src/sidecar.ts";

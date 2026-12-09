@@ -32,7 +32,7 @@ import {
   GENIE_VISUALIZATION_MARKER,
   parseGenieVisualizationEmbed,
 } from "@dbx-tools/shared-mastra";
-import type { UIMessage } from "ai";
+import type { UIMessage, UIMessageChunk } from "ai";
 import type { EChartsCoreOption } from "echarts";
 import { normalizeChartOption } from "./chart-option.ts";
 import { LIGHT_CHART_CHROME } from "./chart-theme.ts";
@@ -51,6 +51,20 @@ import {
  *   - `"markdown"` - a `.md` file download.
  */
 export type ExportFormat = "pdf" | "markdown";
+
+/** Download the turn's user input and every captured AI SDK chunk in arrival order. */
+export function exportRawTurnEvents(
+  messageId: string,
+  userInput: UIMessage | undefined,
+  events: readonly UIMessageChunk[],
+): void {
+  const stem = messageId.replace(/[^a-zA-Z0-9_-]/g, "-");
+  downloadFile(
+    `turn-${stem}-events.json`,
+    `${JSON.stringify({ userInput: userInput ?? null, events }, null, 2)}\n`,
+    "application/json;charset=utf-8",
+  );
+}
 
 /**
  * Optional brand styling for the exported document. Plain data (no React /

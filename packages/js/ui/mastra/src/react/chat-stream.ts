@@ -195,6 +195,13 @@ export function useChatStream({
         const existing = getSession(threadId).messages.find(
           (message) => message.id === assistantId,
         );
+        // The wire log is an append-only session buffer, not rendered message
+        // state. Copy once per stream rather than copying every prior chunk.
+        const rawEvents = [...(getSession(threadId).rawEventsByMessage[assistantId] ?? [])];
+        updateSession(threadId, (current) => ({
+          ...current,
+          rawEventsByMessage: { ...current.rawEventsByMessage, [assistantId]: rawEvents },
+        }));
         const markTurnComplete = (): void => {
           if (completedAt) return;
           completedAt = new Date().toISOString();
@@ -229,6 +236,7 @@ export function useChatStream({
               terminalReceived = true;
             },
             (chunk) => {
+              rawEvents.push(chunk);
               recordTraceId(readMlflowTracePart(chunk));
               const modelRoute = readModelRoutePart(chunk);
               if (modelRoute) onModelRoute?.(modelRoute);

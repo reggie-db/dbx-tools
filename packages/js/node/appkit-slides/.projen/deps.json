@@ -21,6 +21,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/appkit-mastra",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/appkit",
       "version": "workspace:*",
       "type": "runtime"

@@ -73,6 +73,8 @@ export const ChatView = ({
   onToggleSidebar,
   onExportConversation,
   onExportMessage,
+  onExportRawEvents,
+  rawEventsByMessage = {},
   feedbackByMessage = {},
   feedbackModes = [],
   onFeedback,
@@ -150,6 +152,8 @@ export const ChatView = ({
         onResolveToolApproval={onResolveToolApproval}
         pendingApprovalsByMessage={pendingApprovalsByMessage}
         onExportMessage={onExportMessage}
+        onExportRawEvents={onExportRawEvents}
+        rawEventsByMessage={rawEventsByMessage}
         feedbackByMessage={feedbackByMessage}
         feedbackModes={feedbackModes}
         onFeedback={onFeedback}

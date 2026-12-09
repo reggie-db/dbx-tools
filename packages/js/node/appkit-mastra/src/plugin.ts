@@ -336,7 +336,11 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       await this.mastra?.shutdown();
     } finally {
       try {
-        await Promise.all([closeModelCatalogs(), flushDirectMlflowTracing()]);
+        await Promise.all([
+          this.built?.disconnectMcpClients(),
+          closeModelCatalogs(),
+          flushDirectMlflowTracing(),
+        ]);
       } catch (err) {
         this.logger.warn("error closing Mastra resources", {
           error: toError(err),
