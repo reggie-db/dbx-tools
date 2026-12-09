@@ -7,5 +7,7 @@ investigations to `docs/archived/bugs`.
 
 - [Missing tool input in Mastra UI streams](2026-12-08-mastra-tool-input-stream.md): bridge fix and deterministic regression complete; awaiting user replay.
 
+- [Bun test worker orphaned after runner exit](2026-12-08-bun-test-worker-orphaned-after-runner-exit.md): investigating an isolated worker that survived the generated unit-test runner and consumed one CPU core.
+
 See [archived bugs](../archived/bugs/README.md) for resolved, abandoned, and
 obsolete reports.
