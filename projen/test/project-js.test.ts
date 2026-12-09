@@ -43,6 +43,20 @@ describe("srcFolderExports", () => {
 });
 
 describe("workspace package imports", () => {
+  it("includes root and folder public barrels in the TypeScript program", () => {
+    const directory = mkdtempSync(join(tmpdir(), "dbx-tools-public-barrels-"));
+    temporaryDirectories.push(directory);
+    const project = new DBXToolsTypeScriptProject({
+      name: "public-barrels",
+      outdir: directory,
+      defaultTagMixins: false,
+    });
+
+    assert.ok(project.tsconfig?.include.includes("index.ts"));
+    assert.ok(project.tsconfig?.include.includes("index.*.ts"));
+    assert.ok(project.tsconfig?.include.includes("src/**/*.tsx"));
+  });
+
   it("requires relative imports within each package", () => {
     process.env.PROJEN_DISABLE_POST = "1";
     const directory = mkdtempSync(join(tmpdir(), "dbx-tools-project-js-eslint-"));

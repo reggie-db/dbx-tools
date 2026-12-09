@@ -937,6 +937,7 @@ export class DBXToolsTypeScriptProject
     // instead of failing, so authoring a React component would otherwise need
     // per-package tsconfig config to be compiled at all.
     this.tsconfig?.addInclude("src/**/*.tsx");
+    this.tsconfig?.addInclude("index.ts");
     this.tsconfig?.addInclude("index.*.ts");
     this.dbxToolsConfig = new DBXToolsConfig(this, options);
     // Source-first entry: point the package at its package-ROOT `index.ts` barrel
