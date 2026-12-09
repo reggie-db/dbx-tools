@@ -86,6 +86,8 @@ describe("built-in MCP transport", () => {
       server: { mcp: mcpServerOptions({ name: "Test MCP", tools }) },
     });
     const app = express();
+    // Production AppKit's JSON parser precedes the Mastra adapter.
+    app.use(express.json());
     const adapter = new MastraServer(
       { name: "mastra", telemetry: false } as MastraPluginConfig,
       { mlflowFeedback: false },

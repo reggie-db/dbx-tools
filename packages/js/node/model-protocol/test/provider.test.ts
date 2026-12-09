@@ -53,51 +53,101 @@ describe("Databricks AI SDK provider", () => {
     }
   });
 
-  it("passes image tool results as native multipart content to Chat Completions", async () => {
-    let requestBody: Record<string, unknown> | undefined;
-    const model = createDatabricksLanguageModel({
-      ...baseOptions,
-      protocol: "chat",
-      fetch: async (input, init) => {
-        const request = input instanceof Request
-          ? new Request(input, init)
-          : new Request(input instanceof URL ? input.href : input, init);
-        requestBody = await request.json() as Record<string, unknown>;
-        return Response.json({
-          id: "chatcmpl_image",
-          object: "chat.completion",
-          created: 1,
-          model: baseOptions.modelId,
-          choices: [{ index: 0, message: { role: "assistant", content: "I see a chart." }, finish_reason: "stop" }],
-          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-        });
-      },
-    });
-    await model.doGenerate({
-      prompt: [
-        { role: "user", content: [{ type: "text", text: "Describe the image." }] },
-        { role: "assistant", content: [{ type: "tool-call", toolCallId: "call_image", toolName: "read_image", input: {} }] },
-        {
-          role: "tool",
-          content: [{
-            type: "tool-result",
-            toolCallId: "call_image",
-            toolName: "read_image",
-            output: { type: "content", value: [
-              { type: "text", text: "Reference slide" },
-              { type: "file", data: { type: "data", data: "iVBORw0KGgo=" }, mediaType: "image/png" },
-            ] },
-          }],
+  for (const protocol of ["chat", "anthropic"] as const) {
+    it(`passes image tool results as native multipart content to ${protocol}`, async () => {
+      let requestBody: Record<string, unknown> | undefined;
+      const model = createDatabricksLanguageModel({
+        ...baseOptions,
+        protocol,
+        fetch: async (input, init) => {
+          const request =
+            input instanceof Request
+              ? new Request(input, init)
+              : new Request(input instanceof URL ? input.href : input, init);
+          requestBody = (await request.json()) as Record<string, unknown>;
+          return Response.json(
+            protocol === "anthropic"
+              ? {
+                  id: "msg_image",
+                  type: "message",
+                  role: "assistant",
+                  model: baseOptions.modelId,
+                  content: [{ type: "text", text: "I see a chart." }],
+                  stop_reason: "end_turn",
+                  usage: { input_tokens: 1, output_tokens: 1 },
+                }
+              : {
+                  id: "chatcmpl_image",
+                  object: "chat.completion",
+                  created: 1,
+                  model: baseOptions.modelId,
+                  choices: [
+                    {
+                      index: 0,
+                      message: { role: "assistant", content: "I see a chart." },
+                      finish_reason: "stop",
+                    },
+                  ],
+                  usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+                },
+          );
         },
-      ],
+      });
+      await model.doGenerate({
+        prompt: [
+          { role: "user", content: [{ type: "text", text: "Describe the image." }] },
+          {
+            role: "assistant",
+            content: [
+              { type: "tool-call", toolCallId: "call_image", toolName: "read_image", input: {} },
+            ],
+          },
+          {
+            role: "tool",
+            content: [
+              {
+                type: "tool-result",
+                toolCallId: "call_image",
+                toolName: "read_image",
+                output: {
+                  type: "content",
+                  value: [
+                    { type: "text", text: "Reference slide" },
+                    {
+                      type: "file",
+                      data: { type: "data", data: "iVBORw0KGgo=" },
+                      mediaType: "image/png",
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+      const messages = requestBody?.messages as Array<{ role: string; content: unknown }>;
+      if (protocol === "anthropic") {
+        assert.deepEqual(messages.at(-1)?.content, [
+          {
+            type: "tool_result",
+            tool_use_id: "call_image",
+            content: [
+              { type: "text", text: "Reference slide" },
+              {
+                type: "image",
+                source: { type: "base64", data: "iVBORw0KGgo=", media_type: "image/png" },
+              },
+            ],
+          },
+        ]);
+      } else {
+        assert.deepEqual(messages.find(({ role }) => role === "tool")?.content, [
+          { type: "text", text: "Reference slide" },
+          { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } },
+        ]);
+      }
     });
-    const messages = requestBody?.messages as Array<{ role: string; content: unknown }>;
-    const result = messages.find(({ role }) => role === "tool");
-    assert.deepEqual(result?.content, [
-      { type: "text", text: "Reference slide" },
-      { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } },
-    ]);
-  });
+  }
 
   it("requires a bearer token for Anthropic providers", () => {
     assert.throws(

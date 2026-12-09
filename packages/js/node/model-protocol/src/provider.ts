@@ -301,9 +301,9 @@ export function createDatabricksLanguageModel(
         baseURL: invoke.servingEndpointsUrl(options.host),
         headers,
         supportsStructuredOutputs: true,
-        // Databricks' Chat Completions endpoint accepts OpenAI multi-part tool
-        // content. Without this the SDK JSON-stringifies image-data from a
-        // tool, so a vision model receives base64 text rather than an image.
+        // Preserve multipart tool content rather than JSON-stringifying images.
+        // Models with a native protocol (for example Claude) should use it;
+        // their Chat compatibility endpoints may not support tool images.
         supportsMultiPartToolContent: true,
         fetch: createDatabricksServingFetch(options.fetch, options.host, options.modelId),
       }).chatModel(options.modelId);

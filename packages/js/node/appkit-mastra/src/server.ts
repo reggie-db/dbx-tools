@@ -260,7 +260,9 @@ export class MastraServer extends ExpressMastraServer {
       if (tracingOptions?.traceId) {
         requestContext.setRaw(MASTRA_MLFLOW_TRACE_ID_KEY, `tr-${tracingOptions.traceId}`);
       }
-      if (isRecord(req.body)) {
+      // AppKit parses JSON before this adapter. MCP validates the parsed body
+      // against a strict JSON-RPC envelope, so never add chat-only fields to it.
+      if (isRecord(req.body) && (AGENT_CHAT.test(req.path) || AGENT_INFERENCE.test(req.path))) {
         if ("messages" in req.body) req.body.messages = stripUntrustedTraceParts(req.body.messages);
         req.body.tracingOptions = tracingOptions;
       }

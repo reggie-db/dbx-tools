@@ -72,10 +72,19 @@ describe("Mastra serving API selection", () => {
   it("keeps Chat Completions models on the chat provider", () => {
     for (const modelId of [
       "databricks-gpt-oss-120b",
-      "databricks-claude-sonnet-4-6",
       "databricks-gemini-3-1-pro",
     ]) {
       assert.equal(servingApi(modelId), "chat", modelId);
+    }
+  });
+
+  it("uses Claude's native provider for multimodal tool continuations", () => {
+    for (const modelId of [
+      "databricks-claude-sonnet-4-6",
+      "databricks-claude-opus-5-5",
+      "system.ai.databricks_claude_opus_5_5",
+    ]) {
+      assert.equal(servingApi(modelId), "anthropic", modelId);
     }
   });
 
