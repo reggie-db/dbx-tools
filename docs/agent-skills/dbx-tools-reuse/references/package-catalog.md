@@ -67,4 +67,4 @@ Inspect the installed manifest, README, exports, and source before relying on a 
 - `@dbx-tools/ui` - Use this React package for the shared Databricks AppKit UI foundation, branding, passwordless authentication, reusable data tables, email surfaces, and Databricks AI Search controls. Import only the subpaths that your browser application uses. Source: `packages/js/ui/appkit`.
 - `@dbx-tools/ui-lakebox` - Render Lakebox lifecycle controls, user services, and live machine metrics in an AppKit React application. Source: `packages/js/ui/lakebox`.
 - `@dbx-tools/ui-mastra` - Add a React chat surface to @dbx-tools/appkit-mastra. The package supports streaming, model selection, AI/BI Genie progress, charts, tables, approvals, history, threads, export, and MLflow feedback. Source: `packages/js/ui/mastra`.
-- `@dbx-tools/ui-slides` - Render a compact HTTP-backed deck selector and the owning slides application in an iframe. Source: `packages/js/ui/slides`.
+- `@dbx-tools/ui-slides` - Embed the native slides editor on desktop and a deck selector with the native viewer on mobile. Source: `packages/js/ui/slides`.
