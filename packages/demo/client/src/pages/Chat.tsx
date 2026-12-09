@@ -1,5 +1,6 @@
 import { Button } from "@databricks/appkit-ui/react";
-import { MastraChat, useChatThreadQuery } from "@dbx-tools/ui-mastra/react";
+import { BrandIcon } from "@dbx-tools/ui/branding/react";
+import { MastraAssistant, useChatThreadQuery } from "@dbx-tools/ui-mastra/react";
 import { BoxIcon, RouteIcon, SearchIcon, ServerIcon, ShapesIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ChatSettingsMenu, useChatPreferences } from "@/chat-preferences";
@@ -49,19 +50,25 @@ const Chat = () => {
   if (layout === "sidebar") return <DockedChatContent />;
 
   return (
-    <MastraChat
+    <MastraAssistant
       key={directGenie ? `genie:${genieVisualization}` : "agent"}
-      {...(directGenie
-        ? { genieSpace: "default", genieVisualization }
-        : { agentId: "support", showModelPicker: true })}
-      threadId={thread.threadId}
-      onThreadIdChange={thread.onThreadIdChange}
-      enableExport
-      activityPresentation={activityPresentation}
-      threadHistoryLeadingActions={<ChatSettingsMenu />}
-      threadSidebarHeaderActions={<ChatSettingsMenu />}
+      mode="page"
+      title={directGenie ? "Genie" : "Workflow assistant"}
+      icon={<BrandIcon className="size-4" />}
+      historyLeadingActions={<ChatSettingsMenu />}
+      chat={{
+        ...(directGenie
+          ? { genieSpace: "default", genieVisualization }
+          : { agentId: "support", showModelPicker: true }),
+        threadId: thread.threadId,
+        onThreadIdChange: thread.onThreadIdChange,
+        enableExport: true,
+        activityPresentation,
+      }}
       className="min-h-0 flex-1"
-    />
+    >
+      {null}
+    </MastraAssistant>
   );
 };
 

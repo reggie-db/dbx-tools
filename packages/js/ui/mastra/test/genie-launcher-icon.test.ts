@@ -48,4 +48,20 @@ describe("Genie launcher icon", () => {
     assert.match(html, /data-custom-launcher-icon/);
     assert.doesNotMatch(html, /data-mastra-assistant-genie-glyph/);
   });
+
+  it("keeps page-mode chat open without close, launcher, resize, or hidden app content", () => {
+    const html = renderToStaticMarkup(
+      createElement(MastraAssistant, {
+        mode: "page",
+        title: "Workflow assistant",
+        children: createElement("main", null, "Application"),
+      }),
+    );
+    assert.match(html, /aui_assistant-title/);
+    assert.match(html, /aria-hidden="false"/);
+    assert.doesNotMatch(
+      html,
+      /Close assistant|data-mastra-assistant-launcher|Resize assistant|>Application<|role="dialog"/,
+    );
+  });
 });

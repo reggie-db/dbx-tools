@@ -46,6 +46,11 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/shared-mastra",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@types/bun",
       "version": "1.4.5",
       "type": "build"
@@ -63,6 +68,11 @@
     {
       "name": "@typescript-eslint/parser",
       "version": "^8",
+      "type": "build"
+    },
+    {
+      "name": "ai",
+      "version": "catalog:",
       "type": "build"
     },
     {

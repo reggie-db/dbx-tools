@@ -83,7 +83,10 @@ const root = new projectJs.DBXToolsNodeProject({
     "@dbx-tools/core@workspace:*",
     "@dbx-tools/path@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
+    "@dbx-tools/shared-mastra@workspace:*",
     "@dbx-tools/projen@workspace:*",
+    // Chat probes consume the native AI SDK event parser.
+    "ai@catalog:",
     "commander@catalog:",
     "marked@catalog:",
     "pynect@catalog:",
@@ -96,6 +99,7 @@ const root = new projectJs.DBXToolsNodeProject({
 });
 
 root.rootTsconfig?.config?.addInclude("projenrc/**/*.ts");
+root.rootTsconfig?.config?.addInclude("scripts/chat-trace-probe*.ts");
 applyPackageSpecs(root, PACKAGE_SPECS);
 configureTasks(root);
 configureLint(root);

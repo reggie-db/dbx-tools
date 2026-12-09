@@ -195,6 +195,23 @@ export function rawEventsTurn(
         return { runId: parsed.data.runId, messageId: segment.id, userInput };
       }
     }
+    const approvalRunId = session.pendingApprovalsByMessage[segment.id]?.find(
+      (approval) => approval.runId,
+    )?.runId;
+    if (approvalRunId) return { runId: approvalRunId, messageId: segment.id, userInput };
+  }
+  // Accepted durable input is saved before model execution. It can be the
+  // only stored message after interruption, without any saved assistant step.
+  for (const part of userInput.parts) {
+    if (part.type !== MODEL_ROUTE_PART_TYPE) continue;
+    const parsed = ModelRoutePartDataSchema.safeParse(part.data);
+    if (parsed.success && parsed.data.runId) {
+      return {
+        runId: parsed.data.runId,
+        messageId: message?.id ?? segments.at(-1)?.id ?? userInput.id,
+        userInput,
+      };
+    }
   }
   const run = Object.entries(session.runs)
     .reverse()

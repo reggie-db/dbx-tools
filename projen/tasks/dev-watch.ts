@@ -1,6 +1,14 @@
 #!/usr/bin/env -S bun
 /** Restart a development command after relevant workspace changes settle. */
-import { existsSync, mkdirSync, rmSync, watch as watchDirectory, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import {
+  existsSync,
+  mkdirSync,
+  rmSync,
+  statSync,
+  watch as watchDirectory,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { serializeArgs } from "@dbx-tools/cli-args";
@@ -102,6 +110,13 @@ export const DevWatchOptionsSchema = z.object({
     .default([])
     .describe("Glob patterns to ignore after the include set is chosen")
     .meta({ env: "DEV_WATCH_EXCLUDE", short: "e" }),
+  watchBackend: z
+    .array(z.string().trim().min(1).describe("Directory whose source requires a backend restart."))
+    .default([])
+    .describe(
+      "Additional directories to watch as backend input, including editor assets built by sidecars; appends to normal watch paths and still honors exclusions",
+    )
+    .meta({ env: "DEV_WATCH_BACKEND", short: false }),
   watchService: z
     .array(z.string())
     .default([])
@@ -146,11 +161,11 @@ export function parseDevWatchOptions(args: readonly string[]): DevWatchOptions {
 /** Watcher flags the root demo may forward into a nested `dev:watch`. */
 export type DevWatchForwardOptions = Pick<
   DevWatchOptions,
-  "watchDisable" | "watchPause" | "watchInclude" | "watchExclude"
+  "watchDisable" | "watchPause" | "watchInclude" | "watchExclude" | "watchBackend"
 >;
 
 /**
- * Parse `--watch-disable` / `--watch-pause` / `--watch-include` / `--watch-exclude` from argv that
+ * Parse `--watch-disable` / `--watch-pause` / `--watch-include` / `--watch-exclude` / `--watch-backend` from argv that
  * may contain unrelated tokens (the root demo forwards only these flags).
  */
 export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardOptions {
@@ -170,6 +185,7 @@ export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardO
     watchPause: options.watchPause,
     watchInclude: options.watchInclude,
     watchExclude: options.watchExclude,
+    watchBackend: options.watchBackend,
   };
 }
 
@@ -180,6 +196,7 @@ export function serializedWatchGlobArgs(options: DevWatchForwardOptions): string
     ...(options.watchPause ? { watchPause: true } : {}),
     watchInclude: options.watchInclude,
     watchExclude: options.watchExclude,
+    watchBackend: options.watchBackend,
   });
 }
 
@@ -387,6 +404,12 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     options.watchInclude,
     options.watchExclude,
   );
+  const backendDirectories = [...new Set(options.watchBackend.map((dir) => resolve(root, dir)))];
+  for (const directory of backendDirectories) {
+    if (!statSync(directory).isDirectory()) {
+      throw new Error(`Additional backend source is not a directory: ${directory}`);
+    }
+  }
   const appKit = commandUsesAppKit(options.command, cwd, root);
   let ports: DevAppKitPorts | undefined;
   const stateDir = join(tmpdir(), "dbx-tools-dev-loop", String(process.pid));
@@ -429,6 +452,18 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       git: true,
     },
   });
+  const applicationReady = once(watcher, "ready");
+  const backendWatches = await Promise.all(
+    backendDirectories.map(async (directory) => {
+      const sourceWatcher = await watchFiles(directory, {
+        cwd: directory,
+        ignore: [...watchIgnore],
+        ignoreInitial: true,
+        ignoreOptions: { git: true },
+      });
+      return { directory, watcher: sourceWatcher, ready: once(sourceWatcher, "ready") };
+    }),
+  );
   const applyWatcher = watchDirectory(stateDir, (_event, filename) => {
     if (filename === DEV_LOOP_APPLY_FILE && !stopping) {
       clearTimeout(timer);
@@ -619,7 +654,7 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   async function onChange(path: string): Promise<void> {
     const absolute = resolve(root, path);
     const display = relative(root, absolute);
-    if (classifyDevWatchChange(absolute, await graph) === "frontend") {
+    if (classifyDevWatchChange(absolute, await graph, backendDirectories) === "frontend") {
       logger.info(`UI change ${display}; Vite applies it without a backend restart`);
       return;
     }
@@ -649,25 +684,34 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   }
 
   watcher.on("all", (_event, path) => void onChange(path));
+  for (const source of backendWatches) {
+    source.watcher.on("all", (_event, path) => void onChange(resolve(source.directory, path)));
+    source.watcher.on("error", (err) =>
+      logger.error("backend watcher error", { error: toError(err) }),
+    );
+  }
   watcher.on("error", (err) => logger.error("watcher error", { error: toError(err) }));
-  watcher.on("ready", () => {
-    const count = watchPaths.length;
-    const source = options.watchInclude.length > 0 ? "include glob" : "workspace directory";
-    logger.info(
-      `watching ${count} ${source}${count === 1 ? "" : "s"} with ${options.debounceMs}ms restart debounce`,
-    );
-    void graph.then((traced) => {
-      if (traced) {
-        logger.info(
-          `backend restarts limited to ${traced.files.size} server modules; other UI files use Vite HMR`,
-        );
-      }
-    });
-    const pauseHint = `${JSON.stringify(DEV_PAUSE_KEY)} to ${paused ? "resume" : "pause"} backend reloads`;
-    logger.info(
-      `press ${JSON.stringify(options.restartKey)} to restart, ${pauseHint}; Ctrl-C to stop`,
-    );
-  });
+  void Promise.all([applicationReady, ...backendWatches.map((source) => source.ready)]).then(
+    () => {
+      const count = watchPaths.length + backendWatches.length;
+      const kind = options.watchInclude.length > 0 ? "configured source" : "source directory";
+      logger.info(
+        `watching ${count} ${kind}${count === 1 ? "" : "s"} with ${options.debounceMs}ms restart debounce`,
+      );
+      void graph.then((traced) => {
+        if (traced) {
+          logger.info(
+            `backend restarts cover ${traced.files.size} server modules and ${options.watchBackend.length} additional source directories; other UI files use Vite HMR`,
+          );
+        }
+      });
+      const pauseHint = `${JSON.stringify(DEV_PAUSE_KEY)} to ${paused ? "resume" : "pause"} backend reloads`;
+      logger.info(
+        `press ${JSON.stringify(options.restartKey)} to restart, ${pauseHint}; Ctrl-C to stop`,
+      );
+    },
+    (err) => logger.error("source watcher initialization failed", { error: toError(err) }),
+  );
 
   const stdin = process.stdin;
   const wasRaw = stdin.isTTY ? Boolean(stdin.isRaw) : false;
@@ -738,7 +782,11 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       () => void forceShutdown(exitCode || 1),
       CHILD_SHUTDOWN_DEADLINE_MS + DEV_SERVICE_STOP_TIMEOUT_MS,
     );
-    await Promise.allSettled([watcher.close(), stopChild()]);
+    await Promise.allSettled([
+      watcher.close(),
+      ...backendWatches.map((source) => source.watcher.close()),
+      stopChild(),
+    ]);
     await servicesStarting;
     await stopServices();
     if (forcing) return forcing;

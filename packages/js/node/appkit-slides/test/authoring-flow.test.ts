@@ -103,7 +103,7 @@ describe("published slides skill with native Mastra tools and Code Mode", () => 
           requestContext: test.requestContext,
         } as never,
       );
-      assert.match(String(activated), /Confirm the active deck/);
+      assert.match(String(activated), /Confirm the returned deck id before writes/);
       assert.doesNotMatch(String(activated), /not found/);
       const read = await (next.tools as Record<string, Tool>).skill_read!.execute!(
         {

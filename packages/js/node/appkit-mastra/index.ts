@@ -78,7 +78,7 @@ export type { MastraMcpProvider, RegisteredMastraTools } from "./src/mcp.ts";
 export { requestMemoryScope, withRequestMemoryScope, withSoftStorageInit, needsLakebase, createMemoryBuilder, createMastraLakebasePool, MemoryBuilder } from "./src/memory.ts";
 export { AgentTraceSpanProcessor, ucTracePrefixFromExperimentTags, resetUcTracePrefixCache, mlflowAssessmentTraceId, mlflowUcTracePrefix, directMlflowTrackingUri, directMlflowTraceLocation, directMlflowTracingConfigured, appMlflowTraceInfoConfigured, initializeAppMlflowTraceInfo, initializeRequestMlflowTraceInfo, persistAppMlflowTraceInfo, resetAppMlflowTraceInfo, initializeDirectMlflowTracing, updateActiveMlflowTrace, updateActiveMlflowTraceTags, directMlflowTracingActive, flushDirectMlflowTracing, mlflowEnabled, mlflowExperimentManagerUrl, mlflowExperimentViewerUrl, logFeedback } from "./src/mlflow.ts";
 export type { AppMlflowTraceInfo, LogFeedbackParams } from "./src/mlflow.ts";
-export { modelRoutePartData, modelUsagePartData, emitModelRoutePart, emitModelUsagePart } from "./src/model-usage.ts";
+export { buildModelUsageMessageProcessor, modelRoutePartData, modelUsagePartData, emitModelRoutePart, emitModelUsagePart } from "./src/model-usage.ts";
 export type { MastraTurnUsage, MastraFinishWriter } from "./src/model-usage.ts";
 export { SMART_ROUTER_ENDPOINT, AI_DECIDE_ENDPOINT, RESPONSES_PROVIDER_OPTIONS, servingApi, closeModelCatalogs, resolveModelWorkspaceClient, serviceModelWorkspaceClient, aiDecideAvailable, resolveDefaultModelId, buildModel, buildImageModels, withModelRouterEndpoints } from "./src/model.ts";
 export type { BuildModelOverrides, BuildImageModelOverrides } from "./src/model.ts";
@@ -88,7 +88,7 @@ export { isOtlpTracingConfigured, configureOtelPropagation, buildObservability }
 export type { BuildObservabilityOptions } from "./src/observability.ts";
 export { MastraPlugin, mastra } from "./src/plugin.ts";
 export { buildResponsesProviderOptionsProcessor, sanitizeResponsesReasoningReplay, stripForeignResponsesState, providerHistoryCompatProcessor, stripStaleChartsProcessor } from "./src/processors.ts";
-export { MASTRA_ORIGIN_KEY, MASTRA_APPLICATION_USER_KEY } from "./src/request-context.ts";
+export { MASTRA_ORIGIN_KEY, MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./src/request-context.ts";
 export { databricksFetch, readResponseText, readResponseJson } from "./src/rest.ts";
 export type { DatabricksFetchInit } from "./src/rest.ts";
 export { clearTrustedRequestContext, requestOrigin, stampRequestContextUser, createRequestContext, MastraServer, isMastraRequestAllowed, attachRoutePatchMiddleware, attachStaleResumeRecovery } from "./src/server.ts";

@@ -2,7 +2,11 @@
 
 import type { ServerMCPConfig } from "@mastra/core/server";
 import type { ToolAction } from "@mastra/core/tools";
-import type { MastraMCPServerDefinition } from "@mastra/mcp";
+import type {
+  MastraMCPServerDefinition,
+  RequireToolApprovalContext,
+  SerializableMCPToolDefinition,
+} from "@mastra/mcp";
 
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpConfig } from "./config.ts";
@@ -27,6 +31,16 @@ export interface MastraMcpProvider {
    * Do not translate schemas, enumerate tools, or open an MCP client here.
    */
   mastraMcpServer(applicationUserId: string | null): Promise<MastraMCPServerDefinition | undefined>;
+  /**
+   * Resource scope for repeated non-destructive writes approved within one run.
+   * Return undefined for implicit targets or operations that must remain individually gated.
+   * The host adds trusted caller, thread, run and provider boundaries. This callback
+   * identifies a resource; it cannot authorize an operation or override native approval.
+   */
+  mastraMcpApprovalScope?(
+    call: RequireToolApprovalContext,
+    definition: SerializableMCPToolDefinition,
+  ): string | undefined;
 }
 
 /** Native Mastra tools that can be registered on the application instance. */

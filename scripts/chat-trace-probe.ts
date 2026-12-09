@@ -31,9 +31,21 @@
  *
  * The demo must export OTLP to Phoenix (`OTEL_EXPORTER_OTLP_ENDPOINT`).
  * `--trace` skips sending and prints an existing trace.
+ *
+ * `--replay-run <runId> --thread <threadId> --output <path>` instead fetches a
+ * saved run's native event snapshot directly from the API and writes JSON.
+ * It sends no model request, does not query Phoenix, and opens no browser.
  */
 
 import { parseArgs } from "node:util";
+import {
+  agentChatRoutePath,
+  MASTRA_ROUTES,
+  THREAD_ID_HEADER,
+  TURN_REPLAY_PART_TYPE,
+  TurnReplayPartDataSchema,
+} from "@dbx-tools/shared-mastra";
+import { parseJsonEventStream, uiMessageChunkSchema, type UIMessageChunk } from "ai";
 import { parseRequestContext } from "./chat-trace-probe-options.ts";
 
 const { values: args } = parseArgs({
@@ -50,6 +62,8 @@ const { values: args } = parseArgs({
     "min-ms": { type: "string", default: "50" },
     trace: { type: "string" },
     thread: { type: "string" },
+    "replay-run": { type: "string" },
+    output: { type: "string" },
     "server-follow-ups": { type: "boolean", default: false },
     "request-context": { type: "string", multiple: true, default: [] },
   },
@@ -215,7 +229,7 @@ async function sendTurn(turn: number, threadId: string): Promise<TurnResult> {
   async function readFrames(body: ReadableStream<Uint8Array>): Promise<void> {
     const reader = body.getReader();
     while (true) {
-      let next: ReadableStreamReadResult<Uint8Array>;
+      let next: Awaited<ReturnType<typeof reader.read>>;
       try {
         next = await reader.read();
       } catch (error) {
@@ -266,8 +280,9 @@ async function sendTurn(turn: number, threadId: string): Promise<TurnResult> {
           if (type === "finish" && result.terminalFinishMs === null) {
             result.terminalFinishMs = now;
           }
-          if (type === "data-mlflow-trace" && chunk.data?.traceId)
+          if (type === "data-mlflow-trace" && chunk.data?.traceId) {
             result.traceId = chunk.data.traceId.replace(/^tr-/, "");
+          }
           const last = result.chunkTimeline.at(-1);
           if (!last?.endsWith(` ${type}`)) {
             result.chunkTimeline.push(`${now.toFixed(0).padStart(6)}ms ${type}`);
@@ -338,6 +353,51 @@ function printWaterfall(spans: PhoenixSpan[], traceId: string): void {
 }
 
 async function main(): Promise<void> {
+  if (args["replay-run"]) {
+    if (!args.thread || !args.output) {
+      throw new Error("--replay-run requires --thread and --output");
+    }
+    const runId = args["replay-run"];
+    const url = new URL(
+      `/api/mastra${agentChatRoutePath(args.agent, MASTRA_ROUTES.runs, runId)}`,
+      args.app,
+    );
+    url.searchParams.set("snapshot", "1");
+    const response = await fetch(url, {
+      headers: { ...extraHeaders, [THREAD_ID_HEADER]: args.thread },
+      signal: AbortSignal.timeout(turnTimeoutMs),
+    });
+    if (!response.ok || !response.body) {
+      throw new Error(`replay HTTP ${response.status}: ${await response.text()}`);
+    }
+    const events: UIMessageChunk[] = [];
+    for await (const parsed of parseJsonEventStream({
+      stream: response.body,
+      schema: uiMessageChunkSchema,
+    })) {
+      if (!parsed.success) throw parsed.error;
+      events.push(parsed.value);
+    }
+    const marker = events.findLast((event) => event.type === TURN_REPLAY_PART_TYPE);
+    const replay = TurnReplayPartDataSchema.parse(
+      marker && "data" in marker ? marker.data : undefined,
+    );
+    if (
+      !events.some(
+        (event) => event.type !== TURN_REPLAY_PART_TYPE && event.type !== "data-stream-heartbeat",
+      )
+    ) {
+      throw new Error("Replay contains no events; it may have expired.");
+    }
+    await Bun.write(
+      args.output,
+      `${JSON.stringify({ runId, threadId: args.thread, replay, events }, null, 2)}\n`,
+    );
+    console.log(
+      `Saved ${events.length} events to ${args.output} (${replay.complete ? "complete" : `incomplete: ${replay.reason ?? "unknown"}`}).`,
+    );
+    return;
+  }
   const since = new Date(Date.now() - 60_000).toISOString();
   if (args.trace) {
     printWaterfall(await fetchSpans(new Date(Date.now() - 86_400_000).toISOString()), args.trace);

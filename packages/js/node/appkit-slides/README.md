@@ -41,8 +41,30 @@ performed. The completed package is cached by release, platform, architecture,
 and Bun version between runs. The plugin runs the server with its
 bundled default deck on a random loopback port.
 
-To use a local checkout instead,
-set `sidecar: { cwd: "/path/to/dbx-slides", args: ["--deck", "/path/to/deck"] }`.
+To run a local checkout without packaging it:
+
+```ts
+slides({ sidecar: { cwd: "/absolute/path/to/dbx-slides" } });
+```
+
+The first deck-list or MCP request runs `bun run server` in that directory.
+The native source server builds its own browser assets on demand. Application
+startup does not build or package the checkout, download a release, or install
+dependencies. Install the checkout's dependencies through its native workflow
+before use. Concurrent requests share one startup; failed startup can retry.
+The plugin itself does not watch source files.
+Use `sidecar.args` to select an explicit native `--deck` if needed.
+
+For this repository's local demo, set `DBX_TOOLS_SLIDES_SOURCE_DIR` to the
+checkout's absolute path in the ignored root `.env`, then run `bun run demo`.
+The demo's shared development watcher automatically treats checkout changes,
+including editor/CSS sources, as backend input. It stops the owned sidecar and
+restarts the host, clearing cached MCP sessions and tool definitions; the next
+slides request starts the current source. Generated and dependency files retain
+the watcher's normal exclusions. A paused watcher holds these restarts until
+the changes are applied. Omitting the checkout path retains the managed release
+installer.
+
 When Lakebase is configured,
 the plugin creates a random broker token for this application process and
 supplies it to the child through the dbx-slides credential environment variable,
@@ -104,8 +126,21 @@ native API without rediscovery on each turn. The native
 server owns implemented-tool filtering, deck storage, revision checks, and
 resources. No HTTP action-to-tool wrappers or tool catalog are maintained here.
 
-Read-only MCP tools run directly; every tool not marked read-only requires
-Mastra approval. The native server binds user identity to each MCP session,
+On native servers whose discovered tools declare `targetDeck`, carry the id
+returned by `deck_create` as `targetDeck` on every subsequent read, revisioned
+write and final check. Creating a deck does not change the cached MCP session's
+default, and browser selection does not retarget it. Confirm the returned deck
+identity before writing. Native routing keeps concurrent calls independent and
+uses the session's trusted user context; the plugin adds no targeting adapter.
+Do not pass undeclared fields to servers that lack this capability.
+
+Read-only MCP tools run directly; tools not marked read-only require Mastra
+approval. Native tools marked as non-destructive `deck-edit` operations reuse
+the first successful approval for the same explicit `targetDeck` within that
+turn. A different deck or turn requires approval again. Destructive operations,
+sharing, account changes, administration, templates, and implicit targets remain
+individually gated. Older servers without this native metadata keep individual
+approvals. The native server binds user identity to each MCP session,
 and clients disconnect at application shutdown. Set `agentTools: false`
 to disable automatic discovery or `ambientTools: false` on a Mastra agent to
 omit inherited MCP tools. Independently managed services remain opt-in with

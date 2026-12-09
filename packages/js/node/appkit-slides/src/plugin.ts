@@ -97,6 +97,19 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     this.serviceUrl = this.advertisedUrl;
   }
 
+  /** Reuse one turn's approval only for explicit, non-destructive edits to the same deck. */
+  mastraMcpApprovalScope(
+    { args }: Parameters<NonNullable<MastraMcpProvider["mastraMcpApprovalScope"]>>[0],
+    definition: Parameters<NonNullable<MastraMcpProvider["mastraMcpApprovalScope"]>>[1],
+  ): string | undefined {
+    // The native service owns action semantics. Sharing, account, template and
+    // administration operations must not inherit permission to edit content.
+    if (definition._meta?.["turboslide.dev/approval-scope"] !== "deck-edit") return undefined;
+    return typeof args.targetDeck === "string" && args.targetDeck.trim()
+      ? args.targetDeck
+      : undefined;
+  }
+
   /** Supply the native Streamable HTTP endpoint directly to Mastra's MCPClient. */
   async mastraMcpServer(
     applicationUserId: string | null,

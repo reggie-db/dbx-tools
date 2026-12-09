@@ -14,13 +14,7 @@ import { errorMessage } from "@dbx-tools/shared-core";
 import { AGENT_STATUS_PART_TYPE, AgentStatusPartDataSchema } from "@dbx-tools/shared-mastra";
 import { IconTooltipButton } from "@dbx-tools/ui/react";
 import { isToolUIPart } from "ai";
-import {
-  ArrowDownIcon,
-  FileJsonIcon,
-  MessageSquareIcon,
-  RefreshCwIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { ArrowDownIcon, MessageSquareIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AssistantActivity } from "./assistant-activity.tsx";
@@ -31,7 +25,12 @@ import {
   assistantTurnAnswerStarts,
 } from "./bubbles.tsx";
 import { messageFeedbackDestinations, mlflowTraceUrl } from "./chat-feedback.ts";
-import { selectedModelActivity } from "./selected-model-pill.tsx";
+import { ExportMenu } from "./export-menu.tsx";
+import {
+  SelectedModelPill,
+  normalizeChatMetrics,
+  selectedModelActivity,
+} from "./selected-model-pill.tsx";
 import { SuggestionPills } from "./suggestion-pills.tsx";
 import { isActiveChatStatus, type ChatViewProps, type ToolEvent } from "./types.ts";
 
@@ -61,6 +60,7 @@ const assistantMessageHasVisibleContent = (
 export const latestVisibleAssistantIndexInTurn = (
   messages: ChatViewProps["messages"],
   toolEventsByMessage: NonNullable<ChatViewProps["toolEventsByMessage"]>,
+  canShowDiagnostics?: (message: ChatViewProps["messages"][number]) => boolean,
 ): number => {
   let lastUserIndex = -1;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -70,7 +70,11 @@ export const latestVisibleAssistantIndexInTurn = (
   }
   for (let index = messages.length - 1; index > lastUserIndex; index -= 1) {
     const message = messages[index];
-    if (message && assistantMessageHasVisibleContent(message, toolEventsByMessage[message.id])) {
+    if (
+      message &&
+      (assistantMessageHasVisibleContent(message, toolEventsByMessage[message.id]) ||
+        canShowDiagnostics?.(message))
+    ) {
       return index;
     }
   }
@@ -242,6 +246,7 @@ type ChatTranscriptProps = {
   onExportMessage: ChatViewProps["onExportMessage"];
   onExportRawEvents?: ChatViewProps["onExportRawEvents"];
   canExportRawEvents?: ChatViewProps["canExportRawEvents"];
+  checkRawEventsAvailable?: ChatViewProps["checkRawEventsAvailable"];
   onExportFailedTurnRawEvents?: ChatViewProps["onExportFailedTurnRawEvents"];
   rawEventsExportError?: ChatViewProps["rawEventsExportError"];
   rawEventsExporting?: ChatViewProps["rawEventsExporting"];
@@ -277,6 +282,7 @@ export const ChatTranscript = ({
   onExportMessage,
   onExportRawEvents,
   canExportRawEvents,
+  checkRawEventsAvailable,
   onExportFailedTurnRawEvents,
   rawEventsExportError,
   rawEventsExporting = false,
@@ -287,7 +293,13 @@ export const ChatTranscript = ({
   mlflowTracePrefix,
   diagnosticDestination,
 }: ChatTranscriptProps) => {
-  const activeAssistantIndex = latestVisibleAssistantIndexInTurn(messages, toolEventsByMessage);
+  const activeAssistantIndex = latestVisibleAssistantIndexInTurn(
+    messages,
+    toolEventsByMessage,
+    isActiveChatStatus(status)
+      ? undefined
+      : (message) => Boolean(canExportRawEvents?.(message) || selectedModelActivity(message)),
+  );
   const turnActivities = assistantTurnActivities(
     messages,
     toolEventsByMessage,
@@ -298,6 +310,34 @@ export const ChatTranscript = ({
   const activeTurnHasActivity =
     activeAssistantIndex !== -1 && Boolean([...turnActivities.values()].at(-1)?.length);
   const showWaitingIndicator = isActiveChatStatus(status) && activeAssistantIndex === -1;
+  const incompleteUser = [...messages].reverse().find((message) => message.role === "user");
+  const incompleteModel = incompleteUser ? selectedModelActivity(incompleteUser) : undefined;
+  const showIncompleteDiagnostics =
+    !isActiveChatStatus(status) &&
+    activeAssistantIndex === -1 &&
+    Boolean(onExportFailedTurnRawEvents);
+  const recoveryActions = (
+    <>
+      {regenerate && (
+        <IconTooltipButton tooltip="Retry" aria-label="Retry response" onClick={regenerate}>
+          <RefreshCwIcon className="size-3" />
+        </IconTooltipButton>
+      )}
+      {showIncompleteDiagnostics && (
+        <ExportMenu
+          iconOnly
+          tooltip="Export Raw Events"
+          disabled={rawEventsExporting}
+          onExportRawEvents={onExportFailedTurnRawEvents}
+          checkRawEventsAvailable={
+            checkRawEventsAvailable
+              ? (signal) => checkRawEventsAvailable(undefined, signal)
+              : undefined
+          }
+        />
+      )}
+    </>
+  );
   const visibleSuggestions = messages.length === 0 ? suggestions : followUpQuestions;
   const scrollToBottomButtonRef = useRef<HTMLButtonElement>(null);
   const scrollToBottomFrameRef = useRef<number | null>(null);
@@ -413,7 +453,9 @@ export const ChatTranscript = ({
                   // Rendering its empty row would push the waiting spinner down.
                   if (
                     !assistantMessageHasVisibleContent(message, toolEventsByMessage[message.id]) &&
-                    !turnActivities.get(message.id)?.length
+                    !turnActivities.get(message.id)?.length &&
+                    !canExportRawEvents?.(message) &&
+                    !selectedModelActivity(message)
                   ) {
                     return null;
                   }
@@ -440,6 +482,10 @@ export const ChatTranscript = ({
                       key={message.id}
                       message={message}
                       isLast={isLast}
+                      turnActive={
+                        isActiveChatStatus(status) &&
+                        !messages.slice(index).some((candidate) => candidate.role === "user")
+                      }
                       status={status}
                       suppressResponseStatus={activeTurnHasActivity}
                       continuation={messages[index - 1]?.role === "assistant"}
@@ -477,7 +523,12 @@ export const ChatTranscript = ({
                         ? { onExport: (format) => onExportMessage(message, format) }
                         : {})}
                       {...(onExportRawEvents && canExportRawEvents?.(message)
-                        ? { onExportRawEvents: () => onExportRawEvents(message) }
+                        ? {
+                            onExportRawEvents: () => onExportRawEvents(message),
+                            checkRawEventsAvailable: checkRawEventsAvailable
+                              ? (signal) => checkRawEventsAvailable(message, signal)
+                              : undefined,
+                          }
                         : {})}
                       {...(onFeedback && feedbackDestinations.length > 0
                         ? {
@@ -518,31 +569,25 @@ export const ChatTranscript = ({
                         : "The assistant ran into an error. Please try again."}
                     </AlertDescription>
                   </Alert>
-                  <div className="flex min-h-7 items-center gap-1">
-                    {regenerate && (
-                      <IconTooltipButton
-                        tooltip="Retry"
-                        aria-label="Retry response"
-                        onClick={regenerate}
-                      >
-                        <RefreshCwIcon className="size-3" />
-                      </IconTooltipButton>
-                    )}
-                    {onExportFailedTurnRawEvents && activeAssistantIndex === -1 && (
-                      <IconTooltipButton
-                        tooltip={rawEventsExporting ? "Downloading events..." : "Raw Events"}
-                        aria-label="Export Raw Events"
-                        disabled={rawEventsExporting}
-                        onClick={() => void onExportFailedTurnRawEvents()}
-                      >
-                        {rawEventsExporting ? (
-                          <Spinner className="size-3" />
-                        ) : (
-                          <FileJsonIcon className="size-3" />
-                        )}
-                      </IconTooltipButton>
-                    )}
-                  </div>
+                </div>
+              )}
+              {((status === "error" && activeAssistantIndex === -1) ||
+                showIncompleteDiagnostics) && (
+                <div className="flex min-h-7 min-w-0 items-center gap-1">
+                  {incompleteModel &&
+                  incompleteUser &&
+                  (showSelectedModel || normalizeChatMetrics(metrics).length > 0) ? (
+                    <SelectedModelPill
+                      activity={incompleteModel}
+                      message={incompleteUser}
+                      showModel={showSelectedModel}
+                      metrics={metrics}
+                    >
+                      {recoveryActions}
+                    </SelectedModelPill>
+                  ) : (
+                    recoveryActions
+                  )}
                 </div>
               )}
               {rawEventsExportError && (

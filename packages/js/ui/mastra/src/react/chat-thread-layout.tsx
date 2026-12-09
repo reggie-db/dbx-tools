@@ -21,6 +21,7 @@ type ChatThreadLayoutProps = {
   className: ChatViewProps["className"];
   threads: ChatViewProps["threads"];
   threadPlacement: NonNullable<ChatViewProps["threadPlacement"]>;
+  renderHeader?: ChatViewProps["renderHeader"];
   threadTabsStorageKey: ChatViewProps["threadTabsStorageKey"];
   threadBarActions: ChatViewProps["threadBarActions"];
   threadHistoryLeadingActions: ChatViewProps["threadHistoryLeadingActions"];
@@ -89,6 +90,7 @@ export const ChatThreadLayout = ({
   className,
   threads,
   threadPlacement,
+  renderHeader,
   threadTabsStorageKey,
   threadBarActions,
   threadHistoryLeadingActions,
@@ -234,64 +236,71 @@ export const ChatThreadLayout = ({
     setOpenTabIds(remaining);
     if (activeThreadId && !remaining.includes(activeThreadId)) onSelectThread?.(threadId);
   };
+  const sidebarToggle = showSidebarToggle ? (
+    <IconTooltipButton
+      tooltip={sidebarOpen ? "Hide conversations" : "Show conversations"}
+      size="icon-sm"
+      onClick={toggleSidebar}
+    >
+      <SidebarToggleIcon className="size-4" />
+    </IconTooltipButton>
+  ) : null;
 
   return (
     <TooltipProvider delayDuration={200}>
       <div
         ref={rootRef}
         data-slot="aui_thread-frame"
-        className={cn(
-          "flex h-full min-h-0 min-w-0",
-          dockedThreads && dockedSide === "right" && "flex-row-reverse",
-          className,
-        )}
+        className={cn("flex h-full min-h-0 min-w-0 flex-col", className)}
       >
-        {dockedThreads &&
-          (isNarrow
-            ? drawerOpen &&
-              onSelectThread && (
-                <ThreadDrawer
-                  list={threadListProps}
-                  side={dockedSide}
-                  onClose={toggleSidebar}
-                  onSelectThread={onSelectThread}
-                  onNewThread={onNewThread}
-                />
-              )
-            : inlineSidebarOpen && (
-                <ThreadSidebar {...threadListProps} onHide={toggleSidebar} side={dockedSide} />
-              ))}
-        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-          {tabbedThreads && (
-            <ThreadTabs
-              {...threadTabListProps}
-              openThreadIds={openTabIds}
-              onCloseTab={closeTab}
-              onCloseTabsToSide={closeTabsToSide}
-              actions={threadBarActions}
-              showActions={showThreadBarActions}
-              newIcon={threadNewIcon}
-              historyIcon={threadHistoryIcon}
-              historyLeadingActions={threadHistoryLeadingActions}
-            />
+        {renderHeader?.(sidebarToggle)}
+        <div
+          className={cn(
+            "flex min-h-0 min-w-0 flex-1",
+            dockedThreads && dockedSide === "right" && "flex-row-reverse",
           )}
-          {showSidebarToggle && (
-            <div
-              className={cn(
-                "mx-auto flex w-full max-w-4xl items-center gap-2 px-3 pb-2 pt-1 text-xs text-muted-foreground md:gap-3 md:px-6",
-                dockedSide === "right" && "justify-end",
-              )}
-            >
-              <IconTooltipButton
-                tooltip={sidebarOpen ? "Hide conversations" : "Show conversations"}
-                size="icon-sm"
-                onClick={toggleSidebar}
+        >
+          {dockedThreads &&
+            (isNarrow
+              ? drawerOpen &&
+                onSelectThread && (
+                  <ThreadDrawer
+                    list={threadListProps}
+                    side={dockedSide}
+                    onClose={toggleSidebar}
+                    onSelectThread={onSelectThread}
+                    onNewThread={onNewThread}
+                  />
+                )
+              : inlineSidebarOpen && (
+                  <ThreadSidebar {...threadListProps} onHide={toggleSidebar} side={dockedSide} />
+                ))}
+          <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+            {tabbedThreads && (
+              <ThreadTabs
+                {...threadTabListProps}
+                openThreadIds={openTabIds}
+                onCloseTab={closeTab}
+                onCloseTabsToSide={closeTabsToSide}
+                actions={threadBarActions}
+                showActions={showThreadBarActions}
+                newIcon={threadNewIcon}
+                historyIcon={threadHistoryIcon}
+                historyLeadingActions={threadHistoryLeadingActions}
+              />
+            )}
+            {sidebarToggle && !renderHeader && (
+              <div
+                className={cn(
+                  "mx-auto flex w-full max-w-4xl items-center gap-2 px-3 pb-2 pt-1 text-xs text-muted-foreground md:gap-3 md:px-6",
+                  dockedSide === "right" && "justify-end",
+                )}
               >
-                <SidebarToggleIcon className="size-4" />
-              </IconTooltipButton>
-            </div>
-          )}
-          {children}
+                {sidebarToggle}
+              </div>
+            )}
+            {children}
+          </div>
         </div>
       </div>
     </TooltipProvider>

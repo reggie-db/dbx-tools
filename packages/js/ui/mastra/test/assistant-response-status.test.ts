@@ -33,7 +33,7 @@ describe("AssistantResponseSpinner", () => {
     assert.equal(shouldShowAssistantResponseStatus(true, "error", true), false);
   });
 
-  it("places the active spinner directly after the last footer action", () => {
+  it("shows only the response spinner instead of final footer controls during streaming", () => {
     const html = renderToStaticMarkup(
       createElement(AssistantBubble, {
         message: {
@@ -43,21 +43,48 @@ describe("AssistantResponseSpinner", () => {
         },
         isLast: true,
         status: "streaming",
+        regenerate: () => undefined,
         onExport: () => undefined,
+        onExportRawEvents: () => undefined,
         diagnosticDestination: { owner: "mlflow", url: "https://example.com/mlflow/traces/tr-123" },
       }),
     );
 
-    const copyIndex = html.indexOf('aria-label="Copy"');
-    const exportIndex = html.indexOf('aria-label="Export message"');
-    const debugIndex = html.indexOf('aria-label="Open MLflow trace"');
-    const statusIndex = html.indexOf("Response in progress");
-    assert.ok(copyIndex >= 0 && copyIndex < statusIndex);
-    assert.ok(exportIndex >= 0 && exportIndex < statusIndex);
-    assert.ok(debugIndex >= 0 && debugIndex < statusIndex);
+    assert.doesNotMatch(html, /aria-label="Copy"|Export message|Retry response|Open MLflow trace/);
     assert.match(html, /Response in progress/);
     assert.doesNotMatch(html, /ml-auto|left-1\/2|-translate-x-1\/2/);
     assert.doesNotMatch(html, /Thinking\.\.\.|animate-pulse/);
+  });
+
+  it("hides final model, metrics and actions for every active segment, including finishing", () => {
+    for (const status of ["submitted", "streaming", "finishing"] as const) {
+      for (const isLast of [false, true]) {
+        const html = renderToStaticMarkup(
+          createElement(AssistantBubble, {
+            message: {
+              id: "segment",
+              role: "assistant",
+              parts: [{ type: "text", text: "Partial answer" }],
+            },
+            isLast,
+            turnActive: true,
+            status,
+            regenerate: () => undefined,
+            onExport: () => undefined,
+            onExportRawEvents: () => undefined,
+            selectedModelActivity: {
+              route: { model: "selected-model", selection: "explicit" },
+            },
+            showSelectedModel: true,
+            metrics: ["tokens"],
+          }),
+        );
+        assert.doesNotMatch(
+          html,
+          /Export message|Retry response|selected-model-pill|aria-label="Copy"/,
+        );
+      }
+    }
   });
 
   it("places the selected model left of actions and turn metrics on the right", () => {
@@ -163,6 +190,7 @@ describe("AssistantResponseSpinner", () => {
       messages: [user],
       status: "streaming",
       activityPresentation: "compact",
+      expandReasoning: false,
       error: null,
       suggestions: [],
       emptyState: false,

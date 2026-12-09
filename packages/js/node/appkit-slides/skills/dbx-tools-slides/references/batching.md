@@ -3,7 +3,17 @@
 Load known tools together instead of one search/load turn per operation:
 
 ```json
-{"toolNames":["slides_deck_list","slides_deck_get_info","slides_deck_get_slide","slides_deck_list_templates","slides_deck_update_slide","slides_deck_validate","slides_deck_lint"]}
+{
+  "toolNames": [
+    "slides_deck_list",
+    "slides_deck_get_info",
+    "slides_deck_get_slide",
+    "slides_deck_list_templates",
+    "slides_deck_update_slide",
+    "slides_deck_validate",
+    "slides_deck_lint"
+  ]
+}
 ```
 
 Saved-brand lookup (`generator__list_brands`), template discovery (`slides_deck_list_templates`), and independent official-source research can be requested in one model step. Streaming brand generation is a separate direct tool call; do not hide it inside Code Mode. In code mode, parallelize only calls that do not depend on each other:
@@ -15,6 +25,8 @@ const [decks, templates] = await Promise.all([
 ]);
 return { decks, templates };
 ```
+
+When the native schema exposes `targetDeck`, include the same confirmed deck id on every deck-specific call below; omission uses the initialized session default, not the most recently created deck. Never share mutable target selection between calls.
 
 Known slide ids on a stable target are independent reads. Fetch known source URLs together only after search returned those URLs:
 
@@ -34,15 +46,18 @@ const first = await external_slides_deck_update_slide({
   baseRevision: currentRevision,
   mutations: [
     { op: "slide.set", slideId: "architecture", path: "/title", value: "Architecture" },
-    { op: "slide.set", slideId: "architecture", path: "/notes", value: "Evidence: official source" },
+    {
+      op: "slide.set",
+      slideId: "architecture",
+      path: "/notes",
+      value: "Evidence: official source",
+    },
   ],
 });
 const second = await external_slides_deck_update_slide({
   slideId: "scorecard",
   baseRevision: first.revision,
-  mutations: [
-    { op: "slide.set", slideId: "scorecard", path: "/title", value: "Results" },
-  ],
+  mutations: [{ op: "slide.set", slideId: "scorecard", path: "/title", value: "Results" }],
 });
 return second;
 ```
@@ -63,7 +78,12 @@ const committed = await external_slides_deck_update_slide({
   slideId: "architecture",
   baseRevision: currentRevision,
   mutations: [
-    { op: "slide.set", slideId: "architecture", path: "/notes", value: "Final source check complete" },
+    {
+      op: "slide.set",
+      slideId: "architecture",
+      path: "/notes",
+      value: "Final source check complete",
+    },
   ],
 });
 const [validation, lint] = await Promise.all([

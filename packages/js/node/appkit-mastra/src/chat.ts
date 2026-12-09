@@ -10,12 +10,14 @@ import {
   MODEL_ROUTE_PART_TYPE,
   MODEL_USAGE_PART_TYPE,
   RESPONSE_COMPLETE_PART_TYPE,
+  TURN_REPLAY_PART_TYPE,
+  type TurnReplayPartData,
   isStaleMastraResumeError,
   STALE_MASTRA_RESUME_STREAM_TEXT,
 } from "@dbx-tools/shared-mastra";
 import { handleChatStream, toAISdkStream } from "@mastra/ai-sdk";
 import type { Agent } from "@mastra/core/agent";
-import { DurableStepIds, isDurableAgent } from "@mastra/core/agent/durable";
+import { AGENT_STREAM_TOPIC, DurableStepIds, isDurableAgent } from "@mastra/core/agent/durable";
 import type { DurableAgent } from "@mastra/core/agent/durable";
 import type { Mastra } from "@mastra/core/mastra";
 import {
@@ -40,6 +42,7 @@ import {
 } from "./follow-up-suggestions.ts";
 import { requestMemoryScope, withRequestMemoryScope } from "./memory.ts";
 import { modelRoutePartData, modelUsagePartData } from "./model-usage.ts";
+import { MASTRA_MCP_APPROVAL_RUN_KEY } from "./request-context.ts";
 import { buildTraceMessageTransform } from "./trace-message.ts";
 
 const logger = log.logger("mastra/chat");
@@ -318,9 +321,13 @@ async function observeBackgroundRun(agent: DurableAgent, runId: string) {
 /** Replay one durable run from native server cache for an on-demand raw export. */
 async function replayBackgroundRun(agent: DurableAgent, runId: string) {
   let unavailable = false;
+  let suspended = false;
   const observed = await agent.observe(runId, {
     closeOnSuspend: true,
     idleTimeoutMs: CHAT_RUN_OBSERVE_IDLE_TIMEOUT_MS,
+    onSuspended() {
+      suspended = true;
+    },
     onError(event) {
       // Native observation timeouts carry runDead, unlike persisted run errors.
       // Preserve genuine failed-run events but never export an observer timeout
@@ -328,7 +335,17 @@ async function replayBackgroundRun(agent: DurableAgent, runId: string) {
       if ("runDead" in event) unavailable = true;
     },
   });
-  return { ...observed, unavailable: () => unavailable };
+  return {
+    ...observed,
+    unavailable: () => unavailable,
+    completeness(): TurnReplayPartData {
+      return unavailable
+        ? { complete: false, reason: "unavailable" }
+        : suspended
+          ? { complete: false, reason: "suspended" }
+          : { complete: true };
+    },
+  };
 }
 
 /**
@@ -439,6 +456,11 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
         const abortSignal = agentAbortSignal(agent, context.req.raw.signal);
         const runId =
           typeof params.runId === "string" && params.runId ? params.runId : crypto.randomUUID();
+        // A fresh server token prevents a caller from reusing an old run id to
+        // inherit its approvals. Resumes retain the original trusted native context.
+        if (params.resumeData === undefined) {
+          requestContext.setRaw(MASTRA_MCP_APPROVAL_RUN_KEY, crypto.randomUUID());
+        }
         const userText = latestUserText(params.messages);
         if (userText) requestContext.setRaw(FOLLOW_UP_USER_TEXT_KEY, userText);
         requestContext.setRaw(
@@ -510,6 +532,15 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
         if (!(await backgroundRunAccess(agent, mastra, runId, context.get("requestContext")))) {
           return Response.json({ error: "Run not found or no longer available" }, { status: 404 });
         }
+        // Hono dispatches HEAD through the GET route while preserving req.method.
+        // Do not open a replay observer for an availability probe.
+        if (context.req.method === "HEAD") {
+          const history = await agent.pubsub.getHistory(AGENT_STREAM_TOPIC(runId));
+          return new Response(null, {
+            status: history.length > 0 ? 200 : 404,
+            headers: { "Cache-Control": "no-store" },
+          });
+        }
         const observedSnapshot =
           snapshot === "1" ? await replayBackgroundRun(agent, runId) : undefined;
         return deferredChatStream(
@@ -528,9 +559,23 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
                 onError: serializeChatStreamError,
               }).pipeThrough(
                 new TransformStream({
+                  transform(chunk, controller) {
+                    // Observer liveness failures are not events from the original run.
+                    if (
+                      observedSnapshot?.unavailable() &&
+                      (chunk.type === "error" || chunk.type === "finish")
+                    ) {
+                      return;
+                    }
+                    controller.enqueue(chunk);
+                  },
                   flush(controller) {
-                    if (observedSnapshot?.unavailable()) {
-                      controller.error(new Error("Durable replay is no longer available."));
+                    if (observedSnapshot) {
+                      controller.enqueue({
+                        type: TURN_REPLAY_PART_TYPE,
+                        data: observedSnapshot.completeness(),
+                        transient: true,
+                      });
                     }
                   },
                 }),

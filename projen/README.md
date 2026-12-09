@@ -390,11 +390,22 @@ Every workspace root exposes a generic development watcher:
 bun run dev:watch <command> [args...]
 ```
 
-It restarts after watched writes have been quiet for 15 seconds. Command paths
+It restarts after watched backend writes settle. Command paths
 and task selectors identify the owning package. Its transitive workspace
 dependencies are watched with the shared generated/dependency/test/temp ignores.
 The configured restart key triggers an immediate restart. The demo uses this
 task to run its concrete server entrypoint. The `server` tag does not assume one.
+
+For a local service that builds browser assets outside the application's Vite
+graph, add its checkout as backend input:
+
+```bash
+bun run dev:watch --watch-backend ../sidecar bun server/server.ts
+```
+
+Changes there restart the host, including changes to editor/CSS sources that
+would otherwise be classified as frontend-only. This also recreates app-owned
+connections and tool catalogs when the service's native contracts change.
 
 Processes that should outlive a backend restart, such as a public tunnel client
 or a local database, are persistent services. Select them with

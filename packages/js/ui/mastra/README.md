@@ -29,7 +29,7 @@ Package contents:
 - Headless `useMastraChat()` driver for apps that want the same transport logic
   with custom layout.
 - Persistent `MastraAssistant` application shell with a docked, resizable panel,
-  dock/overlay modes, every edge, optional resizing, external controls, and
+  dock/overlay/page modes, every edge, optional resizing, external controls, and
   route-stable chat state.
 - Controlled `ChatView` for hosts that own messages, streaming, model state, and
   route calls themselves.
@@ -165,6 +165,11 @@ The desktop default is `mode="dock"`, which reflows the child application and
 keeps its controls visible. Use `mode="overlay"` only when covering application
 content is intentional.
 
+For a full-page chat route, use `mode="page"` inside the app's bounded content
+area. It stays open, fills that area below the app header, and omits the launcher,
+Close button, and resize handle. Pass `children={null}` when there is no adjacent
+application content.
+
 The built-in icon-only launcher uses the official monochrome Databricks Genie
 glyph and follows the host theme through the button's foreground color. Keep
 `launcher.label` as its accessible name, or replace the glyph with
@@ -174,16 +179,20 @@ glyph and follows the host theme through the button's foreground color. Keep
 lock size, `launcher={false}` when every launch comes from
 `useMastraAssistant()`, `header={false}` to place New, History, and Close beside
 the conversation pills. With the header enabled those controls move into it and
-the conversation pills remain on their own second row. Replace `icon`, `closeIcon`,
+the conversation pills remain on their own second row on wide panels. On narrow
+panels, the conversation drawer button replaces the header icon without a second
+navigation row. Replace `icon`, `closeIcon`,
 `newConversationIcon`, `historyIcon`, and `launcher.icon`; set `icon={false}` for
 a title-and-actions header and `toolbarHeight` to align it with the host toolbar.
 
 Set `chat.emptyState={false}` to omit the welcome block while keeping starter
 suggestions and the composer, or pass a React node to replace it.
 
-Below `mobileBreakpoint` the panel becomes a focus-contained modal overlay with
-Escape dismissal while the covered application is inert. A `storageKey` retains
-horizontal and vertical sizes independently.
+Below `mobileBreakpoint`, dock and overlay panels become focus-contained modal
+overlays with a Close button and Escape dismissal while the covered application
+is inert. Page mode remains in the app layout and is not dismissible. Both use the
+same compact header, conversation drawer, transcript, and composer. A `storageKey`
+retains horizontal and vertical sizes independently for resizable panels.
 
 `MastraAssistant` remains mounted when closed, which preserves drafts, scroll
 state, active streams, and independent horizontal and vertical sizes.
@@ -541,9 +550,20 @@ Mastra turns. The download reads Mastra's native replay on demand rather than
 keeping a second event log in browser memory. The JSON includes `userInput`
 (with attachment parts), `modelRequested` when available, `modelUsed`, and
 `events` in arrival order, including transient data. Failed turns retain a Raw
-Events action even when no assistant message was rendered. Incomplete or
-expired replay produces a visible export error instead of a partial download.
+Events action even without an answer. Reloaded incomplete turns retain the
+action when their run is known from accepted input, response metadata or a
+pending approval. Their available model, Retry and Raw Events controls use the
+same compact footer row as completed turns. Available events download with a
+`replay.complete` marker; suspended
+or unavailable producers include the reason for incomplete replay. Empty or
+expired logs are omitted from the export menu after a lightweight availability
+check when it opens. The check does not open a replay observer or download events.
+Activity-only turns keep available
+model, usage, retry, and trace controls without offering Markdown or PDF.
 Non-durable turns do not offer Raw Events.
+Final model, metric, retry and export controls stay hidden while a turn is
+submitted, streaming or finishing, including earlier assistant segments in the
+same turn. They appear after completion or failure.
 
 ## Copy and download content
 

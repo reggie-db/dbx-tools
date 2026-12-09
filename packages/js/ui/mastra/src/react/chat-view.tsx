@@ -56,6 +56,7 @@ export const ChatView = ({
   onClear,
   threads,
   threadPlacement = "auto",
+  renderHeader,
   threadTabsStorageKey,
   threadBarActions,
   threadHistoryLeadingActions,
@@ -77,6 +78,7 @@ export const ChatView = ({
   onExportMessage,
   onExportRawEvents,
   canExportRawEvents,
+  checkRawEventsAvailable,
   onExportFailedTurnRawEvents,
   rawEventsExportError,
   rawEventsExporting = false,
@@ -120,6 +122,7 @@ export const ChatView = ({
       className={className}
       threads={threads}
       threadPlacement={threadPlacement}
+      renderHeader={renderHeader}
       threadTabsStorageKey={threadTabsStorageKey}
       threadBarActions={threadBarActions}
       threadHistoryLeadingActions={threadHistoryLeadingActions}
@@ -161,6 +164,7 @@ export const ChatView = ({
         onExportMessage={onExportMessage}
         onExportRawEvents={onExportRawEvents}
         canExportRawEvents={canExportRawEvents}
+        checkRawEventsAvailable={checkRawEventsAvailable}
         onExportFailedTurnRawEvents={onExportFailedTurnRawEvents}
         rawEventsExportError={rawEventsExportError}
         rawEventsExporting={rawEventsExporting}

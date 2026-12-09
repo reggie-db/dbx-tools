@@ -16,7 +16,7 @@ describe("chat thread layout", () => {
       new URL("../src/react/mastra-assistant.tsx", import.meta.url),
       "utf8",
     );
-    assert.match(source, /isNarrow && "absolute inset-0"/);
+    assert.match(source, /isModal && "absolute inset-0"/);
     assert.doesNotMatch(source, /isNarrow && "fixed inset-0"/);
     assert.match(source, /!isNarrow && \(effectiveMode === "overlay" \|\| !isOpen\) && "fixed"/);
   });
@@ -84,6 +84,48 @@ describe("chat thread layout", () => {
         }),
       );
       assert.match(html, /Show conversations/);
+      assert.doesNotMatch(html, /aui_thread-tab-list/);
+    } finally {
+      if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
+  it("places the narrow conversation toggle in the shared header without a second toolbar", () => {
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { innerWidth: 375 },
+    });
+    try {
+      const html = renderToStaticMarkup(
+        createElement(ChatThreadLayout, {
+          children: createElement("div", null, "Transcript"),
+          renderHeader: (navigation) => createElement("header", null, navigation, "Assistant"),
+          className: "flex-1",
+          threads: [{ id: "one", title: "Conversation" }],
+          threadPlacement: "auto",
+          threadTabsStorageKey: undefined,
+          threadBarActions: undefined,
+          threadHistoryLeadingActions: undefined,
+          threadSidebarHeaderActions: undefined,
+          showThreadBarActions: true,
+          threadNewIcon: undefined,
+          threadHistoryIcon: undefined,
+          activeThreadId: "one",
+          streamingThreadIds: [],
+          isLoadingThreads: false,
+          onSelectThread: () => undefined,
+          onNewThread: () => undefined,
+          onDeleteThread: undefined,
+          onRenameThread: undefined,
+          onCancelThread: undefined,
+          sidebarOpen: undefined,
+          onToggleSidebar: undefined,
+        }),
+      );
+      assert.match(html, /<header>.*aria-label="Show conversations".*Assistant<\/header>/);
+      assert.equal((html.match(/aria-label="Show conversations"/g) ?? []).length, 1);
       assert.doesNotMatch(html, /aui_thread-tab-list/);
     } finally {
       if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);

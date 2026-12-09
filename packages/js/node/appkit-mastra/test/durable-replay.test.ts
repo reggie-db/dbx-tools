@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { describe, it } from "node:test";
 import { log } from "@dbx-tools/shared-core";
-import { isDurableAgent } from "@mastra/core/agent/durable";
+import { Agent } from "@mastra/core/agent";
+import { AGENT_STREAM_TOPIC, createDurableAgent, isDurableAgent } from "@mastra/core/agent/durable";
 import { Mastra } from "@mastra/core/mastra";
 import {
   MASTRA_RESOURCE_ID_KEY,
@@ -10,13 +12,17 @@ import {
 } from "@mastra/core/request-context";
 import { InMemoryStore } from "@mastra/core/storage";
 import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
+import { createTool } from "@mastra/core/tools";
+import { MastraServer } from "@mastra/express";
+import express from "express";
+import { z } from "zod";
 
 import { buildAgents } from "../src/agents.ts";
 import { agentChatRoutes } from "../src/chat.ts";
 import { MASTRA_MODEL_ROUTE_KEY } from "../src/serving.ts";
 
 describe("native durable Raw Events replay", () => {
-  async function fixture(failed = false) {
+  async function fixture(failed = false, suspended = false) {
     const model = new MastraLanguageModelV2Mock({
       doStream: async () => ({
         stream: new ReadableStream({
@@ -24,6 +30,21 @@ describe("native durable Raw Events replay", () => {
             controller.enqueue({ type: "stream-start", warnings: [] });
             if (failed) {
               controller.enqueue({ type: "error", error: new Error("Native model failure") });
+              controller.close();
+              return;
+            }
+            if (suspended) {
+              controller.enqueue({
+                type: "tool-call",
+                toolCallId: "pending-write",
+                toolName: "write",
+                input: "{}",
+              });
+              controller.enqueue({
+                type: "finish",
+                finishReason: "tool-calls",
+                usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+              });
               controller.close();
               return;
             }
@@ -56,8 +77,31 @@ describe("native durable Raw Events replay", () => {
       context: undefined,
       log: log.logger("test/replay"),
     });
+    // Configure the native durable tool gate on the owner directly; this fixture
+    // uses native in-memory storage rather than the plugin's Postgres composition.
+    const agents = suspended
+      ? {
+          assistant: createDurableAgent({
+            agent: new Agent({
+              id: "assistant",
+              name: "assistant",
+              instructions: "Save a change.",
+              model,
+              tools: {
+                write: createTool({
+                  id: "write",
+                  description: "Save a change.",
+                  requireApproval: true,
+                  inputSchema: z.object({}),
+                  execute: async () => ({ saved: true }),
+                }),
+              },
+            }),
+          }),
+        }
+      : built.agents;
     const mastra = new Mastra({
-      agents: built.agents,
+      agents,
       storage: new InMemoryStore(),
       logger: false,
     });
@@ -71,25 +115,26 @@ describe("native durable Raw Events replay", () => {
       model: "selected-model",
       selection: "explicit",
     });
-    const result = await agent.stream("Print READY.", { requestContext });
+    const result = await agent.stream("Print READY.", { requestContext, closeOnSuspend: true });
     for await (const _chunk of result.fullStream) {
       // Drain the producer before requesting a fresh native observer.
     }
     const route = agentChatRoutes().find((candidate) => candidate.method === "GET");
     assert.ok(route && "handler" in route);
-    const response = async () =>
+    const response = async (method = "GET") =>
       (await route.handler(
         {
           get: (key: string) =>
             key === "mastra" ? mastra : key === "requestContext" ? requestContext : undefined,
           req: {
+            method,
             param: (key: string) => (key === "agentId" ? "assistant" : result.runId),
             query: () => "1",
           },
         } as never,
         async () => {},
       )) as Response;
-    return { agent, response, requestContext, result };
+    return { agent, mastra, response, requestContext, result };
   }
 
   it("replays settled turns with native model-selection and route metadata", async () => {
@@ -102,6 +147,57 @@ describe("native durable Raw Events replay", () => {
     assert.match(replay, /"requestedModel":"auto"/);
     assert.match(replay, /"model":"selected-model"/);
     assert.match(replay, /"type":"finish"/);
+    assert.match(replay, /"type":"data-turn-replay","data":\{"complete":true\}/);
+  });
+
+  it("checks replay availability without opening an observer or returning events", async () => {
+    const test = await fixture();
+    test.agent.observe = async () => {
+      throw new Error("Availability must not open an observer");
+    };
+    const response = await test.response("HEAD");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(await response.text(), "");
+
+    // A persisted workflow can outlive the native event log.
+    await test.agent.pubsub.clearTopic(AGENT_STREAM_TOPIC(test.result.runId));
+    assert.equal((await test.response("HEAD")).status, 404);
+  });
+
+  it("serves lightweight HEAD probes through native Express and Hono registration", async () => {
+    const test = await fixture();
+    test.agent.observe = async () => {
+      throw new Error("Availability must not open an observer");
+    };
+    const app = express();
+    app.use((_req, res, next) => {
+      res.locals.requestContext = test.requestContext;
+      next();
+    });
+    const adapter = new MastraServer({
+      app,
+      mastra: test.mastra,
+      customApiRoutes: agentChatRoutes(),
+    });
+    await adapter.registerCustomApiRoutes();
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      const url = `http://127.0.0.1:${address.port}/chat/assistant/runs/${test.result.runId}?snapshot=1`;
+      const available = await fetch(url, { method: "HEAD" });
+      assert.equal(available.status, 200);
+      assert.equal(available.headers.get("cache-control"), "no-store");
+      assert.equal(await available.text(), "");
+      await test.agent.pubsub.clearTopic(AGENT_STREAM_TOPIC(test.result.runId));
+      assert.equal((await fetch(url, { method: "HEAD" })).status, 404);
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
   });
 
   it("preserves native failed-turn events in a downloadable replay", async () => {
@@ -111,6 +207,16 @@ describe("native durable Raw Events replay", () => {
     const replay = await response.text();
     assert.match(replay, /"type":"error"/);
     assert.match(replay, /"finishReason":"error"/);
+  });
+
+  it("downloads a suspended turn with approval events and explicit incomplete status", async () => {
+    const test = await fixture(false, true);
+    const response = await test.response();
+    assert.equal(response.status, 200);
+    const replay = await response.text();
+    assert.match(replay, /"type":"tool-approval-request"/);
+    assert.match(replay, /"toolCallId":"pending-write"/);
+    assert.match(replay, /"complete":false,"reason":"suspended"/);
   });
 
   it("refuses a replay belonging to another resource", async () => {
@@ -125,9 +231,13 @@ describe("native durable Raw Events replay", () => {
       [MASTRA_RESOURCE_ID_KEY, "owner"],
     ]);
     assert.equal((await test.response()).status, 404);
+    test.agent.pubsub.getHistory = async () => {
+      throw new Error("Do not inspect another caller's replay");
+    };
+    assert.equal((await test.response("HEAD")).status, 404);
   });
 
-  it("rejects observer timeouts instead of exporting a synthetic failed-run event", async () => {
+  it("marks observer timeouts incomplete instead of exporting a synthetic failed-run event", async () => {
     const test = await fixture();
     const observe = test.agent.observe.bind(test.agent);
     test.agent.observe = async (runId, options) => {
@@ -138,6 +248,9 @@ describe("native durable Raw Events replay", () => {
       return observe(runId, options);
     };
     const response = await test.response();
-    await assert.rejects(response.text(), /incomplete|available/);
+    const replay = await response.text();
+    assert.match(replay, /READY/);
+    assert.match(replay, /"complete":false,"reason":"unavailable"/);
+    assert.doesNotMatch(replay, /Observation idle/);
   });
 });

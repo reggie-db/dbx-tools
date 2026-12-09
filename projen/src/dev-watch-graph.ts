@@ -166,9 +166,17 @@ export async function serverModuleGraph(
 export function classifyDevWatchChange(
   absolutePath: string,
   graph: ServerModuleGraph | undefined,
+  backendDirectories: readonly string[] = [],
 ): DevWatchChangeKind {
   if (!graph) return "backend";
   const path = canonicalPath(absolutePath);
+  if (
+    backendDirectories.some(
+      (directory) => relativePathWithin(canonicalPath(directory), path) !== undefined,
+    )
+  ) {
+    return "backend";
+  }
   if (graph.files.has(path)) return "backend";
   if (relativePathWithin(dirname(graph.entry), path) !== undefined) return "backend";
   if (absolutePath.endsWith(".d.ts")) return "frontend";

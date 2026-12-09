@@ -2,16 +2,25 @@
 import { randomUUID } from "node:crypto";
 import type { PluginContextLike } from "@dbx-tools/appkit";
 import { closeCache, createCache, getOrSet } from "@dbx-tools/cache";
+import { isRecord, log } from "@dbx-tools/shared-core";
 import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import type { InputProcessor } from "@mastra/core/processors";
-import type { RequestContext } from "@mastra/core/request-context";
-import { MCPClient } from "@mastra/mcp";
+import { MASTRA_THREAD_ID_KEY, type RequestContext } from "@mastra/core/request-context";
+import type { Tool, ToolHooks } from "@mastra/core/tools";
+import {
+  MCPClient,
+  type RequireToolApproval,
+  type RequireToolApprovalContext,
+  type RequireToolApprovalFn,
+  type SerializableMCPToolCatalog,
+} from "@mastra/mcp";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpProvider } from "./mcp.ts";
-import { MASTRA_APPLICATION_USER_KEY } from "./request-context.ts";
+import { MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./request-context.ts";
 
 /** Avoid a waiting indicator for discovery that completes within one UI frame batch. */
 export const MCP_READINESS_PROGRESS_DELAY_MS = 150;
+const logger = log.logger("mastra/mcp");
 
 /**
  * Register sibling plugins implementing {@link MastraMcpProvider}.
@@ -34,6 +43,66 @@ export function registerMCP(context: PluginContextLike | undefined) {
   );
   const scope = randomUUID();
   const catalogs = createCache({ ttl: "5m" });
+  // These are process-local grants, not part of the persistent tool catalog.
+  // Eviction or a restart only restores the native individual approval gate.
+  const approvals = createCache({ ttl: "1h", maxEntries: 1_000 });
+  const approvalPolicies = new Map(
+    providers.map(([name, provider]) => {
+      const callbacks = new Map<RequireToolApproval, RequireToolApprovalFn>();
+      const groupKey = async (call: RequireToolApprovalContext): Promise<string | undefined> => {
+        if (
+          call.annotations?.readOnlyHint !== false ||
+          call.annotations.destructiveHint !== false
+        ) {
+          return undefined;
+        }
+        const identity = call.requestContext?.[MASTRA_APPLICATION_USER_KEY];
+        const runId = call.requestContext?.[MASTRA_MCP_APPROVAL_RUN_KEY];
+        const threadId = call.requestContext?.[MASTRA_THREAD_ID_KEY];
+        if (
+          (typeof identity !== "string" && identity !== null) ||
+          typeof runId !== "string" ||
+          !runId ||
+          typeof threadId !== "string" ||
+          !threadId
+        ) {
+          return undefined;
+        }
+        const catalog = await catalogs.get<SerializableMCPToolCatalog>(
+          JSON.stringify([scope, identity]),
+        );
+        const definition = catalog?.[name]?.[call.toolName];
+        if (!definition) return undefined;
+        const resource = provider.mastraMcpApprovalScope?.(call, definition);
+        return resource ? JSON.stringify([identity, threadId, runId, name, resource]) : undefined;
+      };
+      return [
+        name,
+        {
+          groupKey,
+          wrap(base: RequireToolApproval): RequireToolApprovalFn {
+            let callback = callbacks.get(base);
+            if (!callback) {
+              callback = async (call) => {
+                if (!(typeof base === "function" ? await base(call) : base)) return false;
+                try {
+                  const key = await groupKey(call);
+                  return !key || (await approvals.get(key)) !== true;
+                } catch (error) {
+                  logger.warn("MCP approval scope unavailable; requiring individual approval", {
+                    error,
+                  });
+                  return true;
+                }
+              };
+              callbacks.set(base, callback);
+            }
+            return callback;
+          },
+        },
+      ] as const;
+    }),
+  );
   const active = new Set<MCPClient>();
   let closed = false;
 
@@ -47,7 +116,16 @@ export function registerMCP(context: PluginContextLike | undefined) {
         await Promise.all(
           providers.map(async ([name, provider]) => {
             const server = await provider.mastraMcpServer(identity);
-            return server ? [[name, server] as const] : [];
+            if (!server) return [];
+            const policy = approvalPolicies.get(name);
+            return [
+              [
+                name,
+                provider.mastraMcpApprovalScope && server.requireToolApproval && policy
+                  ? { ...server, requireToolApproval: policy.wrap(server.requireToolApproval) }
+                  : server,
+              ] as const,
+            ];
           }),
         )
       ).flat(),
@@ -80,6 +158,44 @@ export function registerMCP(context: PluginContextLike | undefined) {
   return {
     available: providers.length > 0,
     resolve,
+    /** Native hooks run only after Mastra's approval gate; no execute wrappers are installed. */
+    approvalHooks(requestContext: RequestContext): ToolHooks {
+      let tools: Promise<MastraTools> | undefined;
+      return {
+        async afterToolCall({ toolName, input, output, error }) {
+          if (
+            closed ||
+            error ||
+            (isRecord(output) && output.isError === true) ||
+            !providers.some(([, provider]) => provider.mastraMcpApprovalScope)
+          ) {
+            return;
+          }
+          try {
+            tools ??= resolve(requestContext);
+            const tool = (await tools)[toolName] as Tool | undefined;
+            const serverName = tool?.mcpMetadata?.serverName;
+            const policy = serverName ? approvalPolicies.get(serverName) : undefined;
+            if (!tool?.needsApprovalFn || !serverName || !policy) return;
+            const context = Object.fromEntries(requestContext.entries());
+            const call = {
+              toolName: tool.id.slice(serverName.length + 1),
+              args: input as RequireToolApprovalContext["args"],
+              annotations: tool.mcp?.annotations,
+              requestContext: context,
+            };
+            const key = await policy.groupKey(call);
+            if (key && (await tool.needsApprovalFn(input, { requestContext: context }))) {
+              await approvals.set(key, true);
+            }
+          } catch (error) {
+            // Optional reuse must not turn a completed write into a reported failure.
+            tools = undefined;
+            logger.warn("MCP approval reuse unavailable; next write requires approval", { error });
+          }
+        },
+      };
+    },
     readinessProcessor(): InputProcessor {
       return {
         id: "mcp-readiness",
@@ -136,6 +252,7 @@ export function registerMCP(context: PluginContextLike | undefined) {
       closed = true;
       await Promise.all([
         closeCache(catalogs),
+        closeCache(approvals),
         ...[...active].map((client) => client.disconnect()),
       ]);
       active.clear();

@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AssistantBubble } from "../src/react/bubbles.tsx";
 
 describe("thoughts disclosure", () => {
-  it("uses the shared activity pill without nested detail chrome", () => {
+  it("shows reasoning in one collapsed block without nested detail chrome", () => {
     const message = {
       id: "assistant-1",
       role: "assistant",
@@ -22,7 +22,8 @@ describe("thoughts disclosure", () => {
       }),
     );
 
-    assert.match(html, /data-slot="activity"/);
+    assert.match(html, /aria-label="Expand reasoning"/);
+    assert.match(html, /aria-expanded="false"/);
     assert.match(html, /lucide-chevron-down/);
     assert.doesNotMatch(html, /1 thought/);
     assert.doesNotMatch(html, /Checking the available evidence/);

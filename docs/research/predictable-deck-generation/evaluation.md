@@ -22,6 +22,37 @@ The direct native smoke made 14 top-level native calls with no Code Mode wrapper
 
 A service-principal model smoke used the installed model client rather than a hard-coded endpoint. Across two turns it made 7 model steps and 9 top-level calls: 2 `load_tool`, 2 `skill`, 2 `deck_get_info`, 1 `deck_get_slide`, 1 `deck_validate`, and 1 `deck_lint`. The requested write did not execute during this standalone model fixture; it is not counted as successful authoring. Therefore the deterministic revision fixture and direct native smoke provide the mutation evidence. The second turn correctly reported validation, lint findings, and unavailable visual review. Mastra reported 515,019 aggregate input tokens, 638 output tokens, and 358,220 cached input tokens across these turns. These include the large native tool catalog; this is not evidence of token savings. No Code Mode call occurred in this model fixture, so its Code Mode nested-call count is zero; internal provider operations were not separately measured. This model smoke is not comparable latency evidence: its inputs and approval path differ from the supplied baseline, and provider spans were not captured for a latency comparison.
 
+## Follow-up: created target remained unbound
+
+The later supplied deployed export for turn
+`b588e19d-a522-470b-a45d-ff851b55983f` showed a successful `deck_create`
+followed by a default-bound `deck_get_info` that still named `dbx-tools`,
+revision 204. No content write followed. The guidance avoided another
+wrong-deck mutation but did not make unattended creation complete.
+
+The native owner now exposes per-call `targetDeck` routing, and the packaged
+skill carries the created id through subsequent operations when that field is
+discovered. Local native protocol tests and a cold/warm `SlidesPlugin` plus
+`registerMCP` smoke authored visible content on a newly created deck, validated
+revision 1 and preserved the original deck and native approval policy. These
+are direct tool checks, not a successful autonomous model or deployed test.
+The later local demo used the dbx-slides checkout through `bun run server`;
+direct native MCP protocol calls created and authored a separate target,
+validated revision 1, and left the session default unchanged. A demo-only
+deployment completed, but its autonomous model and approval path remains
+unverified. The earlier model-smoke limitation above still applies. See the
+[active defect](../../bugs/2026-12-09-created-slides-deck-not-targeted.md)
+for evidence, test boundaries and publication requirements.
+
+A later local Phoenix trace reached the new `hello-world` target but submitted
+`/mark: null` for a title slide that requires a mark object. Native validation
+rejected the mutation without changing revision 0. The native reducer now
+prioritizes the invalid-field finding over its secondary missing-title
+reference finding, and the host reference warns against clearing required
+fields. The 71-test reducer suite passed, along with schema typechecking,
+changed-file lint, and formatting. This is error-recovery coverage, not a
+successful autonomous authoring result.
+
 ## Composition comparison
 
 The neutral fixture exercises native editability, an outer grid, shared type/spacing, title hierarchy and semantic text/rule colors. Its minimal text-first architecture and timeline are not evidence of full Northstar composition parity. The packaged reference explains layered connectors, tabular alignment and timeline baselines; native template discovery and visual review must still confirm fit for a particular authored deck. No customer assets or fonts were copied, and no brand application is claimed for the neutral Simple-theme deck.
@@ -41,3 +72,24 @@ A local browser probe at the running demo origin exercised the approval componen
 - Visual review was unavailable on the discovered MCP surface and remains pending.
 - User acceptance remains pending.
 - No speedup or latency percentage is claimed.
+
+## Latest local UI follow-up
+
+At 390 by 844 pixels, the persistent page assistant rendered below the app
+header without a Close action. Its conversation toggle replaced the logo in
+the shared header, and the drawer opened and closed without a second toolbar.
+The launcher variant rendered the same compact header with a Close action;
+closing and reopening restored the conversation. A development hot-update
+temporarily invalidated the assistant context; a fresh page load recovered.
+
+The approval fixture exposed only the title and loading status until its
+controlled summary promise resolved, then exposed a separate description,
+collapsed request details, and decision buttons. The entire UI-Mastra suite
+passed 271 tests, and UI source, test source, and demo client typechecks passed.
+
+The demo remains a local validation target, not an accepted autonomous deck
+result. The external-checkout watcher fixture passed, but the real checkout's
+initial scan was slow and a live source change did not produce a confirmed
+restart. Automatic local source reload therefore remains unverified. The local
+runtime also returned a workspace input-token rate-limit error for
+`databricks-claude-opus-5-5`; that is not a native slides validation error.

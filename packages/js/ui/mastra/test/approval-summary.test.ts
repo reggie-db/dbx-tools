@@ -45,7 +45,12 @@ describe("approval explanation", () => {
         },
       }),
     );
-    assert.match(markup, /Publish the deck for the team to view/);
+    assert.match(markup, /<span>Approval needed: Deck Publish<\/span>/);
+    assert.match(
+      markup,
+      /<p class="[^"]*text-sm[^"]*text-muted-foreground[^"]*">Publish the deck for the team to view\.<\/p>/,
+    );
+    assert.doesNotMatch(markup, /Approval needed: Publish/);
     assert.match(markup, /Request details/);
     assert.doesNotMatch(markup, /deckId|&quot;mode&quot;/);
     assert.match(markup, /Approve/);
@@ -77,6 +82,8 @@ describe("approval explanation", () => {
     );
     assert.match(markup, /aria-busy="true"/);
     assert.match(markup, /Loading approval description/);
+    assert.match(markup, /<span>Approval needed: Deck Publish<\/span>/);
+    assert.doesNotMatch(markup, /<p class="mt-2 text-sm leading-relaxed/);
     assert.doesNotMatch(markup, /Preparing|Request details|>Approve<|>Deny</);
   });
 

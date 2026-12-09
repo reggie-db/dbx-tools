@@ -21,8 +21,13 @@ import {
   FOLLOW_UP_RUN_ID_KEY,
   FOLLOW_UP_USER_TEXT_KEY,
 } from "../src/follow-up-suggestions.ts";
-import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "../src/request-context.ts";
 import {
+  MASTRA_APPLICATION_USER_KEY,
+  MASTRA_MCP_APPROVAL_RUN_KEY,
+  MASTRA_ORIGIN_KEY,
+} from "../src/request-context.ts";
+import {
+  attachRoutePatchMiddleware,
   attachStaleResumeRecovery,
   clearTrustedRequestContext,
   isMastraRequestAllowed,
@@ -55,6 +60,7 @@ describe("application request context boundary", () => {
     const context = new RequestContext();
     context.setRaw("storeId", "store-1");
     context.setRaw(MASTRA_APPLICATION_USER_KEY, "attacker");
+    context.setRaw(MASTRA_MCP_APPROVAL_RUN_KEY, "approved-run");
     context.setRaw(MASTRA_RESOURCE_ID_KEY, "attacker");
     context.setRaw(MASTRA_THREAD_ID_KEY, "attacker-thread");
     context.setRaw(MASTRA_USER_KEY, { id: "attacker" });
@@ -72,6 +78,7 @@ describe("application request context boundary", () => {
     assert.equal(context.getRaw("storeId"), "store-1");
     for (const key of [
       MASTRA_APPLICATION_USER_KEY,
+      MASTRA_MCP_APPROVAL_RUN_KEY,
       MASTRA_RESOURCE_ID_KEY,
       MASTRA_THREAD_ID_KEY,
       MASTRA_USER_KEY,
@@ -103,6 +110,25 @@ describe("application request context boundary", () => {
   });
 });
 
+describe("mounted Mastra route URL", () => {
+  it("retains replay and other custom-route query parameters", () => {
+    let middleware: express.RequestHandler | undefined;
+    attachRoutePatchMiddleware({
+      use: (handler: express.RequestHandler) => {
+        middleware = handler;
+      },
+    } as express.Express);
+    assert.ok(middleware);
+    const req = {
+      path: "/chat/support/runs/run",
+      url: "/chat/support/runs/run?snapshot=1",
+      originalUrl: "/api/mastra/chat/support/runs/run?snapshot=1",
+    };
+    middleware(req as express.Request, {} as express.Response, () => undefined);
+    assert.equal(req.originalUrl, "/chat/support/runs/run?snapshot=1");
+  });
+});
+
 describe("scoped Mastra API gate", () => {
   const options = { access: "scoped", mcpPath: null } as const;
 
@@ -111,6 +137,7 @@ describe("scoped Mastra API gate", () => {
       ["POST", "/agents/support/stream"],
       ["POST", "/chat/support"],
       ["GET", "/chat/support/runs/run-1"],
+      ["HEAD", "/chat/support/runs/run-1"],
       ["POST", "/chat/support/runs/run-1/abort"],
       ["GET", "/agents/support/suspended-runs"],
       ["GET", "/memory/threads"],
@@ -129,6 +156,8 @@ describe("scoped Mastra API gate", () => {
       ["POST", "/memory/threads"],
       ["POST", "/chat/support/runs/run-1"],
       ["GET", "/chat/support/runs/run-1/abort"],
+      ["HEAD", "/chat/support/runs/run-1/abort"],
+      ["HEAD", "/agents/support"],
       ["POST", "/chat/support/tool-approval"],
       ["GET", "/memory/status"],
       ["DELETE", "/agents/support"],

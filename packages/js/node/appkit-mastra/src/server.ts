@@ -56,7 +56,11 @@ import {
   FOLLOW_UP_USER_TEXT_KEY,
 } from "./follow-up-suggestions.ts";
 import { initializeRequestMlflowTraceInfo } from "./mlflow.ts";
-import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "./request-context.ts";
+import {
+  MASTRA_APPLICATION_USER_KEY,
+  MASTRA_MCP_APPROVAL_RUN_KEY,
+  MASTRA_ORIGIN_KEY,
+} from "./request-context.ts";
 import {
   extractAiDecideStrategy,
   extractModelOverride,
@@ -77,6 +81,7 @@ const logger = log.logger("mastra/server");
 const INVALID_TRACE_ID = "0".repeat(32);
 const TRUSTED_REQUEST_CONTEXT_KEYS = [
   MASTRA_APPLICATION_USER_KEY,
+  MASTRA_MCP_APPROVAL_RUN_KEY,
   MASTRA_MLFLOW_TRACE_ID_KEY,
   MASTRA_RESOURCE_ID_KEY,
   MASTRA_THREAD_ID_KEY,
@@ -541,7 +546,7 @@ export function isMastraRequestAllowed(
     return true;
   }
   if (m === "POST" && AGENT_CHAT.test(p)) return true;
-  if (m === "GET" && AGENT_CHAT_RUN.test(p)) return true;
+  if ((m === "GET" || m === "HEAD") && AGENT_CHAT_RUN.test(p)) return true;
   if (m === "POST" && AGENT_CHAT_RUN_ABORT.test(p)) return true;
   if (m === "POST" && AGENT_INFERENCE.test(p)) return true;
   if (m === "GET" && (AGENT_METADATA.test(p) || AGENT_SUSPENDED_RUNS.test(p))) return true;
@@ -563,7 +568,7 @@ export function attachRoutePatchMiddleware(app: express.Express): void {
       req.path === "/route" ||
       req.path.startsWith("/route/");
     if (!isCustomRoute) return next();
-    req.originalUrl = req.path;
+    req.originalUrl = req.url;
     next();
   });
 }

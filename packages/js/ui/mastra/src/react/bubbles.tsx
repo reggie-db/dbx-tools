@@ -29,7 +29,7 @@ import {
   UserIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { assistantActivityItems, type AssistantActivityItem } from "./_assistant-activity.ts";
 import {
   AssistantResponseSpinner,
@@ -49,6 +49,7 @@ import {
 import { boundedToolPayload, humanizeToolName } from "./tool-pill.tsx";
 import {
   isRespondingChatStatus,
+  isActiveChatStatus,
   type ApprovalDecision,
   type ChatMetrics,
   type ChatStatus,
@@ -241,17 +242,23 @@ const ToolApprovalCard = ({
 
   return (
     <div className="not-prose my-2 rounded-md border border-warning/40 bg-warning/5 p-3">
-      <div className="flex items-start gap-2 text-sm text-warning" aria-busy={summaryLoading}>
+      <div
+        className="flex items-center gap-2 text-xs font-medium text-warning"
+        aria-busy={summaryLoading}
+      >
         {summaryLoading ? (
-          <span role="status" className="inline-flex shrink-0 pt-0.5">
+          <span role="status" className="inline-flex shrink-0">
             <Spinner className="size-3.5" />
             <span className="sr-only">Loading approval description</span>
           </span>
         ) : (
-          <MessageSquareIcon className="mt-0.5 size-3.5 shrink-0" />
+          <MessageSquareIcon className="size-3.5 shrink-0" />
         )}
-        <span>Approval needed: {summary ?? humanizeToolName(toolName)}</span>
+        <span>Approval needed: {humanizeToolName(toolName)}</span>
       </div>
+      {!summaryLoading && summary ? (
+        <p className="mt-2 text-sm leading-relaxed break-words text-muted-foreground">{summary}</p>
+      ) : null}
       {!summaryLoading &&
         (asEmailInput(input) ? (
           <div className="mt-2">
@@ -467,6 +474,8 @@ export function assistantTurnAnswerStarts(messages: UIMessage[]): Map<string, nu
 type AssistantBubbleProps = {
   message: UIMessage;
   isLast: boolean;
+  /** This segment belongs to a turn that has not reached terminal completion. */
+  turnActive?: boolean;
   status: ChatStatus;
   /** Tighten the transcript gap when this is another segment of the same assistant turn. */
   continuation?: boolean;
@@ -495,6 +504,7 @@ type AssistantBubbleProps = {
    */
   onExport?: (format: ExportFormat) => void;
   onExportRawEvents?: () => void;
+  checkRawEventsAvailable?: ComponentProps<typeof ExportMenu>["checkRawEventsAvailable"];
   /**
    * Submit thumbs / comment feedback for this message. When set, the
    * action row shows the feedback controls; only wired by the parent
@@ -519,6 +529,7 @@ type AssistantBubbleProps = {
 export const AssistantBubble = ({
   message,
   isLast,
+  turnActive,
   status,
   continuation = false,
   events,
@@ -533,6 +544,7 @@ export const AssistantBubble = ({
   externalApprovals,
   onExport,
   onExportRawEvents,
+  checkRawEventsAvailable,
   onFeedback,
   feedbackValue,
   diagnosticDestination,
@@ -568,28 +580,29 @@ export const AssistantBubble = ({
       hasText || activityItems.length > 0 || pendingApprovals.length > 0,
     );
   const hasFooterActions =
-    (hasText &&
-      (isLast ||
-        Boolean(onExport) ||
-        Boolean(onFeedback) ||
-        Boolean(diagnosticDestination?.url))) ||
+    (isLast && Boolean(regenerate)) ||
+    Boolean(diagnosticDestination?.url) ||
+    (hasText && (isLast || Boolean(onExport) || Boolean(onFeedback))) ||
     Boolean(onExportRawEvents);
   const showTurnActivity =
     selectedModelActivity !== undefined &&
     (showSelectedModel || normalizeChatMetrics(metrics).length > 0);
-  const showFooter = showResponseStatus || hasFooterActions || showTurnActivity;
+  const showFooter =
+    !(turnActive ?? (isLast && isActiveChatStatus(status))) &&
+    (hasFooterActions || showTurnActivity);
   const footerActions = (
     <>
-      {hasText && isLast && regenerate && (
+      {isLast && regenerate && (
         <IconTooltipButton tooltip="Retry" onClick={() => regenerate()} aria-label="Retry response">
           <RefreshCcwIcon className="size-3" />
         </IconTooltipButton>
       )}
       {hasText && isLast && <CopyButton value={fullText} iconClassName="size-3" />}
-      {(hasText || onExportRawEvents) && onExport && (
+      {((hasText && onExport) || onExportRawEvents) && (
         <ExportMenu
-          onExport={onExport}
+          onExport={hasText ? onExport : undefined}
           onExportRawEvents={onExportRawEvents}
+          checkRawEventsAvailable={checkRawEventsAvailable}
           iconOnly
           tooltip="Export message"
         />
@@ -600,7 +613,7 @@ export const AssistantBubble = ({
           {...(feedbackValue ? { value: feedbackValue } : {})}
         />
       )}
-      {hasText && diagnosticDestination?.url && (
+      {diagnosticDestination?.url && (
         <IconTooltipButton
           tooltip={
             diagnosticDestination.owner === "genie"
@@ -622,11 +635,6 @@ export const AssistantBubble = ({
             <BugIcon className="size-3" />
           </a>
         </IconTooltipButton>
-      )}
-      {showResponseStatus && (
-        <div className="flex items-center text-muted-foreground">
-          <AssistantResponseSpinner />
-        </div>
       )}
     </>
   );
@@ -703,6 +711,11 @@ export const AssistantBubble = ({
             summarizeApproval={summarizeApproval}
           />
         ))}
+        {showResponseStatus && (
+          <div className="flex h-7 items-center text-muted-foreground">
+            <AssistantResponseSpinner />
+          </div>
+        )}
         {showFooter ? footer : null}
       </ItemContent>
     </Item>

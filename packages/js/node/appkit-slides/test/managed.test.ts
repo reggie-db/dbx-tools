@@ -19,6 +19,68 @@ vi.mock("@dbx-tools/appkit", async (importOriginal) => ({
 // Exercise the published factory and native setup/route/shutdown wiring with a
 // credential-consuming child, rather than replacing the lifecycle with mocks.
 describe("managed slides service", () => {
+  it("groups only explicit targets when native metadata identifies ordinary deck edits", () => {
+    const plugin = new SlidesPlugin();
+    const definition: Parameters<SlidesPlugin["mastraMcpApprovalScope"]>[1] = {
+      name: "native-edit",
+      inputSchema: { type: "object" },
+      server: { name: "slides" },
+      _meta: { "turboslide.dev/approval-scope": "deck-edit" },
+    };
+    const call = { toolName: definition.name, args: { targetDeck: "deck-one" } };
+    expect(plugin.mastraMcpApprovalScope(call, definition)).toBe("deck-one");
+    expect(plugin.mastraMcpApprovalScope({ ...call, args: {} }, definition)).toBeUndefined();
+    expect(plugin.mastraMcpApprovalScope(call, { ...definition, _meta: {} })).toBeUndefined();
+    expect(
+      plugin.mastraMcpApprovalScope(call, {
+        ...definition,
+        _meta: { "turboslide.dev/approval-scope": "account" },
+      }),
+    ).toBeUndefined();
+  });
+
+  it("runs a local checkout's Bun script lazily without provisioning or packaging a release", async () => {
+    const { createTestApp } = await import("@databricks/appkit/testing");
+    const { slides } = await import("../index.ts");
+    const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const cwd = await mkdtemp(join(tmpdir(), "slides local checkout "));
+    const fixture = fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url));
+    await writeFile(
+      join(cwd, "package.json"),
+      JSON.stringify({ scripts: { server: `bun ${JSON.stringify(fixture)}` } }),
+    );
+    const published = vi.spyOn(SlidesPlugin.prototype, "clientConfig");
+    provision.mockClear();
+    const app = await createTestApp({ plugins: [slides({ sidecar: { cwd } })] });
+    try {
+      const plugin = published.mock.contexts[0];
+      if (!(plugin instanceof SlidesPlugin)) throw new Error("Missing native slides instance.");
+      expect(provision).not.toHaveBeenCalled();
+      const [first, second, mcp] = await Promise.all([
+        app.get(`${SLIDES_HOST_PATH}/editor`),
+        app.get(`${SLIDES_HOST_PATH}/editor`),
+        plugin.mastraMcpServer("authenticated-user"),
+      ]);
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      const pid = Number(first.headers.get("x-fixture-pid"));
+      expect(pid).toBeGreaterThan(0);
+      expect(second.headers.get("x-fixture-pid")).toBe(String(pid));
+      expect(mcp?.url?.hostname).toBe("127.0.0.1");
+      expect((await app.get(`${SLIDES_HOST_PATH}/editor`)).headers.get("x-fixture-pid")).toBe(
+        String(pid),
+      );
+      expect(provision).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+      published.mockRestore();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("lazily provisions one released service for zero-configuration concurrent requests", async () => {
     const { createTestApp } = await import("@databricks/appkit/testing");
     const { slides } = await import("../index.ts");

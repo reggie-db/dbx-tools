@@ -55,6 +55,9 @@ describe("pinned dbx-slides authoring contracts", () => {
   it("keeps target, brand, quality and owner-resource guardrails explicit", async () => {
     const native = await reference("native-authoring.md");
     assert.match(native, /create result does not retarget/i);
+    assert.match(native, /`targetDeck`/);
+    assert.match(native, /every subsequent read, write, lint and validation call/);
+    assert.match(native, /Do not inject `targetDeck` into older schemas/);
     assert.match(native, /Never pass undeclared `deckId`/);
     assert.match(native, /unrelated default deck/);
     assert.match(native, /Do not delete, trash, recreate, or version-restore/);

@@ -1751,6 +1751,20 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     },
     [activeKey, getSession, mastraClient.backgroundTurns],
   );
+  const checkRawEventsAvailable = useCallback(
+    async (message: UIMessage | undefined, signal: AbortSignal) => {
+      if (!mastraClient.backgroundTurns) return false;
+      const turn = rawEventsTurn(getSession(activeKey), message);
+      if (!turn) return false;
+      return mastraClient.agentReplayAvailable({
+        agentId,
+        runId: turn.runId,
+        threadId: activeKey === DEFAULT_THREAD_SESSION_KEY ? undefined : activeKey,
+        signal,
+      });
+    },
+    [activeKey, agentId, getSession, mastraClient],
+  );
   const exportRawEvents = useCallback(
     async (message?: UIMessage) => {
       if (!mastraClient.backgroundTurns) return;
@@ -1955,6 +1969,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             ? {
                 onExportRawEvents: exportRawEvents,
                 canExportRawEvents,
+                checkRawEventsAvailable,
                 ...(rawEventsTurn(activeSession)
                   ? { onExportFailedTurnRawEvents: () => exportRawEvents() }
                   : {}),

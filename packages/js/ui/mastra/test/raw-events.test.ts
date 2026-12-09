@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { _resetConfigCache } from "@databricks/appkit-ui/js";
-import { MODEL_ROUTE_PART_TYPE } from "@dbx-tools/shared-mastra";
+import { MODEL_ROUTE_PART_TYPE, TURN_REPLAY_PART_TYPE } from "@dbx-tools/shared-mastra";
 import type { UIMessage, UIMessageChunk } from "ai";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -128,7 +128,35 @@ describe("raw turn events", () => {
     assert.equal(rawEventsTurn(createThreadSession()), undefined);
   });
 
-  it("exports terminal failures but rejects empty and truncated native replay", async () => {
+  it("recovers an interrupted run when native memory contains only accepted user input", () => {
+    const session = createThreadSession();
+    const user: UIMessage = {
+      id: "user",
+      role: "user",
+      parts: [
+        { type: "text", text: "List decks" },
+        {
+          type: MODEL_ROUTE_PART_TYPE,
+          data: { runId: "interrupted-run", model: "selected", selection: "explicit" },
+        },
+      ],
+    };
+    session.messages = [user];
+    assert.deepEqual(rawEventsTurn(session), {
+      runId: "interrupted-run",
+      messageId: "user",
+      userInput: user,
+    });
+    const activity: UIMessage = { id: "activity", role: "assistant", parts: [] };
+    session.messages.push(activity);
+    assert.deepEqual(rawEventsTurn(session, activity), {
+      runId: "interrupted-run",
+      messageId: "activity",
+      userInput: user,
+    });
+  });
+
+  it("exports terminal failures and partial native replay but rejects empty logs", async () => {
     const stream = (events: UIMessageChunk[]) =>
       new ReadableStream<UIMessageChunk>({
         start(controller) {
@@ -144,9 +172,20 @@ describe("raw turn events", () => {
     ];
     assert.deepEqual(await readRawTurnEvents(stream(completed)), completed);
     await assert.rejects(readRawTurnEvents(stream([])), /no longer available/);
+    const partial: UIMessageChunk[] = [{ type: "start", messageId: "partial" }];
+    assert.deepEqual(await readRawTurnEvents(stream(partial)), partial);
     await assert.rejects(
-      readRawTurnEvents(stream([{ type: "start", messageId: "partial" }])),
-      /incomplete/,
+      readRawTurnEvents(
+        stream([
+          { type: "data-stream-heartbeat", data: null, transient: true },
+          {
+            type: TURN_REPLAY_PART_TYPE,
+            data: { complete: false, reason: "unavailable" },
+            transient: true,
+          },
+        ]),
+      ),
+      /no longer available/,
     );
     await assert.rejects(
       readRawTurnEvents(
@@ -158,6 +197,162 @@ describe("raw turn events", () => {
       ),
       /expired/,
     );
+  });
+
+  it("restores a durable run association from suspended approval discovery without answer text", () => {
+    const session = createThreadSession();
+    const user: UIMessage = {
+      id: "user",
+      role: "user",
+      parts: [{ type: "text", text: "Update my deck" }],
+    };
+    const assistant: UIMessage = {
+      id: "assistant",
+      role: "assistant",
+      parts: [],
+    };
+    session.messages = [user, assistant];
+    session.pendingApprovalsByMessage.assistant = [
+      {
+        runId: "suspended-run",
+        toolCallId: "write",
+        toolName: "native_edit",
+        input: {},
+      },
+    ];
+    assert.deepEqual(rawEventsTurn(session, assistant), {
+      runId: "suspended-run",
+      messageId: "assistant",
+      userInput: user,
+    });
+  });
+
+  it("renders diagnostics and export on a reloaded activity-only turn", () => {
+    const user: UIMessage = {
+      id: "user",
+      role: "user",
+      parts: [{ type: "text", text: "Create a deck" }],
+    };
+    const assistant: UIMessage = {
+      id: "interrupted",
+      role: "assistant",
+      parts: [
+        {
+          type: MODEL_ROUTE_PART_TYPE,
+          data: { runId: "run", model: "selected-model", selection: "explicit" },
+        },
+        {
+          type: "tool-native_edit",
+          toolCallId: "edit",
+          state: "output-available",
+          input: { target: "deck" },
+          output: { revision: 1 },
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages: [user, assistant],
+        status: "ready",
+        error: null,
+        sendMessage: () => undefined,
+        showComposer: false,
+        showSelectedModel: true,
+        metrics: ["tokens"],
+        regenerate: () => undefined,
+        onExportMessage: () => undefined,
+        onExportRawEvents: () => undefined,
+        canExportRawEvents: () => true,
+        diagnosticDestination: { owner: "genie", url: "https://example.test/trace" },
+      }),
+    );
+    assert.match(html, /aria-label="Retry response"/);
+    assert.match(html, /Export message/);
+    assert.match(html, /selected-model-pill/);
+    assert.match(html, /Open Genie conversation/);
+  });
+
+  it("renders model, retry and Raw Events when a reloaded turn has only saved input", () => {
+    const user: UIMessage = {
+      id: "user-only",
+      role: "user",
+      parts: [
+        { type: "text", text: "List my decks" },
+        {
+          type: MODEL_ROUTE_PART_TYPE,
+          data: { runId: "run", model: "selected-model", selection: "explicit" },
+        },
+      ],
+    };
+    for (const status of ["ready", "error", "submitted", "streaming", "finishing"] as const) {
+      const html = renderToStaticMarkup(
+        createElement(ChatView, {
+          messages: [user],
+          status,
+          error: status === "error" ? new Error("Interrupted") : null,
+          sendMessage: () => undefined,
+          showComposer: false,
+          showSelectedModel: true,
+          regenerate: () => undefined,
+          onExportFailedTurnRawEvents: () => undefined,
+        }),
+      );
+      if (status === "submitted" || status === "streaming" || status === "finishing") {
+        assert.doesNotMatch(
+          html,
+          /aria-label="Export Raw Events"|aria-label="Retry response"|selected-model-pill/,
+        );
+      } else {
+        assert.match(html, /aria-label="Retry response"/);
+        assert.match(html, /aria-label="Export Raw Events"/);
+        assert.match(html, /selected-model-pill/);
+        assert.doesNotMatch(html, /Export message|Export Markdown|Export PDF/);
+      }
+    }
+  });
+
+  it("hides every active turn segment's final row until settlement", () => {
+    const messages: UIMessage[] = [
+      { id: "user", role: "user", parts: [{ type: "text", text: "List decks" }] },
+      ...["first", "second"].map((id): UIMessage => ({
+        id,
+        role: "assistant",
+        parts: [
+          { type: "text", text: `Response ${id}` },
+          {
+            type: MODEL_ROUTE_PART_TYPE,
+            data: { runId: "run", model: "selected-model", selection: "explicit" },
+          },
+        ],
+      })),
+    ];
+    for (const status of ["submitted", "streaming", "finishing", "ready", "error"] as const) {
+      const html = renderToStaticMarkup(
+        createElement(ChatView, {
+          messages,
+          status,
+          error: status === "error" ? new Error("Interrupted") : null,
+          sendMessage: () => undefined,
+          showComposer: false,
+          showSelectedModel: true,
+          metrics: ["tokens"],
+          regenerate: () => undefined,
+          onExportMessage: () => undefined,
+          onExportRawEvents: () => undefined,
+          canExportRawEvents: () => true,
+          diagnosticDestination: { owner: "genie", url: "https://example.test/trace" },
+        }),
+      );
+      const finalControls =
+        /Export message|Retry response|selected-model-pill|aria-label="Copy"|Open Genie conversation/;
+      if (status === "ready" || status === "error") {
+        assert.match(html, /Export message/);
+        assert.match(html, /Retry response/);
+        assert.match(html, /selected-model-pill/);
+      } else {
+        assert.doesNotMatch(html, finalControls);
+      }
+    }
   });
 
   it("exposes Raw Events from the native hook only for durable clients", () => {
@@ -306,6 +501,7 @@ describe("raw turn events", () => {
       assert.equal(captured?.type, "application/json;charset=utf-8");
       assert.deepEqual(JSON.parse(await captured!.text()), {
         userInput,
+        replay: { complete: true },
         modelRequested: "fast",
         modelUsed: "final-model",
         events,
@@ -317,6 +513,22 @@ describe("raw turn events", () => {
         "requested-before-failure",
       );
       assert.equal(JSON.parse(await captured!.text()).modelRequested, "requested-before-failure");
+      exportRawTurnEvents("partial", userInput, [{ type: "start", messageId: "partial" }]);
+      assert.deepEqual(JSON.parse(await captured!.text()).replay, { complete: false });
+      // Native UI conversion may close a suspended stream with finish. The
+      // authoritative server completeness marker must override that artifact.
+      exportRawTurnEvents("suspended", userInput, [
+        { type: "finish" },
+        {
+          type: TURN_REPLAY_PART_TYPE,
+          data: { complete: false, reason: "suspended" },
+          transient: true,
+        },
+      ]);
+      assert.deepEqual(JSON.parse(await captured!.text()).replay, {
+        complete: false,
+        reason: "suspended",
+      });
     } finally {
       if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
       else Reflect.deleteProperty(globalThis, "document");

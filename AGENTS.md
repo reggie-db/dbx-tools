@@ -51,6 +51,11 @@ open or close the dock, but the open assistant must not cover application
 controls or data. On narrow screens where a split is not usable, switch to a
 dedicated full-width assistant surface or an explicit drawer with unobscured
 navigation and close controls.
+The default mobile chat is a persistent full-page assistant below the application
+header, without a Close action. Launcher-opened assistants use the same compact
+chat header and body, but remain dismissible. On narrow screens, replace the
+assistant logo with its conversation-drawer toggle instead of adding another
+toolbar row. Keep this composition in the shared chat layout.
 
 Run the demo with `bun run demo`. `dev:watch` restarts the AppKit server only for changes in the server entry's module graph (plus anything under its `server/` directory or non-module files such as manifests); client and UI-package edits reach the browser through AppKit's Vite middleware HMR without restarting the server or its sidecars. For demos, add `--watch-pause` (or press `p`) to hold backend restarts: UI updates stay live, pending backend files are listed in the terminal and in a browser status line, and `r` or the browser Apply action restarts once. `--watch-disable` / `-d` skips watching and runs the command once. `--watch-service <module>[#export]` (`DEV_WATCH_SERVICE`) starts generic `DevService` modules from `@dbx-tools/core` once and keeps them up across backend restarts; do not use it to own AppKit tunnel clients. Open the AppKit listen URL (default `http://127.0.0.1:8000`), not a separate client port. `dev:watch` watches the default workspace-package directories unless `--watch-include` globs are set, then drops `--watch-exclude` matches and AppKit-generated outputs.
 
@@ -64,6 +69,8 @@ Primary ownership:
 - `@dbx-tools/lakebase`, `@dbx-tools/postgres`, `@dbx-tools/tunnel`, and `@dbx-tools/auth-gate` own their reusable runtime capabilities. Their CLI commands live under `packages/js/cli/dbx-tools/src/`.
 - `@dbx-tools/appkit-*` packages own AppKit plugins. Shared route and client contracts remain in their matching `packages/js/shared/*` package, and reusable React controls remain in `packages/js/ui/*`.
 - `@dbx-tools/appkit-slides` owns the optional managed dbx-slides process and its HTTP proxy. `@dbx-tools/shared-slides` owns its serialized contracts and routes; `@dbx-tools/ui-slides` owns the selector and iframe host. Reuse native Lakebase through the AppKit connection endpoint helper; do not resolve a second database identity.
+- For local slides validation, set `DBX_TOOLS_SLIDES_SOURCE_DIR` in the ignored root `.env` to the dbx-slides checkout. The demo passes it to `sidecar.cwd`; first use runs the native `bun run server`, which builds its own browser assets. The shared development watcher watches that checkout as backend input, including editor/CSS sources; a change restarts the host, cleans up its sidecar and clears MCP sessions/catalogs. Keep watcher controls generic; do not add a slides-specific watcher or use packaging for this mode. Keep application startup lazy and wait for native MCP readiness on first use. Validate locally before deployment when requested.
+- If native filesystem watching stalls on a local checkout, use Chokidar's supported `CHOKIDAR_USEPOLLING=1` environment setting for that local demo. Keep this host-specific setting in the ignored `.env`; do not add another watcher or change the shared default.
 - `@dbx-tools/lakebox` owns Lakebox REST and SSH transport. `@dbx-tools/appkit-lakebox` owns application identity, service orchestration, and the controller at `packages/js/node/appkit-lakebox/scripts/lakebox-service.py`.
 - `packages/py/graphiti` owns the FastAPI Graphiti composition and generated PythonMonkey bindings. `packages/py/node-runtime` owns the shared PythonMonkey compatibility runtime.
 
@@ -115,6 +122,12 @@ processes by killing persisted PIDs from a previous session.
   shutdown. Keep detailed invariants and deterministic tests in the owning
   modules. See the MCP provider workflow in
   [the Mastra package guide](packages/js/node/appkit-mastra/README.md).
+- Group repeated approvals only through the shared Mastra MCP registration
+  policy and native tool hooks. Providers identify the resource scope; the host
+  limits reuse to the trusted caller and current run. Grant reuse only after an
+  approved operation executes, never while evaluating its approval predicate.
+  Missing targets, unknown annotations and destructive operations retain their
+  individual approval gates. Lost process-local grants must require approval again.
 - Sidecars using app-owned PostgreSQL storage must use a stable, dedicated
   schema, never a schema derived from the connecting principal. Before minting
   their connection endpoint, use AppKit's central schema preparation helper to
@@ -136,6 +149,10 @@ processes by killing persisted PIDs from a previous session.
 - Edit slides in place through native revisioned writes; do not delete, trash,
   recreate, or restore a deck for routine content edits. Reserve restore for an
   explicitly requested rollback and reread current state after stale-write errors.
+- When the discovered native MCP schema exposes `targetDeck`, use the create
+  result's id on every subsequent read, write and verification call for that deck.
+  Do not rely on creation, a browser selection or a shared MCP session changing
+  its default target. Never inject that field into older schemas that lack it.
 - Confirm the active deck before writes, preserve returned revision ordering,
   batch only independent calls or a native same-slide mutation array, and put a
   barrier before final verification. Never use an unrelated deck as staging,
@@ -209,12 +226,34 @@ based on its wording. Render native reasoning in one block after events. Default
 `expandReasoning` to false; true initially expands it, and `auto` opens streaming
 reasoning then collapses when answer text begins. Show its native streaming state
 with a spinner. Keep expanded activity and payload rendering lazy and bounded.
+Keep final model/metric and action footers hidden while a turn is submitted,
+streaming or finishing, including earlier assistant segments in that turn.
+Show only a necessary response-in-progress indicator until the turn settles.
+Approval cards show one compact title row with a spinner while their description
+loads and hide decision controls until ready. Once ready, keep the short approval
+title separate from the softer description below it; raw request details remain
+collapsed. Do not put the full explanation into the warning-colored title.
 
 Raw Events downloads are durable-only. Fetch the native server replay on demand,
 including failed turns, rather than retaining a second browser event collector.
 Include user input and requested/selected model metadata when available. Enforce
-the caller's run ownership and report expired or incomplete replay instead of
-presenting it as a complete export. Non-durable turns must not offer Raw Events.
+the caller's run ownership. Allow reloaded incomplete turns to download available
+replay with an explicit completeness marker; reject empty or expired replay.
+Keep available model, usage, retry and trace diagnostics visible without answer
+text, but do not offer Markdown or PDF for activity-only turns. Non-durable turns
+must not offer Raw Events.
+Persist the accepted turn's run and model association on its native input message
+so reloaded interrupted turns remain discoverable before any answer is saved.
+Keep available model usage on native response messages at completed steps.
+Live stream-only metadata is insufficient for reloaded turn diagnostics.
+Do not enable `savePerStep` globally or bypass its await: native step flushes
+delay the next step. Reuse native accepted-input and terminal persistence;
+do not add a parallel message or event store. Preserve query parameters when
+rewriting mount-relative custom routes, including the replay snapshot selector.
+Probe replay through the API, not browser download controls. Use
+`bun scripts/chat-trace-probe.ts --app http://127.0.0.1:8585 --agent support --thread <threadId> --replay-run <runId> --output .tmp/turn-replay.json`
+to inspect a saved run without starting a model turn or opening a download dialog.
+Browser checks may inspect export controls without activating downloads.
 
 Local Phoenix is the preferred way to understand Mastra chat events, span timing, and latency. Read spans before adding logs or guessing from code.
 

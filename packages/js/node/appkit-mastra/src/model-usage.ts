@@ -9,8 +9,14 @@ import {
   type ModelRoutePartData,
   type ModelUsagePartData,
 } from "@dbx-tools/shared-mastra";
+import type {
+  InputProcessor,
+  OutputProcessor,
+  ProcessorMessageContext,
+} from "@mastra/core/processors";
 import type { RequestContext } from "@mastra/core/request-context";
 
+import { FOLLOW_UP_RUN_ID_KEY } from "./follow-up-suggestions.ts";
 import { MASTRA_MODEL_ROUTE_KEY, type MastraModelRoute } from "./serving.ts";
 
 /** Minimal Mastra usage shape required to publish one cumulative snapshot. */
@@ -23,6 +29,93 @@ export interface MastraFinishWriter {
     data: unknown;
     transient?: boolean;
   }): void | Promise<void>;
+}
+
+/** Associate accepted input with its native run and retain available response diagnostics. */
+export function buildModelUsageMessageProcessor(): InputProcessor & OutputProcessor {
+  const persist = (
+    { messageList, requestContext }: ProcessorMessageContext,
+    usage: MastraTurnUsage,
+  ) => {
+    const runId = requestContext?.getRaw(FOLLOW_UP_RUN_ID_KEY);
+    if (typeof runId !== "string" || !requestContext) return messageList;
+    const data = modelUsagePartData(requestContext, usage, runId);
+    const message = [...messageList.get.response.db()]
+      .reverse()
+      .find((entry) => entry.role === "assistant");
+    if (data && message) {
+      // Replace our snapshot through the native message API. Native merging
+      // compares data contents as well as ids, so merge:true would append each
+      // changed cumulative total instead of updating the prior snapshot.
+      messageList.add(
+        {
+          ...message,
+          content: {
+            ...message.content,
+            parts: [
+              ...message.content.parts.filter((part) => part.type !== MODEL_USAGE_PART_TYPE),
+              { type: MODEL_USAGE_PART_TYPE, id: runId, data },
+            ],
+          },
+        },
+        "response",
+        { merge: false },
+      );
+    }
+    return messageList;
+  };
+  return {
+    id: "model-usage-history",
+    processInput({ messageList, requestContext }) {
+      const rawRunId = requestContext?.getRaw(FOLLOW_UP_RUN_ID_KEY);
+      const runId = typeof rawRunId === "string" ? rawRunId : undefined;
+      const data = runId && requestContext ? modelRoutePartData(requestContext, runId) : undefined;
+      const message = [...messageList.get.input.db()]
+        .reverse()
+        .find((entry) => entry.role === "user");
+      if (data && message) {
+        // Durable Mastra saves accepted input before executing the run. Reuse
+        // that write so an interrupted turn does not depend on a step flush.
+        messageList.add(
+          {
+            ...message,
+            content: {
+              ...message.content,
+              parts: [
+                ...message.content.parts.filter((part) => part.type !== MODEL_ROUTE_PART_TYPE),
+                { type: MODEL_ROUTE_PART_TYPE, id: runId, data },
+              ],
+            },
+          },
+          "input",
+          { merge: false },
+        );
+      }
+      return messageList;
+    },
+    processOutputStep(args) {
+      const total: MastraTurnUsage = {};
+      const keys = [
+        "inputTokens",
+        "outputTokens",
+        "totalTokens",
+        "reasoningTokens",
+        "cachedInputTokens",
+      ] as const satisfies readonly (keyof MastraTurnUsage)[];
+      // Some native engines include the current step in steps; others supply
+      // only prior steps. stepNumber is zero-based in both paths.
+      for (const usage of [
+        ...args.steps.slice(0, args.stepNumber).map((step) => step.usage),
+        args.usage,
+      ]) {
+        for (const key of keys) {
+          const value = usage[key];
+          if (typeof value === "number") total[key] = (total[key] ?? 0) + value;
+        }
+      }
+      return persist(args, total);
+    },
+  };
 }
 
 /** Build the validated caller-facing route event once model selection resolves. */

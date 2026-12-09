@@ -8,5 +8,5 @@ export * as browser from "./src/browser.ts";
 export * as sidecar from "./src/sidecar.ts";
 export { SlidesFullscreenMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesDeckSchema, SlidesDecksSchema, SlidesClientConfigSchema, slidesDeckListUrl, slidesMcpUrl, slidesServiceDeckListUrl, slidesServiceMcpUrl, slidesServiceHealthUrl, slidesMcpTargetUrl, slidesFrameUrl } from "./src/browser.ts";
 export type { SlidesDeck, SlidesClientConfig, SlidesFrameMode } from "./src/browser.ts";
-export { SLIDES_CONNECTION_TOKEN_ENV, SLIDES_FILE_STORAGE_ENV, SLIDES_POSTGRES_SCHEMA_ENV, SLIDES_CONNECTION_ENV, SlidesSidecarOptionsSchema } from "./src/sidecar.ts";
+export { SLIDES_SOURCE_DIR_ENV, SLIDES_CONNECTION_TOKEN_ENV, SLIDES_FILE_STORAGE_ENV, SLIDES_POSTGRES_SCHEMA_ENV, SLIDES_CONNECTION_ENV, SlidesSidecarOptionsSchema } from "./src/sidecar.ts";
 export type { SlidesSidecarOptions } from "./src/sidecar.ts";

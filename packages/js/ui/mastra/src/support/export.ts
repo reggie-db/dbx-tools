@@ -35,6 +35,8 @@ import {
   ModelRoutePartDataSchema,
   ModelUsagePartDataSchema,
   parseGenieVisualizationEmbed,
+  TURN_REPLAY_PART_TYPE,
+  TurnReplayPartDataSchema,
 } from "@dbx-tools/shared-mastra";
 import type { UIMessage, UIMessageChunk } from "ai";
 import type { EChartsCoreOption } from "echarts";
@@ -56,30 +58,28 @@ import {
  */
 export type ExportFormat = "pdf" | "markdown";
 
-/** Read native durable replay only when exporting; reject an incomplete or expired log. */
+/** Read available native durable replay only when exporting; reject an empty or expired log. */
 export async function readRawTurnEvents(
   stream: ReadableStream<UIMessageChunk>,
 ): Promise<UIMessageChunk[]> {
   const events: UIMessageChunk[] = [];
   const reader = stream.getReader();
-  let terminal = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       events.push(value);
-      if (value.type === "finish" || value.type === "abort" || value.type === "error") {
-        terminal = true;
-      }
     }
   } finally {
     reader.releaseLock();
   }
-  if (!terminal) {
+  if (
+    !events.some(
+      (event) => event.type !== "data-stream-heartbeat" && event.type !== TURN_REPLAY_PART_TYPE,
+    )
+  ) {
     throw new Error(
-      events.length
-        ? "The run is still active, suspended, or its replay is incomplete. Try exporting after it finishes."
-        : "Raw events are no longer available for this run. Its durable replay may have expired.",
+      "Raw events are no longer available for this run. Its durable replay may have expired.",
     );
   }
   return events;
@@ -105,11 +105,23 @@ export function exportRawTurnEvents(
   const requestedModel =
     [...routes].reverse().find((route) => route.requestedModel)?.requestedModel ??
     requestedModelFallback;
+  const replayPart = [...events].reverse().find((event) => event.type === TURN_REPLAY_PART_TYPE);
+  const completeness = TurnReplayPartDataSchema.safeParse(
+    replayPart && "data" in replayPart ? replayPart.data : undefined,
+  );
   downloadFile(
     `turn-${stem}-events.json`,
     `${JSON.stringify(
       {
         userInput: userInput ?? null,
+        replay: completeness.success
+          ? completeness.data
+          : {
+              complete: events.some(
+                (event) =>
+                  event.type === "finish" || event.type === "abort" || event.type === "error",
+              ),
+            },
         ...(requestedModel ? { modelRequested: requestedModel } : {}),
         ...(selected ? { modelUsed: selected.model } : {}),
         events,

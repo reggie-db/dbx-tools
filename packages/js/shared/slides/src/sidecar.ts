@@ -1,6 +1,9 @@
 /** Launch contract for the optional same-application dbx-slides process. */
 import { z } from "zod";
 
+/** Local demo checkout used instead of installing a released slides application. */
+export const SLIDES_SOURCE_DIR_ENV = "DBX_TOOLS_SLIDES_SOURCE_DIR";
+
 /** Environment variable read by dbx-slides for broker authentication. */
 export const SLIDES_CONNECTION_TOKEN_ENV = "DBX_SLIDES_POSTGRES_CONNECTION_BEARER_TOKEN";
 /** Native dbx-slides persistent file storage directory environment key. */
@@ -19,7 +22,11 @@ export const SLIDES_CONNECTION_ENV = {
 /** Managed dbx-slides launch settings; secrets are supplied by the runtime. */
 export const SlidesSidecarOptionsSchema = z
   .strictObject({
-    cwd: z.string().trim().min(1).describe("Installed dbx-slides application's working directory."),
+    cwd: z
+      .string()
+      .trim()
+      .min(1)
+      .describe("dbx-slides checkout or installed application's working directory for bun run."),
     fileStorageDir: z
       .string()
       .trim()

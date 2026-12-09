@@ -5,7 +5,12 @@ import {
   runWithRequestContext,
 } from "@databricks/appkit/testing";
 import { isRecord } from "@dbx-tools/shared-core";
-import { MLFLOW_TRACE_ID_HEADER, MLFLOW_TRACE_PART_TYPE } from "@dbx-tools/shared-mastra";
+import {
+  MLFLOW_TRACE_ID_HEADER,
+  MLFLOW_TRACE_PART_TYPE,
+  MODEL_ROUTE_PART_TYPE,
+  MODEL_USAGE_PART_TYPE,
+} from "@dbx-tools/shared-mastra";
 import { Agent } from "@mastra/core/agent";
 import { MessageList } from "@mastra/core/agent/message-list";
 import { Mastra } from "@mastra/core/mastra";
@@ -36,7 +41,14 @@ describe("trusted trace message persistence", () => {
     const text = { type: "text", text: "hello" };
     assert.deepEqual(
       stripUntrustedTraceParts([
-        { parts: [part, text] },
+        {
+          parts: [
+            part,
+            { type: MODEL_ROUTE_PART_TYPE, data: {} },
+            { type: MODEL_USAGE_PART_TYPE, data: {} },
+            text,
+          ],
+        },
         { content: [part, text] },
         { content: { format: 2, parts: [part, text] } },
       ]),

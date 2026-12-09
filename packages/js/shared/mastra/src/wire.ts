@@ -51,6 +51,24 @@ import { GenieVisualizationModeSchema } from "./genie-visualization.ts";
 
 const CatalogPriceWireSchema = CatalogPriceSchema as unknown as z.ZodType<Price>;
 
+/** Snapshot completeness supplied by the durable replay endpoint, not inferred from UI state. */
+export const TURN_REPLAY_PART_TYPE = "data-turn-replay" as const;
+
+/** Completeness of the server event log returned for a debug download. */
+export const TurnReplayPartDataSchema = z
+  .object({
+    complete: z.boolean().describe("Whether a terminal run was observed without replay loss."),
+    reason: z
+      .enum(["suspended", "unavailable"])
+      .optional()
+      .describe("Why the available replay cannot be presented as a complete terminal run."),
+  })
+  .strict()
+  .describe("Durable replay completeness metadata for an on-demand debug export.");
+
+/** Completeness of one durable replay snapshot. */
+export type TurnReplayPartData = z.infer<typeof TurnReplayPartDataSchema>;
+
 /* ---------------------------- client config ---------------------------- */
 
 /**

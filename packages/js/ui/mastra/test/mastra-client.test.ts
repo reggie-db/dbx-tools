@@ -12,6 +12,66 @@ afterEach(() => {
 });
 
 describe("MastraPluginClient AI SDK transport", () => {
+  it("checks replay with a scoped, uncached HEAD request and no event download", async () => {
+    const received: Request[] = [];
+    let status = 200;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        received.push(new Request(input, init));
+        return new Response(null, { status });
+      },
+    });
+    const client = new MastraPluginClient({
+      basePath: "/custom-mastra",
+      defaultAgent: "support",
+      agents: ["support"],
+      backgroundTurns: true,
+    });
+    const params = { agentId: "support", runId: "run/one", threadId: "thread-1" };
+    assert.equal(await client.agentReplayAvailable(params), true);
+    assert.equal(received[0]?.method, "HEAD");
+    assert.equal(
+      received[0]?.url,
+      "http://localhost/custom-mastra/chat/support/runs/run%2Fone?snapshot=1",
+    );
+    assert.equal(received[0]?.headers.get("x-mastra-thread-id"), params.threadId);
+    assert.equal(received[0]?.cache, "no-store");
+    assert.equal(received[0]?.credentials, "include");
+    for (status of [404, 409]) {
+      assert.equal(await client.agentReplayAvailable(params), false);
+    }
+    status = 503;
+    await assert.rejects(client.agentReplayAvailable(params), MastraChatRequestError);
+  });
+
+  it("cancels an availability check when its export menu closes", async () => {
+    const started = Promise.withResolvers<void>();
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: (_target, _receiver, [, init]: Parameters<typeof originalFetch>) => {
+        const signal = init?.signal;
+        assert.ok(signal);
+        started.resolve();
+        return new Promise<Response>((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+      },
+    });
+    const client = new MastraPluginClient({
+      basePath: "/api/mastra",
+      defaultAgent: "support",
+      agents: ["support"],
+    });
+    const controller = new AbortController();
+    const pending = client.agentReplayAvailable({
+      agentId: "support",
+      runId: "run",
+      signal: controller.signal,
+    });
+    await started.promise;
+    controller.abort();
+    await assert.rejects(pending, { name: "AbortError" });
+  });
+
   it("finishes consecutive turns while MLflow discovery remains unresolved", async () => {
     const diagnostic = Promise.withResolvers<Response>();
     globalThis.fetch = new Proxy(originalFetch, {

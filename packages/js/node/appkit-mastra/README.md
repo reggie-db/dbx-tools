@@ -119,8 +119,19 @@ client cache can reuse connections. Serialized tool-definition catalogs use
 `@dbx-tools/cache` with a five-minute TTL and the cache owner's default bounded
 capacity. Concurrent loads coalesce; failed or partial discovery is rejected
 without caching it. Mastra's `toolsFromDefinitions` rebuilds executable tools
-without a handshake on every turn. Tool results and authorization decisions are
-not cached.
+without a handshake on every turn. Catalogs do not store tool results or
+authorization decisions.
+
+Providers can implement `mastraMcpApprovalScope(call, definition)` to identify
+an explicit resource for repeated edits in one turn. Return no scope for implicit
+targets or operations that need separate permission. The native tool definition
+must explicitly declare both `readOnlyHint: false` and `destructiveHint: false`.
+The shared helper preserves the provider's approval policy and records a
+process-local grant only after successful approved execution through native
+Mastra tool hooks. Failed, denied, destructive, and unscoped calls never grant
+reuse. Grants are isolated by trusted user, thread, server-issued turn token,
+provider, and resource. They expire after one hour, are bounded to 1,000 entries,
+and are lost on restart or eviction; losing a grant requires approval again.
 
 Agents check MCP readiness and discovery in Mastra's input stage before model
 execution. A failure surfaces as a failed turn instead of allowing durable
@@ -133,6 +144,9 @@ with a trusted string or explicit `null`; an absent identity exposes no provider
 tools. Await `shutdown()` when the host stops, not after each turn. `buildAgents`
 already owns registration and cleanup through `disconnectMcpClients`; do not add
 a second registration path to a host using it.
+Independent hosts that opt into resource approval reuse must also install
+`approvalHooks(requestContext)` through native Mastra execution options and use
+a trusted server-issued `MASTRA_MCP_APPROVAL_RUN_KEY` for the turn and its resumes.
 
 The provider interface and registration helper are service-agnostic. Keep health
 URLs, service startup, and credential policy in the providing plugin. Do not
@@ -147,6 +161,13 @@ read the configured experiment. The server persists the trace identity with
 completed messages, so the link and trace feedback remain available after a
 history reload. Legacy messages without trace identity show no trace action.
 A Mastra turn that calls Genie still opens its Mastra trace.
+
+Durable chat also stores the accepted run id and selected model on the
+accepted user message before model execution. This lets a reloaded interrupted
+turn resolve its native replay even when no assistant message reached memory.
+Completed response steps retain cumulative model usage on the native response.
+The plugin leaves Mastra `savePerStep` disabled: that option awaits each memory
+flush before the next step instead of performing best-effort background writes.
 
 Direct Genie chats instead offer **Open Genie conversation** to confirmed
 managers of the configured space. Authorization uses the signed-in user's OBO

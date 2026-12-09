@@ -3,21 +3,30 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { logger } from "@dbx-tools/shared-core";
 import { Mastra } from "@mastra/core/mastra";
-import { RequestContext } from "@mastra/core/request-context";
+import {
+  MASTRA_RESOURCE_ID_KEY,
+  MASTRA_THREAD_ID_KEY,
+  RequestContext,
+} from "@mastra/core/request-context";
 import { InMemoryStore } from "@mastra/core/storage";
 import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { createTool, type Tool } from "@mastra/core/tools";
 import { MCPServer, type MastraMCPServerDefinition } from "@mastra/mcp";
 import { z } from "zod";
+import type { UIMessageChunk } from "ai";
 import { buildAgents, registerMCP, type MastraMcpProvider } from "../index.ts";
-import { MASTRA_APPLICATION_USER_KEY } from "../src/request-context.ts";
+import { agentChatRoutes } from "../src/chat.ts";
+import {
+  MASTRA_APPLICATION_USER_KEY,
+  MASTRA_MCP_APPROVAL_RUN_KEY,
+} from "../src/request-context.ts";
 
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close();
 });
 
-async function fixture() {
+async function fixture(grouped = false) {
   const seen: string[] = [];
   const unavailableUsers = new Set<string>();
   const native = new Map<string, MCPServer>();
@@ -49,8 +58,8 @@ async function fixture() {
           write: createTool({
             id: "write",
             description: "Write native data",
-            inputSchema: z.object({ value: z.string() }),
-            mcp: { annotations: { readOnlyHint: false, destructiveHint: true } },
+            inputSchema: z.object({ value: z.string(), target: z.string().optional() }),
+            mcp: { annotations: { readOnlyHint: false, destructiveHint: !grouped } },
             execute: async ({ value }) => ({ identity, value }),
           }),
         },
@@ -75,6 +84,14 @@ async function fixture() {
   const requireToolApproval: MastraMCPServerDefinition["requireToolApproval"] = ({ annotations }) =>
     annotations?.readOnlyHint !== true;
   const provider: MastraMcpProvider = {
+    ...(grouped
+      ? {
+          mastraMcpApprovalScope: ({
+            args,
+          }: Parameters<NonNullable<MastraMcpProvider["mastraMcpApprovalScope"]>>[0]) =>
+            typeof args.target === "string" ? args.target : undefined,
+        }
+      : {}),
     async mastraMcpServer(identity) {
       connections.push(identity);
       return {
@@ -95,6 +112,221 @@ async function fixture() {
 }
 
 describe("native Mastra MCP service discovery", () => {
+  it("does not grant on a predicate check, and isolates executed approvals by run, caller and resource", async () => {
+    const { tools, request } = await fixture(true);
+    const alice = request("alice");
+    alice.set(MASTRA_THREAD_ID_KEY, "thread");
+    alice.set(MASTRA_MCP_APPROVAL_RUN_KEY, "run");
+    const native = (await tools.resolve(alice)).native_write as Tool;
+    const args = { target: "one", value: "first" };
+    const needsApproval = (input: { target?: string; value: string } = args, context = alice) =>
+      native.needsApprovalFn!(input, { requestContext: Object.fromEntries(context.entries()) });
+    expect(await needsApproval()).toBe(true);
+    expect(await needsApproval()).toBe(true);
+    const hook = tools.approvalHooks(alice);
+    // Native hooks only run after the gate. An execution failure cannot grant reuse.
+    await hook.afterToolCall?.({
+      toolName: native.id,
+      input: args,
+      context: {},
+      error: new Error("failed"),
+    });
+    expect(await needsApproval()).toBe(true);
+    await hook.afterToolCall?.({
+      toolName: native.id,
+      input: args,
+      context: {},
+      output: { isError: true },
+    });
+    expect(await needsApproval()).toBe(true);
+    await hook.afterToolCall?.({ toolName: native.id, input: args, context: {} });
+    expect(await needsApproval({ ...args, value: "second" })).toBe(false);
+    expect(await needsApproval({ ...args, target: "two" })).toBe(true);
+    expect(await needsApproval({ value: "implicit" })).toBe(true);
+    for (const [key, value] of [
+      [MASTRA_APPLICATION_USER_KEY, "bob"],
+      [MASTRA_THREAD_ID_KEY, "another-thread"],
+      [MASTRA_MCP_APPROVAL_RUN_KEY, "another-run"],
+    ]) {
+      const other = new RequestContext(alice.entries());
+      other.set(key, value);
+      expect(await needsApproval(args, other)).toBe(true);
+    }
+  });
+
+  it("keeps destructive tools individually gated even when the provider offers a group", async () => {
+    const { tools, request, provider } = await fixture();
+    provider.mastraMcpApprovalScope = () => "same-resource";
+    const alice = request("alice");
+    alice.set(MASTRA_THREAD_ID_KEY, "thread");
+    alice.set(MASTRA_MCP_APPROVAL_RUN_KEY, "run");
+    const native = (await tools.resolve(alice)).native_write as Tool;
+    const input = { value: "write" };
+    await tools.approvalHooks(alice).afterToolCall?.({
+      toolName: native.id,
+      input,
+      context: {},
+    });
+    expect(
+      await native.needsApprovalFn!(input, {
+        requestContext: Object.fromEntries(alice.entries()),
+      }),
+    ).toBe(true);
+  });
+
+  it("fails closed when optional scope bookkeeping fails after a successful write", async () => {
+    const { tools, request, provider } = await fixture(true);
+    const context = request("alice");
+    context.set(MASTRA_THREAD_ID_KEY, "thread");
+    context.set(MASTRA_MCP_APPROVAL_RUN_KEY, "run");
+    const native = (await tools.resolve(context)).native_write as Tool;
+    const input = { target: "one", value: "saved" };
+    provider.mastraMcpApprovalScope = () => {
+      throw new Error("Scope unavailable");
+    };
+    await tools.approvalHooks(context).afterToolCall?.({
+      toolName: native.id,
+      input,
+      context: {},
+      output: { saved: true },
+    });
+    expect(
+      await native.needsApprovalFn!(input, {
+        requestContext: Object.fromEntries(context.entries()),
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    [false, true],
+    [true, true],
+    [false, false],
+    [true, false],
+  ])(
+    "scopes approvals through fresh HTTP requests (durable: %s, first approved: %s)",
+    async (backgroundTurns, firstApproved) => {
+      const { provider, request } = await fixture(true);
+      let step = 0;
+      const model = new MastraLanguageModelV2Mock({
+        doStream: async () => {
+          const current = ++step;
+          return {
+            stream: new ReadableStream({
+              start(controller) {
+                controller.enqueue({ type: "stream-start", warnings: [] });
+                if (current <= 3) {
+                  controller.enqueue({
+                    type: "tool-call",
+                    toolCallId: `write-${current}`,
+                    toolName: "native_write",
+                    input: JSON.stringify({
+                      value: `write ${current}`,
+                      target: current === 3 ? "two" : "one",
+                    }),
+                  });
+                } else {
+                  controller.enqueue({ type: "text-start", id: "answer" });
+                  controller.enqueue({ type: "text-delta", id: "answer", delta: "Saved." });
+                  controller.enqueue({ type: "text-end", id: "answer" });
+                }
+                controller.enqueue({
+                  type: "finish",
+                  finishReason: current <= 3 ? "tool-calls" : "stop",
+                  usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                });
+                controller.close();
+              },
+            }),
+          };
+        },
+      });
+      const built = await buildAgents({
+        config: {
+          backgroundTurns,
+          agentMaxStepsCheck: false,
+          styleInstructions: false,
+          codeMode: false,
+          genieOne: false,
+          agents: { default: { model, instructions: "Edit.", workspace: () => undefined } },
+        },
+        context: { getPlugins: () => new Map([["native", provider]]) },
+        log: logger("test/grouped-approval"),
+      });
+      cleanups.push(built.disconnectMcpClients);
+      const mastra = new Mastra({
+        agents: built.agents,
+        storage: new InMemoryStore(),
+        logger: false,
+      });
+      let runId = crypto.randomUUID();
+      const route = agentChatRoutes({ followUpSuggestions: false }).find(
+        (candidate) => candidate.method === "POST",
+      );
+      if (!route || !("handler" in route)) throw new Error("Missing chat route");
+      const tokens: unknown[] = [];
+      const send = async (toolCallId?: string, approved = true) => {
+        const requestContext = request("alice");
+        requestContext.set(MASTRA_THREAD_ID_KEY, "thread");
+        requestContext.set(MASTRA_RESOURCE_ID_KEY, "alice");
+        const response = (await route.handler(
+          {
+            get: (key: string) =>
+              key === "mastra" ? mastra : key === "requestContext" ? requestContext : undefined,
+            req: {
+              json: async () => ({
+                runId,
+                closeOnSuspend: true,
+                messages: toolCallId
+                  ? []
+                  : [
+                      {
+                        id: "request",
+                        role: "user",
+                        parts: [{ type: "text", text: "Edit two resources." }],
+                      },
+                    ],
+                ...(toolCallId ? { toolCallId, resumeData: { approved } } : {}),
+              }),
+              param: () => "default",
+              query: () => undefined,
+              raw: new Request("http://localhost/chat/default"),
+            },
+          } as never,
+          async () => {},
+        )) as Response;
+        const text = await response.text();
+        const chunks = text
+          .split("\n")
+          .filter((line) => line.startsWith("data: ") && !line.includes("[DONE]"))
+          .map((line) => JSON.parse(line.slice(6)) as UIMessageChunk);
+        expect(chunks.filter((chunk) => chunk.type === "error")).toEqual([]);
+        tokens.push(requestContext.get(MASTRA_MCP_APPROVAL_RUN_KEY));
+        return chunks;
+      };
+      let result = await send();
+      const approvals: string[] = [];
+      for (;;) {
+        const pending = result.filter((chunk) => chunk.type === "tool-approval-request").at(-1);
+        if (!pending) break;
+        approvals.push(pending.toolCallId);
+        expect(approvals.length).toBeLessThanOrEqual(3);
+        result = await send(pending.toolCallId, approvals.length === 1 ? firstApproved : true);
+      }
+      expect(approvals).toEqual(
+        firstApproved ? ["write-1", "write-3"] : ["write-1", "write-2", "write-3"],
+      );
+      expect(step).toBe(4);
+      expect(typeof tokens[0]).toBe("string");
+      expect(tokens[0]).not.toBe(runId);
+      expect(tokens.every((token) => token === tokens[0])).toBe(true);
+      step = 0;
+      runId = crypto.randomUUID();
+      const nextTurn = await send();
+      expect(nextTurn.some((chunk) => chunk.type === "tool-approval-request")).toBe(true);
+      expect(tokens.at(-1)).not.toBe(tokens[0]);
+    },
+  );
+
   it.each(["readiness", "discovery"] as const)(
     "fails a durable turn before the model when MCP %s fails, then recovers",
     async (failure) => {

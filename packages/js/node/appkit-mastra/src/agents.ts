@@ -87,7 +87,12 @@ import { buildGenieOneTools } from "./genie-one.ts";
 import { buildGenieToolkitProvider, resolveGenieSpaces } from "./genie.ts";
 import { registerMCP } from "./mcp-client.ts";
 import { withRequestMemoryScope, type MemoryBuilder } from "./memory.ts";
-import { emitModelRoutePart, emitModelUsagePart, modelRoutePartData } from "./model-usage.ts";
+import {
+  buildModelUsageMessageProcessor,
+  emitModelRoutePart,
+  emitModelUsagePart,
+  modelRoutePartData,
+} from "./model-usage.ts";
 import { buildModel } from "./model.ts";
 import {
   buildResponsesProviderOptionsProcessor,
@@ -1128,6 +1133,7 @@ export async function buildAgents(opts: {
           storage: "context",
         })
       : undefined;
+    const modelUsageProcessor = buildModelUsageMessageProcessor();
     const agent = new Agent({
       id,
       name: def.name ?? id,
@@ -1147,6 +1153,9 @@ export async function buildAgents(opts: {
         let lastModel: string | undefined;
         const options: AgentExecutionOptions<undefined> = {
           ...budget,
+          ...(def.ambientTools !== false && nativeMcpTools.available
+            ? { hooks: nativeMcpTools.approvalHooks(requestContext) }
+            : {}),
           async prepareStep(args) {
             await budget.prepareStep?.(args);
             const route = modelRoutePartData(requestContext, args.runId);
@@ -1200,6 +1209,7 @@ export async function buildAgents(opts: {
         ...(def.ambientTools !== false && nativeMcpTools.available
           ? [nativeMcpTools.readinessProcessor()]
           : []),
+        modelUsageProcessor,
         ...inputProcessors,
         ...(toolSearchProcessor ? [toolSearchProcessor] : []),
         ...workspaceSkillInputProcessors(skillSearchWorkspace, config),
@@ -1207,6 +1217,7 @@ export async function buildAgents(opts: {
       maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
       outputProcessors: [
         buildTraceMessageProcessor(),
+        modelUsageProcessor,
         emptyAnswerRetryProcessor(log),
         ...(followUpProcessor ? [followUpProcessor] : []),
         ...outputProcessorFactories.flatMap((factory) => {

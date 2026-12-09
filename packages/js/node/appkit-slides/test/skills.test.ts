@@ -70,7 +70,7 @@ describe("slidesSkillMounts", () => {
     const found = await skills.search("create an editable branded presentation deck");
     assert.equal(found[0]?.skillName, "dbx-tools-slides");
     const activated = await skills.get("dbx-tools-slides");
-    assert.match(activated?.instructions ?? "", /Confirm the active deck/);
+    assert.match(activated?.instructions ?? "", /Confirm the returned deck id before writes/);
     assert.match(
       (await skills.getReference("dbx-tools-slides", "references/batching.md")) ?? "",
       /Promise\.all/,
@@ -131,7 +131,7 @@ describe("slidesSkillMounts", () => {
       },
     );
     assert.match(result.stdout, /dbx-tools-slides/);
-    assert.match(result.stdout, /Confirm the active deck/);
+    assert.match(result.stdout, /Confirm the returned deck id before writes/);
     assert.match(result.stdout, /Promise\.all/);
   });
 

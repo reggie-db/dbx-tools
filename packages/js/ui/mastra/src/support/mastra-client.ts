@@ -308,6 +308,37 @@ export class MastraPluginClient extends MastraClient {
     });
   }
 
+  /** Check native replay without opening an observer or transferring its events. */
+  async agentReplayAvailable(
+    params: Pick<
+      Parameters<MastraPluginClient["observeAgentStream"]>[0],
+      "agentId" | "runId" | "threadId" | "signal"
+    >,
+  ): Promise<boolean> {
+    const timeout = AbortSignal.timeout(2000);
+    const response = await fetch(
+      this.#absoluteUrl(
+        `${this.basePath}${agentChatRoutePath(
+          params.agentId,
+          MASTRA_ROUTES.runs,
+          params.runId,
+        )}?snapshot=1`,
+      ),
+      {
+        method: "HEAD",
+        credentials: "include",
+        cache: "no-store",
+        headers: this.#routingHeaders({ threadId: params.threadId }),
+        signal: params.signal ? AbortSignal.any([params.signal, timeout]) : timeout,
+      },
+    );
+    if (response.status === 404 || response.status === 409) return false;
+    if (!response.ok) {
+      throw new MastraChatRequestError("Replay availability check failed", response.status);
+    }
+    return true;
+  }
+
   /** Explicitly stop one background agent run on the server. */
   async abortAgentRun(params: {
     agentId: string;

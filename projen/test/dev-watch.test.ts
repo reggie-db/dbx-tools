@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
+import { bunExecutable, spawn } from "@dbx-tools/core";
 import { classifyDevWatchChange, commandEntryFile } from "../src/dev-watch-graph.ts";
 import { loadDevServices, parseDevServiceSelection } from "../src/dev-watch-services.ts";
 import {
@@ -35,6 +36,7 @@ describe("development command watcher", () => {
       watchPause: false,
       watchInclude: [],
       watchExclude: [],
+      watchBackend: [],
       watchService: [],
     });
     assert.deepEqual(
@@ -59,6 +61,7 @@ describe("development command watcher", () => {
         watchPause: false,
         watchInclude: ["packages/js/ui/**"],
         watchExclude: ["**/*.md"],
+        watchBackend: [],
         watchService: [],
       },
     );
@@ -84,6 +87,7 @@ describe("development command watcher", () => {
       watchPause: false,
       watchInclude: [],
       watchExclude: ["**"],
+      watchBackend: [],
     });
     assert.deepEqual(parseWatchGlobOptions(["-d", "--profile", "unused"]).watchDisable, true);
     assert.deepEqual(
@@ -92,6 +96,7 @@ describe("development command watcher", () => {
         watchPause: false,
         watchInclude: ["packages/js/ui/**"],
         watchExclude: ["**/*.md"],
+        watchBackend: [],
       }),
       ["--watch-include", "packages/js/ui/**", "--watch-exclude", "**/*.md"],
     );
@@ -101,8 +106,20 @@ describe("development command watcher", () => {
         watchPause: true,
         watchInclude: [],
         watchExclude: [],
+        watchBackend: [],
       }),
       ["--watch-disable", "--watch-pause"],
+    );
+    assert.deepEqual(
+      parseDevWatchOptions(["--watch-backend", "../sidecar", "bun", "server.ts"]).watchBackend,
+      ["../sidecar"],
+    );
+    assert.deepEqual(
+      serializedWatchGlobArgs({
+        ...parseWatchGlobOptions([]),
+        watchBackend: ["../sidecar"],
+      }),
+      ["--watch-backend", "../sidecar"],
     );
   });
 
@@ -190,6 +207,19 @@ describe("development command watcher", () => {
         classifyDevWatchChange(join(root, "packages/app/client/src/App.tsx"), undefined),
         "backend",
       );
+      const sidecar = join(root, "../sidecar");
+      for (const source of ["server.ts", "editor.tsx", "brand.css"]) {
+        assert.equal(classifyDevWatchChange(join(sidecar, source), graph), "frontend");
+        assert.equal(classifyDevWatchChange(join(sidecar, source), graph, [sidecar]), "backend");
+      }
+      assert.equal(
+        classifyDevWatchChange(join(`${sidecar}-other`, "editor.tsx"), graph, [sidecar]),
+        "frontend",
+      );
+      assert.equal(
+        classifyDevWatchChange(join(root, "packages/app/client/src/App.tsx"), graph, [sidecar]),
+        "frontend",
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -213,6 +243,73 @@ describe("development command watcher", () => {
       assert.equal(classifyDevWatchChange(added, after), "backend");
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reloads an external checkout's editor assets through the existing supervisor", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dev-watch-host-"));
+    const sidecar = mkdtempSync(join(tmpdir(), "dev-watch-checkout-"));
+    writeAppFixture(root);
+    const asset = join(sidecar, "editor.css");
+    writeFileSync(asset, "initial");
+    writeFileSync(
+      join(root, "packages/app/server/server.ts"),
+      `import {readFileSync} from "node:fs";
+console.log("CHECKOUT:" + JSON.stringify({pid:process.pid,css:readFileSync(${JSON.stringify(asset)},"utf8")}));
+setInterval(()=>{},1000);
+`,
+    );
+    const ready = Promise.withResolvers<void>();
+    const initial = Promise.withResolvers<number>();
+    const updated = Promise.withResolvers<number>();
+    const watcher = spawn(
+      bunExecutable(),
+      [
+        resolve(import.meta.dirname, "../tasks/dev-watch.ts"),
+        "--debounce-ms",
+        "0",
+        "--watch-backend",
+        sidecar,
+        bunExecutable(),
+        "packages/app/server/server.ts",
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          DEV_WATCH_DISABLE: "",
+          DEV_WATCH_PAUSE: "",
+          DEV_WATCH_SERVICE: "",
+        },
+        stdin: "ignore",
+        stderr: "capture",
+        stdout: (line) => {
+          if (line.includes("watching ") && line.includes("restart debounce")) ready.resolve();
+          if (!line.startsWith("CHECKOUT:")) return;
+          const boot = JSON.parse(line.slice("CHECKOUT:".length)) as { pid: number; css: string };
+          if (boot.css === "initial") initial.resolve(boot.pid);
+          if (boot.css === "updated") updated.resolve(boot.pid);
+        },
+        check: false,
+      },
+    );
+    const exited = watcher.then((result) => {
+      throw new Error(`Watcher exited before the source reloaded: ${result.stderr}`);
+    });
+    try {
+      const [, firstPid] = await Promise.race([
+        Promise.all([ready.promise, initial.promise]),
+        exited,
+      ]);
+      writeFileSync(asset, "updated");
+      const secondPid = await Promise.race([updated.promise, exited]);
+      assert.notEqual(secondPid, firstPid);
+      assert.throws(() => process.kill(firstPid, 0), { code: "ESRCH" });
+    } finally {
+      await watcher.shutdown();
+      await exited.catch(() => undefined);
+      rmSync(root, { recursive: true, force: true });
+      rmSync(sidecar, { recursive: true, force: true });
     }
   });
 

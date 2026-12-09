@@ -28,7 +28,7 @@ import type { MastraRequestContextInput } from "../support/request-context.ts";
 export { GenieLauncherIcon };
 
 /** Outer assistant placement behavior. */
-export type MastraAssistantMode = "dock" | "overlay";
+export type MastraAssistantMode = "dock" | "overlay" | "page";
 /** Edge from which the assistant opens. */
 export type MastraAssistantSide = "top" | "right" | "bottom" | "left";
 /** Viewport corner used by the built-in launcher. */
@@ -222,7 +222,8 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const requestedOpen = openProp ?? internalOpen;
-  const isOpen = available && requestedOpen;
+  const isPage = mode === "page";
+  const isOpen = available && (isPage || requestedOpen);
   const [launchContext, setLaunchContext] = useState<
     MastraRequestContextInput<TValues> | undefined
   >();
@@ -237,6 +238,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
   const rootSize = useElementSize(rootRef);
   const availableSize = vertical ? rootSize.height : rootSize.width;
   const isNarrow = rootSize.width > 0 && rootSize.width < mobileBreakpoint;
+  const isModal = isNarrow && !isPage;
   const resizeState = useRef<ResizeState>(null);
   const sizeConfigRef = useRef(sizeStorageKey);
   const skipSizePersistenceRef = useRef(false);
@@ -278,12 +280,12 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
 
   const chatView = useMastraChat<TValues>({
     ...chat,
-    threadPlacement: chat.threadPlacement ?? (isNarrow ? "left" : "top"),
+    threadPlacement: chat.threadPlacement ?? (isPage ? "auto" : isNarrow ? "left" : "top"),
     requestContext,
   });
 
   useEffect(() => {
-    if (!isNarrow || !isOpen) return;
+    if (!isModal || !isOpen) return;
     const panel = panelRef.current;
     if (!panel) return;
     previousFocusRef.current =
@@ -339,7 +341,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
         });
       });
     };
-  }, [close, isNarrow, isOpen]);
+  }, [close, isModal, isOpen]);
 
   useLayoutEffect(() => {
     if (sizeConfigRef.current === sizeStorageKey) return;
@@ -426,7 +428,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
     );
   };
 
-  const effectiveMode: MastraAssistantMode = isNarrow ? "overlay" : mode;
+  const effectiveMode: MastraAssistantMode = isModal ? "overlay" : mode;
   const effectiveSize =
     availableSize > 0
       ? clampPanelSize(panelSize, availableSize, resizeOptions, vertical)
@@ -438,14 +440,11 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
           minimum: resizeOptions.minSize ?? (vertical ? 240 : 320),
           maximum: resizeOptions.maxSize ?? panelSize,
         };
-  const panelStyle: CSSProperties = isNarrow
-    ? {}
-    : vertical
-      ? { height: effectiveSize }
-      : { width: effectiveSize };
+  const panelStyle: CSSProperties =
+    isNarrow || isPage ? {} : vertical ? { height: effectiveSize } : { width: effectiveSize };
 
   const resizeHandle =
-    resizable && !isNarrow ? (
+    resizable && !isNarrow && !isPage ? (
       <div
         role="separator"
         tabIndex={0}
@@ -467,11 +466,11 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
       />
     ) : null;
 
-  const closeAction = (
+  const closeAction = !isPage ? (
     <IconTooltipButton tooltip="Close assistant" onClick={close}>
       {closeIcon ?? <XIcon className="size-4" />}
     </IconTooltipButton>
-  );
+  ) : null;
 
   const headerActions =
     chatView.threads && chatView.onSelectThread ? (
@@ -499,22 +498,23 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
     <aside
       key="assistant-panel"
       ref={panelRef}
-      role={isNarrow ? "dialog" : undefined}
-      aria-modal={isNarrow && isOpen ? true : undefined}
+      role={isModal ? "dialog" : undefined}
+      aria-modal={isModal && isOpen ? true : undefined}
       aria-label={typeof title === "string" ? title : "Assistant"}
       aria-hidden={!isOpen}
       inert={!isOpen ? true : undefined}
-      tabIndex={isNarrow ? -1 : undefined}
+      tabIndex={isModal ? -1 : undefined}
       style={panelStyle}
       className={cn(
-        "z-40 flex min-h-0 min-w-0 flex-col bg-background text-foreground shadow-xl",
+        "flex min-h-0 min-w-0 flex-col bg-background text-foreground",
+        isPage ? "relative h-full w-full flex-1" : "z-40 shadow-xl",
         "transition-[transform,visibility] duration-200 ease-out",
         !isNarrow && "relative",
         !isNarrow && (effectiveMode === "overlay" || !isOpen) && "fixed",
         (effectiveMode === "overlay" || !isOpen) && !isNarrow && panelPositionClasses[side],
         // Stay inside the host's visible viewport; fixed positioning escapes
         // its keyboard-aware height on iOS and hides the composer.
-        isNarrow && "absolute inset-0",
+        isModal && "absolute inset-0",
         effectiveMode === "dock" && vertical && "w-full",
         effectiveMode === "dock" && !vertical && "h-full",
         !isOpen && panelClosedClasses[side],
@@ -524,37 +524,45 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
     >
       <TooltipProvider delayDuration={200}>
         {resizeHandle}
-        {header ? (
-          <div
-            style={toolbarHeight === undefined ? undefined : { minHeight: toolbarHeight }}
-            className={cn(
-              "flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-2",
-              headerClassName,
-            )}
-          >
-            {icon === false ? null : (
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-                {icon ?? <BotIcon className="size-4" />}
-              </span>
-            )}
-            <div className="min-w-0 flex-1">
-              <div data-slot="aui_assistant-title" className="truncate text-sm font-semibold">
-                {title}
-              </div>
-              {description ? (
-                <div
-                  data-slot="aui_assistant-caption"
-                  className="truncate text-xs text-muted-foreground"
-                >
-                  {description}
-                </div>
-              ) : null}
-            </div>
-            <div className="flex shrink-0 items-center gap-1">{headerActions}</div>
-          </div>
-        ) : null}
         <ChatView
           {...chatView}
+          renderHeader={
+            header
+              ? (navigation) => (
+                  <div
+                    style={toolbarHeight === undefined ? undefined : { minHeight: toolbarHeight }}
+                    className={cn(
+                      "flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-2",
+                      headerClassName,
+                    )}
+                  >
+                    {navigation ??
+                      (icon === false ? null : (
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+                          {icon ?? <BotIcon className="size-4" />}
+                        </span>
+                      ))}
+                    <div className="min-w-0 flex-1">
+                      <div
+                        data-slot="aui_assistant-title"
+                        className="truncate text-sm font-semibold"
+                      >
+                        {title}
+                      </div>
+                      {description ? (
+                        <div
+                          data-slot="aui_assistant-caption"
+                          className="truncate text-xs text-muted-foreground"
+                        >
+                          {description}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">{headerActions}</div>
+                  </div>
+                )
+              : undefined
+          }
           showThreadBarActions={!header}
           threadBarActions={!header ? closeAction : undefined}
           threadNewIcon={newConversationIcon}
@@ -593,8 +601,8 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
   const content = (
     <div
       key="assistant-content"
-      aria-hidden={isNarrow && isOpen ? true : undefined}
-      inert={isNarrow && isOpen ? true : undefined}
+      aria-hidden={isModal && isOpen ? true : undefined}
+      inert={isModal && isOpen ? true : undefined}
       className={cn("min-h-0 min-w-0 flex-1", contentClassName)}
     >
       {children}
@@ -613,7 +621,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
         {...rootProps}
       >
         {panelFirst ? panel : null}
-        {content}
+        {!isPage ? content : null}
         {!panelFirst ? panel : null}
         {launchButton}
       </div>

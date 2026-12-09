@@ -1,6 +1,11 @@
 /** Trusted trace identity persistence through native Mastra output processors. @module */
 import { isRecord } from "@dbx-tools/shared-core";
-import { MLFLOW_TRACE_PART_TYPE, MlflowTracePartDataSchema } from "@dbx-tools/shared-mastra";
+import {
+  MLFLOW_TRACE_PART_TYPE,
+  MODEL_ROUTE_PART_TYPE,
+  MODEL_USAGE_PART_TYPE,
+  MlflowTracePartDataSchema,
+} from "@dbx-tools/shared-mastra";
 import type { handleChatStream } from "@mastra/ai-sdk";
 import type { OutputProcessor } from "@mastra/core/processors";
 import type { RequestContext } from "@mastra/core/request-context";
@@ -11,13 +16,19 @@ type NativeChatChunk =
 /** Server-owned turn identity; never accepted from browser request context. */
 export const MASTRA_MLFLOW_TRACE_ID_KEY = "mastra__mlflow_trace_id";
 
-/** Remove browser-supplied trace parts before native message conversion or persistence. */
+/** Remove browser-supplied diagnostics before native message conversion or persistence. */
 export function stripUntrustedTraceParts(messages: unknown): unknown {
   if (!Array.isArray(messages)) return messages;
   return messages.map((message: unknown) => {
     if (!isRecord(message)) return message;
     const strip = (parts: unknown[]) =>
-      parts.filter((part) => !isRecord(part) || part.type !== MLFLOW_TRACE_PART_TYPE);
+      parts.filter(
+        (part) =>
+          !isRecord(part) ||
+          (part.type !== MLFLOW_TRACE_PART_TYPE &&
+            part.type !== MODEL_ROUTE_PART_TYPE &&
+            part.type !== MODEL_USAGE_PART_TYPE),
+      );
     return {
       ...message,
       ...(Array.isArray(message.parts) ? { parts: strip(message.parts) } : {}),

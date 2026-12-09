@@ -320,10 +320,12 @@ export type ChatViewProps = {
   /**
    * Where the conversation list renders (or `"disabled"` to hide it even when
    * {@link threads} and {@link onSelectThread} are wired). Defaults to
-   * `"auto"`: a right side panel while the chat is wide, a tab strip once it
-   * is too narrow for one. See {@link ThreadPlacement}.
+   * `"auto"`: a left side panel while the chat is wide, a conversation drawer
+   * once it is too narrow for one. See {@link ThreadPlacement}.
    */
   threadPlacement?: ThreadPlacement;
+  /** Render a shared chat header, placing its conversation-navigation control inline. */
+  renderHeader?: (navigation: ReactNode) => ReactNode;
   /**
    * Browser-storage key for the ordered open tabs in the `top` placement.
    * Conversation history remains independent: only explicitly opened tabs are
@@ -419,7 +421,12 @@ export type ChatViewProps = {
   onExportRawEvents?: (message: UIMessage) => void | Promise<void>;
   /** Whether a durable run can be resolved for this assistant segment. */
   canExportRawEvents?: (message: UIMessage) => boolean;
-  /** Export the latest failed durable turn, even when it produced no assistant message. */
+  /** Confirm native replay availability before offering the Raw Events action. */
+  checkRawEventsAvailable?: (
+    message: UIMessage | undefined,
+    signal: AbortSignal,
+  ) => Promise<boolean>;
+  /** Export the latest failed or incomplete durable turn without a saved assistant message. */
   onExportFailedTurnRawEvents?: () => void | Promise<void>;
   /** Visible download failure, separate from the turn's original error. */
   rawEventsExportError?: string;
