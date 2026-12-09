@@ -210,6 +210,8 @@ export type ChatViewProps = {
   showSelectedModel?: boolean;
   /** Activity density and placement of streamed reasoning summaries. */
   activityPresentation?: ActivityPresentation;
+  /** Reasoning disclosure: collapsed by default; auto opens during reasoning and collapses on answer text. */
+  expandReasoning?: boolean | "auto";
   /**
    * Per-turn metrics shown at the right edge of the assistant footer.
    * Pass one metric or an array containing `tokens`, `time`, `dbu`, and/or

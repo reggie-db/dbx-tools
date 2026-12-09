@@ -1,6 +1,21 @@
 {
   "dependencies": [
     {
+      "name": "@dbx-tools/projen",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@mastra/core",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "@mastra/mcp",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@types/node",
       "version": "catalog:",
       "type": "build"

@@ -221,6 +221,10 @@ Configure the client with these options:
 - `showSelectedModel` adds the friendly model name to the assistant footer as
   soon as routing completes, with the concrete serving endpoint on hover or
   keyboard focus. It is off by default.
+- `expandReasoning` controls the single reasoning block after activity events. It
+  defaults to `false` (collapsed); `true` initially expands it, and `"auto"`
+  opens it while native reasoning streams and collapses it when answer text
+  begins. A spinner indicates active reasoning even when collapsed.
 - `metrics` adds one or more right-aligned per-turn footer counters: `tokens`,
   `time`, `dbu`, or `usd`. It is off by default. Hovering or focusing the
   metric group shows all four values even when only a subset is visible.

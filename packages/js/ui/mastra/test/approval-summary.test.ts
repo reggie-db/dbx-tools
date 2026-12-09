@@ -51,6 +51,59 @@ describe("approval explanation", () => {
     assert.match(markup, /Approve/);
   });
 
+  it("shows one compact loading line and no decision controls before an explanation resolves", () => {
+    const message = {
+      id: "answer",
+      role: "assistant",
+      parts: [
+        {
+          type: "data-tool-call-approval",
+          data: {
+            runId: "run",
+            toolCallId: "call",
+            toolName: "deck_publish",
+            args: { deckId: "q4", mode: "public" },
+          },
+        },
+      ],
+    } as UIMessage;
+    const markup = renderToStaticMarkup(
+      createElement(AssistantBubble, {
+        message,
+        isLast: true,
+        status: "ready",
+        summarizeApproval: () => new Promise<string>(() => undefined),
+      }),
+    );
+    assert.match(markup, /aria-busy="true"/);
+    assert.match(markup, /Loading approval description/);
+    assert.doesNotMatch(markup, /Preparing|Request details|>Approve<|>Deny</);
+  });
+
+  it("offers raw request details when no description generator is available", () => {
+    const message = {
+      id: "answer",
+      role: "assistant",
+      parts: [
+        {
+          type: "data-tool-call-approval",
+          data: {
+            toolCallId: "call",
+            toolName: "deck_publish",
+            args: { id: "q4" },
+          },
+        },
+      ],
+    } as UIMessage;
+    const markup = renderToStaticMarkup(
+      createElement(AssistantBubble, { message, isLast: true, status: "ready" }),
+    );
+    assert.match(markup, /aria-busy="false"/);
+    assert.match(markup, /Request details/);
+    assert.match(markup, />Approve</);
+    assert.doesNotMatch(markup, /Loading approval description|Preparing/);
+  });
+
   it("recognizes only explicit approval copy, not incidental request descriptions", () => {
     assert.equal(
       approvalDisplayText({ approvalMessage: "Share this report with the owner." }),

@@ -229,6 +229,7 @@ type ChatTranscriptProps = {
   followUpQuestions: string[];
   showSelectedModel: NonNullable<ChatViewProps["showSelectedModel"]>;
   activityPresentation: ChatViewProps["activityPresentation"];
+  expandReasoning: ChatViewProps["expandReasoning"];
   metrics: ChatViewProps["metrics"];
   onSelectSuggestion: (question: string) => void;
   toolEventsByMessage: NonNullable<ChatViewProps["toolEventsByMessage"]>;
@@ -263,6 +264,7 @@ export const ChatTranscript = ({
   followUpQuestions,
   showSelectedModel,
   activityPresentation,
+  expandReasoning,
   metrics,
   onSelectSuggestion,
   toolEventsByMessage,
@@ -447,6 +449,7 @@ export const ChatTranscript = ({
                           <AssistantActivity
                             items={turnActivities.get(message.id)!}
                             presentation={activityPresentation}
+                            expandReasoning={expandReasoning}
                             status={
                               messages.slice(index).some((candidate) => candidate.role === "user")
                                 ? "complete"

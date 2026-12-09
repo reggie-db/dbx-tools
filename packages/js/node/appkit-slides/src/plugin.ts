@@ -43,6 +43,9 @@ import { createSlidesSidecar } from "./_runtime.ts";
 type CredentialApp = Parameters<typeof lakebaseCredentials.createConnectionEndpoint>[0];
 type SlidesMcpServer = NonNullable<Awaited<ReturnType<MastraMcpProvider["mastraMcpServer"]>>>;
 
+/** Preserve the native service's complete short target/revision/verification guidance. */
+export const SLIDES_MCP_INSTRUCTIONS_MAX_LENGTH = 2_048;
+
 const requireSlidesToolApproval: SlidesMcpServer["requireToolApproval"] = ({ annotations }) =>
   annotations?.readOnlyHint !== true;
 
@@ -113,6 +116,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
       },
       requireToolApproval: requireSlidesToolApproval,
       forwardInstructions: true,
+      instructionsMaxLength: SLIDES_MCP_INSTRUCTIONS_MAX_LENGTH,
     };
   }
 

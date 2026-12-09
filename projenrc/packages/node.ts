@@ -22,8 +22,10 @@ export const NODE_PACKAGE_SPECS = [
     ],
     deps: ["http-proxy-3@^1.23.3"],
     catalogDeps: ["@databricks/appkit", "get-port", "zod"],
-    devCatalogDeps: ["vitest"],
+    devCatalogDeps: ["vitest", "@mastra/core", "@mastra/mcp"],
+    devWorkspaceDeps: ["projen"],
     vitestFiles: ["test/managed.test.ts"],
+    packageFiles: ["skills"],
   },
   {
     identifier: "core",

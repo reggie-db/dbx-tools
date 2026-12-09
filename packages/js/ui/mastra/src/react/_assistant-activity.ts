@@ -12,7 +12,7 @@ import { compactReasoningText, toolReasoningSections } from "../support/tool-eve
 /** One ordered activity entry rendered before an assistant's answer text. */
 export type AssistantActivityItem =
   | { type: "tool"; key: string; event: ToolEvent }
-  | { type: "thought"; key: string; text: string }
+  | { type: "thought"; key: string; text: string; streaming?: boolean; answerStarted?: boolean }
   | { type: "progress"; key: string; text: string }
   | { type: "status"; key: string; data: AgentStatusPartData };
 
@@ -57,7 +57,17 @@ export const assistantActivityItems = (
     }
     if (part.type === "reasoning") {
       const text = compactReasoningText(part.text);
-      if (text) items.push({ type: "thought", key: `reasoning-${index}`, text });
+      if (text || part.state === "streaming") {
+        items.push({
+          type: "thought",
+          key: `reasoning-${index}`,
+          text,
+          streaming: part.state === "streaming",
+          answerStarted: parts
+            .slice(Math.max(index, lastTool) + 1)
+            .some((candidate) => candidate.type === "text" && candidate.text.trim().length > 0),
+        });
+      }
       continue;
     }
     if (part.type === "text" && index < lastTool) {

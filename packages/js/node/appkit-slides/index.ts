@@ -5,5 +5,7 @@
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-slides";
 export const PACKAGE_VERSION = "0.11.50";
 export * as plugin from "./src/plugin.ts";
-export { SlidesPlugin, slides } from "./src/plugin.ts";
+export * as skills from "./src/skills.ts";
+export { SLIDES_MCP_INSTRUCTIONS_MAX_LENGTH, SlidesPlugin, slides } from "./src/plugin.ts";
 export type { SlidesPluginConfig } from "./src/plugin.ts";
+export { SLIDES_SKILLS_MOUNT, slidesSkillMounts } from "./src/skills.ts";

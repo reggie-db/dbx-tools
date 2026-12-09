@@ -1,6 +1,7 @@
 import { genie, lakebase, server } from "@databricks/appkit";
 import { aiSearch } from "@databricks/appkit/beta";
 import { bootTrace, createApp, configureNativeHttpTelemetry, filesCache } from "@dbx-tools/appkit";
+import { slidesSkillMounts } from "@dbx-tools/appkit-slides";
 import { generator } from "@dbx-tools/appkit-generator";
 import {
   AppKitLakeboxPlugin,
@@ -273,8 +274,9 @@ function buildSupportDefinition(
     "about the data the space covers. Reserve direct (no-tool)",
     "answers for pure meta-questions about your own behaviour or",
     "the conversation itself.",
-    "For slides or presentation requests, use the slides tools to find and edit",
-    "the user-owned decks. Do not assume decks must be uploaded or in workspace files.",
+    "For slides or presentation requests, activate the `dbx-tools-slides` skill",
+    "and use its references with the native slides tools. Do not guess another skill",
+    "name or assume decks must be uploaded or in workspace files.",
     "Durable memory tools are also available. Use them when the user",
     "asks to save or retrieve durable knowledge and preferences.",
     "For branding, use list_brands and get_brand to reuse saved packages;",
@@ -401,6 +403,7 @@ const mastraPlugin = mastra({
   workspaceSkills: false,
   skillTools: { search: false },
   remoteSkills: "aitools",
+  localSkillMounts: slidesSkillMounts(),
 });
 const slidesDemo = createSlidesDemoComposition();
 

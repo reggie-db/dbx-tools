@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
-import { BrandGenerationRunSchema, type BrandHistoryEntry } from "@dbx-tools/shared-generator";
+import {
+  BrandGenerationRunSchema,
+  BrandSummarySchema,
+  type BrandHistoryEntry,
+} from "@dbx-tools/shared-generator";
 import { ToolProgressEventSchema } from "@dbx-tools/shared-mastra";
 import { Mastra } from "@mastra/core/mastra";
 import { InMemoryStore } from "@mastra/core/storage";
@@ -93,6 +97,36 @@ describe("generator brand tools", () => {
       const background = definitions.find((tool) => tool.name === "start_brand_generation");
       assert.ok(background && !("mcp" in background));
       await assert.rejects(plugin.executeAgentTool("list_brands", {}), /authorized caller/);
+    } finally {
+      await mastra.shutdown();
+    }
+  });
+
+  it("reuses a saved brand without starting research or another generation", async () => {
+    let researchCalls = 0;
+    const { plugin, mastra, histories } = fixture({
+      ...operations,
+      researchBrand: async (...args) => {
+        researchCalls++;
+        return operations.researchBrand(...args);
+      },
+    });
+    histories.set("alice", updateBrandHistory([], { name: "dbx tools" }, brand, 20));
+    const context = { applicationUserId: "alice" };
+    try {
+      const summaries = await plugin.executeAgentTool("list_brands", {}, undefined, context);
+      assert.ok(Array.isArray(summaries));
+      assert.equal(summaries.length, 1);
+      const selected = BrandSummarySchema.parse(summaries[0]);
+      const saved = await plugin.executeAgentTool(
+        "get_brand",
+        { id: selected.id },
+        undefined,
+        context,
+      );
+      assert.deepEqual(saved, histories.get("alice")![0]);
+      assert.equal(researchCalls, 0);
+      assert.equal("package" in summaries[0], false);
     } finally {
       await mastra.shutdown();
     }

@@ -117,8 +117,16 @@ const StatusIcon = ({ status }: { status: ActivityStatus }) => {
   );
 };
 
-function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean }) {
-  const [open, setOpen] = useState(expanded && item.kind === "thought");
+function ActivityRow({
+  item,
+  expanded,
+  direct = false,
+}: {
+  item: ActivityItem;
+  expanded: boolean;
+  direct?: boolean;
+}) {
+  const [open, setOpen] = useState(direct || (expanded && item.kind === "thought"));
   const expandable = Boolean(item.children?.length || item.getChildren || item.renderDetails);
   const header = (
     <>
@@ -136,10 +144,12 @@ function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean
   return (
     <li data-slot="activity-item" data-kind={item.kind} data-status={item.status}>
       {expandable ? (
-        <Collapsible open={open} onOpenChange={setOpen}>
-          <CollapsibleTrigger data-slot="activity-row">{header}</CollapsibleTrigger>
+        <Collapsible open={direct || open} onOpenChange={setOpen}>
+          {!direct ? (
+            <CollapsibleTrigger data-slot="activity-row">{header}</CollapsibleTrigger>
+          ) : null}
           <CollapsibleContent>
-            {open ? (
+            {direct || open ? (
               <div data-slot="activity-details">
                 <ActivityDetails item={item} expanded={expanded} />
               </div>
@@ -155,24 +165,16 @@ function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean
 
 function ActivityDetails({ item, expanded }: { item: ActivityItem; expanded: boolean }) {
   const children = item.children ?? item.getChildren?.();
-  if (!item.renderDetails && children?.length === 1 && !children[0]?.getChildren) {
-    const child = children[0]!;
-    return (
-      <>
-        {isIssue(item) ? <p data-slot="activity-row-description">{item.title}</p> : null}
-        {item.description &&
-        item.description !== child.title &&
-        item.description !== child.description ? (
-          <p data-slot="activity-row-description">{item.description}</p>
-        ) : null}
-        <ActivityDetails item={child} expanded={expanded} />
-      </>
-    );
-  }
   return (
     <>
       {item.renderDetails?.()}
-      {children?.length ? <ActivityList items={children} expanded={expanded} /> : null}
+      {children?.length ? (
+        <ActivityList
+          items={children}
+          expanded={expanded}
+          directSingle={!item.renderDetails && !children[0]?.getChildren}
+        />
+      ) : null}
       {!item.renderDetails && !children?.length ? (
         <p data-slot="activity-row-description">{item.description ?? item.title}</p>
       ) : null}
@@ -180,7 +182,15 @@ function ActivityDetails({ item, expanded }: { item: ActivityItem; expanded: boo
   );
 }
 
-function ActivityList({ items, expanded }: { items: readonly ActivityItem[]; expanded: boolean }) {
+function ActivityList({
+  items,
+  expanded,
+  directSingle = false,
+}: {
+  items: readonly ActivityItem[];
+  expanded: boolean;
+  directSingle?: boolean;
+}) {
   const [firstRevealed, setFirstRevealed] = useState<number | undefined>();
   const start = Math.min(
     firstRevealed ?? Math.max(0, items.length - PAGE_SIZE),
@@ -202,7 +212,12 @@ function ActivityList({ items, expanded }: { items: readonly ActivityItem[]; exp
       ) : null}
       <ol data-slot="activity-list">
         {items.slice(start, end).map((item) => (
-          <ActivityRow key={item.id} item={item} expanded={expanded} />
+          <ActivityRow
+            key={item.id}
+            item={item}
+            expanded={expanded}
+            direct={directSingle && items.length === 1}
+          />
         ))}
       </ol>
       {end < items.length ? (
@@ -416,11 +431,9 @@ export function Activity({
                 viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 32;
             }}
           >
-            <div key={`${presentation}:${issuesOnly}`}>
+            <div>
               {issuesOnly ? <p data-slot="activity-section-label">Issues · {issueCount}</p> : null}
-              {singleItem ? (
-                <ActivityDetails item={singleItem} expanded={presentation === "expanded"} />
-              ) : presentation === "separate" && !issuesOnly ? (
+              {presentation === "separate" && !issuesOnly ? (
                 <>
                   {thoughts.length ? (
                     <section aria-label="Thoughts">
@@ -436,7 +449,7 @@ export function Activity({
                   ) : null}
                 </>
               ) : (
-                <ActivityList items={visible} expanded={presentation === "expanded"} />
+                <ActivityList items={visible} expanded={presentation === "expanded"} directSingle />
               )}
             </div>
           </div>

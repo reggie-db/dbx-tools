@@ -15,6 +15,62 @@ import { ThreadTabs } from "../src/react/thread-tabs.tsx";
 import type { ToolEvent } from "../src/react/types.ts";
 
 describe("assistant turn activity", () => {
+  it("renders one reasoning block after events, collapsed by default and spinning only for native streaming", () => {
+    const items = assistantActivityItems(
+      [
+        { type: "reasoning", text: "Compare evidence", state: "streaming" },
+        {
+          type: AGENT_STATUS_PART_TYPE,
+          data: { id: "lookup", label: "Looking up records", status: "running" },
+        },
+      ],
+      [],
+    );
+    for (const expandReasoning of [undefined, false, true, "auto"] as const) {
+      const html = renderToStaticMarkup(
+        createElement(AssistantActivity, {
+          items,
+          status: "running",
+          expandReasoning,
+        }),
+      );
+      assert.ok(html.indexOf('data-slot="activity"') < html.indexOf(">Reasoning<"));
+      assert.match(html, /Streaming reasoning/);
+      const expanded = expandReasoning === true || expandReasoning === "auto";
+      assert.match(html, new RegExp(`aria-label="${expanded ? "Collapse" : "Expand"} reasoning"`));
+      assert.equal(html.includes("Compare evidence"), expanded);
+      assert.equal((html.match(/>Reasoning</g) ?? []).length, 1);
+    }
+    const interrupted = renderToStaticMarkup(
+      createElement(AssistantActivity, { items, status: "error" }),
+    );
+    assert.doesNotMatch(interrupted, /Streaming reasoning/);
+  });
+
+  it("uses native reasoning state and answer text across assistant segments for auto mode", () => {
+    const messages: UIMessage[] = [
+      {
+        id: "r",
+        role: "assistant",
+        parts: [{ type: "reasoning", text: "Check evidence", state: "done" }],
+      },
+      { id: "a", role: "assistant", parts: [{ type: "text", text: "Here is the answer." }] },
+    ];
+    const items = assistantTurnActivities(messages, {}, {}, "streaming").get("r")!;
+    assert.equal(items[0]?.type === "thought" && items[0].answerStarted, true);
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages,
+        status: "streaming",
+        expandReasoning: "auto",
+        sendMessage: () => undefined,
+      }),
+    );
+    assert.match(html, /Expand reasoning/);
+    assert.doesNotMatch(html, /Streaming reasoning|Check evidence/);
+    assert.match(html.replace(/<[^>]*>/g, ""), /Here is the answer/);
+  });
+
   it("does not repeat the active transcript loader in its conversation tab or sidebar", () => {
     const props = {
       threads: [
@@ -219,9 +275,16 @@ describe("assistant turn activity", () => {
     );
     assert.equal(items[0]?.type === "status" && items[0].data.status, "complete");
     const completed = renderToStaticMarkup(
-      createElement(AssistantActivity, { items, status: "complete", presentation: "expanded" }),
+      createElement(AssistantActivity, {
+        items,
+        status: "complete",
+        presentation: "expanded",
+        expandReasoning: true,
+      }),
     );
-    assert.match(completed, /data-kind="event" data-status="complete"/);
+    assert.match(completed, /data-status="complete"/);
+    assert.match(completed, /Check sources/);
+    assert.match(completed, /aria-label="Collapse reasoning"/);
     assert.doesNotMatch(completed, /1 step/);
   });
 
@@ -263,6 +326,7 @@ describe("assistant turn activity", () => {
     const html = renderToStaticMarkup(
       createElement(ChatView, {
         messages,
+        expandReasoning: true,
         status: "ready",
         sendMessage: () => undefined,
         onResolveToolApproval: () => undefined,
@@ -273,7 +337,8 @@ describe("assistant turn activity", () => {
     assert.match(html, /Final answer stays visible/);
     assert.match(html, />Approve</);
     assert.match(html, />Deny</);
-    assert.doesNotMatch(html, /Compare evidence/);
+    assert.match(html, /Compare evidence/);
+    assert.match(html, /aria-label="Collapse reasoning"/);
   });
 
   it("retains native progress when a later segment repeats the completed call", () => {

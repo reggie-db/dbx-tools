@@ -12,7 +12,7 @@ How should packaged skills, native Mastra orchestration, brand resolution and de
 ## Current answer
 Ship a concise plugin skill with Northstar-style native recipe guidance, complete short MCP instructions and validated batching examples. Keep the working UI/proxy/runtime architecture unchanged; broader workflow, connection and brand-bridge ideas remain optional research follow-up rather than prerequisites.
 
-Research is settled for this planning scope. Source-level findings are strong; improved speed, live capabilities and new visual acceptance require the planned focused evaluation.
+Research is settled for this planning scope. Source-level findings are strong; the implementation evaluation records the measured native and model fixtures without claiming unavailable latency or visual evidence.
 
 ## Pages
 - [Plan](plan.md)
@@ -22,6 +22,7 @@ Research is settled for this planning scope. Source-level findings are strong; i
 - [Synthesis](synthesis.md)
 - [Refresh targets](refresh-targets.md)
 - [Log](log.md)
+- [Implementation evaluation](evaluation.md)
 
 ## Informs
 - [OpenSpec proposal](../../../openspec/changes/predictable-deck-generation/proposal.md)

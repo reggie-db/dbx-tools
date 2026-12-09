@@ -1158,7 +1158,7 @@ export async function buildAgents(opts: {
                 id: `model-${args.runId ?? id}`,
                 label: "Model selected",
                 status: "complete",
-                detail: `${toModelDisplayName(route.model)} · ${route.selection}`,
+                detail: toModelDisplayName(route.model),
               },
             });
             await emitModelRoutePart(requestContext, args.writer, args.runId);

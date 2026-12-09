@@ -8,6 +8,7 @@ import {
   Item,
   ItemContent,
   ItemMedia,
+  Spinner,
   cn,
 } from "@databricks/appkit-ui/react";
 import type { DiagnosticDestination } from "@dbx-tools/shared-mastra";
@@ -51,6 +52,7 @@ import {
   type ApprovalDecision,
   type ChatMetrics,
   type ChatStatus,
+  type ChatViewProps,
   type FeedbackSubmission,
   type FeedbackValue,
   type PendingApproval,
@@ -194,7 +196,6 @@ const ToolApprovalCard = ({
   const [expired, setExpired] = useState(false);
   const providedSummary = providedMessage?.trim() || approvalDisplayText(input);
   const [generatedSummary, setGeneratedSummary] = useState<string>();
-  const [summaryFailed, setSummaryFailed] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(
     !providedSummary && !asEmailInput(input) && Boolean(summarizeApproval),
   );
@@ -206,14 +207,11 @@ const ToolApprovalCard = ({
     const controller = new AbortController();
     setSummaryLoading(true);
     setGeneratedSummary(undefined);
-    setSummaryFailed(false);
     void summarizeApproval(toolName, input, controller.signal)
       .then((summary) => {
         if (!controller.signal.aborted) setGeneratedSummary(summary.trim() || undefined);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setSummaryFailed(true);
-      })
+      .catch(() => undefined)
       .finally(() => {
         if (!controller.signal.aborted) setSummaryLoading(false);
       });
@@ -221,7 +219,7 @@ const ToolApprovalCard = ({
   }, [input, providedSummary, summarizeApproval, toolName]);
   const summary = providedSummary ?? generatedSummary;
   const handle = (approved: boolean) => {
-    if (!onResolve || pending || decision) return;
+    if (!onResolve || pending || decision || summaryLoading) return;
     setPending(true);
     setDecision(approved ? "approved" : "denied");
     Promise.resolve(
@@ -243,25 +241,25 @@ const ToolApprovalCard = ({
 
   return (
     <div className="not-prose my-2 rounded-md border border-warning/40 bg-warning/5 p-3">
-      <div className="mb-2 flex items-center gap-2 text-xs font-medium text-warning">
-        <MessageSquareIcon className="size-3.5" />
-        <span>Approval needed: {humanizeToolName(toolName)}</span>
+      <div className="flex items-start gap-2 text-sm text-warning" aria-busy={summaryLoading}>
+        {summaryLoading ? (
+          <span role="status" className="inline-flex shrink-0 pt-0.5">
+            <Spinner className="size-3.5" />
+            <span className="sr-only">Loading approval description</span>
+          </span>
+        ) : (
+          <MessageSquareIcon className="mt-0.5 size-3.5 shrink-0" />
+        )}
+        <span>Approval needed: {summary ?? humanizeToolName(toolName)}</span>
       </div>
-      {asEmailInput(input) ? (
-        <EmailApprovalPreview email={asEmailInput(input)!} />
-      ) : (
-        <>
-          <p className="text-sm text-foreground">
-            {summary ??
-              (summaryLoading
-                ? "Preparing a plain-language explanation..."
-                : summaryFailed
-                  ? "An explanation is unavailable. Review the request details before approving."
-                  : `Allow ${humanizeToolName(toolName)} to run with the request below?`)}
-          </p>
+      {!summaryLoading &&
+        (asEmailInput(input) ? (
+          <div className="mt-2">
+            <EmailApprovalPreview email={asEmailInput(input)!} />
+          </div>
+        ) : (
           <ApprovalDetails input={input} />
-        </>
-      )}
+        ))}
       {expired ? (
         <div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <MessageSquareIcon className="size-3.5" />
@@ -284,7 +282,7 @@ const ToolApprovalCard = ({
                 : "Denied"}
           </span>
         </div>
-      ) : (
+      ) : !summaryLoading ? (
         <div className="mt-3 flex items-center gap-2">
           <Button
             type="button"
@@ -312,7 +310,7 @@ const ToolApprovalCard = ({
             </span>
           )}
         </div>
-      )}
+      ) : null}
     </div>
   );
 };
@@ -479,6 +477,7 @@ type AssistantBubbleProps = {
   suppressResponseStatus?: boolean;
   /** Shared activity density and reasoning placement. */
   activityPresentation?: ActivityPresentation;
+  expandReasoning?: ChatViewProps["expandReasoning"];
   /** First answer part after turn-level pre-tool commentary. */
   answerStartIndex?: number;
   regenerate?: () => void;
@@ -526,6 +525,7 @@ export const AssistantBubble = ({
   activity,
   suppressResponseStatus = false,
   activityPresentation,
+  expandReasoning,
   answerStartIndex,
   regenerate,
   onResolveToolApproval,
@@ -681,6 +681,7 @@ export const AssistantBubble = ({
                   : "complete"
             }
             presentation={activityPresentation}
+            expandReasoning={expandReasoning}
           />
         )}
         {/*

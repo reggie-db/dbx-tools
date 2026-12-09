@@ -30,6 +30,8 @@ describe("approval summaries", () => {
     expect(prompt).toContain('"count":25');
     expect(prompt.length).toBeLessThan(3_000);
     expect(instructions).toContain("pertinent destinations");
+    expect(instructions).toContain("Start with a direct, specific question");
+    expect(instructions).toContain('Do not say "You are being asked to approve"');
   });
 
   test("rejects empty model explanations instead of claiming the request is safe", async () => {

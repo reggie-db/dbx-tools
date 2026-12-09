@@ -17,6 +17,20 @@ await appkit.createApp({
 });
 ```
 
+## Enable the deck-authoring skill
+
+```ts
+import { slidesSkillMounts } from "@dbx-tools/appkit-slides";
+import { mastra } from "@dbx-tools/appkit-mastra";
+
+mastra({ localSkillMounts: slidesSkillMounts() });
+```
+
+This opt-in publishes the actual `dbx-tools-slides` skill and its on-demand
+references through Mastra's native skill tools. It adds no registry or action
+adapter. Omitting the mount keeps the skill unavailable; existing first-name
+precedence applies when a consumer supplies another skill with the same name.
+
 With no configuration, the first request installs the latest published
 prebuilt dbx-slides Bun archive using its release checksum and immutable source
 revision. Its native preparation command installs only the frozen external

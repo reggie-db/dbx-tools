@@ -123,6 +123,33 @@ processes by killing persisted PIDs from a previous session.
   Keep schema and grant policy in `@dbx-tools/appkit`, not in individual MCP
   plugins. Never fall back to `public` after a permission failure.
 
+### Authoring slide decks
+
+- Route deck creation and revision guidance through the packaged
+  `dbx-tools-slides` skill owned by `@dbx-tools/appkit-slides`. Package concise
+  entry instructions and progressive references; do not add a second skill
+  registry, copy native action tables, or invent tool aliases and schemas.
+- Treat dbx-slides as the native contract owner. Use its current MCP tools,
+  resources, `turboslide-api`, `turboslide-create`, and `turboslide-verify`
+  procedures when available. Validate examples against the real generated
+  names and schemas.
+- Edit slides in place through native revisioned writes; do not delete, trash,
+  recreate, or restore a deck for routine content edits. Reserve restore for an
+  explicitly requested rollback and reread current state after stale-write errors.
+- Confirm the active deck before writes, preserve returned revision ordering,
+  batch only independent calls or a native same-slide mutation array, and put a
+  barrier before final verification. Never use an unrelated deck as staging,
+  invent a `deckId` field, or run restore and validation concurrently.
+- Discover compatible templates/components before rebuilding layouts. Package
+  neutral information-relationship recipes and native editable composition,
+  not customer content, scratch paths, unlicensed assets/fonts, sharing
+  defaults, or a fixed slide count.
+- Look up saved brands before authorized generation. Distinguish research,
+  selection, generation, and actual application to the final deck.
+- Verify the delivered deck and revision with available native checks. Keep
+  programmatic validation, visual review, and user approval distinct, and
+  report unavailable checks rather than claiming they passed.
+
 ## Code And Generation Rules
 
 - Public module namespaces come from capability-specific filenames; do not add filename-to-namespace repair maps.
@@ -178,7 +205,10 @@ Emit user-visible lifecycle updates through the shared agent-status event contra
 Producers own readable labels and pertinent details; renderers must not maintain
 service-specific label maps. Distinguish native reasoning from ordinary text:
 pre-tool text may be shown as a progress update, never relabeled as reasoning
-based on its wording. Keep expanded activity and payload rendering lazy and bounded.
+based on its wording. Render native reasoning in one block after events. Default
+`expandReasoning` to false; true initially expands it, and `auto` opens streaming
+reasoning then collapses when answer text begins. Show its native streaming state
+with a spinner. Keep expanded activity and payload rendering lazy and bounded.
 
 Raw Events downloads are durable-only. Fetch the native server replay on demand,
 including failed turns, rather than retaining a second browser event collector.
