@@ -6,6 +6,8 @@ const { values } = parseArgs({
   options: {
     port: { type: "string" },
     deck: { type: "string" },
+    "base-path": { type: "string" },
+    "file-storage-dir": { type: "string" },
     "postgres-connection-endpoint": { type: "string" },
   },
 });
@@ -26,8 +28,19 @@ const service = Bun.serve({
   hostname: "127.0.0.1",
   port: Number(values.port),
   fetch(request) {
-    if (new URL(request.url).pathname === "/favicon.ico") {
+    const path = new URL(request.url).pathname.slice(values["base-path"]?.length ?? 0);
+    if (path === "/favicon.ico") {
       return new Response(null, { status: 204 });
+    }
+    if (path === "/editor") {
+      return Response.json({
+        path: new URL(request.url).pathname,
+        user: request.headers.get("x-turboslide-user"),
+        oauthPresent: request.headers.has("authorization"),
+        cookiePresent: request.headers.has("cookie"),
+        forwardedPresent: request.headers.has("x-forwarded-access-token"),
+        hostPresent: request.headers.has("x-forwarded-host"),
+      });
     }
     return Response.json([deck]);
   },

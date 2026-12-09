@@ -1,7 +1,7 @@
 /** Workspace dependency catalog, pnpm overrides, and approved native builds. */
 
-import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
 import { installation } from "@dbx-tools/cli-service";
+import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
 
 /** Shared dependency versions exposed through the workspace catalog. */
 export const CATALOG: Catalog = {

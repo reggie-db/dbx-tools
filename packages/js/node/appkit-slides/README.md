@@ -45,11 +45,13 @@ its file storage. MCP forwarding is disabled by default because the standalone d
 MCP. Extra arguments cannot override the managed port, connection endpoint, or
 broker authentication.
 
-The loopback iframe URL works only when the browser runs on the same machine.
-For a remote browser, supply an independently reachable `serviceUrl` that routes
-to the managed service. This plugin does not publish a tunnel or rewrite the
-upstream application's root-relative assets into an AppKit subpath. Hosted
-browser access is not provided automatically.
+Managed browser traffic is proxied through `/api/slides/host/` on the AppKit
+origin, including editor assets and actions. The loopback address and broker
+token are never published to the browser. Host OAuth and cookies are stripped
+before forwarding; the plugin supplies the authenticated AppKit user identity.
+Native dbx-slides owns user-isolated storage. File mode defaults to
+`.dbx-tools/slides` under the app working directory; set `sidecar.fileStorageDir`
+to use a persistent mounted directory. The bundled seed deck is not modified.
 
 ## Connect an independently managed service
 

@@ -1,8 +1,11 @@
 /** Process supervision for a managed slides service. */
+import { join } from "node:path";
 import { bunExecutable, spawn, type ChildProcessResult } from "@dbx-tools/core";
 import { poll } from "@dbx-tools/shared-core";
 import {
   SLIDES_CONNECTION_TOKEN_ENV,
+  SLIDES_CONNECTION_ENV,
+  SLIDES_FILE_STORAGE_ENV,
   SlidesSidecarOptionsSchema,
   type SlidesSidecarOptions,
 } from "@dbx-tools/shared-slides";
@@ -38,10 +41,11 @@ export async function createSlidesSidecar(
   }
   const env = { ...process.env };
   // File-backed mode must not accidentally inherit another process's broker token.
-  delete env[SLIDES_CONNECTION_TOKEN_ENV];
+  for (const name of Object.values(SLIDES_CONNECTION_ENV)) delete env[name];
   if (options.bearerToken !== undefined) {
     env[SLIDES_CONNECTION_TOKEN_ENV] = options.bearerToken;
   }
+  delete env[SLIDES_FILE_STORAGE_ENV];
   const controller = new AbortController();
   const signal = AbortSignal.any([options.signal, controller.signal]);
   let child: ChildProcessResult | undefined;
@@ -55,9 +59,14 @@ export async function createSlidesSidecar(
         ...parsed.args,
         "--port",
         options.serviceUrl.port,
+        "--base-path",
+        options.serviceUrl.pathname.replace(/\/$/, ""),
         ...(options.connectionEndpoint
           ? ["--postgres-connection-endpoint", options.connectionEndpoint.href]
-          : []),
+          : [
+              "--file-storage-dir",
+              parsed.fileStorageDir ?? join(process.cwd(), ".dbx-tools", "slides"),
+            ]),
       ],
       {
         cwd: parsed.cwd,
@@ -94,7 +103,7 @@ async function waitForSlidesHealth(
   for await (const healthy of poll(
     async ({ signal: pollSignal }) => {
       try {
-        const response = await fetch(new URL("/favicon.ico", serviceUrl), {
+        const response = await fetch(new URL("favicon.ico", serviceUrl), {
           signal: pollSignal,
         });
         await response.body?.cancel();

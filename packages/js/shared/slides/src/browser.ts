@@ -9,7 +9,12 @@ export const SLIDES_BASE_PATH = `/api/${SLIDES_PLUGIN_NAME}`;
 export const SLIDES_ROUTES = {
   decks: "/decks",
   mcp: "/mcp",
+  host: "/host",
 } as const;
+/** Same-origin mount for the managed service's complete iframe application. */
+export const SLIDES_HOST_PATH = `${SLIDES_BASE_PATH}${SLIDES_ROUTES.host}`;
+/** Native dbx-slides identity header, populated only by the managed AppKit boundary. */
+export const SLIDES_USER_HEADER = "x-turboslide-user";
 /** Stable HTTP and iframe paths owned by the external slides service. */
 export const SLIDES_SERVICE_PATHS = {
   viewer: "/",
@@ -36,7 +41,9 @@ export const SlidesDecksSchema = z
 /** Browser configuration published by the AppKit slides plugin. */
 export const SlidesClientConfigSchema = z
   .strictObject({
-    serviceUrl: z.url().describe("External slides service URL used by iframe pages."),
+    serviceUrl: z
+      .union([z.url(), z.string().regex(/^\/(?!\/)[A-Za-z0-9/_-]*\/$/)])
+      .describe("External slides URL or same-origin managed iframe mount."),
     basePath: z.string().min(1).describe("Mounted AppKit proxy prefix."),
     defaultDeckId: z
       .string()
@@ -96,12 +103,14 @@ export function slidesFrameUrl(
   url.searchParams.set("deck", id);
   url.searchParams.set("slide", "1");
   if (mode === "viewer") url.hash = "1";
-  return url.toString();
+  return typeof serviceUrl === "string" && serviceUrl.startsWith("/")
+    ? `${url.pathname}${url.search}${url.hash}`
+    : url.toString();
 }
 
 function slidesServiceUrl(serviceUrl: string | URL, path: string): URL {
-  const url = new URL(serviceUrl);
-  url.pathname = path;
+  const url = new URL(serviceUrl, "http://slides.local");
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}${path}`;
   url.hash = "";
   return url;
 }

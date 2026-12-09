@@ -17,6 +17,7 @@ describe("slides sidecar launch contract", () => {
       "--",
       "--port",
       "--port=9000",
+      "--base-path=/elsewhere",
       "--postgres-connection-endpoint",
       "--postgres-connection-bearer-token=secret",
     ]) {

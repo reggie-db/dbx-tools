@@ -1,3 +1,4 @@
+import { SLIDES_HOST_PATH, SLIDES_USER_HEADER } from "@dbx-tools/shared-slides";
 import { describe, expect, it, vi } from "vitest";
 import { SlidesPlugin } from "../index.ts";
 
@@ -28,6 +29,30 @@ describe("managed slides service", () => {
         expect(await response.json()).toEqual([{ id: "file-deck", title: "File storage" }]);
       }
       expect(provision).toHaveBeenCalledTimes(1);
+      const frame = await app.get(`${SLIDES_HOST_PATH}/editor?user=untrusted`, {
+        headers: {
+          "x-forwarded-user": "authenticated-user",
+          [SLIDES_USER_HEADER]: "untrusted",
+          authorization: "Bearer platform-credential",
+          cookie: "host-session=private",
+          "x-forwarded-access-token": "platform-obo",
+          "x-forwarded-host": "app.example",
+        },
+      });
+      expect(frame.status).toBe(200);
+      expect(await frame.json()).toEqual({
+        path: `${SLIDES_HOST_PATH}/editor`,
+        user: "authenticated-user",
+        oauthPresent: false,
+        cookiePresent: false,
+        forwardedPresent: false,
+        hostPresent: false,
+      });
+      const refused = await app.post(`${SLIDES_HOST_PATH}/api/actions/deck.list`, {
+        headers: { origin: "https://attacker.invalid" },
+        body: {},
+      });
+      expect(refused.status).toBe(403);
     } finally {
       await app.close();
       provision.mockReset();
@@ -120,7 +145,7 @@ describe("managed slides service", () => {
       expect(providerCalls).toBe(1);
       serviceUrl = published.mock.results.find((result) => result.type === "return")?.value
         .serviceUrl;
-      expect(serviceUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+      expect(serviceUrl).toBe(`${SLIDES_HOST_PATH}/`);
       const serialized = JSON.stringify(published.mock.results.map((result) => result.value));
       expect(serialized).not.toContain("app-only-password");
       expect(serialized).not.toContain("bearerToken");
@@ -129,6 +154,5 @@ describe("managed slides service", () => {
       await app.close();
       published.mockRestore();
     }
-    if (serviceUrl) await expect(fetch(serviceUrl)).rejects.toThrow();
   });
 });

@@ -10,12 +10,15 @@ import {
   type BasePluginConfig,
   type IAppRouter,
 } from "@databricks/appkit";
-import { lakebaseCredentials } from "@dbx-tools/appkit";
+import { lakebaseCredentials, requestUserId, requestUserEmail } from "@dbx-tools/appkit";
 import type { ChildProcessResult } from "@dbx-tools/core";
+import { ACCESS_TOKEN_HEADER } from "@dbx-tools/shared-core";
 import {
   SLIDES_BASE_PATH,
   SLIDES_PLUGIN_NAME,
   SLIDES_ROUTES,
+  SLIDES_HOST_PATH,
+  SLIDES_USER_HEADER,
   SlidesClientConfigSchema,
   SlidesSidecarOptionsSchema,
   type SlidesSidecarOptions,
@@ -104,7 +107,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
       }
     });
     this.serviceUrl = new URL(
-      `http://127.0.0.1:${await getPort({ host: "127.0.0.1", reserve: true })}/`,
+      `http://127.0.0.1:${await getPort({ host: "127.0.0.1", reserve: true })}${SLIDES_HOST_PATH}/`,
     );
     // Native AppKit constructs every plugin synchronously before awaiting
     // setup promises. After port allocation, descriptor checks can reject
@@ -118,7 +121,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
 
   override clientConfig() {
     return SlidesClientConfigSchema.parse({
-      serviceUrl: (this.advertisedUrl ?? this.target()).toString(),
+      serviceUrl: this.advertisedUrl?.toString() ?? `${SLIDES_HOST_PATH}/`,
       basePath: SLIDES_BASE_PATH,
       defaultDeckId: this.config.defaultDeckId,
     });
@@ -140,9 +143,21 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
           request,
           response,
           slidesServiceDeckListUrl(this.target(), this.config.defaultDeckId),
-          { origin: this.target().origin },
+          this.managed ? undefined : { origin: this.target().origin },
         ),
     });
+
+    if (this.managed) {
+      this.skipBodyParsingUnder(SLIDES_ROUTES.host);
+      router.use(SLIDES_ROUTES.host, (request, response, next) => {
+        const path = new URL(request.url, this.target());
+        const target = new URL(this.target());
+        target.pathname += path.pathname.replace(/^\/+/, "");
+        target.search = path.search;
+        // Express 4 needs an explicit rejection handler for middleware promises.
+        void this.forward(request, response, target).catch(next);
+      });
+    }
 
     if (this.config.mcpUrl === false || (this.managed && this.config.mcpUrl === undefined)) return;
     const target =
@@ -244,6 +259,43 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> {
     target: URL,
     headers?: Record<string, string>,
   ): Promise<void> {
+    if (this.managed) {
+      // Preserve same-origin checks before changing Origin for the loopback host.
+      const origin = request.headers.origin;
+      if (
+        origin !== undefined &&
+        (typeof origin !== "string" ||
+          !URL.canParse(origin) ||
+          new URL(origin).host !== request.headers.host)
+      ) {
+        response.statusCode = 403;
+        response.setHeader("Cache-Control", "no-store");
+        response.end("Same-origin requests only.");
+        return;
+      }
+      const identityRequest = {
+        header: (name: string) => {
+          const value = request.headers[name];
+          return typeof value === "string" ? value : undefined;
+        },
+      };
+      const user =
+        requestUserId(identityRequest) ?? requestUserEmail(identityRequest) ?? "local-editor";
+      // The child needs only its app-owned database broker credential and a
+      // trusted display/storage identity, never platform OAuth or host cookies.
+      for (const name of Object.keys(request.headers)) {
+        if (
+          name === "authorization" ||
+          name === "cookie" ||
+          name === ACCESS_TOKEN_HEADER ||
+          name.startsWith("x-forwarded-") ||
+          name === SLIDES_USER_HEADER
+        ) {
+          delete request.headers[name];
+        }
+      }
+      headers = { origin: this.target().origin, [SLIDES_USER_HEADER]: user };
+    }
     try {
       await this.ensureStarted();
     } catch {

@@ -123,7 +123,7 @@ export function SlidesHost({ deckId, onDeckChange }: SlidesHostProps) {
           <AlertDescription>
             {error ??
               (missing
-                ? "This slides was not found. Choose another slides."
+                ? "This deck was not found. Choose another deck."
                 : "No slides are available.")}
           </AlertDescription>
         </Alert>

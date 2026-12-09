@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SLIDES_CONNECTION_TOKEN_ENV } from "@dbx-tools/shared-slides";
 import getPort from "get-port";
@@ -80,6 +81,8 @@ describe("managed slides runtime", () => {
       "ready",
       "--port",
       options.serviceUrl.port,
+      "--base-path",
+      "",
       "--postgres-connection-endpoint",
       options.connectionEndpoint.href,
     ]);
@@ -100,7 +103,16 @@ describe("managed slides runtime", () => {
       cleanups.push(() => result.child.shutdown());
       const response = await fetch(new URL("/fixture", options.serviceUrl));
       expect(await response.json()).toEqual({
-        args: ["--mode", "ready", "--port", options.serviceUrl.port],
+        args: [
+          "--mode",
+          "ready",
+          "--port",
+          options.serviceUrl.port,
+          "--base-path",
+          "",
+          "--file-storage-dir",
+          join(process.cwd(), ".dbx-tools", "slides"),
+        ],
         tokenPresent: false,
       });
     } finally {

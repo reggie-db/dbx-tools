@@ -69,6 +69,12 @@ describe("slides browser boundary", () => {
   });
 
   it("uses the native editor on desktop and viewer on mobile", () => {
+    expect(slidesFrameUrl("/api/slides/host/", "company-brief", "editor")).toBe(
+      "/api/slides/host/editor?deck=company-brief&slide=1",
+    );
+    expect(slidesServiceDeckListUrl("http://127.0.0.1:4321/api/slides/host/").pathname).toBe(
+      "/api/slides/host/api/actions/deck.list",
+    );
     expect(
       slidesFrameUrl("http://127.0.0.1:4321/?user=reggie.pierce", "company-brief", "editor"),
     ).toBe("http://127.0.0.1:4321/editor?user=reggie.pierce&deck=company-brief&slide=1");
