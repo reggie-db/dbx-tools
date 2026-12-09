@@ -5,7 +5,44 @@ import { join, resolve } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { projectJs } from "@dbx-tools/projen";
+import { configureLint } from "../projenrc/lint.ts";
 import { configureTasks } from "../projenrc/tasks.ts";
+
+it("bounds ESLint project-service memory without dropping workspace lint coverage", () => {
+  const outdir = mkdtempSync(join(tmpdir(), "lint-groups-"));
+  try {
+    const root = new projectJs.DBXToolsNodeProject({
+      name: "lint-groups-fixture",
+      outdir,
+      packageRoots: ["packages/js"],
+      defaultTagMixins: false,
+    });
+    for (const name of ["first", "second"]) {
+      new projectJs.DBXToolsTypeScriptProject({
+        parent: root,
+        name,
+        outdir: `packages/js/node/${name}`,
+        defaultTagMixins: false,
+      });
+    }
+    configureLint(root);
+    const steps = root.tasks.tryFind("eslint")!.steps;
+    const patterns = steps.flatMap((step) => step.execArgs?.slice(-1) ?? []);
+    assert.ok(patterns.includes("packages/js/node/first"));
+    assert.ok(patterns.includes("packages/js/node/second"));
+    assert.ok(patterns.includes(".projenrc.ts"));
+    assert.ok(patterns.includes("projenrc"));
+    assert.ok(!patterns.includes("packages/js"));
+    assert.equal(new Set(patterns).size, patterns.length);
+    for (const step of steps) {
+      assert.equal(step.execArgs?.[0], "eslint");
+      assert.ok(step.execArgs?.includes("--cache"));
+      assert.equal(step.receiveArgs, true);
+    }
+  } finally {
+    rmSync(outdir, { recursive: true, force: true });
+  }
+});
 
 it("uses the detector's native hard gate rather than a reporting-only review", () => {
   const outdir = mkdtempSync(join(tmpdir(), "quality-gate-"));

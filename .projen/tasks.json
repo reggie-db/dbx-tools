@@ -369,7 +369,7 @@
       "env": {
         "ESLINT_USE_FLAT_CONFIG": "false",
         "NODE_NO_WARNINGS": "1",
-        "NODE_OPTIONS": "--max-old-space-size=12288"
+        "NODE_OPTIONS": "--max-old-space-size=8192"
       },
       "steps": [
         {
@@ -386,10 +386,942 @@
             "!/.projenrc.ts",
             "--no-error-on-unmatched-pattern",
             "$@",
-            "packages/js",
-            "projen",
-            "packages/demo",
-            ".projenrc.ts",
+            "packages/js/cli/args"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/cli/dbx-tools"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/cli/service"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/appkit"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/appkit-generator"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/appkit-lakebox"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/appkit-mastra"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/appkit-memory"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/appkit-model-gateway"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/appkit-slides"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/appkit-tunnel"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/appkit-web-search"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/auth"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/auth-fetch"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/auth-gate"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/cache"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/core"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/databricks"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/databricks-zerobus"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/email"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/fs"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/genie"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/lakebase"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/lakebox"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/model"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/model-protocol"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/path"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/postgres"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/search"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/node/tunnel"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/appkit"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/auth"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/core"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/email"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/email-template"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/fs"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/generator"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/genie"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/graphiti"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/lakebox"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/mastra"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/model"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/model-gateway"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/search"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/shared/slides"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/ui/appkit"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/ui/lakebox"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/ui/mastra"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/js/ui/slides"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "projen"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            "packages/demo"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
+            ".projenrc.ts"
+          ],
+          "receiveArgs": true
+        },
+        {
+          "execArgs": [
+            "eslint",
+            "--ext",
+            ".ts,.tsx",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ".tmp/eslint/",
+            "--ignore-pattern",
+            "!/.projenrc.ts",
+            "--no-error-on-unmatched-pattern",
+            "$@",
             "projenrc"
           ],
           "receiveArgs": true
