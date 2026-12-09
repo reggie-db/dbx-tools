@@ -552,33 +552,35 @@ export function repairResponsesResponseStream(
     return false;
   };
 
-  return body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        buffer += decoder.decode(chunk, { stream: true });
-        let newline = buffer.indexOf("\n");
-        while (newline >= 0) {
-          const line = buffer.slice(0, newline + 1);
-          buffer = buffer.slice(newline + 1);
-          if (forward(line, controller)) {
-            buffer = "";
-            return;
-          }
-          newline = buffer.indexOf("\n");
+  const transform = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let newline = buffer.indexOf("\n");
+      while (newline >= 0) {
+        const line = buffer.slice(0, newline + 1);
+        buffer = buffer.slice(newline + 1);
+        if (forward(line, controller)) {
+          buffer = "";
+          return;
         }
-      },
-      flush(controller) {
-        clearIdleTimer();
-        buffer += decoder.decode();
-        if (buffer && forward(buffer, controller)) return;
-        clearIdleTimer();
-        emitCompletion(controller);
-      },
-      cancel() {
-        clearIdleTimer();
-      },
-    }),
-  );
+        newline = buffer.indexOf("\n");
+      }
+    },
+    flush(controller) {
+      clearIdleTimer();
+      buffer += decoder.decode();
+      if (buffer && forward(buffer, controller)) return;
+      clearIdleTimer();
+      emitCompletion(controller);
+    },
+  });
+  // TransformStream has no cancel hook. Native pipeTo settles on downstream
+  // cancellation, upstream errors, and normal EOF, so every exit clears diagnostics.
+  void body
+    .pipeTo(transform.writable)
+    .catch(() => undefined)
+    .finally(clearIdleTimer);
+  return transform.readable;
 }
 
 /** Flatten Chat Completions `choices[].message.content` arrays to strings. */

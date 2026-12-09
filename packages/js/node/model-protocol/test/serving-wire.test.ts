@@ -1,3 +1,4 @@
+import { spyOn } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -467,6 +468,59 @@ describe("serving response sanitize", () => {
         if (close) controller.close();
       },
     });
+
+  it("clears missing-terminal diagnostics when the consumer cancels", async () => {
+    const originalSetTimeout = globalThis.setTimeout;
+    const originalClearTimeout = globalThis.clearTimeout;
+    let diagnosticTimer: ReturnType<typeof setTimeout> | undefined;
+    const cleared = new Set<unknown>();
+    let resolveCleanup!: () => void;
+    const cleanup = new Promise<void>((resolve) => {
+      resolveCleanup = resolve;
+    });
+    const set = spyOn(globalThis, "setTimeout").mockImplementation((callback, ms, ...args) => {
+      const handle = originalSetTimeout(callback, ms, ...args);
+      if (ms === 60_000) diagnosticTimer = handle;
+      return handle;
+    });
+    const clear = spyOn(globalThis, "clearTimeout").mockImplementation((handle) => {
+      cleared.add(handle);
+      if (handle === diagnosticTimer) resolveCleanup();
+      originalClearTimeout(handle);
+    });
+    let upstreamCancelled = false;
+    const frames = [created("resp-cancel"), ...itemFrames(0, finalMessage("msg-cancel", "done"))];
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const frame of frames) controller.enqueue(sse(frame));
+      },
+      cancel() {
+        upstreamCancelled = true;
+      },
+    });
+    const reader = repairResponsesResponseStream(source, {
+      awaitingTerminalAfterMs: 60_000,
+      onAwaitingTerminal: () => {
+        throw new Error("Cancelled stream emitted a diagnostic.");
+      },
+    }).getReader();
+    try {
+      for (const _frame of frames) {
+        await reader.read();
+        await reader.read();
+      }
+      assert.ok(diagnosticTimer);
+      await reader.cancel();
+      assert.equal(upstreamCancelled, true);
+      await cleanup;
+      assert.equal(cleared.has(diagnosticTimer), true);
+    } finally {
+      await reader.cancel();
+      if (diagnosticTimer) originalClearTimeout(diagnosticTimer);
+      set.mockRestore();
+      clear.mockRestore();
+    }
+  });
 
   it("reports a finished Responses stream left open instead of closing it on a timer", async () => {
     const reports: unknown[] = [];
