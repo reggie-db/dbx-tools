@@ -18,9 +18,16 @@ await appkit.createApp({
 ```
 
 With no configuration, the first request installs the latest published
-dbx-slides server for the current platform using its release checksum. The
-installed package is cached between runs. The plugin runs the server with its
-bundled default deck on a random loopback port. To use a local checkout instead,
+prebuilt dbx-slides Bun archive using its release checksum and immutable source
+revision. Its native preparation command installs only the frozen external
+runtime dependencies, using the application's configured registry. Preparation
+runs in disposable staging under the shared installation lock; a failure cannot
+replace an accepted installation. No application build or Chromium download is
+performed. The completed package is cached by release, platform, architecture,
+and Bun version between runs. The plugin runs the server with its
+bundled default deck on a random loopback port.
+
+To use a local checkout instead,
 set `sidecar: { cwd: "/path/to/dbx-slides", args: ["--deck", "/path/to/deck"] }`.
 When Lakebase is configured,
 the plugin creates a random broker token for this application process and
