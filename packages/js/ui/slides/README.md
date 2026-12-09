@@ -1,7 +1,7 @@
 # @dbx-tools/ui-slides
 
-Render a compact HTTP-backed deck selector and the owning slides
-application in an iframe.
+Embed the native slides editor on desktop and a deck selector with the native
+viewer on mobile.
 
 ## Mount the slides host
 
@@ -20,7 +20,9 @@ same-origin deck-list proxy.
 
 Pass `deckId` and `onDeckChange` when the host route owns deck
 selection. At widths above 767 pixels, the iframe opens the external native
-editor. At 767 pixels and below, it opens only the external viewer.
+editor; use its File > Open control to switch decks. At 767 pixels and below,
+it shows a deck selector and opens only the external viewer. Resizing across
+the breakpoint keeps the selected deck.
 
 This package does not implement editing, rendering, export, persistence, MCP
 Apps, or slides document state.

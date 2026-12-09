@@ -1,17 +1,34 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as core from "@dbx-tools/core";
 
-const ensure = mock(
-  async (
-    _name: string,
-    source: (context: { tempDir: string }) => Promise<unknown>,
-    options: { destination: { root: string } },
-  ) => {
-    await source({ tempDir: "/tmp" });
-    return options.destination;
-  },
-);
+const installations: string[] = [];
+let defaultDeck = "decks/dbx-tools";
+let manifestDeck: unknown = defaultDeck;
+let missingDeck = false;
+let linkedDeck = false;
+const ensure = mock(async (...[_name, source, options]: Parameters<typeof core.bin.ensure>) => {
+  if (typeof source !== "function" || !options?.destination) {
+    throw new Error("Expected native locked-install options and lazy source.");
+  }
+  await source({ tempDir: "/tmp" });
+  const root = await mkdtemp(join(tmpdir(), "dbx-slides-install-"));
+  installations.push(root);
+  await mkdir(join(root, "dbx-slides"));
+  await mkdir(join(root, "dbx-slides", defaultDeck), { recursive: true });
+  await writeFile(
+    join(root, "dbx-slides", "release.json"),
+    JSON.stringify({ entrypoints: { defaultDeck: manifestDeck, server: "bin/dbx-slides-server" } }),
+  );
+  if (!missingDeck) await writeFile(join(root, "dbx-slides", defaultDeck, "deck.json"), "{}");
+  if (linkedDeck) {
+    await mkdir(join(root, "outside"));
+    await symlink(join(root, "outside"), join(root, "dbx-slides", "linked"));
+  }
+  return { ...options.destination, root };
+});
 mock.module("@dbx-tools/core", () => ({ ...core, bin: { ...core.bin, ensure } }));
 
 const { parseSlidesChecksum, provisionSlidesRelease, selectSlidesRelease } =
@@ -35,9 +52,16 @@ function release(assets = [filename, `${filename}.sha256`]) {
   };
 }
 
-afterEach(() => {
+afterEach(async () => {
   globalThis.fetch = originalFetch;
   ensure.mockClear();
+  defaultDeck = "decks/dbx-tools";
+  manifestDeck = defaultDeck;
+  missingDeck = false;
+  linkedDeck = false;
+  await Promise.all(
+    installations.splice(0).map((path) => rm(path, { recursive: true, force: true })),
+  );
 });
 
 describe("dbx-slides release provisioning", () => {
@@ -87,16 +111,49 @@ describe("dbx-slides release provisioning", () => {
     expect(options).toMatchObject({
       package: {
         entrypoint: "dbx-slides/bin/dbx-slides-server",
-        requiredPaths: ["dbx-slides/apps/server/src/main.ts", "dbx-slides/decks/gt-brand"],
+        requiredPaths: ["dbx-slides/apps/server/src/main.ts", "dbx-slides/release.json"],
       },
       skipVersionCheck: true,
     });
-    const cwd = join(options.destination.root, "dbx-slides");
+    const cwd = installed.cwd;
     expect(installed).toEqual({
       cwd,
       task: join(cwd, "apps/server/src/main.ts"),
-      deck: join(cwd, "decks/gt-brand"),
+      deck: join(cwd, "decks/dbx-tools"),
     });
+  });
+
+  it("uses the native manifest for a different published seed", async () => {
+    defaultDeck = "decks/gt-brand";
+    manifestDeck = defaultDeck;
+    mockReleaseRequests();
+    const installed = await provisionSlidesRelease();
+    expect(installed.deck).toBe(join(installed.cwd, "decks/gt-brand"));
+  });
+
+  it.each(["../outside", "/absolute", "."])("rejects escaping or root seed %s", async (path) => {
+    manifestDeck = path;
+    mockReleaseRequests();
+    await expect(provisionSlidesRelease()).rejects.toThrow("default deck must be inside");
+  });
+
+  it("rejects a symlink outside its installed package", async () => {
+    manifestDeck = "linked";
+    linkedDeck = true;
+    mockReleaseRequests();
+    await expect(provisionSlidesRelease()).rejects.toThrow("default deck must be inside");
+  });
+
+  it("requires a real default deck manifest", async () => {
+    missingDeck = true;
+    mockReleaseRequests();
+    await expect(provisionSlidesRelease()).rejects.toThrow("ENOENT");
+  });
+
+  it.each(["", undefined, 7])("rejects an invalid default deck field %s", async (path) => {
+    manifestDeck = path;
+    mockReleaseRequests();
+    await expect(provisionSlidesRelease()).rejects.toThrow();
   });
 
   it("forwards cancellation before release lookup", async () => {
@@ -106,3 +163,13 @@ describe("dbx-slides release provisioning", () => {
     expect(ensure).not.toHaveBeenCalled();
   });
 });
+
+function mockReleaseRequests(): void {
+  const fetchMock = mock(async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("api.github.com")) return Response.json(release());
+    if (url === checksumUrl) return new Response(`${digest}  ${filename}\n`);
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  globalThis.fetch = Object.assign(fetchMock, { preconnect: originalFetch.preconnect });
+}

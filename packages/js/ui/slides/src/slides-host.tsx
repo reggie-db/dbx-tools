@@ -36,7 +36,7 @@ export function slidesFrameMode(mobile: boolean): SlidesFrameMode {
   return mobile ? "viewer" : "editor";
 }
 
-/** Render only an HTTP-backed selector and the owning application's iframe. */
+/** Use the native editor on desktop and a deck selector with the native viewer on mobile. */
 export function SlidesHost({ deckId, onDeckChange }: SlidesHostProps) {
   const config = SlidesClientConfigSchema.parse(usePluginClientConfig<unknown>(SLIDES_PLUGIN_NAME));
   const mobile = useMobileViewer();
@@ -85,46 +85,60 @@ export function SlidesHost({ deckId, onDeckChange }: SlidesHostProps) {
 
   return (
     <main className="flex h-full min-h-0 min-w-0 flex-col gap-3 p-3">
-      <header className="flex shrink-0 items-center gap-2">
-        <Select
-          value={selected?.id ?? ""}
-          disabled={loading || decks.length === 0}
-          onValueChange={(id) => {
-            setLocalId(id);
-            onDeckChange?.(id);
-          }}
-        >
-          <SelectTrigger aria-label="Slides" className="h-11 min-w-0 flex-1 text-base">
-            <SelectValue placeholder={loading ? "Loading slides..." : "Choose a deck"} />
-          </SelectTrigger>
-          <SelectContent>
-            {decks.map((deck) => (
-              <SelectItem key={deck.id} value={deck.id}>
-                {decks.some((other) => other.id !== deck.id && other.title === deck.title)
-                  ? `${deck.title} (${deck.id})`
-                  : deck.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Refresh slides"
-          disabled={loading}
-          className="size-11 shrink-0"
-          onClick={() => setRefresh((value) => value + 1)}
-        >
-          <RefreshCwIcon className="size-4" />
-        </Button>
-      </header>
+      {mobile ? (
+        <header className="flex shrink-0 items-center gap-2">
+          <Select
+            value={selected?.id ?? ""}
+            disabled={loading || decks.length === 0}
+            onValueChange={(id) => {
+              setLocalId(id);
+              onDeckChange?.(id);
+            }}
+          >
+            <SelectTrigger aria-label="Slides" className="h-11 min-w-0 flex-1 text-base">
+              <SelectValue placeholder={loading ? "Loading slides..." : "Choose a deck"} />
+            </SelectTrigger>
+            <SelectContent>
+              {decks.map((deck) => (
+                <SelectItem key={deck.id} value={deck.id}>
+                  {decks.some((other) => other.id !== deck.id && other.title === deck.title)
+                    ? `${deck.title} (${deck.id})`
+                    : deck.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Refresh slides"
+            disabled={loading}
+            className="size-11 shrink-0"
+            onClick={() => setRefresh((value) => value + 1)}
+          >
+            <RefreshCwIcon className="size-4" />
+          </Button>
+        </header>
+      ) : null}
       {error || missing || (!loading && decks.length === 0) ? (
         <Alert variant={error || missing ? "destructive" : "default"}>
           <AlertDescription>
-            {error ??
-              (missing
-                ? "This deck was not found. Choose another deck."
-                : "No slides are available.")}
+            {error ?? (missing ? "This deck was not found." : "No slides are available.")}
+            {error ? (
+              <Button variant="outline" onClick={() => setRefresh((value) => value + 1)}>
+                Retry
+              </Button>
+            ) : missing && (deckId === undefined || onDeckChange) ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setLocalId(decks[0]!.id);
+                  onDeckChange?.(decks[0]!.id);
+                }}
+              >
+                Open default deck
+              </Button>
+            ) : null}
           </AlertDescription>
         </Alert>
       ) : null}
