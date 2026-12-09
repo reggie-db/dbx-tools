@@ -71,7 +71,7 @@ describe("MCP App host", () => {
     const listResources = handlers.listResources as (
       params: {},
       extra: {},
-    ) => Promise<{ resources: { uri: string }[] }>;
+    ) => Promise<{ resources: { uri: string; name?: string }[] }>;
     expect((await listResources({}, {})).resources).toEqual([
       { uri: "ui://presentation/editor", name: "Presentation" },
     ]);

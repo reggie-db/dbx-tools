@@ -72,6 +72,7 @@ import {
   interruptedTurnMessages,
   isSessionRunning,
   lastUserMessage,
+  rawEventsTurn,
   removeSteer as removeSteerFromQueue,
   reorderSteers as reorderSteerQueue,
 } from "../support/thread-sessions.ts";
@@ -910,18 +911,10 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             error: toError(initialError),
           });
           const messagesBeforeReplay = getSession(threadId).messages;
-          const eventsBeforeReplay = getSession(threadId).rawEventsByMessage[assistantId] ?? [];
           writeMessages(
             threadId,
             messagesBeforeReplay.filter((message) => message.id !== assistantId),
           );
-          updateSession(threadId, (session) => ({
-            ...session,
-            rawEventsByMessage: {
-              ...session.rawEventsByMessage,
-              [assistantId]: [],
-            },
-          }));
           const streamThreadId = threadId === DEFAULT_THREAD_SESSION_KEY ? undefined : threadId;
           try {
             const stream = await mastraClient.observeAgentStream({
@@ -941,13 +934,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             );
           } catch (reconnectError) {
             writeMessages(threadId, messagesBeforeReplay);
-            updateSession(threadId, (session) => ({
-              ...session,
-              rawEventsByMessage: {
-                ...session.rawEventsByMessage,
-                [assistantId]: eventsBeforeReplay,
-              },
-            }));
             throw reconnectError;
           }
         }
@@ -1049,6 +1035,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       if (!userMessage) throw new Error("A Mastra chat turn requires a user message");
       const assistantId = hash.id();
       const runId = hash.id();
+      const model = modelRef.current || undefined;
       if (mastraClient.backgroundTurns) {
         await storeActiveRun(activeRunsKey, {
           threadId,
@@ -1068,6 +1055,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           ...session.runs,
           [runId]: {
             assistantId,
+            userMessageId: userMessage.id,
+            ...(model ? { requestedModel: model } : {}),
             ...(requestContext ? { requestContext } : {}),
           },
         },
@@ -1076,7 +1065,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       // call, so a run keeps its own routing even if the user switches
       // threads or changes the model picker while it streams.
       const streamThreadId = threadId === DEFAULT_THREAD_SESSION_KEY ? undefined : threadId;
-      const model = modelRef.current || undefined;
       const turnReasoningEffort = reasoningEffortRef.current;
       const settlement = driveStream(threadId, assistantId, (signal) => {
         return mastraClient.streamAgent({
@@ -1142,7 +1130,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           runId: run.runId,
           runs: {
             ...current.runs,
-            [run.runId]: { assistantId: run.assistantId },
+            [run.runId]: { assistantId: run.assistantId, userMessageId: run.userMessage.id },
           },
         }));
         void driveStream(run.threadId, run.assistantId, (signal) =>
@@ -1254,6 +1242,11 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     mastraClient,
     updateSession,
   });
+  const handleSummarizeApproval = useCallback(
+    (toolName: string, input: unknown, signal?: AbortSignal) =>
+      mastraClient.summarizeApproval({ toolName, input }, signal),
+    [mastraClient],
+  );
 
   /** Abort the active run and wait until its durable stream reaches a terminal event. */
   const interruptActiveRun = useCallback(
@@ -1745,20 +1738,48 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     },
     [exportResolver, exportUserLabel, exportBrand],
   );
-  const exportRawEvents = useCallback(
+  const [rawExportFailure, setRawExportFailure] = useState<{ threadId: string; message: string }>();
+  const [rawExportingThreadId, setRawExportingThreadId] = useState<string>();
+  const canExportRawEvents = useCallback(
     (message: UIMessage) => {
+      if (!mastraClient.backgroundTurns) return false;
       const session = getSession(activeKey);
-      const events = session.rawEventsByMessage[message.id];
-      if (!events) return;
-      const index = session.messages.findIndex((entry) => entry.id === message.id);
-      const userInput = lastUserMessage(session.messages.slice(0, Math.max(0, index)));
-      void _loadChatExport()
-        .then(({ exportRawTurnEvents }) => exportRawTurnEvents(message.id, userInput, events))
-        .catch((error: unknown) => {
-          logger.error("raw turn export error", { error: toError(error) });
-        });
+      const turn = rawEventsTurn(session, message);
+      return Boolean(turn && !(isSessionRunning(session) && turn.runId === session.runId));
     },
-    [activeKey, getSession],
+    [activeKey, getSession, mastraClient.backgroundTurns],
+  );
+  const exportRawEvents = useCallback(
+    async (message?: UIMessage) => {
+      if (!mastraClient.backgroundTurns) return;
+      const turn = rawEventsTurn(getSession(activeKey), message);
+      if (!turn) return;
+      setRawExportFailure(undefined);
+      setRawExportingThreadId(activeKey);
+      try {
+        const { exportRawTurnEvents, readRawTurnEvents } = await _loadChatExport();
+        const replay = await mastraClient.observeAgentStream({
+          agentId,
+          runId: turn.runId,
+          threadId: activeKey === DEFAULT_THREAD_SESSION_KEY ? undefined : activeKey,
+          snapshot: true,
+        });
+        const events = await readRawTurnEvents(replay.stream);
+        exportRawTurnEvents(
+          turn.messageId,
+          turn.userInput,
+          events,
+          getSession(activeKey).runs[turn.runId]?.requestedModel,
+        );
+      } catch (error) {
+        const failure = toError(error);
+        logger.error("raw turn export error", { error: failure });
+        setRawExportFailure({ threadId: activeKey, message: failure.message });
+      } finally {
+        setRawExportingThreadId(undefined);
+      }
+    },
+    [activeKey, agentId, getSession, mastraClient],
   );
 
   // Merge optimistic rows over the server list, newest first, dropping any
@@ -1869,6 +1890,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     metrics: options.metrics,
     pendingApprovalsByMessage: activeSession.pendingApprovalsByMessage,
     onResolveToolApproval: handleApproval,
+    summarizeApproval: handleSummarizeApproval,
     // Picker is opt-in: only hand ChatView the catalogue + change
     // handler when `showModelPicker` is on, otherwise the header hides
     // it (ChatView shows it only when both are present).
@@ -1926,8 +1948,19 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       ? {
           onExportConversation: exportConversation,
           onExportMessage: exportMessage,
-          rawEventsByMessage: activeSession.rawEventsByMessage,
-          onExportRawEvents: exportRawEvents,
+          ...(mastraClient.backgroundTurns
+            ? {
+                onExportRawEvents: exportRawEvents,
+                canExportRawEvents,
+                ...(rawEventsTurn(activeSession)
+                  ? { onExportFailedTurnRawEvents: () => exportRawEvents() }
+                  : {}),
+                ...(rawExportFailure?.threadId === activeKey
+                  ? { rawEventsExportError: rawExportFailure.message }
+                  : {}),
+                rawEventsExporting: rawExportingThreadId === activeKey,
+              }
+            : {}),
         }
       : {}),
     feedbackByMessage: activeSession.feedbackByMessage,

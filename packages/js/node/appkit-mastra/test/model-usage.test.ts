@@ -13,6 +13,17 @@ const GPT_5_4_PRICE = GPT_5_4_CATALOG.average_price.DBU;
 assert.ok(GPT_5_4_PRICE);
 
 describe("Mastra model usage events", () => {
+  it("retains the requested model alongside the concrete selected model", () => {
+    const context = new RequestContext();
+    context.set(MASTRA_MODEL_ROUTE_KEY, {
+      requestedModel: "auto",
+      model: "databricks-gpt-5-4",
+      selection: "smart-router",
+    });
+    assert.equal(modelRoutePartData(context)?.requestedModel, "auto");
+    assert.equal(modelUsagePartData(context, { totalTokens: 1 })?.requestedModel, "auto");
+  });
+
   it("publishes routing, cumulative tokens, and estimated cost", () => {
     const requestContext = new RequestContext();
     requestContext.set(MASTRA_MODEL_ROUTE_KEY, {

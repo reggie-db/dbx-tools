@@ -3,7 +3,11 @@ import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SLIDES_CONNECTION_TOKEN_ENV, slidesServiceHealthUrl } from "@dbx-tools/shared-slides";
+import {
+  SLIDES_CONNECTION_TOKEN_ENV,
+  SlidesSidecarOptionsSchema,
+  slidesServiceHealthUrl,
+} from "@dbx-tools/shared-slides";
 import getPort from "get-port";
 import { createSlidesSidecar } from "../src/_runtime.ts";
 
@@ -85,6 +89,8 @@ describe("managed slides runtime", () => {
       "",
       "--postgres-connection-endpoint",
       options.connectionEndpoint.href,
+      "--postgres-schema",
+      SlidesSidecarOptionsSchema.shape.postgresSchema.parse(undefined),
     ]);
     expect(request.args.join(" ")).not.toContain(token);
     expect((await fetch(slidesServiceHealthUrl(options.serviceUrl))).status).toBe(204);

@@ -10,9 +10,22 @@ import type { MastraMcpConfig } from "./config.ts";
 /** Mount-relative path of the single Streamable HTTP MCP endpoint. */
 export const MASTRA_MCP_PATH = "/mcp";
 
-/** A sibling service supplying a native MCP connection for the authenticated caller. */
+/**
+ * A sibling plugin supplying a native MCP connection for the trusted application user.
+ * `buildAgents` discovers providers automatically through `registerMCP`.
+ */
 export interface MastraMcpProvider {
-  /** Resolve the service URL and transport settings without translating its tools. */
+  /**
+   * Lazily prepare the service and await its MCP-aware health endpoint or readiness
+   * loader before returning native transport settings. Coalesce startup and retain
+   * successful readiness in the service owner, without blocking application setup.
+   * Return `undefined` when this provider is disabled for the caller.
+   *
+   * The caller supplies trusted application identity, or `null` for local anonymous
+   * use; it never supplies a durable resource ID. Keep configuration callbacks
+   * referentially stable so Mastra can reuse its native client across turns.
+   * Do not translate schemas, enumerate tools, or open an MCP client here.
+   */
   mastraMcpServer(applicationUserId: string | null): Promise<MastraMCPServerDefinition | undefined>;
 }
 

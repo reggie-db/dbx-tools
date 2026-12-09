@@ -35,6 +35,7 @@ export function modelRoutePartData(
   const pricing = estimateModelTokenPrice(route.catalog ?? route.model, {})?.rate;
   return ModelRoutePartDataSchema.parse({
     ...(runId ? { runId } : {}),
+    ...(route.requestedModel ? { requestedModel: route.requestedModel } : {}),
     model: route.model,
     selection: route.selection,
     ...(route.smartRouter ? { smartRouter: route.smartRouter } : {}),

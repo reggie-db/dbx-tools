@@ -7,14 +7,16 @@
  * schema target is attempted first; explicit tables under it remain fallbacks
  * and run only when the schema-wide transaction cannot be applied.
  *
- * Provisioning never creates schemas or tables. It is skipped inside a
+ * Boot grant provisioning never creates schemas or tables. It is skipped inside a
  * Databricks App, where the app service principal cannot grant and its
  * PostgreSQL role does not exist until its first connection.
+ * Plugin storage uses `prepareLakebaseSchema` separately, with a captured native
+ * pool, to create a dedicated schema and normalize its application writer roles.
  *
  * @module
  */
 
-import { createLakebasePool, ValidationError } from "@databricks/appkit";
+import { createLakebasePool, ValidationError, type LakebasePool } from "@databricks/appkit";
 import { configUtils } from "@dbx-tools/core";
 import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { postgresConnectionOptions, quotePostgresIdentifier } from "@dbx-tools/postgres";
@@ -26,8 +28,14 @@ const defaultLogger = log.logger("provision");
 /** Logical config key for additional Lakebase provisioning targets. */
 export const LAKEBASE_PROVISION_TARGETS_CONFIG_KEY = "APPKIT_LAKEBASE_PROVISION_TARGETS";
 
+/** Native AppKit's default persistent-storage schema. */
+export const APPKIT_STORAGE_SCHEMA = "appkit";
+
 /** Targets always provisioned before consuming-application additions. */
-export const DEFAULT_LAKEBASE_PROVISION_TARGETS = ["appkit", "mastra_instance"] as const;
+export const DEFAULT_LAKEBASE_PROVISION_TARGETS = [
+  APPKIT_STORAGE_SCHEMA,
+  "mastra_instance",
+] as const;
 
 const POSTGRES_IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_$]{0,62}$/;
 
@@ -116,22 +124,182 @@ function validateRole(role: string): void {
  * target grants only that table so it can succeed when the caller owns the
  * table but cannot modify schema-wide privileges.
  */
-export function lakebaseGrantStatements(target: string, role: string): readonly string[] {
+export function lakebaseGrantStatements(
+  target: string,
+  role: string,
+  options: { grantOption?: boolean } = {},
+): readonly string[] {
   validateRole(role);
   const parsed = parseTarget(target);
   const schema = quotePostgresIdentifier(parsed.schema);
   const grantee = quotePostgresIdentifier(role);
+  const grantOption = options.grantOption ? " WITH GRANT OPTION" : "";
   if (parsed.table) {
     const table = `${schema}.${quotePostgresIdentifier(parsed.table)}`;
-    return [`GRANT ALL PRIVILEGES ON TABLE ${table} TO ${grantee}`];
+    return [`GRANT ALL PRIVILEGES ON TABLE ${table} TO ${grantee}${grantOption}`];
   }
   return [
-    `GRANT USAGE, CREATE ON SCHEMA ${schema} TO ${grantee}`,
-    `GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA ${schema} TO ${grantee}`,
-    `GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA ${schema} TO ${grantee}`,
-    `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} GRANT ALL ON TABLES TO ${grantee}`,
-    `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} GRANT ALL ON SEQUENCES TO ${grantee}`,
+    `GRANT USAGE, CREATE ON SCHEMA ${schema} TO ${grantee}${grantOption}`,
+    `GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA ${schema} TO ${grantee}${grantOption}`,
+    `GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA ${schema} TO ${grantee}${grantOption}`,
+    `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} GRANT ALL ON TABLES TO ${grantee}${grantOption}`,
+    `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} GRANT ALL ON SEQUENCES TO ${grantee}${grantOption}`,
   ];
+}
+
+/** In-process preparation settings for app-owned storage consumed by a plugin. */
+export interface LakebaseSchemaOptions {
+  /** Dedicated PostgreSQL schema shared across local and deployed identities. */
+  readonly schema: string;
+  /** Existing application storage schema whose writer roles may also use this storage. */
+  readonly accessSchema?: string;
+}
+
+/**
+ * Prepare dedicated storage before publishing credentials to a sidecar.
+ *
+ * Reuses the existing application schema's owner and explicitly authorized
+ * writer roles, excluding PUBLIC and read-only grants. Grants are scoped to the
+ * destination schema, its objects, and objects subsequently created by this
+ * connecting role. Grant options let either application identity normalize
+ * existing objects on later launches. Each creator runs this before its DDL.
+ *
+ * Uses the caller's captured native service pool without resolving another
+ * identity. Unlike best-effort boot grants, preparation is transactional and
+ * fails closed; no endpoint should be minted on failure.
+ */
+export async function prepareLakebaseSchema(
+  pool: Pick<LakebasePool, "connect">,
+  options: LakebaseSchemaOptions,
+): Promise<void> {
+  const target = parseTarget(options.schema);
+  const source = parseTarget(options.accessSchema ?? APPKIT_STORAGE_SCHEMA);
+  if (
+    target.table ||
+    source.table ||
+    target.schema === source.schema ||
+    target.schema === "public" ||
+    target.schema === "information_schema" ||
+    target.schema.startsWith("pg_")
+  ) {
+    throw new TypeError("Dedicated storage requires distinct schema names, not table targets.");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('statement_timeout', $1, true)", [
+      String(STATEMENT_TIMEOUT_MS),
+    ]);
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      `appkit:schema:${target.schema}`,
+    ]);
+    const writers = await client.query<{ role: string }>(
+      `SELECT DISTINCT writer.rolname AS role
+       FROM pg_namespace AS source
+       CROSS JOIN LATERAL aclexplode(COALESCE(source.nspacl, acldefault('n', source.nspowner))) AS access
+       JOIN pg_roles AS writer ON writer.oid = access.grantee OR writer.oid = source.nspowner
+       WHERE source.nspname = $1 AND access.grantee <> 0
+         AND has_schema_privilege(writer.oid, source.oid, 'USAGE')
+         AND has_schema_privilege(writer.oid, source.oid, 'CREATE')
+         AND has_schema_privilege(current_user, source.oid, 'USAGE')
+         AND has_schema_privilege(current_user, source.oid, 'CREATE')`,
+      [source.schema],
+    );
+    if (!writers.rows.length) {
+      throw new Error("Application storage schema is missing or does not authorize this writer.");
+    }
+    const existing = await client.query("SELECT 1 FROM pg_namespace WHERE nspname = $1", [
+      target.schema,
+    ]);
+    if (!existing.rowCount) {
+      await client.query(`CREATE SCHEMA ${quotePostgresIdentifier(target.schema)}`);
+    }
+    for (const { role } of writers.rows) {
+      const statements = lakebaseGrantStatements(target.schema, role, { grantOption: true });
+      const schemaGrant = await client.query<{ ready: boolean }>(
+        `SELECT has_schema_privilege($1, $2, 'USAGE WITH GRANT OPTION')
+                AND has_schema_privilege($1, $2, 'CREATE WITH GRANT OPTION') AS ready`,
+        [role, target.schema],
+      );
+      // Never grant options back to their grantor. PostgreSQL rejects cycles,
+      // including attempts to grant an owner privileges it already possesses.
+      if (!schemaGrant.rows[0]?.ready) await client.query(statements[0]!);
+      const tables = await client.query<{ name: string }>(
+        `SELECT object.relname AS name FROM pg_class AS object
+         JOIN pg_namespace AS storage ON storage.oid = object.relnamespace
+         WHERE storage.nspname = $2 AND object.relkind IN ('r', 'p', 'v', 'm', 'f')
+           AND NOT (
+             has_table_privilege($1, object.oid, 'SELECT WITH GRANT OPTION')
+             AND has_table_privilege($1, object.oid, 'INSERT WITH GRANT OPTION')
+             AND has_table_privilege($1, object.oid, 'UPDATE WITH GRANT OPTION')
+             AND has_table_privilege($1, object.oid, 'DELETE WITH GRANT OPTION')
+           )`,
+        [role, target.schema],
+      );
+      for (const { name } of tables.rows) {
+        await client.query(
+          `GRANT ALL PRIVILEGES ON TABLE ${quotePostgresIdentifier(target.schema)}.${quotePostgresIdentifier(name)} TO ${quotePostgresIdentifier(role)} WITH GRANT OPTION`,
+        );
+      }
+      const sequences = await client.query<{ name: string }>(
+        `SELECT object.relname AS name FROM pg_class AS object
+         JOIN pg_namespace AS storage ON storage.oid = object.relnamespace
+         WHERE storage.nspname = $2 AND object.relkind = 'S'
+           AND NOT (
+             has_sequence_privilege($1, object.oid, 'USAGE WITH GRANT OPTION')
+             AND has_sequence_privilege($1, object.oid, 'SELECT WITH GRANT OPTION')
+             AND has_sequence_privilege($1, object.oid, 'UPDATE WITH GRANT OPTION')
+           )`,
+        [role, target.schema],
+      );
+      for (const { name } of sequences.rows) {
+        await client.query(
+          `GRANT ALL PRIVILEGES ON SEQUENCE ${quotePostgresIdentifier(target.schema)}.${quotePostgresIdentifier(name)} TO ${quotePostgresIdentifier(role)} WITH GRANT OPTION`,
+        );
+      }
+      for (const statement of statements.slice(3)) {
+        await client.query(statement);
+      }
+      // PostgreSQL may warn instead of throwing when GRANT has no effect.
+      // Verify effective access before handing the connection to a consumer.
+      const verified = await client.query<{ ready: boolean }>(
+        `SELECT
+           has_schema_privilege($1, $2, 'USAGE WITH GRANT OPTION')
+           AND has_schema_privilege($1, $2, 'CREATE WITH GRANT OPTION')
+           AND NOT EXISTS (
+             SELECT 1 FROM pg_class AS object
+             JOIN pg_namespace AS storage ON storage.oid = object.relnamespace
+             WHERE storage.nspname = $2 AND object.relkind IN ('r', 'p')
+               AND NOT (
+                 has_table_privilege($1, object.oid, 'SELECT WITH GRANT OPTION')
+                 AND has_table_privilege($1, object.oid, 'INSERT WITH GRANT OPTION')
+                 AND has_table_privilege($1, object.oid, 'UPDATE WITH GRANT OPTION')
+                 AND has_table_privilege($1, object.oid, 'DELETE WITH GRANT OPTION')
+               )
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM pg_class AS object
+             JOIN pg_namespace AS storage ON storage.oid = object.relnamespace
+             WHERE storage.nspname = $2 AND object.relkind = 'S'
+               AND NOT (
+                 has_sequence_privilege($1, object.oid, 'USAGE WITH GRANT OPTION')
+                 AND has_sequence_privilege($1, object.oid, 'SELECT WITH GRANT OPTION')
+                 AND has_sequence_privilege($1, object.oid, 'UPDATE WITH GRANT OPTION')
+               )
+           ) AS ready`,
+        [role, target.schema],
+      );
+      if (!verified.rows[0]?.ready) {
+        throw new Error("Dedicated storage permissions could not be normalized.");
+      }
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 /** Minimal PostgreSQL client used by the in-process provisioning plan. */

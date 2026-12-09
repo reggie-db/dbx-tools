@@ -1,5 +1,11 @@
+import {
+  MODEL_ROUTE_PART_TYPE,
+  MODEL_USAGE_PART_TYPE,
+  ModelRoutePartDataSchema,
+  ModelUsagePartDataSchema,
+} from "@dbx-tools/shared-mastra";
 import type { RequestContext } from "@mastra/client-js";
-import type { UIMessage, UIMessageChunk } from "ai";
+import type { UIMessage } from "ai";
 import {
   isActiveChatStatus,
   type ChatStatus,
@@ -16,6 +22,8 @@ export type SessionQueuedSteer = QueuedSteer & {
 /** UI target and immutable application context captured for one Mastra run. */
 export type SessionRun = {
   assistantId: string;
+  userMessageId?: string;
+  requestedModel?: string;
   requestContext?: RequestContext;
 };
 
@@ -25,8 +33,6 @@ export type ConversationHistorySource = "memory" | "browser";
 /** Session-scoped transcript + stream state for one conversation thread. */
 export type ThreadSession = {
   messages: UIMessage[];
-  /** Exact AI SDK chunks received for each assistant turn in this browser session. */
-  rawEventsByMessage: Record<string, UIMessageChunk[]>;
   status: ChatStatus;
   error: Error | null;
   pendingApprovalsByMessage: Record<string, PendingApproval[]>;
@@ -55,7 +61,6 @@ export const DEFAULT_THREAD_SESSION_KEY = "__session__";
 export function createThreadSession(): ThreadSession {
   return {
     messages: [],
-    rawEventsByMessage: {},
     status: "ready",
     error: null,
     pendingApprovalsByMessage: {},
@@ -150,4 +155,53 @@ export function reorderSteers<T extends QueuedSteer>(queue: T[], orderedIds: str
 /** Resolve an explicit thread id or the shared key used by single-thread chat. */
 export function sessionKey(activeThreadId: string | undefined): string {
   return activeThreadId ?? DEFAULT_THREAD_SESSION_KEY;
+}
+
+/** Resolve the durable run for every assistant segment belonging to one user turn. */
+export function rawEventsTurn(
+  session: ThreadSession,
+  message?: UIMessage,
+):
+  | {
+      runId: string;
+      messageId: string;
+      userInput: UIMessage;
+    }
+  | undefined {
+  const selectedIndex = message
+    ? session.messages.findIndex((entry) => entry.id === message.id)
+    : session.messages.length;
+  if (selectedIndex < 0) return undefined;
+  let userIndex = Math.min(selectedIndex, session.messages.length - 1);
+  while (userIndex >= 0 && session.messages[userIndex]?.role !== "user") userIndex -= 1;
+  const userInput = session.messages[userIndex];
+  if (!userInput || userInput.role !== "user") return undefined;
+  let end = userIndex + 1;
+  while (end < session.messages.length && session.messages[end]?.role !== "user") end += 1;
+  const segments = session.messages.slice(userIndex + 1, end);
+  const selected = message
+    ? [message, ...segments.filter((entry) => entry.id !== message.id)]
+    : segments;
+  // Persisted route/usage parts make historical turns discoverable after reload.
+  for (const segment of selected) {
+    for (const part of segment.parts) {
+      const parsed =
+        part.type === MODEL_ROUTE_PART_TYPE
+          ? ModelRoutePartDataSchema.safeParse(part.data)
+          : part.type === MODEL_USAGE_PART_TYPE
+            ? ModelUsagePartDataSchema.safeParse(part.data)
+            : undefined;
+      if (parsed?.success && parsed.data.runId) {
+        return { runId: parsed.data.runId, messageId: segment.id, userInput };
+      }
+    }
+  }
+  const run = Object.entries(session.runs)
+    .reverse()
+    .find(
+      ([, candidate]) =>
+        candidate.userMessageId === userInput.id ||
+        segments.some((segment) => segment.id === candidate.assistantId),
+    );
+  return run ? { runId: run[0], messageId: run[1].assistantId, userInput } : undefined;
 }

@@ -7,7 +7,7 @@ import type {
 } from "@dbx-tools/shared-mastra";
 import type { ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type { ActivityPresentation } from "@dbx-tools/ui/react";
-import type { FileUIPart, UIMessage, UIMessageChunk } from "ai";
+import type { FileUIPart, UIMessage } from "ai";
 import type { ReactNode } from "react";
 import type { ExportFormat } from "../support/export.ts";
 
@@ -217,8 +217,6 @@ export type ChatViewProps = {
    */
   metrics?: ChatMetrics;
   toolEventsByMessage?: Record<string, ToolEvent[]>;
-  /** Exact stream chunks captured for each assistant turn in this browser session. */
-  rawEventsByMessage?: Record<string, UIMessageChunk[]>;
   /** Available model endpoints. Pass an empty array (or omit) to hide the picker. */
   models?: ChatModelOption[];
   /** Currently selected model name; empty string means "use server default". */
@@ -287,6 +285,11 @@ export type ChatViewProps = {
    * storage when history is reloaded.
    */
   onResolveToolApproval?: (args: ApprovalDecision) => void | Promise<void>;
+  /**
+   * Explain a raw approval input when the tool did not publish human-readable
+   * display content. `useMastraChat` supplies the plugin's model-backed service.
+   */
+  summarizeApproval?: (toolName: string, input: unknown, signal?: AbortSignal) => Promise<string>;
   /**
    * Approval requests keyed by assistant message id. This restores
    * persisted suspended runs after a reload and also supports transports
@@ -410,8 +413,16 @@ export type ChatViewProps = {
    * provided, each assistant bubble shows a per-message export menu.
    */
   onExportMessage?: (message: UIMessage, format: ExportFormat) => void | Promise<void>;
-  /** Download the captured stream chunks for one turn as JSON, when available. */
+  /** Fetch and download the native durable replay for one turn on demand. */
   onExportRawEvents?: (message: UIMessage) => void | Promise<void>;
+  /** Whether a durable run can be resolved for this assistant segment. */
+  canExportRawEvents?: (message: UIMessage) => boolean;
+  /** Export the latest failed durable turn, even when it produced no assistant message. */
+  onExportFailedTurnRawEvents?: () => void | Promise<void>;
+  /** Visible download failure, separate from the turn's original error. */
+  rawEventsExportError?: string;
+  /** Native replay is being read for a requested download. */
+  rawEventsExporting?: boolean;
   /**
    * Feedback state keyed by assistant message id. Only messages with an
    * entry (i.e. a captured MLflow trace id) show feedback controls, so
@@ -477,5 +488,7 @@ export type PendingApproval = {
   toolCallId: string;
   /** Mastra run id from the approval chunk. */
   runId?: string;
+  /** Optional human-readable display copy supplied by the tool or host. */
+  summary?: string;
   input: unknown;
 };

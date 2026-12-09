@@ -27,14 +27,14 @@ export { chartTitleText, normalizeChartOption } from "./src/support/chart-option
 export { LIGHT_CHART_CHROME, resolveChartChrome, useChartChrome } from "./src/support/chart-theme.ts";
 export type { ChartChrome } from "./src/support/chart-theme.ts";
 export { downloadFile } from "./src/support/download.ts";
-export { exportRawTurnEvents, exportChat, messageText } from "./src/support/export.ts";
+export { readRawTurnEvents, exportRawTurnEvents, exportChat, messageText } from "./src/support/export.ts";
 export type { ExportFormat, ExportBrand, EmbedResolver, ExportChatOptions } from "./src/support/export.ts";
 export { GenieChatClient, useGenieDiagnosticLink } from "./src/support/genie-client.ts";
 export { MastraChatRequestError, MastraPluginClient, useMastraConfig, useMastraClient, useMastraMlflowExperiment, useMastraModels, useMastraDefaultModel, useMastraSuggestions, useMastraThreads, useChartFetch, useStatementFetch, useVisualizationFetch } from "./src/support/mastra-client.ts";
 export type { MastraStreamResponse, MastraMemoryThread, ByIdFetchState } from "./src/support/mastra-client.ts";
 export { MCPAppHost } from "./src/support/mcp-app-host.ts";
 export type { MCPAppHostOptions } from "./src/support/mcp-app-host.ts";
-export { messageTextFromParts } from "./src/support/message-text.ts";
+export { messageTextFromParts, lastToolPartIndex, assistantTextSections } from "./src/support/message-text.ts";
 export { defaultReasoningEffort, modelStorageKey, readStoredModel, storeSelectedModel } from "./src/support/model-selection.ts";
 export { snapshotRequestContext } from "./src/support/request-context.ts";
 export type { MastraRequestContextInput, MastraRequestContextSource } from "./src/support/request-context.ts";
@@ -42,7 +42,7 @@ export { statementColumnLabel, statementCellText } from "./src/support/statement
 export type { StatementColumnPresentation } from "./src/support/statement-presentation.ts";
 export { threadTitle, threadPreview, relativeTime } from "./src/support/thread-labels.ts";
 export { threadStorageKey } from "./src/support/thread-persistence.ts";
-export { DEFAULT_THREAD_SESSION_KEY, createThreadSession, isSessionRunning, lastUserMessage, interruptedTurnMessages, conversationRequestMessages, enqueueSteer, removeSteer, reorderSteers, sessionKey } from "./src/support/thread-sessions.ts";
+export { DEFAULT_THREAD_SESSION_KEY, createThreadSession, isSessionRunning, lastUserMessage, interruptedTurnMessages, conversationRequestMessages, enqueueSteer, removeSteer, reorderSteers, sessionKey, rawEventsTurn } from "./src/support/thread-sessions.ts";
 export type { SessionQueuedSteer, SessionRun, ConversationHistorySource, ThreadSession } from "./src/support/thread-sessions.ts";
 export { threadTabsStorageKey, readStoredThreadTabs, storeThreadTabs, syncThreadTabs, closeThreadTab, closeThreadTabsToSide, nextActiveThreadTab } from "./src/support/thread-tabs.ts";
 export { compactReasoningText, genieOutputReasoningSections, toolReasoningSections, genieReasoningText, toolEventsFromParts, mergeToolEvents } from "./src/support/tool-events.ts";

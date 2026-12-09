@@ -35,6 +35,18 @@ supplies it to the child through the dbx-slides credential environment variable,
 not command-line arguments or browser configuration. No persistent token file
 is needed in this mode.
 
+Before authorizing that consumer, the plugin prepares the dedicated
+`dbx_slides` PostgreSQL schema through AppKit's central
+`prepareLakebaseSchema` helper. The schema uses the existing AppKit storage
+schema's owner and explicit writer roles, so local owner and deployed service
+principal access remain aligned. Read-only roles and `PUBLIC` are not promoted
+to writers. Existing-object and future-object grants are normalized
+transactionally; a failure prevents broker authorization and child launch.
+Preparation runs on first use, not during application startup. To select another
+dedicated schema, set `sidecar.postgresSchema`; the plugin passes it to
+dbx-slides with its native `--postgres-schema` option. It never falls back to
+`public` or creates a principal-specific storage schema.
+
 The first deck-list or agent MCP request starts the child after AppKit's native
 server is listening. `SlidesHost` loads that list before opening an iframe.
 Concurrent requests share startup, and the MCP provider waits for the native

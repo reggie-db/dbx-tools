@@ -50,6 +50,7 @@ export const ChatView = ({
   hasMore = false,
   isLoadingHistory = false,
   onResolveToolApproval,
+  summarizeApproval,
   pendingApprovalsByMessage = {},
   onClear,
   threads,
@@ -74,7 +75,10 @@ export const ChatView = ({
   onExportConversation,
   onExportMessage,
   onExportRawEvents,
-  rawEventsByMessage = {},
+  canExportRawEvents,
+  onExportFailedTurnRawEvents,
+  rawEventsExportError,
+  rawEventsExporting = false,
   feedbackByMessage = {},
   feedbackModes = [],
   onFeedback,
@@ -150,10 +154,14 @@ export const ChatView = ({
         isLoadingMore={isLoadingMore}
         isLoadingHistory={isLoadingHistory}
         onResolveToolApproval={onResolveToolApproval}
+        summarizeApproval={summarizeApproval}
         pendingApprovalsByMessage={pendingApprovalsByMessage}
         onExportMessage={onExportMessage}
         onExportRawEvents={onExportRawEvents}
-        rawEventsByMessage={rawEventsByMessage}
+        canExportRawEvents={canExportRawEvents}
+        onExportFailedTurnRawEvents={onExportFailedTurnRawEvents}
+        rawEventsExportError={rawEventsExportError}
+        rawEventsExporting={rawEventsExporting}
         feedbackByMessage={feedbackByMessage}
         feedbackModes={feedbackModes}
         onFeedback={onFeedback}

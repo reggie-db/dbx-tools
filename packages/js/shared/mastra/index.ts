@@ -4,6 +4,7 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-mastra";
 export const PACKAGE_VERSION = "0.11.49";
+export * as approval from "./src/approval.ts";
 export * as feedback from "./src/feedback.ts";
 export * as genieVisualization from "./src/genie-visualization.ts";
 export * as markers from "./src/markers.ts";
@@ -12,6 +13,8 @@ export * as resume from "./src/resume.ts";
 export * as routes from "./src/routes.ts";
 export * as thread from "./src/thread.ts";
 export * as wire from "./src/wire.ts";
+export { MastraApprovalSummaryRequestSchema, MastraApprovalSummaryResponseSchema } from "./src/approval.ts";
+export type { MastraApprovalSummaryRequest, MastraApprovalSummaryResponse } from "./src/approval.ts";
 export { MLFLOW_TRACE_ID_HEADER, MLFLOW_TRACE_PART_TYPE, MlflowTracePartDataSchema, MlflowTracePartSchema, FeedbackDestinationSchema, DiagnosticOwnerSchema, DiagnosticDestinationSchema, GenieDiagnosticResponseSchema, DEFAULT_FEEDBACK_NAME, DEFAULT_COMMENT_NAME, MastraFeedbackValueSchema, FeedbackModeSchema, FeedbackDestinationsSchema, FeedbackModeOptionSchema, MlflowFeedbackRequestSchema, GenieFeedbackRequestSchema, GenieDiagnosticRequestSchema, MastraFeedbackRequestSchema, MastraFeedbackResponseSchema, MastraMlflowExperimentResponseSchema } from "./src/feedback.ts";
 export type { MlflowTracePartData, MlflowTracePart, FeedbackDestination, DiagnosticOwner, DiagnosticDestination, GenieDiagnosticResponse, MastraFeedbackValue, FeedbackMode, FeedbackDestinations, FeedbackModeOption, MlflowFeedbackRequest, GenieFeedbackRequest, MastraFeedbackRequest, MastraFeedbackResponse, MastraMlflowExperimentResponse } from "./src/feedback.ts";
 export { GenieVisualizationModeSchema, GenieVisualizationEmbedSchema, GENIE_VISUALIZATION_MARKER, encodeGenieVisualizationEmbed, parseGenieVisualizationEmbed, genieVisualizationImagePath } from "./src/genie-visualization.ts";

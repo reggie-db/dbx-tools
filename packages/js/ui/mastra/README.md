@@ -471,7 +471,11 @@ The UI understands the extra events produced by
 [@dbx-tools/appkit-mastra](../../node/appkit-mastra):
 
 - Approval chunks become inline approval cards and continue the official chat
-  route with Mastra's native `{ approved, reason? }` resume data.
+  route with Mastra's native `{ approved, reason? }` resume data. Cards prefer
+  supplied approval copy and formatted email previews. Other requests get a
+  short explanation through the plugin's configured fast-model resolver, with
+  unchanged arguments collapsed under Request details. Controlled `ChatView`
+  hosts can provide `summarizeApproval` to use the same flow.
 - Native tool-call and tool-result payloads remain complete. Expanding a tool
   row reveals default-closed Request and Response viewers. Large values scroll
   without string or collection truncation.
@@ -528,13 +532,14 @@ resolved during export: charts are rendered to inline SVG with ECharts' server
 renderer, and data markers become real tables. Expired or missing embeds are
 skipped so old transcripts still export cleanly.
 
-The per-turn download menu also offers **Raw Events** as JSON for assistant
-turns streamed in the current browser session. The JSON contains `userInput`
-(the user message, including attachment parts) and `events` (every captured AI
-SDK stream chunk in arrival order, including transient events). Historic turns
-loaded from memory do not expose Raw Events because their original wire chunks
-were not retained. A durable replay replaces the interrupted stream's chunks
-rather than exporting two copies of the same turn.
+The per-turn download menu also offers **Raw Events** as JSON for durable
+Mastra turns. The download reads Mastra's native replay on demand rather than
+keeping a second event log in browser memory. The JSON includes `userInput`
+(with attachment parts), `modelRequested` when available, `modelUsed`, and
+`events` in arrival order, including transient data. Failed turns retain a Raw
+Events action even when no assistant message was rendered. Incomplete or
+expired replay produces a visible export error instead of a partial download.
+Non-durable turns do not offer Raw Events.
 
 ## Copy and download content
 

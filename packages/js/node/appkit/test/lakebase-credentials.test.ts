@@ -14,6 +14,7 @@ import { afterEach, describe, it, vi } from "vitest";
 import { appkit } from "../index.ts";
 import {
   createConnectionEndpoint,
+  prepareConnectionEndpoint,
   registerLakebaseCredentials,
   registerLakebaseCredentialToken,
 } from "../src/lakebase-credentials.ts";
@@ -240,6 +241,23 @@ describe("published createApp credential wiring", () => {
 });
 
 describe("consumer Lakebase connection endpoint", () => {
+  it("can prepare the route before listening without authorizing a consumer", () => {
+    const app = readyApp();
+    const extend = vi.spyOn(app.server, "extend");
+    const config = vi.spyOn(app.lakebase, "getPgConfig");
+    const mint = vi.spyOn(authFetch, "createBearerToken");
+    prepareConnectionEndpoint(app);
+    prepareConnectionEndpoint(app);
+    assert.equal(extend.mock.calls.length, 1);
+    assert.equal(config.mock.calls.length, 1);
+    assert.equal(mint.mock.calls.length, 0);
+    const consumer = createConnectionEndpoint(app);
+    assert.equal(extend.mock.calls.length, 1);
+    assert.equal(config.mock.calls.length, 1);
+    assert.equal(mint.mock.calls.length, 1);
+    consumer.revoke();
+  });
+
   it("mints one bearer per handle, reuses the native broker, and validates diagnostics", () => {
     const app = readyApp();
     const extend = vi.spyOn(app.server, "extend");

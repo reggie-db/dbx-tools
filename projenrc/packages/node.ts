@@ -358,6 +358,7 @@ export const NODE_PACKAGE_SPECS = [
     optionalCatalogPeers: ["@mastra/isolated-vm", "@mastra/quickjs"],
     optionalPeers: ["skills@^1"],
     vitestFiles: [
+      "test/approval-summary-route.test.ts",
       "test/toolkit.test.ts",
       "test/genie-visualization-route.test.ts",
       "test/genie-diagnostics.test.ts",

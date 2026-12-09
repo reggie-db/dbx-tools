@@ -30,6 +30,10 @@ import {
   parseMarkers,
   isUuid,
   GENIE_VISUALIZATION_MARKER,
+  MODEL_ROUTE_PART_TYPE,
+  MODEL_USAGE_PART_TYPE,
+  ModelRoutePartDataSchema,
+  ModelUsagePartDataSchema,
   parseGenieVisualizationEmbed,
 } from "@dbx-tools/shared-mastra";
 import type { UIMessage, UIMessageChunk } from "ai";
@@ -52,16 +56,67 @@ import {
  */
 export type ExportFormat = "pdf" | "markdown";
 
-/** Download the turn's user input and every captured AI SDK chunk in arrival order. */
+/** Read native durable replay only when exporting; reject an incomplete or expired log. */
+export async function readRawTurnEvents(
+  stream: ReadableStream<UIMessageChunk>,
+): Promise<UIMessageChunk[]> {
+  const events: UIMessageChunk[] = [];
+  const reader = stream.getReader();
+  let terminal = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      events.push(value);
+      if (value.type === "finish" || value.type === "abort" || value.type === "error") {
+        terminal = true;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!terminal) {
+    throw new Error(
+      events.length
+        ? "The run is still active, suspended, or its replay is incomplete. Try exporting after it finishes."
+        : "Raw events are no longer available for this run. Its durable replay may have expired.",
+    );
+  }
+  return events;
+}
+
+/** Download the turn's user input and native durable events in arrival order. */
 export function exportRawTurnEvents(
   messageId: string,
   userInput: UIMessage | undefined,
   events: readonly UIMessageChunk[],
+  requestedModelFallback?: string,
 ): void {
   const stem = messageId.replace(/[^a-zA-Z0-9_-]/g, "-");
+  const routes = events.flatMap((event) => {
+    if (event.type !== MODEL_ROUTE_PART_TYPE && event.type !== MODEL_USAGE_PART_TYPE) return [];
+    const parsed =
+      event.type === MODEL_USAGE_PART_TYPE
+        ? ModelUsagePartDataSchema.safeParse(event.data)
+        : ModelRoutePartDataSchema.safeParse(event.data);
+    return parsed.success ? [parsed.data] : [];
+  });
+  const selected = routes.at(-1);
+  const requestedModel =
+    [...routes].reverse().find((route) => route.requestedModel)?.requestedModel ??
+    requestedModelFallback;
   downloadFile(
     `turn-${stem}-events.json`,
-    `${JSON.stringify({ userInput: userInput ?? null, events }, null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        userInput: userInput ?? null,
+        ...(requestedModel ? { modelRequested: requestedModel } : {}),
+        ...(selected ? { modelUsed: selected.model } : {}),
+        events,
+      },
+      null,
+      2,
+    )}\n`,
     "application/json;charset=utf-8",
   );
 }

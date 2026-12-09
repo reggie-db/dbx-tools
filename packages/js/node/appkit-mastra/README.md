@@ -86,6 +86,60 @@ artwork repair, web search, and Genie streaming tools already declare it. No
 matching consumer include/exclude list is needed. This preserves native progress
 and avoids Code Mode's independent execution deadline.
 
+## Add a plugin-provided MCP service
+
+Implement the exported `MastraMcpProvider` interface on the plugin that owns the
+service. Its `mastraMcpServer(applicationUserId)` method is the lazy loader:
+
+1. Start the service if necessary and await its MCP-aware health endpoint or
+   readiness loader. Keep startup coalescing, the timeout, cancellation, and
+   successful readiness in that service owner. Health must confirm MCP
+   initialization and tool discovery, rather than only an HTTP listener. Stop
+   startup probes after readiness succeeds.
+2. Return a native `MastraMCPServerDefinition` from `@mastra/mcp`, or `undefined`
+   when disabled. Supply the native Streamable HTTP URL and transport settings;
+   let Mastra negotiate the protocol. Managed services use a random loopback port
+   per launch.
+3. Derive any user-specific transport identity from the trusted
+   `applicationUserId` argument, which is `null` for local anonymous use. Durable
+   resource IDs are not user IDs. Use the owning authentication package for
+   credentials; browser or OBO context may be absent during durable execution.
+   Service-principal access applies only to operations authorized for the
+   application.
+
+Register the providing plugin alongside `mastra()`. Agent construction calls the
+shared `registerMCP` helper automatically; no tool list or extra registration call
+is needed. Registration and application startup do not contact the service. The
+first agent tool resolution awaits the provider loader before native discovery.
+`ambientTools: false` opts an agent out of inherited MCP tools.
+
+Keep callback references such as `requireToolApproval` stable across loader calls.
+`registerMCP` supplies stable application-and-user client IDs so Mastra's native
+client cache can reuse connections. Serialized tool-definition catalogs use
+`@dbx-tools/cache` with a five-minute TTL and the cache owner's default bounded
+capacity. Concurrent loads coalesce; failed or partial discovery is rejected
+without caching it. Mastra's `toolsFromDefinitions` rebuilds executable tools
+without a handshake on every turn. Tool results and authorization decisions are
+not cached.
+
+Agents check MCP readiness and discovery in Mastra's input stage before model
+execution. A failure surfaces as a failed turn instead of allowing durable
+execution to continue with an empty tool catalog. A later request retries.
+
+For an independently composed agent host, import `registerMCP` from this package,
+call it once with the host's plugin context, and call its `resolve(requestContext)`
+before model execution for each request, including durable runs. The request context must contain `MASTRA_APPLICATION_USER_KEY`
+with a trusted string or explicit `null`; an absent identity exposes no provider
+tools. Await `shutdown()` when the host stops, not after each turn. `buildAgents`
+already owns registration and cleanup through `disconnectMcpClients`; do not add
+a second registration path to a host using it.
+
+The provider interface and registration helper are service-agnostic. Keep health
+URLs, service startup, and credential policy in the providing plugin. Do not
+translate MCP schemas, maintain action-tool wrappers, or add a parallel connection
+cache. The [slides plugin](../appkit-slides/README.md#let-agents-use-the-same-decks)
+uses this same registration path.
+
 ## Chat diagnostics
 
 Mastra assistant messages link to their exact MLflow trace when the viewer can

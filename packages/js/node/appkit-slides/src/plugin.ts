@@ -10,7 +10,13 @@ import {
   type BasePluginConfig,
   type IAppRouter,
 } from "@databricks/appkit";
-import { lakebaseCredentials, requestUserId, requestUserEmail } from "@dbx-tools/appkit";
+import {
+  captureServicePrincipalPool,
+  lakebaseCredentials,
+  prepareLakebaseSchema,
+  requestUserId,
+  requestUserEmail,
+} from "@dbx-tools/appkit";
 import type { MastraMcpProvider } from "@dbx-tools/appkit-mastra";
 import type { ChildProcessResult } from "@dbx-tools/core";
 import { ACCESS_TOKEN_HEADER } from "@dbx-tools/shared-core";
@@ -73,6 +79,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
   private readonly managed: boolean;
   private readonly startupAbort = new AbortController();
   private connectionEndpoint?: ReturnType<typeof lakebaseCredentials.createConnectionEndpoint>;
+  private prepareConnection?: () => Promise<void>;
   private preparationFailed = false;
   private starting?: Promise<void>;
   private child?: ChildProcessResult;
@@ -112,8 +119,8 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
   override async setup(): Promise<void> {
     if (!this.managed) return;
     // The native ready event is the first point at which every plugin's pool
-    // exists. Register the route then, but never start a credential-consuming
-    // child until a request arrives on the listening AppKit server.
+    // exists. Capture storage there, but prepare its schema, mint credentials,
+    // and start the child only after a request reaches the listening server.
     const context = this.context;
     if (!context) throw new ConfigurationError("Managed slides require AppKit context.");
     context.onLifecycle("setup:complete", () => {
@@ -128,9 +135,19 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
         if (!api) {
           throw new ConfigurationError("Managed slides require native service exports.");
         }
-        this.connectionEndpoint = lakebaseCredentials.createConnectionEndpoint(api, {
-          consumerId: SLIDES_PLUGIN_NAME,
-        });
+        lakebaseCredentials.prepareConnectionEndpoint(api);
+        const pool = captureServicePrincipalPool(api.lakebase.pool);
+        this.prepareConnection = async () => {
+          await prepareLakebaseSchema(pool, {
+            schema: SlidesSidecarOptionsSchema.shape.postgresSchema.parse(
+              this.sidecar?.postgresSchema,
+            ),
+          });
+          this.startupAbort.signal.throwIfAborted();
+          this.connectionEndpoint = lakebaseCredentials.createConnectionEndpoint(api, {
+            consumerId: SLIDES_PLUGIN_NAME,
+          });
+        };
       } catch {
         this.preparationFailed = true;
         this.connectionEndpoint = undefined;
@@ -251,6 +268,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
           task: installed.task,
           args: ["--deck", installed.deck],
         }));
+    if (!this.connectionEndpoint) await this.prepareConnection?.();
     const { child } = await createSlidesSidecar({
       config,
       serviceUrl: this.target(),

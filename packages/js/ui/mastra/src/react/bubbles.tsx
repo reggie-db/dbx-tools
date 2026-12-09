@@ -2,6 +2,9 @@ import {
   Avatar,
   AvatarFallback,
   Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Item,
   ItemContent,
   ItemMedia,
@@ -19,12 +22,13 @@ import type { UIMessage } from "ai";
 import {
   BugIcon,
   CheckIcon,
+  ChevronDownIcon,
   MessageSquareIcon,
   RefreshCcwIcon,
   UserIcon,
   XIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { assistantActivityItems, type AssistantActivityItem } from "./_assistant-activity.ts";
 import {
   AssistantResponseSpinner,
@@ -41,7 +45,7 @@ import {
   normalizeChatMetrics,
   type SelectedModelActivity,
 } from "./selected-model-pill.tsx";
-import { humanizeToolName } from "./tool-pill.tsx";
+import { boundedToolPayload, humanizeToolName } from "./tool-pill.tsx";
 import {
   isRespondingChatStatus,
   type ApprovalDecision,
@@ -53,7 +57,7 @@ import {
   type ToolEvent,
 } from "./types.ts";
 import type { ExportFormat } from "../support/export.ts";
-import { messageTextFromParts } from "../support/message-text.ts";
+import { assistantTextSections, lastToolPartIndex } from "../support/message-text.ts";
 import { mergeToolEvents, toolEventsFromParts } from "../support/tool-events.ts";
 
 // User / assistant message bubbles plus the inline approval card and
@@ -119,6 +123,46 @@ const EmailApprovalPreview = ({ email }: { email: EmailApprovalInput }) => {
   );
 };
 
+/** Use only explicit approval copy before asking a model to explain raw arguments. */
+export const approvalDisplayText = (input: unknown): string | undefined => {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const value = (input as Record<string, unknown>).approvalMessage;
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, 600) : undefined;
+};
+
+const ApprovalDetails = ({ input }: { input: unknown }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="mt-2 flex min-h-8 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <ChevronDownIcon className="size-3.5" />
+        Request details
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        {open ? (
+          <div className="mt-1 max-h-64 overflow-auto rounded bg-background/40">
+            <ApprovalPreview input={input} />
+          </div>
+        ) : null}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+};
+
+const ApprovalPreview = ({ input }: { input: unknown }) => {
+  const preview = boundedToolPayload(input);
+  return (
+    <>
+      {preview.truncated ? (
+        <p className="px-2 py-1 text-xs text-muted-foreground">
+          Preview truncated. The original request is unchanged.
+        </p>
+      ) : null}
+      <RecordPreview value={preview.value} linkSafety={CHAT_LINK_SAFETY} className="max-w-full" />
+    </>
+  );
+};
+
 /**
  * Inline approval prompt rendered when a `requireApproval: true` tool is
  * paused in the agent loop. Approve / deny flows through
@@ -130,7 +174,9 @@ const ToolApprovalCard = ({
   toolCallId,
   runId,
   input,
+  providedMessage,
   onResolve,
+  summarizeApproval,
   disabled,
 }: {
   messageId: string;
@@ -138,12 +184,42 @@ const ToolApprovalCard = ({
   toolCallId: string;
   runId?: string;
   input: unknown;
+  providedMessage?: string;
   onResolve?: (decision: ApprovalDecision) => void | Promise<void>;
+  summarizeApproval?: (toolName: string, input: unknown, signal?: AbortSignal) => Promise<string>;
   disabled?: boolean;
 }) => {
   const [pending, setPending] = useState(false);
   const [decision, setDecision] = useState<"approved" | "denied" | null>(null);
   const [expired, setExpired] = useState(false);
+  const providedSummary = providedMessage?.trim() || approvalDisplayText(input);
+  const [generatedSummary, setGeneratedSummary] = useState<string>();
+  const [summaryFailed, setSummaryFailed] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(
+    !providedSummary && !asEmailInput(input) && Boolean(summarizeApproval),
+  );
+  useEffect(() => {
+    if (providedSummary || asEmailInput(input) || !summarizeApproval) {
+      setSummaryLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setSummaryLoading(true);
+    setGeneratedSummary(undefined);
+    setSummaryFailed(false);
+    void summarizeApproval(toolName, input, controller.signal)
+      .then((summary) => {
+        if (!controller.signal.aborted) setGeneratedSummary(summary.trim() || undefined);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSummaryFailed(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSummaryLoading(false);
+      });
+    return () => controller.abort();
+  }, [input, providedSummary, summarizeApproval, toolName]);
+  const summary = providedSummary ?? generatedSummary;
   const handle = (approved: boolean) => {
     if (!onResolve || pending || decision) return;
     setPending(true);
@@ -174,11 +250,17 @@ const ToolApprovalCard = ({
       {asEmailInput(input) ? (
         <EmailApprovalPreview email={asEmailInput(input)!} />
       ) : (
-        <RecordPreview
-          value={input}
-          linkSafety={CHAT_LINK_SAFETY}
-          className="rounded bg-background/40"
-        />
+        <>
+          <p className="text-sm text-foreground">
+            {summary ??
+              (summaryLoading
+                ? "Preparing a plain-language explanation..."
+                : summaryFailed
+                  ? "An explanation is unavailable. Review the request details before approving."
+                  : `Allow ${humanizeToolName(toolName)} to run with the request below?`)}
+          </p>
+          <ApprovalDetails input={input} />
+        </>
       )}
       {expired ? (
         <div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -260,6 +342,8 @@ const collectPendingApprovals = (parts: UIMessage["parts"]): PendingApproval[] =
       toolCallId?: unknown;
       runId?: unknown;
       args?: unknown;
+      summary?: unknown;
+      description?: unknown;
     };
     if (typeof d.toolName !== "string") continue;
     if (typeof d.toolCallId !== "string") continue;
@@ -268,6 +352,12 @@ const collectPendingApprovals = (parts: UIMessage["parts"]): PendingApproval[] =
       toolName: d.toolName,
       toolCallId: d.toolCallId,
       runId: typeof d.runId === "string" ? d.runId : undefined,
+      summary:
+        typeof d.summary === "string"
+          ? d.summary
+          : typeof d.description === "string"
+            ? d.description
+            : undefined,
       input: d.args,
     });
   }
@@ -344,6 +434,38 @@ export function assistantTurnActivities(
   return turns;
 }
 
+/**
+ * Text before the last tool in a turn is commentary even when AI SDK split
+ * that turn across several assistant messages. Return each segment's first
+ * answer-part index; messages with no later tool start at zero.
+ */
+export function assistantTurnAnswerStarts(messages: UIMessage[]): Map<string, number> {
+  const starts = new Map<string, number>();
+  let turn: UIMessage[] = [];
+  const appendTurn = () => {
+    if (!turn.length) return;
+    let lastTool = -1;
+    let totalParts = 0;
+    for (const message of turn) {
+      const localTool = lastToolPartIndex(message.parts);
+      if (localTool !== -1) lastTool = totalParts + localTool;
+      totalParts += message.parts.length;
+    }
+    let offset = 0;
+    for (const message of turn) {
+      starts.set(message.id, Math.min(message.parts.length, Math.max(0, lastTool - offset + 1)));
+      offset += message.parts.length;
+    }
+    turn = [];
+  };
+  for (const message of messages) {
+    if (message.role !== "assistant") appendTurn();
+    else turn.push(message);
+  }
+  appendTurn();
+  return starts;
+}
+
 type AssistantBubbleProps = {
   message: UIMessage;
   isLast: boolean;
@@ -357,9 +479,12 @@ type AssistantBubbleProps = {
   suppressResponseStatus?: boolean;
   /** Shared activity density and reasoning placement. */
   activityPresentation?: ActivityPresentation;
+  /** First answer part after turn-level pre-tool commentary. */
+  answerStartIndex?: number;
   regenerate?: () => void;
   /** Approve / deny handler for inline {@link ToolApprovalCard}s. */
   onResolveToolApproval?: (decision: ApprovalDecision) => void | Promise<void>;
+  summarizeApproval?: (toolName: string, input: unknown, signal?: AbortSignal) => Promise<string>;
   /**
    * Out-of-band approvals for this specific message (Stream page).
    * Merged with inline `data-tool-call-approval` parts.
@@ -401,8 +526,10 @@ export const AssistantBubble = ({
   activity,
   suppressResponseStatus = false,
   activityPresentation,
+  answerStartIndex,
   regenerate,
   onResolveToolApproval,
+  summarizeApproval,
   externalApprovals,
   onExport,
   onExportRawEvents,
@@ -425,7 +552,7 @@ export const AssistantBubble = ({
         ? "done"
         : undefined;
   const activityItems = bubbleActivityItems(message, events, terminalToolState);
-  const fullText = messageTextFromParts(message.parts);
+  const fullText = assistantTextSections(message.parts.slice(answerStartIndex ?? 0)).answer;
   const hasText = fullText.length > 0;
   // Suggestions are deferred until the turn is settled so they don't
   // pop in mid-stream. A bubble is "settled" if it isn't the active
@@ -570,7 +697,9 @@ export const AssistantBubble = ({
             toolCallId={p.toolCallId}
             runId={p.runId}
             input={p.input}
+            providedMessage={p.summary}
             onResolve={onResolveToolApproval}
+            summarizeApproval={summarizeApproval}
           />
         ))}
         {showFooter ? footer : null}

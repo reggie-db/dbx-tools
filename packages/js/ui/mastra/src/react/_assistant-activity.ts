@@ -6,12 +6,14 @@ import {
 import { isToolUIPart, type UIMessage } from "ai";
 
 import type { ToolEvent } from "./types.ts";
+import { lastToolPartIndex } from "../support/message-text.ts";
 import { compactReasoningText, toolReasoningSections } from "../support/tool-events.ts";
 
 /** One ordered activity entry rendered before an assistant's answer text. */
 export type AssistantActivityItem =
   | { type: "tool"; key: string; event: ToolEvent }
   | { type: "thought"; key: string; text: string }
+  | { type: "progress"; key: string; text: string }
   | { type: "status"; key: string; data: AgentStatusPartData };
 
 /** Preserve model reasoning and tool progress in the order they reached the message. */
@@ -23,6 +25,7 @@ export const assistantActivityItems = (
   const renderedEventIds = new Set<string>();
   const items: AssistantActivityItem[] = [];
   const statusById = new Map<string, Extract<AssistantActivityItem, { type: "status" }>>();
+  const lastTool = lastToolPartIndex(parts);
 
   const appendTool = (event: ToolEvent) => {
     if (renderedEventIds.has(event.id)) return;
@@ -55,6 +58,11 @@ export const assistantActivityItems = (
     if (part.type === "reasoning") {
       const text = compactReasoningText(part.text);
       if (text) items.push({ type: "thought", key: `reasoning-${index}`, text });
+      continue;
+    }
+    if (part.type === "text" && index < lastTool) {
+      const text = compactReasoningText(part.text);
+      if (text) items.push({ type: "progress", key: `progress-${index}`, text });
       continue;
     }
     if (!isToolUIPart(part)) continue;

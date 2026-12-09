@@ -4,11 +4,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
+  Spinner,
 } from "@databricks/appkit-ui/react";
+import { IconTooltipButton } from "@dbx-tools/ui/react";
 import { DownloadIcon, FileJsonIcon, FileTextIcon } from "lucide-react";
+import { useState } from "react";
 import type { ExportFormat } from "../support/export.ts";
 
 // Shared export affordance: a download button that opens a small menu of
@@ -44,29 +44,19 @@ export const ExportMenu = ({
   iconOnly?: boolean;
   tooltip?: string;
   disabled?: boolean;
-  /** Only available when this turn's full stream was captured. */
-  onExportRawEvents?: () => void;
+  /** Fetch native durable events on demand. Omitted for non-durable turns. */
+  onExportRawEvents?: () => void | Promise<void>;
 }) => {
-  const trigger = iconOnly ? (
-    <Button
-      type="button"
-      size="icon"
-      variant="ghost"
-      className="size-7"
-      disabled={disabled}
-      aria-label={tooltip}
-    >
-      <DownloadIcon className="size-3" />
-    </Button>
-  ) : (
+  const [rawExportPending, setRawExportPending] = useState(false);
+  const trigger = (
     <Button
       type="button"
       size="sm"
       variant="outline"
       className="h-7 gap-1 rounded-full px-2.5 text-xs [&_svg]:size-3"
-      disabled={disabled}
+      disabled={disabled || rawExportPending}
     >
-      <DownloadIcon className="size-3" />
+      {rawExportPending ? <Spinner className="size-3" /> : <DownloadIcon className="size-3" />}
       Export
     </Button>
   );
@@ -74,12 +64,13 @@ export const ExportMenu = ({
   return (
     <DropdownMenu>
       {iconOnly ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent>{tooltip}</TooltipContent>
-        </Tooltip>
+        <IconTooltipButton
+          tooltip={tooltip}
+          disabled={disabled || rawExportPending}
+          wrapButton={(button) => <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>}
+        >
+          {rawExportPending ? <Spinner className="size-3" /> : <DownloadIcon className="size-3" />}
+        </IconTooltipButton>
       ) : (
         <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       )}
@@ -91,7 +82,14 @@ export const ExportMenu = ({
           </DropdownMenuItem>
         ))}
         {onExportRawEvents && (
-          <DropdownMenuItem onClick={onExportRawEvents}>
+          <DropdownMenuItem
+            onClick={() => {
+              setRawExportPending(true);
+              void Promise.resolve()
+                .then(onExportRawEvents)
+                .finally(() => setRawExportPending(false));
+            }}
+          >
             <FileJsonIcon className="size-3.5" />
             Raw Events
           </DropdownMenuItem>

@@ -4,6 +4,24 @@ import { describe, it } from "vitest";
 import { normalizeModelContext } from "../src/model-context.ts";
 
 describe("normalizeModelContext", () => {
+  it("preserves structured approval evidence without credential fields", async () => {
+    const context = await normalizeModelContext(
+      {
+        description: "Remove archived records",
+        table: "sales.archive",
+        count: 25,
+        permanent: true,
+        password: "exclude-password",
+        options: { token: "exclude-token", owner: "ops" },
+      },
+      { preserveStructuredData: true, tokenLimit: 256 },
+    );
+    assert.match(context.task, /"table":"sales.archive"/);
+    assert.match(context.task, /"count":25/);
+    assert.match(context.task, /"permanent":true/);
+    assert.match(context.task, /"owner":"ops"/);
+    assert.doesNotMatch(context.task, /exclude-password|exclude-token/);
+  });
   it("normalizes strings, JSON strings, task objects, and Responses input", async () => {
     assert.equal((await normalizeModelContext("Explain the result")).task, "Explain the result");
     assert.match(

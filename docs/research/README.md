@@ -8,3 +8,4 @@ archives can link to the evidence without treating it as active work.
 | --- | --- | --- |
 | [Bun on Databricks Apps](bun-on-databricks-apps/index.md) | Current reference | Runtime, installation, caching, and migration observations |
 | [Codebase tidy](codebase-tidy/index.md) | Completed review | Ownership analysis retained from the 2026-12-01 tidy audit |
+| [Predictable deck generation](predictable-deck-generation/index.md) | Settled for planning | Packaged Mastra instructions, Northstar recipe reuse and safe batching examples |

@@ -9,6 +9,7 @@ describe("slides sidecar launch contract", () => {
       cwd: "/app/slides",
       task: "server",
       args: ["--deck", "decks"],
+      postgresSchema: "dbx_slides",
       startupTimeoutMs: 60_000,
     });
   });
@@ -22,6 +23,8 @@ describe("slides sidecar launch contract", () => {
       "--file-storage-dir=/elsewhere",
       "--postgres-connection-endpoint",
       "--postgres-connection-bearer-token=secret",
+      "--postgres-schema",
+      "--postgres-schema=public",
     ]) {
       expect(SlidesSidecarOptionsSchema.safeParse({ cwd: "/app", args: [arg] }).success).toBe(
         false,
@@ -32,8 +35,19 @@ describe("slides sidecar launch contract", () => {
       { cwd: "/app", task: " " },
       { cwd: "/app", startupTimeoutMs: 0 },
       { cwd: "/app", bearerToken: "secret" },
+      { cwd: "/app", postgresSchema: "" },
+      { cwd: "/app", postgresSchema: "public.table" },
+      { cwd: "/app", postgresSchema: "x".repeat(64) },
     ]) {
       expect(SlidesSidecarOptionsSchema.safeParse(value).success).toBe(false);
     }
+  });
+  it("accepts a host-selected dedicated schema", () => {
+    expect(
+      SlidesSidecarOptionsSchema.parse({
+        cwd: "/app",
+        postgresSchema: " presentation_storage ",
+      }).postgresSchema,
+    ).toBe("presentation_storage");
   });
 });

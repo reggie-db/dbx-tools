@@ -37,7 +37,12 @@ import {
   toUniqueSlug,
   toIdentifier,
 } from "@dbx-tools/shared-core";
-import { TOOL_PROGRESS_PART_TYPE, ToolProgressEventSchema } from "@dbx-tools/shared-mastra";
+import {
+  AGENT_STATUS_PART_TYPE,
+  TOOL_PROGRESS_PART_TYPE,
+  ToolProgressEventSchema,
+} from "@dbx-tools/shared-mastra";
+import { toModelDisplayName } from "@dbx-tools/shared-model";
 import type {
   AgentConfig,
   AgentExecutionOptions,
@@ -58,7 +63,6 @@ import { createSkillTools, createWorkspaceTools } from "@mastra/core/workspace";
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
-import { registerMCP } from "./_plugin-mcp.ts";
 import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
 import { stepBudgetOptions } from "./_step-budget.ts";
 import { withMastraSpan } from "./_telemetry.ts";
@@ -81,8 +85,9 @@ import {
 } from "./follow-up-suggestions.ts";
 import { buildGenieOneTools } from "./genie-one.ts";
 import { buildGenieToolkitProvider, resolveGenieSpaces } from "./genie.ts";
+import { registerMCP } from "./mcp-client.ts";
 import { withRequestMemoryScope, type MemoryBuilder } from "./memory.ts";
-import { emitModelUsagePart } from "./model-usage.ts";
+import { emitModelRoutePart, emitModelUsagePart, modelRoutePartData } from "./model-usage.ts";
 import { buildModel } from "./model.ts";
 import {
   buildResponsesProviderOptionsProcessor,
@@ -540,6 +545,9 @@ const DURABLE_CONSTRUCTOR_MODEL = {
   },
 } as never;
 
+/** Native replay retention for on-demand Raw Events downloads after a turn settles. */
+const DURABLE_EVENT_REPLAY_MS = 5 * 60_000;
+
 /**
  * Whether the chat client may rely on background-turn reconnect and abort.
  * True only when every registered agent is durable, so a client never
@@ -567,7 +575,11 @@ function createBackgroundAgent(agent: Agent): Agent {
   try {
     // Durable Mastra requires a numeric ceiling even with stopWhen. The wrapped
     // agent's request-resolved options own the real budget and continuation checks.
-    return createDurableAgent({ agent, maxSteps: Number.MAX_SAFE_INTEGER }) as unknown as Agent;
+    return createDurableAgent({
+      agent,
+      maxSteps: Number.MAX_SAFE_INTEGER,
+      cleanupTimeoutMs: DURABLE_EVENT_REPLAY_MS,
+    }) as unknown as Agent;
   } finally {
     if (descriptor) Object.defineProperty(agent, modelSlot, descriptor);
     else delete (agent as Agent & { __model?: unknown }).__model;
@@ -1128,8 +1140,29 @@ export async function buildAgents(opts: {
       ...(def.requestContextSchema ? { requestContextSchema: def.requestContextSchema } : {}),
       model: resolveModel(config, def.model),
       defaultOptions: async ({ requestContext }) => {
+        const budget = await stepBudgetOptions(
+          config,
+          config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS,
+        );
+        let lastModel: string | undefined;
         const options: AgentExecutionOptions<undefined> = {
-          ...(await stepBudgetOptions(config, config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS)),
+          ...budget,
+          async prepareStep(args) {
+            await budget.prepareStep?.(args);
+            const route = modelRoutePartData(requestContext, args.runId);
+            if (!route || route.model === lastModel || !args.writer) return;
+            lastModel = route.model;
+            await args.writer.custom({
+              type: AGENT_STATUS_PART_TYPE,
+              data: {
+                id: `model-${args.runId ?? id}`,
+                label: "Model selected",
+                status: "complete",
+                detail: `${toModelDisplayName(route.model)} · ${route.selection}`,
+              },
+            });
+            await emitModelRoutePart(requestContext, args.writer, args.runId);
+          },
           onFinish: (event, context) =>
             emitModelUsagePart(requestContext, event.totalUsage, context?.writer, event.runId),
           onChunk: (part) => {
@@ -1164,6 +1197,9 @@ export async function buildAgents(opts: {
       ...(memory ? { memory } : {}),
       ...(workspace ? { workspace } : {}),
       inputProcessors: [
+        ...(def.ambientTools !== false && nativeMcpTools.available
+          ? [nativeMcpTools.readinessProcessor()]
+          : []),
         ...inputProcessors,
         ...(toolSearchProcessor ? [toolSearchProcessor] : []),
         ...workspaceSkillInputProcessors(skillSearchWorkspace, config),

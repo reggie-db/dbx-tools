@@ -79,6 +79,7 @@ describe("MastraPluginClient AI SDK transport", () => {
       agentId: "support",
       runId: "run-1",
       threadId: "thread-1",
+      snapshot: true,
     });
     await response.stream.cancel();
     const aborted = await client.abortAgentRun({
@@ -88,7 +89,10 @@ describe("MastraPluginClient AI SDK transport", () => {
     });
 
     assert.equal(received[0]?.method, "GET");
-    assert.equal(received[0]?.url, "http://localhost/api/mastra/chat/support/runs/run-1");
+    assert.equal(
+      received[0]?.url,
+      "http://localhost/api/mastra/chat/support/runs/run-1?snapshot=1",
+    );
     assert.equal(received[0]?.headers.get("x-mastra-thread-id"), "thread-1");
     assert.equal(received[1]?.method, "POST");
     assert.equal(received[1]?.url, "http://localhost/api/mastra/chat/support/runs/run-1/abort");

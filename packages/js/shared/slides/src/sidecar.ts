@@ -5,6 +5,8 @@ import { z } from "zod";
 export const SLIDES_CONNECTION_TOKEN_ENV = "DBX_SLIDES_POSTGRES_CONNECTION_BEARER_TOKEN";
 /** Native dbx-slides persistent file storage directory environment key. */
 export const SLIDES_FILE_STORAGE_ENV = "DBX_SLIDES_FILE_STORAGE_DIR";
+/** Native dbx-slides schema selection environment key. */
+export const SLIDES_POSTGRES_SCHEMA_ENV = "DBX_SLIDES_POSTGRES_SCHEMA";
 
 /** Native dbx-slides connection sources that must never leak from the parent environment. */
 export const SLIDES_CONNECTION_ENV = {
@@ -26,6 +28,12 @@ export const SlidesSidecarOptionsSchema = z
       .describe(
         "Persistent per-user file storage directory; defaults to .dbx-tools/slides under the app working directory.",
       ),
+    postgresSchema: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z_][A-Za-z0-9_$]{0,62}$/)
+      .default("dbx_slides")
+      .describe("Dedicated PostgreSQL schema shared by local and deployed app storage identities."),
     task: z.string().trim().min(1).default("server").describe("Bun script that starts dbx-slides."),
     args: z
       .array(z.string().describe("One additional dbx-slides command-line argument."))
@@ -41,6 +49,8 @@ export const SlidesSidecarOptionsSchema = z
               arg.startsWith("--file-storage-dir=") ||
               arg === "--base-path" ||
               arg.startsWith("--base-path=") ||
+              arg === "--postgres-schema" ||
+              arg.startsWith("--postgres-schema=") ||
               arg.startsWith("--postgres-connection-"),
           ),
         "The plugin owns port, PostgreSQL target, and broker authentication arguments.",

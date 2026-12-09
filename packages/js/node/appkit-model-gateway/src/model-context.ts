@@ -30,6 +30,8 @@ export interface NormalizeModelContextOptions {
   readonly tokenLimit?: number;
   /** Remove reasoning, tool calls/results, metadata, and other non-conversational noise. */
   readonly removeNonUsefulMessages?: boolean;
+  /** Preserve keys, numbers, and booleans in arbitrary JSON evidence while removing credential fields. */
+  readonly preserveStructuredData?: boolean;
 }
 
 /** Bounded context plus logical-turn metadata used by model routers. */
@@ -54,6 +56,12 @@ export async function normalizeModelContext(
   const tokenLimit = Math.max(0, options.tokenLimit ?? DEFAULT_TOKEN_LIMIT);
   const removeNonUsefulMessages = options.removeNonUsefulMessages ?? true;
   const normalized = parseJsonString(input);
+  if (options.preserveStructuredData && normalized !== null && typeof normalized === "object") {
+    const text = JSON.stringify(normalized, (key, value: unknown) =>
+      IGNORED_KEYS.has(key.toLowerCase()) ? undefined : value,
+    );
+    return contextFromTask(text ?? "", tokenLimit);
+  }
   const conversation = conversationValue(normalized);
   const sdkMessages = await aiSdkModelMessages(conversation);
   const events = sdkMessages
@@ -64,7 +72,11 @@ export async function normalizeModelContext(
   if (events.length > 0) return contextFromEvents(events, tokenLimit, stateEvents);
 
   const values = collectTaskStrings(normalized);
-  const task = truncateModelText(values.join("\n"), tokenLimit, "start");
+  return contextFromTask(values.join("\n"), tokenLimit);
+}
+
+function contextFromTask(text: string, tokenLimit: number): NormalizedModelContext {
+  const task = truncateModelText(text, tokenLimit, "start");
   return {
     task,
     logicalTurn: task,

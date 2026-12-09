@@ -1,14 +1,23 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { _resetConfigCache } from "@databricks/appkit-ui/js";
+import { MODEL_ROUTE_PART_TYPE } from "@dbx-tools/shared-mastra";
 import type { UIMessage, UIMessageChunk } from "ai";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useChatStream } from "../src/react/chat-stream.ts";
-import { exportRawTurnEvents } from "../src/support/export.ts";
-import { createThreadSession, type ThreadSession } from "../src/support/thread-sessions.ts";
+import { ChatView } from "../src/react/chat-view.tsx";
+import { useMastraChat } from "../src/react/mastra-chat.tsx";
+import { exportRawTurnEvents, readRawTurnEvents } from "../src/support/export.ts";
+import { MastraPluginClient } from "../src/support/mastra-client.ts";
+import {
+  createThreadSession,
+  rawEventsTurn,
+  type ThreadSession,
+} from "../src/support/thread-sessions.ts";
 
 describe("raw turn events", () => {
-  it("captures wire chunks, including transient data, with exact turn and thread isolation", async () => {
+  it("projects stream messages without retaining raw event collectors", async () => {
     const sessions = new Map<string, ThreadSession>();
     const getSession = (id: string) => {
       let session = sessions.get(id);
@@ -65,16 +74,170 @@ describe("raw turn events", () => {
     ];
     await run("alpha", "second", other);
     await run("beta", "first", other);
-    assert.deepEqual(getSession("alpha").rawEventsByMessage.first, chunks);
-    assert.deepEqual(getSession("alpha").rawEventsByMessage.second, other);
-    assert.deepEqual(getSession("beta").rawEventsByMessage.first, other);
-    // Approval continuations append to the same turn; a full durable replay
-    // resets its buffer first, replacing rather than duplicating old events.
-    await run("alpha", "first", other);
-    assert.deepEqual(getSession("alpha").rawEventsByMessage.first, [...chunks, ...other]);
-    getSession("alpha").rawEventsByMessage.first = [];
-    await run("alpha", "first", chunks);
-    assert.deepEqual(getSession("alpha").rawEventsByMessage.first, chunks);
+    assert.equal("rawEventsByMessage" in getSession("alpha"), false);
+    assert.equal("rawEventsByMessage" in getSession("beta"), false);
+    assert.deepEqual(
+      getSession("alpha").messages.map((message) => message.id),
+      ["first", "second"],
+    );
+    assert.deepEqual(
+      getSession("beta").messages.map((message) => message.id),
+      ["first"],
+    );
+  });
+
+  it("resolves later assistant segments and failed turns to their original user input", () => {
+    const session = createThreadSession();
+    const user: UIMessage = {
+      id: "user",
+      role: "user",
+      parts: [{ type: "text", text: "List decks" }],
+    };
+    const first: UIMessage = {
+      id: "first",
+      role: "assistant",
+      parts: [
+        {
+          type: MODEL_ROUTE_PART_TYPE,
+          data: { runId: "run", model: "selected", selection: "explicit" },
+        },
+      ],
+    };
+    const second: UIMessage = {
+      id: "second",
+      role: "assistant",
+      parts: [{ type: "text", text: "Done" }],
+    };
+    const nextUser: UIMessage = {
+      id: "next-user",
+      role: "user",
+      parts: [{ type: "text", text: "Fail now" }],
+    };
+    session.messages = [user, first, second, nextUser];
+    session.runs.failed = { assistantId: "not-rendered", userMessageId: nextUser.id };
+    assert.deepEqual(rawEventsTurn(session, second), {
+      runId: "run",
+      messageId: "first",
+      userInput: user,
+    });
+    assert.deepEqual(rawEventsTurn(session), {
+      runId: "failed",
+      messageId: "not-rendered",
+      userInput: nextUser,
+    });
+    assert.equal(rawEventsTurn(createThreadSession()), undefined);
+  });
+
+  it("exports terminal failures but rejects empty and truncated native replay", async () => {
+    const stream = (events: UIMessageChunk[]) =>
+      new ReadableStream<UIMessageChunk>({
+        start(controller) {
+          for (const event of events) controller.enqueue(event);
+          controller.close();
+        },
+      });
+    const failure: UIMessageChunk[] = [{ type: "error", errorText: "failed before message start" }];
+    assert.deepEqual(await readRawTurnEvents(stream(failure)), failure);
+    const completed: UIMessageChunk[] = [
+      { type: "data-any", data: { transient: true }, transient: true },
+      { type: "finish" },
+    ];
+    assert.deepEqual(await readRawTurnEvents(stream(completed)), completed);
+    await assert.rejects(readRawTurnEvents(stream([])), /no longer available/);
+    await assert.rejects(
+      readRawTurnEvents(stream([{ type: "start", messageId: "partial" }])),
+      /incomplete/,
+    );
+    await assert.rejects(
+      readRawTurnEvents(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error("expired"));
+          },
+        }),
+      ),
+      /expired/,
+    );
+  });
+
+  it("exposes Raw Events from the native hook only for durable clients", () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    try {
+      for (const backgroundTurns of [false, true]) {
+        Object.defineProperty(globalThis, "window", {
+          configurable: true,
+          value: {
+            location: { origin: "http://localhost" },
+            __appkit__: {
+              plugins: {
+                mastra: {
+                  basePath: "/custom-mastra",
+                  defaultAgent: "support",
+                  agents: ["support"],
+                  backgroundTurns,
+                },
+              },
+            },
+          },
+        });
+        _resetConfigCache();
+        let view: ReturnType<typeof useMastraChat> | undefined;
+        function Harness() {
+          view = useMastraChat({ enableExport: true, enableThreads: false, enableFeedback: false });
+          return null;
+        }
+        renderToStaticMarkup(createElement(Harness));
+        assert.equal(typeof view?.onExportRawEvents, backgroundTurns ? "function" : "undefined");
+      }
+    } finally {
+      if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+      _resetConfigCache();
+    }
+  });
+
+  it("does not expose Raw Events in a non-durable controlled chat", () => {
+    for (const backgroundTurns of [false, true]) {
+      const client = new MastraPluginClient({
+        basePath: "/custom-mastra",
+        defaultAgent: "support",
+        agents: ["support"],
+        backgroundTurns,
+      });
+      assert.equal(client.backgroundTurns, backgroundTurns);
+    }
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages: [{ id: "assistant", role: "assistant", parts: [{ type: "text", text: "Done" }] }],
+        status: "ready",
+        error: null,
+        sendMessage: () => undefined,
+        showComposer: false,
+        onExportMessage: () => undefined,
+      }),
+    );
+    assert.doesNotMatch(html, /Raw Events/);
+  });
+
+  it("keeps a Raw Events action after failure without an assistant bubble", () => {
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages: [{ id: "user", role: "user", parts: [{ type: "text", text: "List decks" }] }],
+        status: "error",
+        error: new Error("MCP unavailable"),
+        sendMessage: () => undefined,
+        showComposer: false,
+        onExportFailedTurnRawEvents: () => undefined,
+        regenerate: () => undefined,
+        rawEventsExportError: "Replay expired",
+      }),
+    );
+    assert.match(html, /Raw Events/);
+    assert.match(html, /aria-label="Export Raw Events"/);
+    assert.match(html, /aria-label="Retry response"/);
+    assert.doesNotMatch(html, />Retry<|>Raw Events</);
+    assert.match(html, /MCP unavailable/);
+    assert.match(html, /Replay expired/);
   });
 
   it("downloads the user input and complete event array with a JSON filename and MIME type", async () => {
@@ -109,6 +272,24 @@ describe("raw turn events", () => {
     try {
       const events: UIMessageChunk[] = [
         { type: "start", messageId: "turn-1" },
+        {
+          type: "data-model-route",
+          data: {
+            runId: "run-1",
+            requestedModel: "fast",
+            model: "first-model",
+            selection: "ai-decide",
+          },
+        },
+        {
+          type: "data-model-usage",
+          data: {
+            runId: "run-1",
+            model: "final-model",
+            selection: "ai-decide",
+            usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          },
+        },
         { type: "error", errorText: "native failure" },
       ];
       const userInput: UIMessage = {
@@ -123,7 +304,19 @@ describe("raw turn events", () => {
       assert.equal(clicked, true);
       assert.equal(anchor.download, "turn-turn-1-events.json");
       assert.equal(captured?.type, "application/json;charset=utf-8");
-      assert.deepEqual(JSON.parse(await captured!.text()), { userInput, events });
+      assert.deepEqual(JSON.parse(await captured!.text()), {
+        userInput,
+        modelRequested: "fast",
+        modelUsed: "final-model",
+        events,
+      });
+      exportRawTurnEvents(
+        "early-failure",
+        userInput,
+        [{ type: "error", errorText: "Failed before model selection" }],
+        "requested-before-failure",
+      );
+      assert.equal(JSON.parse(await captured!.text()).modelRequested, "requested-before-failure");
     } finally {
       if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
       else Reflect.deleteProperty(globalThis, "document");

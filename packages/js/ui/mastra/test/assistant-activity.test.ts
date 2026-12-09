@@ -414,7 +414,9 @@ describe("assistantActivityItems", () => {
           ? `tool:${item.event.id}`
           : item.type === "thought"
             ? `thought:${item.text}`
-            : `status:${item.data.id}`,
+            : item.type === "progress"
+              ? `progress:${item.text}`
+              : `status:${item.data.id}`,
       ),
       [
         "thought:Planning the lookup.",
@@ -482,7 +484,9 @@ describe("assistantActivityItems", () => {
           ? `tool:${item.event.id}`
           : item.type === "thought"
             ? item.text
-            : `status:${item.data.id}`,
+            : item.type === "progress"
+              ? `progress:${item.text}`
+              : `status:${item.data.id}`,
       ),
       ["tool:genie-1", "First thought.\n\nSecond thought."],
     );
@@ -562,7 +566,9 @@ describe("assistantActivityItems", () => {
           ? `tool:${item.event.id}`
           : item.type === "thought"
             ? `thought:${item.text}`
-            : `status:${item.data.id}`,
+            : item.type === "progress"
+              ? `progress:${item.text}`
+              : `status:${item.data.id}`,
       ),
       ["tool:genie-1", "thought:I'm pulling the latest complete reporting week."],
     );

@@ -669,6 +669,12 @@ export const MODEL_ROUTE_PART_TYPE = "data-model-route" as const;
 export const ModelRoutePartDataSchema = z
   .object({
     runId: z.string().optional().describe("Mastra run id using this model route."),
+    requestedModel: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe("Caller or agent model selection requested before routing, when specified."),
     model: z.string().trim().min(1).describe("Concrete serving endpoint selected for the turn."),
     selection: ResolvedModelSelectionSchema.shape.source
       .or(z.enum(["smart-router", "ai-decide"]))

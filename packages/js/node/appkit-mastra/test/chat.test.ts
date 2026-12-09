@@ -23,6 +23,7 @@ import { buildAgents } from "../src/agents.ts";
 import {
   agentAbortSignal,
   agentChatRoutes,
+  backgroundRunAccess,
   buildModelRouteTransform,
   buildModelUsageTransform,
   buildResponseCompleteTransform,
@@ -395,6 +396,11 @@ describe("background chat routes", () => {
       ],
       total: 1,
     })) as typeof agent.listActiveRuns;
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_THREAD_ID_KEY, "thread-7");
+    requestContext.set(MASTRA_RESOURCE_ID_KEY, "resource-7");
+    assert.ok(isDurableAgent(agent));
+    agent.runRegistry.getMemoryInfo = () => ({ threadId: "thread-7", resourceId: "resource-7" });
     const route = agentChatRoutes().find(
       (candidate) => candidate.method === "GET" && candidate.path.includes("/runs/"),
     );
@@ -402,9 +408,15 @@ describe("background chat routes", () => {
 
     const response = (await route.handler(
       {
-        get: (key: string) => (key === "mastra" ? { getAgentById: () => agent } : undefined),
+        get: (key: string) =>
+          key === "mastra"
+            ? { getAgentById: () => agent }
+            : key === "requestContext"
+              ? requestContext
+              : undefined,
         req: {
           param: (key: string) => (key === "agentId" ? "analyst" : "run-7"),
+          query: () => undefined,
         },
       } as never,
       async () => {},
@@ -489,6 +501,11 @@ describe("background chat routes", () => {
       ],
       total: 1,
     })) as typeof agent.listActiveRuns;
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_THREAD_ID_KEY, "thread-7");
+    requestContext.set(MASTRA_RESOURCE_ID_KEY, "resource-7");
+    assert.ok(isDurableAgent(agent));
+    agent.runRegistry.getMemoryInfo = () => ({ threadId: "thread-7", resourceId: "resource-7" });
     const route = agentChatRoutes().find(
       (candidate) => candidate.method === "GET" && candidate.path.includes("/runs/"),
     );
@@ -496,9 +513,15 @@ describe("background chat routes", () => {
 
     const response = (await route.handler(
       {
-        get: (key: string) => (key === "mastra" ? { getAgentById: () => agent } : undefined),
+        get: (key: string) =>
+          key === "mastra"
+            ? { getAgentById: () => agent }
+            : key === "requestContext"
+              ? requestContext
+              : undefined,
         req: {
           param: (key: string) => (key === "agentId" ? "analyst" : "run-orphaned"),
+          query: () => undefined,
         },
       } as never,
       async () => {},
@@ -508,6 +531,46 @@ describe("background chat routes", () => {
     assert.match(body, /data-stream-heartbeat/);
     assert.match(body, /The response could not be completed/);
     assert.doesNotMatch(body, /run-orphaned/);
+  });
+
+  it("authorizes native replay only for the run's trusted thread and resource", async () => {
+    const built = await buildAgents({
+      config: { agents: { analyst: { instructions: "Answer directly." } } },
+      context: undefined,
+      log: logger("test/chat"),
+    });
+    const agent = built.agents.analyst;
+    assert.ok(isDurableAgent(agent));
+    const caller = new RequestContext();
+    caller.set(MASTRA_THREAD_ID_KEY, "thread-7");
+    caller.set(MASTRA_RESOURCE_ID_KEY, "resource-7");
+    const storage = {
+      getStorage: () => ({
+        getStore: async () => ({
+          getWorkflowRunById: async () => ({
+            snapshot: {
+              context: {
+                input: {
+                  __workflowKind: "durable-agent",
+                  agentId: agent.id,
+                  requestContextEntries: {
+                    [MASTRA_THREAD_ID_KEY]: "thread-7",
+                    [MASTRA_RESOURCE_ID_KEY]: "resource-7",
+                  },
+                },
+              },
+            },
+          }),
+        }),
+      }),
+    };
+    assert.equal(await backgroundRunAccess(agent, storage as never, "run-7", caller), true);
+    caller.set(MASTRA_THREAD_ID_KEY, "another-thread");
+    assert.equal(await backgroundRunAccess(agent, storage as never, "run-7", caller), false);
+    caller.set(MASTRA_THREAD_ID_KEY, "thread-7");
+    caller.set(MASTRA_RESOURCE_ID_KEY, "another-resource");
+    assert.equal(await backgroundRunAccess(agent, storage as never, "run-7", caller), false);
+    assert.equal(await backgroundRunAccess(agent, storage as never, "run-7", undefined), false);
   });
 
   it("pins durable agent memory to the AppKit request context", async () => {

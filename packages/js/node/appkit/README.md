@@ -122,6 +122,43 @@ logs never contain the token. Keep the handle server-side and supply its token
 through the child environment, not browser config or command-line arguments.
 This mode needs no token file and can coexist with the persistent-token option.
 
+For consumers that launch lazily, call
+`lakebaseCredentials.prepareConnectionEndpoint(app)` during `setup:complete`.
+It captures the native provider and installs the route before the HTTP listener
+starts, without minting or authorizing a token. After storage preparation
+succeeds, `createConnectionEndpoint` can authorize the consumer on first use.
+
+### Prepare dedicated plugin storage
+
+```ts
+import {
+  captureServicePrincipalPool,
+  lakebaseCredentials,
+  prepareLakebaseSchema,
+} from "@dbx-tools/appkit";
+
+const pool = captureServicePrincipalPool(app.lakebase.pool);
+await prepareLakebaseSchema(pool, { schema: "plugin_storage" });
+const connection = lakebaseCredentials.createConnectionEndpoint(app, {
+  consumerId: "my-plugin",
+});
+```
+
+Prepare storage before authorizing its connection consumer. The helper reuses
+the captured native service pool and creates the dedicated schema if absent.
+Its writers are the owner and explicitly authorized writer roles of the
+application storage schema (`appkit`, or `accessSchema`). It excludes read-only
+roles and `PUBLIC`. Schema and object grants include delegation so either
+application identity can normalize permissions on a later launch; default
+privileges apply to future objects created by the connecting role.
+
+Preparation uses a transaction and schema-scoped advisory lock. Missing source
+storage, insufficient permissions, or ineffective grants fail the operation
+instead of publishing credentials for partly configured storage. No grants
+outside the destination schema are changed. Unlike the best-effort
+`createApp.lakebaseProvisionTargets` pass, this operation can run in a deployed
+app and does not resolve a second database identity.
+
 ## Choose native AppKit or this package
 
 Use native AppKit when required environment values already exist before

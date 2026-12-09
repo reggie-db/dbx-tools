@@ -1,7 +1,6 @@
-import type { UIMessage } from "ai";
+import { isToolUIPart, type UIMessage } from "ai";
 
-/** Join visible message text without collapsing boundaries occupied by non-text parts. */
-export function messageTextFromParts(parts: UIMessage["parts"]): string {
+const joinTextParts = (parts: UIMessage["parts"]): string => {
   let text = "";
   let separatedByNonText = false;
 
@@ -22,4 +21,33 @@ export function messageTextFromParts(parts: UIMessage["parts"]): string {
   }
 
   return text;
+};
+
+/** Join visible message text without collapsing boundaries occupied by non-text parts. */
+export const messageTextFromParts = (parts: UIMessage["parts"]): string => joinTextParts(parts);
+
+/** Index of the last native tool part; preceding text is turn commentary. */
+export function lastToolPartIndex(parts: UIMessage["parts"]): number {
+  for (let index = parts.length - 1; index >= 0; index -= 1) {
+    if (isToolUIPart(parts[index]!)) return index;
+  }
+  return -1;
+}
+
+/**
+ * Split model-visible prose from commentary emitted before a later tool call.
+ *
+ * Providers label both as native text. Tool ordering is the only reliable
+ * distinction available without guessing from wording: text followed by a tool
+ * belongs in activity, while text after the last tool remains the answer.
+ */
+export function assistantTextSections(parts: UIMessage["parts"]): {
+  answer: string;
+  commentary: string;
+} {
+  const lastTool = lastToolPartIndex(parts);
+  return {
+    answer: joinTextParts(parts.slice(lastTool + 1)),
+    commentary: lastTool < 0 ? "" : joinTextParts(parts.slice(0, lastTool)),
+  };
 }

@@ -3,12 +3,12 @@ import { capitalize, isRecord, toLabel } from "@dbx-tools/shared-core";
 import { humanizeStatus } from "@dbx-tools/shared-genie";
 import {
   detectCodeLanguage,
-  JsonBlock,
   parseNestedJsonText,
   RecordPreview,
   type ActivityItem,
 } from "@dbx-tools/ui/react";
-import { CheckIcon, ChevronDownIcon, CircleIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, CircleIcon, LoaderCircleIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { CHAT_LINK_SAFETY, SourceBlock, ToolMarkdown } from "./markdown.tsx";
 import type { ToolEvent, ToolProgress } from "./types.ts";
 
@@ -42,7 +42,15 @@ export const humanizeToolName = (toolName: string): string => {
   const label = toolName.startsWith(MASTRA_WORKSPACE_TOOL_PREFIX)
     ? toolName.slice(MASTRA_WORKSPACE_TOOL_PREFIX.length)
     : toolName;
-  return toLabel(label);
+  const parts = label.split("__").map((part) => toLabel(part));
+  const words: string[] = [];
+  for (const part of parts) {
+    if (part.toLocaleLowerCase() === words.join(" ").toLocaleLowerCase()) continue;
+    const next = part.split(" ");
+    if (words.at(-1)?.toLocaleLowerCase() === next[0]?.toLocaleLowerCase()) next.shift();
+    words.push(...next);
+  }
+  return words.join(" ");
 };
 
 /**
@@ -54,14 +62,13 @@ export const humanizeToolName = (toolName: string): string => {
  * server-side label generator.
  */
 const runningLabelFor = (event: ToolEvent): string => {
-  const toolStatus = [...(event.progress ?? [])]
-    .reverse()
-    .find((p): p is Extract<ToolProgress, { type: "tool_status" }> => p.type === "tool_status");
-  if (toolStatus?.message.trim()) return toolStatus.message.trim();
-  const latest = [...(event.progress ?? [])]
-    .reverse()
-    .find((p): p is Extract<ToolProgress, { type: "status" }> => p.type === "status");
-  return latest ? capitalize(humanizeStatus(latest.status)) : humanizeToolName(event.toolName);
+  const progress = event.progress ?? [];
+  for (let index = progress.length - 1; index >= 0; index--) {
+    const update = progress[index];
+    if (update?.type === "tool_status" && update.message.trim()) return update.message.trim();
+    if (update?.type === "status") return capitalize(humanizeStatus(update.status));
+  }
+  return humanizeToolName(event.toolName);
 };
 
 /**
@@ -133,9 +140,12 @@ type ToolDetailSummary = {
 
 const ANON_GROUP_KEY = "__anon-group";
 const ANON_ATTACHMENT_KEY = "__anon";
+const MAX_PREVIEW_ITEMS = 100;
+const MAX_PREVIEW_STRING_LENGTH = 8_000;
 
 const summarizeProgress = (progress: ToolProgress[]): ToolDetailSummary => {
   const groupByMessageId = new Map<string, MessageGroup>();
+  const bucketByGroup = new WeakMap<MessageGroup, Map<string, AttachmentBucket>>();
   const groups: MessageGroup[] = [];
 
   // Resolve the group an event belongs to. When the event carries a
@@ -166,9 +176,15 @@ const summarizeProgress = (progress: ToolProgress[]): ToolDetailSummary => {
   // the group, not the summary.
   const bucketFor = (group: MessageGroup, attachmentId: string | undefined): AttachmentBucket => {
     const key = attachmentId ?? ANON_ATTACHMENT_KEY;
-    let bucket = group.attachments.find((b) => b.key === key);
+    let index = bucketByGroup.get(group);
+    if (!index) {
+      index = new Map();
+      bucketByGroup.set(group, index);
+    }
+    let bucket = index.get(key);
     if (!bucket) {
       bucket = { key };
+      index.set(key, bucket);
       group.attachments.push(bucket);
     }
     return bucket;
@@ -222,7 +238,6 @@ const summarizeProgress = (progress: ToolProgress[]): ToolDetailSummary => {
  * inline question line.
  */
 const askGenieQuestion = (event: ToolEvent): string | undefined => {
-  if (!event.toolName.startsWith("ask_genie")) return undefined;
   for (const p of event.progress ?? []) {
     if (p.type === "started" && p.content) return p.content;
   }
@@ -284,16 +299,25 @@ const MessageGroupBody = ({
           {group.question}
         </div>
       )}
-      {queryBuckets.map((bucket, i) => (
+      {queryBuckets.length > 40 ? (
+        <p className="text-xs text-muted-foreground">
+          {queryBuckets.length - 40} earlier queries in the event log
+        </p>
+      ) : null}
+      {queryBuckets.slice(-40).map((bucket, i) => (
         // Each query bucket is a single Collapsible (default
         // closed) so the expanded group reads as just the
         // question + a short stack of "Query N" rows. The query
         // opens directly to its SQL instead of adding a redundant
         // second "SQL" pill around the only child.
         <Collapsible key={bucket.key} className="rounded border border-border/60 bg-background/40">
-          <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 pl-0 pr-1 text-left text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground">
+          <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-1.5 py-1 pl-0 pr-1 text-left text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground sm:min-h-7">
             <ChevronDownIcon className="size-3 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
-            <span>{queryBuckets.length > 1 ? `Query ${i + 1}` : "Query"}</span>
+            <span>
+              {queryBuckets.length > 1
+                ? `Query ${queryBuckets.length - Math.min(40, queryBuckets.length) + i + 1}`
+                : "Query"}
+            </span>
             {bucket.query?.title ? (
               <span className="min-w-0 flex-1 truncate normal-case">{bucket.query.title}</span>
             ) : null}
@@ -302,13 +326,15 @@ const MessageGroupBody = ({
             {bucket.query && (
               <>
                 <SourceBlock
-                  source={bucket.query.sql}
+                  source={bucket.query.sql.slice(0, MAX_PREVIEW_STRING_LENGTH)}
                   language="sql"
                   className="max-h-48 overflow-auto overscroll-contain border-t border-border/50 px-2 py-1.5 text-foreground sm:max-h-64"
                 />
                 {bucket.query.description && (
                   <div className="border-t border-border/50 px-2 py-1.5">
-                    <ToolMarkdown>{bucket.query.description}</ToolMarkdown>
+                    <ToolMarkdown>
+                      {bucket.query.description.slice(0, MAX_PREVIEW_STRING_LENGTH)}
+                    </ToolMarkdown>
                   </div>
                 )}
               </>
@@ -316,7 +342,7 @@ const MessageGroupBody = ({
           </CollapsibleContent>
         </Collapsible>
       ))}
-      {group.errors.map((p, i) => (
+      {group.errors.slice(-40).map((p, i) => (
         <p key={`err-${i}`} className="text-xs text-destructive">
           {p.error}
         </p>
@@ -349,8 +375,8 @@ const ToolProgressDetails = ({
   const renderableGroups = summary.groups.filter(isGroupRenderable);
   if (renderableGroups.length === 0) return null;
   return (
-    <div className="mt-2 flex flex-col gap-2">
-      {renderableGroups.map((group, gi) => (
+    <div className="flex flex-col gap-1">
+      {renderableGroups.slice(-40).map((group, gi) => (
         <MessageGroupBody
           key={group.messageId ?? `anon-${gi}`}
           group={group}
@@ -380,36 +406,113 @@ const RawToolPayload = ({
   label: "Request" | "Response" | "Output";
   value: unknown;
 }) => {
-  const structured = structuredToolPayload(value);
+  const [open, setOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!open) {
+      setReady(false);
+      return;
+    }
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
   return (
-    <Collapsible className="min-w-0 max-w-full overflow-hidden">
-      <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-1.5 py-1 text-left text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground">
+    <Collapsible open={open} onOpenChange={setOpen} className="min-w-0 max-w-full overflow-hidden">
+      <CollapsibleTrigger className="group flex min-h-10 w-full min-w-0 items-center gap-1.5 py-1 text-left text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground sm:min-h-7">
         <ChevronDownIcon className="size-3 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
         <span>{label}</span>
       </CollapsibleTrigger>
       <CollapsibleContent className="min-w-0 max-w-full overflow-hidden">
-        <div className="max-h-48 max-w-full overflow-auto overscroll-contain sm:max-h-64">
-          {structured === undefined ? (
-            typeof value === "string" ? (
-              <div className="px-2 py-1.5">
-                <ToolMarkdown>{value}</ToolMarkdown>
-              </div>
-            ) : (
-              <JsonBlock
-                json={formatRawToolPayload(value)}
-                className="py-2 leading-tight text-foreground sm:leading-relaxed"
-              />
-            )
-          ) : (
-            <RecordPreview
-              value={structured}
-              linkSafety={CHAT_LINK_SAFETY}
-              className="max-w-full bg-transparent text-foreground [&_pre]:rounded-none [&_pre]:bg-transparent"
-            />
-          )}
-        </div>
+        {open && ready ? (
+          <ToolPayloadPreview value={value} />
+        ) : open ? (
+          <div className="flex h-10 items-center gap-2 px-2 text-xs text-muted-foreground">
+            <LoaderCircleIcon className="size-3 animate-spin" aria-hidden />
+            Preparing preview
+          </div>
+        ) : null}
       </CollapsibleContent>
     </Collapsible>
+  );
+};
+
+/** Bound recursive tool payloads before mounting the table/Markdown renderers. */
+export function boundedToolPayload(
+  value: unknown,
+  budget: { remaining: number; characters: number } = {
+    remaining: MAX_PREVIEW_ITEMS,
+    characters: MAX_PREVIEW_STRING_LENGTH * 2,
+  },
+  seen = new WeakSet<object>(),
+): { value: unknown; truncated: boolean } {
+  if (budget.remaining <= 0) return { value: "[Preview truncated]", truncated: true };
+  budget.remaining -= 1;
+  if (typeof value === "string") {
+    const length = Math.min(budget.characters, MAX_PREVIEW_STRING_LENGTH);
+    budget.characters -= Math.min(length, value.length);
+    return value.length > length
+      ? {
+          value: `${value.slice(0, length)}\n\n[Preview truncated]`,
+          truncated: true,
+        }
+      : { value, truncated: false };
+  }
+  if (value === null || typeof value !== "object") return { value, truncated: false };
+  if (seen.has(value)) return { value: "[Repeated reference]", truncated: true };
+  seen.add(value);
+  let truncated = false;
+  if (Array.isArray(value)) {
+    const result: unknown[] = [];
+    for (const item of value) {
+      if (budget.remaining <= 0) {
+        truncated = true;
+        break;
+      }
+      const bounded = boundedToolPayload(item, budget, seen);
+      result.push(bounded.value);
+      truncated ||= bounded.truncated;
+    }
+    if (result.length < value.length) {
+      result.push(`[${value.length - result.length} more items]`);
+      truncated = true;
+    }
+    return { value: result, truncated };
+  }
+  const result: Record<string, unknown> = Object.create(null);
+  for (const key in value) {
+    if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+    if (budget.remaining <= 0) {
+      truncated = true;
+      break;
+    }
+    const bounded = boundedToolPayload((value as Record<string, unknown>)[key], budget, seen);
+    result[key.slice(0, 120)] = bounded.value;
+    truncated ||= key.length > 120;
+    truncated ||= bounded.truncated;
+  }
+  if (truncated) result.__preview = "Additional fields or nested values may be omitted";
+  return { value: result, truncated };
+}
+
+const ToolPayloadPreview = ({ value }: { value: unknown }) => {
+  const nested =
+    typeof value === "string" && value.length <= MAX_PREVIEW_STRING_LENGTH
+      ? structuredToolPayload(value)
+      : undefined;
+  const preview = boundedToolPayload(nested ?? value);
+  return (
+    <div className="max-h-48 max-w-full overflow-auto overscroll-contain sm:max-h-64">
+      {preview.truncated ? (
+        <p className="sticky top-0 z-10 bg-background/95 px-2 py-1 text-[11px] text-muted-foreground">
+          Preview truncated. The original event payload is unchanged.
+        </p>
+      ) : null}
+      <RecordPreview
+        value={preview.value}
+        linkSafety={CHAT_LINK_SAFETY}
+        className="max-w-full bg-transparent text-foreground [&_pre]:rounded-none [&_pre]:bg-transparent"
+      />
+    </div>
   );
 };
 
@@ -428,7 +531,7 @@ function detectToolSourceLanguage(
   source: string,
   fallback: ToolInputPresentation["language"],
 ): ToolInputPresentation["language"] {
-  return detectCodeLanguage(source) ?? fallback;
+  return detectCodeLanguage(source.slice(0, MAX_PREVIEW_STRING_LENGTH)) ?? fallback;
 }
 
 /** Extract a compact code or command preview from a tool request payload. */
@@ -473,25 +576,38 @@ export function toolOutputPresentation(
 }
 
 const ToolInputSource = ({ presentation }: { presentation: ToolInputPresentation }) => {
-  const lineCount = presentation.source.split("\n").length;
+  const [open, setOpen] = useState(false);
+  const truncated = presentation.source.length > MAX_PREVIEW_STRING_LENGTH;
+  const source = presentation.source.slice(0, MAX_PREVIEW_STRING_LENGTH);
+  const lineCount = source.split("\n").length;
   return (
-    <Collapsible className="min-w-0 max-w-full overflow-hidden rounded border border-border/60 bg-background/40">
-      <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-1.5 px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground">
+    <Collapsible open={open} onOpenChange={setOpen} className="min-w-0 max-w-full overflow-hidden">
+      <CollapsibleTrigger className="group flex min-h-10 w-full min-w-0 items-center gap-1.5 px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground sm:min-h-7">
         <ChevronDownIcon className="size-3 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
         <span className="font-medium text-foreground/80">{presentation.label}</span>
         <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase leading-none tracking-wide">
           {presentation.language}
         </span>
         <span className="ml-auto text-[10px] tabular-nums">
-          {lineCount} {lineCount === 1 ? "line" : "lines"}
+          {lineCount}
+          {truncated ? "+" : ""} {lineCount === 1 ? "line" : "lines"}
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent className="min-w-0 max-w-full overflow-hidden">
-        <SourceBlock
-          source={presentation.source}
-          language={presentation.language}
-          className="max-h-48 overflow-auto overscroll-contain border-t border-border/50 px-2 py-1.5 text-foreground sm:max-h-64"
-        />
+        {open ? (
+          <>
+            {truncated ? (
+              <p className="px-2 py-1 text-[11px] text-muted-foreground">
+                Preview truncated. The original tool input is unchanged.
+              </p>
+            ) : null}
+            <SourceBlock
+              source={source}
+              language={presentation.language}
+              className="max-h-48 overflow-auto overscroll-contain px-2 py-1.5 text-foreground sm:max-h-64"
+            />
+          </>
+        ) : null}
       </CollapsibleContent>
     </Collapsible>
   );
@@ -508,11 +624,11 @@ export type WebSearchProgressGroup = {
 
 /** Group each native search action with the result events that follow it. */
 export function webSearchProgressGroups(event: ToolEvent): WebSearchProgressGroup[] {
-  if (event.toolName !== "web_search") return [];
   const groups = new Map<string, WebSearchProgressGroup>();
   const ordered: WebSearchProgressGroup[] = [];
   for (const progress of event.progress ?? []) {
     if (progress.type !== "tool_status") continue;
+    if (progress.status !== "search" && progress.status !== "result") continue;
     const key = progress.groupId ?? `ungrouped-${ordered.length}`;
     let group = groups.get(key);
     if (!group) {
@@ -549,7 +665,7 @@ const WebSearchProgressDetails = ({ event }: { event: ToolEvent }) => {
   if (groups.length === 0) return null;
   return (
     <div className="flex flex-col gap-1">
-      {groups.map((group) => {
+      {groups.slice(-40).map((group) => {
         const query = webSearchQueryLabel(group);
         const results = webSearchResultLabel(group);
         const done = group.results.length > 0 || event.status !== "running";
@@ -575,7 +691,15 @@ const WebSearchProgressDetails = ({ event }: { event: ToolEvent }) => {
 
 /** Latest cumulative detail emitted by a non-search tool. */
 const toolStatusProgressDetail = (event: ToolEvent): string | undefined => {
-  if (event.toolName === "web_search") return undefined;
+  if (
+    event.progress?.some(
+      (progress) =>
+        progress.type === "tool_status" &&
+        (progress.status === "search" || progress.status === "result"),
+    )
+  ) {
+    return undefined;
+  }
   return [...(event.progress ?? [])]
     .reverse()
     .find(
@@ -584,12 +708,59 @@ const toolStatusProgressDetail = (event: ToolEvent): string | undefined => {
     )?.detail;
 };
 
+const conciseEventText = (value: unknown): string | undefined => {
+  if (typeof value !== "string") return undefined;
+  const text = value.replace(/\s+/gu, " ").trim();
+  if (!text) return undefined;
+  return text.length > 120 ? `${text.slice(0, 117)}...` : text;
+};
+
+/** Prefer producer-authored labels before falling back to the event discriminator. */
+export function progressEventLabel(update: ToolProgress): string {
+  const record = update as unknown as Record<string, unknown>;
+  for (const field of ["message", "title", "label"] as const) {
+    const value = conciseEventText(record[field]);
+    if (value) return value;
+  }
+  if (update.type === "error") return conciseEventText(update.error) ?? "Error";
+  if (update.type === "thinking") {
+    return typeof record.thought_type === "string" ? toLabel(record.thought_type) : "Thought";
+  }
+  if (update.type === "status") return capitalize(humanizeStatus(update.status));
+  for (const field of ["content", "detail"] as const) {
+    const value = conciseEventText(record[field]);
+    if (value) return value;
+  }
+  return toLabel(update.type);
+}
+
+const progressEventStatus = (update: ToolProgress): ActivityItem["status"] =>
+  update.type === "error" ||
+  (update.type === "tool_status" && (update.status === "error" || update.status === "warning"))
+    ? update.type === "tool_status" && update.status === "warning"
+      ? "warning"
+      : "error"
+    : "complete";
+
+const progressEventItems = (event: ToolEvent): ActivityItem[] => {
+  const progress = event.progress ?? [];
+  return progress.map((update, index): ActivityItem => ({
+    id: `${event.id}-${index}`,
+    kind: "event",
+    title: progressEventLabel(update),
+    status: progressEventStatus(update),
+    renderDetails: () => (
+      <RecordPreview value={boundedToolPayload(update).value} linkSafety={CHAT_LINK_SAFETY} />
+    ),
+  }));
+};
+
 const ToolStatusProgressDetails = ({ event }: { event: ToolEvent }) => {
   const detail = toolStatusProgressDetail(event);
   if (!detail) return null;
   return (
     <SourceBlock
-      source={detail}
+      source={detail.slice(0, MAX_PREVIEW_STRING_LENGTH)}
       language="text"
       className="max-h-48 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded border border-border/50 bg-background/40 p-2 text-foreground sm:max-h-64"
     />
@@ -603,13 +774,13 @@ const ToolStatusProgressDetails = ({ event }: { event: ToolEvent }) => {
  * a row whose only content is the question stays non-expandable.
  */
 const hasExpandableDetails = (event: ToolEvent): boolean => {
-  if (!event.toolName.startsWith("ask_genie") && event.input !== undefined) return true;
+  if (!askGenieQuestion(event) && event.input !== undefined) return true;
   if (event.output !== undefined) return true;
-  if (webSearchProgressGroups(event).length > 0) return true;
-  if (toolStatusProgressDetail(event)) return true;
-  const summary = summarizeProgress(event.progress ?? []);
-  return summary.groups.some(
-    (g) => g.attachments.some(isAttachmentRenderable) || g.errors.length > 0,
+  return (event.progress ?? []).some(
+    (progress) =>
+      progress.type === "query" ||
+      progress.type === "error" ||
+      (progress.type === "tool_status" && Boolean(progress.groupId || progress.detail?.trim())),
   );
 };
 
@@ -625,11 +796,13 @@ const ToolCallDetails = ({
   const inputPresentation =
     "input" in event ? toolInputPresentation(event.toolName, event.input) : undefined;
   const outputPresentation =
-    "output" in event ? toolOutputPresentation(event.toolName, event.output) : undefined;
-  const isAskGenie = event.toolName.startsWith("ask_genie");
+    event.toolName === "execute_typescript" && "output" in event
+      ? toolOutputPresentation(event.toolName, boundedToolPayload(event.output).value)
+      : undefined;
+  const hasQuestion = Boolean(question);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-0.5">
       {showQuestion && question ? (
         <p className="break-words px-0.5 text-[11px] leading-tight text-muted-foreground sm:leading-snug">
           {question}
@@ -637,7 +810,7 @@ const ToolCallDetails = ({
       ) : null}
       {inputPresentation ? (
         <ToolInputSource presentation={inputPresentation} />
-      ) : "input" in event && !isAskGenie ? (
+      ) : "input" in event && !hasQuestion ? (
         <RawToolPayload label="Request" value={event.input} />
       ) : null}
       <WebSearchProgressDetails event={event} />
@@ -657,13 +830,16 @@ const ToolCallDetails = ({
 /** Adapt a native tool call and its complete event log to the shared activity presenter. */
 export function toolActivityItem(event: ToolEvent): ActivityItem {
   const progress = event.progress ?? [];
-  const headline = [...progress]
-    .reverse()
-    .find(
-      (update): update is Extract<ToolProgress, { type: "tool_status" }> =>
-        update.type === "tool_status" && Boolean(update.message.trim()),
-    )
-    ?.message.trim();
+  let headline: string | undefined;
+  let issueCount = 0;
+  for (const update of progress) {
+    if (update.type === "tool_status" && update.message.trim()) {
+      headline = update.message.trim();
+    }
+    if (progressEventStatus(update) === "error" || progressEventStatus(update) === "warning") {
+      issueCount += 1;
+    }
+  }
   return {
     id: `tool-${event.id}`,
     kind: "call",
@@ -671,43 +847,22 @@ export function toolActivityItem(event: ToolEvent): ActivityItem {
     status: event.status === "done" ? "complete" : event.status,
     description: askGenieQuestion(event),
     headline,
-    meta: progress.length > 1 ? `${progress.length} events` : undefined,
     ...(hasExpandableDetails(event)
       ? { renderDetails: () => <ToolCallDetails event={event} /> }
       : {}),
-    children: progress.length
-      ? [
+    getChildren: progress.length
+      ? () => [
           {
             id: `log-${event.id}`,
             kind: "event",
-            title: "Event log",
+            title: "Events",
             status: "complete",
-            meta: progress.length > 1 ? `${progress.length} events` : undefined,
-            children: progress.map((update, index): ActivityItem => ({
-              id: `${event.id}-${index}`,
-              kind: "event",
-              title:
-                update.type === "tool_status"
-                  ? update.message
-                  : update.type === "thinking"
-                    ? "Thought"
-                    : update.type === "error"
-                      ? update.error
-                      : update.type === "status"
-                        ? capitalize(humanizeStatus(update.status))
-                        : toLabel(update.type),
-              status:
-                update.type === "error"
-                  ? "error"
-                  : update.type === "tool_status" && update.status === "warning"
-                    ? "warning"
-                    : update.type === "tool_status" && update.status === "error"
-                      ? "error"
-                      : "complete",
-              renderDetails: () => <RecordPreview value={update} linkSafety={CHAT_LINK_SAFETY} />,
-            })),
+            meta: progress.length > 1 ? `${progress.length}` : undefined,
+            getChildren: () => progressEventItems(event),
+            issueCount,
           },
         ]
       : undefined,
+    issueCount,
   };
 }

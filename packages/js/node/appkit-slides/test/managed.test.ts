@@ -7,7 +7,14 @@ import { describe, expect, it, vi } from "vitest";
 import { SlidesPlugin } from "../index.ts";
 
 const provision = vi.hoisted(() => vi.fn());
+const prepareSchema = vi.hoisted(() =>
+  vi.fn<(typeof import("@dbx-tools/appkit"))["prepareLakebaseSchema"]>(async () => {}),
+);
 vi.mock("../src/_install.ts", () => ({ provisionSlidesRelease: provision }));
+vi.mock("@dbx-tools/appkit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@dbx-tools/appkit")>()),
+  prepareLakebaseSchema: prepareSchema,
+}));
 
 // Exercise the published factory and native setup/route/shutdown wiring with a
 // credential-consuming child, rather than replacing the lifecycle with mocks.
@@ -124,6 +131,12 @@ describe("managed slides service", () => {
       releasePassword = resolve;
     });
     const published = vi.spyOn(SlidesPlugin.prototype, "clientConfig");
+    const preparing = Promise.withResolvers<void>();
+    const prepared = Promise.withResolvers<void>();
+    prepareSchema.mockImplementationOnce(async () => {
+      preparing.resolve();
+      await prepared.promise;
+    });
     const app = await createTestApp({
       env: {
         DATABRICKS_HOST: "https://workspace.invalid",
@@ -153,6 +166,7 @@ describe("managed slides service", () => {
           sidecar: {
             cwd: process.cwd(),
             task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
+            postgresSchema: "presentation_storage",
           },
         }),
       ],
@@ -168,6 +182,12 @@ describe("managed slides service", () => {
         mcpReady = true;
         return config;
       });
+      await preparing.promise;
+      expect(providerCalls).toBe(0);
+      expect(mcpReady).toBe(false);
+      expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(401);
+      expect(prepareSchema.mock.calls.at(-1)?.[1]).toEqual({ schema: "presentation_storage" });
+      prepared.resolve();
       await brokerStarted;
       // Discovery itself starts the service. It cannot return an endpoint
       // while the child's credential acquisition and HTTP startup are blocked.
@@ -200,10 +220,56 @@ describe("managed slides service", () => {
       expect(childPid).toBeGreaterThan(0);
       expect(() => process.kill(childPid!, 0)).not.toThrow();
     } finally {
+      prepared.resolve();
       releasePassword();
       await app.close();
       published.mockRestore();
     }
     expect(() => process.kill(childPid!, 0)).toThrow();
+  });
+  it("does not mint a broker or start the child on failed schema preparation, and retries", async () => {
+    const { createTestApp } = await import("@databricks/appkit/testing");
+    const { lakebase } = await import("@databricks/appkit");
+    const { slides } = await import("../index.ts");
+    const { fileURLToPath } = await import("node:url");
+    const password = vi.fn(async () => "retry-password");
+    prepareSchema.mockRejectedValueOnce(new Error("permission denied"));
+    const app = await createTestApp({
+      env: {
+        DATABRICKS_HOST: "https://workspace.invalid",
+        PGHOST: "lakebase.invalid",
+        PGDATABASE: "app-database",
+        LAKEBASE_ENDPOINT: "projects/test/branches/main/endpoints/test",
+        PGPORT: "5432",
+        PGSSLMODE: "require",
+      },
+      plugins: [
+        lakebase({
+          pool: {
+            host: "lakebase.invalid",
+            database: "app-database",
+            user: "app-identity",
+            port: 5432,
+            password,
+          },
+        }),
+        slides({
+          sidecar: {
+            cwd: process.cwd(),
+            task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
+          },
+        }),
+      ],
+    });
+    try {
+      expect((await app.post("/api/slides/decks", { body: {} })).status).toBe(503);
+      expect(password).not.toHaveBeenCalled();
+      expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(401);
+      const retry = await app.post("/api/slides/decks", { body: {} });
+      expect(retry.status).toBe(200);
+      expect(password).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+    }
   });
 });

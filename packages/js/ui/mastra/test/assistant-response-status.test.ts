@@ -225,7 +225,7 @@ describe("AssistantResponseSpinner", () => {
     assert.doesNotMatch(html, /<p>String name/);
   });
 
-  it("separates assistant text split by a tool call", () => {
+  it("moves pre-tool commentary into activity instead of joining it to the answer", () => {
     const html = renderToStaticMarkup(
       createElement(AssistantBubble, {
         message: {
@@ -249,7 +249,8 @@ describe("AssistantResponseSpinner", () => {
       }),
     );
 
-    assert.match(html, /store\.<\/p><p>250 documents match/);
+    assert.match(html, /250 documents match/);
+    assert.doesNotMatch(html, /<p>I&#x27;ll search for documents/);
     assert.doesNotMatch(html, /store\.250 documents match/);
   });
 });

@@ -75,6 +75,54 @@ Keep development shutdown and process-tree signaling in `@dbx-tools/core`.
 Repeated interrupts must not bypass cleanup. Do not recover development
 processes by killing persisted PIDs from a previous session.
 
+### Adding MCP services
+
+- Use native Mastra MCP registration and discovery. Sibling AppKit plugins
+  implement `MastraMcpProvider` from `@dbx-tools/appkit-mastra`; the shared
+  `registerMCP` helper discovers them during agent construction. Return native
+  `MastraMCPServerDefinition` settings. Do not add AppKit action-tool wrappers,
+  custom MCP adapters, schema conversion, or per-service tool inventories.
+- Keep registration and application startup free of MCP network calls. The
+  provider's lazy loader starts its service if needed and awaits readiness before
+  returning the connection settings on first use. Coalesce concurrent startup.
+  Use the service owner's health endpoint or readiness loader; a listening HTTP
+  port, favicon, or generic application health response is insufficient.
+  Readiness must confirm MCP initialization and tool discovery. Stop startup
+  probes after success and bound failure with the owner's startup timeout.
+- Keep shared registration, discovery, and cache helpers service-agnostic.
+  Service routes, startup, health semantics, and credentials belong to the
+  providing plugin or upstream service. Managed local servers use a random
+  loopback port per launch. Let Mastra negotiate Streamable HTTP; pin an older
+  protocol only for a demonstrated compatibility requirement.
+- Surface MCP readiness and discovery failures before model execution, including
+  durable turns. Do not let a failed dynamic tool resolver silently turn a
+  configured agent into a tool-free agent. Exercise the native durable execution
+  path in regression tests, not only direct tool listing.
+- Reuse Mastra's native MCP client cache with stable configuration and callback
+  references, scoped to the application and trusted user identity. Use
+  `@dbx-tools/cache` for bounded, expiring tool-definition catalogs and coalesced
+  loads; do not build another connection cache. Reject failed or partial
+  discovery rather than caching it. Rehydrate tools through Mastra's native API;
+  do not cache tool results, writes, or authorization decisions.
+- Resolve identity from trusted application context, never a durable resource ID.
+  Durable service operations that permit application identity must use the owning
+  auth package's service-principal credentials when browser or OBO context is
+  unavailable; never bypass a user-authorized permission boundary or persist
+  caller credentials in catalogs. Disconnect MCP clients at application shutdown,
+  rather than after each turn, and use `@dbx-tools/core` for owned process cleanup.
+- Test the published plugin registration path, pending readiness, concurrent
+  first use, warm-turn cache reuse, failed-discovery retry, user isolation, and
+  shutdown. Keep detailed invariants and deterministic tests in the owning
+  modules. See the MCP provider workflow in
+  [the Mastra package guide](packages/js/node/appkit-mastra/README.md).
+- Sidecars using app-owned PostgreSQL storage must use a stable, dedicated
+  schema, never a schema derived from the connecting principal. Before minting
+  their connection endpoint, use AppKit's central schema preparation helper to
+  normalize access against the application's storage schema. Do this lazily
+  before sidecar launch, not by blocking application startup on service health.
+  Keep schema and grant policy in `@dbx-tools/appkit`, not in individual MCP
+  plugins. Never fall back to `public` after a permission failure.
+
 ## Code And Generation Rules
 
 - Public module namespaces come from capability-specific filenames; do not add filename-to-namespace repair maps.
@@ -113,6 +161,9 @@ processes by killing persisted PIDs from a previous session.
 
 ## Releases
 
+- A user-requested release or deployment hold overrides earlier authorization.
+  Stop further release/deployment actions until the user explicitly resumes them;
+  local implementation and focused validation may continue.
 - `bun run bump` increments `VERSION` locally and synchronizes generated package versions.
 - Run `bun run release` from any branch. It must fast-forward `main`, create the synchronized bump and annotated tag, and fail instead of creating a merge commit.
 - After pushing the tag, `release` prints the tag-triggered GitHub Actions run URL and returns without waiting for remote jobs. Pass `--watch-github-actions` to block on the run and fail locally when it fails.
@@ -122,6 +173,18 @@ processes by killing persisted PIDs from a previous session.
 - Keep the detailed release transaction, publication, verification, release-note, and GitHub Actions behavior in [projen/README.md](projen/README.md#run-tasks-from-the-root) and the generated `release --help` reference.
 
 ## Debugging Agent Events And Latency
+
+Emit user-visible lifecycle updates through the shared agent-status event contract.
+Producers own readable labels and pertinent details; renderers must not maintain
+service-specific label maps. Distinguish native reasoning from ordinary text:
+pre-tool text may be shown as a progress update, never relabeled as reasoning
+based on its wording. Keep expanded activity and payload rendering lazy and bounded.
+
+Raw Events downloads are durable-only. Fetch the native server replay on demand,
+including failed turns, rather than retaining a second browser event collector.
+Include user input and requested/selected model metadata when available. Enforce
+the caller's run ownership and report expired or incomplete replay instead of
+presenting it as a complete export. Non-durable turns must not offer Raw Events.
 
 Local Phoenix is the preferred way to understand Mastra chat events, span timing, and latency. Read spans before adding logs or guessing from code.
 

@@ -9,6 +9,7 @@ const { values } = parseArgs({
     "base-path": { type: "string" },
     "file-storage-dir": { type: "string" },
     "postgres-connection-endpoint": { type: "string" },
+    "postgres-schema": { type: "string" },
   },
 });
 let deck = { id: "file-deck", title: "File storage" };

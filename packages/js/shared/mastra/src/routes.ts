@@ -22,6 +22,7 @@ export const MASTRA_ROUTES = {
   runs: "/runs",
   abort: "/abort",
   feedback: "/route/feedback",
+  approvalSummary: "/route/approval-summary",
   mlflowExperiment: "/route/mlflow-experiment",
   suggestions: "/suggestions",
   suggestionGeneration: "/suggestions/generate",

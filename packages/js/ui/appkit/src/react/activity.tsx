@@ -32,6 +32,10 @@ export interface ActivityItem {
   meta?: string;
   /** Ordered children, mounted only when their parent is open. */
   children?: readonly ActivityItem[];
+  /** Compute large child logs only when the row is opened. */
+  getChildren?: () => readonly ActivityItem[];
+  /** Issue count inside deferred children, for the collapsed summary. */
+  issueCount?: number;
   /** Expensive payload or domain-specific details, evaluated only on expansion. */
   renderDetails?: () => ReactNode;
 }
@@ -74,9 +78,23 @@ const isIssue = (item: ActivityItem): boolean =>
 
 const issueItems = (items: readonly ActivityItem[]): ActivityItem[] =>
   items.flatMap((item) => {
-    const children = issueItems(item.children ?? []);
+    const children = issueItems(item.children ?? item.getChildren?.() ?? []);
     return children.length ? children : isIssue(item) ? [item] : [];
   });
+
+const countIssues = (items: readonly ActivityItem[]): number =>
+  items.reduce(
+    (count, item) =>
+      count +
+      (item.children
+        ? countIssues(item.children) || Number(isIssue(item))
+        : item.getChildren
+          ? Math.max(item.issueCount ?? 0, Number(isIssue(item)))
+          : isIssue(item)
+            ? 1
+            : 0),
+    0,
+  );
 
 const StatusIcon = ({ status }: { status: ActivityStatus }) => {
   const Icon =
@@ -100,8 +118,8 @@ const StatusIcon = ({ status }: { status: ActivityStatus }) => {
 };
 
 function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean }) {
-  const [open, setOpen] = useState(expanded && item.kind !== "event");
-  const expandable = Boolean(item.children?.length || item.renderDetails);
+  const [open, setOpen] = useState(expanded && item.kind === "thought");
+  const expandable = Boolean(item.children?.length || item.getChildren || item.renderDetails);
   const header = (
     <>
       <StatusIcon status={item.status} />
@@ -136,8 +154,9 @@ function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean
 }
 
 function ActivityDetails({ item, expanded }: { item: ActivityItem; expanded: boolean }) {
-  if (!item.renderDetails && item.children?.length === 1) {
-    const child = item.children[0]!;
+  const children = item.children ?? item.getChildren?.();
+  if (!item.renderDetails && children?.length === 1 && !children[0]?.getChildren) {
+    const child = children[0]!;
     return (
       <>
         {isIssue(item) ? <p data-slot="activity-row-description">{item.title}</p> : null}
@@ -153,8 +172,8 @@ function ActivityDetails({ item, expanded }: { item: ActivityItem; expanded: boo
   return (
     <>
       {item.renderDetails?.()}
-      {item.children?.length ? <ActivityList items={item.children} expanded={expanded} /> : null}
-      {!item.renderDetails && !item.children?.length ? (
+      {children?.length ? <ActivityList items={children} expanded={expanded} /> : null}
+      {!item.renderDetails && !children?.length ? (
         <p data-slot="activity-row-description">{item.description ?? item.title}</p>
       ) : null}
     </>
@@ -163,7 +182,11 @@ function ActivityDetails({ item, expanded }: { item: ActivityItem; expanded: boo
 
 function ActivityList({ items, expanded }: { items: readonly ActivityItem[]; expanded: boolean }) {
   const [firstRevealed, setFirstRevealed] = useState<number | undefined>();
-  const start = Math.min(firstRevealed ?? Math.max(0, items.length - PAGE_SIZE), items.length);
+  const start = Math.min(
+    firstRevealed ?? Math.max(0, items.length - PAGE_SIZE),
+    Math.max(0, items.length - PAGE_SIZE),
+  );
+  const end = Math.min(start + PAGE_SIZE, items.length);
   return (
     <>
       {start > 0 ? (
@@ -178,10 +201,21 @@ function ActivityList({ items, expanded }: { items: readonly ActivityItem[]; exp
         </Button>
       ) : null}
       <ol data-slot="activity-list">
-        {items.slice(start).map((item) => (
+        {items.slice(start, end).map((item) => (
           <ActivityRow key={item.id} item={item} expanded={expanded} />
         ))}
       </ol>
+      {end < items.length ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-slot="activity-later"
+          onClick={() => setFirstRevealed(Math.min(items.length - PAGE_SIZE, start + PAGE_SIZE))}
+        >
+          Show {Math.min(PAGE_SIZE, items.length - end)} later
+        </Button>
+      ) : null}
     </>
   );
 }
@@ -203,20 +237,29 @@ export function Activity({
   const followRef = useRef(true);
   const previousHeightRef = useRef(0);
   const prependRef = useRef(false);
-  const issues = issueItems(items);
-  const visible = issuesOnly ? issues : items;
+  const issueCount = countIssues(items);
+  const visible = issuesOnly ? issueItems(items) : items;
   const singleItem = visible.length === 1 ? visible[0] : undefined;
   const expandable =
     items.length > 1 ||
-    Boolean(singleItem?.children?.length || singleItem?.renderDetails || progress);
+    Boolean(
+      singleItem?.children?.length ||
+      singleItem?.getChildren ||
+      singleItem?.renderDetails ||
+      progress,
+    );
   const expanded = expandable && (presentation !== "compact" || open);
   const thoughts = visible.filter((item) => item.kind === "thought");
   const calls = visible.filter((item) => item.kind !== "thought");
   const callCount = items.filter((item) => item.kind === "call").length;
   const thoughtCount = items.filter((item) => item.kind === "thought").length;
   const latestItem = items.at(-1);
-  const headline =
+  const latestHeadline =
     latestItem?.headline ?? (latestItem?.title !== label ? latestItem?.title : undefined);
+  const headline =
+    latestHeadline?.trim().toLocaleLowerCase() === label.trim().toLocaleLowerCase()
+      ? undefined
+      : latestHeadline;
   const counts = [
     callCount > 1 ? `${callCount} steps` : "",
     thoughtCount > 1 ? `${thoughtCount} thoughts` : "",
@@ -260,14 +303,14 @@ export function Activity({
         ) : null}
         {counts ? <span data-slot="activity-meta">{counts}</span> : null}
       </span>
-      {issues.length && !expanded ? (
+      {issueCount > 0 && !expanded ? (
         <span
           data-slot="activity-issue-count"
           role="img"
-          aria-label={`${issues.length} ${issues.length === 1 ? "issue" : "issues"}${status === "running" ? " · continuing" : ""}`}
+          aria-label={`${issueCount} ${issueCount === 1 ? "issue" : "issues"}${status === "running" ? " · continuing" : ""}`}
         >
           <AlertTriangle aria-hidden="true" />
-          {issues.length}
+          {issueCount}
         </span>
       ) : null}
       {presentation === "compact" && expandable ? (
@@ -327,7 +370,7 @@ export function Activity({
           )}
         </div>
       ) : null}
-      {expanded && issues.length ? (
+      {expanded && issueCount > 0 ? (
         <button
           type="button"
           data-slot="activity-issues"
@@ -339,7 +382,7 @@ export function Activity({
           }}
         >
           <AlertTriangle aria-hidden="true" />
-          {issues.length} {issues.length === 1 ? "issue" : "issues"}
+          {issueCount} {issueCount === 1 ? "issue" : "issues"}
           {status === "running" ? " · continuing" : ""}
           <span>{issuesOnly ? "Show all activity" : "Review"}</span>
         </button>
@@ -359,7 +402,7 @@ export function Activity({
             onClickCapture={(event) => {
               if (
                 event.target instanceof Element &&
-                event.target.closest('[data-slot="activity-earlier"]')
+                event.target.closest('[data-slot="activity-earlier"], [data-slot="activity-later"]')
               ) {
                 prependRef.current = true;
                 previousHeightRef.current = event.currentTarget.scrollHeight;
@@ -374,9 +417,7 @@ export function Activity({
             }}
           >
             <div key={`${presentation}:${issuesOnly}`}>
-              {issuesOnly ? (
-                <p data-slot="activity-section-label">Issues · {issues.length}</p>
-              ) : null}
+              {issuesOnly ? <p data-slot="activity-section-label">Issues · {issueCount}</p> : null}
               {singleItem ? (
                 <ActivityDetails item={singleItem} expanded={presentation === "expanded"} />
               ) : presentation === "separate" && !issuesOnly ? (

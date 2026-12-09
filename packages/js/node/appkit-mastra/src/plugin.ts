@@ -83,6 +83,8 @@ import {
   type StatementData,
   type FeedbackDestination,
   MastraFeedbackRequestSchema,
+  MastraApprovalSummaryRequestSchema,
+  MastraApprovalSummaryResponseSchema,
   MastraSuggestionGenerationRequestSchema,
   type MlflowFeedbackRequest,
   type GenieFeedbackRequest,
@@ -120,6 +122,7 @@ import {
   type BuiltAgents,
   type MastraOutputProcessorFactory,
 } from "./agents.ts";
+import { summarizeApproval } from "./approval-summary.ts";
 import { fetchChart } from "./chart.ts";
 import { agentChatRoutes } from "./chat.ts";
 import { attributedUserId, MASTRA_CONFIG_SCHEMA, type MastraPluginConfig } from "./config.ts";
@@ -498,11 +501,45 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
   override injectRoutes(router: IAppRouter): void {
     this.registerModelRoutes(router);
     this.registerEmbedRoutes(router);
+    this.registerApprovalSummaryRoute(router);
     this.registerSuggestionRoutes(router);
     this.registerGenieChatRoutes(router);
     this.registerFeedbackRoutes(router);
     this.registerMlflowExperimentRoute(router);
     this.registerAgentRoutes(router);
+  }
+
+  /** Register the model-backed fallback used when a tool has no display transform. */
+  private registerApprovalSummaryRoute(router: IAppRouter): void {
+    this.route(router, {
+      name: "approvalSummary",
+      method: "post",
+      path: MASTRA_ROUTES.approvalSummary,
+      handler: async (req, res) => {
+        const parsed = MastraApprovalSummaryRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({
+            error: "Approval request is invalid",
+            fields: invalidFields(parsed.error),
+          });
+          return;
+        }
+        const signal = responseAbortSignal(res);
+        try {
+          const summary = await this.scopedSelf(req).approvalSummary(
+            parsed.data.toolName,
+            parsed.data.input,
+            signal,
+          );
+          if (!signal.aborted) {
+            res.json(MastraApprovalSummaryResponseSchema.parse({ summary }));
+          }
+        } catch (error) {
+          this.logger.warn("approval-summary:error", { error: toError(error) });
+          if (!signal.aborted) res.status(502).json({ error: "Could not explain this request" });
+        }
+      },
+    });
   }
 
   /** Register model catalogue and per-agent default-model routes. */
@@ -1266,6 +1303,18 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       existingSuggestions: request.existingSuggestions,
       ...(request.instructions ? { instructions: request.instructions } : {}),
       requestContext,
+      ...(signal ? { abortSignal: signal } : {}),
+    });
+  }
+
+  /** Generate one grounded approval explanation through the shared fast model. */
+  private async approvalSummary(
+    toolName: string,
+    input: unknown,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    return summarizeApproval(this.config, toolName, input, {
+      requestContext: await createRequestContext(),
       ...(signal ? { abortSignal: signal } : {}),
     });
   }

@@ -15,9 +15,14 @@ import {
 } from "@dbx-tools/shared-mastra";
 import { handleChatStream, toAISdkStream } from "@mastra/ai-sdk";
 import type { Agent } from "@mastra/core/agent";
-import { isDurableAgent } from "@mastra/core/agent/durable";
+import { DurableStepIds, isDurableAgent } from "@mastra/core/agent/durable";
 import type { DurableAgent } from "@mastra/core/agent/durable";
-import type { RequestContext } from "@mastra/core/request-context";
+import type { Mastra } from "@mastra/core/mastra";
+import {
+  MASTRA_RESOURCE_ID_KEY,
+  MASTRA_THREAD_ID_KEY,
+  type RequestContext,
+} from "@mastra/core/request-context";
 import { registerApiRoute } from "@mastra/core/server";
 import type { DataChunkType, MastraStreamTransform } from "@mastra/core/stream";
 import { createUIMessageStreamResponse } from "ai";
@@ -217,7 +222,10 @@ interface DeferredChatStreamSource {
   detach?: () => void;
 }
 
-function deferredChatStream(open: () => Promise<DeferredChatStreamSource>): Response {
+function deferredChatStream(
+  open: () => Promise<DeferredChatStreamSource>,
+  options: { replay?: boolean } = {},
+): Response {
   let reader: ReturnType<ChatStream["getReader"]> | undefined;
   let detach: (() => void) | undefined;
   let settled = false;
@@ -244,7 +252,14 @@ function deferredChatStream(open: () => Promise<DeferredChatStreamSource>): Resp
           }
         } catch (error) {
           if (!settled) {
-            controller.enqueue({ type: "error", errorText: serializeChatStreamError(error) });
+            if (options.replay) {
+              controller.error(
+                new Error("The durable replay is incomplete or no longer available."),
+              );
+              settled = true;
+            } else {
+              controller.enqueue({ type: "error", errorText: serializeChatStreamError(error) });
+            }
           }
         } finally {
           const shouldClose = !settled;
@@ -298,6 +313,68 @@ async function observeBackgroundRun(agent: DurableAgent, runId: string) {
       throw new Error(`Run ${runId} is no longer available`);
     }),
   ]);
+}
+
+/** Replay one durable run from native server cache for an on-demand raw export. */
+async function replayBackgroundRun(agent: DurableAgent, runId: string) {
+  let unavailable = false;
+  const observed = await agent.observe(runId, {
+    closeOnSuspend: true,
+    idleTimeoutMs: CHAT_RUN_OBSERVE_IDLE_TIMEOUT_MS,
+    onError(event) {
+      // Native observation timeouts carry runDead, unlike persisted run errors.
+      // Preserve genuine failed-run events but never export an observer timeout
+      // as if it were part of the original turn.
+      if ("runDead" in event) unavailable = true;
+    },
+  });
+  return { ...observed, unavailable: () => unavailable };
+}
+
+/**
+ * Authorize native run observation against trusted routing, not a supplied run ID.
+ * The native observer checks agent identity but reuses the original run context.
+ * Read its existing registry/snapshot owners; never keep a parallel access cache.
+ */
+export async function backgroundRunAccess(
+  agent: DurableAgent,
+  mastra: Pick<Mastra, "getStorage">,
+  runId: string,
+  requestContext: RequestContext | undefined,
+): Promise<boolean> {
+  const scope = requestMemoryScope(requestContext);
+  if (!scope) return false;
+  const matches = (resource: unknown, thread: unknown) =>
+    resource === scope.resource && thread === scope.thread;
+  const entry = agent.runRegistry.get(runId);
+  if (entry?.requestContext) {
+    return matches(
+      entry.requestContext.get(MASTRA_RESOURCE_ID_KEY),
+      entry.requestContext.get(MASTRA_THREAD_ID_KEY),
+    );
+  }
+  const memory = agent.runRegistry.getMemoryInfo(runId);
+  if (memory?.resourceId && memory.threadId) return matches(memory.resourceId, memory.threadId);
+  const store = await mastra.getStorage()?.getStore("workflows");
+  for (const workflowName of [DurableStepIds.AGENTIC_LOOP, DurableStepIds.AGENTIC_EXECUTION]) {
+    const run = await store?.getWorkflowRunById({ runId, workflowName });
+    if (!run) continue;
+    const snapshot: unknown =
+      typeof run.snapshot === "string" ? JSON.parse(run.snapshot) : run.snapshot;
+    if (!isRecord(snapshot) || !isRecord(snapshot.context)) continue;
+    const input = snapshot.context.input;
+    if (
+      !isRecord(input) ||
+      input.__workflowKind !== "durable-agent" ||
+      input.agentId !== agent.id
+    ) {
+      continue;
+    }
+    const entries = input.requestContextEntries;
+    if (!isRecord(entries)) return false;
+    return matches(entries[MASTRA_RESOURCE_ID_KEY], entries[MASTRA_THREAD_ID_KEY]);
+  }
+  return false;
 }
 
 /** Client request cancellation is detached only for durable background agents. */
@@ -423,23 +500,46 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
             { status: 409 },
           );
         }
-        return deferredChatStream(async () => {
-          const observed = await observeBackgroundRun(agent, runId);
-          return {
-            stream: toAISdkStream(observed.output, {
-              from: "agent",
-              experimentalTransform: chatStreamTransforms(
-                runId,
-                Boolean(followUps && followUps.mode !== "genie"),
+        const snapshot = context.req.query("snapshot");
+        if (snapshot !== undefined && snapshot !== "1") {
+          return Response.json(
+            { error: 'Query parameter "snapshot" must be "1"' },
+            { status: 400 },
+          );
+        }
+        if (!(await backgroundRunAccess(agent, mastra, runId, context.get("requestContext")))) {
+          return Response.json({ error: "Run not found or no longer available" }, { status: 404 });
+        }
+        const observedSnapshot =
+          snapshot === "1" ? await replayBackgroundRun(agent, runId) : undefined;
+        return deferredChatStream(
+          async () => {
+            const observed = observedSnapshot ?? (await observeBackgroundRun(agent, runId));
+            return {
+              stream: toAISdkStream(observed.output, {
+                from: "agent",
+                experimentalTransform: chatStreamTransforms(
+                  runId,
+                  Boolean(followUps && followUps.mode !== "genie"),
+                ),
+                version: "v7",
+                sendReasoning,
+                sendSources: true,
+                onError: serializeChatStreamError,
+              }).pipeThrough(
+                new TransformStream({
+                  flush(controller) {
+                    if (observedSnapshot?.unavailable()) {
+                      controller.error(new Error("Durable replay is no longer available."));
+                    }
+                  },
+                }),
               ),
-              version: "v7",
-              sendReasoning,
-              sendSources: true,
-              onError: serializeChatStreamError,
-            }),
-            detach: observed.detach,
-          };
-        });
+              detach: observed.detach,
+            };
+          },
+          { replay: snapshot === "1" },
+        );
       },
     }),
     registerApiRoute(abortPath, {
@@ -455,6 +555,9 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
             { error: `Agent ${agentId} does not support background turns` },
             { status: 409 },
           );
+        }
+        if (!(await backgroundRunAccess(agent, mastra, runId, context.get("requestContext")))) {
+          return Response.json({ error: "Run not found or no longer available" }, { status: 404 });
         }
         return Response.json({ aborted: agent.abortRunStream(runId) });
       },

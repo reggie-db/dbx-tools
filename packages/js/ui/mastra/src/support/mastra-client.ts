@@ -8,6 +8,7 @@ import {
   type MastraFeedbackResponse,
   type MastraMlflowExperimentResponse,
   type MastraSuggestionGenerationRequest,
+  type MastraApprovalSummaryRequest,
   type StatementData,
   type FeedbackDestination,
   type DiagnosticOwner,
@@ -21,6 +22,8 @@ import {
   DefaultModelResponseSchema,
   MastraSuggestionsResponseSchema,
   MastraSuggestionGenerationRequestSchema,
+  MastraApprovalSummaryRequestSchema,
+  MastraApprovalSummaryResponseSchema,
   ChartSchema,
   StatementDataSchema,
   type GenieVisualizationEmbed,
@@ -289,6 +292,8 @@ export class MastraPluginClient extends MastraClient {
     runId: string;
     threadId?: string;
     model?: string;
+    /** Read a bounded snapshot of native durable replay, including completed runs. */
+    snapshot?: boolean;
     signal?: AbortSignal;
   }): Promise<MastraStreamResponse> {
     return this.#uiReconnect({
@@ -296,7 +301,7 @@ export class MastraPluginClient extends MastraClient {
         params.agentId,
         MASTRA_ROUTES.runs,
         params.runId,
-      )}`,
+      )}${params.snapshot ? "?snapshot=1" : ""}`,
       chatId: params.runId,
       routing: params,
       signal: params.signal,
@@ -478,6 +483,21 @@ export class MastraPluginClient extends MastraClient {
       { body, ...(signal ? { signal } : {}) },
     );
     return payload.questions;
+  }
+
+  /** Explain a raw approval request through the plugin's shared fast model. */
+  async summarizeApproval(
+    request: MastraApprovalSummaryRequest,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const body = MastraApprovalSummaryRequestSchema.parse(request);
+    const payload = await this.#mutateJson(
+      `${this.basePath}${MASTRA_ROUTES.approvalSummary}`,
+      "POST",
+      MastraApprovalSummaryResponseSchema,
+      { body, ...(signal ? { signal } : {}) },
+    );
+    return payload.summary;
   }
 
   /** Fetch one page from Mastra's native resource-scoped memory route. */

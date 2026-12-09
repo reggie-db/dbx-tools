@@ -3,9 +3,41 @@ import { describe, it } from "node:test";
 import type { UIMessage } from "ai";
 
 import { messageText } from "../src/support/export.ts";
-import { messageTextFromParts } from "../src/support/message-text.ts";
+import { assistantTextSections, messageTextFromParts } from "../src/support/message-text.ts";
 
 describe("message text", () => {
+  it("keeps ordinary final text as an answer without guessing from wording", () => {
+    assert.deepEqual(assistantTextSections([{ type: "text", text: "I'll look up the deck." }]), {
+      answer: "I'll look up the deck.",
+      commentary: "",
+    });
+  });
+
+  it("separates pre-tool commentary from the answer and preserves commentary boundaries", () => {
+    const tool = (id: string): UIMessage["parts"][number] => ({
+      type: "dynamic-tool",
+      toolCallId: id,
+      toolName: "read_deck",
+      state: "output-available",
+      input: {},
+      output: {},
+    });
+    assert.deepEqual(
+      assistantTextSections([
+        { type: "text", text: "I'll look up the deck." },
+        tool("first"),
+        { type: "reasoning", text: "Native reasoning stays separate." },
+        { type: "text", text: "The deck has 48 slides. I'll pull the text." },
+        tool("second"),
+        { type: "text", text: "Here is the summary." },
+      ]),
+      {
+        answer: "Here is the summary.",
+        commentary: "I'll look up the deck.\n\nThe deck has 48 slides. I'll pull the text.",
+      },
+    );
+  });
+
   it("concatenates adjacent text parts exactly", () => {
     const parts: UIMessage["parts"] = [
       { type: "text", text: "store." },

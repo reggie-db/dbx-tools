@@ -625,6 +625,7 @@ export async function buildModel(
       selection: source,
     };
   }
+  if (requested) route = { ...route, requestedModel: requested };
   const catalog = (await loadEndpoints()).find((endpoint) => endpoint.name === modelId)?.catalog;
   if (catalog) route = { ...route, catalog };
   context.set(MASTRA_RESOLVED_MODEL_KEY, modelId);

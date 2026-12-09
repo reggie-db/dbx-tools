@@ -50,6 +50,8 @@ export const MASTRA_MODEL_ROUTE_KEY = "mastra__model_route";
 
 /** In-process model selection metadata retained until the Mastra turn finishes. */
 export interface MastraModelRoute {
+  /** Requested model or virtual route before concrete resolution, when configured. */
+  requestedModel?: string;
   /** Concrete serving endpoint selected for the turn. */
   model: string;
   /** Policy branch that selected the concrete endpoint. */

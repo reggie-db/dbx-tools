@@ -36,12 +36,30 @@ export function AssistantActivity({
         description: item.data.detail,
       };
     }
+    if (item.type === "progress") {
+      return {
+        id: item.key,
+        kind: "event",
+        title: "Progress update",
+        status: "complete",
+        headline: item.text,
+        renderDetails: () => (
+          <div className="border-l-2 border-border pl-3 text-muted-foreground italic">
+            <ToolMarkdown>{item.text}</ToolMarkdown>
+          </div>
+        ),
+      };
+    }
     return {
       id: item.key,
       kind: "thought",
-      title: "Thoughts",
+      title: "Reasoning",
       status: "complete",
-      renderDetails: () => <ToolMarkdown>{item.text}</ToolMarkdown>,
+      renderDetails: () => (
+        <div className="border-l-2 border-border pl-3 text-muted-foreground italic">
+          <ToolMarkdown>{item.text}</ToolMarkdown>
+        </div>
+      ),
     };
   });
   const latestRunning = [...activity].reverse().find((item) => item.status === "running");

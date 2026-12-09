@@ -38,7 +38,7 @@ describe("Activity", () => {
       );
       const icons = html.match(/<svg\b[^>]*data-slot="activity-icon"[^>]*>/g) ?? [];
       const running = icons.filter((icon) => icon.includes('data-status="running"'));
-      assert.equal(running.length, presentation === "expanded" ? 4 : 3);
+      assert.equal(running.length, 3);
       for (const icon of running) {
         assert.match(icon, /lucide-loader-circle/);
         assert.match(icon, /data-spinning="true"/);
@@ -46,12 +46,7 @@ describe("Activity", () => {
       for (const icon of icons.filter((icon) => !running.includes(icon))) {
         assert.doesNotMatch(icon, /data-spinning|lucide-loader-circle/);
       }
-      if (presentation === "expanded") {
-        assert.match(
-          icons.find((icon) => icon.includes('data-status="pending"')) ?? "",
-          /lucide-circle/,
-        );
-      }
+      assert.doesNotMatch(html, />Queued</);
     });
   }
 
@@ -99,6 +94,67 @@ describe("Activity", () => {
     assert.doesNotMatch(html, />Event 959</);
     assert.equal((html.match(/data-slot="activity-item"/g) ?? []).length, 40);
     assert.doesNotMatch(html, /<button[^>]*data-slot="activity-summary"/);
+  });
+
+  it("defers large child logs and counts nested issues without mounting rows", () => {
+    let enumerations = 0;
+    const html = renderToStaticMarkup(
+      createElement(Activity, {
+        items: [
+          {
+            id: "call",
+            kind: "call",
+            title: "Fetch",
+            status: "running",
+            getChildren: () => {
+              enumerations += 1;
+              return events(50_000);
+            },
+            issueCount: 2,
+          },
+        ],
+        status: "running",
+        label: "Fetching",
+        presentation: "compact",
+      }),
+    );
+    assert.equal(enumerations, 0);
+    assert.match(html, /2 issues · continuing/);
+    assert.doesNotMatch(html, /Event 49999/);
+  });
+
+  it("does not eagerly open a deferred child event log in an expanded activity", () => {
+    let enumerations = 0;
+    const html = renderToStaticMarkup(
+      createElement(Activity, {
+        items: [
+          {
+            id: "call",
+            kind: "call",
+            title: "Fetch",
+            status: "complete",
+            getChildren: () => [
+              {
+                id: "log",
+                kind: "event",
+                title: "Events",
+                status: "complete",
+                getChildren: () => {
+                  enumerations += 1;
+                  return events(100_000);
+                },
+              },
+            ],
+          },
+        ],
+        status: "complete",
+        label: "Fetch",
+        presentation: "expanded",
+      }),
+    );
+    assert.equal(enumerations, 0);
+    assert.match(html, />Events/);
+    assert.doesNotMatch(html, /Event 99999/);
   });
 
   it("shows continuous progress only for a known total", () => {

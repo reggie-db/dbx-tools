@@ -5,9 +5,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
+  boundedToolPayload,
   toolActivityItem,
   formatRawToolPayload,
   humanizeToolName,
+  progressEventLabel,
   structuredToolPayload,
   toolInputPresentation,
   toolOutputPresentation,
@@ -41,7 +43,8 @@ describe("tool activity adapter", () => {
     assert.equal(item.title, "Search 99");
     assert.equal(item.headline, "Search 99");
     assert.equal(item.description, "What changed?");
-    assert.equal(item.children?.[0]?.children?.length, 101);
+    assert.equal(item.children, undefined);
+    assert.equal(item.getChildren?.()[0]?.getChildren?.().length, 101);
   });
 
   it("keeps failed call status and lazy full payload details", () => {
@@ -53,6 +56,51 @@ describe("tool activity adapter", () => {
     });
     assert.equal(item.status, "error");
     assert.equal(typeof item.renderDetails, "function");
+  });
+});
+
+describe("bounded tool display", () => {
+  it("uses producer-authored event text for labels, bounded for long text", () => {
+    assert.equal(
+      progressEventLabel({
+        type: "tool_status",
+        status: "running",
+        message: "Reading the deck",
+      }),
+      "Reading the deck",
+    );
+    assert.equal(
+      progressEventLabel({ type: "started", spaceId: "x", content: "a".repeat(1_000) }).length,
+      120,
+    );
+    assert.equal(progressEventLabel({ type: "rows", space_id: "x", row_count: 7 }), "Rows");
+  });
+
+  it("bounds nested objects and strings before constructing a record table", () => {
+    const data = {
+      rows: Array.from({ length: 10_000 }, (_, i) => ({ index: i, payload: "x".repeat(20_000) })),
+    };
+    const preview = boundedToolPayload(data);
+    assert.equal(preview.truncated, true);
+    assert.ok(JSON.stringify(preview.value).length < 20_000);
+    assert.deepEqual(data.rows.at(-1), { index: 9_999, payload: "x".repeat(20_000) });
+  });
+
+  it("does not construct event rows before the event log is opened", () => {
+    const item = toolActivityItem({
+      id: "large",
+      toolName: "web_search",
+      status: "done",
+      progress: Array.from({ length: 100_000 }, (_, index) => ({
+        type: "tool_status" as const,
+        status: "result",
+        message: `Result ${index}`,
+      })),
+    });
+    const log = item.getChildren?.()[0];
+    assert.equal(log?.meta, "100000");
+    assert.equal(log?.children, undefined);
+    assert.equal(log?.getChildren?.().length, 100_000);
   });
 });
 
@@ -199,6 +247,12 @@ describe("skill tool labels", () => {
   it("drops the Mastra workspace prefix from command and file tools", () => {
     assert.equal(humanizeToolName("mastra_workspace_execute_command"), "Execute Command");
     assert.equal(humanizeToolName("mastra_workspace_read_file"), "Read File");
+  });
+
+  it("collapses repeated provider and tool labels without a service-specific map", () => {
+    assert.equal(humanizeToolName("web-search__web_search"), "Web Search");
+    assert.equal(humanizeToolName("slides__slides_deck_list"), "Slides Deck List");
+    assert.equal(humanizeToolName("generator__generate_brand"), "Generator Generate Brand");
   });
 });
 

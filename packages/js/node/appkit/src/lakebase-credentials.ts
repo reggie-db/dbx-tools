@@ -17,7 +17,11 @@ import { log } from "@dbx-tools/shared-core";
 import { runAsServicePrincipal } from "./identity.ts";
 
 type CredentialPlugins = [ReturnType<typeof server>, ReturnType<typeof lakebase>];
-type CredentialApp = Pick<AppKitApi<CredentialPlugins>, "server" | "lakebase">;
+type CredentialApi = AppKitApi<CredentialPlugins>;
+type CredentialApp = {
+  readonly server: Pick<CredentialApi["server"], "extend" | "getServer">;
+  readonly lakebase: Pick<CredentialApi["lakebase"], "pool" | "getPgConfig">;
+};
 type Authorization = ReturnType<typeof listenerAccess>;
 type Connection = Omit<Parameters<typeof connectionUri>[0], "password">;
 
@@ -44,6 +48,16 @@ export interface LakebaseConnectionEndpoint {
   getUrl(): URL;
   /** Revoke this handle's token, including pending credential deliveries. */
   revoke(): void;
+}
+
+/**
+ * Install the native broker route before the HTTP listener starts, without
+ * authorizing a consumer or minting a token. Lazy sidecars can then prepare
+ * their storage and call `createConnectionEndpoint` after the server listens.
+ */
+export function prepareConnectionEndpoint(app: CredentialApp): void {
+  const broker = credentialBroker(app);
+  registerCredentialRoute(app, broker);
 }
 
 /**

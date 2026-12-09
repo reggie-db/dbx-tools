@@ -6,6 +6,7 @@ import {
   SLIDES_CONNECTION_TOKEN_ENV,
   SLIDES_CONNECTION_ENV,
   SLIDES_FILE_STORAGE_ENV,
+  SLIDES_POSTGRES_SCHEMA_ENV,
   SlidesSidecarOptionsSchema,
   slidesServiceHealthUrl,
   type SlidesSidecarOptions,
@@ -47,6 +48,7 @@ export async function createSlidesSidecar(
     env[SLIDES_CONNECTION_TOKEN_ENV] = options.bearerToken;
   }
   delete env[SLIDES_FILE_STORAGE_ENV];
+  delete env[SLIDES_POSTGRES_SCHEMA_ENV];
   const controller = new AbortController();
   const signal = AbortSignal.any([options.signal, controller.signal]);
   let child: ChildProcessResult | undefined;
@@ -63,7 +65,12 @@ export async function createSlidesSidecar(
         "--base-path",
         options.serviceUrl.pathname.replace(/\/$/, ""),
         ...(options.connectionEndpoint
-          ? ["--postgres-connection-endpoint", options.connectionEndpoint.href]
+          ? [
+              "--postgres-connection-endpoint",
+              options.connectionEndpoint.href,
+              "--postgres-schema",
+              parsed.postgresSchema,
+            ]
           : [
               "--file-storage-dir",
               parsed.fileStorageDir ?? join(process.cwd(), ".dbx-tools", "slides"),

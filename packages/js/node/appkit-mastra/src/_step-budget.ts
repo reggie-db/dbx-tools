@@ -3,13 +3,16 @@
  *
  * @module
  */
+import { randomUUID } from "node:crypto";
 import {
   invokeAiDecide,
   normalizeModelContext,
   truncateModelText,
 } from "@dbx-tools/appkit-model-gateway";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
+import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import type { AgentExecutionOptions } from "@mastra/core/agent";
+import type { ProcessorStreamWriter } from "@mastra/core/processors";
 import { z } from "zod";
 
 import { withMastraSpan } from "./_telemetry.ts";
@@ -128,6 +131,8 @@ export async function stepBudgetOptions(
 
   let originalRequest = "";
   let signal: AbortSignal | undefined;
+  let writer: ProcessorStreamWriter | undefined;
+  const checkScope = randomUUID();
   let nextCheck = maxSteps;
   let stopped = false;
   // Mastra can evaluate a condition more than once for an iteration. Reuse its decision.
@@ -138,10 +143,25 @@ export async function stepBudgetOptions(
     const completedSteps = steps.filter((step) => String(step.finishReason) !== "retry");
     if (completedSteps.length < nextCheck) return false;
     pending ??= (async () => {
+      const id = `progress-check-${checkScope}-${completedSteps.length}`;
+      const emit = async (status: AgentStatusPartData["status"], detail: string) => {
+        try {
+          await writer?.custom({
+            type: AGENT_STATUS_PART_TYPE,
+            data: { id, label: "Checking agent progress", status, detail },
+          });
+        } catch (error) {
+          logger.debug("could not stream agent progress status", { error: toError(error) });
+        }
+      };
       try {
         if (!originalRequest) return (stopped = true);
+        await emit("running", `ai_decide is reviewing work after ${completedSteps.length} steps`);
         const history = await progressHistory(completedSteps);
-        if (signal?.aborted) return (stopped = true);
+        if (signal?.aborted) {
+          await emit("cancelled", "Progress check cancelled");
+          return (stopped = true);
+        }
         const value = await withMastraSpan(
           "mastra.agent.progress_check",
           { "appkit.mastra.steps": completedSteps.length },
@@ -179,10 +199,26 @@ export async function stepBudgetOptions(
           signal?.aborted === true ||
           ProgressResponseSchema.parse(value).response.answers.progress.choice === "stop";
         nextCheck = completedSteps.length + interval;
+        if (signal?.aborted) {
+          await emit("cancelled", "Progress check cancelled");
+        } else {
+          await emit(
+            "complete",
+            stopped
+              ? `ai_decide stopped work after ${completedSteps.length} steps`
+              : `ai_decide allowed ${interval} more steps`,
+          );
+        }
         logger.info("agent progress checked", { steps: completedSteps.length, stopped });
         return stopped;
       } catch (error) {
         stopped = true;
+        await emit(
+          signal?.aborted ? "cancelled" : "error",
+          signal?.aborted
+            ? "Progress check cancelled"
+            : `Progress check failed after ${completedSteps.length} steps`,
+        );
         logger.warn("agent progress check failed; stopping further steps", {
           steps: completedSteps.length,
           error: toError(error),
@@ -196,8 +232,9 @@ export async function stepBudgetOptions(
   };
   return {
     stopWhen,
-    async prepareStep({ messageList, abortSignal }) {
+    async prepareStep({ messageList, abortSignal, writer: streamWriter }) {
       signal = abortSignal;
+      writer = streamWriter;
       if (!originalRequest) {
         const input = messageList.get.input.aiV5
           .model()

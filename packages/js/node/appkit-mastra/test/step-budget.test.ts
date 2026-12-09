@@ -3,7 +3,9 @@ import { after, afterEach, before, describe, it, mock } from "node:test";
 import { ServiceContext, type WorkspaceClient } from "@databricks/appkit";
 import { countModelTokens } from "@dbx-tools/appkit-model-gateway";
 import { log } from "@dbx-tools/shared-core";
+import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import { MessageList, type AgentExecutionOptions } from "@mastra/core/agent";
+import { isDurableAgent } from "@mastra/core/agent/durable";
 import { Mastra } from "@mastra/core/mastra";
 import { RequestContext } from "@mastra/core/request-context";
 import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
@@ -89,6 +91,7 @@ async function prepare(
   options: BudgetOptions,
   text = "Finish the requested analysis.",
   signal?: AbortSignal,
+  updates?: AgentStatusPartData[],
 ) {
   const messageList = new MessageList();
   messageList.add({ role: "user", content: text }, "input");
@@ -103,6 +106,17 @@ async function prepare(
     retryCount: 0,
     model: new MastraLanguageModelV2Mock({}),
     abortSignal: signal,
+    ...(updates
+      ? {
+          writer: {
+            custom: async (part) => {
+              assert.equal(part.type, AGENT_STATUS_PART_TYPE);
+              assert.ok("data" in part);
+              updates.push(part.data as AgentStatusPartData);
+            },
+          },
+        }
+      : {}),
     abort: () => {
       throw new Error("Unexpected abort");
     },
@@ -203,6 +217,21 @@ describe("agent progress checkpoints", () => {
     assert.equal(requests[0]?.state.original_request, "Finish the requested analysis.");
     assert.equal(requests[0]?.state.total_elapsed_ms, 1_500);
     assert.match(requests[0]!.state.recent_history, /inspect: Found 3 records/);
+  });
+
+  it("emits one lifecycle status per decision with stable run-scoped identity", async () => {
+    serviceClient();
+    decide(() => answer("continue"));
+    const updates: AgentStatusPartData[] = [];
+    const options = await stepBudgetOptions({ agentMaxStepsCheck: true }, 1);
+    await prepare(options, "Finish the analysis.", undefined, updates);
+    assert.equal(await stopped(options, 1), false);
+    assert.deepEqual(
+      updates.map(({ status }) => status),
+      ["running", "complete"],
+    );
+    assert.equal(updates[0]?.id, updates[1]?.id);
+    assert.match(updates[0]?.label ?? "", /progress/i);
   });
 
   it("does not count processor retries or share budgets between concurrent turns", async () => {
@@ -446,8 +475,10 @@ describe("native Mastra continuation", () => {
           requestContext,
           ...(scenario.callLimit ? { maxSteps: scenario.callLimit } : {}),
         });
+        const streamed: unknown[] = [];
         for await (const chunk of result.fullStream) {
           assert.notEqual(chunk.type, "error", JSON.stringify(chunk));
+          if (String(chunk.type) === AGENT_STATUS_PART_TYPE) streamed.push(chunk);
         }
         assert.equal(modelSteps, scenario.expectedSteps);
         assert.deepEqual(
@@ -457,6 +488,16 @@ describe("native Mastra continuation", () => {
         if (requests.length) {
           assert.equal(requests[0]?.state.original_request, "Complete the inspection.");
           assert.match(requests[0]!.state.recent_history, /Verified another result/);
+          assert.ok(streamed.length > 0, "Progress status reaches the native stream");
+          if (isDurableAgent(agent)) {
+            const replay = await agent.observe(result.runId, { closeOnSuspend: true });
+            const replayed: unknown[] = [];
+            for await (const chunk of replay.output.fullStream) {
+              if (String(chunk.type) === AGENT_STATUS_PART_TYPE) replayed.push(chunk);
+            }
+            replay.detach();
+            assert.ok(replayed.length > 0, "Progress status remains in native durable replay");
+          }
         }
       });
     }

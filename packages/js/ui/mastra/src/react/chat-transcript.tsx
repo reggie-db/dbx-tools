@@ -12,12 +12,24 @@ import {
 } from "@databricks/appkit-ui/react";
 import { errorMessage } from "@dbx-tools/shared-core";
 import { AGENT_STATUS_PART_TYPE, AgentStatusPartDataSchema } from "@dbx-tools/shared-mastra";
+import { IconTooltipButton } from "@dbx-tools/ui/react";
 import { isToolUIPart } from "ai";
-import { ArrowDownIcon, MessageSquareIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  FileJsonIcon,
+  MessageSquareIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AssistantActivity } from "./assistant-activity.tsx";
-import { AssistantBubble, UserBubble, assistantTurnActivities } from "./bubbles.tsx";
+import {
+  AssistantBubble,
+  UserBubble,
+  assistantTurnActivities,
+  assistantTurnAnswerStarts,
+} from "./bubbles.tsx";
 import { messageFeedbackDestinations, mlflowTraceUrl } from "./chat-feedback.ts";
 import { selectedModelActivity } from "./selected-model-pill.tsx";
 import { SuggestionPills } from "./suggestion-pills.tsx";
@@ -224,10 +236,14 @@ type ChatTranscriptProps = {
   isLoadingMore: NonNullable<ChatViewProps["isLoadingMore"]>;
   isLoadingHistory: NonNullable<ChatViewProps["isLoadingHistory"]>;
   onResolveToolApproval: ChatViewProps["onResolveToolApproval"];
+  summarizeApproval?: ChatViewProps["summarizeApproval"];
   pendingApprovalsByMessage: NonNullable<ChatViewProps["pendingApprovalsByMessage"]>;
   onExportMessage: ChatViewProps["onExportMessage"];
   onExportRawEvents?: ChatViewProps["onExportRawEvents"];
-  rawEventsByMessage?: ChatViewProps["rawEventsByMessage"];
+  canExportRawEvents?: ChatViewProps["canExportRawEvents"];
+  onExportFailedTurnRawEvents?: ChatViewProps["onExportFailedTurnRawEvents"];
+  rawEventsExportError?: ChatViewProps["rawEventsExportError"];
+  rawEventsExporting?: ChatViewProps["rawEventsExporting"];
   feedbackByMessage: NonNullable<ChatViewProps["feedbackByMessage"]>;
   feedbackModes: NonNullable<ChatViewProps["feedbackModes"]>;
   onFeedback: ChatViewProps["onFeedback"];
@@ -254,10 +270,14 @@ export const ChatTranscript = ({
   isLoadingMore,
   isLoadingHistory,
   onResolveToolApproval,
+  summarizeApproval,
   pendingApprovalsByMessage,
   onExportMessage,
   onExportRawEvents,
-  rawEventsByMessage = {},
+  canExportRawEvents,
+  onExportFailedTurnRawEvents,
+  rawEventsExportError,
+  rawEventsExporting = false,
   feedbackByMessage,
   feedbackModes,
   onFeedback,
@@ -272,6 +292,7 @@ export const ChatTranscript = ({
     pendingApprovalsByMessage,
     status,
   );
+  const answerStarts = assistantTurnAnswerStarts(messages);
   const activeTurnHasActivity =
     activeAssistantIndex !== -1 && Boolean([...turnActivities.values()].at(-1)?.length);
   const showWaitingIndicator = isActiveChatStatus(status) && activeAssistantIndex === -1;
@@ -438,8 +459,10 @@ export const ChatTranscript = ({
                           />
                         ) : null
                       }
+                      answerStartIndex={answerStarts.get(message.id)}
                       regenerate={regenerate}
                       onResolveToolApproval={onResolveToolApproval}
+                      summarizeApproval={summarizeApproval}
                       externalApprovals={pendingApprovalsByMessage[message.id]}
                       selectedModelActivity={selectedActivity}
                       selectedModelActive={
@@ -450,7 +473,7 @@ export const ChatTranscript = ({
                       {...(onExportMessage
                         ? { onExport: (format) => onExportMessage(message, format) }
                         : {})}
-                      {...(onExportRawEvents && rawEventsByMessage[message.id]?.length
+                      {...(onExportRawEvents && canExportRawEvents?.(message)
                         ? { onExportRawEvents: () => onExportRawEvents(message) }
                         : {})}
                       {...(onFeedback && feedbackDestinations.length > 0
@@ -492,19 +515,40 @@ export const ChatTranscript = ({
                         : "The assistant ran into an error. Please try again."}
                     </AlertDescription>
                   </Alert>
-                  {regenerate && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={regenerate}
-                      className="gap-1.5"
-                    >
-                      <RefreshCwIcon className="size-3" />
-                      Retry
-                    </Button>
-                  )}
+                  <div className="flex min-h-7 items-center gap-1">
+                    {regenerate && (
+                      <IconTooltipButton
+                        tooltip="Retry"
+                        aria-label="Retry response"
+                        onClick={regenerate}
+                      >
+                        <RefreshCwIcon className="size-3" />
+                      </IconTooltipButton>
+                    )}
+                    {onExportFailedTurnRawEvents && activeAssistantIndex === -1 && (
+                      <IconTooltipButton
+                        tooltip={rawEventsExporting ? "Downloading events..." : "Raw Events"}
+                        aria-label="Export Raw Events"
+                        disabled={rawEventsExporting}
+                        onClick={() => void onExportFailedTurnRawEvents()}
+                      >
+                        {rawEventsExporting ? (
+                          <Spinner className="size-3" />
+                        ) : (
+                          <FileJsonIcon className="size-3" />
+                        )}
+                      </IconTooltipButton>
+                    )}
+                  </div>
                 </div>
+              )}
+              {rawEventsExportError && (
+                <Alert variant="destructive">
+                  <TriangleAlertIcon className="size-4" />
+                  <AlertDescription>
+                    Raw Events export failed: {rawEventsExportError}
+                  </AlertDescription>
+                </Alert>
               )}
             </>
           )}
