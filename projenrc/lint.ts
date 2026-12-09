@@ -19,7 +19,7 @@ const FORMAT_PATHS = [
 /** Configure repository lint and format checks over explicit source roots. */
 export function configureLint(root: projectJs.DBXToolsNodeProject): void {
   const eslint = javascript.Eslint.of(root)!;
-  eslint.eslintTask.env("NODE_OPTIONS", "--max-old-space-size=8192");
+  eslint.eslintTask.env("NODE_OPTIONS", "--max-old-space-size=12288");
   eslint.addLintPattern(".projenrc.ts");
   eslint.addLintPattern("projenrc");
 

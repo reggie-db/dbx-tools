@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/tunnel";
-export const PACKAGE_VERSION = "0.11.41";
+export const PACKAGE_VERSION = "0.11.42";
 export * as allowlist from "./src/allowlist.ts";
 export * as auth from "./src/auth.ts";
 export * as clients from "./src/clients.ts";
