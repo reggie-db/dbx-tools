@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:net";
 import { describe, it } from "node:test";
-import { freePort, portFree, waitForPortFree } from "../src/dev-watch-ports.ts";
-import { reserveDevAppKitPorts } from "../tasks/dev-watch.ts";
+import { freePort, portFree, waitForPortFree } from "../src/watch/ports.ts";
+import { reserveDevAppKitPorts } from "../src/watch/supervisor.ts";
 
 const BASE = 19_910;
 

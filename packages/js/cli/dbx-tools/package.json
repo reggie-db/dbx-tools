@@ -28,6 +28,7 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@types/bun": "1.4.5",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "@types/semver": "catalog:",
@@ -50,6 +51,7 @@
     "@dbx-tools/cli-service": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/databricks": "workspace:*",
+    "@dbx-tools/dev": "workspace:*",
     "@dbx-tools/email": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
@@ -108,6 +110,10 @@
         "types": "./lib/index.brand.d.ts",
         "default": "./lib/index.brand.js"
       },
+      "./dev": {
+        "types": "./lib/index.dev.d.ts",
+        "default": "./lib/index.dev.js"
+      },
       "./genie-code": {
         "types": "./lib/index.genie-code.d.ts",
         "default": "./lib/index.genie-code.js"
@@ -131,7 +137,7 @@
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.54",
+  "version": "0.11.55",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [
@@ -145,6 +151,7 @@
     "./auth": "./index.auth.ts",
     "./auth-proxy": "./index.auth-proxy.ts",
     "./brand": "./index.brand.ts",
+    "./dev": "./index.dev.ts",
     "./genie-code": "./index.genie-code.ts",
     "./graphiti": "./index.graphiti.ts",
     "./lakebase-proxy": "./index.lakebase-proxy.ts",

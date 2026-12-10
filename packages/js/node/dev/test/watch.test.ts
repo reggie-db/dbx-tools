@@ -6,15 +6,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { bunExecutable, spawn } from "@dbx-tools/core";
-import { classifyDevWatchChange, commandEntryFile } from "../src/dev-watch-graph.ts";
-import { loadDevServices, parseDevServiceSelection } from "../src/dev-watch-services.ts";
+import { classifyDevWatchChange, commandEntryFile } from "../src/watch/graph.ts";
+import { loadDevServices, parseDevServiceSelection } from "../src/watch/services.ts";
 import {
   DEV_RESTART_DEBOUNCE_MS,
   DEV_RESTART_KEY,
   DEV_WATCH_GENERATED_IGNORES,
-} from "../src/dev-watch.ts";
-import { DBXToolsNodeProject } from "../src/project-js.ts";
-import { writeAppFixture } from "./fixtures/dev-watch-app.ts";
+} from "../src/watch/constants.ts";
+import { writeAppFixture } from "./dev-watch-app.ts";
 import {
   devWatchDirectories,
   devWatchServerGraph,
@@ -24,7 +23,7 @@ import {
   parseWatchGlobOptions,
   reserveDevAppKitPorts,
   serializedWatchGlobArgs,
-} from "../tasks/dev-watch.ts";
+} from "../src/watch/supervisor.ts";
 
 describe("development command watcher", () => {
   it("parses watcher flags before the pass-through command", () => {
@@ -265,7 +264,7 @@ setInterval(()=>{},1000);
     const watcher = spawn(
       bunExecutable(),
       [
-        resolve(import.meta.dirname, "../tasks/dev-watch.ts"),
+        resolve(import.meta.dirname, "../src/watch/supervisor.ts"),
         "--debounce-ms",
         "0",
         "--watch-backend",
@@ -313,28 +312,6 @@ setInterval(()=>{},1000);
     }
   });
 
-  it("generates the argv-safe root task with argument forwarding", () => {
-    process.env.PROJEN_DISABLE_POST = "1";
-    const outdir = mkdtempSync(join(tmpdir(), "dev-watch-task-"));
-    try {
-      const root = new DBXToolsNodeProject({
-        name: "dev-watch-fixture",
-        outdir,
-        defaultTagMixins: false,
-      });
-      root.synth();
-
-      const tasks = JSON.parse(readFileSync(join(outdir, ".projen/tasks.json"), "utf8")) as {
-        tasks: Record<string, { steps?: Array<{ execArgs?: string[]; receiveArgs?: boolean }> }>;
-      };
-      assert.deepEqual(tasks.tasks["dev:watch"]?.steps?.[0], {
-        execArgs: ["bun", "node_modules/@dbx-tools/projen/tasks/dev-watch.ts"],
-        receiveArgs: true,
-      });
-    } finally {
-      rmSync(outdir, { recursive: true, force: true });
-    }
-  });
 });
 
 describe("development services", () => {

@@ -31,7 +31,7 @@ import {
 } from "./dev-loop.ts";
 
 const CLIENT_ID = "virtual:dbx-tools/dev-loop-client";
-const CLIENT_FILE = fileURLToPath(new URL("./_dev-loop-client.ts", import.meta.url));
+const CLIENT_FILE = fileURLToPath(new URL("./_client.ts", import.meta.url));
 
 /** Create the dev-loop status plugin for an AppKit client Vite config. */
 export function devLoopPlugin(): Plugin {

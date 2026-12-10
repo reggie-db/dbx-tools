@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { serializeArgs } from "@dbx-tools/cli-args";
+import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   onParentExit,
   PARENT_TERMINATION_SIGNALS,
@@ -24,9 +24,8 @@ import {
 } from "@dbx-tools/core";
 import { watchFiles } from "@dbx-tools/path";
 import { log, sleep, toError } from "@dbx-tools/shared-core";
-import { CommanderError } from "commander";
+import { Command, CommanderError } from "commander";
 import { z } from "zod";
-import { parsedTaskOptions, runTaskMain, taskCommand, taskPositionals } from "./cli.ts";
 import {
   DEV_LOOP_APPLY_FILE,
   DEV_LOOP_HMR_PORT_ENV,
@@ -34,16 +33,16 @@ import {
   DEV_LOOP_STATE_FILE,
   type DevLoopPhase,
   type DevLoopState,
-} from "../src/dev-loop.ts";
+} from "./dev-loop.ts";
 import {
   classifyDevWatchChange,
   commandEntryFile,
   RUNTIME_LOADED_FILES,
   serverModuleGraph,
   type ServerModuleGraph,
-} from "../src/dev-watch-graph.ts";
-import { freePort, waitForPortFree } from "../src/dev-watch-ports.ts";
-import { loadDevServices } from "../src/dev-watch-services.ts";
+} from "./graph.ts";
+import { freePort, waitForPortFree } from "./ports.ts";
+import { loadDevServices } from "./services.ts";
 import {
   DEV_APP_PORT_DEFAULT,
   DEV_APP_PORT_ENV,
@@ -58,15 +57,15 @@ import {
   DEV_SERVICE_STOP_TIMEOUT_MS,
   DEV_WATCH_GENERATED_IGNORES,
   DEV_WATCH_TASK,
-} from "../src/dev-watch.ts";
+} from "./constants.ts";
 import {
-  recordedPackages,
-  resolveRepoRoot,
-  type RecordedPackage,
+  resolveWorkspaceRoot,
+  type WorkspacePackage,
+  workspacePackages,
   workspaceDependencyDirectories,
-} from "../src/packages.ts";
+} from "./workspace.ts";
 
-const logger = log.logger("projen:dev-watch");
+const logger = log.logger("dev:watch");
 /** Final wait for the backend: graceful plus forced termination and a margin. */
 const CHILD_SHUTDOWN_DEADLINE_MS =
   DEV_CHILD_TERMINATE_TIMEOUT_MS + DEV_CHILD_KILL_TIMEOUT_MS + 1_000;
@@ -133,9 +132,10 @@ export type DevWatchOptions = z.output<typeof DevWatchOptionsSchema> & {
 
 /** Parse watcher flags while passing every token after the command through unchanged. */
 export function parseDevWatchOptions(args: readonly string[]): DevWatchOptions {
-  const program = taskCommand(
-    import.meta.url,
-    "Restart a development command after watched changes settle",
+  const program = addArgs(
+    new Command("dbx-dev-watch").description(
+      "Restart a development command after watched changes settle",
+    ),
     DevWatchOptionsSchema,
   )
     .name(DEV_WATCH_TASK)
@@ -150,8 +150,8 @@ export function parseDevWatchOptions(args: readonly string[]): DevWatchOptions {
     .argument("<command>")
     .argument("[args...]")
     .parse([...args], { from: "user" });
-  const options = parsedTaskOptions(program, DevWatchOptionsSchema);
-  const [command, commandArgs = []] = taskPositionals(program) as [string, string[]?];
+  const options = parseArgs(program, DevWatchOptionsSchema);
+  const [command, commandArgs = []] = program.processedArgs as [string, string[]?];
   return {
     ...options,
     command: [command, ...commandArgs],
@@ -169,9 +169,10 @@ export type DevWatchForwardOptions = Pick<
  * may contain unrelated tokens (the root demo forwards only these flags).
  */
 export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardOptions {
-  const program = taskCommand(
-    import.meta.url,
-    "Restart a development command after watched changes settle",
+  const program = addArgs(
+    new Command("dbx-dev-watch").description(
+      "Restart a development command after watched changes settle",
+    ),
     DevWatchOptionsSchema,
   )
     .name(DEV_WATCH_TASK)
@@ -179,7 +180,7 @@ export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardO
     .allowUnknownOption(true)
     .allowExcessArguments(true)
     .parse([...args], { from: "user" });
-  const options = parsedTaskOptions(program, DevWatchOptionsSchema);
+  const options = parseArgs(program, DevWatchOptionsSchema);
   return {
     watchDisable: options.watchDisable,
     watchPause: options.watchPause,
@@ -198,10 +199,6 @@ export function serializedWatchGlobArgs(options: DevWatchForwardOptions): string
     watchExclude: options.watchExclude,
     watchBackend: options.watchBackend,
   });
-}
-
-function workspacePackages(root: string): RecordedPackage[] {
-  return recordedPackages(root).sort((left, right) => right.dir.length - left.dir.length);
 }
 
 function optionArgument(
@@ -230,8 +227,8 @@ function commandWorkingDirectory(command: readonly string[], cwd: string): strin
 function commandPackage(
   command: readonly string[],
   cwd: string,
-  packages: readonly RecordedPackage[],
-): RecordedPackage | undefined {
+  packages: readonly WorkspacePackage[],
+): WorkspacePackage | undefined {
   const selected = optionArgument(command, "--filter", "-F");
   if (selected) {
     const filtered = packages.find(({ name }) => name === selected);
@@ -253,11 +250,11 @@ export function devWatchDirectories(
   command: readonly string[],
   cwd: string = process.cwd(),
 ): string[] {
-  const root = resolveRepoRoot(cwd);
+  const root = resolveWorkspaceRoot(cwd);
   const packages = workspacePackages(root);
   const owner = commandPackage(command, cwd, packages);
   if (!owner) return [commandWorkingDirectory(command, cwd)];
-  const dependencies = owner.name ? workspaceDependencyDirectories(owner.name, root, packages) : [];
+  const dependencies = owner.name ? workspaceDependencyDirectories(owner.name, packages) : [];
   return dependencies.length > 0 ? dependencies : [owner.dir];
 }
 
@@ -295,7 +292,7 @@ export interface DevAppKitPorts {
 export function commandUsesAppKit(
   command: readonly string[],
   cwd: string,
-  root: string = resolveRepoRoot(cwd),
+  root: string = resolveWorkspaceRoot(cwd),
 ): boolean {
   const manifest = commandPackage(command, cwd, workspacePackages(root))?.manifest;
   const dependencies = manifest?.dependencies;
@@ -340,7 +337,7 @@ export async function reserveDevAppKitPorts(
 
 /** Workspace package names whose sources the server graph follows. */
 function workspacePackageNames(root: string): Set<string> {
-  return new Set(recordedPackages(root).flatMap(({ name }) => (name === undefined ? [] : [name])));
+  return new Set(workspacePackages(root).flatMap(({ name }) => (name === undefined ? [] : [name])));
 }
 
 /**
@@ -350,7 +347,7 @@ function workspacePackageNames(root: string): Set<string> {
 export async function devWatchServerGraph(
   command: readonly string[],
   cwd: string,
-  root: string = resolveRepoRoot(cwd),
+  root: string = resolveWorkspaceRoot(cwd),
 ): Promise<ServerModuleGraph | undefined> {
   const entry = commandEntryFile(command, commandWorkingDirectory(command, cwd));
   if (!entry) return undefined;
@@ -397,7 +394,7 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   const parentController = new AbortController();
   const stopWatchingParent = onParentExit(() => parentController.abort());
   const services = await loadDevServices(options.watchService, cwd);
-  const root = resolveRepoRoot(cwd);
+  const root = resolveWorkspaceRoot(cwd);
   const { paths: watchPaths, ignore: watchIgnore } = devWatchTargets(
     options.command,
     cwd,
@@ -809,4 +806,4 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   await new Promise<void>(() => {});
 }
 
-await runTaskMain(import.meta, main);
+if (import.meta.main) await main();

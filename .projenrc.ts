@@ -81,6 +81,7 @@ const root = new projectJs.DBXToolsNodeProject({
     "@dbx-tools/cli-args@workspace:*",
     "@dbx-tools/cli-service@workspace:*",
     "@dbx-tools/core@workspace:*",
+    "@dbx-tools/dev@workspace:*",
     "@dbx-tools/path@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
     "@dbx-tools/shared-mastra@workspace:*",

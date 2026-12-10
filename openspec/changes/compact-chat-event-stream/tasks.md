@@ -4,7 +4,7 @@ These are implementation tasks, not authorization to apply the plan. Follow [des
 
 ## 1. Align guidance and establish the ownership gate
 
-- [x] 1.1 Before editing production code, update only the conflicting event/reasoning guidance in `AGENTS.md` to the inline ordered stream and automatic live disclosure policy. Verify it preserves native reasoning provenance, producer-owned labels, approval boundaries, lazy/bounded details, and durable-only diagnostics.
+- [x] 1.1 Before editing production code, update only the conflicting event/reasoning guidance in `AGENTS.md` (now `packages/js/ui/mastra/AGENTS.md`) to the inline ordered stream and automatic live disclosure policy. Verify it preserves native reasoning provenance, producer-owned labels, approval boundaries, lazy/bounded details, and durable-only diagnostics.
 - [x] 1.2 Add implementation audit notes within this change, seeded from the inspected owner table in `design.md`, covering row/thought construction, mapping, state, formatters, styles, and known duplicate-removal targets. Verify each concern has one intended owner and record the unrelated dirty baseline without overwriting others' work.
 - [x] 1.3 Add small sanitized native fixtures for mixed activity, structured and text-returning Mastra skills/tools, and the supplied Genie run's snapshot pattern to the owning test suites. Verify fixtures use real native field shapes, preserve message/attachment identity, contain no credentials or private export copy, and do not assume every Genie run has three children.
 

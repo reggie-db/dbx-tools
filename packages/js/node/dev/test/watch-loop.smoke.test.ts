@@ -9,10 +9,10 @@ import {
   DEV_LOOP_STATE_FILE,
   parseDevLoopState,
   type DevLoopState,
-} from "../src/dev-loop.ts";
-import { writeAppFixture } from "./fixtures/dev-watch-app.ts";
+} from "../src/watch/dev-loop.ts";
+import { writeAppFixture } from "./dev-watch-app.ts";
 
-const DEV_WATCH = join(import.meta.dirname, "../tasks/dev-watch.ts");
+const DEV_WATCH = join(import.meta.dirname, "../src/watch/supervisor.ts");
 const SERVER = [
   'import { appendFileSync } from "node:fs";',
   'import { label } from "../shared/contract.ts";',

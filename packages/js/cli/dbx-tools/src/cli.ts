@@ -1,7 +1,8 @@
 /**
  * Commander entry for `dbx` and its `dbx-tools` alias.
  *
- * `dev` bootstraps or repairs a workspace and forwards to projen.
+ * `projen` bootstraps or repairs a workspace and forwards to projen.
+ * `dev` discovers, links, and supervises local development packages.
  * `appkit` provides AppKit environment helpers.
  * `auth` manages Databricks OAuth and access tokens.
  * `brand` researches and exports portable brand packages.
@@ -96,7 +97,7 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
     .helpOption("-h, --help", `Show ${name} help`);
 
   program
-    .command("dev")
+    .command("projen")
     .description("Bootstrap or repair a dbx-tools workspace, then forward to projen")
     .argument("[projenArgs...]", "Projen task and arguments, for example sync")
     .allowUnknownOption()
@@ -105,6 +106,13 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
     .action(async (projenArgs: string[]) => {
       await prepareAndRunProjen(projenArgs);
     });
+
+  addForwardedCommand(
+    program,
+    "dev",
+    "Discover, link, and supervise local development packages",
+    async () => (await import("./dev/cli.ts")).buildProgram,
+  );
 
   addForwardedCommand(
     program,
@@ -176,6 +184,7 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
 export async function buildDocumentationProgram(name: string = PROGRAM_NAMES[0]): Promise<Command> {
   const program = buildProgram(name);
   const children = [
+    (await import("./dev/cli.ts")).buildProgram("dev"),
     (await import("./appkit/cli.ts")).buildProgram("appkit"),
     (await import("./auth/cli.ts")).buildProgram("auth"),
     (await import("./auth-proxy/cli.ts")).buildProgram("auth-proxy"),

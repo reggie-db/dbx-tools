@@ -160,7 +160,7 @@ Run the repository's configured review through `bun run slop:review`; inspect it
 
 ## Risks / Trade-offs
 
-- [Existing instructions and tests mandate a separate collapsed reasoning block] → Update the relevant `AGENTS.md` rule before production edits, then revise the UI prop documentation and affected tests together. Leave that rule unchanged during planning.
+- [Existing instructions and tests mandate a separate collapsed reasoning block] → Update the relevant `AGENTS.md` rule (now in `packages/js/ui/mastra/AGENTS.md`) before production edits, then revise the UI prop documentation and affected tests together. Leave that rule unchanged during planning.
 - [Shared Activity has non-chat consumers] → Exercise brand-generation and other callers; remove `separate` deliberately as a lockstep API change, retaining compact/expanded behavior and bounded history.
 - [Native tool presentation data is streamed but not persisted] → Test real native durable message processing, approval suspension, failed turns, and replay before accepting the adapter. Do not make a browser-only fallback collector.
 - [Per-event timestamps are absent in some native data] → Show session timing only from observed live running transitions; omit ungrounded historical timing. Reliable metadata can be persisted through native owners without inventing an execution clock.

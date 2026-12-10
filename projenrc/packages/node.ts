@@ -8,6 +8,24 @@ import type { PackageSpec } from "../package-spec.ts";
 /** Node package dependency, metadata, and unique lifecycle specifications. */
 export const NODE_PACKAGE_SPECS = [
   {
+    identifier: "dev",
+    tag: "node",
+    description:
+      "Cached local package discovery, Bun development linking, and development command supervision",
+    workspaceDeps: ["cli-args", "core", "path", "shared-core"],
+    catalogDeps: ["commander", "zod"],
+    deps: ["loqkit@1.0.0"],
+    devCatalogDeps: ["vitest"],
+    devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
+    optionalCatalogPeers: ["vite"],
+    bins: {
+      "dbx-dev-watch": "./bin/watch.ts",
+    },
+    configure: (project) => {
+      projectJs.applyCompilerOptions(project, { types: ["node", "bun"] });
+    },
+  },
+  {
     identifier: "appkit-slides",
     tag: "node",
     description: "Native slides runtime and same-origin AppKit proxy",

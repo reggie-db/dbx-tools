@@ -541,6 +541,27 @@
     },
     {
       "files": [
+        "packages/js/node/dev/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/dev",
+                  "@dbx-tools/dev/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/js/node/email/**/*.{ts,tsx}"
       ],
       "rules": {

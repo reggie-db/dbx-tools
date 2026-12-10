@@ -5,12 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { DEV_LOOP_APPLY_FILE } from "../src/dev-loop.ts";
-import { portFree, waitForPortFree } from "../src/dev-watch-ports.ts";
-import { DEV_WATCH_SCRIPT } from "../src/dev-watch.ts";
-import { writeAppFixture } from "./fixtures/dev-watch-app.ts";
+import { DEV_LOOP_APPLY_FILE } from "../src/watch/dev-loop.ts";
+import { portFree, waitForPortFree } from "../src/watch/ports.ts";
+import { writeAppFixture } from "./dev-watch-app.ts";
 
-const DEV_WATCH = join(import.meta.dirname, "../tasks", DEV_WATCH_SCRIPT);
+const DEV_WATCH = join(import.meta.dirname, "../src/watch/supervisor.ts");
 const CORE = fileURLToPath(import.meta.resolve("@dbx-tools/core"));
 const TREE = `
 import { spawn } from "node:child_process";

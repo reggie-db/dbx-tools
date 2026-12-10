@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/cache";
-export const PACKAGE_VERSION = "0.11.54";
+export const PACKAGE_VERSION = "0.11.55";
 export * as cache from "./src/cache.ts";
 export * as loadingCache from "./src/loading-cache.ts";
 export { createCache, cachePath, projectCache, flushCache, closeCache, cacheKeys, deleteCachedValue, getOrSet } from "./src/cache.ts";

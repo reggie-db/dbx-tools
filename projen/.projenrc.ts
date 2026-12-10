@@ -91,7 +91,7 @@ const project = new typescript.TypeScriptProject({
     "zod@catalog:",
   ],
   peerDeps: [`projen@${PROJEN_VERSION}`],
-  devDeps: [`@types/bun@${BUN_VERSION}`, "@types/node@^24.6.0", "vite@catalog:", "yaml@catalog:"],
+  devDeps: [`@types/bun@${BUN_VERSION}`, "@types/node@^24.6.0", "yaml@catalog:"],
 });
 project.deps.removeDependency("constructs", DependencyType.BUILD);
 project.deps.removeDependency("typescript", DependencyType.BUILD);
@@ -115,7 +115,6 @@ project.package.addField("exports", {
   "./release-packaging": "./src/npm-packaging.ts",
   // Loaded by generated AppKit `client/vite.config.ts`; the root barrel would pull
   // the whole generator into the Vite config.
-  "./vite-dev-loop": "./src/vite-dev-loop.ts",
   "./package.json": "./package.json",
 });
 

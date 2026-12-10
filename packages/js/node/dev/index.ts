@@ -2,5 +2,5 @@
 // Regenerated from the exporting modules in ./src.
 // Hand edits are overwritten on the next generation; this file is read-only.
 
-export * as assets from "./src/branding/generated/assets.ts";
-export { dbxToolsAssetSvg, dbxToolsAssetDataUrls } from "./src/branding/generated/assets.ts";
+export const PACKAGE_IDENTIFIER = "@dbx-tools/dev";
+export const PACKAGE_VERSION = "0.11.55";

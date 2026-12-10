@@ -2,5 +2,5 @@
 // Regenerated from the exporting modules in ./src.
 // Hand edits are overwritten on the next generation; this file is read-only.
 
-export * as assets from "./src/generated/assets.ts";
-export { dbxToolsEmailAssetDataUrls } from "./src/generated/assets.ts";
+export * as preload from "./src/register/preload.ts";
+export { registration } from "./src/register/preload.ts";

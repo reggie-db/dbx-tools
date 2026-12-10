@@ -27,8 +27,17 @@ import { directoryNamePattern, fileExtensionPattern } from "./pattern.ts";
 
 /** Toggles for each built-in ignore group; omitted flags default to `true`. */
 export type IgnorePatternOptions = {
-  /** Build artifacts, dependency dirs, caches, logs, and OS junk files. */
+  /**
+   * Legacy umbrella for dependency, build, and system groups. Omitted values
+   * default to `true`; an explicitly supplied group overrides this value.
+   */
   defaults?: boolean;
+  /** JavaScript, Python, and other package-manager dependency directories. */
+  dependencies?: boolean;
+  /** Generated outputs, caches, coverage, and build artifacts. */
+  build?: boolean;
+  /** Operating-system metadata and application-data directories. */
+  system?: boolean;
   /** Hidden dot-files and dot-directories (`.git`, `.vscode`, `.gitignore`, etc.). */
   dot?: boolean;
   /** Temporary directories (`tmp`, `.tmp`, `scratch`, etc.). */
@@ -85,23 +94,31 @@ function compileMatchers(patterns: readonly string[]): Record<string, PathMatchP
   return Object.fromEntries(patterns.map((glob) => [glob, toPathMatcher(glob)]));
 }
 
-/** Build artifacts, dependency directories, caches, logs, and OS files. */
-const defaultIgnoreMatchers = compileMatchers([
-  "**/.DS_Store",
-  "**/Thumbs.db",
-  "**/Desktop.ini",
-  ...["log", "tsbuildinfo"].map((ext) => fileExtensionPattern(ext)),
-  "**/*-debug.log*",
-  "**/yarn-error.log*",
-  ...[
+/** Package-manager dependency directories. */
+const dependencyIgnoreMatchers = compileMatchers(
+  [
     "node_modules",
     "bower_components",
     "jspm_packages",
+    "venv",
+    "virtualenv",
+    "site-packages",
+    "__pycache__",
+  ].map((name) => directoryNamePattern(name)),
+);
+
+/** Build artifacts, generated outputs, caches, coverage, and logs. */
+const buildIgnoreMatchers = compileMatchers([
+  ...["log", "tsbuildinfo"].map((ext) => fileExtensionPattern(ext)),
+  "**/*-debug.log*",
+  "**/yarn-error.log*",
+  "**/*.egg-info/**",
+  ...[
     "dist",
-    "lib",
     "build",
     "out",
     "coverage",
+    "generated",
     ".cache",
     ".parcel-cache",
     ".turbo",
@@ -112,6 +129,21 @@ const defaultIgnoreMatchers = compileMatchers([
     ".nyc_output",
   ].map((name) => directoryNamePattern(name)),
 ]);
+
+/** Operating-system files and large per-user application-data trees. */
+const systemIgnoreMatchers = compileMatchers([
+  "**/.DS_Store",
+  "**/Thumbs.db",
+  "**/Desktop.ini",
+  ...["Library", "AppData"].map((name) => directoryNamePattern(name)),
+]);
+
+/**
+ * Historical default ignored `lib`. Keep that general scanning behavior while
+ * allowing source-index consumers to enable the explicit build group without
+ * losing source packages that intentionally live below `lib`.
+ */
+const legacyDefaultIgnoreMatchers = compileMatchers([directoryNamePattern("lib")]);
 
 /** Hidden dot-files and dot-directories such as `.git`, `.vscode`, `.idea`, etc. */
 const dotIgnoreMatchers = compileMatchers(
@@ -153,7 +185,18 @@ function ignoreMatchPredicates(
   options?: IgnorePatternOptions,
 ): Record<string, PathMatchPredicate>[] {
   const ignoreMatchRecords: Record<string, PathMatchPredicate>[] = [];
-  if (options?.defaults ?? true) ignoreMatchRecords.push(defaultIgnoreMatchers);
+  const defaults = options?.defaults ?? true;
+  if (options?.dependencies ?? defaults) ignoreMatchRecords.push(dependencyIgnoreMatchers);
+  if (options?.build ?? defaults) ignoreMatchRecords.push(buildIgnoreMatchers);
+  if (options?.system ?? defaults) ignoreMatchRecords.push(systemIgnoreMatchers);
+  if (
+    defaults &&
+    options?.dependencies === undefined &&
+    options?.build === undefined &&
+    options?.system === undefined
+  ) {
+    ignoreMatchRecords.push(legacyDefaultIgnoreMatchers);
+  }
   if (options?.temp ?? true) ignoreMatchRecords.push(tempIgnoreMatchers);
   if (options?.test ?? true) ignoreMatchRecords.push(testIgnoreMatchers);
   if (options?.dot ?? true) ignoreMatchRecords.push(dotIgnoreMatchers);

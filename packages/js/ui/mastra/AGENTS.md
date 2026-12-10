@@ -1,0 +1,49 @@
+# AGENTS.md
+
+Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../../../AGENTS.md) also apply. Update this file first when these behaviors change.
+
+## Assistant layout
+
+For in-app assistants on desktop, prefer a docked split layout that reflows and
+narrows the application pane instead of overlaying chat on top of application
+content. Provide an accessible draggable separator so the user can resize the
+two panes, with keyboard operation and sensible minimum widths. A launcher may
+open or close the dock, but the open assistant must not cover application
+controls or data. On narrow screens where a split is not usable, switch to a
+dedicated full-width assistant surface or an explicit drawer with unobscured
+navigation and close controls.
+The default mobile chat is a persistent full-page assistant below the application
+header, without a Close action. Launcher-opened assistants use the same compact
+chat header and body, but remain dismissible. On narrow screens, replace the
+assistant logo with its conversation-drawer toggle instead of adding another
+toolbar row. Keep this composition in the shared chat layout.
+
+## Agent events, activity, and approvals
+
+Emit user-visible lifecycle updates through the shared agent-status event contract.
+Producers own readable labels and pertinent details; renderers must not maintain
+service-specific label maps. Distinguish native reasoning from ordinary text:
+pre-tool text may be shown as a progress update, never relabeled as reasoning
+based on its wording. Render native reasoning and explicitly typed thinking inline
+in native event order through the shared recursive Activity owner. Default
+`expandReasoning` to auto: active thoughts open only within an already-open parent
+and collapse at native completion or answer start. Never open a closed parent
+because a child thought starts. Explicit false/true remain available; manual row and root choices
+take precedence over automatic disclosure. Use semantic icons with reduced-motion
+safe running indicators. Keep expanded activity and payload rendering lazy and bounded.
+Keep Activity as the root label, with a concise subordinate operation summary
+and a total timer only when reliable turn timing is available. Do not expose
+cumulative raw snapshot counts as semantic step counts. Genie uses the existing
+lamp glyph; its full question belongs in details. Reconcile native result
+artifacts through statement/query relationships, preserving separate narrative
+parts and native operation completion. Use the existing interactive grid for
+typed previews and subtle Request/Response tabs only for two meaningful payloads.
+Keep final model/metric and action footers hidden while a turn is submitted,
+streaming or finishing, including earlier assistant segments in that turn.
+Show only a necessary response-in-progress indicator until the turn settles.
+Approval cards show one compact title row with a spinner while their description
+loads and hide decision controls until ready. Once ready, keep the short approval
+title separate from the softer description below it; raw request details remain
+collapsed. Do not put the full explanation into the warning-colored title.
+
+Durable replay and run-persistence rules are in [`packages/js/node/appkit-mastra/AGENTS.md`](../../node/appkit-mastra/AGENTS.md).

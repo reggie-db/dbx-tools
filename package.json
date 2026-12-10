@@ -85,6 +85,7 @@
     "@dbx-tools/cli-args": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
     "@dbx-tools/core": "workspace:*",
+    "@dbx-tools/dev": "workspace:*",
     "@dbx-tools/path": "workspace:*",
     "@dbx-tools/projen": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
@@ -130,7 +131,7 @@
     "protobufjs",
     "unrs-resolver"
   ],
-  "version": "0.11.54",
+  "version": "0.11.55",
   "private": true,
   "dbxToolsConfig": {
     "packageRoots": [
@@ -165,6 +166,7 @@
     "packages/js/node/core",
     "packages/js/node/databricks",
     "packages/js/node/databricks-zerobus",
+    "packages/js/node/dev",
     "packages/js/node/email",
     "packages/js/node/fs",
     "packages/js/node/genie",

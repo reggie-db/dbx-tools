@@ -20,6 +20,10 @@ Always use `http://127.0.0.1:<port>`, never `localhost`.
 - For demos, start with `bun run demo -- --watch-pause` or press `p`: UI updates stay live, backend changes are listed in the terminal and in a bottom-right browser status line with an Apply button. `r` or Apply restarts once.
 - `--watch-disable` / `-d` runs once with no watching; prefer `--watch-pause` so pending backend changes stay visible.
 - Do not kill the backend to restart it; press `r`, use Apply, or save a backend file.
+- `--watch-service <module>[#export]` (`DEV_WATCH_SERVICE`) starts generic `DevService` modules from `@dbx-tools/core` once and keeps them up across backend restarts. Do not use it to own AppKit tunnel clients.
+- `--watch-include` globs replace the default workspace-package directories; `--watch-exclude` matches and AppKit-generated outputs are then dropped.
+- Open the AppKit listen URL, not a separate client port.
+- If native filesystem watching stalls on a local checkout, use Chokidar's supported `CHOKIDAR_USEPOLLING=1` setting for that local demo. Keep this host-specific setting in the ignored `.env`; do not add another watcher or change the shared default.
 
 ## Browser automation (Playwriter)
 

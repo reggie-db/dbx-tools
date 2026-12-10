@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { appKitServingTypesPlugin, appKitTypesPlugin } from "@databricks/appkit";
-import { devLoopPlugin } from "@dbx-tools/projen/vite-dev-loop";
+import { devLoopPlugin } from "@dbx-tools/dev/watch";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, mergeConfig, type UserConfig } from "vite";

@@ -1,6 +1,6 @@
 /** CLI, React UI, and demo workspace package declarations. */
 
-import { bunWorkflow } from "@dbx-tools/projen";
+import { bunWorkflow, projectJs } from "@dbx-tools/projen";
 
 import { SCOPE } from "../constants.ts";
 import type { PackageSpec } from "../package-spec.ts";
@@ -48,6 +48,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "cli-service",
       "core",
       "databricks",
+      "dev",
       "email",
       "appkit-memory",
       "lakebase",
@@ -73,6 +74,7 @@ export const CLI_UI_PACKAGE_SPECS = [
     ],
     deps: ["clean-stack@^3.0.1", "get-port@^7.1.0"],
     devCatalogDeps: ["@types/pg", "@types/semver", "jose", "vitest"],
+    devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
     vitestFiles: ["test/model-gateway-server.test.ts"],
     bins: {
       [SCOPE]: "./bin/dbx-tools.ts",
@@ -82,6 +84,9 @@ export const CLI_UI_PACKAGE_SPECS = [
       "dbx-graphiti": "./bin/dbx-graphiti.ts",
       "dbx-lakebase-proxy": "./bin/dbx-lakebase-proxy.ts",
       "dbx-model-gateway": "./bin/dbx-model-gateway.ts",
+    },
+    configure: (project) => {
+      projectJs.applyCompilerOptions(project, { types: ["node", "bun"] });
     },
   },
   {

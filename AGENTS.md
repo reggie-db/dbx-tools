@@ -19,7 +19,7 @@ Canonical instructions for coding agents and contributors.
 - Prefer typed fields, options, and variables over string-keyed maps. Use maps only when keys are genuinely dynamic or an external API requires them.
 - Resolve options through `configUtils.resolveOpts` over the owning Zod schema. Defaults belong in `.default()` / `.catch()` and environment names in `.meta({ env })`; do not hand-write per-field fallback chains or repeat defaults in code.
 - Pass bare logical environment keys to `configUtils`; its default scope adds `DBX_TOOLS_` automatically. Use the `DBX_TOOLS_` prefix only on exact process-environment constants read or serialized without configUtils, and never use the ambiguous `DBX_` prefix. Keep standard external variables such as `DATABRICKS_*`, `PYTHON`, and `UV_*` unchanged.
-- For Databricks CLI operations that access a workspace, ask the user to select a profile and pass `--profile <name>`.
+- For Databricks CLI operations that access a workspace, resolve the profile from the user, `dbx auth profile`, or the ignored project `.env`, and pass `--profile <name>`. Ask the user only when those sources do not yield one unambiguous profile; never fall back to the CLI default silently.
 - Never use emojis in source, generated output, logs, docs, commit messages, or user-facing text.
 
 ## Repository Boundary
@@ -45,21 +45,7 @@ For everyday product UI work, load `product-ui-no-slop` with
 state ahead of static explanation. Preserve decision-critical information,
 accessible labels, and the existing design system.
 
-For in-app assistants on desktop, prefer a docked split layout that reflows and
-narrows the application pane instead of overlaying chat on top of application
-content. Provide an accessible draggable separator so the user can resize the
-two panes, with keyboard operation and sensible minimum widths. A launcher may
-open or close the dock, but the open assistant must not cover application
-controls or data. On narrow screens where a split is not usable, switch to a
-dedicated full-width assistant surface or an explicit drawer with unobscured
-navigation and close controls.
-The default mobile chat is a persistent full-page assistant below the application
-header, without a Close action. Launcher-opened assistants use the same compact
-chat header and body, but remain dismissible. On narrow screens, replace the
-assistant logo with its conversation-drawer toggle instead of adding another
-toolbar row. Keep this composition in the shared chat layout.
-
-Run the demo with `bun run demo`. `dev:watch` restarts the AppKit server only for changes in the server entry's module graph (plus anything under its `server/` directory or non-module files such as manifests); client and UI-package edits reach the browser through AppKit's Vite middleware HMR without restarting the server or its sidecars. For demos, add `--watch-pause` (or press `p`) to hold backend restarts: UI updates stay live, pending backend files are listed in the terminal and in a browser status line, and `r` or the browser Apply action restarts once. `--watch-disable` / `-d` skips watching and runs the command once. `--watch-service <module>[#export]` (`DEV_WATCH_SERVICE`) starts generic `DevService` modules from `@dbx-tools/core` once and keeps them up across backend restarts; do not use it to own AppKit tunnel clients. Open the AppKit listen URL (default `http://127.0.0.1:8000`), not a separate client port. `dev:watch` watches the default workspace-package directories unless `--watch-include` globs are set, then drops `--watch-exclude` matches and AppKit-generated outputs.
+Run the demo with `bun run demo`. Development-loop flags (`--watch-pause`, `--watch-disable`, `--watch-service`, include/exclude globs) are documented in [projen/README.md](projen/README.md) and the `appkit-local-dev` agent skill.
 
 Primary ownership:
 
@@ -72,7 +58,6 @@ Primary ownership:
 - `@dbx-tools/appkit-*` packages own AppKit plugins. Shared route and client contracts remain in their matching `packages/js/shared/*` package, and reusable React controls remain in `packages/js/ui/*`.
 - `@dbx-tools/appkit-slides` owns lazy runtime integration and the same-origin HTTP proxy. `@dbx-tools/shared-slides` owns its serialized contracts and routes; `@dbx-tools/ui-slides` owns the selector and iframe host. Reuse native Lakebase through the AppKit connection endpoint helper; do not resolve a second database identity.
 - `@dbx-tools/slides` owns managed slides installation, options, random-port startup, MCP readiness and shutdown. Use its native `start()` and closeable handle lazily; do not add a binary installer, source-checkout runner, readiness poller or slides-specific watcher. The AppKit plugin owns the same-origin proxy, trusted identity, storage authorization and credential broker.
-- If native filesystem watching stalls on a local checkout, use Chokidar's supported `CHOKIDAR_USEPOLLING=1` environment setting for that local demo. Keep this host-specific setting in the ignored `.env`; do not add another watcher or change the shared default.
 - `@dbx-tools/lakebox` owns Lakebox REST and SSH transport. `@dbx-tools/appkit-lakebox` owns application identity, service orchestration, and the controller at `packages/js/node/appkit-lakebox/scripts/lakebox-service.py`.
 - `packages/py/graphiti` owns the FastAPI Graphiti composition and generated PythonMonkey bindings. `packages/py/node-runtime` owns the shared PythonMonkey compatibility runtime.
 
@@ -84,95 +69,13 @@ Keep development shutdown and process-tree signaling in `@dbx-tools/core`.
 Repeated interrupts must not bypass cleanup. Do not recover development
 processes by killing persisted PIDs from a previous session.
 
-### Adding MCP services
+Package-scoped agent rules live in nested `AGENTS.md` files beside the code
+they govern; read them before editing there and update them first when that
+behavior changes:
 
-- Use native Mastra MCP registration and discovery. Sibling AppKit plugins
-  implement `MastraMcpProvider` from `@dbx-tools/appkit-mastra`; the shared
-  `registerMCP` helper discovers them during agent construction. Return native
-  `MastraMCPServerDefinition` settings. Do not add AppKit action-tool wrappers,
-  custom MCP adapters, schema conversion, or per-service tool inventories.
-- Keep registration and application startup free of MCP network calls. The
-  provider's lazy loader starts its service if needed and awaits readiness before
-  returning the connection settings on first use. Coalesce concurrent startup.
-  Use the service owner's health endpoint or readiness loader; a listening HTTP
-  port, favicon, or generic application health response is insufficient.
-  Readiness must confirm MCP initialization and tool discovery. Stop startup
-  probes after success and bound failure with the owner's startup timeout.
-- Keep shared registration, discovery, and cache helpers service-agnostic.
-  Service routes, startup, health semantics, and credentials belong to the
-  providing plugin or upstream service. Managed local servers use a random
-  loopback port per launch. Let Mastra negotiate Streamable HTTP; pin an older
-  protocol only for a demonstrated compatibility requirement.
-- Shared MCP skill tools use Mastra's native Skills extension APIs for
-  discovery, manifests and verified resource reads. Keep bodies and references
-  remote until requested, qualify skills by provider, and preserve trusted user
-  isolation. Do not copy skills into workspace catalogs, implement the protocol
-  or verification locally, or fall back to provider-specific compatibility tools.
-- Surface MCP readiness and discovery failures before model execution, including
-  durable turns. Do not let a failed dynamic tool resolver silently turn a
-  configured agent into a tool-free agent. Exercise the native durable execution
-  path in regression tests, not only direct tool listing.
-- Reuse Mastra's native MCP client cache with stable configuration and callback
-  references, scoped to the application and trusted user identity. Use
-  `@dbx-tools/cache` for bounded, expiring tool-definition catalogs and coalesced
-  loads; do not build another connection cache. Reject failed or partial
-  discovery rather than caching it. Rehydrate tools through Mastra's native API;
-  do not cache tool results, writes, or authorization decisions.
-- Resolve identity from trusted application context, never a durable resource ID.
-  Durable service operations that permit application identity must use the owning
-  auth package's service-principal credentials when browser or OBO context is
-  unavailable; never bypass a user-authorized permission boundary or persist
-  caller credentials in catalogs. Disconnect MCP clients at application shutdown,
-  rather than after each turn, and use `@dbx-tools/core` for owned process cleanup.
-- Test the published plugin registration path, pending readiness, concurrent
-  first use, warm-turn cache reuse, failed-discovery retry, user isolation, and
-  shutdown. Keep detailed invariants and deterministic tests in the owning
-  modules. See the MCP provider workflow in
-  [the Mastra package guide](packages/js/node/appkit-mastra/README.md).
-- Group repeated approvals only through the shared Mastra MCP registration
-  policy and native tool hooks. Providers identify the resource scope; the host
-  limits reuse to the trusted caller and current run. Grant reuse only after an
-  approved operation executes, never while evaluating its approval predicate.
-  Missing targets, unknown annotations and destructive operations retain their
-  individual approval gates. Lost process-local grants must require approval again.
-- Sidecars using app-owned PostgreSQL storage must use a stable, dedicated
-  schema, never a schema derived from the connecting principal. Before minting
-  their connection endpoint, use AppKit's central schema preparation helper to
-  normalize access against the application's storage schema. Do this lazily
-  before sidecar launch, not by blocking application startup on service health.
-  Keep schema and grant policy in `@dbx-tools/appkit`, not in individual MCP
-  plugins. Never fall back to `public` after a permission failure.
-
-### Authoring slide decks
-
-- Route deck creation and revision guidance through the native dbx-slides
-  skills exposed over the MCP Skills extension. Discover metadata, read the
-  selected entrypoint, then load supporting files as needed. Do not package
-  another skill snapshot, copy native action tables, or invent tool schemas.
-- Treat dbx-slides as the native contract owner. Use its current MCP tools,
-  resources, `dbx-slides-api`, `dbx-slides-create`, and `dbx-slides-verify`
-  procedures when available. Validate examples against the real generated
-  names and schemas.
-- Edit slides in place through native revisioned writes; do not delete, trash,
-  recreate, or restore a deck for routine content edits. Reserve restore for an
-  explicitly requested rollback and reread current state after stale-write errors.
-- When the discovered native MCP schema exposes `targetDeck`, use the create
-  result's id on every subsequent read, write and verification call for that deck.
-  Do not rely on creation, a browser selection or a shared MCP session changing
-  its default target. Never inject that field into older schemas that lack it.
-- Confirm the active deck before writes, preserve returned revision ordering,
-  batch only independent calls or a native same-slide mutation array, and put a
-  barrier before final verification. Never use an unrelated deck as staging,
-  invent a `deckId` field, or run restore and validation concurrently.
-- Discover compatible templates/components before rebuilding layouts. Package
-  neutral information-relationship recipes and native editable composition,
-  not customer content, scratch paths, unlicensed assets/fonts, sharing
-  defaults, or a fixed slide count.
-- Look up saved brands before authorized generation. Distinguish research,
-  selection, generation, and actual application to the final deck.
-- Verify the delivered deck and revision with available native checks. Keep
-  programmatic validation, visual review, and user approval distinct, and
-  report unavailable checks rather than claiming they passed.
+- [`packages/js/node/appkit-mastra/AGENTS.md`](packages/js/node/appkit-mastra/AGENTS.md): adding MCP services, durable Raw Events, and run persistence.
+- [`packages/js/node/appkit-slides/AGENTS.md`](packages/js/node/appkit-slides/AGENTS.md): authoring slide decks through native dbx-slides.
+- [`packages/js/ui/mastra/AGENTS.md`](packages/js/ui/mastra/AGENTS.md): assistant layout, activity, reasoning, and approval rendering.
 
 ## Code And Generation Rules
 
@@ -216,63 +119,18 @@ processes by killing persisted PIDs from a previous session.
 - A user-requested release or deployment hold overrides earlier authorization.
   Stop further release/deployment actions until the user explicitly resumes them;
   local implementation and focused validation may continue.
-- `bun run bump` increments `VERSION` locally and synchronizes generated package versions.
-- Run `bun run release` from any branch. It must fast-forward `main`, create the synchronized bump and annotated tag, and fail instead of creating a merge commit.
 - The root release task first runs the package README policy tests without generating or building documentation. Keep this fast preflight before release side effects, including when `--no-validation` skips the full validation suite.
-- After pushing the tag, `release` prints the tag-triggered GitHub Actions run URL and returns without waiting for remote jobs. Pass `--watch-github-actions` to block on the run and fail locally when it fails.
-- Release validation runs locally by default. The tag-triggered GitHub Actions workflow does not repeat those validation tasks unless the release explicitly passes `--ci-validation`.
 - When retrying after a release failure, use `--no-validation` if the full validation suite already passed for the same source and the intervening change is limited to the failed documentation, publication, or release-mechanics step. Run the focused failed gate before retrying; rerun full validation when product, runtime, generated source, dependency, or test inputs changed.
 - When an agent actively owns the release work and has the implementation context, have that agent write the release notes and pass them with `--release-notes-text` or `--release-notes-file`. Prefer the default release-note generator only when no active agent can provide reliable contextual notes.
 - Keep the detailed release transaction, publication, verification, release-note, and GitHub Actions behavior in [projen/README.md](projen/README.md#run-tasks-from-the-root) and the generated `release --help` reference.
 
 ## Debugging Agent Events And Latency
 
-Emit user-visible lifecycle updates through the shared agent-status event contract.
-Producers own readable labels and pertinent details; renderers must not maintain
-service-specific label maps. Distinguish native reasoning from ordinary text:
-pre-tool text may be shown as a progress update, never relabeled as reasoning
-based on its wording. Render native reasoning and explicitly typed thinking inline
-in native event order through the shared recursive Activity owner. Default
-`expandReasoning` to auto: active thoughts open only within an already-open parent
-and collapse at native completion or answer start. Never open a closed parent
-because a child thought starts. Explicit false/true remain available; manual row and root choices
-take precedence over automatic disclosure. Use semantic icons with reduced-motion
-safe running indicators. Keep expanded activity and payload rendering lazy and bounded.
-Keep Activity as the root label, with a concise subordinate operation summary
-and a total timer only when reliable turn timing is available. Do not expose
-cumulative raw snapshot counts as semantic step counts. Genie uses the existing
-lamp glyph; its full question belongs in details. Reconcile native result
-artifacts through statement/query relationships, preserving separate narrative
-parts and native operation completion. Use the existing interactive grid for
-typed previews and subtle Request/Response tabs only for two meaningful payloads.
-Keep final model/metric and action footers hidden while a turn is submitted,
-streaming or finishing, including earlier assistant segments in that turn.
-Show only a necessary response-in-progress indicator until the turn settles.
-Approval cards show one compact title row with a spinner while their description
-loads and hide decision controls until ready. Once ready, keep the short approval
-title separate from the softer description below it; raw request details remain
-collapsed. Do not put the full explanation into the warning-colored title.
-
-Raw Events downloads are durable-only. Fetch the native server replay on demand,
-including failed turns, rather than retaining a second browser event collector.
-Include user input and requested/selected model metadata when available. Enforce
-the caller's run ownership. Allow reloaded incomplete turns to download available
-replay with an explicit completeness marker; reject empty or expired replay.
-Keep available model, usage, retry and trace diagnostics visible without answer
-text, but do not offer Markdown or PDF for activity-only turns. Non-durable turns
-must not offer Raw Events.
-Persist the accepted turn's run and model association on its native input message
-so reloaded interrupted turns remain discoverable before any answer is saved.
-Keep available model usage on native response messages at completed steps.
-Live stream-only metadata is insufficient for reloaded turn diagnostics.
-Do not enable `savePerStep` globally or bypass its await: native step flushes
-delay the next step. Reuse native accepted-input and terminal persistence;
-do not add a parallel message or event store. Preserve query parameters when
-rewriting mount-relative custom routes, including the replay snapshot selector.
-Probe replay through the API, not browser download controls. Use
-`bun scripts/chat-trace-probe.ts --app http://127.0.0.1:8585 --agent support --thread <threadId> --replay-run <runId> --output .tmp/turn-replay.json`
-to inspect a saved run without starting a model turn or opening a download dialog.
-Browser checks may inspect export controls without activating downloads.
+Emit user-visible lifecycle updates through the shared agent-status event
+contract. Producers own readable labels and details; renderers must not keep
+service-specific label maps. Raw Events downloads are durable-only. Rendering
+rules are in `packages/js/ui/mastra/AGENTS.md`; replay and persistence rules are
+in `packages/js/node/appkit-mastra/AGENTS.md`.
 
 Local Phoenix is the preferred way to understand Mastra chat events, span timing, and latency. Read spans before adding logs or guessing from code.
 

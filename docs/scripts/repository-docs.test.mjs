@@ -209,3 +209,25 @@ describe("repository docs catalogue", () => {
     );
   });
 });
+
+describe("agent instructions", () => {
+  // Codex loads at most 32 KiB of project instructions and silently drops the rest.
+  const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const rootFile = join(repositoryRoot, "AGENTS.md");
+  const budgets = [
+    [rootFile, 24 * 1024],
+    ...walk(repositoryRoot, [], ["lib", "dist", ".tmp", ".docs-build"])
+      .filter((path) => path.endsWith("/AGENTS.md") && path !== rootFile)
+      .map((path) => [path, 8 * 1024]),
+  ];
+
+  it("keeps every AGENTS.md within its byte budget", () => {
+    for (const [file, limit] of budgets) {
+      const size = Buffer.byteLength(readFileSync(file, "utf8"));
+      assert.ok(
+        size <= limit,
+        `${file} is ${size} bytes; keep it under ${limit} (Codex truncates instructions at 32 KiB). Move package-scoped rules to a nested AGENTS.md.`,
+      );
+    }
+  });
+});

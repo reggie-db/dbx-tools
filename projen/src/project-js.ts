@@ -45,7 +45,6 @@ import { BUN_LOCKFILE, BunLockfile } from "./bun-lockfile.ts";
 import { BUN_VERSION, BUN_VERSION_CHECK_SCRIPT, MINIMUM_BUN_VERSION } from "./bun-workflow.ts";
 import { codegenModulePaths, generateCodegen } from "./codegen.ts";
 import { DBXToolsConfig, type DBXToolsConfigOptions } from "./dbx-tools-config.ts";
-import { DEV_WATCH_SCRIPT, DEV_WATCH_TASK } from "./dev-watch.ts";
 import { resolvePkgRoot } from "./engine-root.ts";
 import * as mixin from "./mixin.ts";
 import {
@@ -1397,21 +1396,29 @@ function resolveIdentity(options: {
  * SOURCE (not under a `node_modules` segment). Reuses whatever specifier the
  * consumer already has for it rather than computing one.
  */
-function engineSelfDependency(project: javascript.NodeProject): string | undefined {
+function engineDependency(
+  project: javascript.NodeProject,
+  dependencyName: string,
+): string | undefined {
   const enginePkgJson = join(resolvePkgRoot(), "package.json");
   if (!toPosix(enginePkgJson).includes("/node_modules/")) return undefined;
   const engine = readPackageManifest(dirname(enginePkgJson));
-  const name = trimToNull(engine?.name);
-  if (!name) return undefined;
   const version = trimToNull(engine?.version);
+  if (!version) return undefined;
 
   // No existing consumer manifest (or no entry) falls through to a computed pin.
   const consumer = readPackageManifest(resolve(project.outdir));
   const dependencyOf = (field: unknown): string | undefined =>
-    isRecord(field) ? (trimToNull(field[name]) ?? undefined) : undefined;
+    isRecord(field) ? (trimToNull(field[dependencyName]) ?? undefined) : undefined;
   const existing = dependencyOf(consumer?.devDependencies) ?? dependencyOf(consumer?.dependencies);
-  if (existing) return `${name}@${existing}`;
-  return `${name}@^${version}`;
+  if (existing) return `${dependencyName}@${existing}`;
+  return `${dependencyName}@^${version}`;
+}
+
+function engineSelfDependency(project: javascript.NodeProject): string | undefined {
+  const engine = readPackageManifest(resolvePkgRoot());
+  const name = trimToNull(engine?.name);
+  return name ? engineDependency(project, name) : undefined;
 }
 
 /** Resolve which {@link PACKAGE_TAG_MIXINS} keys to apply from `defaultTagMixins`. */
@@ -1449,9 +1456,9 @@ function resolveTags(p: DiscoveredPackage, tagPaths: Record<string, string[]>): 
 function registerRootTasks(project: javascript.NodeProject): void {
   project.addTask("barrels", { execArgs: taskCommand("barrels.ts") });
   project.addTask("clean", { execArgs: taskCommand("clean.ts"), receiveArgs: true });
-  project.addTask(DEV_WATCH_TASK, {
+  project.addTask("dev:watch", {
     description: "Restart a development command after watched changes settle",
-    execArgs: taskCommand(DEV_WATCH_SCRIPT),
+    execArgs: ["dbx-dev-watch"],
     receiveArgs: true,
   });
   project.addTask("sync", {
@@ -1526,6 +1533,8 @@ function initProject(
   // always apply; the self-dep is added only when the engine is an installed pkg.
   const selfDep = engineSelfDependency(project);
   if (selfDep) project.addDevDeps(selfDep);
+  const devDep = engineDependency(project, "@dbx-tools/dev");
+  if (devDep) project.addDevDeps(devDep);
   project.addDevDeps(...DEV_DEPS_ROOT);
   configureRootPackage(project);
   configureRootLockfile(project);

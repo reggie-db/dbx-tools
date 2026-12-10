@@ -16,8 +16,8 @@ import {
   DEV_LOOP_STATE_DIR_ENV,
   DEV_LOOP_STATE_FILE,
   type DevLoopState,
-} from "../src/dev-loop.ts";
-import { devLoopPlugin } from "../src/vite-dev-loop.ts";
+} from "../src/watch/dev-loop.ts";
+import { devLoopPlugin } from "../src/watch/vite.ts";
 
 const HMR_PORT = 19_731;
 
