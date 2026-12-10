@@ -94,7 +94,7 @@ export const ExportMenu = ({
     >
       {iconOnly ? (
         <IconTooltipButton
-          tooltip={tooltip}
+          tooltip={!onExport && rawEventsAvailable === false ? "Raw Events unavailable" : tooltip}
           disabled={disabled || rawExportPending}
           aria-busy={showSpinner}
           wrapButton={(button) => <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>}

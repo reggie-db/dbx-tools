@@ -274,3 +274,30 @@ it("fails before staging when no explicit authentication resolves", async () => 
     /Select a Databricks profile/,
   );
 });
+
+it("stops before upload when a workspace dependency fails prepack despite skipped validation", async () => {
+  const { root, rootManifest, childManifest } = fixture();
+  const sharedManifest = join(root, "packages/shared/package.json");
+  const manifest = JSON.parse(readFileSync(sharedManifest, "utf8"));
+  writeFileSync(
+    sharedManifest,
+    JSON.stringify({ ...manifest, scripts: { prepack: 'bun -e "process.exit(7)"' } }),
+  );
+  let uploaded = false;
+
+  await assert.rejects(
+    deployApp(["--directory", "packages/app", "--profile", "TEST", "--skip-validation"], {
+      root,
+      run: async () => {
+        uploaded = true;
+        return { exitCode: 0 };
+      },
+    }),
+    /failed/,
+  );
+
+  assert.equal(uploaded, false);
+  assert.equal(readFileSync(join(root, "package.json"), "utf8"), rootManifest);
+  assert.equal(readFileSync(join(root, "packages/app/package.json"), "utf8"), childManifest);
+  assert.equal(existsSync(join(root, "packages/app/vendor")), false);
+});

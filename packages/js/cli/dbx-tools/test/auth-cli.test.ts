@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
 
 import { type AccessToken, type AuthClient, type DatabricksAuthOptions } from "@dbx-tools/auth";
 import { AuthType, TargetKind } from "@dbx-tools/shared-auth";
+import { databricksEnvironmentNames } from "@dbx-tools/shared-core";
 
 import { buildProgram } from "../src/auth/cli.ts";
 
@@ -138,7 +142,7 @@ describe("auth CLI", () => {
     assert.doesNotMatch(help, /--host/);
   });
 
-  it("translates common options to the generated binding record", async () => {
+  it("translates CLI options without promoting ambient credentials to explicit overrides", async () => {
     let capturedOptions: DatabricksAuthOptions | undefined;
     const previousAuthType = process.env.DATABRICKS_AUTH_TYPE;
     const previousGroupId = process.env.DATABRICKS_GROUP_ID;
@@ -185,13 +189,162 @@ describe("auth CLI", () => {
 
     assert.equal(capturedOptions?.profile, "TEST");
     assert.equal(capturedOptions?.target, "workspace");
-    assert.equal(capturedOptions?.authType, AuthType.OAuthM2M);
-    assert.equal(capturedOptions?.groupId, "group");
-    assert.equal(capturedOptions?.host, "https://workspace.example.com");
+    assert.equal(capturedOptions?.authType, undefined);
+    assert.equal(capturedOptions?.groupId, undefined);
+    assert.equal(capturedOptions?.host, undefined);
     assert.equal(capturedOptions?.preferUserToMachine, false);
     assert.deepEqual(capturedOptions?.scopes, ["scope-a", "scope-b", "scope-c"]);
     assert.equal(capturedOptions?.auth?.lockTimeoutMs, 12);
     assert.equal(capturedOptions?.auth?.loginTimeoutMs, 34);
     assert.equal(capturedOptions?.auth?.refreshBufferMs, -5);
+  });
+
+  describe("profile isolation through the published auth client", () => {
+    let directory: string;
+    let previousDirectory: string;
+    let previousEnvironment: NodeJS.ProcessEnv;
+    const selectedInfo = {
+      profile: "selected",
+      host: "https://selected.cloud.databricks.com",
+      accountId: "selected-account",
+      workspaceId: "selected-workspace",
+      target: TargetKind.Workspace,
+      authType: AuthType.PersonalAccessToken,
+      principal: "selected",
+    };
+
+    beforeEach(async () => {
+      directory = await mkdtemp(join(tmpdir(), "dbx-tools-auth-cli-"));
+      previousDirectory = process.cwd();
+      previousEnvironment = Object.fromEntries(
+        Object.values(databricksEnvironmentNames).map((name) => [name, process.env[name]]),
+      );
+      for (const name of Object.values(databricksEnvironmentNames)) delete process.env[name];
+      process.chdir(directory);
+      const configFile = join(directory, "config");
+      await writeFile(
+        configFile,
+        `[selected]
+host = ${selectedInfo.host}
+account_id = ${selectedInfo.accountId}
+workspace_id = ${selectedInfo.workspaceId}
+auth_type = ${selectedInfo.authType}
+token = selected-token
+
+[ambient]
+host = https://ambient-profile.cloud.databricks.com
+auth_type = pat
+token = ambient-profile-token
+`,
+      );
+      Object.assign(process.env, {
+        [databricksEnvironmentNames.configFile]: configFile,
+        [databricksEnvironmentNames.profile]: "ambient",
+        [databricksEnvironmentNames.host]: "https://ambient.cloud.databricks.com",
+        [databricksEnvironmentNames.accountId]: "ambient-account",
+        [databricksEnvironmentNames.workspaceId]: "ambient-workspace",
+        [databricksEnvironmentNames.authType]: AuthType.OAuthM2M,
+        [databricksEnvironmentNames.clientId]: "ambient-client",
+        [databricksEnvironmentNames.clientSecret]: "ambient-secret",
+        [databricksEnvironmentNames.accessToken]: "ambient-token",
+        [databricksEnvironmentNames.groupId]: "ambient-group",
+      });
+    });
+
+    afterEach(async () => {
+      process.chdir(previousDirectory);
+      for (const [name, value] of Object.entries(previousEnvironment)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      await rm(directory, { recursive: true, force: true });
+    });
+
+    it("keeps CLI-selected profile identity and token together despite conflicting environment values", async () => {
+      const output: unknown[] = [];
+      for (const command of ["status", "headers"]) {
+        await buildProgram("dbx auth", {
+          writeJson: (value) => output.push(value),
+        }).parseAsync([command, "--profile", selectedInfo.profile], { from: "user" });
+      }
+
+      assert.deepEqual(output, [
+        selectedInfo,
+        {
+          authorization: "Bearer selected-token",
+          "x-databricks-workspace-id": selectedInfo.workspaceId,
+        },
+      ]);
+    });
+
+    it("isolates an environment-selected profile from ambient credentials", async () => {
+      process.env[databricksEnvironmentNames.profile] = selectedInfo.profile;
+      const output: unknown[] = [];
+      await buildProgram("dbx auth", {
+        writeJson: (value) => output.push(value),
+      }).parseAsync(["status"], { from: "user" });
+
+      assert.deepEqual(output, [selectedInfo]);
+    });
+
+    it("ignores malformed ambient host and auth type when a profile is selected", async () => {
+      process.env[databricksEnvironmentNames.host] = "http://[";
+      process.env[databricksEnvironmentNames.authType] = "unsupported";
+      const output: unknown[] = [];
+      await buildProgram("dbx auth", {
+        writeJson: (value) => output.push(value),
+      }).parseAsync(["status", "--profile", selectedInfo.profile], { from: "user" });
+
+      assert.deepEqual(output, [selectedInfo]);
+    });
+
+    it("resolves a dotenv-selected profile without promoting dotenv credentials", async () => {
+      for (const name of Object.values(databricksEnvironmentNames)) {
+        if (name !== databricksEnvironmentNames.configFile) delete process.env[name];
+      }
+      await writeFile(
+        join(directory, ".env"),
+        `${databricksEnvironmentNames.profile}=${selectedInfo.profile}
+${databricksEnvironmentNames.host}=https://dotenv.cloud.databricks.com
+${databricksEnvironmentNames.accountId}=dotenv-account
+${databricksEnvironmentNames.workspaceId}=dotenv-workspace
+${databricksEnvironmentNames.authType}=${AuthType.OAuthM2M}
+${databricksEnvironmentNames.clientId}=dotenv-client
+${databricksEnvironmentNames.groupId}=dotenv-group
+`,
+      );
+      const output: unknown[] = [];
+      await buildProgram("dbx auth", {
+        writeJson: (value) => output.push(value),
+      }).parseAsync(["status"], { from: "user" });
+
+      assert.deepEqual(output, [selectedInfo]);
+    });
+
+    it("preserves ambient authentication when no profile is selected", async () => {
+      delete process.env[databricksEnvironmentNames.profile];
+      process.env[databricksEnvironmentNames.authType] = AuthType.PersonalAccessToken;
+      const output: unknown[] = [];
+      for (const command of ["status", "headers"]) {
+        await buildProgram("dbx auth", {
+          writeJson: (value) => output.push(value),
+        }).parseAsync([command], { from: "user" });
+      }
+
+      assert.deepEqual(output, [
+        {
+          host: process.env[databricksEnvironmentNames.host],
+          accountId: process.env[databricksEnvironmentNames.accountId],
+          workspaceId: process.env[databricksEnvironmentNames.workspaceId],
+          target: TargetKind.Workspace,
+          authType: AuthType.PersonalAccessToken,
+          principal: "ambient",
+        },
+        {
+          authorization: "Bearer ambient-token",
+          "x-databricks-workspace-id": process.env[databricksEnvironmentNames.workspaceId],
+        },
+      ]);
+    });
   });
 });

@@ -6,6 +6,12 @@ import { SCOPE } from "./constants.ts";
 
 /** Configure documentation, diagnostics, CLI, demo, and review tasks. */
 export function configureTasks(root: projectJs.DBXToolsNodeProject): void {
+  const readmePolicy = root.addTask("docs:check-readme-policy", {
+    description: "Check package README policies without generating or building documentation",
+    exec: "bun test --no-orphans --isolate --timeout=0 docs/scripts/repository-docs.test.mjs",
+  });
+  root.tasks.tryFind("release")?.prependSpawn(readmePolicy);
+
   const sourceDocs = root.addTask("docs:check-source", {
     description: "Reject new undocumented public TypeScript exports",
   });

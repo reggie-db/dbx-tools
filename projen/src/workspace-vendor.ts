@@ -12,6 +12,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { readJsonFileSync, writeJsonFileSync } from "@dbx-tools/core";
 import { isRecord } from "@dbx-tools/shared-core";
+import { runTaskCommand } from "./_task-command.ts";
 import { applyPublishConfig, packNpmPackage } from "./npm-packaging.ts";
 import { readPackageManifest, workspaceDependencyDirectories } from "./packages.ts";
 
@@ -58,9 +59,9 @@ function _contentAddressArchive(archive: string): string {
 }
 
 /**
- * Pack the transitive runtime workspace closure and link every archive directly
- * from the staged application manifest. Returns without writing when the source
- * application has no workspace protocol dependencies.
+ * Run native prepack scripts for the transitive runtime workspace closure, then
+ * pack and link its archives from the staged application manifest. Returns without
+ * writing when the source application has no workspace protocol dependencies.
  */
 export function vendorWorkspaceDependencies(
   sourceRoot: string,
@@ -82,12 +83,26 @@ export function vendorWorkspaceDependencies(
       if (!manifest || typeof manifest.name !== "string") {
         throw new Error(`Workspace package manifest is missing: ${directory}`);
       }
-      return { directory, name: manifest.name };
+      return { directory, name: manifest.name, manifest };
     });
   const selectedNames = new Set(selected.map(({ name }) => name));
   const unresolved = directWorkspaceDependencies.filter((name) => !selectedNames.has(name));
   if (unresolved.length > 0) {
     throw new Error(`Workspace dependencies are not recorded: ${unresolved.join(", ")}`);
+  }
+
+  const prepack = selected.filter(
+    ({ manifest }) => isRecord(manifest.scripts) && typeof manifest.scripts.prepack === "string",
+  );
+  if (prepack.length > 0) {
+    // Keep source entrypoints until all package-owned compilation has succeeded.
+    // Bun owns script execution and dependency ordering; packing skips hooks only
+    // after this pass, including when deployment validation was skipped.
+    runTaskCommand(sourceRoot, "bun", [
+      "run",
+      ...prepack.flatMap(({ name }) => ["--filter", name]),
+      "prepack",
+    ]);
   }
 
   const stagedApplication = resolve(stageRoot, applicationPath);

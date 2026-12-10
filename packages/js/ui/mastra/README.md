@@ -602,18 +602,23 @@ The per-turn download menu also offers **Raw Events** as JSON for durable
 Mastra turns. The download reads Mastra's native replay on demand rather than
 keeping a second event log in browser memory. The JSON includes `userInput`
 (with attachment parts), `modelRequested` when available, `modelUsed`, and
-`events` in arrival order, including transient data. Failed turns retain a Raw
+`events` in arrival order, including transient data.
+
+Failed turns retain a Raw
 Events action even without an answer. Reloaded incomplete turns retain the
 action when their run is known from accepted input, response metadata or a
 pending approval. Their available model, Retry and Raw Events controls use the
 same compact footer row as completed turns. Available events download with a
 `replay.complete` marker; suspended
-or unavailable producers include the reason for incomplete replay. Empty or
+or unavailable producers include the reason for incomplete replay.
+
+Empty or
 expired logs are omitted from the export menu after a lightweight availability
 check when it opens. The check does not open a replay observer or download events.
 Activity-only turns keep available
 model, usage, retry, and trace controls without offering Markdown or PDF.
 Non-durable turns do not offer Raw Events.
+
 Final model, metric, retry and export controls stay hidden while a turn is
 submitted, streaming or finishing, including earlier assistant segments in the
 same turn. They appear after completion or failure.

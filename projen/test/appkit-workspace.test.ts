@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -6,11 +7,13 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
+import { parse } from "yaml";
 
 import { BUN_VERSION } from "../src/bun-workflow.ts";
 import { DBXToolsNodeProject } from "../src/project-js.ts";
@@ -102,6 +105,45 @@ it("supports an overridden application root and application-owned bundle", () =>
     "bundle:\n  name: custom\n",
   );
   assert.equal(existsSync(join(root, "packages/demo/client/package.json")), false);
+});
+
+it("keeps the packaged Bun on PATH for lazy services launched outside the application", () => {
+  process.env.PROJEN_DISABLE_POST = "1";
+  const root = fixture();
+  new DBXToolsNodeProject({
+    name: "fixture",
+    outdir: root,
+    packageRoots: ["packages"],
+    releaseMode: "disabled",
+  }).synth();
+  const app = join(root, "packages/app");
+  const bin = join(app, "node_modules/.bin");
+  mkdirSync(bin, { recursive: true });
+  symlinkSync(process.execPath, join(bin, "bun"));
+  const staging = join(root, "staging");
+  mkdirSync(staging);
+  writeFileSync(
+    join(app, "server/server.ts"),
+    `import { spawnSync } from "node:child_process";
+const child = spawnSync("bun", ["--version"], {
+  cwd: ${JSON.stringify(staging)},
+  encoding: "utf8",
+});
+if (child.error) throw child.error;
+process.stdout.write(child.stdout);
+process.exit(child.status ?? 1);
+`,
+  );
+  const { command } = parse(readFileSync(join(app, "app.yaml"), "utf8")) as {
+    command: string[];
+  };
+  const result = spawnSync(command[0]!, command.slice(1), {
+    cwd: app,
+    env: { ...process.env, PATH: staging },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout.trim(), /^\d+\.\d+\.\d+$/);
 });
 
 it("lints an application root when no package roots are configured", () => {

@@ -127,6 +127,9 @@ For consumers that launch lazily, call
 It captures the native provider and installs the route before the HTTP listener
 starts, without minting or authorizing a token. After storage preparation
 succeeds, `createConnectionEndpoint` can authorize the consumer on first use.
+Broker lookup and password resolution use the application service scope even
+when first use occurs inside a caller-scoped agent turn. They do not change
+the caller identity or authorize caller-owned workspace operations.
 
 ### Prepare dedicated plugin storage
 

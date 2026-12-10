@@ -47,6 +47,7 @@ export const CATALOG: Catalog = {
   "@mlflow/core": "0.4.0",
   "generic-pool": "^3.9.0",
   "http-proxy-3": "^1.23.1",
+  jose: "^6.2.12",
   socks: "^2.8.10",
   ssh2: "^1.17.0",
   ws: "^8.21.0",

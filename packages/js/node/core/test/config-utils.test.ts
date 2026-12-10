@@ -15,6 +15,7 @@ import {
   resolveValue,
   string as configString,
   text,
+  type ConfigOptions,
 } from "../src/config-utils.ts";
 
 describe("app YAML subset parity", () => {
@@ -338,5 +339,547 @@ function lineCount(path: string): number {
     return readFileSync(path, "utf8").trim().split("\n").filter(Boolean).length;
   } catch {
     return 0;
+  }
+}
+
+describe("opt-in Databricks Secrets source", () => {
+  it("is excluded from defaults and does not read past an earlier value", () => {
+    const disabled = secretProbe("SIGNING_KEY", {});
+    assert.deepEqual(disabled.result.results, [null]);
+    assert.deepEqual(disabled.calls, []);
+    for (const source of ["config", "env", "dotenv", "bundle", "app"] as const) {
+      const result = secretProbe(
+        "SIGNING_KEY",
+        {
+          sources: [source, "secret"],
+          data: source === "config" ? { SIGNING_KEY: "earlier" } : undefined,
+          bundleData: {
+            resources: {
+              apps: { app: { config: { env: [{ name: "SIGNING_KEY", value: "earlier" }] } } },
+            },
+          },
+          appData: { env: [{ name: "SIGNING_KEY", value: "earlier" }] },
+        },
+        { earlierSource: source },
+      );
+      assert.deepEqual(result.result.results, ["earlier"], source);
+      assert.deepEqual(result.calls, [], source);
+    }
+  });
+
+  it("preserves caller source order and the existing implicit config fallback", () => {
+    const result = secretProbe("SIGNING_KEY", {
+      sources: "secret",
+      data: { SIGNING_KEY: "configured" },
+    });
+    assert.deepEqual(result.result.results, ["secret-value"]);
+    const missing = secretProbe(
+      "SIGNING_KEY",
+      { sources: "secret", data: { SIGNING_KEY: "configured" } },
+      { secrets: {} },
+    );
+    assert.deepEqual(missing.result.results, ["configured"]);
+    for (const sources of [
+      ["secret", "env"],
+      ["env", "secret"],
+    ] as const) {
+      const ordered = secretProbe("SIGNING_KEY", { sources }, { earlierSource: "env" });
+      assert.deepEqual(ordered.result.results, [
+        sources[0] === "secret" ? "secret-value" : "earlier",
+      ]);
+    }
+  });
+
+  it("appends secrets to defaults only when secretScope is supplied", () => {
+    const result = secretProbe(
+      "SIGNING_KEY",
+      { secretScope: "team" },
+      { secrets: { team: { SIGNING_KEY: "team-key" } } },
+    );
+    assert.deepEqual(result.result.results, ["team-key"]);
+    assert.ok(result.calls.length > 0);
+    assert.ok(result.calls.every(([scope]) => scope === "team"));
+    for (const source of ["config", "env", "dotenv", "bundle", "app"] as const) {
+      const earlier = secretProbe(
+        "SIGNING_KEY",
+        {
+          secretScope: "team",
+          data: source === "config" ? { SIGNING_KEY: "earlier" } : undefined,
+          bundleData:
+            source === "bundle"
+              ? {
+                  resources: {
+                    apps: { app: { config: { env: [{ name: "SIGNING_KEY", value: "earlier" }] } } },
+                  },
+                }
+              : undefined,
+          appData:
+            source === "app" ? { env: [{ name: "SIGNING_KEY", value: "earlier" }] } : undefined,
+        },
+        { earlierSource: source },
+      );
+      assert.deepEqual(earlier.result.results, ["earlier"], source);
+      assert.deepEqual(earlier.calls, [], source);
+    }
+  });
+
+  it("does not insert secrets into explicit sources when secretScope is supplied", () => {
+    for (const sources of ["env", ["env"], []] as const) {
+      const result = secretProbe("SIGNING_KEY", { sources, secretScope: "team" });
+      assert.deepEqual(result.result.results, [null]);
+      assert.deepEqual(result.calls, []);
+    }
+    for (const sources of [
+      ["secret", "env"],
+      ["env", "secret"],
+    ] as const) {
+      const result = secretProbe(
+        "SIGNING_KEY",
+        { sources, secretScope: "team" },
+        { earlierSource: "env", secrets: { team: { SIGNING_KEY: "team-key" } } },
+      );
+      assert.deepEqual(result.result.results, [sources[0] === "secret" ? "team-key" : "earlier"]);
+      assert.equal(result.calls.length > 0, sources[0] === "secret");
+    }
+  });
+
+  it("uses explicit secretScope before config, environment, and project scope fallbacks", () => {
+    const result = secretProbe(
+      "SIGNING_KEY",
+      {
+        sources: "secret",
+        secretScope: "explicit",
+        data: { CONFIG_SECRET_SCOPE: "configured" },
+      },
+      {
+        env: { DBX_TOOLS_CONFIG_SECRET_SCOPE: "environment" },
+        secrets: {
+          explicit: { SIGNING_KEY: "explicit-key" },
+          configured: { SIGNING_KEY: "configured-key" },
+          environment: { SIGNING_KEY: "environment-key" },
+          "acme-customer-app": { SIGNING_KEY: "project-key" },
+        },
+      },
+    );
+    assert.deepEqual(result.result.results, ["explicit-key"]);
+    assert.ok(result.calls.every(([scope]) => scope === "explicit"));
+  });
+
+  it("uses the dash-tokenized project scope and scoped candidates before bare keys", () => {
+    const result = secretProbe(
+      "signingKey",
+      { sources: "secret" },
+      {
+        secrets: {
+          "acme-customer-app": { DBX_TOOLS_SIGNING_KEY: "scoped", SIGNING_KEY: "bare" },
+        },
+      },
+    );
+    assert.deepEqual(result.result.results, ["scoped"]);
+    assert.deepEqual(result.calls, [
+      ["acme-customer-app", "dbx_tools_signingkey"],
+      ["acme-customer-app", "signingkey"],
+      ["acme-customer-app", "dbx_tools_signing_key"],
+    ]);
+  });
+
+  it("reads the scope through configUtils, lowercases identifiers, and preserves literal dots", () => {
+    const result = secretProbe(
+      "signing.key",
+      { sources: "secret", scope: [] },
+      {
+        env: {
+          CONFIG_SECRET_SCOPE: "ignored",
+          DBX_TOOLS_CONFIG_SECRET_SCOPE: "Team.Dev_One-2@Acme",
+        },
+        secrets: { "TEAM.DEV_ONE-2@ACME": { "SIGNING.KEY": "configured-scope" } },
+      },
+    );
+    assert.deepEqual(result.result.results, ["configured-scope"]);
+    assert.deepEqual(result.calls, [["team.dev_one-2@acme", "signing.key"]]);
+    const dotted = secretProbe(
+      "signing.key",
+      {
+        sources: "secret",
+        data: { CONFIG_SECRET_SCOPE: "override.scope" },
+        scope: [],
+      },
+      { secrets: { "override.scope": { "signing.key": "literal" } } },
+    );
+    assert.deepEqual(dotted.result.results, ["literal"]);
+  });
+
+  it("deduplicates identifiers case-insensitively without lowercasing secret values", () => {
+    const value = secretProbe(
+      "Signing_Key",
+      { sources: "secret", secretScope: "TEAM" },
+      { secrets: { team: { SIGNING_KEY: "  MiXeD-Secret-Value  " } } },
+    );
+    assert.deepEqual(value.result.results, ["MiXeD-Secret-Value"]);
+    assert.deepEqual(value.calls, [
+      ["team", "dbx_tools_signing_key"],
+      ["team", "signing_key"],
+    ]);
+    const missing = secretProbe(
+      "Signing_Key",
+      { sources: "secret", secretScope: "TEAM" },
+      { secrets: {} },
+    );
+    assert.deepEqual(missing.result.results, [null]);
+    assert.deepEqual(missing.calls, value.calls);
+  });
+
+  it("keeps candidate order and capability prefixes within the secret scope", () => {
+    const result = secretProbe(
+      "signing-key",
+      { sources: "secret", prefix: "MACHINE" },
+      {
+        env: { CONFIG_SECRET_SCOPE: "team" },
+        secrets: { team: { DBX_TOOLS_MACHINE_SIGNING_KEY: "scoped", SIGNING_KEY: "bare" } },
+      },
+    );
+    assert.deepEqual(result.result.results, ["scoped"]);
+    assert.equal(result.calls.at(-1)?.[1], "dbx_tools_machine_signing_key");
+  });
+
+  it("falls back through missing candidates and absent scopes", () => {
+    const result = secretProbe(
+      "signingKey",
+      { sources: "secret" },
+      {
+        secrets: { "acme-customer-app": { SIGNING_KEY: "bare" } },
+      },
+    );
+    assert.deepEqual(result.result.results, ["bare"]);
+    const missingScopes: Record<string, Record<string, string>>[] = [
+      {},
+      { "acme-customer-app": {} },
+    ];
+    for (const secrets of missingScopes) {
+      const missing = secretProbe("SIGNING_KEY", { sources: "secret" }, { secrets });
+      assert.deepEqual(missing.result.results, [null]);
+      assert.deepEqual(
+        missing.calls.map((call) => call[1]),
+        ["dbx_tools_signing_key", "signing_key"],
+      );
+    }
+  });
+
+  it("uses the optional auth peer without invoking a CLI or requiring a profile", () => {
+    const result = secretProbe("SIGNING_KEY", { sources: "secret" });
+    assert.deepEqual(result.result.results, ["secret-value"]);
+    assert.equal(result.stderr.includes("fixture-token"), false);
+  });
+
+  it("falls back when credentials, access, or the remote service are unavailable", () => {
+    for (const failure of [
+      "auth",
+      "network",
+      "timeout",
+      "body-network",
+      "unauthenticated",
+      "permission",
+      "server",
+      "unavailable",
+      "rate-limit",
+      "invalid-parameter",
+      "permission-dne",
+      "unstructured-404",
+      "redirect",
+      "empty-body",
+      "no-content",
+      "accepted",
+    ]) {
+      const result = secretProbe(
+        "SIGNING_KEY",
+        { sources: ["secret", "env"] },
+        { failure, earlierSource: "env" },
+      );
+      assert.deepEqual(result.result.results, ["earlier"], failure);
+      assert.equal(result.result.error, undefined, failure);
+      assert.equal(result.stderr.includes("private-value"), false, failure);
+      assert.equal(result.calls.length, failure === "auth" ? 0 : 2, failure);
+      const missing = secretProbe("SIGNING_KEY", { sources: "secret" }, { failure });
+      assert.deepEqual(missing.result.results, [null], failure);
+    }
+  });
+
+  it("throws sanitized errors for malformed successful responses", () => {
+    for (const failure of ["json", "schema", "base64", "utf8"]) {
+      const result = secretProbe(
+        "SIGNING_KEY",
+        { sources: ["secret", "env"] },
+        { failure, earlierSource: "env" },
+      );
+      assert.match(result.result.error!, /Unable to (read|decode)/, failure);
+      assert.equal(result.result.error!.includes("private-value"), false);
+      assert.equal(result.stderr.includes("private-value"), false);
+      assert.equal(result.result.hasCause, false);
+    }
+  });
+
+  it("retries an unavailable secret source on the next lookup", () => {
+    const result = secretProbe(
+      "SIGNING_KEY",
+      { sources: ["secret", "env"] },
+      { failure: "network", earlierSource: "env", reads: 2 },
+    );
+    assert.deepEqual(result.result.results, ["earlier", "earlier"]);
+    assert.equal(result.calls.length, 4);
+  });
+
+  it("does not cache secret values between lookups", () => {
+    const result = secretProbe("SIGNING_KEY", { sources: "secret" }, { reads: 2 });
+    assert.deepEqual(result.result.results, ["secret-value", "secret-value"]);
+    assert.equal(result.calls.length, 4);
+  });
+
+  it("uses normal whitespace and empty-value fallback rules", () => {
+    const result = secretProbe(
+      "signing.key",
+      { sources: "secret" },
+      {
+        secrets: {
+          "acme-customer-app": { "DBX_TOOLS_signing.key": " \n ", "signing.key": " fallback " },
+        },
+      },
+    );
+    assert.deepEqual(result.result.results, ["fallback"]);
+    assert.deepEqual(
+      result.calls.map((call) => call[1]),
+      ["dbx_tools_signing.key", "signing.key"],
+    );
+    const empty = secretProbe(
+      "SIGNING_KEY",
+      { sources: ["secret", "env"] },
+      {
+        secrets: { "acme-customer-app": { SIGNING_KEY: "" } },
+        earlierSource: "env",
+      },
+    );
+    assert.deepEqual(empty.result.results, ["earlier"]);
+  });
+
+  it("reads a scope from dotenv without recursing into secret lookup", () => {
+    const result = secretProbe(
+      "SIGNING_KEY",
+      { sources: "secret" },
+      {
+        dotenv: "CONFIG_SECRET_SCOPE=DotenvScope\n",
+        secrets: { DotenvScope: { SIGNING_KEY: "dotenv-scoped" } },
+      },
+    );
+    assert.deepEqual(result.result.results, ["dotenv-scoped"]);
+    assert.equal(result.calls[0]?.[0], "dotenvscope");
+  });
+
+  it("skips overlong keys and treats invalid scope names as misses", () => {
+    const key = "X".repeat(128);
+    const valid = secretProbe(
+      key,
+      { sources: "secret" },
+      {
+        secrets: { "acme-customer-app": { [key]: "long-key" } },
+      },
+    );
+    assert.deepEqual(valid.result.results, ["long-key"]);
+    assert.equal(valid.calls.length, 1);
+    for (const scope of ["bad/scope", "bad scope", "X".repeat(129)]) {
+      const invalid = secretProbe(
+        "SIGNING_KEY",
+        { sources: ["secret", "env"] },
+        {
+          env: { CONFIG_SECRET_SCOPE: scope, SIGNING_KEY: "fallback" },
+        },
+      );
+      assert.deepEqual(invalid.result.results, ["fallback"]);
+      assert.deepEqual(invalid.calls, []);
+    }
+    for (const secretScope of ["", "bad/scope", "bad scope", "X".repeat(129)]) {
+      const invalid = secretProbe(
+        "SIGNING_KEY",
+        { sources: ["secret", "env"], secretScope },
+        {
+          env: { CONFIG_SECRET_SCOPE: "valid", SIGNING_KEY: "fallback" },
+          secrets: { valid: { SIGNING_KEY: "unexpected" } },
+        },
+      );
+      assert.deepEqual(invalid.result.results, ["fallback"]);
+      assert.deepEqual(invalid.calls, []);
+    }
+  });
+
+  it("keeps synchronous APIs lazy and requires async APIs upon reaching secrets", () => {
+    const earlier = secretProbe(
+      "SIGNING_KEY",
+      { sources: ["env", "secret"] },
+      { earlierSource: "env", sync: true },
+    );
+    assert.deepEqual(earlier.result.results, ["earlier"]);
+    assert.deepEqual(earlier.calls, []);
+    const reached = secretProbe("SIGNING_KEY", { sources: "secret" }, { sync: true });
+    assert.match(reached.result.error!, /requires textAsync or resolveValueAsync/);
+    assert.deepEqual(reached.calls, []);
+  });
+
+  it("warns once only when the optional auth peer is needed and unavailable", () => {
+    const root = mkdtempSync(join(tmpdir(), "dbx-tools-no-secret-auth-"));
+    try {
+      writeFileSync(join(root, "package.json"), '{"name":"no-secret-auth","type":"module"}');
+      const module = join(root, "config.mjs");
+      const build = spawnSync(
+        process.execPath,
+        [
+          "build",
+          join(import.meta.dirname, "../src/config-utils.ts"),
+          "--target=bun",
+          "--outfile",
+          module,
+        ],
+        { encoding: "utf8" },
+      );
+      assert.equal(build.status, 0, build.stderr);
+      const script = `
+        import { text, textAsync } from ${JSON.stringify(module)};
+        process.env.SIGNING_KEY = "fallback";
+        const first = text("SIGNING_KEY", { sources: ["env", "secret"] });
+        const results = await Promise.all(Array.from({ length: 3 }, () =>
+          textAsync("SIGNING_KEY", { sources: ["secret", "env"] })));
+        const absent = await textAsync("ABSENT", { sources: "secret" });
+        console.log(JSON.stringify({ first, results, absent }));
+      `;
+      for (const unloadable of [false, true]) {
+        if (unloadable) {
+          const peer = join(root, "node_modules/@dbx-tools/auth");
+          mkdirSync(peer, { recursive: true });
+          writeFileSync(
+            join(peer, "package.json"),
+            JSON.stringify({
+              name: "@dbx-tools/auth",
+              type: "module",
+              exports: "./index.js",
+            }),
+          );
+          writeFileSync(join(peer, "index.js"), 'throw new Error("private-value");');
+        }
+        const result = spawnSync(
+          process.execPath,
+          ["--no-install", "--no-env-file", "--eval", script],
+          {
+            cwd: root,
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              DBX_TOOLS_CONFIG_BUNDLE: "false",
+              DBX_TOOLS_CONFIG_DOTENV: "false",
+              DBX_TOOLS_CONFIG_APP: "false",
+              DBX_TOOLS_CONFIG_SECRET_SCOPE: "fixture",
+              LOG_LEVEL: "warn",
+            },
+          },
+        );
+        assert.equal(result.status, 0, result.stderr);
+        const output = JSON.parse(result.stdout);
+        assert.equal(output.first, "fallback");
+        assert.deepEqual(output.results, ["fallback", "fallback", "fallback"]);
+        assert.equal(output.absent, undefined);
+        assert.equal(result.stderr.match(/install the optional @dbx-tools\/auth peer/g)?.length, 1);
+        assert.equal(result.stderr.includes("private-value"), false);
+      }
+      const earlier = spawnSync(
+        process.execPath,
+        [
+          "--no-install",
+          "--no-env-file",
+          "--eval",
+          `
+        import { textAsync } from ${JSON.stringify(module)};
+        console.log(await textAsync("SIGNING_KEY", {
+          sources: ["config", "secret"], data: { SIGNING_KEY: "earlier" },
+        }));
+      `,
+        ],
+        { cwd: root, encoding: "utf8" },
+      );
+      assert.equal(earlier.status, 0, earlier.stderr);
+      assert.equal(earlier.stdout.trim(), "earlier");
+      assert.equal(earlier.stderr, "");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+/** Isolated process fixture: no real workspace, credentials, CLI, or network. */
+function secretProbe(
+  key: string,
+  options: ConfigOptions,
+  fixture: {
+    earlierSource?: string;
+    secrets?: Record<string, Record<string, string>>;
+    failure?: string;
+    reads?: number;
+    env?: NodeJS.ProcessEnv;
+    dotenv?: string;
+    sync?: boolean;
+  } = {},
+): {
+  result: { results?: (string | null)[]; error?: string; hasCause?: boolean };
+  calls: string[][];
+  stderr: string;
+} {
+  const root = mkdtempSync(join(tmpdir(), "dbx-tools-secret-"));
+  try {
+    const calls = join(root, "calls.jsonl");
+    writeFileSync(join(root, "package.json"), '{"name":"@Acme/CustomerApp"}');
+    if (fixture.earlierSource === "dotenv" || fixture.dotenv) {
+      writeFileSync(join(root, ".env"), fixture.dotenv ?? "SIGNING_KEY=earlier\n");
+    }
+    const env = { ...process.env };
+    for (const name of Object.keys(env)) {
+      if (/^(DBX_TOOLS_|DATABRICKS_|SIGNING_KEY$|CONFIG_SECRET_SCOPE$)/.test(name)) {
+        delete env[name];
+      }
+    }
+    Object.assign(env, {
+      DBX_TOOLS_CONFIG_BUNDLE: "false",
+      DBX_TOOLS_DATABRICKS_APP_ENV: "false",
+      DATABRICKS_CONFIG_FILE: join(root, "no-profiles"),
+      DATABRICKS_HOST: "https://example.cloud.databricks.com",
+      DATABRICKS_TOKEN: "fixture-token",
+      DATABRICKS_AUTH_TYPE: "pat",
+      PROBE_CALLS: calls,
+      PROBE_SECRETS: JSON.stringify(
+        fixture.secrets ?? { "acme-customer-app": { SIGNING_KEY: "secret-value" } },
+      ),
+      PROBE_FAILURE: fixture.failure ?? "",
+      PROBE_READS: String(fixture.reads ?? 1),
+      PROBE_SYNC: String(fixture.sync ?? false),
+    });
+    if (fixture.earlierSource === "env") env.SIGNING_KEY = "earlier";
+    Object.assign(env, fixture.env);
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--no-env-file",
+        join(import.meta.dirname, "fixtures/secret-probe.ts"),
+        key,
+        JSON.stringify({ cwd: root, ...options }),
+      ],
+      { cwd: root, env, encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return {
+      result: JSON.parse(result.stdout),
+      calls: lineCount(calls)
+        ? readFileSync(calls, "utf8")
+            .trim()
+            .split("\n")
+            .map((line) => JSON.parse(line))
+        : [],
+      stderr: result.stderr,
+    };
+  } finally {
+    rmSync(root, { force: true, recursive: true });
   }
 }

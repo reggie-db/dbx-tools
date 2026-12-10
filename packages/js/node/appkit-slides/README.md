@@ -141,7 +141,9 @@ turn. A different deck or turn requires approval again. Destructive operations,
 sharing, account changes, administration, templates, and implicit targets remain
 individually gated. Older servers without this native metadata keep individual
 approvals. The native server binds user identity to each MCP session,
-and clients disconnect at application shutdown. Set `agentTools: false`
+and clients disconnect at application shutdown.
+
+Set `agentTools: false`
 to disable automatic discovery or `ambientTools: false` on a Mastra agent to
 omit inherited MCP tools. Independently managed services remain opt-in with
 `agentTools: true` and a compatible native MCP endpoint. `mcpUrl` can override

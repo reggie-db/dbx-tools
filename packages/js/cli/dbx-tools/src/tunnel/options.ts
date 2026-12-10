@@ -92,6 +92,7 @@ export const TunnelOptionsSchema = z
     gatePaths: gateFields.gatePaths.meta({
       env: "TUNNEL_GATE_PATHS",
     }),
+    jwtSecretName: gateFields.jwtSecretName,
     bindHosts: gateFields.publicDomains.describe("Interface IPs the gate listens on."),
     insecure: gateFields.insecure.meta({ env: "TUNNEL_INSECURE" }),
     frpServer: transportFields.frpServer.meta({ env: "FRP_SERVER" }),
@@ -152,6 +153,7 @@ export function resolveTunnelOptions(options: TunnelOptions): ResolvedTunnelOpti
     schemaName: options.schemaName,
     forwardHeaders: options.forwardHeaders,
     gatePaths: options.gatePaths,
+    jwtSecretName: options.jwtSecretName,
     insecure: options.insecure,
     publicDomain: options.publicDomain,
     publicDomains: options.frpPublicDomain ? [options.frpPublicDomain] : undefined,

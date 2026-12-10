@@ -2,8 +2,25 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { it } from "node:test";
+import type { TasksManifest } from "projen";
 
 const root = resolve(import.meta.dir, "../..");
+
+it("runs the fast README policy tests before the release command", () => {
+  const { tasks } = JSON.parse(
+    readFileSync(resolve(root, ".projen/tasks.json"), "utf8"),
+  ) as TasksManifest;
+  const [preflight, command] = tasks?.release?.steps ?? [];
+  assert.ok(preflight?.spawn, "release must start with the README policy preflight");
+  assert.deepEqual(tasks?.[preflight.spawn]?.steps, [
+    {
+      exec: "bun test --no-orphans --isolate --timeout=0 docs/scripts/repository-docs.test.mjs",
+    },
+  ]);
+  assert.ok(command, "the release command must follow the preflight");
+  assert.ok(command.execArgs?.some((arg) => arg.endsWith("/tasks/release.ts")));
+  assert.equal(command.receiveArgs, true);
+});
 
 it("does not give a direct package script a duplicate Projen task owner", () => {
   const manifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as {

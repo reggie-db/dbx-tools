@@ -15,12 +15,25 @@ Install [@dbx-tools/cli](../../cli/dbx-tools), configure the Portr token and SMT
 delivery, then run:
 
 ```sh
-dbx tunnel http 5173 --subdomain my-app --portr-server apps.example.com --allow example.com
+dbx tunnel http 6767 --subdomain my-app --portr-server apps.example.com --allow example.com
 ```
 
 The upstream can restart or remain offline without unregistering the public
-route. Offline HTTP requests receive 502. The proxy rewrites the upstream Host
-to loopback for Vite and preserves the public hostname in `x-forwarded-host`.
+route. Offline HTTP requests receive 502. The proxy preserves the public Host
+and Origin by default, and forwards the public hostname in `x-forwarded-host`.
+It reconstructs `x-forwarded-proto` and `x-forwarded-port` from the configured
+public origin for both HTTP and WebSocket requests, rather than reporting the
+local HTTP hop. These values cannot be overridden by incoming forwarded headers.
+Forwarded client IP describes the immediate socket peer; it does not attest to
+an internet client's address. With no configured public origin, forwarded
+metadata describes the local connection instead.
+
+For development servers such as Vite that reject the public Host, enable
+loopback Host and same-origin Origin rewriting:
+
+```sh
+dbx tunnel http 5173 --subdomain my-app --rewrite-upstream-host --allow example.com
+```
 
 For persistent multi-route Portr service operation, registration, private route
 storage, authentication storage, and generated option references, see the
@@ -96,6 +109,52 @@ deliver codes. A custom `sendCode` callback can provide another delivery
 implementation without installing the email adapter. Transport-only use does
 not load that optional adapter; the email package itself includes AppKit
 integration.
+
+### Machine access with a named JWT key
+
+Pass a signing key's name rather than its value. Lookup reads an existing
+Databricks secret using the shared Databricks authentication lifecycle:
+
+```sh
+dbx tunnel http 5173 --subdomain my-app --jwt-secret-name MACHINE_SIGNING_KEY
+```
+
+The option resolves through `configUtils` under `TUNNEL_JWT_SECRET_NAME`,
+including its default `DBX_TOOLS_` alias. The named key uses
+`configUtils.resolveValueAsync` with only the `secret` source, its default
+configuration namespace and no capability prefix: `MACHINE_SIGNING_KEY` checks
+`dbx_tools_machine_signing_key`, then `machine_signing_key`, within each scope.
+An environment variable or local config value with the same name cannot replace
+the signing key.
+
+The tunnel supplies its subdomain as `secretScope`, so
+`my-app.apps.example.com` reads from the `my-app` Databricks scope. Saved routes
+each try their own subdomain's scope while retaining the shared session gate.
+If that scope has no readable key, or no public domain is available, lookup uses
+`DBX_TOOLS_CONFIG_SECRET_SCOPE` / `CONFIG_SECRET_SCOPE` or, when not configured, the
+lowercase dash-tokenized project name. Dots in key names remain literal. Within
+that scope, the same configuration key candidates are tried in order. Reads use
+`@dbx-tools/auth` with native fetch, supporting configured profiles and deployed
+App credentials without a direct CLI requirement.
+
+The key is a UTF-8 string of at least 32 bytes. A caller sends an HS256 JWT in
+`Authorization: Bearer <JWT>`. The JWT must have a valid `exp`; `nbf` is enforced
+when present. A valid token bypasses the login gate for that request only.
+Missing or invalid tokens retain normal passwordless-session authentication.
+The JWT does not assert a user identity: its claims cannot inject trusted user
+headers or a Databricks access token. Standard header stripping still applies
+to HTTP and WebSocket requests. A successfully used bearer token is removed
+before forwarding to the application.
+
+Key resolution runs eagerly once per gate startup, after the public domain is
+known. The gate retains its verifier or the absence of a key; requests never
+look up secrets. Key material is retained only in the verifier closure and is not
+written to session-key files, route storage, status output, or logs. If neither
+scope has a readable key, JWT bypass is disabled and
+normal passwordless-session authentication remains required. Malformed responses
+and undersized keys fail startup. Restart the gate after rotating the key. Machine
+access cannot be combined with globally insecure tunnel access. The existing
+`TUNNEL_AUTH_JWT_SECRET` setting remains the separate Better Auth session key.
 
 ## Inbound header policy
 

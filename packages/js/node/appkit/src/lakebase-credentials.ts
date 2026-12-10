@@ -136,7 +136,9 @@ export function registerLakebaseCredentialToken(
 }
 
 function credentialBroker(app: CredentialApp): CredentialBroker {
-  const key = app.lakebase.pool;
+  // Native AppKit guards even reading app-only plugin exports in caller scope.
+  // Lazy consumers reuse the application broker, not the caller's credentials.
+  const key = runAsServicePrincipal(() => app.lakebase.pool);
   const existing = brokers.get(key);
   if (existing) return existing;
 

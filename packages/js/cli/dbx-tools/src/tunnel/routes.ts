@@ -7,6 +7,8 @@ import { log, sleep, toError } from "@dbx-tools/shared-core";
 import {
   installPortr,
   resolveTunnelTransport,
+  resolveAuthGateConfig,
+  resolveJwtVerifier,
   supervisePortr,
   writePortrConfig,
   type PortrConfig,
@@ -69,7 +71,7 @@ export class RouteCoordinator {
   }
 }
 
-/** Bind one gate across upstreams while supervising each Portr route independently. */
+/** Bind route-scoped JWT verifiers to a shared session gate and independent Portr clients. */
 export async function startManagedRoutes(
   routes: readonly TunnelRoute[],
   settings: TunnelSettings,
@@ -82,7 +84,7 @@ export async function startManagedRoutes(
   const portrClients: ProcessSupervisor[] = [];
   const configPaths: string[] = [];
   let gate: AuthGateApi | undefined;
-  let gateOptions: ResolvedTunnelOptions | undefined;
+  const routeOptions: ResolvedTunnelOptions[] = [];
   let stopping: Promise<void> | undefined;
   const stop = (): Promise<void> => {
     stopping ??= (async () => {
@@ -129,31 +131,42 @@ export async function startManagedRoutes(
       }
       if (!resolved.portr) throw new Error("Portr token and server are required");
       configurations.push(resolved.portr);
-      gateOptions ??= resolved;
+      routeOptions.push(resolved);
     }
     const [first] = configurations;
     if (!first) throw new Error("At least one route is required");
-    if (!gateOptions) throw new Error("At least one route is required");
-    if (!gateOptions.gate.insecure) {
-      gate = await startGateApp({
-        ...gateOptions.gateConfig,
-        publicDomain: `${first.subdomain}.${first.server}`,
-        publicDomains: configurations.map(({ subdomain, server }) => `${subdomain}.${server}`),
-        sqlitePath: options.sqlitePath ?? sqlitePath,
-      });
+    // Resolve every key before opening any listener or publishing a route.
+    const verifiers = await Promise.all(
+      routeOptions.map((resolved) => resolveJwtVerifier(resolved.gate)),
+    );
+    const firstOptions = routeOptions[0];
+    if (!firstOptions) throw new Error("At least one route is required");
+    if (!firstOptions.gate.insecure) {
+      gate = await startGateApp(
+        {
+          ...firstOptions.gateConfig,
+          publicDomain: `${first.subdomain}.${first.server}`,
+          publicDomains: configurations.map(({ subdomain, server }) => `${subdomain}.${server}`),
+          sqlitePath: options.sqlitePath ?? sqlitePath,
+        },
+        { verifyJwt: verifiers[0] },
+      );
     }
     for (const [index, route] of routes.entries()) {
       const configuration = configurations[index];
       if (!configuration) throw new Error("Missing Portr route configuration");
+      const resolved = routeOptions[index];
+      if (!resolved) throw new Error("Missing route options");
       proxyStops.push(
         await startProxy({
           publicPort: configuration.port,
+          publicDomain: `${configuration.subdomain}.${configuration.server}`,
           appPort: route.appPort,
-          gate,
+          gate: gate ? { ...gate, verifyJwt: verifiers[index] } : undefined,
           gatePaths: ["/"],
-          forwardHeaders: gateOptions?.gate.forwardHeaders,
-          brandName: gateOptions?.gate.brandName,
-          passkeyNamePrefix: gateOptions?.gate.passkeyNamePrefix,
+          forwardHeaders: resolved.gate.forwardHeaders,
+          brandName: resolved.gate.brandName,
+          passkeyNamePrefix: resolved.gate.passkeyNamePrefix,
           bindHosts: ["127.0.0.1"],
           rewriteUpstreamHost: route.rewriteUpstreamHost,
         }),
@@ -177,6 +190,8 @@ export async function serveRoutes(
   intervalMs = 3_000,
   options: TunnelOptions = {},
 ): Promise<void> {
+  // Validate options now; resolve optional JWT verifiers after route discovery.
+  resolveAuthGateConfig(options);
   if (resolveTunnelTransport(options.transport) !== "portr") {
     throw new Error("Saved routes require Portr; use dbx tunnel http for FRP or both transports");
   }

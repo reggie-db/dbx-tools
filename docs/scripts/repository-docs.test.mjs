@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { escapeRegExp } from "@dbx-tools/shared-core";
 import {
   discoverJavaScriptPackages,
@@ -49,6 +50,18 @@ function fixture() {
 }
 
 describe("repository docs catalogue", () => {
+  it("validates published package READMEs without generating or building documentation", () => {
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const packages = discoverRepositoryPackages(root);
+    assert.ok(packages.length > 0, "the repository package catalogue must not be empty");
+    const issues = packages.flatMap((pkg) =>
+      packageReadmeIssues(readFileSync(pkg.readme, "utf8")).map(
+        (issue) => `${pkg.relDir}/README.md: ${issue}`,
+      ),
+    );
+    assert.deepEqual(issues, []);
+  });
+
   it("discovers one shared JavaScript and Python package set", () => {
     const root = fixture();
     assert.deepEqual(

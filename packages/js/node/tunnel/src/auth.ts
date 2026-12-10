@@ -12,6 +12,7 @@ import {
 import { configUtils, projectUtils, string, positiveInt, boolean } from "@dbx-tools/core";
 import { AUTH_BASE_PATH } from "@dbx-tools/shared-auth";
 import { defaultBrandContext, parseList, trimToNull } from "@dbx-tools/shared-core";
+import { jwtVerify } from "jose";
 import { z } from "zod";
 import { looksLikeEmail, matchesAllowlist } from "./allowlist.ts";
 import { TUNNEL_CONFIG } from "./config.ts";
@@ -19,6 +20,7 @@ import { sendCode as defaultSendCode } from "./send-code.ts";
 import { KEY_TTL_SECONDS, resolveSessionCutoff } from "./signing-key.ts";
 
 const text = (description: string) => z.string().trim().min(1).optional().describe(description);
+const JWT_SECRET_NAME_KEY = "TUNNEL_JWT_SECRET_NAME";
 const textOrList = (description: string) =>
   z
     .preprocess(
@@ -60,6 +62,9 @@ export const AuthGateConfigSchema = AuthStorageConfigSchema.extend({
   publicDomains: textOrList("Additional public tunnel domains."),
   forwardHeaders: textOrList("Additional forwarded request header patterns."),
   gatePaths: textOrList("Additional path prefixes requiring authentication."),
+  jwtSecretName: text(
+    "Databricks secret name for a UTF-8 signing key (at least 32 bytes) for Authorization: Bearer JWT bypass. Reads only configUtils' secret source using workspace authentication. Tries the tunnel subdomain's scope, then CONFIG_SECRET_SCOPE or the dash-tokenized project scope. Missing keys leave session authentication enabled without JWT bypass. Accepts HS256 JWTs with exp; malformed keys fail startup. Cannot combine with insecure.",
+  ).meta({ env: JWT_SECRET_NAME_KEY }),
   insecure: z.boolean().optional().describe("Run without an authentication gate."),
 })
   .strict()
@@ -79,6 +84,7 @@ export const ResolvedAuthGateConfigSchema = AuthGateConfigSchema.omit({ sessionC
       .nonnegative()
       .describe("Session invalidation cutoff in epoch milliseconds; zero disables the cutoff."),
     publicDomain: AuthGateConfigSchema.shape.publicDomain,
+    jwtSecretName: AuthGateConfigSchema.shape.jwtSecretName,
     sqlitePath: AuthGateConfigSchema.shape.sqlitePath,
     schemaName: AuthGateConfigSchema.shape.schemaName,
   })
@@ -116,6 +122,14 @@ export function resolveAuthGateConfig(config: AuthGateConfig): ResolvedAuthGateC
   const frpPublicDomain = configUtils.text("TUNNEL_FRP_PUBLIC_DOMAIN", TUNNEL_CONFIG);
   const brandName =
     string(config.brandName, "TUNNEL_AUTH_BRAND_NAME", TUNNEL_CONFIG) ?? DEFAULTS.brandName;
+  const jwtSecretName = configUtils.string(
+    AuthGateConfigSchema.shape.jwtSecretName.parse(config.jwtSecretName),
+    JWT_SECRET_NAME_KEY,
+  );
+  const insecure = boolean(config.insecure, "TUNNEL_INSECURE", TUNNEL_CONFIG) ?? false;
+  if (jwtSecretName && insecure) {
+    throw new Error("jwtSecretName cannot be combined with insecure tunnel access");
+  }
   return {
     // Both sources are unioned rather than one overriding: a deployment-wide
     // TUNNEL_AUTH_ALLOW and a per-invocation `--allow` should both grant access.
@@ -166,7 +180,8 @@ export function resolveAuthGateConfig(config: AuthGateConfig): ResolvedAuthGateC
       ...parseList(config.gatePaths),
       ...parseList(configUtils.text("TUNNEL_GATE_PATHS", TUNNEL_CONFIG)),
     ],
-    insecure: boolean(config.insecure, "TUNNEL_INSECURE", TUNNEL_CONFIG) ?? false,
+    jwtSecretName,
+    insecure,
     storage: storage.mode,
     sqlitePath: storage.sqlitePath,
     schemaName: storage.schemaName,
@@ -177,6 +192,48 @@ export function resolveAuthGateConfig(config: AuthGateConfig): ResolvedAuthGateC
 export interface AuthGateApi extends PasswordlessAuthRuntime {
   /** Whether these headers target a public host protected by this gate. */
   isProtectedHost(headers: Headers): boolean;
+  /** Verify a machine-access JWT without asserting a user or Databricks identity. */
+  verifyJwt?: (token: string) => Promise<boolean>;
+}
+
+/**
+ * Read a named configuration secret once at startup and retain it only in the
+ * verifier closure. Read only Databricks Secrets; similarly named environment
+ * variables and local config values cannot replace the signing key. Try the
+ * primary public domain's subdomain scope, then the default configuration scope.
+ * Missing keys disable JWT bypass without disabling session authentication.
+ */
+export async function resolveJwtVerifier(
+  config: Pick<ResolvedAuthGateConfig, "jwtSecretName" | "publicDomain" | "publicDomains">,
+): Promise<AuthGateApi["verifyJwt"]> {
+  if (config.jwtSecretName === undefined) return undefined;
+  let secret: string | undefined;
+  try {
+    const domain = config.publicDomain ?? config.publicDomains[0];
+    if (domain) {
+      secret = await configUtils.resolveValueAsync(config.jwtSecretName, {
+        sources: "secret",
+        secretScope: new URL(authOrigin(domain)).hostname.split(".")[0],
+      });
+    }
+    secret ??= await configUtils.resolveValueAsync(config.jwtSecretName, { sources: "secret" });
+  } catch {
+    // Configuration errors may contain source values; do not retain their cause.
+    throw new Error("Unable to read the configured tunnel JWT signing key");
+  }
+  if (!secret) return undefined;
+  const key = new TextEncoder().encode(secret);
+  if (key.byteLength < 32) {
+    throw new Error("The configured tunnel JWT signing key must contain at least 32 UTF-8 bytes");
+  }
+  return async (token) => {
+    try {
+      await jwtVerify(token, key, { algorithms: ["HS256"], requiredClaims: ["exp"] });
+      return true;
+    } catch {
+      return false;
+    }
+  };
 }
 
 /** Construct the same passwordless gate for either the AppKit plugin or a standalone proxy. */
@@ -230,7 +287,10 @@ export async function createGateRuntimes(
 }
 
 /** Host-aware API shared by the in-process gate and the standalone proxy. */
-export function gateApi(runtimes: ReadonlyMap<string, PasswordlessAuthRuntime>): AuthGateApi {
+export function gateApi(
+  runtimes: ReadonlyMap<string, PasswordlessAuthRuntime>,
+  verifyJwt?: AuthGateApi["verifyJwt"],
+): AuthGateApi {
   const runtime = (headers?: Headers, request?: Request) => {
     const hostname = _authHostname(headers, request);
     return hostname ? runtimes.get(hostname) : runtimes.values().next().value;
@@ -238,6 +298,7 @@ export function gateApi(runtimes: ReadonlyMap<string, PasswordlessAuthRuntime>):
   return {
     basePath: AUTH_BASE_PATH,
     passkeysEnabled: [...runtimes.values()].some((entry) => entry.passkeysEnabled),
+    ...(verifyJwt ? { verifyJwt } : {}),
     isProtectedHost: (headers) => {
       const hostname = _authHostname(headers);
       return hostname ? runtimes.has(hostname) : false;

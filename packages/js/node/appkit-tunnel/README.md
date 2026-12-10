@@ -59,6 +59,27 @@ configured. The default OTP sender uses the shared email transport and its
 system-sender policy. A custom `sendCode` callback replaces delivery without
 changing the authentication runtime.
 
+### Machine access
+
+```ts
+authGate({ allow: ["example.com"], jwtSecretName: "MACHINE_SIGNING_KEY" });
+```
+
+The plugin shares the CLI's [named JWT key policy](../tunnel#machine-access-with-a-named-jwt-key),
+including configuration lookup, startup validation for malformed keys, and
+per-request HS256 bearer authentication. Signing-key lookup reads only Databricks
+Secrets through `@dbx-tools/auth` and native fetch, using the tunnel subdomain
+as the first secret scope. If that scope has no readable key, or no public
+domain is available, lookup uses `CONFIG_SECRET_SCOPE` (including its
+`DBX_TOOLS_` alias) or the dash-tokenized project scope. If neither has a key,
+JWT bypass is disabled and passwordless-session authentication remains required.
+
+Configured workspace profiles and deployed App credentials use the shared auth
+lifecycle. A similarly named environment variable cannot replace the secret.
+The plugin does not create secrets.
+The bypass key is separate from the passwordless-session signing key
+and is never persisted by the plugin.
+
 ## Keep sessions across restarts
 
 A configured `TUNNEL_AUTH_JWT_SECRET` wins over cache-backed key storage. Without

@@ -9,6 +9,7 @@ import { RecordPreview } from "../src/react/record-preview.tsx";
 let browser: Window;
 let root: Root;
 let container: HTMLElement;
+let reveals: { element: HTMLElement; options?: ScrollIntoViewOptions; text: string | null }[];
 const names = [
   "window",
   "document",
@@ -28,6 +29,13 @@ const originals = names.map((name) => ({
 }));
 beforeEach(() => {
   browser = new Window({ url: "https://example.test" });
+  reveals = [];
+  Object.defineProperty(browser.HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value(this: HTMLElement, options?: ScrollIntoViewOptions) {
+      reveals.push({ element: this, options, text: this.textContent });
+    },
+  });
   for (const name of names) {
     Object.defineProperty(globalThis, name, {
       configurable: true,
@@ -75,6 +83,51 @@ const render = async (items: ActivityItem[], active = true) =>
   );
 
 describe("shared disclosure policy", () => {
+  it("reveals a manually expanded row after its details mount without following later updates", async () => {
+    await render([thought()]);
+    await click(container.querySelector<HTMLElement>('[data-slot="activity-summary"]')!);
+    assert.equal(reveals.length, 0, "Automatic reasoning expansion must not move the viewport");
+    await click(button("Reasoning"));
+    assert.equal(reveals.length, 0, "Collapsing must not move the viewport");
+    await click(button("Reasoning"));
+    assert.equal(reveals.length, 1);
+    assert.equal(reveals[0]!.element.dataset.slot, "activity-item");
+    assert.match(reveals[0]!.text ?? "", /Native Markdown/);
+    assert.deepEqual(reveals[0]!.options, {
+      block: "nearest",
+      inline: "nearest",
+      behavior: "instant",
+    });
+    await render([thought()]);
+    await render([thought(false)], false);
+    assert.equal(reveals.length, 1, "Streaming and lifecycle changes must not reveal again");
+    await click(button("Reasoned"));
+    assert.equal(reveals.length, 1);
+  });
+
+  it("reveals only the manually expanded child rather than its parent", async () => {
+    await render(
+      [
+        {
+          id: "parent",
+          kind: "call",
+          title: "Query",
+          status: "complete",
+          children: [thought(false)],
+        },
+      ],
+      false,
+    );
+    await click(container.querySelector<HTMLElement>('[data-slot="activity-summary"]')!);
+    await click(button("Query"));
+    assert.equal(reveals.length, 1);
+    await click(button("Reasoned"));
+    assert.equal(reveals.length, 2);
+    assert.match(reveals[1]!.text ?? "", /Native Markdown/);
+    assert.notEqual(reveals[0]!.element, reveals[1]!.element);
+    assert.equal(reveals[0]!.element.contains(reveals[1]!.element), true);
+  });
+
   it("respects manual row/root choices through chunks and native completion", async () => {
     await render([thought()]);
     assert.doesNotMatch(container.textContent ?? "", /Native Markdown/);

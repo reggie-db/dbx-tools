@@ -37,6 +37,7 @@ export const NODE_PACKAGE_SPECS = [
     deps: ["extract-zip@^2.0.1", "proper-lockfile@^4.1.2", "tar@^7.5.22"],
     devCatalogDeps: ["@types/semver"],
     devDeps: ["@types/proper-lockfile@^4.1.4"],
+    optionalWorkspacePeers: ["auth"],
   },
   {
     identifier: "cache",
@@ -436,14 +437,15 @@ export const NODE_PACKAGE_SPECS = [
     description: "AppKit plugin, request tracing, and lifecycle integration for public tunnels",
     workspaceDeps: ["appkit", "auth-gate", "core", "shared-core", "shared-auth", "tunnel"],
     catalogDeps: ["@databricks/appkit", "@types/express", "pg", "zod"],
-    devCatalogDeps: ["@types/pg"],
+    devCatalogDeps: ["@types/pg", "jose", "vitest"],
+    vitestFiles: ["test/plugin.test.ts"],
   },
   {
     identifier: "tunnel",
     tag: "node",
     description: "Framework-neutral Portr and FRP tunnels with a passwordless authentication gate",
-    workspaceDeps: ["auth-gate", "core", "shared-core", "shared-auth"],
-    catalogDeps: ["better-call", "http-proxy-3", "zod"],
+    workspaceDeps: ["auth", "auth-gate", "core", "shared-core", "shared-auth"],
+    catalogDeps: ["better-call", "http-proxy-3", "jose", "zod"],
     devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
     optionalWorkspacePeers: ["email"],
     configure: (project) => {

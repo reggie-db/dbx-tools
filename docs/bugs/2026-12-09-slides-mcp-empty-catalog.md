@@ -1,6 +1,68 @@
 # Slides MCP startup failure produced a tool-free answer
 
-Status: fixed locally; deployed verification is pending a user-held release and deployment.
+Status: chat/MCP startup fixed and deployed; a separate browser proxy-origin failure remains open.
+
+## Deployed recurrence on December 9, 2026
+
+Demo version `0.11.53`, deployment `01f1f40dd9931a34a5f1edf540dd2e2c`,
+starts successfully but fails chat in the required Slides MCP readiness
+processor. Logs show the published `v2026.12.8-dbx.20` archive downloading
+and extracting before the sanitized service-unavailable error.
+
+The exact archive reproduces `Executable not found in $PATH: "bun"` when
+its preparation command is launched through the npm package's `bun.exe`
+with no global Bun on `PATH`. The generated app command invoked that binary
+directly; native Slides preparation invokes `bun install` from temporary
+staging outside the application directory.
+
+The Projen-owned application command now uses `bun run server/server.ts`.
+Bun supplies the application's local executable directory on `PATH`, including
+to lazily started services. A focused generated-command regression fails
+before this correction and passes afterward without building the application
+or contacting a package registry.
+
+Deployment `01f1f4492d451304a8a953ce71452595` confirmed the launch repair:
+the Linux app installed the native Slides package successfully. Startup then
+failed before registering its credential consumer. Native AppKit guards reading
+`app.lakebase` from a caller scope; the lazy broker lookup accessed that guarded
+export before entering its service scope. The lookup now runs through the
+existing `runAsServicePrincipal` owner. The managed native-plugin regression
+reproduces the failure inside `runInCallerContext`, verifies successful
+credential-consuming child startup after the correction, and checks that the
+caller identity is preserved.
+
+Deployment `01f1f44ac5691d23af8dbd1806bc4ff4` runs both corrections at version
+`0.11.53`, without a new release or version bump. Databricks reports deployment
+`SUCCEEDED`, application `RUNNING`, and compute `ACTIVE`. Its logs confirm lazy
+Slides credential-consumer registration. Two simple chat turns completed,
+followed by the original `summarize my kpis` prompt completing through Genie.
+After a browser reload, the saved responses and Raw Events export remained
+available. Native replay HEAD and GET returned 200; parsing the downloaded API
+stream found 16 valid events, terminal `finish`, and `complete: true`.
+
+A live failed-turn export check returned 404 from native replay availability,
+then cleared its trigger spinner without starting a download. This failure
+happens before the durable run is accepted; no replay exists to export.
+Component coverage exercises both available replay and missing/failed
+preflight responses. Raw-only unavailable exports now identify that state
+through the trigger tooltip rather than opening an empty menu.
+
+### Remaining public browser-route failure
+
+A browser-origin POST to `/api/slides/decks` returns 403 with
+`Same-origin requests only.` even though managed MCP startup succeeds. The
+proxy compares `Origin` with the inbound `Host`; a front-door host rewrite is a
+possible cause, but the actual forwarded header values have not been captured.
+Do not remove the same-origin guard or trust arbitrary forwarded headers to
+work around this. The required next check is the trusted front-door host
+boundary, followed by a focused proxy regression and browser deck-list check.
+
+The tunnel is running. Anonymous requests and requests carrying forged forwarded
+identity/token headers both returned 401. Configuration and focused identity
+tests confirm `auto` uses OBO only when a nonempty platform token exists,
+otherwise the service principal, while preserving trusted caller attribution.
+The browser tunnel opened at sign-in, so a full tunnel-session model turn has
+not been verified.
 
 ## Evidence
 
@@ -39,7 +101,6 @@ A real managed dbx-slides child against an isolated PostgreSQL database exposed
 executed `deck_list`, reused their warm catalog, and accessed shared storage.
 No production grants, release, or deployment were changed for this verification.
 
-The change spans dbx-slides and dbx-tools. When the release hold is lifted,
-publish the dbx-slides server with `--postgres-schema` support before shipping
-the corresponding managed plugin. The plugin does not fall back to an older
-server lacking that storage contract.
+The storage change spans dbx-slides and dbx-tools. The deployed
+`v2026.12.8-dbx.20` service supplies the required native `--postgres-schema`
+contract. The managed plugin does not fall back to an older server lacking it.

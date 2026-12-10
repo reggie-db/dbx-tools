@@ -16,7 +16,9 @@ export const TunnelRouteSchema = z
     rewriteUpstreamHost: z
       .boolean()
       .optional()
-      .describe("Rewrite the upstream Host to loopback (default: true)."),
+      .describe(
+        "Rewrite the upstream Host and same-origin Origin to loopback for development servers (default: false).",
+      ),
   })
   .describe("Standalone tunnel route.");
 export type TunnelRoute = z.infer<typeof TunnelRouteSchema>;

@@ -99,7 +99,10 @@
       "description": "Run tests",
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/plugin.test.ts"
+        },
+        {
+          "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/plugin.test.ts"
         }
       ]
     },

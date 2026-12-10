@@ -23,6 +23,7 @@ import { isAuthPath } from "@dbx-tools/shared-auth";
 import { log, toError } from "@dbx-tools/shared-core";
 import {
   type AuthGateApi,
+  authOrigin,
   wantsHostedLogin,
   loginReturnTo,
   webRequest,
@@ -36,7 +37,7 @@ import {
   toHeaderPolicy,
   loginPageHtml,
 } from "@dbx-tools/tunnel";
-import ProxyModule from "http-proxy-3";
+import ProxyModule, { type ServerOptions } from "http-proxy-3";
 import type { TunnelRoute } from "./store.ts";
 
 const logger = log.logger("tunnel:proxy");
@@ -49,6 +50,8 @@ export interface ProxyOptions
     Pick<TunnelRoute, "appPort" | "rewriteUpstreamHost"> {
   /** The port this proxy listens on - the port portr and the platform route to. */
   publicPort: number;
+  /** Trusted public domains/origins for forwarded metadata, not for bypassing this listener's gate. */
+  publicDomain?: GateOptions["publicDomain"];
   /**
    * Addresses to listen on. Defaults to a single `0.0.0.0` (every interface),
    * the portr/platform case. Pass specific interface IPs to expose the gate on
@@ -110,9 +113,15 @@ async function handleAuthRoute(
  */
 export async function startProxy(options: ProxyOptions): Promise<() => Promise<void>> {
   const upstreamOrigin = `http://127.0.0.1:${options.appPort}`;
+  const rewriteUpstreamHost = options.rewriteUpstreamHost === true;
+  const publicDomains =
+    typeof options.publicDomain === "string"
+      ? [options.publicDomain]
+      : (options.publicDomain ?? []);
+  const publicOrigins = publicDomains.map((domain) => new URL(authOrigin(domain)));
   const proxy = ProxyModule.createProxyServer({
     target: upstreamOrigin,
-    changeOrigin: options.rewriteUpstreamHost !== false,
+    changeOrigin: rewriteUpstreamHost,
     ws: true,
     xfwd: true,
   });
@@ -120,11 +129,41 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
   const gate = options.gate;
   const sockets = new Set<Socket>();
   let stopping: Promise<void> | undefined;
+  const forwardingOptions = (request: IncomingMessage): ServerOptions => {
+    // Keep rate limiting and authentication ahead of this boundary. Never let
+    // client-supplied transport metadata survive, including in insecure mode.
+    for (const name of [
+      "x-forwarded-host",
+      "x-forwarded-proto",
+      "x-forwarded-port",
+      "x-forwarded-for",
+    ]) {
+      delete request.headers[name];
+    }
+    const publicOrigin =
+      publicOrigins.find((origin) => origin.host === request.headers.host?.toLowerCase()) ??
+      publicOrigins[0];
+    return {
+      // Native per-request headers override xfwd's local-socket scheme/port.
+      // With no known public origin, xfwd keeps reporting the local connection.
+      headers: {
+        "x-forwarded-host": publicOrigin?.host ?? request.headers.host ?? "",
+        ...(publicOrigin
+          ? {
+              "x-forwarded-proto": publicOrigin.protocol.slice(0, -1),
+              "x-forwarded-port":
+                publicOrigin.port || (publicOrigin.protocol === "https:" ? "443" : "80"),
+              ...(!rewriteUpstreamHost ? { host: publicOrigin.host } : {}),
+            }
+          : {}),
+      },
+    };
+  };
   const rewriteSameOrigin = (
     outgoing: { setHeader(name: string, value: string): void },
     request: IncomingMessage,
   ): void => {
-    if (options.rewriteUpstreamHost === false) return;
+    if (!rewriteUpstreamHost) return;
     const origin = request.headers.origin;
     const host = request.headers.host;
     if (!origin || !host) return;
@@ -137,10 +176,7 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
     }
   };
   proxy.on("proxyReq", rewriteSameOrigin);
-  proxy.on("proxyReqWs", (outgoing, request) => {
-    rewriteSameOrigin(outgoing, request);
-    if (request.headers.host) outgoing.setHeader("x-forwarded-host", request.headers.host);
-  });
+  proxy.on("proxyReqWs", rewriteSameOrigin);
   proxy.on("open", (socket) => {
     if (stopping) {
       socket.destroy();
@@ -196,7 +232,7 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
         }
         return;
       }
-      proxy.web(request, response);
+      proxy.web(request, response, forwardingOptions(request));
     })().catch((error: unknown) => {
       logger.error("proxy request failed", { error: toError(error) });
       if (!response.headersSent) sendJson(response, 502, { error: "bad gateway" });
@@ -217,7 +253,7 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
     void decide(request)
       .then((action) => {
         if (action === "deny") socket.destroy();
-        else proxy.ws(request, socket, head);
+        else proxy.ws(request, socket, head, forwardingOptions(request));
       })
       .catch(() => socket.destroy());
   };

@@ -9,6 +9,8 @@
  * {@link values} is LAZY (an `object.Sequence`), so `databricks bundle validate`
  * is only spawned when the environment and `.env` both missed; app YAML is only
  * read after the bundle source also missed.
+ * Databricks Secrets are opt-in through `secretScope` or the `"secret"` source.
+ * Like other sources, they run in the position selected by the caller.
  *
  * Inside a deployed Databricks App all three file sources are skipped by default
  * ({@link environmentUtils.isDatabricksAppEnv}): the platform has already turned
@@ -35,6 +37,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseEnv } from "node:util";
+import type { AuthClient } from "@dbx-tools/auth";
 import {
   log,
   isDatabricksAppEnv,
@@ -49,14 +52,31 @@ import {
   trimToNull,
   parseList,
   toNumber,
+  memoize,
 } from "@dbx-tools/shared-core";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import { cachedRecord, relativePathWithin, statSync } from "./file.ts";
-import { resolveWorkingDirectory, root as resolveProjectRoot } from "./project-utils.ts";
+import {
+  name as projectName,
+  resolveWorkingDirectory,
+  root as resolveProjectRoot,
+} from "./project-utils.ts";
 
 const logger = log.logger("config");
 const configFileCache = new Map<string, string | undefined>();
+const AUTH_PACKAGE = "@dbx-tools/auth";
+const loadSecretAuth = memoize(async (): Promise<typeof import("@dbx-tools/auth") | undefined> => {
+  try {
+    // Keep the optional peer external to Vite; load only after core initializes.
+    return (await import(/* @vite-ignore */ AUTH_PACKAGE)) as typeof import("@dbx-tools/auth");
+  } catch {
+    logger.warn(
+      `Databricks secret lookup is unavailable; install the optional ${AUTH_PACKAGE} peer`,
+    );
+    return undefined;
+  }
+});
 
 type ConfigKey = string | readonly string[];
 
@@ -66,7 +86,7 @@ export type ConfigMapValue = string | readonly string[] | null | undefined;
 export type ConfigData = Readonly<Record<string, ConfigMapValue>>;
 
 /** Where a value may come from, consulted in the order given. */
-export type ConfigSource = "config" | "env" | "dotenv" | "bundle" | "app";
+export type ConfigSource = "config" | "env" | "dotenv" | "bundle" | "app" | "secret";
 
 /** Source order, namespaces, parsed files, and working directory for value resolution. */
 export interface ConfigOptions {
@@ -84,8 +104,10 @@ export interface ConfigOptions {
   bundleProfile?: string;
   /** Parsed app YAML data used instead of loading `app.yaml`. */
   appData?: ConfigFile | Record<string, unknown>;
-  /** Sources in precedence order. Default: `config`, `env`, `dotenv`, `bundle`, `app`. */
+  /** Sources in precedence order. Default: `config`, `env`, `dotenv`, `bundle`, `app`, followed by `secret` only when `secretScope` is supplied. Explicit sources are not extended with secrets. */
   sources?: ConfigSource | readonly ConfigSource[];
+  /** Databricks secret scope, overriding CONFIG_SECRET_SCOPE and the project-derived scope. Appends secrets to default sources when `sources` is omitted. */
+  secretScope?: string;
   /** Directory to resolve `.env` and the bundle from. Default: `process.cwd()`. */
   cwd?: string;
 }
@@ -312,12 +334,18 @@ function keys(
  * already answered.
  *
  */
-function values(input: ConfigKey, options: ConfigOptions = {}): Sequence<ConfigValue> {
+type ConfigLookup = ConfigValue | (() => Promise<ConfigValue | undefined>);
+
+function values(input: ConfigKey, options: ConfigOptions = {}): Sequence<ConfigLookup> {
   const candidates = keys(input, options);
   const sources = configSources(options);
   return sequence({
-    *[Symbol.iterator](): Generator<ConfigValue> {
+    *[Symbol.iterator](): Generator<ConfigLookup> {
       for (const source of sources) {
+        if (source === "secret") {
+          yield* secretValues(candidates, options);
+          continue;
+        }
         for (const map of read(source, options)) {
           for (const key of candidates) {
             const value = configMapValue(map[key]);
@@ -333,6 +361,9 @@ function configSources(options: ConfigOptions): readonly ConfigSource[] {
   const sources: ConfigSource[] = [
     ...sequence<ConfigSource>(options.sources ?? DEFAULT_SOURCES).distinct(),
   ];
+  if (options.sources === undefined && options.secretScope !== undefined) {
+    sources.push("secret");
+  }
   if (options.data !== undefined && options.sources !== undefined && !sources.includes("config")) {
     sources.push("config");
   }
@@ -357,13 +388,139 @@ function configMapValue(value: ConfigMapValue | unknown): string | null {
  * const domain = config.text(["TUNNEL_PUBLIC_DOMAIN", "PUBLIC_DOMAIN"]);
  */
 export function text(input: ConfigKey, options: ConfigOptions = {}): string | undefined {
-  return values(input, options).at(0)?.value;
+  const value = values(input, options).at(0);
+  if (typeof value === "function") {
+    throw new TypeError("The secret source requires textAsync or resolveValueAsync");
+  }
+  return value?.value;
+}
+
+/** First non-empty configuration value, awaiting opt-in secret reads in source order. */
+export async function textAsync(
+  input: ConfigKey,
+  options: ConfigOptions = {},
+): Promise<string | undefined> {
+  for (const lookup of values(input, options)) {
+    const value = typeof lookup === "function" ? await lookup() : lookup;
+    if (value !== undefined) return value.value;
+  }
+  return undefined;
 }
 
 /** Resolve a human-friendly name through {@link environmentKeys} and {@link text}. */
 export function resolveValue(name: string, options: ConfigOptions = {}): string | undefined {
   return text(environmentKeys(name), options);
 }
+
+/** Asynchronous human-friendly key resolution through the same candidate and source rules. */
+export function resolveValueAsync(
+  name: string,
+  options: ConfigOptions = {},
+): Promise<string | undefined> {
+  return textAsync(environmentKeys(name), options);
+}
+
+/**
+ * Normalize and validate a secret scope or key name.
+ *
+ * @param name - Name to lowercase; the result must contain 1–128 ASCII letters,
+ * digits, underscores, periods, or hyphens. Scope names also allow `@`.
+ * @param key - Validate a secret key instead of a scope name when true.
+ * @returns The lowercase name, or `undefined` when missing or invalid.
+ */
+function secretIdentifier(name?: string, key = false): string | undefined {
+  if (!name) return;
+  const normalized = name.toLowerCase();
+  const pattern = key ? /^[\w.-]{1,128}$/ : /^[\w.@-]{1,128}$/;
+  return pattern.test(normalized) ? normalized : undefined;
+}
+
+/**
+ * Yield deferred secret lookups so a synchronous or earlier-source lookup
+ * never starts an authenticated request. The optional auth peer is imported
+ * only when the first secret request is consumed, after core has initialized.
+ */
+function* secretValues(
+  candidates: readonly string[],
+  options: ConfigOptions,
+): Generator<() => Promise<ConfigValue | undefined>> {
+  if (candidates.length === 0) return;
+  const configuredScope =
+    options.secretScope ??
+    text("CONFIG_SECRET_SCOPE", {
+      ...options,
+      scope: undefined,
+      prefix: undefined,
+      sources: DEFAULT_SOURCES,
+    });
+  const scopeName = secretIdentifier(
+    configuredScope ?? [...tokenize(projectName(options.cwd))].join("-"),
+  );
+  if (!scopeName) return;
+  let authClient: AuthClient | undefined;
+  const visited = new Set<string>();
+  for (const key of candidates) {
+    // Namespace expansion can produce an overlong key; keep trying bare fallbacks.
+    const keyName = secretIdentifier(key, true);
+    if (!keyName || visited.has(keyName)) continue;
+    visited.add(keyName);
+    yield async () => {
+      let auth: AuthClient;
+      try {
+        const authModule = await loadSecretAuth();
+        if (!authModule) return undefined;
+        auth = authClient ??= await authModule.createAuthClient();
+      } catch {
+        return undefined;
+      }
+      const value = await secretValue(auth, scopeName, keyName);
+      return value === undefined
+        ? undefined
+        : { key: `${scopeName}/${keyName}`, source: "secret", value };
+    };
+  }
+}
+
+/** Read one secret, treating unavailable or empty responses as configuration misses. */
+async function secretValue(
+  client: AuthClient,
+  scope: string,
+  key: string,
+): Promise<string | undefined> {
+  let body: string | undefined;
+  try {
+    const signal = AbortSignal.timeout(30_000);
+    const url = new URL("/api/2.0/secrets/get", client.host);
+    url.search = new URLSearchParams({ scope, key }).toString();
+    const response = await fetch(url, {
+      headers: await client.headers({ signal }),
+      redirect: "error",
+      signal,
+    });
+    if (response.status === 200) body = await response.text();
+  } catch {
+    return undefined;
+  }
+  if (!body) return undefined;
+  let encoded: string;
+  try {
+    encoded = secretValueSchema.parse(JSON.parse(body)).value;
+  } catch {
+    // Do not expose upstream responses, credentials, or secret-bearing causes.
+    throw new Error("Unable to read Databricks configuration secrets");
+  }
+  try {
+    const bytes = Buffer.from(encoded, "base64");
+    if (bytes.toString("base64") !== encoded) throw new Error();
+    return configMapValue(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) ?? undefined;
+  } catch {
+    throw new Error("Unable to decode Databricks configuration secret as UTF-8");
+  }
+}
+
+const secretValueSchema = z
+  .object({ value: z.string().describe("Base64-encoded secret bytes.") })
+  .describe("Databricks Secrets API value response.");
 
 /**
  * The PRIMARY (fully-scoped) name for `input` - what to print in a log line or an

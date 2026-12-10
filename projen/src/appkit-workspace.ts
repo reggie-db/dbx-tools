@@ -314,6 +314,7 @@ class AppYaml extends TextFile {
         ...headerLines({ tool: "projen", source: ".projenrc.ts", comment: "#" }),
         "command:",
         "  - ./node_modules/.bin/bun",
+        "  - run",
         "  - server/server.ts",
         "",
       ],

@@ -20,7 +20,7 @@ export * as signingKey from "./src/signing-key.ts";
 export * as supervisor from "./src/supervisor.ts";
 export * as vite from "./src/vite.ts";
 export { matchesAllowlist, looksLikeEmail } from "./src/allowlist.ts";
-export { AuthGateConfigSchema, ResolvedAuthGateConfigSchema, resolveAuthGateConfig, createGateRuntimes, gateApi, authOrigin } from "./src/auth.ts";
+export { AuthGateConfigSchema, ResolvedAuthGateConfigSchema, resolveAuthGateConfig, resolveJwtVerifier, createGateRuntimes, gateApi, authOrigin } from "./src/auth.ts";
 export type { AuthGateConfig, ResolvedAuthGateConfig, AuthGateApi } from "./src/auth.ts";
 export { TunnelTransportSchema, TunnelInterceptorOptionsSchema, resolveTunnelTransport, resolvePublicPort, startTunnelClients } from "./src/clients.ts";
 export type { TunnelTransport, TunnelInterceptorOptions } from "./src/clients.ts";

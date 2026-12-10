@@ -13,5 +13,7 @@ investigations to `docs/archived/bugs`.
 
 - [Chat event stream differs from the reference](2026-12-09-chat-event-stream-parity/README.md): source corrections and focused/native application checks complete; broader stable-checkpoint browser acceptance remains open.
 
+- [Slides MCP startup and browser proxy](2026-12-09-slides-mcp-empty-catalog.md): deployed chat/MCP startup and replay export verified; browser deck-list requests still fail the same-origin check.
+
 See [archived bugs](../archived/bugs/README.md) for resolved, abandoned, and
 obsolete reports.

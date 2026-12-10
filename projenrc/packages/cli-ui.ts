@@ -72,7 +72,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "yaml",
     ],
     deps: ["clean-stack@^3.0.1", "get-port@^7.1.0"],
-    devCatalogDeps: ["@types/pg", "@types/semver", "vitest"],
+    devCatalogDeps: ["@types/pg", "@types/semver", "jose", "vitest"],
     vitestFiles: ["test/model-gateway-server.test.ts"],
     bins: {
       [SCOPE]: "./bin/dbx-tools.ts",

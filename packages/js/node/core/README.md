@@ -133,6 +133,61 @@ const endpoint = config.resolveValue("lakebaseEndpoint", {
 });
 ```
 
+### Read Databricks Secrets
+
+Secrets are excluded from the defaults unless `secretScope` is supplied, which
+appends secrets after normal configuration fallbacks. Use `sources: "secret"` for
+secret-only lookup. An explicit `sources` list controls the exact precedence:
+`["secret", "env"]` tries secrets first; `["env", "secret"]` tries env first.
+Supplying `secretScope` does not insert secrets into an explicit source selection.
+As with other custom lists, omitted `config` is appended when `data` is supplied.
+
+Secret reads use the async API. Ordinary synchronous configuration APIs remain
+unchanged and throw if lookup reaches a secret source that needs an async read.
+
+```ts
+const signingKey = await configUtils.resolveValueAsync("SIGNING_KEY", {
+  secretScope: "shared-secrets",
+});
+const sharedKey = await configUtils.resolveValueAsync("signing.key", {
+  sources: "secret",
+  scope: [],
+});
+```
+
+The Databricks scope comes from explicit `secretScope`, then
+`DBX_TOOLS_CONFIG_SECRET_SCOPE` / `CONFIG_SECRET_SCOPE` through normal config
+lookup, including file/data fallbacks, without recursing into secrets.
+The final fallback is `projectUtils.name(cwd)`, tokenized, lowercased,
+and joined with dashes: `@Acme/CustomerApp` becomes `acme-customer-app`.
+Each normal scope/prefix candidate is tried as a
+key within that Databricks scope, so `DBX_TOOLS_SIGNING_KEY` precedes
+`SIGNING_KEY`. Set `scope: []` to omit the configuration namespace.
+Dots remain literal in key names; they do not select a different scope.
+Scope and key names are lowercased for lookup and deduplicated
+case-insensitively. Secret values retain their case.
+
+The source lazily loads the optional `@dbx-tools/auth` peer and uses its
+`createAuthClient()` and `headers()` APIs with native fetch. Authentication
+uses that package's existing environment, profile, and deployed App behavior;
+the secret reader does not invoke the Databricks CLI. The selected principal
+needs `READ` on the scope. OAuth scopes are distinct from secret scopes and
+configuration key namespaces.
+
+If the optional auth package is absent or cannot load, lookup warns once per process and
+continues to later sources. Invalid scope names, missing scopes/keys, and empty
+values are also misses. Unavailable credentials, denied access, offline/timeout
+failures, and unsuccessful HTTP responses also fall through to later sources.
+Each candidate read accepts only HTTP 200 with a non-empty body. Redirects are
+rejected and treated as unavailable. Malformed non-empty HTTP 200 responses throw
+sanitized errors. Secret bytes must decode as UTF-8 and use normal configuration
+whitespace rules.
+
+Secret values are not cached, logged, or persisted. Ordinary configuration
+lookup does not load the optional peer or make secret requests.
+
+### Local configuration files
+
 `resolveValue()` tries the exact, uppercase, and tokenized-uppercase forms from
 `environmentKeys()` before applying normal scope and prefix expansion.
 

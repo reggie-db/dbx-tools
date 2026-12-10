@@ -163,6 +163,7 @@
         "@types/node": "catalog:",
         "@types/pg": "catalog:",
         "@types/semver": "catalog:",
+        "jose": "catalog:",
         "typescript": "^5.9.3",
         "vitest": "catalog:",
       },
@@ -446,7 +447,9 @@
       "devDependencies": {
         "@types/node": "catalog:",
         "@types/pg": "catalog:",
+        "jose": "catalog:",
         "typescript": "^5.9.3",
+        "vitest": "catalog:",
       },
     },
     "packages/js/node/appkit-web-search": {
@@ -563,11 +566,18 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@dbx-tools/auth": "workspace:*",
         "@types/node": "catalog:",
         "@types/proper-lockfile": "^4.1.4",
         "@types/semver": "catalog:",
         "typescript": "^5.9.3",
       },
+      "peerDependencies": {
+        "@dbx-tools/auth": "workspace:*",
+      },
+      "optionalPeers": [
+        "@dbx-tools/auth",
+      ],
     },
     "packages/js/node/databricks": {
       "name": "@dbx-tools/databricks",
@@ -810,12 +820,14 @@
       "name": "@dbx-tools/tunnel",
       "version": "0.11.53",
       "dependencies": {
+        "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/auth-gate": "workspace:*",
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-auth": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
         "better-call": "catalog:",
         "http-proxy-3": "catalog:",
+        "jose": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -1250,6 +1262,7 @@
     "get-port": "^7.2.0",
     "http-proxy-3": "^1.23.1",
     "hyparquet": "1.31.5",
+    "jose": "^6.2.12",
     "keyv": "5.6.0",
     "keyv-file": "5.3.5",
     "lucide-react": "^0.554.0",

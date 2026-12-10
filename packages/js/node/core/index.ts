@@ -19,7 +19,7 @@ export { bunExecutable, parseVersion, isVersionAtLeast, ensure } from "./src/bin
 export type { BinContext, BinSelectionContext, BinSelector, BinVersionOutput, BinVersionParser, BinOptions, BinPackageOptions, BinUrlResolveContext, BinSource, BinUrl } from "./src/bin.ts";
 export { findBrandContextFile, loadBrandContextFile, loadBrandContext, brandContextJsonSchema, brandContextPrompt, resolveBrandAssetPath } from "./src/brand-files.ts";
 export { appResources } from "./src/bundle.ts";
-export { ENV_ONLY, valueSchema, bundleResourceSchema, bundleEnvEntrySchema, bundleAppSchema, appEnvEntrySchema, appSchema, flattenBundleEnv, flattenAppEnv, getBundlePath, environmentKeys, text, resolveValue, string, boolean, positiveNumber, positiveInt, port, list, bundleFile, appFile } from "./src/config-utils.ts";
+export { ENV_ONLY, valueSchema, bundleResourceSchema, bundleEnvEntrySchema, bundleAppSchema, appEnvEntrySchema, appSchema, flattenBundleEnv, flattenAppEnv, getBundlePath, environmentKeys, text, textAsync, resolveValue, resolveValueAsync, string, boolean, positiveNumber, positiveInt, port, list, bundleFile, appFile } from "./src/config-utils.ts";
 export type { ConfigMapValue, ConfigData, ConfigSource, ConfigOptions, ConfigFile } from "./src/config-utils.ts";
 export { missingDependencies, resolveVersion, resolveDependencies } from "./src/dependency-resolver.ts";
 export type { DependencyResolverOptions, DependencyInfo, ResolvedNpmVersion, NpmSpecifierInput, ResolvedNpmDependencies, MissingDependencyInfo } from "./src/dependency-resolver.ts";

@@ -190,11 +190,18 @@ export function activityPulseStyle(id: string): CSSProperties {
 
 function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean }) {
   const disclosure = useContext(ActivityDisclosureContext);
+  const rowRef = useRef<HTMLLIElement>(null);
+  const revealRef = useRef(false);
   const open =
     disclosure.rows.get(item.id) ??
     disclosure.all ??
     item.defaultOpen ??
     (expanded && item.kind === "thought");
+  useLayoutEffect(() => {
+    if (!open || !revealRef.current) return;
+    revealRef.current = false;
+    rowRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [open]);
   const expandable = Boolean(item.children?.length || item.getChildren || item.renderDetails);
   const semantic = item.icon && item.status !== "error" && item.status !== "warning";
   const running = item.status === "running";
@@ -225,6 +232,7 @@ function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean
   );
   return (
     <li
+      ref={rowRef}
       data-slot="activity-item"
       data-kind={item.kind}
       data-status={item.status}
@@ -232,7 +240,13 @@ function ActivityRow({ item, expanded }: { item: ActivityItem; expanded: boolean
       style={activityPulseStyle(item.id)}
     >
       {expandable ? (
-        <Collapsible open={open} onOpenChange={(value) => disclosure.setRow(item.id, value)}>
+        <Collapsible
+          open={open}
+          onOpenChange={(value) => {
+            revealRef.current = value;
+            disclosure.setRow(item.id, value);
+          }}
+        >
           <CollapsibleTrigger data-slot="activity-row">{header}</CollapsibleTrigger>
           <CollapsibleContent>
             {open ? (

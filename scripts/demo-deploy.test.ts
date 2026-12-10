@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "bun:test";
 import { parseArgv } from "@dbx-tools/cli-args";
+import { configUtils } from "@dbx-tools/core";
 import { parse } from "yaml";
 import { DEMO_AGENT_STORAGE_SCHEMAS, DemoDeployOptionsSchema } from "./demo-deploy.ts";
 
@@ -43,5 +44,20 @@ describe("demo deploy options", () => {
     const secret = env.find(({ name }) => name === "TUNNEL_AUTH_JWT_SECRET")?.value_from;
     assert.ok(secret);
     assert.ok(app.resources.find(({ name }) => name === secret)?.secret?.key);
+  });
+
+  it("configures the tunnel JWT secret name through a bundle variable", () => {
+    const config = parse(readFileSync("packages/demo/databricks.yml", "utf8"));
+    assert.equal(
+      configUtils.getBundlePath(config, "variables.tunnel_jwt_secret_name.default"),
+      "MACHINE_SIGNING_KEY",
+    );
+    const env = configUtils.bundleEnvEntrySchema
+      .array()
+      .parse(config.resources.apps.demo_app.config.env);
+    assert.equal(
+      env.find(({ name }) => name === "TUNNEL_JWT_SECRET_NAME")?.value,
+      "${var.tunnel_jwt_secret_name}",
+    );
   });
 });

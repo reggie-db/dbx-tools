@@ -19,6 +19,7 @@ import {
   ensureEmailAvailable,
   gateApi,
   resolveAuthGateConfig,
+  resolveJwtVerifier,
   TUNNEL_CONFIG,
   type AuthGateApi,
   type AuthGateConfig,
@@ -95,6 +96,7 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
   private resolved!: ResolvedAuthGateConfig;
   private readonly runtimes = new Map<string, PasswordlessAuthRuntime>();
   private authPool?: Pool;
+  private verifyJwt?: AuthGateApi["verifyJwt"];
 
   static getResourceRequirements(config: AuthGatePluginConfig): ResourceRequirement[] {
     if (resolveAuthStorageConfig(config).mode !== "lakebase") return [];
@@ -106,6 +108,7 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
 
   override async setup(): Promise<void> {
     this.resolved = resolveAuthGateConfig(this.config);
+    this.verifyJwt = await resolveJwtVerifier(this.resolved);
     if (!this.config.brandName && !configUtils.text("TUNNEL_AUTH_BRAND_NAME", TUNNEL_CONFIG)) {
       this.resolved.brandName = getBrandContext().name;
     }
@@ -165,6 +168,7 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
     this.runtimes.clear();
     const pool = this.authPool;
     this.authPool = undefined;
+    this.verifyJwt = undefined;
     try {
       await Promise.all(runtimes.map((runtime) => runtime.close()));
     } finally {
@@ -196,7 +200,7 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
   }
 
   override exports(): AuthGateApi {
-    return { ...gateApi(this.runtimes), close: () => this.shutdown() };
+    return { ...gateApi(this.runtimes, this.verifyJwt), close: () => this.shutdown() };
   }
 }
 

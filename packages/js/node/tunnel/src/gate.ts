@@ -196,7 +196,18 @@ export async function gateRequest(
     return "pass";
   }
 
-  // A gated request needs a valid Better Auth session.
+  // A machine JWT bypasses login only for this request. Header policy still
+  // applies, and possession of this key does not assert a user or OBO identity.
+  const authorization = req.headers.authorization;
+  const bearer =
+    typeof authorization === "string" ? /^Bearer ([^\s]+)$/i.exec(authorization)?.[1] : undefined;
+  if (bearer && gate.verifyJwt && (await gate.verifyJwt(bearer))) {
+    delete req.headers.authorization;
+    stripSessionCookie(req);
+    return "allow";
+  }
+
+  // Other gated requests still need a valid Better Auth session.
   const email = await gate.session(webHeaders(req));
   if (!email) return "deny";
   injectIdentity(req, email);

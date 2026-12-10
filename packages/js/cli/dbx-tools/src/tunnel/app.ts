@@ -1,6 +1,6 @@
 /**
  * Standalone passwordless gate for the tunnel proxy. This path does not boot
- * AppKit or create a Databricks workspace client.
+ * AppKit. Workspace authentication is needed only for an opt-in JWT signing key.
  *
  * @module
  */
@@ -14,12 +14,17 @@ import {
   ensureEmailAvailable,
   gateApi,
   resolveAuthGateConfig,
+  resolveJwtVerifier,
   standaloneSigningKey,
 } from "@dbx-tools/tunnel";
 
 /** Boot a proxy gate without AppKit, persisting sessions and its signing key locally. */
-export async function startGateApp(config: AuthGateConfig): Promise<AuthGateApi> {
+export async function startGateApp(
+  config: AuthGateConfig,
+  jwt?: Pick<AuthGateApi, "verifyJwt">,
+): Promise<AuthGateApi> {
   const configured = resolveAuthGateConfig(config);
+  const verifyJwt = jwt ? jwt.verifyJwt : await resolveJwtVerifier(configured);
   const resolved = {
     ...configured,
     storage: configured.storage === "auto" ? ("sqlite" as const) : configured.storage,
@@ -40,5 +45,5 @@ export async function startGateApp(config: AuthGateConfig): Promise<AuthGateApi>
     config.authorizeIdentity,
     config.sendCode,
   );
-  return gateApi(runtimes);
+  return gateApi(runtimes, verifyJwt);
 }

@@ -202,12 +202,33 @@ describe("tunnel route storage", () => {
     const directory = mkdtempSync(join(tmpdir(), "tunnel-cli-routes-"));
     const file = join(directory, "private", "routes.sqlite");
     try {
-      await buildProgram().parseAsync(["register", "offline-app", "8686", "--route-store", file], {
-        from: "user",
-      });
-      const store = await openTunnelStore(tunnelStoreConfig(file));
-      assert.deepEqual(await store.routes(), [{ subdomain: "offline-app", appPort: 8686 }]);
-      await store.close();
+      for (const rewriteUpstreamHost of [undefined, true, false]) {
+        await buildProgram().parseAsync(
+          [
+            "register",
+            "offline-app",
+            "8686",
+            "--route-store",
+            file,
+            ...(rewriteUpstreamHost === undefined
+              ? []
+              : [rewriteUpstreamHost ? "--rewrite-upstream-host" : "--no-rewrite-upstream-host"]),
+          ],
+          { from: "user" },
+        );
+        const store = await openTunnelStore(tunnelStoreConfig(file));
+        try {
+          assert.deepEqual(await store.routes(), [
+            {
+              subdomain: "offline-app",
+              appPort: 8686,
+              ...(rewriteUpstreamHost === undefined ? {} : { rewriteUpstreamHost }),
+            },
+          ]);
+        } finally {
+          await store.close();
+        }
+      }
       await buildProgram().parseAsync(["unregister", "offline-app", "--route-store", file], {
         from: "user",
       });

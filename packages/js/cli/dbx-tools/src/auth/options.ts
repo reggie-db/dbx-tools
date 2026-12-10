@@ -15,13 +15,7 @@ import { z } from "zod";
 export const AuthCliOptionsSchema = z
   .object({
     profile: DatabricksAuthOptionsSchema.shape.profile,
-    host: DatabricksAuthOptionsSchema.shape.host,
-    accountId: DatabricksAuthOptionsSchema.shape.accountId,
-    workspaceId: DatabricksAuthOptionsSchema.shape.workspaceId,
     configFile: DatabricksAuthOptionsSchema.shape.configFile,
-    clientId: DatabricksAuthOptionsSchema.shape.clientId,
-    groupId: DatabricksAuthOptionsSchema.shape.groupId,
-    authType: DatabricksAuthOptionsSchema.shape.authType,
     scopes: z
       .preprocess(
         (value) =>
@@ -58,17 +52,11 @@ export type AuthCliOptions = z.output<typeof AuthCliOptionsSchema>;
 
 export type TokenCommandOptions = z.output<typeof TokenCommandOptionsSchema>;
 
-/** Convert flat CLI fields into the Node auth package's nested options. */
+/** Project CLI controls without overriding the auth package's credential-source resolution. */
 export function databricksAuthOptions(options: AuthCliOptions): DatabricksAuthOptions {
   return {
     profile: options.profile,
-    host: options.host,
-    accountId: options.accountId,
-    workspaceId: options.workspaceId,
     configFile: options.configFile,
-    clientId: options.clientId,
-    groupId: options.groupId,
-    authType: options.authType,
     scopes: options.scopes.length > 0 ? options.scopes : undefined,
     target: options.target,
     auth: {

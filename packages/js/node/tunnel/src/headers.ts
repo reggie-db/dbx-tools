@@ -48,13 +48,14 @@
  * plus the conventional `x-forwarded-proto`/`-port`/`x-real-ip` an app or one of
  * its libraries may read even though the table omits them.
  *
- * Stripping the `x-forwarded-*` transport trio is safe because `http-proxy-3` is
- * configured with `xfwd: true` and re-adds them AFTER this policy runs - from the
- * real socket, not from the caller's claim. The app therefore sees the honest
- * (loopback) values instead of whatever the internet asserted. The gate reads the
- * client IP for rate limiting from the raw inbound headers BEFORE stripping, and
- * takes the RIGHTMOST `x-forwarded-for` entry, which is the only one a proxy
- * appended rather than a client supplied.
+ * The CLI wrapper reconstructs `x-forwarded-host`/`-proto`/`-port` AFTER this
+ * policy runs, from the configured public route rather than the caller's claim.
+ * Without a configured public origin, `http-proxy-3`'s `xfwd: true` reports the
+ * local connection instead. Forwarded client IP is always re-derived from the
+ * socket; the wrapper cannot attest to an internet client's address from an
+ * untrusted header. The gate reads the client IP for rate limiting from the raw
+ * inbound headers BEFORE stripping, and takes the RIGHTMOST `x-forwarded-for`
+ * entry, which is the only one a proxy appended rather than a client supplied.
  *
  * @module
  */
@@ -74,7 +75,7 @@ import {
  * These answer WHO a request is and WHERE it came from, and on tunnel traffic
  * only the gate may answer that: it injects {@link token.USER_ID_HEADER} /
  * {@link token.USER_EMAIL_HEADER} itself after verifying a session, and the proxy
- * re-derives the transport headers from the real socket.
+ * reconstructs transport headers from its trusted route and local socket.
  *
  * The identity names come from the shared `token` constants, so a renamed wire
  * contract cannot leave a stale spelling here. `x-forwarded-preferred-username`

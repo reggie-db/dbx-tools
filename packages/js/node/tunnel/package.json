@@ -33,12 +33,14 @@
     }
   },
   "dependencies": {
+    "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-gate": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
     "better-call": "catalog:",
     "http-proxy-3": "catalog:",
+    "jose": "catalog:",
     "zod": "catalog:"
   },
   "main": "index.ts",

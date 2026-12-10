@@ -15,6 +15,7 @@ import {
   startFrpTunnel,
   installFrp,
   resolveFrpConfig,
+  resolveJwtVerifier,
   TunnelInterceptorOptionsSchema,
   TunnelTransportSchema,
   installPortr,
@@ -183,6 +184,11 @@ async function run(raw: CommandOptions, command: readonly string[]): Promise<voi
 
     stopProxy = await startProxy({
       publicPort: resolved.publicPort,
+      publicDomain: [
+        ...resolved.gate.publicDomains,
+        ...(resolved.frp ? [resolved.frp.publicDomain] : []),
+        ...(resolved.portr ? [`${resolved.portr.subdomain}.${resolved.portr.server}`] : []),
+      ],
       appPort,
       gate,
       forwardHeaders: resolved.gate.forwardHeaders,
@@ -277,6 +283,7 @@ export function buildProgram(name = "dbx tunnel"): Command {
     const resolved = resolveCommandOptions(
       await savedOptions(parseArgs(statusCommand, CommandOptionsSchema)),
     );
+    await resolveJwtVerifier(resolved.gate);
     process.stdout.write(
       `${JSON.stringify({ ...resolved, portr: resolved.portr ? { ...resolved.portr, tokenConfigured: !!resolved.portr.token, token: undefined } : undefined, frp: resolved.frp ? { ...resolved.frp, tokenConfigured: !!resolved.frp.token, token: undefined } : undefined }, null, 2)}\n`,
     );

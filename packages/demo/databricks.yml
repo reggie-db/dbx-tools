@@ -23,6 +23,8 @@ variables:
     default: dbx-tools-demo
   tunnel_auth_allow:
     default: databricks.com
+  tunnel_jwt_secret_name:
+    default: MACHINE_SIGNING_KEY
   lakebase_endpoint:
     default: projects/${var.lakebase_project_id}/branches/production/endpoints/primary
   genie_identity:
@@ -115,6 +117,8 @@ resources:
           # brand context. A novel subject is what breaks that.
           - name: TUNNEL_AUTH_ALLOW
             value: ${var.tunnel_auth_allow}
+          - name: TUNNEL_JWT_SECRET_NAME
+            value: ${var.tunnel_jwt_secret_name}
           - name: TUNNEL_AUTH_STORAGE
             value: auto
           - name: TUNNEL_AUTH_SCHEMA
@@ -132,11 +136,10 @@ resources:
             value_from: genie-space
           - name: LAKEBASE_ENDPOINT
             value: ${var.lakebase_endpoint}
-          # Use the app service principal for Genie and model calls at both
-          # entrances. The public OTP tunnel has no OBO token, and existing
-          # front-door sessions can retain a token minted before a newly added
-          # scope until that token expires. Memory, cache, and traces remain
-          # partitioned by the forwarded user identity.
+          # Auto uses OBO for front-door requests carrying a user token and
+          # the app service principal for the authenticated OTP tunnel, which
+          # cannot supply an OBO token. Memory, cache, and traces remain
+          # partitioned by the trusted forwarded user identity in either mode.
           - name: MASTRA_GENIE_IDENTITY
             value: ${var.genie_identity}
           - name: MLFLOW_EXPERIMENT_ID

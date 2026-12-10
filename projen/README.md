@@ -363,17 +363,24 @@ bundle. Set `appBundle: false` when the application owns a richer
 `databricks.yml`. Put repository-specific Vite settings in the unmanaged
 `client/vite.config.override.ts`.
 
+The generated application command uses the installed Bun through `bun run`.
+Bun adds the application's local executable directory to `PATH`, so lazily
+started services can run their native Bun commands from temporary working
+directories without requiring a global Bun installation.
+
 The generated `deploy` task validates with the native Bun build, then delegates
 to `appkit:deploy` unless the repository already owns `deploy`. The AppKit task
 runs `databricks apps deploy --skip-validation` with all forwarded arguments
 from an isolated source snapshot, so the Databricks CLI never runs npm locally.
 Because the remote builder selects npm when no portable pnpm lockfile is
 uploaded, the snapshot replaces `catalog:` protocols with concrete versions.
-When the application uses `workspace:` dependencies, the task packs their
-transitive runtime workspace closure and links those archives from the staged
-application, so deployment does not wait for a matching public release. Every
-source manifest stays stable through upload and the generated working tree is
-never modified. The task passes an explicit profile,
+When the application uses `workspace:` dependencies, the task runs the runtime
+workspace closure's native `prepack` scripts with Bun before packing any archives.
+Generated packages compile through their own `prepack` tasks, even when the caller
+skips deployment validation. A failed script stops deployment before upload.
+The task then links the archives from the staged application, so deployment does
+not wait for a matching public release. Source manifests stay unchanged; package
+builds refresh their own output before packing. The task passes an explicit profile,
 using the supplied flag or resolving one through `@dbx-tools/auth`, and fails
 before staging when neither profile nor complete environment credentials are
 available. It validates the bundle strictly, removes only stale direct-engine
@@ -700,6 +707,12 @@ or separate interpretation of the report is required.
 | `bun run bump`            | increment `VERSION` and regenerate version surfaces   |
 | `bun run version:check`   | verify every generated version against `VERSION`      |
 | `bun run release`         | run the configured release transaction                |
+
+In this repository, `bun run docs:check-readme-policy` checks published package
+READMEs against the same policy used by documentation generation, without
+generating pages, installing documentation dependencies, or building the site.
+The root release task runs these tests first, before commits, version bumps,
+tags, publication, or deployment, even when `--no-validation` skips the full suite.
 
 Run `bun run release` from any branch. Pending changes are committed and
 the current branch is pushed first. A non-`main` branch then fast-forwards

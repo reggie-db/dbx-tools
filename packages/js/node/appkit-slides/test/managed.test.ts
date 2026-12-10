@@ -180,7 +180,7 @@ describe("managed slides service", () => {
   });
   it("starts lazily after the broker listens and stops with the native app", async () => {
     const { createTestApp } = await import("@databricks/appkit/testing");
-    const { lakebase } = await import("@databricks/appkit");
+    const { getCallerContext, lakebase, runInCallerContext } = await import("@databricks/appkit");
     const { slides } = await import("../index.ts");
     const { fileURLToPath } = await import("node:url");
     let providerCalls = 0;
@@ -240,17 +240,26 @@ describe("managed slides service", () => {
       const plugin = published.mock.contexts[0];
       if (!(plugin instanceof SlidesPlugin)) throw new Error("Missing native slides instance.");
       let mcpReady = false;
-      const connection = plugin.mastraMcpServer("authenticated-user").then((config) => {
-        mcpReady = true;
-        return config;
-      });
+      const connection = runInCallerContext(
+        {
+          client: app.client,
+          principal: { type: "user", userId: "authenticated-user" },
+          workspaceId: Promise.resolve("test-workspace"),
+        },
+        async () => {
+          const config = await plugin.mastraMcpServer("authenticated-user");
+          expect(getCallerContext()?.principal.userId).toBe("authenticated-user");
+          mcpReady = true;
+          return config;
+        },
+      );
       await preparing.promise;
       expect(providerCalls).toBe(0);
       expect(mcpReady).toBe(false);
       expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(401);
       expect(prepareSchema.mock.calls.at(-1)?.[1]).toEqual({ schema: "presentation_storage" });
       prepared.resolve();
-      await brokerStarted;
+      await Promise.race([brokerStarted, connection]);
       // Discovery itself starts the service. It cannot return an endpoint
       // while the child's credential acquisition and HTTP startup are blocked.
       expect(mcpReady).toBe(false);

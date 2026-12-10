@@ -12,12 +12,14 @@
  * out of it: the repo has a real `databricks.yml`, and a test that reads it would
  * pass or fail based on the developer's workspace.
  */
+import { spyOn } from "bun:test";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { projectUtils } from "@dbx-tools/core";
+import { configUtils, projectUtils } from "@dbx-tools/core";
 import { AuthGateConfigSchema, ResolvedAuthGateConfigSchema } from "@dbx-tools/tunnel";
 
 import { buildProgram } from "../src/tunnel/cli.ts";
@@ -29,6 +31,8 @@ import {
 import { openTunnelStore, tunnelStoreConfig } from "../src/tunnel/store.ts";
 
 const KEYS = [
+  "DATABRICKS_CONFIG_PROFILE",
+  "DATABRICKS_PROFILE",
   "DBX_TOOLS_CONFIG_BUNDLE",
   "DBX_TOOLS_CONFIG_DOTENV",
   "DATABRICKS_APP_PORT",
@@ -51,6 +55,8 @@ const KEYS = [
   "TUNNEL_AUTH_SESSION_TTL",
   "TUNNEL_INSECURE",
   "TUNNEL_FORWARD_HEADERS",
+  "TUNNEL_JWT_SECRET_NAME",
+  "DBX_TOOLS_TUNNEL_JWT_SECRET_NAME",
 ];
 
 let saved: Record<string, string | undefined> = {};
@@ -71,6 +77,47 @@ afterEach(() => {
 });
 
 describe("resolveTunnelOptions", () => {
+  it("leaves Host rewriting unset unless explicitly selected on the CLI", async () => {
+    for (const rewriteUpstreamHost of [undefined, false, true]) {
+      const program = buildProgram();
+      const http = program.commands.find((command) => command.name() === "http");
+      assert.ok(http);
+      http.action(() => {
+        assert.equal(http.getOptionValue("rewriteUpstreamHost"), rewriteUpstreamHost);
+      });
+      await program.parseAsync(
+        [
+          "http",
+          "6767",
+          ...(rewriteUpstreamHost === undefined
+            ? []
+            : [rewriteUpstreamHost ? "--rewrite-upstream-host" : "--no-rewrite-upstream-host"]),
+        ],
+        { from: "user" },
+      );
+    }
+  });
+
+  it("exposes the named JWT key on CLI hosting commands and preserves option precedence", () => {
+    const program = buildProgram();
+    for (const command of [
+      program,
+      ...program.commands.filter((command) =>
+        ["run", "http", "serve", "status"].includes(command.name()),
+      ),
+    ]) {
+      assert.ok(command.options.some((option) => option.long === "--jwt-secret-name"));
+    }
+    process.env.DBX_TOOLS_TUNNEL_JWT_SECRET_NAME = "ENV_MACHINE_KEY";
+    assert.equal(resolveTunnelOptions({}).gate.jwtSecretName, "ENV_MACHINE_KEY");
+    const resolved = resolveTunnelOptions(
+      TunnelOptionsSchema.parse({ jwtSecretName: "EXPLICIT_MACHINE_KEY" }),
+    );
+    assert.equal(resolved.gateConfig.jwtSecretName, "EXPLICIT_MACHINE_KEY");
+    assert.equal(resolved.gate.jwtSecretName, "EXPLICIT_MACHINE_KEY");
+    assert.deepEqual(ResolvedTunnelOptionsSchema.parse(resolved), resolved);
+  });
+
   it("reuses the gate schemas for CLI parsing and resolved output", () => {
     const input = {
       allow: "example.com, ops@example.com",
@@ -315,6 +362,42 @@ describe("resolveTunnelOptions", () => {
 });
 
 describe("dbx tunnel status", () => {
+  it("redacts JWT keys, permits absent keys, and rejects malformed keys", async () => {
+    const secretName = `JWT_KEY_${randomBytes(8).toString("hex")}`;
+    const secret = randomBytes(32).toString("base64url");
+    const chunks: string[] = [];
+    const originalWrite = process.stdout.write;
+    const lookup = spyOn(configUtils, "resolveValueAsync").mockResolvedValue(secret);
+    process.stdout.write = ((value: string) => {
+      chunks.push(value);
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      await buildProgram().parseAsync(["status", "--jwt-secret-name", secretName], {
+        from: "user",
+      });
+      const output = chunks.join("");
+      assert.equal(JSON.parse(output).gate.jwtSecretName, secretName);
+      assert.equal(output.includes(secret), false);
+      lookup.mockResolvedValue(undefined);
+      chunks.length = 0;
+      await buildProgram().parseAsync(["status", "--jwt-secret-name", secretName], {
+        from: "user",
+      });
+      assert.equal(JSON.parse(chunks.join("")).gate.jwtSecretName, secretName);
+      lookup.mockResolvedValue("too-short");
+      chunks.length = 0;
+      await assert.rejects(
+        buildProgram().parseAsync(["status", "--jwt-secret-name", secretName], { from: "user" }),
+        /at least 32/,
+      );
+      assert.deepEqual(chunks, []);
+    } finally {
+      process.stdout.write = originalWrite;
+      lookup.mockRestore();
+    }
+  });
+
   it("loads a saved route and redacts the Portr token", async () => {
     const directory = mkdtempSync(join(tmpdir(), "dbx-tunnel-status-"));
     const database = join(directory, "private", "routes.sqlite");

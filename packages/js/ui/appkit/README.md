@@ -33,6 +33,8 @@ paged rows, not JSON nodes or approval controls. Per-row choices override the
 current automatic `defaultOpen`; a later root all-choice clears row overrides.
 Manual expansion stays visible after completion. A child's `defaultOpen` applies
 only within an open parent; streamed updates never open a closed root or ancestor.
+Opening a row manually scrolls only as needed to reveal it within its scroll
+containers. Automatic expansion and streamed updates do not trigger this reveal.
 Single status updates omit disclosures;
 expandable operations retain their row headers.
 

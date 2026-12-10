@@ -3,4 +3,5 @@
 # Hand edits are overwritten on the next generation; this file is read-only.
 command:
   - ./node_modules/.bin/bun
+  - run
   - server/server.ts
