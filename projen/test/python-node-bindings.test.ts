@@ -62,7 +62,10 @@ describe("resolvePythonNodeBindingModule", () => {
       "export /* comment */ * as functions\n  from './nested/functions.ts';\n",
     );
 
-    assert.equal(resolvePythonNodeBindingModule(entrypoint, "functions"), realpathSync(module));
+    assert.equal(
+      realpathSync(resolvePythonNodeBindingModule(entrypoint, "functions")),
+      realpathSync(module),
+    );
   });
 
   it("rejects missing namespace exports", () => {

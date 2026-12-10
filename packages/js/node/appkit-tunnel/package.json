@@ -23,7 +23,16 @@
     "@types/pg": "catalog:",
     "jose": "catalog:",
     "typescript": "^5.9.3",
+    "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "vite": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@databricks/appkit": "catalog:",
@@ -51,7 +60,7 @@
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.53",
+  "version": "0.11.54",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [

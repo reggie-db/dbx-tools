@@ -53,7 +53,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ConfigurationError, getCallerContext } from "@databricks/appkit";
-import { string, ENV_ONLY } from "@dbx-tools/core";
+import { configUtils } from "@dbx-tools/core";
 import {
   trimToNull,
   ACCESS_TOKEN_HEADER,
@@ -93,7 +93,7 @@ export function resolveIdentityMode(
   envKeys: string | readonly string[],
   field = "identity",
 ): IdentityMode {
-  const raw = string(configured, envKeys, ENV_ONLY);
+  const raw = trimToNull(configured) ?? configUtils.text(envKeys, configUtils.ENV_ONLY);
   if (raw === undefined) return DEFAULT_IDENTITY_MODE;
   const mode = raw.toLowerCase() as IdentityMode;
   if (!IDENTITY_MODES.includes(mode)) {

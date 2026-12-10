@@ -5,7 +5,11 @@
  */
 
 import { z } from "zod";
-import { CliServiceDefinitionSchema, CliServiceWaitForAuthSchema } from "./definition.ts";
+import {
+  CliServiceDefinitionSchema,
+  CliServiceWaitForAuthSchema,
+  WAIT_FOR_AUTH_DEFAULT,
+} from "./definition.ts";
 
 /** Temporary Bun overrides shared by service installation and the workspace. */
 export const CLI_SERVICE_RUNTIME_OVERRIDES: Readonly<Record<string, string>> = {
@@ -34,7 +38,10 @@ export const CliServiceInstallOptionsSchema = z
       .default(false)
       .describe("Install Python packages from the uv cache without network access.")
       .meta({ env: [], short: false }),
-    waitForAuth: CliServiceWaitForAuthSchema.default("auto").meta({ env: [], short: false }),
+    waitForAuth: CliServiceWaitForAuthSchema.default(WAIT_FOR_AUTH_DEFAULT).meta({
+      env: [],
+      short: false,
+    }),
   })
   .strict()
   .describe("Options for installing a current-user CLI service.");
@@ -42,21 +49,21 @@ export const CliServiceInstallOptionsSchema = z
 /** Options controlling service installation. */
 export type CliServiceInstallOptions = z.input<typeof CliServiceInstallOptionsSchema>;
 
+/** Make a defaulted field optional while keeping its description and metadata. */
+function withoutDefault<T extends z.ZodType>(field: z.ZodDefault<T>) {
+  return field
+    .removeDefault()
+    .optional()
+    .meta({ ...field.meta(), description: field.description });
+}
+
 /** Explicit installation overrides; omitted fields retain their saved values. */
 export const CliServiceReinstallOptionsSchema = CliServiceInstallOptionsSchema.omit({
   waitForAuth: true,
 })
   .extend({
-    start: CliServiceInstallOptionsSchema.shape.start
-      .removeDefault()
-      .optional()
-      .describe(CliServiceInstallOptionsSchema.shape.start.description!)
-      .meta(CliServiceInstallOptionsSchema.shape.start.meta() ?? {}),
-    offline: CliServiceInstallOptionsSchema.shape.offline
-      .removeDefault()
-      .optional()
-      .describe(CliServiceInstallOptionsSchema.shape.offline.description!)
-      .meta(CliServiceInstallOptionsSchema.shape.offline.meta() ?? {}),
+    start: withoutDefault(CliServiceInstallOptionsSchema.shape.start),
+    offline: withoutDefault(CliServiceInstallOptionsSchema.shape.offline),
   })
   .describe("Explicit installer overrides; runtime and authentication settings remain unchanged.");
 

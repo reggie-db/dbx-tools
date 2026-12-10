@@ -2,7 +2,7 @@
 name: dbx-tools-reuse
 description: Enforce owning-library-first reuse of current @dbx-tools packages, Projen, and installed frameworks before adding or reviewing types, schemas, options, generators, wrappers, helpers, dependencies, workflows, or Databricks integration code. Use for work in github-reggie-db and for new Bun-first TypeScript or polyglot repositories.
 metadata:
-  version: "0.11.53"
+  version: "0.11.54"
 ---
 
 # dbx-tools reuse
@@ -34,6 +34,12 @@ well as production code. A structural duplicate scan cannot replace this gate.
 When a schema feeds framework registration, test the published plugin import
 and native registration or discovery path. Inspect the runtime parser as well
 as its public types; generator-output equality alone does not prove acceptance.
+
+Resolve option objects with `configUtils.resolveOpts` (Node) or `parseOpts`
+(browser-safe) over the owning Zod schema. Declare each field's default with
+`.default()` or `.catch()` and its environment names with `.meta({ env })`.
+Do not write per-field `explicit ?? configUtils.text(KEY) ?? DEFAULT` chains,
+repeat schema defaults in code, or keep env-name literals outside the schema.
 
 For a new Bun-first TypeScript or TypeScript/Python workspace, prefer
 `@dbx-tools/projen`. Read `projen/README.md` and use the repository's

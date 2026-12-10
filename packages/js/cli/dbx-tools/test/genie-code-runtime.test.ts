@@ -196,7 +196,6 @@ describe("managed Genie Code runtime", () => {
       home: "/home/genie",
       gatewayHealthUrl: "http://127.0.0.1:4312/api/healthz",
       bearerToken: "sidecar-token",
-      startupTimeoutMs: 60_000,
     });
   });
 });

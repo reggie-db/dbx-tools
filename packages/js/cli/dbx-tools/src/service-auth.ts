@@ -5,7 +5,10 @@ import { parseArgv } from "@dbx-tools/cli-args";
 import {
   CliServiceWaitForAuthSchema,
   type CliServiceCommand,
+  type CliServiceDefinitionOptions,
+  type CliServiceInstallOptions,
   type CliServiceWaitForAuth,
+  WAIT_FOR_AUTH_DEFAULT,
 } from "@dbx-tools/cli-service";
 import { createWorkspaceClient, waitForWorkspaceAuth } from "@dbx-tools/databricks";
 import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
@@ -17,11 +20,13 @@ const SERVICE_AUTH_ENTRYPOINT = resolveServiceAuthEntrypoint(import.meta.url);
 /** Serialized options accepted by the installed service authentication preflight. */
 export const DatabricksServiceAuthOptionsSchema = z
   .object({
-    waitForAuth: CliServiceWaitForAuthSchema.default("auto"),
+    waitForAuth: CliServiceWaitForAuthSchema.default(WAIT_FOR_AUTH_DEFAULT),
     profile: z
-      .array(DatabricksOptionsSchema.shape.profile.unwrap())
-      .min(1)
-      .optional()
+      .preprocess(
+        (value: string | readonly string[] | undefined) =>
+          typeof value === "string" ? [value] : value,
+        z.array(DatabricksOptionsSchema.shape.profile.unwrap()).min(1).optional(),
+      )
       .meta(DatabricksOptionsSchema.shape.profile.meta() ?? {})
       .describe("Databricks profiles requiring authentication preflight."),
   })
@@ -29,13 +34,7 @@ export const DatabricksServiceAuthOptionsSchema = z
   .describe("Databricks authentication preflight options for an installed CLI service.");
 
 /** Options accepted by the installed service authentication preflight. */
-export type DatabricksServiceAuthOptions = Readonly<
-  Omit<z.output<typeof DatabricksServiceAuthOptionsSchema>, "profile"> & {
-    profile?:
-      | NonNullable<z.output<typeof DatabricksServiceAuthOptionsSchema>["profile"]>[number]
-      | Readonly<z.output<typeof DatabricksServiceAuthOptionsSchema>["profile"]>;
-  }
->;
+export type DatabricksServiceAuthOptions = z.input<typeof DatabricksServiceAuthOptionsSchema>;
 
 /** Injectable authentication and workspace boundaries for the service preflight. */
 export interface DatabricksServiceAuthDependencies {
@@ -50,13 +49,22 @@ const DEFAULT_DEPENDENCIES: DatabricksServiceAuthDependencies = {
   waitForWorkspaceAuth,
 };
 
+/** Readiness mode and preflight command for a service definition. */
+export function databricksServiceAuth(
+  serviceOptions: Pick<CliServiceInstallOptions, "waitForAuth">,
+  profile?: DatabricksServiceAuthOptions["profile"],
+): Pick<CliServiceDefinitionOptions, "waitForAuth" | "authCommand"> {
+  const waitForAuth = serviceOptions.waitForAuth ?? WAIT_FOR_AUTH_DEFAULT;
+  return { waitForAuth, authCommand: databricksServiceAuthCommand(waitForAuth, profile) };
+}
+
 /** Build the optional preflight compiled beside an installed service command. */
 export function databricksServiceAuthCommand(
   waitForAuth: CliServiceWaitForAuth,
   profile?: DatabricksServiceAuthOptions["profile"],
 ): CliServiceCommand | undefined {
   if (waitForAuth === "false") return undefined;
-  const profiles = profile === undefined ? [] : Array.isArray(profile) ? profile : [profile];
+  const profiles = DatabricksServiceAuthOptionsSchema.shape.profile.parse(profile) ?? [];
   return {
     entrypoint: SERVICE_AUTH_ENTRYPOINT,
     arguments: ["--wait-for-auth", waitForAuth, ...profiles.flatMap((name) => ["--profile", name])],
@@ -68,14 +76,10 @@ export async function runDatabricksServiceAuth(
   options: DatabricksServiceAuthOptions,
   dependencies: DatabricksServiceAuthDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<boolean> {
-  if (options.waitForAuth === "false") return false;
-  let profiles =
-    options.profile === undefined
-      ? undefined
-      : Array.isArray(options.profile)
-        ? [...options.profile]
-        : [options.profile];
-  if (options.waitForAuth === "auto") {
+  const { waitForAuth, profile } = DatabricksServiceAuthOptionsSchema.parse(options);
+  if (waitForAuth === "false") return false;
+  let profiles = profile;
+  if (waitForAuth === "auto") {
     if (!profiles) {
       const configured = dependencies.resolveProfile();
       if (!configured) return false;

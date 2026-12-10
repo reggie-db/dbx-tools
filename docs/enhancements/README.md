@@ -14,6 +14,7 @@ date and final status.
 ## Active plans
 
 - [Core-first duplication cleanup](2026-11-10-core-dry-audit.md)
+- [Schema-driven option resolution](2026-12-10-schema-driven-option-resolution.md)
 
 ## Cross-repository suggestions
 

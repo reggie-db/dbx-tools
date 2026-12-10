@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/auth-fetch";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as credentials from "./src/credentials.ts";
 export * as databricksFetch from "./src/databricks-fetch.ts";
 export * as forward from "./src/forward.ts";
@@ -26,12 +26,12 @@ export { createDatabricksFetchHandler } from "./src/handler.ts";
 export type { ConnectionInfo, DatabricksFetchHandler } from "./src/handler.ts";
 export { listenerAccess, isLoopbackPeer } from "./src/listener.ts";
 export type { ListenerAccessOptions, ListenerPeer } from "./src/listener.ts";
-export { AUTH_PROXY_DEFAULT_PORT, IDENTITY_STRIP_HEADERS, HeaderPolicySchema, StripSchema, RouteMatchSchema, RouteSchema, HostOverrideSchema, DatabricksFetchOptionsSchema, AuthProxyCliOptionsSchema, resolveDatabricksFetchOptions } from "./src/options.ts";
+export { AUTH_PROXY_DEFAULT_PORT, IDENTITY_STRIP_HEADERS, HeaderPolicySchema, StripSchema, RouteMatchSchema, RouteSchema, HostOverrideSchema, DatabricksFetchOptionsSchema, ResolvedDatabricksFetchOptionsSchema, AuthProxyCliOptionsSchema, resolveDatabricksFetchOptions } from "./src/options.ts";
 export type { HeaderPolicy, RouteMatch, Route, HostOverride, DatabricksFetchOptions, ResolvedDatabricksFetchOptions, AuthProxyCliOptions } from "./src/options.ts";
 export { createDatabricksFetchRuntime, isDatabricksFetchRuntime } from "./src/runtime.ts";
 export type { DatabricksFetchDependencies, DatabricksFetchRuntime } from "./src/runtime.ts";
-export { createBearerToken, loadOrCreateBearerTokenFile } from "./src/token.ts";
-export type { BearerTokenFileOptions } from "./src/token.ts";
+export { createBearerToken, loadOrCreateBearerTokenFile, resolveBearerToken } from "./src/token.ts";
+export type { BearerTokenFileOptions, BearerTokenSources } from "./src/token.ts";
 export { ProfileMatchError, classifyUpstream, profileSource, matchProfile } from "./src/upstream.ts";
 export type { Upstream, ProfileSource, ProfileMatchInput } from "./src/upstream.ts";
 export { UpstreamVerificationError, verifyUpstreams } from "./src/verify.ts";

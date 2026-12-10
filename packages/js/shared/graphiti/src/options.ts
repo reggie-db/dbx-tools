@@ -12,24 +12,24 @@ import {
   DatabricksOptionsSchema,
   listenAddressSchema,
   PostgresConfigOptionsSchema,
-  PostgresOptionsSchema,
   parseOpts,
   serializeOptsEnvironment,
+  trimmedTextSchema,
 } from "@dbx-tools/shared-core";
 import { ChatModelClassOptionSchema } from "@dbx-tools/shared-model-gateway";
 import { z } from "zod";
-
-const graphitiText = (description: string) => z.string().trim().min(1).describe(description);
 
 export const GraphitiOptionsSchema = z
   .object({
     profile: DatabricksOptionsSchema.shape.profile.describe(
       "Databricks profile used for model discovery and authentication.",
     ),
-    bearer: graphitiText("Optional bearer token required by every Graphiti HTTP endpoint.")
+    bearer: trimmedTextSchema
+      .describe("Optional bearer token required by every Graphiti HTTP endpoint.")
       .optional()
       .meta({ env: "GRAPHITI_TOKEN", helpDefault: false }),
-    graphitiHome: graphitiText("Application-owned Graphiti runtime directory.")
+    graphitiHome: trimmedTextSchema
+      .describe("Application-owned Graphiti runtime directory.")
       .optional()
       .meta({ env: "GRAPHITI_HOME" }),
     modelClass: ChatModelClassOptionSchema.default("chat-fast").meta({ env: "MODEL_CLASS" }),
@@ -40,9 +40,8 @@ export const GraphitiOptionsSchema = z
       .default(1)
       .describe("Sampling temperature forwarded to the Graphiti LLM client.")
       .meta({ env: "TEMPERATURE" }),
-    structuredOutputMode: graphitiText(
-      "Structured-output mode forwarded to Graphiti's OpenAI provider.",
-    )
+    structuredOutputMode: trimmedTextSchema
+      .describe("Structured-output mode forwarded to Graphiti's OpenAI provider.")
       .default("json_object")
       .meta({ env: "LLM_STRUCTURED_OUTPUT_MODE" }),
     startupTimeoutMs: z.coerce
@@ -66,7 +65,8 @@ export const GraphitiOptionsSchema = z
       .optional()
       .describe("PostgreSQL URL or Lakebase target. Omit it to use persistent embedded PostgreSQL.")
       .meta({ env: ["LAKEBASE_ENDPOINT", "DATABASE_URL"], helpDefault: false }),
-    databaseSchema: graphitiText("PostgreSQL schema used for Lakebase graph tables.")
+    databaseSchema: trimmedTextSchema
+      .describe("PostgreSQL schema used for Lakebase graph tables.")
       .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "Database schema must be a PostgreSQL identifier.")
       .default("dbx_tools_graphiti")
       .meta({ env: "GRAPHITI_DATABASE_SCHEMA" }),
@@ -75,11 +75,18 @@ export const GraphitiOptionsSchema = z
   .strict()
   .describe("Graphiti options accepted by Node, CLI, AppKit, and browser callers.");
 
+/** Use the exact `DBX_TOOLS_`-scoped process name for a scope-relative configured name. */
+function scopedProcessEnvironment<T extends z.ZodType>(field: T): T {
+  return field.meta({ env: `DBX_TOOLS_${String(field.meta()?.env)}` });
+}
+
+/**
+ * The Python process reads exact names. Fields whose configured names rely on
+ * configUtils' default `DBX_TOOLS_` scope are serialized under the scoped name.
+ */
 const GraphitiProcessEnvironmentSchema = GraphitiOptionsSchema.safeExtend({
-  startupTimeoutMs: GraphitiOptionsSchema.shape.startupTimeoutMs.meta({
-    env: "DBX_TOOLS_GRAPHITI_STARTUP_TIMEOUT_MS",
-  }),
-  postgresRole: PostgresOptionsSchema.shape.postgresRole,
+  startupTimeoutMs: scopedProcessEnvironment(GraphitiOptionsSchema.shape.startupTimeoutMs),
+  postgresRole: scopedProcessEnvironment(GraphitiOptionsSchema.shape.postgresRole),
 });
 
 /** Graphiti options represented as Commander flags. */

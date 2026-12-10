@@ -26,6 +26,7 @@ import {
   resolveTunnelTransport,
   resolveAuthGateConfig,
   resolvePortrConfig,
+  type TunnelInterceptorOptions,
 } from "@dbx-tools/tunnel";
 import { z } from "zod";
 
@@ -35,8 +36,8 @@ const transportFields = TunnelInterceptorOptionsSchema.shape;
 export const TunnelOptionsSchema = z
   .object({
     transport: transportFields.transport.meta({ env: "TUNNEL_TRANSPORT" }),
-    publicDomain: PortrOptionsSchema.shape.publicDomain.meta({ env: "TUNNEL_PUBLIC_DOMAIN" }),
-    subdomain: transportFields.subdomain,
+    publicDomain: PortrOptionsSchema.shape.publicDomain,
+    subdomain: transportFields.subdomain.meta({ env: "SUBDOMAIN" }),
     routeStore: z
       .string()
       .trim()
@@ -47,25 +48,21 @@ export const TunnelOptionsSchema = z
     portrToken: PortrOptionsSchema.shape.token.describe(
       "Portr token supplied by a secret manager or environment.",
     ),
-    portrServer: PortrConfigSchema.shape.server
-      .optional()
-      .describe("Portr server supplied by a saved route store."),
-    port: transportFields.port.meta({
-      env: databricksEnvironmentNames.appPort,
-    }),
+    portrServer: PortrOptionsSchema.shape.server.describe(
+      "Portr server supplied by a saved route store.",
+    ),
+    port: transportFields.port.meta({ env: databricksEnvironmentNames.appPort }),
     appPort: transportFields.port.describe("Private wrapped application port.").meta({
       env: ["TUNNEL_APP_PORT", "APP_PORT"],
     }),
-    allow: gateFields.allow.meta({ env: "TUNNEL_AUTH_ALLOW" }),
-    subject: gateFields.subject.meta({ env: "TUNNEL_AUTH_SUBJECT" }),
-    brandName: gateFields.brandName.meta({ env: "TUNNEL_AUTH_BRAND_NAME" }),
-    passkeys: gateFields.passkeys.meta({ env: "TUNNEL_AUTH_PASSKEYS" }),
-    passkeyNamePrefix: gateFields.passkeyNamePrefix.meta({
-      env: "TUNNEL_AUTH_PASSKEY_NAME_PREFIX",
-    }),
-    message: gateFields.message.meta({ env: "TUNNEL_AUTH_MESSAGE" }),
-    sessionTtlSeconds: gateFields.sessionTtlSeconds.meta({ env: "TUNNEL_AUTH_SESSION_TTL" }),
-    codeTtlSeconds: gateFields.codeTtlSeconds.meta({ env: "TUNNEL_AUTH_CODE_TTL" }),
+    allow: gateFields.allow,
+    subject: gateFields.subject,
+    brandName: gateFields.brandName,
+    passkeys: gateFields.passkeys,
+    passkeyNamePrefix: gateFields.passkeyNamePrefix,
+    message: gateFields.message,
+    sessionTtlSeconds: gateFields.sessionTtlSeconds,
+    codeTtlSeconds: gateFields.codeTtlSeconds,
     sessionCutoff: gateFields.sessionCutoff
       .unwrap()
       .options[0].trim()
@@ -75,39 +72,36 @@ export const TunnelOptionsSchema = z
       .meta({
         env: "TUNNEL_AUTH_SESSION_CUTOFF",
       }),
-    storage: gateFields.storage
-      .describe("Authentication database mode.")
-      .meta({ env: "TUNNEL_AUTH_STORAGE" }),
-    sqlitePath: gateFields.sqlitePath.describe("Local authentication SQLite file.").meta({
-      env: "TUNNEL_AUTH_SQLITE_PATH",
-    }),
-    schemaName: gateFields.schemaName
-      .describe("PostgreSQL schema for authentication tables and migrations.")
-      .meta({
-        env: "TUNNEL_AUTH_SCHEMA",
-      }),
-    forwardHeaders: gateFields.forwardHeaders.meta({
-      env: "TUNNEL_FORWARD_HEADERS",
-    }),
-    gatePaths: gateFields.gatePaths.meta({
-      env: "TUNNEL_GATE_PATHS",
-    }),
+    storage: gateFields.storage.describe("Authentication database mode."),
+    sqlitePath: gateFields.sqlitePath.describe("Local authentication SQLite file."),
+    schemaName: gateFields.schemaName.describe(
+      "PostgreSQL schema for authentication tables and migrations.",
+    ),
+    forwardHeaders: gateFields.forwardHeaders,
+    gatePaths: gateFields.gatePaths,
     jwtSecretName: gateFields.jwtSecretName,
     bindHosts: gateFields.publicDomains.describe("Interface IPs the gate listens on."),
-    insecure: gateFields.insecure.meta({ env: "TUNNEL_INSECURE" }),
-    frpServer: transportFields.frpServer.meta({ env: "FRP_SERVER" }),
-    frpPublicDomain: transportFields.frpPublicDomain.describe("FRP public HTTP domain.").meta({
-      env: "TUNNEL_FRP_PUBLIC_DOMAIN",
-    }),
-    frpServerPort: transportFields.frpServerPort.meta({ env: "FRP_SERVER_PORT" }),
-    frpProtocol: transportFields.frpProtocol.meta({ env: "FRP_PROTOCOL" }),
-    frpToken: transportFields.frpToken.meta({ env: ["FRP_TOKEN", "TUNNEL_TOKEN"] }),
-    frpProxyName: transportFields.frpProxyName.meta({ env: "FRP_PROXY_NAME" }),
+    insecure: gateFields.insecure,
+    frpServer: transportFields.frpServer,
+    frpPublicDomain: transportFields.frpPublicDomain.describe("FRP public HTTP domain."),
+    frpServerPort: transportFields.frpServerPort,
+    frpProtocol: transportFields.frpProtocol,
+    frpToken: transportFields.frpToken,
+    frpProxyName: transportFields.frpProxyName,
   })
   .strict()
   .describe("Public tunnel wrapper command-line options.");
 
 export type TunnelOptions = z.output<typeof TunnelOptionsSchema>;
+
+/** Tunnel options plus the FRP path controls accepted by wrapping commands. */
+export type TunnelResolveOptions = TunnelOptions &
+  Pick<TunnelInterceptorOptions, "frpPath" | "frpStripPrefix">;
+
+/** Listener ports resolved through the default dbx-tools configuration scope. */
+const PortSourcesSchema = TunnelOptionsSchema.pick({ appPort: true }).extend({
+  port: TunnelOptionsSchema.shape.port.default(8000),
+});
 
 /** Fully resolved listener, gate, and transport settings used to start a tunnel. */
 export const ResolvedTunnelOptionsSchema = z
@@ -129,12 +123,18 @@ export const ResolvedTunnelOptionsSchema = z
 export type ResolvedTunnelOptions = z.output<typeof ResolvedTunnelOptionsSchema>;
 
 /** Resolve CLI flag values through the owning tunnel and auth-gate configuration rules. */
-export function resolveTunnelOptions(options: TunnelOptions): ResolvedTunnelOptions {
+export function resolveTunnelOptions(options: TunnelResolveOptions): ResolvedTunnelOptions {
   // The Databricks Apps runtime contract: the platform routes to
   // DATABRICKS_APP_PORT, so the WRAPPER claims it and the wrapped app is moved
   // to a private one.
-  const publicPort = configUtils.port(options.port, "DATABRICKS_APP_PORT", 8000);
-  const appPort = configUtils.port(options.appPort, "APP_PORT", 0, { prefix: "TUNNEL" });
+  const { port: publicPort, appPort } = configUtils.resolveOpts(PortSourcesSchema, options);
+  const portr = resolvePortrConfig({
+    publicDomain: options.publicDomain,
+    subdomain: options.subdomain,
+    server: options.portrServer,
+    port: publicPort,
+    token: options.portrToken,
+  });
   const gateConfig: z.output<typeof AuthGateConfigSchema> = {
     allow: options.allow,
     subject: options.subject,
@@ -142,9 +142,6 @@ export function resolveTunnelOptions(options: TunnelOptions): ResolvedTunnelOpti
     passkeys: options.passkeys,
     passkeyNamePrefix: options.passkeyNamePrefix,
     message: options.message,
-    // Coerced, not resolved: the plugin owns the env name and the default for
-    // these, so the flag is passed through as the `config` value it expects and
-    // only needs a string -> number nudge on the way.
     sessionTtlSeconds: options.sessionTtlSeconds,
     codeTtlSeconds: options.codeTtlSeconds,
     sessionCutoff: options.sessionCutoff,
@@ -155,31 +152,18 @@ export function resolveTunnelOptions(options: TunnelOptions): ResolvedTunnelOpti
     gatePaths: options.gatePaths,
     jwtSecretName: options.jwtSecretName,
     insecure: options.insecure,
-    publicDomain: options.publicDomain,
+    // A saved subdomain names the gate's host; otherwise the gate resolves its own.
+    publicDomain:
+      options.subdomain && portr ? `${portr.subdomain}.${portr.server}` : options.publicDomain,
     publicDomains: options.frpPublicDomain ? [options.frpPublicDomain] : undefined,
   };
-  const baseGate = resolveAuthGateConfig(gateConfig);
-  const portr = resolvePortrConfig({
-    publicDomain: baseGate.publicDomain,
-    subdomain: options.subdomain,
-    port: publicPort,
-    token: options.portrToken,
-    ...(options.portrServer && !baseGate.publicDomain
-      ? { publicDomain: `${options.subdomain}.${options.portrServer}` }
-      : {}),
-  });
-  if (options.subdomain && portr) {
-    gateConfig.publicDomain = `${portr.subdomain}.${portr.server}`;
-  }
-  const gate = options.subdomain && portr ? resolveAuthGateConfig(gateConfig) : baseGate;
-  const transport = resolveTunnelTransport(options.transport);
   return {
     publicPort,
-    ...(appPort > 0 ? { appPort } : {}),
+    ...(appPort && appPort > 0 ? { appPort } : {}),
     bindHosts: options.bindHosts ?? [],
-    transport,
+    transport: resolveTunnelTransport(options.transport),
     gateConfig,
-    gate,
+    gate: resolveAuthGateConfig(gateConfig),
     portr,
     frp: resolveFrpConfig({
       publicDomain: options.frpPublicDomain,
@@ -188,6 +172,8 @@ export function resolveTunnelOptions(options: TunnelOptions): ResolvedTunnelOpti
       protocol: options.frpProtocol,
       token: options.frpToken,
       proxyName: options.frpProxyName,
+      path: options.frpPath,
+      stripPrefix: options.frpStripPrefix,
       port: publicPort,
     }),
   };

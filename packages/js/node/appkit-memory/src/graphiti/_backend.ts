@@ -9,8 +9,8 @@ import { createServer } from "node:net";
 import { ConfigurationError } from "@databricks/appkit";
 import { openApiTools, type OpenApiTool } from "@dbx-tools/appkit";
 import { resolveProfile } from "@dbx-tools/auth";
-import { configUtils, ENV_ONLY } from "@dbx-tools/core";
-import type { ChildProcessResult } from "@dbx-tools/core";
+import { configUtils, ENV_ONLY, type ChildProcessResult } from "@dbx-tools/core";
+import { databricksEnvironmentNames, tcpPortSchema } from "@dbx-tools/shared-core";
 import {
   type ResolvedGraphitiOptions,
   type GraphitiOptions,
@@ -177,6 +177,15 @@ class GraphitiBackend implements GraphitiMemoryBackend {
   }
 }
 
+const AppPortOptionsSchema = z
+  .object({
+    appPort: tcpPortSchema
+      .default(8000)
+      .describe("Databricks App port the Graphiti sidecar must not reuse.")
+      .meta({ env: databricksEnvironmentNames.appPort }),
+  })
+  .describe("Application port reserved from the Graphiti sidecar.");
+
 /** Start a fully ready Graphiti backend for the first fallback operation. */
 export async function startGraphitiBackend(
   options: GraphitiOptions,
@@ -187,7 +196,7 @@ export async function startGraphitiBackend(
     throw new Error("AppKit memory requires a TCP Graphiti listener");
   }
   const [graphitiPort] = await distinctPorts(
-    configUtils.port(undefined, "DATABRICKS_APP_PORT", 8000, ENV_ONLY),
+    configUtils.resolveOpts(AppPortOptionsSchema, null, ENV_ONLY).appPort,
     configured.listen.port,
   );
   const resolved = resolveGraphitiOptions({

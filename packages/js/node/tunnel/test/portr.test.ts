@@ -58,6 +58,34 @@ describe("resolvePortrConfig", () => {
   });
 });
 
+describe("resolvePortrConfig sources", () => {
+  it("reads the token, server, and SSH endpoint from exact tunnel names", () => {
+    const resolved = withEnv(
+      {
+        TUNNEL_PUBLIC_DOMAIN: undefined,
+        PORTR_TOKEN: "env-token",
+        PORTR_SERVER: "apps.example.com",
+        PORTR_SSH_URL: "ssh.example.com:443",
+      },
+      () => resolvePortrConfig({ subdomain: "demo", port: 8000 }),
+    );
+    assert.deepEqual(resolved, {
+      subdomain: "demo",
+      server: "apps.example.com",
+      sshUrl: "ssh.example.com:443",
+      token: "env-token",
+      port: 8000,
+    });
+    assert.equal(
+      withEnv(
+        { TUNNEL_PUBLIC_DOMAIN: undefined, PORTR_TOKEN: "t", PORTR_SERVER: "env.example.com" },
+        () => resolvePortrConfig({ subdomain: "demo", server: "explicit.example.com", port: 8000 }),
+      )?.server,
+      "explicit.example.com",
+    );
+  });
+});
+
 describe("writePortrConfig", () => {
   it("writes the resolved SSH endpoint", async () => {
     const homeDir = await mkdtemp(join(os.tmpdir(), "portr-config-"));
@@ -216,3 +244,19 @@ describe("portrAssetName", () => {
     assert.throws(() => portrAssetName("1.0.13", "linux", "riscv64"), /no supported release asset/);
   });
 });
+
+function withEnv<T>(values: Record<string, string | undefined>, run: () => T): T {
+  const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+  try {
+    for (const [key, value] of Object.entries(values)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    return run();
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}

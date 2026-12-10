@@ -1,3 +1,5 @@
+> Superseded distribution decision (December 10, 2026): native dbx-slides now owns skill content, loaded through the standard MCP Skills extension. The packaged-skill design below is historical; current behavior is documented in the slides and Mastra package guides.
+
 # Design
 
 ## Context

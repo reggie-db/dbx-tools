@@ -101,6 +101,7 @@
         "@dbx-tools/appkit-generator",
         "@dbx-tools/appkit-lakebox",
         "@dbx-tools/appkit-memory",
+        "@dbx-tools/appkit-slides",
         "@dbx-tools/demo"
       ]
     },
@@ -146,9 +147,8 @@
       "path": "packages/js/node/appkit-slides",
       "dependencies": [
         "@dbx-tools/appkit",
-        "@dbx-tools/auth-fetch",
-        "@dbx-tools/core",
-        "@dbx-tools/shared-appkit",
+        "@dbx-tools/appkit-mastra",
+        "@dbx-tools/projen",
         "@dbx-tools/shared-core",
         "@dbx-tools/shared-slides"
       ],
@@ -205,10 +205,12 @@
         "@dbx-tools/appkit-model-gateway",
         "@dbx-tools/auth-fetch",
         "@dbx-tools/cli",
+        "@dbx-tools/core",
         "@dbx-tools/databricks",
         "@dbx-tools/lakebase",
         "@dbx-tools/model",
-        "@dbx-tools/projen"
+        "@dbx-tools/projen",
+        "@dbx-tools/tunnel"
       ]
     },
     {
@@ -225,7 +227,6 @@
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-memory",
         "@dbx-tools/appkit-model-gateway",
-        "@dbx-tools/appkit-slides",
         "@dbx-tools/cli",
         "@dbx-tools/genie",
         "@dbx-tools/lakebase",
@@ -322,6 +323,7 @@
       "name": "@dbx-tools/core",
       "path": "packages/js/node/core",
       "dependencies": [
+        "@dbx-tools/auth",
         "@dbx-tools/shared-core"
       ],
       "reverseDependencies": [
@@ -330,7 +332,6 @@
         "@dbx-tools/appkit-lakebox",
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-memory",
-        "@dbx-tools/appkit-slides",
         "@dbx-tools/appkit-tunnel",
         "@dbx-tools/appkit-web-search",
         "@dbx-tools/auth",
@@ -560,7 +561,8 @@
         "@dbx-tools/shared-core"
       ],
       "reverseDependencies": [
-        "@dbx-tools/appkit"
+        "@dbx-tools/appkit",
+        "@dbx-tools/appkit-slides"
       ]
     },
     {
@@ -588,7 +590,6 @@
       ],
       "reverseDependencies": [
         "@dbx-tools/appkit",
-        "@dbx-tools/appkit-slides",
         "@dbx-tools/ui"
       ]
     },
@@ -826,6 +827,7 @@
       "name": "@dbx-tools/tunnel",
       "path": "packages/js/node/tunnel",
       "dependencies": [
+        "@dbx-tools/auth",
         "@dbx-tools/auth-gate",
         "@dbx-tools/core",
         "@dbx-tools/email",

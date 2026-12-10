@@ -66,6 +66,23 @@ describe("frp", () => {
     }
   });
 
+  it("reads path, strip-prefix, and port settings from configuration", () => {
+    const resolved = withEnv(
+      { FRP_PATH: "/env-path/", FRP_STRIP_PREFIX: "no", FRP_SERVER_PORT: "7000" },
+      () => resolveFrpConfig({ publicDomain: "dbx.example.com", port: 8000 }),
+    );
+    assert.equal(resolved?.path, "/env-path");
+    assert.equal(resolved?.stripPrefix, false);
+    assert.equal(resolved?.serverPort, 7000);
+    assert.throws(
+      () =>
+        withEnv({ FRP_SERVER_PORT: "many" }, () =>
+          resolveFrpConfig({ publicDomain: "dbx.example.com", port: 8000 }),
+        ),
+      /Invalid serverPort from FRP_SERVER_PORT/,
+    );
+  });
+
   it("uses the configured path and strip-prefix setting", () => {
     const resolved = resolveFrpConfig({
       publicDomain: "dbx.example.com",
@@ -198,3 +215,19 @@ describe("frp", () => {
     }
   });
 });
+
+function withEnv<T>(values: Record<string, string | undefined>, run: () => T): T {
+  const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+  try {
+    for (const [key, value] of Object.entries(values)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    return run();
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}

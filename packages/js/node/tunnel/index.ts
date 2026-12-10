@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/tunnel";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as allowlist from "./src/allowlist.ts";
 export * as auth from "./src/auth.ts";
 export * as clients from "./src/clients.ts";
@@ -21,7 +21,7 @@ export * as supervisor from "./src/supervisor.ts";
 export * as vite from "./src/vite.ts";
 export { matchesAllowlist, looksLikeEmail } from "./src/allowlist.ts";
 export { AuthGateConfigSchema, ResolvedAuthGateConfigSchema, resolveAuthGateConfig, resolveJwtVerifier, createGateRuntimes, gateApi, authOrigin } from "./src/auth.ts";
-export type { AuthGateConfig, ResolvedAuthGateConfig, AuthGateApi } from "./src/auth.ts";
+export type { AuthGateConfig, ResolvedAuthGateConfig, AuthGateDefaults, AuthGateApi } from "./src/auth.ts";
 export { TunnelTransportSchema, TunnelInterceptorOptionsSchema, resolveTunnelTransport, resolvePublicPort, startTunnelClients } from "./src/clients.ts";
 export type { TunnelTransport, TunnelInterceptorOptions } from "./src/clients.ts";
 export { expiresIn, codeEmailHtmlBody, codeEmailTextBody, codeEmailSubject, codeEmailPreview } from "./src/code-email.ts";
@@ -39,8 +39,8 @@ export { normalizePortrOutput, PortrOptionsSchema, PortrConfigSchema, resolvePor
 export type { PortrInstallOptions, PortrOptions, PortrConfig } from "./src/portr.ts";
 export { TUNNEL_TRACE_TAG, TUNNEL_SUBDOMAIN_TRACE_TAG, requestTunnelTraceTags } from "./src/request-context.ts";
 export { ensureEmailAvailable, sendCode } from "./src/send-code.ts";
-export { KEY_TTL_SECONDS, SIGNING_KEY_BYTES, SigningKeyRecordSchema, resolveSessionCutoff, standaloneSigningKey } from "./src/signing-key.ts";
-export type { SigningKeyRecord, SigningKey } from "./src/signing-key.ts";
+export { KEY_TTL_SECONDS, SIGNING_KEY_BYTES, SigningKeyRecordSchema, resolveSessionCutoff, resolveSigningKey, standaloneSigningKey } from "./src/signing-key.ts";
+export type { SigningKeyRecord, SigningKey, SigningKeyStore } from "./src/signing-key.ts";
 export { superviseProcessForever } from "./src/supervisor.ts";
 export type { ProcessSupervisor, ProcessSupervisorOptions } from "./src/supervisor.ts";
 export { tunnelAllowedHosts } from "./src/vite.ts";

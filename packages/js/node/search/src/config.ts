@@ -22,11 +22,18 @@
  * @module
  */
 
-import { ConfigurationError, type BasePluginConfig } from "@databricks/appkit";
-import { text, ENV_ONLY, string, list, positiveInt, boolean } from "@dbx-tools/core";
-import { optional, trimToNull } from "@dbx-tools/shared-core";
-import type { SearchDocument, SearchMode } from "@dbx-tools/shared-search";
+import type { BasePluginConfig } from "@databricks/appkit";
+import { configUtils } from "@dbx-tools/core";
+import {
+  optional,
+  optionalTrimmedText,
+  parseList,
+  positiveIntSchema,
+  trimToNull,
+} from "@dbx-tools/shared-core";
+import { searchDocumentSchema, searchModeSchema, type SearchMode } from "@dbx-tools/shared-search";
 import type { JSONSchema7 } from "json-schema";
+import { z } from "zod";
 
 /** The default index, honoring AppKit's standard Vector Search binding name. */
 export const INDEX_ENV = "SEARCH_INDEX";
@@ -46,199 +53,157 @@ export const DEFAULT_PAGE_SIZE = 10;
 /** Default per-call timeout for a search / index operation. */
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
-/**
- * A configured index the plugin knows about ahead of time. Only `name` (or
- * `alias`) is required; the rest is resolved from the live index definition
- * when omitted, so a deployment can register `{ name }` and let the plugin fill
- * in the primary key and columns.
- */
-export interface SearchIndexConfig {
-  /** Unity Catalog name of the index (catalog.schema.index). */
-  name: string;
-  /** Short alias a caller may use in place of `name` (defaults to the last name segment). */
-  alias?: string;
-  /** Primary-key column. Resolved from the index definition when omitted. */
-  primaryKey?: string;
-  /** Columns to return per hit, in display order. Defaults to every indexed column. */
-  columns?: string[];
-}
+/** Options read only from explicit plugin configuration. */
+const NO_ENV = { env: [] as string[] };
 
-/**
- * The AI Search plugin's slice of AppKit config. Every field is optional - the
- * plugin works with nothing but an index name in the environment.
- */
-export interface SearchPluginConfig extends BasePluginConfig {
-  /** The default index searched when a request omits one (name or alias). */
-  index?: string;
-  /** Indexes the plugin should know about (for aliases, universal search, and the UI catalogue). */
-  indexes?: Array<string | SearchIndexConfig>;
-  /** The Vector Search serving endpoint indexes live on (only needed to create an index). */
-  endpoint?: string;
-  /** Default columns to return per hit. Falls back to each index's own columns. */
-  columns?: string[];
-  /** Default number of hits a search returns. */
-  pageSize?: number;
-  /** Default match mode. */
-  mode?: SearchMode;
-  /** Embedding model endpoint used when the plugin CREATES a Delta Sync index. Fuzzy-resolved. */
-  embeddingModel?: string;
-  /** Per-call timeout in milliseconds. */
-  timeoutMs?: number;
-  /** Enable the write surface (`add_documents` tool + `POST /documents`). Off by default. */
-  allowWrite?: boolean;
-  /**
-   * Provision a REAL index at boot: ensure the endpoint + index exist and seed
-   * documents when the index is empty. Runs in the background during `setup()`
-   * (a slow first-time endpoint/index build never blocks the server) using the
-   * boot-time SDK auth (env / config profile). Idempotent - safe every boot.
-   *
-   * The default is a MANAGED direct-access index (Databricks embeds the text
-   * column), so `documents` are plain rows and search-by-text works with no
-   * Delta table, no warehouse, and no vectors to compute. Point it at a
-   * `sourceTable` to provision a Delta Sync index instead.
-   */
-  ensureOnSetup?: EnsureOnSetupConfig;
-  /**
-   * Documents kept in the index after the server starts listening. The write runs
-   * in the background and is skipped when the documents match what the last
-   * successful ingest recorded. Until it finishes, search reports not-ready.
-   */
-  ingest?: SearchIngestConfig;
-}
+const columnListSchema = z.array(z.string()).describe("Column names in display order.");
 
-/** Background document ingest for the plugin's default index (see `ingest`). */
-export interface SearchIngestConfig {
-  /** Index the documents are written to. Defaults to the plugin's default index. */
-  index?: string;
-  /** The document set to keep in the index. */
-  documents: SearchDocument[];
-}
+export const SearchIndexConfigSchema = z
+  .object({
+    name: z.string().describe("Unity Catalog name of the index (catalog.schema.index)."),
+    alias: z
+      .string()
+      .optional()
+      .describe("Short alias a caller may use in place of `name`; defaults to the last segment."),
+    primaryKey: z
+      .string()
+      .optional()
+      .describe("Primary-key column. Resolved from the index definition when omitted."),
+    columns: columnListSchema
+      .optional()
+      .describe("Columns to return per hit. Defaults to every indexed column."),
+  })
+  .describe(
+    "A configured index. Only `name` is required; the rest is resolved from the live index definition.",
+  );
 
-/** Boot-time provisioning + seeding for a single index (see `ensureOnSetup`). */
-export interface EnsureOnSetupConfig {
-  /** UC name of the index to ensure (catalog.schema.index). Defaults to the plugin's `index`. */
-  index?: string;
-  /** Vector Search endpoint to host it on. Defaults to the plugin's `endpoint`. */
-  endpoint?: string;
-  /** Primary-key column. Defaults to `id`. */
-  primaryKey?: string;
-  /** Text column Databricks embeds (managed direct-access). Defaults to `text`. */
-  textColumn?: string;
-  /** Embedding model endpoint. Fuzzy-matched; defaults to the best embedding endpoint. */
-  embeddingModel?: string;
-  /** For a Delta Sync index instead of managed direct-access: the source Delta table. */
-  sourceTable?: string;
-  /** Column -> type map for the managed direct-access `schema_json`. Inferred from `documents` when omitted. */
-  schema?: Record<string, string>;
-  /** Documents to seed when the index is empty. Plain `{ id, text, ... }` rows for a managed index. */
-  documents?: SearchDocument[];
-  /** Max time to wait for endpoint + index readiness. Defaults to 20 minutes. */
-  timeoutMs?: number;
-}
+/** A configured index the plugin knows about ahead of time. */
+export type SearchIndexConfig = z.input<typeof SearchIndexConfigSchema>;
+
+export const SearchIngestConfigSchema = z
+  .object({
+    index: z
+      .string()
+      .optional()
+      .describe("Index the documents are written to. Defaults to the plugin's default index."),
+    documents: z.array(searchDocumentSchema).describe("The document set to keep in the index."),
+  })
+  .describe(
+    "Keep a document set in the default index. Written after the server listens, and only when the documents changed since the last successful ingest.",
+  );
+
+/** Background document ingest for the plugin's default index. */
+export type SearchIngestConfig = z.input<typeof SearchIngestConfigSchema>;
+
+export const EnsureOnSetupConfigSchema = z
+  .object({
+    index: z
+      .string()
+      .optional()
+      .describe("UC name of the index to ensure. Defaults to the plugin's `index`."),
+    endpoint: z
+      .string()
+      .optional()
+      .describe("Vector Search endpoint to host it on. Defaults to the plugin's `endpoint`."),
+    primaryKey: z.string().optional().describe("Primary-key column. Defaults to `id`."),
+    textColumn: z
+      .string()
+      .optional()
+      .describe("Text column Databricks embeds (managed direct-access). Defaults to `text`."),
+    embeddingModel: z
+      .string()
+      .optional()
+      .describe(
+        "Embedding model endpoint. Fuzzy-matched; defaults to the best embedding endpoint.",
+      ),
+    sourceTable: z
+      .string()
+      .optional()
+      .describe("Source Delta table for a Delta Sync index instead of managed direct-access."),
+    schema: z
+      .record(z.string(), z.string())
+      .optional()
+      .describe("Column to type map for the managed direct-access schema; inferred when omitted."),
+    documents: z
+      .array(searchDocumentSchema)
+      .optional()
+      .describe("Documents to seed when the index is empty."),
+    timeoutMs: z
+      .number()
+      .optional()
+      .describe("Max time to wait for endpoint and index readiness. Defaults to 20 minutes."),
+  })
+  .describe(
+    "Provision a real index at boot: ensure the endpoint and index exist and seed documents when empty. Runs in the background during setup using boot-time auth.",
+  );
+
+/** Boot-time provisioning and seeding for a single index. */
+export type EnsureOnSetupConfig = z.input<typeof EnsureOnSetupConfigSchema>;
+
+export const SearchPluginOptionsSchema = z
+  .object({
+    index: optionalTrimmedText(
+      "Default index to search (catalog.schema.index or a configured alias).",
+    ).meta({ env: [INDEX_ENV, DATABRICKS_INDEX_ENV] }),
+    indexes: z
+      .array(z.union([z.string(), SearchIndexConfigSchema]))
+      .optional()
+      .describe("Indexes the plugin knows about, for aliases, universal search, and the UI.")
+      .meta(NO_ENV),
+    endpoint: optionalTrimmedText(
+      "Vector Search serving endpoint indexes live on (needed only to create one).",
+    ).meta({ env: ENDPOINT_ENV }),
+    columns: columnListSchema
+      .optional()
+      .describe("Default columns to return per hit. Falls back to each index's own columns.")
+      .meta({ env: "SEARCH_COLUMNS" }),
+    pageSize: positiveIntSchema
+      .default(DEFAULT_PAGE_SIZE)
+      .describe("Default number of hits per search.")
+      .meta({ env: "SEARCH_PAGE_SIZE" }),
+    mode: searchModeSchema
+      .default(DEFAULT_MODE)
+      .describe("Default match mode.")
+      .meta({ env: "SEARCH_MODE" }),
+    embeddingModel: optionalTrimmedText(
+      "Embedding endpoint used when creating a Delta Sync index (fuzzy-matched).",
+    ).meta({ env: "SEARCH_EMBEDDING_MODEL" }),
+    timeoutMs: positiveIntSchema
+      .default(DEFAULT_TIMEOUT_MS)
+      .describe("Per-call timeout in milliseconds.")
+      .meta({ env: "SEARCH_TIMEOUT_MS" }),
+    allowWrite: z
+      .boolean()
+      .default(false)
+      .describe("Enable the document write surface (add_documents tool and route).")
+      .meta({ env: "SEARCH_WRITE" }),
+    ensureOnSetup: EnsureOnSetupConfigSchema.optional().meta(NO_ENV),
+    ingest: SearchIngestConfigSchema.optional().meta(NO_ENV),
+  })
+  .describe("AI Search plugin options. Every field is optional.");
+
+/** The AI Search plugin's slice of AppKit config. */
+export type SearchPluginConfig = BasePluginConfig & z.input<typeof SearchPluginOptionsSchema>;
 
 /** A fully resolved index entry (the plugin-known form). */
-export interface ResolvedIndexConfig {
-  name: string;
+export type ResolvedIndexConfig = Omit<z.output<typeof SearchIndexConfigSchema>, "alias"> & {
   alias: string;
-  primaryKey?: string;
-  columns?: string[];
-}
+};
 
 /** The concrete config the runtime, client, tools, and routes read. */
-export interface ResolvedSearchConfig {
+export type ResolvedSearchConfig = Omit<
+  z.output<typeof SearchPluginOptionsSchema>,
+  "index" | "indexes"
+> & {
   defaultIndex?: string;
   indexes: ResolvedIndexConfig[];
-  endpoint?: string;
-  columns?: string[];
-  pageSize: number;
-  mode: SearchMode;
-  embeddingModel?: string;
-  timeoutMs: number;
-  allowWrite: boolean;
-  ensureOnSetup?: EnsureOnSetupConfig;
-  ingest?: SearchIngestConfig;
-}
+};
 
 /** JSON Schema the plugin manifest publishes for {@link SearchPluginConfig}. */
-export const SEARCH_CONFIG_SCHEMA: JSONSchema7 = {
-  type: "object",
-  additionalProperties: true,
-  properties: {
-    index: {
-      type: "string",
-      description: "Default index to search (catalog.schema.index or a configured alias).",
-    },
-    indexes: {
-      type: "array",
-      description: "Indexes the plugin knows about, for aliases, universal search, and the UI.",
-      items: {
-        oneOf: [
-          { type: "string" },
-          {
-            type: "object",
-            required: ["name"],
-            properties: {
-              name: { type: "string" },
-              alias: { type: "string" },
-              primaryKey: { type: "string" },
-              columns: { type: "array", items: { type: "string" } },
-            },
-          },
-        ],
-      },
-    },
-    endpoint: {
-      type: "string",
-      description: "Vector Search serving endpoint indexes live on (needed only to create one).",
-    },
-    columns: {
-      type: "array",
-      items: { type: "string" },
-      description: "Default columns to return.",
-    },
-    pageSize: { type: "number", description: "Default number of hits per search." },
-    mode: { enum: ["hybrid", "vector", "keyword"], description: "Default match mode." },
-    embeddingModel: {
-      type: "string",
-      description: "Embedding endpoint used when creating a Delta Sync index (fuzzy-matched).",
-    },
-    timeoutMs: { type: "number", description: "Per-call timeout in milliseconds." },
-    allowWrite: {
-      type: "boolean",
-      description: "Enable the document write surface (add_documents tool + route).",
-    },
-    ensureOnSetup: {
-      type: "object",
-      description:
-        "Provision a real index at boot: ensure the endpoint + index exist and seed " +
-        "documents when empty. Runs in the background during setup using boot-time auth.",
-      additionalProperties: true,
-      properties: {
-        index: { type: "string" },
-        endpoint: { type: "string" },
-        primaryKey: { type: "string" },
-        textColumn: { type: "string" },
-        embeddingModel: { type: "string" },
-        sourceTable: { type: "string" },
-        schema: { type: "object", additionalProperties: { type: "string" } },
-        documents: { type: "array", items: { type: "object", additionalProperties: true } },
-        timeoutMs: { type: "number" },
-      },
-    },
-    ingest: {
-      type: "object",
-      description:
-        "Keep a document set in the default index. Written after the server listens, " +
-        "and only when the documents changed since the last successful ingest.",
-      additionalProperties: true,
-      properties: {
-        index: { type: "string" },
-        documents: { type: "array", items: { type: "object", additionalProperties: true } },
-      },
-      required: ["documents"],
-    },
-  },
-};
+export const SEARCH_CONFIG_SCHEMA = z.toJSONSchema(SearchPluginOptionsSchema, {
+  target: "draft-7",
+  io: "input",
+}) as JSONSchema7;
 
 /** Derive the default alias for an index name (its last dotted segment). */
 export function defaultAlias(name: string): string {
@@ -259,39 +224,30 @@ function toResolvedIndex(entry: string | SearchIndexConfig): ResolvedIndexConfig
   };
 }
 
-/** Parse and validate a {@link SearchMode} from config or an env var. */
-function resolveMode(configured: SearchMode | undefined): SearchMode {
-  const raw = configured ?? text("SEARCH_MODE", ENV_ONLY);
-  if (raw === undefined) return DEFAULT_MODE;
-  if (raw !== "hybrid" && raw !== "vector" && raw !== "keyword") {
-    throw new ConfigurationError(
-      'mode must be "hybrid", "vector" or "keyword" (env: SEARCH_MODE)',
-      { context: { field: "mode", envVar: "SEARCH_MODE" } },
-    );
-  }
-  return raw;
-}
-
 /**
  * Resolve plugin config over environment defaults into the concrete
  * {@link ResolvedSearchConfig}. The default index is unioned into the known
  * indexes so it always appears in the catalogue, aliases are de-duplicated,
- * and a bad mode throws a {@link ConfigurationError} naming the field.
+ * and an invalid configured value (for example an unknown mode) throws an
+ * error naming the field and its source.
  */
 export function resolveSearchConfig(config: SearchPluginConfig = {}): ResolvedSearchConfig {
-  const defaultIndexRaw = string(config.index, [INDEX_ENV, DATABRICKS_INDEX_ENV], ENV_ONLY);
+  const {
+    index: defaultIndexRaw,
+    indexes: entries,
+    ...resolved
+  } = configUtils.resolveOpts(SearchPluginOptionsSchema, config, configUtils.ENV_ONLY);
 
-  const configured = (config.indexes ?? [])
+  const configured = (entries ?? [])
     .map(toResolvedIndex)
     .filter((entry): entry is ResolvedIndexConfig => entry !== null);
 
   // Ensure the default index is represented in the known set.
   if (defaultIndexRaw && !configured.some((i) => i.name === defaultIndexRaw)) {
-    const envColumns = list(undefined, "SEARCH_COLUMNS", undefined, ENV_ONLY);
     configured.unshift({
       name: defaultIndexRaw,
       alias: defaultAlias(defaultIndexRaw),
-      ...(envColumns.length > 0 ? { columns: envColumns } : {}),
+      ...optional("columns", resolved.columns),
     });
   }
 
@@ -303,24 +259,13 @@ export function resolveSearchConfig(config: SearchPluginConfig = {}): ResolvedSe
     return { ...entry, alias };
   });
 
-  const defaultIndex = defaultIndexRaw ?? indexes[0]?.name;
-  const columns = list(config.columns, "SEARCH_COLUMNS", undefined, ENV_ONLY);
-
+  const { columns, ...rest } = resolved;
+  const defaultColumns = parseList(columns);
   return {
-    ...optional("defaultIndex", defaultIndex),
+    ...rest,
+    ...optional("defaultIndex", defaultIndexRaw ?? indexes[0]?.name),
     indexes,
-    ...optional("endpoint", string(config.endpoint, ENDPOINT_ENV, ENV_ONLY)),
-    ...(columns.length > 0 ? { columns } : {}),
-    pageSize: positiveInt(config.pageSize, "SEARCH_PAGE_SIZE", DEFAULT_PAGE_SIZE, ENV_ONLY),
-    mode: resolveMode(config.mode),
-    ...optional(
-      "embeddingModel",
-      string(config.embeddingModel, "SEARCH_EMBEDDING_MODEL", ENV_ONLY),
-    ),
-    timeoutMs: positiveInt(config.timeoutMs, "SEARCH_TIMEOUT_MS", DEFAULT_TIMEOUT_MS, ENV_ONLY),
-    allowWrite: boolean(config.allowWrite, "SEARCH_WRITE", ENV_ONLY) ?? false,
-    ...(config.ensureOnSetup ? { ensureOnSetup: config.ensureOnSetup } : {}),
-    ...(config.ingest ? { ingest: config.ingest } : {}),
+    ...optional("columns", defaultColumns.length > 0 ? defaultColumns : undefined),
   };
 }
 

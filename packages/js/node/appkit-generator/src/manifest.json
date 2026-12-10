@@ -30,36 +30,43 @@
       "properties": {
         "model": {
           "type": "string",
-          "description": "Model endpoint or loose model name for structured generation. Env: GENERATOR_MODEL."
+          "description": "Model endpoint or loose model name for structured generation. Env: GENERATOR_MODEL.",
+          "minLength": 1
         },
         "maxSources": {
           "type": "integer",
           "minimum": 1,
           "maximum": 8,
-          "description": "Maximum cited pages fetched per research operation. Default 4."
+          "description": "Maximum cited pages fetched per research operation. Env: GENERATOR_MAX_SOURCES.",
+          "default": 4
         },
         "sourceMaxLength": {
           "type": "integer",
           "minimum": 1,
           "maximum": 20000,
-          "description": "Maximum readable characters retained per source. Default 8000."
+          "description": "Maximum readable characters retained per source. Env: GENERATOR_SOURCE_MAX_LENGTH.",
+          "default": 8000
         },
         "embedFonts": {
           "type": "boolean",
-          "description": "Download and embed verified first-party web fonts in portable brand JSON. Default false. Env: GENERATOR_EMBED_FONTS."
+          "description": "Download and embed verified first-party web fonts in portable brand JSON. Env: GENERATOR_EMBED_FONTS.",
+          "default": false
         },
         "timeoutMs": {
           "type": "integer",
           "minimum": 1,
-          "description": "Overall generation timeout in milliseconds. Default 240000."
+          "description": "Overall generation timeout in milliseconds. Env: GENERATOR_TIMEOUT_MS.",
+          "default": 240000
         },
         "catalog": {
           "type": "string",
-          "description": "Unity Catalog containing generated schemas. Env: GENERATOR_CATALOG."
+          "description": "Unity Catalog containing generated schemas. Env: GENERATOR_CATALOG.",
+          "minLength": 1
         },
         "warehouseId": {
           "type": "string",
-          "description": "SQL warehouse ID. Env: DATABRICKS_WAREHOUSE_ID."
+          "description": "SQL warehouse ID. Env: DATABRICKS_WAREHOUSE_ID.",
+          "minLength": 1
         }
       }
     }

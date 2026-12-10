@@ -96,6 +96,12 @@ When a schema feeds framework registration, test the published plugin import
 and native registration or discovery path. Inspect the runtime parser as well
 as its public types; generator-output equality alone does not prove acceptance.
 
+Resolve option objects with \`configUtils.resolveOpts\` (Node) or \`parseOpts\`
+(browser-safe) over the owning Zod schema. Declare each field's default with
+\`.default()\` or \`.catch()\` and its environment names with \`.meta({ env })\`.
+Do not write per-field \`explicit ?? configUtils.text(KEY) ?? DEFAULT\` chains,
+repeat schema defaults in code, or keep env-name literals outside the schema.
+
 For a new Bun-first TypeScript or TypeScript/Python workspace, prefer
 \`@dbx-tools/projen\`. Read \`projen/README.md\` and use the repository's
 workspace-local \`bun run sync\` workflow. Do not invoke Projen through \`npx\`.

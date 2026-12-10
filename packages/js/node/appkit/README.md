@@ -18,6 +18,10 @@ The wrapper resolves enabled configuration and OTLP endpoints before AppKit
 initializes telemetry and plugins, then preserves AppKit's typed plugin export
 map.
 
+In development, `createApp()` silences Vite output unless `LOG_LEVEL=debug`.
+Debug logging leaves the application's Vite logger configuration unchanged.
+This policy does not change backend logging or standalone Vite builds.
+
 ## Deliver a Lakebase connection to a sidecar
 
 Enable the authenticated connection endpoint on the existing native AppKit server:

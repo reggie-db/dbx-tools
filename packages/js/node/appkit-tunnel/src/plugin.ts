@@ -11,7 +11,6 @@ import {
 } from "@databricks/appkit";
 import { getBrandContext, instance, type PluginContextLike } from "@dbx-tools/appkit";
 import { type PasswordlessAuthRuntime, resolveAuthStorageConfig } from "@dbx-tools/auth-gate";
-import { configUtils } from "@dbx-tools/core";
 import { log } from "@dbx-tools/shared-core";
 import {
   authOrigin,
@@ -20,7 +19,7 @@ import {
   gateApi,
   resolveAuthGateConfig,
   resolveJwtVerifier,
-  TUNNEL_CONFIG,
+  tunnelAllowedHosts,
   type AuthGateApi,
   type AuthGateConfig,
   type GateOptions,
@@ -28,6 +27,7 @@ import {
 } from "@dbx-tools/tunnel";
 import type { Application } from "express";
 import { Pool } from "pg";
+import type { Plugin as VitePlugin } from "vite";
 import { mountGate } from "./gate.ts";
 import { signingKey } from "./signing-key.ts";
 
@@ -106,12 +106,20 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
     }));
   }
 
+  /** Add configured tunnel hosts to Vite's development allowlist. */
+  vitePlugins(): VitePlugin[] {
+    return [
+      {
+        name: this.name,
+        apply: "serve",
+        config: () => ({ server: { allowedHosts: tunnelAllowedHosts(this.config) } }),
+      },
+    ];
+  }
+
   override async setup(): Promise<void> {
-    this.resolved = resolveAuthGateConfig(this.config);
+    this.resolved = resolveAuthGateConfig(this.config, { brandName: getBrandContext().name });
     this.verifyJwt = await resolveJwtVerifier(this.resolved);
-    if (!this.config.brandName && !configUtils.text("TUNNEL_AUTH_BRAND_NAME", TUNNEL_CONFIG)) {
-      this.resolved.brandName = getBrandContext().name;
-    }
 
     if (this.resolved.insecure) {
       logger.warn("insecure mode - the tunnel runs OPEN with no auth gate");

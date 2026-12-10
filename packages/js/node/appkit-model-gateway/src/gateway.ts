@@ -37,7 +37,7 @@ import {
   AI_DECIDE_SELECTED_MODEL_HEADER,
   AI_DECIDE_STRATEGY_HEADER,
   AiDecideStrategySchema,
-  MODEL_GATEWAY_DEFAULTS,
+  ModelGatewayOptionsSchema,
   SMART_ROUTER_HARNESS_HEADER,
   SMART_ROUTER_MODEL_ID,
   SMART_ROUTER_PROFILER_STATUS_HEADER,
@@ -52,6 +52,7 @@ import {
   rateLimitFallbackModelAliases,
   RateLimitFallbackRulesSchema,
 } from "@dbx-tools/shared-model-gateway";
+import { z } from "zod";
 
 import { observeGatewayUsage } from "./_usage.ts";
 import { AiDecideRouterService } from "./ai-decide.ts";
@@ -79,6 +80,22 @@ import { translateGatewayRequest, type GatewayTranslationObservation } from "./t
 import { fetchDatabricks, gatewayResponseHeaders, repairDatabricksResponse } from "./transport.ts";
 
 const logger = log.logger("appkit/model-gateway");
+
+const gatewayFields = ModelGatewayOptionsSchema.shape;
+
+/** Serializable runtime settings whose defaults come from the shared gateway schema. */
+const GatewayRuntimeSettingsSchema = z
+  .object({
+    smartRouter: gatewayFields.smartRouter,
+    smartRouterContextTokenBudget: gatewayFields.smartRouterContextTokenBudget,
+    smartRouterProbeRefreshIntervalMs: gatewayFields.smartRouterProbeRefreshIntervalMs,
+    smartRouterProbeTtlMs: gatewayFields.smartRouterProbeTtlMs,
+    smartRouterRouteTtlSeconds: gatewayFields.smartRouterRouteTtlSeconds,
+    smartRouterTimeoutMs: gatewayFields.smartRouterTimeoutMs,
+    preferSystemModels: gatewayFields.preferSystemModels,
+    events: gatewayFields.events,
+  })
+  .describe("Model-gateway runtime settings resolved by the in-process gateway.");
 const DATABRICKS_TEMPERATURE_MIN = 0;
 const DATABRICKS_TEMPERATURE_MAX = 2;
 const REQUEST_NORMALIZATION_HEADER = "x-dbx-tools-request-normalization";
@@ -176,7 +193,8 @@ export class ModelGateway {
     this.rateLimitFallbackRules = RateLimitFallbackRulesSchema.parse(
       options.rateLimitFallbackRules,
     );
-    this.eventFeed = new ModelGatewayEvents(options.events ?? false);
+    const settings = GatewayRuntimeSettingsSchema.parse(options);
+    this.eventFeed = new ModelGatewayEvents(settings.events);
     if (this.eventFeed.enabled) {
       this.counterObservation = {
         onAttempt: ({ status }) => this.eventFeed.recordAttempt(status),
@@ -185,9 +203,7 @@ export class ModelGateway {
     const registryOptions: ModelRegistryOptions = {
       ...(options.cacheTtlMs !== undefined ? { ttlMs: options.cacheTtlMs } : {}),
       ...(options.overrides ? { overrides: options.overrides } : {}),
-      ...(options.preferSystemModels !== undefined
-        ? { preferSystemModels: options.preferSystemModels }
-        : {}),
+      preferSystemModels: settings.preferSystemModels,
       ...(this.primaryProfile
         ? {
             client: this.primaryProfile.client,
@@ -196,21 +212,16 @@ export class ModelGateway {
     };
     this.registry = registry ?? new DatabricksModelRegistry(registryOptions);
     this.aiDecide = options.aiDecideService ?? new AiDecideRouterService();
-    this.smartRouterMode = options.smartRouter ?? MODEL_GATEWAY_DEFAULTS.smartRouter;
+    this.smartRouterMode = settings.smartRouter;
     if (this.smartRouterMode !== "false") {
       this.smartRouter = new SmartModelRouter(
         {
-          contextTokenBudget:
-            options.smartRouterContextTokenBudget ??
-            MODEL_GATEWAY_DEFAULTS.smartRouterContextTokenBudget,
-          probeRefreshIntervalMs:
-            options.smartRouterProbeRefreshIntervalMs ??
-            MODEL_GATEWAY_DEFAULTS.smartRouterProbeRefreshIntervalMs,
-          probeTtlMs: options.smartRouterProbeTtlMs ?? MODEL_GATEWAY_DEFAULTS.smartRouterProbeTtlMs,
-          routeTtlSeconds:
-            options.smartRouterRouteTtlSeconds ?? MODEL_GATEWAY_DEFAULTS.smartRouterRouteTtlSeconds,
+          contextTokenBudget: settings.smartRouterContextTokenBudget,
+          probeRefreshIntervalMs: settings.smartRouterProbeRefreshIntervalMs,
+          probeTtlMs: settings.smartRouterProbeTtlMs,
+          routeTtlSeconds: settings.smartRouterRouteTtlSeconds,
           routerName: "task_v3",
-          timeoutMs: options.smartRouterTimeoutMs ?? MODEL_GATEWAY_DEFAULTS.smartRouterTimeoutMs,
+          timeoutMs: settings.smartRouterTimeoutMs,
         },
         options.smartRouterService,
         options.smartRouterStore,
@@ -219,8 +230,7 @@ export class ModelGateway {
     }
     this.model = options.model;
     this.modelClass = options.modelClass;
-    this.preferSystemModels =
-      options.preferSystemModels ?? MODEL_GATEWAY_DEFAULTS.preferSystemModels;
+    this.preferSystemModels = settings.preferSystemModels;
   }
 
   /** Release owned catalog and probe caches without closing injected services. */

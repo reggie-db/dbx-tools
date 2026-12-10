@@ -3,10 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-slides";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as browser from "./src/browser.ts";
-export * as sidecar from "./src/sidecar.ts";
-export { SlidesFullscreenMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesDeckSchema, SlidesDecksSchema, SlidesClientConfigSchema, slidesDeckListUrl, slidesMcpUrl, slidesServiceDeckListUrl, slidesServiceMcpUrl, slidesServiceHealthUrl, slidesMcpTargetUrl, slidesFrameUrl } from "./src/browser.ts";
+export { SlidesFullscreenMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesDeckSchema, SlidesDecksSchema, SlidesClientConfigSchema, slidesDeckListUrl, slidesMcpUrl, slidesServiceDeckListUrl, slidesServiceMcpUrl, slidesMcpTargetUrl, slidesFrameUrl } from "./src/browser.ts";
 export type { SlidesDeck, SlidesClientConfig, SlidesFrameMode } from "./src/browser.ts";
-export { SLIDES_SOURCE_DIR_ENV, SLIDES_CONNECTION_TOKEN_ENV, SLIDES_FILE_STORAGE_ENV, SLIDES_POSTGRES_SCHEMA_ENV, SLIDES_CONNECTION_ENV, SlidesSidecarOptionsSchema } from "./src/sidecar.ts";
-export type { SlidesSidecarOptions } from "./src/sidecar.ts";

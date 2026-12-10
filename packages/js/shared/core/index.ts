@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-core";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as asyncUtils from "./src/async-utils.ts";
 export * as bindings from "./src/bindings.ts";
 export * as brandUtils from "./src/brand-utils.ts";
@@ -47,8 +47,8 @@ export { MAX_TCP_PORT, urlBuilder, parseEmails, isEmail, parseIp, parseCidr, ipI
 export type { UrlLike, IpVersion, ParsedIp, Cidr, UrlBuilder, ParseEmailsOptions } from "./src/net.ts";
 export { isOneOrMany, values, map, filter, nonNull, flatMap, flat, distinct, concat, take, group, find, findIndex, some, every, forEach, at, toOneOrMany, toArray, sequence, isRecord, isSerializableValue, toStableKey, optional, toNumber, toBoolean, toDuration, toDate, deepEqual } from "./src/object.ts";
 export type { Sequence, Container, Collection, OneOrMany, NameLike, NonFunctionKeys, SerializablePrimitive, SerializableValue, ToNumberOptions, ToDateOptions, ToDurationOptions, DeepEqualComparator } from "./src/object.ts";
-export { CloudProvider, DatabricksEnvironmentNamesSchema, databricksEnvironmentNames, PostgresEnvironmentNamesSchema, postgresEnvironmentNames, postgresRoleSchema, PostgresOptionsSchema, PostgresConfigOptionsSchema, tcpPortSchema, tcpPortOrZeroSchema, normalizedUrlSchema, DatabricksOptionsSchema, serializeOptsEnvironment, LakebaseOptionsSchema, parseOpts, TcpListenAddressSchema, UnixListenAddressSchema, listenAddressSchema, formatListenAddress } from "./src/options.ts";
-export type { DatabricksEnvironmentNames, PostgresEnvironmentNames, PostgresOptions, DatabricksOptions, OptionSerializationFormat, LakebaseOptions, OptionValueMap, ListenScheme, TcpListenAddress, UnixListenAddress, ListenAddress, ListenAddressOptions, ListenAddressInput } from "./src/options.ts";
+export { CloudProvider, DatabricksEnvironmentNamesSchema, databricksEnvironmentNames, PostgresEnvironmentNamesSchema, postgresEnvironmentNames, postgresRoleSchema, PostgresOptionsSchema, PostgresConfigOptionsSchema, tcpPortSchema, tcpPortOrZeroSchema, normalizedUrlSchema, trimmedTextSchema, optionalTrimmedText, positiveIntSchema, positiveNumberSchema, DatabricksOptionsSchema, serializeOptsEnvironment, LakebaseOptionsSchema, parseOpts, environmentKeys, optionFields, isOptionValuePresent, coerceOptionValue, TcpListenAddressSchema, UnixListenAddressSchema, listenAddressSchema, formatListenAddress } from "./src/options.ts";
+export type { DatabricksEnvironmentNames, PostgresEnvironmentNames, PostgresOptions, DatabricksOptions, OptionSerializationFormat, LakebaseOptions, OptionValueMap, OptionMergeMode, OptionFieldMeta, OptionField, OptionObjectSchema, ListenScheme, TcpListenAddress, UnixListenAddress, ListenAddress, ListenAddressOptions, ListenAddressInput } from "./src/options.ts";
 export { escapeRegExp, toPattern, toPatternMatcher } from "./src/pattern.ts";
 export type { PatternOptions } from "./src/pattern.ts";
 export { create } from "./src/predicate.ts";

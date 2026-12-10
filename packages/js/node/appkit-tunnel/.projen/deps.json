@@ -21,9 +21,19 @@
       "type": "build"
     },
     {
+      "name": "vite",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "vitest",
       "version": "catalog:",
       "type": "build"
+    },
+    {
+      "name": "vite",
+      "version": "catalog:",
+      "type": "peer"
     },
     {
       "name": "@databricks/appkit",

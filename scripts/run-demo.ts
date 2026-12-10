@@ -6,7 +6,6 @@ import { autoConfigure } from "@dbx-tools/appkit";
 import { bunExecutable, spawn } from "@dbx-tools/core";
 import { DEV_WATCH_SCRIPT } from "@dbx-tools/projen";
 import { log } from "@dbx-tools/shared-core";
-import { SLIDES_SOURCE_DIR_ENV } from "@dbx-tools/shared-slides";
 import { parse } from "yaml";
 
 const logger = log.logger("demo");
@@ -36,13 +35,9 @@ async function demoLakebaseEndpoint(): Promise<string> {
 }
 
 /** Watcher argv for the demo server, including user-supplied watcher flags. */
-export function demoWatchArgs(
-  argv: readonly string[] = process.argv.slice(2),
-  slidesSourceDir: string | undefined = process.env[SLIDES_SOURCE_DIR_ENV],
-): string[] {
+export function demoWatchArgs(argv: readonly string[] = process.argv.slice(2)): string[] {
   return [
     ...argv,
-    ...(slidesSourceDir ? ["--watch-backend", path.resolve(slidesSourceDir)] : []),
     "bun",
     "--cwd",
     path.relative(ROOT, DEMO_DIR),

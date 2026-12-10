@@ -25,6 +25,9 @@ export const CliServiceWaitForAuthSchema = z
 /** Controls whether a service waits for its optional authentication preflight. */
 export type CliServiceWaitForAuth = z.infer<typeof CliServiceWaitForAuthSchema>;
 
+/** Authentication readiness mode used when neither the installer nor the definition sets one. */
+export const WAIT_FOR_AUTH_DEFAULT: CliServiceWaitForAuth = "auto";
+
 function isSafeUrl(value: string): boolean {
   try {
     return SAFE_URL_PROTOCOLS.has(new URL(value).protocol);
@@ -180,7 +183,7 @@ export function defineService(
     version: definition.version ?? pkg.version,
     icon: definition.icon ?? serviceTrayIcon(),
     isTemplateIcon: definition.isTemplateIcon ?? process.platform === "darwin",
-    waitForAuth: definition.waitForAuth ?? "auto",
+    waitForAuth: definition.waitForAuth ?? WAIT_FOR_AUTH_DEFAULT,
   });
 }
 

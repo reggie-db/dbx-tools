@@ -732,6 +732,15 @@ bun add @mastra/isolated-vm
 bun add @mastra/quickjs
 ```
 
+## MCP skills
+
+Plugin-provided MCP services expose remote skills through the shared read-only
+`mcp_list_skills` and `mcp_read_skill` tools. They use the standard Skills
+extension and native Mastra verification, loading only selected content.
+See [remote MCP skills](../packages/js/node/appkit-mastra/README.md#read-remote-mcp-skills)
+for trusted identity, partial discovery, dynamic content and read semantics.
+These skills are separate from the provisioned sources below.
+
 ## Remote skills
 
 Use `remoteSkills` to install a curated skill set when the files are not already

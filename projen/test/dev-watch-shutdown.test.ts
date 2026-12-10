@@ -113,7 +113,8 @@ setInterval(() => {}, 1000);`,
   }
   const spawnOptions = {
     cwd: root,
-    env: { ...process.env, DEV_WATCH_SERVICE: "" },
+    // Exercise the supervisor's cleanup, not Bun's inherited orphan reaper.
+    env: { ...process.env, DEV_WATCH_SERVICE: "", BUN_FEATURE_FLAG_NO_ORPHANS: "0" },
     stdin: "ignore",
     stdout: "ignore",
     stderr: "ignore",

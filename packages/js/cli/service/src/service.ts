@@ -49,6 +49,7 @@ import {
   type CliServiceCommand,
   type CliServiceDefinition,
   type CliServiceMenuItem,
+  WAIT_FOR_AUTH_DEFAULT,
 } from "./definition.ts";
 import {
   CliServiceInstallationSchema,
@@ -390,7 +391,7 @@ export class CliService {
     const definition = CliServiceDefinitionSchema.parse({
       ...source,
       version: source.version ?? owner.version,
-      waitForAuth: options.waitForAuth ?? source.waitForAuth ?? "auto",
+      waitForAuth: options.waitForAuth ?? source.waitForAuth ?? WAIT_FOR_AUTH_DEFAULT,
     });
     if (!definition.version) throw new Error(`${definition.name} has no installable version`);
     const pythonPackage = definition.pythonPackage

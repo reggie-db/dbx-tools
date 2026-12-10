@@ -153,7 +153,10 @@ describe("AssistantResponseSpinner", () => {
       }),
     );
 
-    assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 1);
+    assert.equal(
+      (html.match(/data-slot="activity-icon"[^>]*data-(?:spinning|pulsing)="true"/g) ?? []).length,
+      1,
+    );
     assert.doesNotMatch(html, /Response in progress|animate-spin/);
     assert.doesNotMatch(html, /ml-auto|left-1\/2|-translate-x-1\/2/);
   });

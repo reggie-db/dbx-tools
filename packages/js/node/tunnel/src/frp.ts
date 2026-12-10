@@ -13,9 +13,14 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { delimiter, join } from "node:path";
 
-import { exec, ensure, parseVersion, string, port, boolean } from "@dbx-tools/core";
+import { configUtils, exec, ensure, parseVersion } from "@dbx-tools/core";
 import type { ChildProcessResult, ChildProcessTerminationOptions } from "@dbx-tools/core";
-import { log, tcpPortOrZeroSchema } from "@dbx-tools/shared-core";
+import {
+  DatabricksOptionsSchema,
+  log,
+  optionalTrimmedText,
+  tcpPortOrZeroSchema,
+} from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { TUNNEL_CONFIG } from "./config.ts";
 import { startPathProxy } from "./path-proxy.ts";
@@ -33,19 +38,58 @@ export interface FrpInstallOptions {
 
 export const FrpOptionsSchema = z
   .object({
-    publicDomain: z.string().trim().min(1).optional().describe("FRP public HTTP host."),
-    server: z.string().trim().min(1).optional().describe("FRP control host."),
-    serverPort: tcpPortOrZeroSchema.optional().describe("FRP control port."),
-    protocol: z.string().trim().min(1).optional().describe("FRP transport protocol."),
-    token: z.string().trim().min(1).optional().describe("FRP authentication token."),
-    proxyName: z.string().trim().min(1).optional().describe("FRP proxy registration name."),
-    path: z.string().trim().min(1).optional().describe("FRP public path."),
-    stripPrefix: z.boolean().optional().describe("Strip the FRP path before forwarding."),
+    publicDomain: optionalTrimmedText("FRP public HTTP host.").meta({
+      env: "TUNNEL_FRP_PUBLIC_DOMAIN",
+    }),
+    server: optionalTrimmedText("FRP control host.").meta({ env: "FRP_SERVER" }),
+    serverPort: tcpPortOrZeroSchema
+      .optional()
+      .describe("FRP control port.")
+      .meta({ env: "FRP_SERVER_PORT" }),
+    protocol: optionalTrimmedText("FRP transport protocol.").meta({ env: "FRP_PROTOCOL" }),
+    token: optionalTrimmedText("FRP authentication token.").meta({
+      env: ["FRP_TOKEN", "TUNNEL_TOKEN"],
+    }),
+    proxyName: optionalTrimmedText("FRP proxy registration name.").meta({
+      env: "FRP_PROXY_NAME",
+    }),
+    path: optionalTrimmedText("FRP public path.").meta({ env: "FRP_PATH" }),
+    stripPrefix: z
+      .boolean()
+      .optional()
+      .describe("Strip the FRP path before forwarding.")
+      .meta({ env: "FRP_STRIP_PREFIX" }),
     port: tcpPortOrZeroSchema.describe("Public listener port."),
     targetPort: tcpPortOrZeroSchema.optional().describe("Private target port."),
   })
   .strict()
   .describe("FRP tunnel resolution options.");
+
+const frpFields = FrpOptionsSchema.shape;
+
+/** The public host is an exact tunnel name; it falls back to the shared tunnel domain. */
+const FrpDomainSourceSchema = z
+  .object({
+    publicDomain: frpFields.publicDomain.meta({
+      env: ["TUNNEL_FRP_PUBLIC_DOMAIN", "TUNNEL_PUBLIC_DOMAIN"],
+    }),
+  })
+  .describe("FRP public host resolved from exact tunnel configuration names.");
+
+/** FRP client settings resolved through the default dbx-tools configuration scope. */
+const FrpSourcesSchema = FrpOptionsSchema.pick({
+  server: true,
+  token: true,
+  proxyName: true,
+  path: true,
+  stripPrefix: true,
+})
+  .extend({
+    serverPort: frpFields.serverPort.default(443),
+    protocol: frpFields.protocol.default("wss"),
+    appName: DatabricksOptionsSchema.shape.appName,
+  })
+  .describe("FRP client settings resolved from scoped configuration.");
 
 export type FrpOptions = z.input<typeof FrpOptionsSchema>;
 
@@ -75,32 +119,21 @@ function normalizePath(value: string | undefined): string {
 /** Resolve frpc config from the public domain and FRP-specific environment. */
 export function resolveFrpConfig(opts: FrpOptions): FrpConfig | undefined {
   const options = FrpOptionsSchema.parse(opts);
-  const publicDomain = bareHost(
-    string(
-      options.publicDomain,
-      ["TUNNEL_FRP_PUBLIC_DOMAIN", "TUNNEL_PUBLIC_DOMAIN"],
-      TUNNEL_CONFIG,
-    ),
-  );
+  const domain = configUtils.resolveOpts(FrpDomainSourceSchema, options, TUNNEL_CONFIG);
+  const publicDomain = bareHost(domain.publicDomain);
   if (!publicDomain) return undefined;
-  const server = bareHost(string(options.server, "FRP_SERVER")) ?? publicDomain;
-  const serverPort = port(options.serverPort, "FRP_SERVER_PORT", 443);
-  const protocol = string(options.protocol, "FRP_PROTOCOL") ?? "wss";
-  const token = string(options.token, ["FRP_TOKEN", "TUNNEL_TOKEN"]);
-  const proxyName =
-    string(options.proxyName, "FRP_PROXY_NAME") ?? publicDomain.split(".")[0] ?? "app";
-  const appName = string(undefined, "DATABRICKS_APP_NAME") ?? proxyName;
-  const path = normalizePath(string(options.path, "FRP_PATH") ?? appName);
-  const stripPrefix = boolean(options.stripPrefix, "FRP_STRIP_PREFIX") ?? path !== "/";
+  const sourced = configUtils.resolveOpts(FrpSourcesSchema, options);
+  const proxyName = sourced.proxyName ?? publicDomain.split(".")[0] ?? "app";
+  const path = normalizePath(sourced.path ?? sourced.appName ?? proxyName);
   return {
     publicDomain,
-    server,
-    serverPort,
-    protocol,
-    ...(token ? { token } : {}),
+    server: bareHost(sourced.server) ?? publicDomain,
+    serverPort: sourced.serverPort,
+    protocol: sourced.protocol,
+    ...(sourced.token ? { token: sourced.token } : {}),
     proxyName,
     path,
-    stripPrefix,
+    stripPrefix: sourced.stripPrefix ?? path !== "/",
     port: options.port,
     targetPort: options.targetPort ?? options.port,
   };

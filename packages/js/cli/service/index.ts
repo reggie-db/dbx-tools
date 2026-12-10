@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/cli-service";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as cli from "./src/cli.ts";
 export * as definition from "./src/definition.ts";
 export * as icon from "./src/icon.ts";
@@ -11,7 +11,7 @@ export * as installation from "./src/installation.ts";
 export * as service from "./src/service.ts";
 export { buildServiceCommand, buildConfiguredServiceCommand } from "./src/cli.ts";
 export type { CliServiceConfiguredDefinition, CliServiceDefinitionSource, CliServiceCliDependencies } from "./src/cli.ts";
-export { CliServiceWaitForAuthSchema, CliServiceCommandSchema, CliServiceMenuItemSchema, CliServicePythonPackageSchema, CliServiceDefinitionSchema, defineService, resolveServicePackageBin } from "./src/definition.ts";
+export { CliServiceWaitForAuthSchema, WAIT_FOR_AUTH_DEFAULT, CliServiceCommandSchema, CliServiceMenuItemSchema, CliServicePythonPackageSchema, CliServiceDefinitionSchema, defineService, resolveServicePackageBin } from "./src/definition.ts";
 export type { CliServiceWaitForAuth, CliServiceCommand, CliServiceCommandInput, CliServiceMenuItem, CliServicePythonPackage, CliServicePythonPackageInput, CliServiceDefinition, CliServiceDefinitionOptions } from "./src/definition.ts";
 export { serviceTrayIcon } from "./src/icon.ts";
 export type { ServiceTrayGlyph } from "./src/icon.ts";

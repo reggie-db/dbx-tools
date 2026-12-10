@@ -19,7 +19,7 @@ import { log, isRecord, trimToNull } from "@dbx-tools/shared-core";
 import type { SearchDocument } from "@dbx-tools/shared-search";
 import type express from "express";
 import type { JSONSchema7 } from "json-schema";
-import { LakebaseSearchBackend } from "./lakebase.ts";
+import { DEFAULT_TEXT_COLUMN, LakebaseSearchBackend } from "./lakebase.ts";
 
 const logger = log.logger("search/lakebase-plugin");
 
@@ -30,7 +30,7 @@ export interface LakebaseAiSearchIndexConfig extends Omit<
 > {
   /** Documents used to seed an empty full-text table during setup. */
   documents?: SearchDocument[];
-  /** Document field indexed first. Defaults to `text`. */
+  /** Document field indexed first. Defaults to {@link DEFAULT_TEXT_COLUMN}. */
   textColumn?: string;
 }
 
@@ -43,6 +43,9 @@ export interface LakebaseAiSearchConfig extends BasePluginConfig {
   allowWrite?: boolean;
 }
 
+/** Max results per query when neither the request nor the index sets one. */
+export const DEFAULT_NUM_RESULTS = 20;
+
 const CONFIG_SCHEMA: JSONSchema7 = {
   type: "object",
   required: ["indexes"],
@@ -54,10 +57,10 @@ const CONFIG_SCHEMA: JSONSchema7 = {
         properties: {
           indexName: { type: "string" },
           columns: { type: "array", items: { type: "string" } },
-          numResults: { type: "number" },
+          numResults: { type: "number", default: DEFAULT_NUM_RESULTS },
           queryType: { enum: ["full_text"] },
           auth: { enum: ["service-principal", "on-behalf-of-user"] },
-          textColumn: { type: "string" },
+          textColumn: { type: "string", default: DEFAULT_TEXT_COLUMN },
           documents: { type: "array", items: { type: "object" } },
         },
       },
@@ -70,6 +73,8 @@ const CONFIG_SCHEMA: JSONSchema7 = {
 interface ResolvedLakebaseIndex {
   alias: string;
   indexName: string;
+  numResults: number;
+  textColumn: string;
   config: LakebaseAiSearchIndexConfig;
 }
 
@@ -112,7 +117,7 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
         // Sequential on purpose: indexes in one schema race on CREATE SCHEMA IF NOT EXISTS.
         for (const index of indexes) {
           await servicePrincipalBackend.provision(index.indexName, {
-            textColumn: index.config.textColumn ?? "text",
+            textColumn: index.textColumn,
             ...(index.config.documents ? { seed: index.config.documents } : {}),
           });
         }
@@ -153,7 +158,7 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
           alias: index.alias,
           columns: index.config.columns,
           queryType: "full_text",
-          numResults: index.config.numResults ?? 20,
+          numResults: index.numResults,
           reranker: false,
           pagination: false,
         });
@@ -193,7 +198,7 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
     const index = this.resolveIndex(alias);
     const startedAt = performance.now();
     const result = await this.requireBackend(index).search(index.indexName, request.queryText, {
-      limit: request.numResults ?? index.config.numResults ?? 20,
+      limit: request.numResults ?? index.numResults,
       ...(request.filters ? { filter: request.filters } : {}),
     });
     const columns = request.columns ?? index.config.columns;
@@ -218,7 +223,7 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
     return this.requireBackend(index).addDocuments(
       index.indexName,
       documents.filter(isRecord),
-      index.config.textColumn ?? "text",
+      index.textColumn,
     );
   }
 
@@ -250,6 +255,8 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
     return Object.entries(this.config.indexes ?? {}).map(([alias, config]) => ({
       alias,
       indexName: trimToNull(config.indexName) ?? alias,
+      numResults: config.numResults ?? DEFAULT_NUM_RESULTS,
+      textColumn: trimToNull(config.textColumn) ?? DEFAULT_TEXT_COLUMN,
       config,
     }));
   }

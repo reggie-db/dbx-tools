@@ -29,7 +29,7 @@ import {
 import { Command } from "commander";
 
 import { PACKAGE_VERSION } from "../../index.ts";
-import { databricksServiceAuthCommand } from "../service-auth.ts";
+import { databricksServiceAuth } from "../service-auth.ts";
 
 const DEFAULT_SERVICE_DIRECTORY = join(homedir(), ".dbx-tools", "services", "graphiti");
 const DEFAULT_SERVICE_HOME = join(homedir(), ".dbx-tools", "graphiti");
@@ -51,14 +51,12 @@ export function graphitiServiceDefinition(
     ...options,
     graphitiHome: options.graphitiHome ?? DEFAULT_SERVICE_HOME,
   });
-  const waitForAuth = serviceOptions.waitForAuth ?? "auto";
   return defineService(import.meta.url, {
     id: "dbx-tools.cli-graphiti",
     name: "dbx graphiti",
     icon: serviceTrayIcon("graphiti"),
     dataDirectory: DEFAULT_SERVICE_DIRECTORY,
-    waitForAuth,
-    authCommand: databricksServiceAuthCommand(waitForAuth, resolved.profile),
+    ...databricksServiceAuth(serviceOptions, resolved.profile),
     pythonPackage: {
       name: resolved.databaseUrl ? "dbx-tools-graphiti" : "dbx-tools-graphiti[dev]",
     },
@@ -97,5 +95,5 @@ export function buildProgram(
 }
 
 function parseGraphitiOptions(command: Command): GraphitiOptions {
-  return GraphitiOptionsSchema.parse(parseArgs(command, GraphitiCliOptionsSchema));
+  return parseArgs(command, GraphitiCliOptionsSchema);
 }

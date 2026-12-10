@@ -32,6 +32,13 @@ The gate and interceptor are separate: the plugin protects requests, while the
 interceptor exposes the application's listener. Both may be registered when no
 tunnel is configured; the interceptor starts no unconfigured clients.
 
+In development, `authGate()` adds its configured public tunnel hostnames to
+Vite's allowed hosts through AppKit's native Vite plugin hook. Existing allowed
+hosts are preserved; no Vite configuration override is needed. Restart the
+development server after changing tunnel domains. Externally managed tunnel
+routes still need their hostname configured in the application or upstream
+Host rewriting enabled on the route.
+
 ## Authentication and storage
 
 Configure the gate with `AuthGateConfig` and native AppKit plugin settings.

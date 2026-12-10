@@ -8,7 +8,6 @@ import {
   slidesMcpUrl,
   slidesServiceDeckListUrl,
   slidesServiceMcpUrl,
-  slidesServiceHealthUrl,
 } from "../src/browser.ts";
 
 describe("slides browser boundary", () => {
@@ -52,9 +51,6 @@ describe("slides browser boundary", () => {
   it("builds thin local proxies and native service URLs", () => {
     expect(slidesDeckListUrl()).toBe("/api/slides/decks");
     expect(slidesMcpUrl()).toBe("/api/slides/mcp");
-    expect(slidesServiceHealthUrl("http://127.0.0.1:4321/api/slides/host/").pathname).toBe(
-      "/api/slides/host/health",
-    );
     expect(
       slidesServiceDeckListUrl(
         "http://127.0.0.1:4321/?user=reggie.pierce",

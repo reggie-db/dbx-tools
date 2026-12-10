@@ -6,14 +6,19 @@ process execution, locking, and project discovery. Browser-safe utilities live i
 
 ## Quick start
 
-Resolve a scoped setting through the shared environment and project-file rules:
+Resolve a schema's options through the shared environment and project-file rules:
 
 ```ts
 import { configUtils } from "@dbx-tools/core";
+import { positiveIntSchema } from "@dbx-tools/shared-core";
+import { z } from "zod";
 
-const publicDomain = configUtils.string(undefined, "PUBLIC_DOMAIN", {
-  prefix: "TUNNEL",
+const SearchConfigSchema = z.object({
+  endpoint: z.string().trim().min(1).optional().meta({ env: "SEARCH_ENDPOINT" }),
+  timeoutMs: positiveIntSchema.default(30_000).meta({ env: "SEARCH_TIMEOUT_MS" }),
 });
+
+const config = configUtils.resolveOpts(SearchConfigSchema, options, configUtils.ENV_ONLY);
 ```
 
 Use this package for:
@@ -102,16 +107,39 @@ files fail validation. Use `loadBrandContextFile(path)` for an explicit file and
 
 ## Resolve configuration
 
+Declare each option once in a Zod object schema, then resolve it:
+
 ```ts
 import { configUtils } from "@dbx-tools/core";
+import { positiveIntSchema } from "@dbx-tools/shared-core";
+import { z } from "zod";
 
-const publicDomain = configUtils.string(undefined, "PUBLIC_DOMAIN", {
-  prefix: "TUNNEL",
+const TunnelSchema = z.object({
+  publicDomain: z.string().trim().min(1).optional(),
+  timeoutMs: positiveIntSchema.default(30_000),
+  allow: z.array(z.string()).default([]).meta({ env: "AUTH_ALLOW", merge: "union" }),
 });
-const timeoutMs = configUtils.positiveInt(undefined, "TIMEOUT_MS", 30_000, {
-  prefix: "SEARCH",
-});
+
+const tunnel = configUtils.resolveOpts(TunnelSchema, explicit, { prefix: "TUNNEL" });
 ```
+
+Each field takes the caller's explicit value first (blank text counts as
+absent), then the first configured value, then the schema's `.default()` or
+`.catch()`. `.meta({ env })` sets exact names in order; other fields use the
+field key's exact, uppercase, and `UPPER_SNAKE` forms. Both expand through the
+scope and prefix rules below. Configuration text is coerced to the field's
+type: booleans through `toBoolean`, numbers through `toNumber`, lists through
+`parseList`, and objects through JSON. An invalid value throws an error that
+names the field, key, and source without the value. Declare `.catch(default)`
+on fields that should fall back instead. List fields with
+`.meta({ merge: "union" })` combine the explicit value with the first
+configured source.
+
+Lookups stay lazy per field, so an earlier answer never triggers bundle
+validation. Use `resolveOptsAsync()` when the sources include Databricks
+Secrets. `resolveOptField()` resolves one field without validation, as
+`@dbx-tools/cli-args` does for help defaults. For one-off values, `text()`,
+`textAsync()`, `resolveValue()`, and `name()` remain available.
 
 Resolution is lazy and follows constant `data`, process env, `.env`, Databricks
 bundle configuration, then `app.yaml` / `app.yml` env values. The default
@@ -189,7 +217,8 @@ lookup does not load the optional peer or make secret requests.
 ### Local configuration files
 
 `resolveValue()` tries the exact, uppercase, and tokenized-uppercase forms from
-`environmentKeys()` before applying normal scope and prefix expansion.
+`environmentKeys()` in `@dbx-tools/shared-core` before applying normal scope and
+prefix expansion.
 
 Bundle lookup runs `databricks bundle validate --output json` only after earlier
 sources miss. It reads literal values from the single App's `config.env`, accepts
@@ -228,12 +257,9 @@ the default: read files outside an App and skip them inside one. Bundle reads
 also default off when `NODE_ENV=production`. Set
 `DBX_TOOLS_CONFIG_BUNDLE=true` to opt into bundle validation there.
 
-Use `config.string()`, `boolean()`, `positiveNumber()`, `positiveInt()`,
-`port()`, and `list()` to normalize typed options and text-based configuration
-through one rule. `config.port()` accepts only TCP ports from 1 through 65535.
-`config.ENV_ONLY` disables file fallbacks for exact environment reads.
-`config.flattenBundleEnv()`, `flattenAppEnv()`, and `getBundlePath()` expose the
-same parsing logic for callers that already have parsed configuration data.
+`configUtils.ENV_ONLY` disables file fallbacks and the scope for exact
+environment reads. `getBundlePath()` reads one value from already-parsed bundle
+data.
 
 ## Discover bundle App resources
 

@@ -4,16 +4,16 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { toNumber } from "@dbx-tools/shared-core";
+import { environmentKeys, optionFields, toNumber } from "@dbx-tools/shared-core";
 import { parse as parseYaml } from "yaml";
+import { z } from "zod";
 import {
   ENV_ONLY,
-  environmentKeys,
-  flattenAppEnv,
   name,
-  port,
+  resolveOptField,
+  resolveOpts,
+  resolveOptsAsync,
   resolveValue,
-  string as configString,
   text,
   type ConfigOptions,
 } from "../src/config-utils.ts";
@@ -31,7 +31,14 @@ describe("app YAML subset parity", () => {
     }>;
 
     for (const fixture of fixtures) {
-      assert.deepEqual(flattenAppEnv(parseYaml(fixture.source)), fixture.expected, fixture.name);
+      const appData = parseYaml(fixture.source) as Record<string, unknown>;
+      const resolved = Object.fromEntries(
+        Object.keys(fixture.expected).map((key) => [
+          key,
+          text(key, { scope: [], sources: "app", appData }),
+        ]),
+      );
+      assert.deepEqual(resolved, fixture.expected, fixture.name);
     }
   });
 });
@@ -176,16 +183,6 @@ function probe(
   }
 }
 
-describe("port", () => {
-  it("accepts only bounded TCP ports", () => {
-    assert.equal(port("443", "UNUSED", 8000), 443);
-    assert.equal(port(65_535, "UNUSED", 8000), 65_535);
-    assert.equal(port(0, "UNUSED", 8000), 8000);
-    assert.equal(port(65_536, "UNUSED", 8000), 8000);
-    assert.equal(port("not-a-port", "UNUSED", 0), 0);
-  });
-});
-
 describe("toNumber", () => {
   it("uses the shared finite-number coercion", () => {
     assert.equal(toNumber("15,000"), 15_000);
@@ -232,6 +229,140 @@ describe("constant config source", () => {
   });
 });
 
+describe("schema-driven option resolution", () => {
+  const schema = z.object({
+    host: z.string().trim().min(1).optional().meta({ env: "SAMPLE_HOST" }),
+    timeoutMs: z.number().int().positive().default(30_000),
+    enabled: z
+      .boolean()
+      .default(false)
+      .meta({ env: ["SAMPLE_ENABLED", "LEGACY_ENABLED"] }),
+    limit: z.number().int().positive().catch(5).meta({ env: "SAMPLE_LIMIT" }),
+    tags: z.array(z.string()).default([]).meta({ env: "SAMPLE_TAGS" }),
+    allow: z.array(z.string()).default([]).meta({ env: "SAMPLE_ALLOW", merge: "union" }),
+  });
+  const data = (values: Record<string, string>): ConfigOptions => ({
+    scope: [],
+    sources: "config",
+    data: values,
+  });
+
+  it("applies explicit values, then sources, then schema defaults", () => {
+    assert.deepEqual(resolveOpts(schema, { host: "  explicit " }, data({ SAMPLE_HOST: "env" })), {
+      host: "explicit",
+      timeoutMs: 30_000,
+      enabled: false,
+      limit: 5,
+      tags: [],
+      allow: [],
+    });
+    assert.deepEqual(
+      resolveOpts(
+        schema,
+        { host: "  " },
+        data({
+          SAMPLE_HOST: "env",
+          TIMEOUT_MS: "1,500",
+          LEGACY_ENABLED: "yes",
+          SAMPLE_TAGS: "a, b c",
+        }),
+      ),
+      {
+        host: "env",
+        timeoutMs: 1_500,
+        enabled: true,
+        limit: 5,
+        tags: ["a", "b", "c"],
+        allow: [],
+      },
+    );
+  });
+
+  it("throws on invalid values with the field, key, and source but not the value", () => {
+    assert.throws(
+      () => resolveOpts(schema, null, data({ TIMEOUT_MS: "secret-looking" })),
+      (error: Error) =>
+        error.message.startsWith("Invalid timeoutMs from TIMEOUT_MS (config):") &&
+        !error.message.includes("secret-looking"),
+    );
+    assert.throws(() => resolveOpts(schema, { timeoutMs: -1 }), /Invalid timeoutMs from explicit/);
+  });
+
+  it("keeps declared lenient fields lenient", () => {
+    assert.equal(resolveOpts(schema, null, data({ SAMPLE_LIMIT: "many" })).limit, 5);
+  });
+
+  it("unions list fields across the explicit value and the first source", () => {
+    assert.deepEqual(
+      resolveOpts(
+        schema,
+        { allow: ["a@example.com"] },
+        data({ SAMPLE_ALLOW: "b@example.com a@example.com" }),
+      ).allow,
+      ["a@example.com", "b@example.com"],
+    );
+    assert.deepEqual(resolveOpts(schema, { tags: ["x"] }, data({ SAMPLE_TAGS: "y" })).tags, ["x"]);
+  });
+
+  it("expands names with the caller's scope and prefix", () => {
+    const options: ConfigOptions = {
+      sources: "config",
+      prefix: "SAMPLE",
+      data: { DBX_TOOLS_SAMPLE_TIMEOUT_MS: "10" },
+    };
+    assert.equal(resolveOpts(schema, null, options).timeoutMs, 10);
+    assert.equal(resolveOpts(schema, null, { ...options, scope: [] }).timeoutMs, 30_000);
+  });
+
+  it("does not read later sources when an earlier source or explicit value answers", () => {
+    let bundleReads = 0;
+    const options = {
+      scope: [],
+      sources: ["config", "bundle"],
+      data: { SAMPLE_HOST: "config" },
+      get bundleData() {
+        bundleReads += 1;
+        return { resources: { apps: { demo: { config: { env: [] } } } } };
+      },
+    } satisfies ConfigOptions;
+    const field = optionFields(schema).find((entry) => entry.key === "host")!;
+    assert.equal(resolveOptField(field, undefined, options)?.source, "config");
+    assert.equal(resolveOptField(field, "explicit", options)?.source, "explicit");
+    assert.equal(bundleReads, 0);
+    assert.equal(resolveOptField(field, undefined, { ...options, data: {} }), undefined);
+    assert.equal(bundleReads, 1);
+  });
+
+  it("requires the async variant only when the secret source is reached", async () => {
+    const secret: ConfigOptions = {
+      scope: [],
+      sources: ["config", "secret"],
+      secretScope: "scope",
+    };
+    assert.throws(() => resolveOpts(schema, null, secret), /requires resolveOptsAsync/);
+    assert.equal(
+      resolveOpts(
+        schema,
+        { host: "x" },
+        {
+          ...secret,
+          data: {
+            TIMEOUT_MS: "1",
+            SAMPLE_ENABLED: "1",
+            SAMPLE_LIMIT: "1",
+            SAMPLE_TAGS: "a",
+            SAMPLE_ALLOW: "a",
+          },
+        },
+      ).host,
+      "x",
+    );
+    const resolved = await resolveOptsAsync(schema, { host: "async" }, data({ TIMEOUT_MS: "2" }));
+    assert.equal(resolved.host, "async");
+    assert.equal(resolved.timeoutMs, 2);
+  });
+});
+
 describe("resolved config values", () => {
   it("normalizes human-friendly environment names", () => {
     assert.deepEqual(environmentKeys("lakebaseEndpoint"), [
@@ -248,7 +379,7 @@ describe("resolved config values", () => {
     process.env[doubled] = "doubled";
     try {
       assert.equal(name("POSTGRES_ROLE"), canonical);
-      assert.equal(configString(undefined, "POSTGRES_ROLE"), "canonical");
+      assert.equal(text("POSTGRES_ROLE"), "canonical");
     } finally {
       delete process.env[canonical];
       delete process.env[doubled];
@@ -258,7 +389,7 @@ describe("resolved config values", () => {
   it("keeps standard external environment names exact", () => {
     process.env.DATABRICKS_APP_PORT = "8000";
     try {
-      assert.equal(configString(undefined, "DATABRICKS_APP_PORT", ENV_ONLY), "8000");
+      assert.equal(text("DATABRICKS_APP_PORT", ENV_ONLY), "8000");
     } finally {
       delete process.env.DATABRICKS_APP_PORT;
     }

@@ -13,9 +13,9 @@ import { createHash } from "node:crypto";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { delimiter, join } from "node:path";
-import { ensure, parseVersion, string, text, spawn } from "@dbx-tools/core";
+import { configUtils, ensure, parseVersion, spawn } from "@dbx-tools/core";
 import type { ChildProcessResult, ChildProcessTerminationOptions } from "@dbx-tools/core";
-import { log, tcpPortOrZeroSchema } from "@dbx-tools/shared-core";
+import { log, optionalTrimmedText, tcpPortOrZeroSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { TUNNEL_CONFIG } from "./config.ts";
 import { superviseProcessForever, type ProcessSupervisor } from "./supervisor.ts";
@@ -38,12 +38,18 @@ export interface PortrInstallOptions {
   homeDir?: string;
 }
 
+// PORTR_* is upstream portr's own namespace, so it keeps its name.
 export const PortrOptionsSchema = z
   .object({
-    publicDomain: z.string().trim().min(1).optional().describe("Public tunnel domain."),
-    subdomain: z.string().trim().min(1).optional().describe("Portr subdomain."),
-    sshUrl: z.string().trim().min(1).optional().describe("Portr SSH control endpoint."),
-    token: z.string().trim().min(1).optional().describe("Portr authentication token."),
+    publicDomain: optionalTrimmedText("Public tunnel domain.").meta({
+      env: "TUNNEL_PUBLIC_DOMAIN",
+    }),
+    subdomain: optionalTrimmedText("Portr subdomain.").meta({ env: [] }),
+    server: optionalTrimmedText("Portr control host used when no public domain is set.").meta({
+      env: "PORTR_SERVER",
+    }),
+    sshUrl: optionalTrimmedText("Portr SSH control endpoint.").meta({ env: "PORTR_SSH_URL" }),
+    token: optionalTrimmedText("Portr authentication token.").meta({ env: "PORTR_TOKEN" }),
     port: tcpPortOrZeroSchema.describe("Public listener port."),
   })
   .strict()
@@ -52,7 +58,7 @@ export const PortrOptionsSchema = z
 export type PortrOptions = z.input<typeof PortrOptionsSchema>;
 
 /** Resolved control endpoint and credentials derived from Portr options. */
-export const PortrConfigSchema = PortrOptionsSchema.omit({ publicDomain: true })
+export const PortrConfigSchema = PortrOptionsSchema.omit({ publicDomain: true, server: true })
   .required()
   .extend({
     server: PortrOptionsSchema.shape.publicDomain.unwrap().describe("Portr control host."),
@@ -69,20 +75,21 @@ export type PortrConfig = z.output<typeof PortrConfigSchema>;
  * usable domain is absent.
  */
 export function resolvePortrConfig(opts: PortrOptions): PortrConfig | undefined {
-  const options = PortrOptionsSchema.parse(opts);
-  // PORTR_* is upstream portr's own namespace, so it keeps its name.
-  const token = string(options.token, "PORTR_TOKEN", TUNNEL_CONFIG);
-  const domain = string(options.publicDomain, "TUNNEL_PUBLIC_DOMAIN", TUNNEL_CONFIG);
+  const options = configUtils.resolveOpts(
+    PortrOptionsSchema,
+    PortrOptionsSchema.parse(opts),
+    TUNNEL_CONFIG,
+  );
+  const { token, publicDomain: domain } = options;
   if (!token) return undefined;
   let subdomain = options.subdomain;
-  let server: string | undefined;
+  let server = options.server;
   if (domain) {
     subdomain ??= domain.split(".")[0];
     server = domain.slice(domain.indexOf(".") + 1);
   }
-  server ??= text("PORTR_SERVER", TUNNEL_CONFIG);
   if (!subdomain || !server || server === domain) return undefined;
-  const sshUrl = string(options.sshUrl, "PORTR_SSH_URL", TUNNEL_CONFIG) ?? `${server}:4444`;
+  const sshUrl = options.sshUrl ?? `${server}:4444`;
   return { subdomain, server, sshUrl, token, port: options.port };
 }
 

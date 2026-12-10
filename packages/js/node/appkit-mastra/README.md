@@ -156,8 +156,32 @@ a trusted server-issued `MASTRA_MCP_APPROVAL_RUN_KEY` for the turn and its resum
 The provider interface and registration helper are service-agnostic. Keep health
 URLs, service startup, and credential policy in the providing plugin. Do not
 translate MCP schemas, maintain action-tool wrappers, or add a parallel connection
-cache. The [slides plugin](../appkit-slides/README.md#let-agents-use-the-same-decks)
+cache. The [slides plugin](../appkit-slides/README.md#agent-tools-and-approval)
 uses this same registration path.
+
+## Read remote MCP skills
+
+Shared `registerMCP` also supplies `mcp_list_skills()` and
+`mcp_read_skill({ serverName, uri, ref? })`. These read-only tools use Mastra's
+native MCP Skills extension client: standard `skills/list`, `skills/get` and
+resource reads, not provider-specific skill tools or a copied workspace tree.
+
+Discovery returns names, descriptions and entrypoint URIs grouped by provider.
+Read an entrypoint, then request supporting files with `ref` as needed. Skill
+operations do not run during application setup, ordinary MCP readiness or tool
+discovery. They reuse the same trusted application/user connection and shutdown
+path as other MCP operations. `ambientTools: false` opts an agent out.
+
+The native SDK validates manifests, file sizes, digests and entrypoint
+frontmatter. Text stays text; binary resources return base64. Dynamic skills
+retain `verified: false`. Reads do not execute scripts, install skills, grant
+write approval or merge content into the local/workspace skill catalog.
+
+Listing reports `complete: false` and names failed providers when discovery is
+partial. Servers without the extension contribute no skills; an explicit read
+against an unsupported or unavailable provider fails without a compatibility
+fallback. Only configured providers are addressable, and trusted execution
+context—not model arguments or durable resource ids—selects the user.
 
 ## Chat diagnostics
 

@@ -2,6 +2,9 @@
 
 Date: 2026-12-09
 
+This evaluation covers the superseded packaged-skill integration, not the native
+runtime and MCP Skills migration. See the [current answer](index.md#current-answer).
+
 ## Supplied baseline
 
 The supplied event excerpt contains 29 `start-step` markers and 41 top-level tool calls, including 7 Code Mode calls. It already includes parallel calls. The excerpt does not contain a complete span waterfall or a comparable end-to-end duration, so it does not support a latency reduction claim.

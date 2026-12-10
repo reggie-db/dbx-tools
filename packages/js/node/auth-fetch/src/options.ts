@@ -14,6 +14,7 @@ import {
   DatabricksOptionsSchema,
   isLoopbackHost,
   listenAddressSchema,
+  trimmedTextSchema,
 } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { WORKSPACE_HEADER_POLICIES } from "./workspace.ts";
@@ -31,8 +32,6 @@ export const IDENTITY_STRIP_HEADERS = Object.freeze([
   "x-forwarded-preferred-username",
   "x-forwarded-user",
 ]);
-
-const text = (description: string) => z.string().trim().min(1).describe(description);
 
 const toList = (value: unknown) => (typeof value === "string" ? [value] : value);
 
@@ -66,7 +65,9 @@ export const RouteMatchSchema = z
       .preprocess(toList, z.array(z.string().trim().startsWith("/")).min(1))
       .optional()
       .describe("Request path prefixes matched on segment boundaries."),
-    host: text("Inbound Host header the route applies to, without the port.").optional(),
+    host: trimmedTextSchema
+      .describe("Inbound Host header the route applies to, without the port.")
+      .optional(),
   })
   .strict()
   .describe("Request selector; an empty match catches every request.");
@@ -82,7 +83,9 @@ export const RouteSchema = z
       .url({ protocol: /^https?$/ })
       .optional()
       .describe("Upstream that receives the request without credentials."),
-    profile: text("Databricks profile for this route; overrides host matching.").optional(),
+    profile: trimmedTextSchema
+      .describe("Databricks profile for this route; overrides host matching.")
+      .optional(),
     policy: HeaderPolicySchema.optional(),
     strip: StripSchema.optional(),
     stripPrefix: z
@@ -115,8 +118,8 @@ export const HostOverrideSchema = z
       )
       .describe("Hostname the proxy should treat as a Databricks upstream."),
     kind: DatabricksAddressKindSchema.default("workspace"),
-    workspaceId: text("Workspace id for profile matching.").optional(),
-    profile: text("Databricks profile for this host.").optional(),
+    workspaceId: trimmedTextSchema.describe("Workspace id for profile matching.").optional(),
+    profile: trimmedTextSchema.describe("Databricks profile for this host.").optional(),
   })
   .strict()
   .describe("A host the shared Databricks address parser cannot recognize by name.");
@@ -127,9 +130,8 @@ const AuthProxyShape = {
   ),
   // Not DATABRICKS_CONFIG_PROFILE: a project's ambient profile must not pin a
   // proxy that selects profiles by upstream host.
-  profile: text(
-    "Static Databricks profile for every credentialed request; overrides host matching.",
-  )
+  profile: trimmedTextSchema
+    .describe("Static Databricks profile for every credentialed request; overrides host matching.")
     .optional()
     .meta({ env: "AUTH_PROXY_PROFILE" }),
   fallbackProfile: DatabricksOptionsSchema.shape.profile.describe(
@@ -180,7 +182,8 @@ const AuthProxyShape = {
     .default(false)
     .describe("Allow interactive Databricks login when a profile has no usable token.")
     .meta({ env: "AUTH_PROXY_LOGIN" }),
-  bearerToken: text("Bearer token required from clients on a non-loopback listener.")
+  bearerToken: trimmedTextSchema
+    .describe("Bearer token required from clients on a non-loopback listener.")
     .optional()
     .meta({ env: "AUTH_PROXY_BEARER_TOKEN", flag: false, helpDefault: false }),
 };
@@ -203,6 +206,14 @@ export const DatabricksFetchOptionsSchema = z
   })
   .describe("Auth-proxy runtime configuration.");
 
+/** Runtime options with the path-host default derived from the upstream and routes. */
+export const ResolvedDatabricksFetchOptionsSchema = DatabricksFetchOptionsSchema.transform(
+  (options) => ({
+    ...options,
+    pathHost: options.pathHost ?? (!options.upstream && options.routes.length === 0),
+  }),
+).describe("Auth-proxy runtime configuration with every default applied.");
+
 export const AuthProxyCliOptionsSchema = z
   .object({
     ...AuthProxyShape,
@@ -213,9 +224,8 @@ export const AuthProxyCliOptionsSchema = z
       .optional()
       .describe("JSON file with routes, hosts, and any other option; flags override it.")
       .meta({ env: "AUTH_PROXY_CONFIG" }),
-    bearerTokenFile: text(
-      "File containing the listener bearer token; created when missing or empty.",
-    )
+    bearerTokenFile: trimmedTextSchema
+      .describe("File containing the listener bearer token; created when missing or empty.")
       .optional()
       .meta({ env: "AUTH_PROXY_BEARER_TOKEN_FILE", helpDefault: false }),
   })
@@ -227,19 +237,12 @@ export type Route = z.output<typeof RouteSchema>;
 export type HostOverride = z.output<typeof HostOverrideSchema>;
 export type DatabricksFetchOptions = z.input<typeof DatabricksFetchOptionsSchema>;
 /** Validated auth-proxy options with every default applied. */
-export type ResolvedDatabricksFetchOptions = z.output<typeof DatabricksFetchOptionsSchema> & {
-  /** Effective path-host mode after applying the default. */
-  readonly pathHost: boolean;
-};
+export type ResolvedDatabricksFetchOptions = z.output<typeof ResolvedDatabricksFetchOptionsSchema>;
 export type AuthProxyCliOptions = z.output<typeof AuthProxyCliOptionsSchema>;
 
 /** Validate options and apply defaults, including the path-host default. */
 export function resolveDatabricksFetchOptions(
   options: DatabricksFetchOptions = {},
 ): ResolvedDatabricksFetchOptions {
-  const parsed = DatabricksFetchOptionsSchema.parse(options);
-  return {
-    ...parsed,
-    pathHost: parsed.pathHost ?? (!parsed.upstream && parsed.routes.length === 0),
-  };
+  return ResolvedDatabricksFetchOptionsSchema.parse(options);
 }

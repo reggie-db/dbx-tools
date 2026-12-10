@@ -29,9 +29,7 @@ export const SLIDES_SERVICE_PATHS = {
   viewer: "/",
   editor: "/editor",
   decks: "/api/actions/deck.list",
-  document: "/api/document",
   mcp: "/mcp",
-  health: "/health",
 } as const;
 
 /** The deck-list fields the iframe selector consumes from the native HTTP action. */
@@ -90,11 +88,6 @@ export function slidesServiceMcpUrl(serviceUrl: string | URL, defaultDeckId?: st
   const url = slidesServiceUrl(serviceUrl, SLIDES_SERVICE_PATHS.mcp);
   if (defaultDeckId) url.searchParams.set("deck", defaultDeckId);
   return url;
-}
-
-/** Build the native readiness URL, which succeeds only after MCP initialization and discovery. */
-export function slidesServiceHealthUrl(serviceUrl: string | URL): URL {
-  return slidesServiceUrl(serviceUrl, SLIDES_SERVICE_PATHS.health);
 }
 
 /** Preserve client-supplied MCP query values while keeping configured defaults. */

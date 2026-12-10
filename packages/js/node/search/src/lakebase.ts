@@ -48,6 +48,9 @@ import type {
 import type { Pool, PoolConfig } from "pg";
 import type { SearchOptions } from "./client.ts";
 
+/** Document field indexed first when a caller does not name one. */
+export const DEFAULT_TEXT_COLUMN = "text";
+
 const logger = log.logger("search/lakebase");
 
 /** The internal columns every search table carries, excluded from a hit's `fields`. */
@@ -277,7 +280,13 @@ export class LakebaseSearchBackend {
     const existing = Number(rows[0]?.count ?? "0");
     const seed = options.seed ?? [];
     if (existing === 0 && seed.length > 0) {
-      await this.upsert(pool, table, seed, options.textColumn ?? "text", options.signal);
+      await this.upsert(
+        pool,
+        table,
+        seed,
+        options.textColumn ?? DEFAULT_TEXT_COLUMN,
+        options.signal,
+      );
       logger.info("index-seeded", { index, table, count: seed.length });
       return seed.length;
     }

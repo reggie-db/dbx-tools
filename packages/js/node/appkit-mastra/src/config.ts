@@ -642,7 +642,7 @@ export interface MastraPluginConfig extends BasePluginConfig {
    *   trusted first-party console that genuinely needs the management
    *   surface.
    */
-  apiAccess?: "scoped" | "full";
+  apiAccess?: z.input<typeof MastraApiAccessSchema>;
   /**
    * Which Databricks identity the agents' workspace calls run as: the
    * serving-endpoint catalogue behind the model picker, Genie suggestions,
@@ -734,229 +734,237 @@ export interface MastraPluginConfig extends BasePluginConfig {
   localSkillMounts?: LocalSkillMount[];
 }
 
+const jsonObject = z.record(z.string(), z.unknown()).describe("JSON object.");
+
+/** How much of the stock `@mastra/express` API is reachable through the mount. */
+export const MastraApiAccessSchema = z
+  .enum(["scoped", "full"])
+  .default("scoped")
+  .describe(
+    'How much of the stock @mastra/express API is reachable through the mount. "scoped" allows agent inference, read-only agent metadata, this plugin\'s own routes, and MCP; "full" dispatches the entire management surface.',
+  );
+
 /**
- * JSON Schema published on the manifest's `config.schema`, mirroring the
- * documented defaults and environment fallbacks of {@link MastraPluginConfig}.
- *
- * Covers the JSON-expressible options only. `agents`, `tools`, and a
- * `defaultModel` passed as a Mastra `DynamicArgument` are code-defined
- * (functions / class instances), so they carry no schema entry; the
- * `defaultModel` property below describes its string form.
+ * JSON-expressible Mastra plugin options published on the manifest's
+ * `config.schema`. `agents`, `tools`, and a `defaultModel` passed as a Mastra
+ * `DynamicArgument` are code-defined (functions / class instances), so they
+ * carry no schema entry; `defaultModel` describes its string form.
  */
-export const MASTRA_CONFIG_SCHEMA: ConfigSchema = {
-  type: "object",
-  properties: {
-    backgroundTurns: {
-      type: "boolean",
-      description:
+export const MastraPluginOptionsSchema = z
+  .object({
+    backgroundTurns: z
+      .boolean()
+      .optional()
+      .describe(
         "Run turns through Mastra local durable execution so they continue after browser disconnects and remain reconnectable by run id. Instance storage adds restart and cross-process recovery. Defaults to true.",
-    },
-    sendReasoning: {
-      type: "boolean",
-      description:
+      ),
+    sendReasoning: z
+      .boolean()
+      .optional()
+      .describe(
         "Request and include model reasoning parts for supported models. Defaults to true.",
-    },
-    providerId: {
-      type: "string",
-      description: 'AI SDK provider-options namespace. Defaults to "openai".',
-    },
-    remoteSkills: {
-      type: ["string", "array", "object"],
-      description:
+      ),
+    providerId: z
+      .string()
+      .optional()
+      .describe('AI SDK provider-options namespace. Defaults to "openai".'),
+    remoteSkills: z
+      .union([z.string(), z.array(z.unknown()), jsonObject])
+      .optional()
+      .describe(
         'Remote Agent-Skill sources provisioned at startup and passed through Mastra standard agent-level skill tools: "aitools" for Databricks\' own skill set, a GitHub owner/repo, a git/GitLab URL, or a direct SKILL.md/archive URL. Sources retain a process-memory copy even when persisted to the Databricks user Assistant skills folder.',
-    },
-    storage: {
-      type: ["boolean", "object"],
-      description:
+      ),
+    storage: z
+      .union([z.boolean(), jsonObject])
+      .optional()
+      .describe(
         "PostgresStore for Mastra threads / messages. `true` derives a dedicated lifecycle-isolated service-principal pool from the `lakebase` plugin; an object opens a separately configured store. Auto-enabled when the `lakebase` plugin is registered.",
-    },
-    memory: {
-      type: ["boolean", "object"],
-      description:
+      ),
+    memory: z
+      .union([z.boolean(), jsonObject])
+      .optional()
+      .describe(
         "PgVector store for Mastra semantic recall. `true` derives a dedicated lifecycle-isolated service-principal pool from the `lakebase` plugin; an object opens a separately configured store. Auto-enabled when the `lakebase` plugin is registered.",
-    },
-    codeMode: {
-      type: ["boolean", "string", "object"],
-      default: false,
-      description:
-        'Expose executable non-streaming request tools through native Mastra Code Mode for TypeScript batching, aggregation, and arithmetic. Streaming capabilities declared in tool MCP metadata remain direct-only. Defaults to false. Use "auto" to select an installed supported optional transport or stay disabled, "isolated-vm" to require the native transport, "quickjs" to require the portable transport, or an object with transport plus id and timeout. Neither transport runs through the workspace command sandbox.',
-    },
-    sandbox: {
-      type: ["boolean", "string", "object"],
-      description:
+      ),
+    codeMode: z
+      .union([z.boolean(), z.string(), jsonObject])
+      .default(false)
+      .describe(
+        'Expose executable non-streaming request tools through native Mastra Code Mode for TypeScript batching, aggregation, and arithmetic. Streaming capabilities declared in tool MCP metadata remain direct-only. Use "auto" to select an installed supported optional transport or stay disabled, "isolated-vm" to require the native transport, "quickjs" to require the portable transport, or an object with transport plus id and timeout. Neither transport runs through the workspace command sandbox.',
+      ),
+    sandbox: z
+      .union([z.boolean(), z.string(), jsonObject])
+      .optional()
+      .describe(
         'Command sandbox for auto-created agent workspaces. Defaults to Monty. False disables command execution; true or "monty" selects Monty; an explicit sandbox or resolver supplies another transport.',
-    },
-    toolSearch: {
-      type: "object",
-      description:
-        "Native deferred tool-search ranking options when Code Mode is enabled; explicit limits override the defaults.",
-      properties: {
-        topK: {
-          type: "integer",
-          default: DEFAULT_TOOL_SEARCH_RESULTS,
-          description:
+      ),
+    toolSearch: z
+      .object({
+        topK: z
+          .number()
+          .int()
+          .default(DEFAULT_TOOL_SEARCH_RESULTS)
+          .describe(
             "Maximum tool suggestions returned by one search; full schemas load only on selection.",
-        },
-        minScore: {
-          type: "number",
-          default: 0,
-          description: "Native BM25 relevance threshold; only scores above it are returned.",
-        },
-      },
-    },
-    workspaceFallbackToTmp: {
-      type: "boolean",
-      description:
+          ),
+        minScore: z
+          .number()
+          .default(0)
+          .describe("Native BM25 relevance threshold; only scores above it are returned."),
+      })
+      .optional()
+      .describe(
+        "Native deferred tool-search ranking options when Code Mode is enabled; explicit limits override the defaults.",
+      ),
+    workspaceFallbackToTmp: z
+      .boolean()
+      .optional()
+      .describe(
         "Add user-scoped /tmp to auto-created agent workspaces only when no configured Databricks path mounts writable. Defaults to false.",
-    },
-    workspaceSkills: {
-      type: ["boolean", "object"],
-      description:
+      ),
+    workspaceSkills: z
+      .union([z.boolean(), jsonObject])
+      .optional()
+      .describe(
         "Use Mastra's native process-cached workspace-file skill search with asynchronous refresh. Defaults to true; false disables workspace-file discovery on auto-created workspaces.",
-    },
-    skillTools: {
-      type: "object",
-      description:
+      ),
+    skillTools: z
+      .object({
+        search: z.boolean().optional().describe("Expose the skill_search tool. Defaults to true."),
+        read: z.boolean().optional().describe("Expose the skill_read tool. Defaults to true."),
+      })
+      .optional()
+      .describe(
         "Select optional standard tools for process-memory skills. The activation tool is always present; search and read default to enabled.",
-      properties: {
-        search: {
-          type: "boolean",
-          description: "Expose the skill_search tool. Defaults to true.",
-        },
-        read: {
-          type: "boolean",
-          description: "Expose the skill_read tool. Defaults to true.",
-        },
-      },
-    },
-    workspaceTools: {
-      type: "object",
-      description:
+      ),
+    workspaceTools: jsonObject
+      .optional()
+      .describe(
         "Native Mastra workspace tool configuration for availability, approvals, read-before-write, output limits, and hooks.",
-    },
-    defaultAgent: {
-      type: "string",
-      description:
+      ),
+    defaultAgent: z
+      .string()
+      .optional()
+      .describe(
         "Agent id used when the client names none. Defaults to the first registered agent, else the built-in `default`.",
-    },
-    defaultModel: {
-      type: "string",
-      description:
+      ),
+    defaultModel: z
+      .string()
+      .optional()
+      .describe(
         "Serving endpoint applied to every agent that omits its own model. Falls back to DATABRICKS_SERVING_ENDPOINT_NAME, then the highest-ranked currently available catalogue endpoint.",
-    },
-    defaultModelFallbacks: {
-      type: "array",
-      items: { type: "string" },
-      description:
+      ),
+    defaultModelFallbacks: z
+      .array(z.string())
+      .optional()
+      .describe(
         "Priority-ordered endpoint names tried before the score-classified catalogue when nothing else pins a model.",
-    },
-    modelFuzzyMatch: {
-      type: "boolean",
-      description:
-        "Fuzzy-match loose model names against the workspace catalogue. Defaults to true.",
-    },
-    modelFuzzyThreshold: {
-      type: "number",
-      description:
+      ),
+    modelFuzzyMatch: z
+      .boolean()
+      .optional()
+      .describe("Fuzzy-match loose model names against the workspace catalogue. Defaults to true."),
+    modelFuzzyThreshold: z
+      .number()
+      .optional()
+      .describe(
         "Fuse.js score threshold for the fuzzy matcher, 0 (exact) to 1 (anything). Defaults to 0.4.",
-    },
-    modelCacheTtlMs: {
-      type: "number",
-      description:
+      ),
+    modelCacheTtlMs: z
+      .number()
+      .optional()
+      .describe(
         "TTL in ms for the serving-endpoints list cache, per workspace host. Defaults to 5 minutes.",
-    },
-    modelOverride: {
-      type: "boolean",
-      description:
+      ),
+    modelOverride: z
+      .boolean()
+      .optional()
+      .describe(
         "Honor a per-request model override from the X-Mastra-Model header, ?model= query, or a `model` body field. Defaults to true.",
-    },
-    genieSpaces: {
-      type: "object",
-      additionalProperties: { type: ["string", "object"] },
-      description:
+      ),
+    genieSpaces: z
+      .record(z.string(), z.union([z.string(), jsonObject]))
+      .optional()
+      .describe(
         "Genie spaces the agents can delegate to, keyed by alias (the tool-name suffix). Each value is a space id or `{ spaceId, hint }`. Falls back to the `genie` plugin's own `spaces` config, then DATABRICKS_GENIE_SPACE_ID under the `default` alias.",
-    },
-    genieOne: z.toJSONSchema(GenieOneModeSchema, {
-      target: "draft-7",
-      io: "input",
-    }) as ConfigSchema,
-    genieAgentMode: {
-      type: "boolean",
-      description:
+      ),
+    genieOne: GenieOneModeSchema,
+    genieAgentMode: z
+      .boolean()
+      .optional()
+      .describe(
         "Use the streaming Genie Agent Mode API for agent-backed ask_genie. Defaults to true; false forces legacy polling. Feature-disabled or preview-toggle responses fall back automatically before streaming. Direct Genie chat always requires Agent Mode.",
-    },
-    genieVisualization: {
-      type: "string",
-      enum: [...GenieVisualizationModeSchema.options],
-      description:
-        "Direct Genie chart renderer. Defaults to appkit; image displays Genie's original PNG with the backing query in the Table tab, using the same Agent Mode conversation and OBO identity.",
-    },
-    genieSpaceCacheTtlMs: {
-      type: "number",
-      description: "TTL in ms for the Genie space metadata cache. Defaults to 5 minutes.",
-    },
-    agentMaxSteps: {
-      type: "number",
-      description:
+      ),
+    genieVisualization: GenieVisualizationModeSchema.optional().describe(
+      "Direct Genie chart renderer. Defaults to appkit; image displays Genie's original PNG with the backing query in the Table tab, using the same Agent Mode conversation and OBO identity.",
+    ),
+    genieSpaceCacheTtlMs: z
+      .number()
+      .optional()
+      .describe("TTL in ms for the Genie space metadata cache. Defaults to 5 minutes."),
+    agentMaxSteps: z
+      .number()
+      .optional()
+      .describe(
         "Initial model-step budget per turn, or a hard limit when agentMaxStepsCheck is disabled or unavailable. A step is one model call plus its tools, not one step per tool. Defaults to 25.",
-    },
-    agentMaxStepsCheck: z.toJSONSchema(AgentMaxStepsCheckSchema, {
-      target: "draft-7",
-      io: "input",
-    }) as ConfigSchema,
-    agentMaxStepsCheckInterval: z.toJSONSchema(AgentMaxStepsCheckIntervalSchema, {
-      target: "draft-7",
-      io: "input",
-    }) as ConfigSchema,
-    followUpSuggestions: {
-      type: ["boolean", "string", "object"],
-      description:
+      ),
+    agentMaxStepsCheck: AgentMaxStepsCheckSchema,
+    agentMaxStepsCheckInterval: AgentMaxStepsCheckIntervalSchema,
+    followUpSuggestions: z
+      .union([z.boolean(), z.string(), jsonObject])
+      .optional()
+      .describe(
         'Optional post-turn follow-ups. True selects sources automatically; "generated" or "genie" pins one source; an object adds a limit, timeout, and optional tool exposure. Defaults off.',
-    },
-    stripStaleCharts: {
-      type: "boolean",
-      description:
+      ),
+    stripStaleCharts: z
+      .boolean()
+      .optional()
+      .describe(
         "Strip chartIds from recalled assistant tool results so the model cannot reuse a turn-scoped chart marker. Defaults to true.",
-    },
-    styleInstructions: {
-      type: ["string", "boolean"],
-      description:
+      ),
+    styleInstructions: z
+      .union([z.string(), z.boolean()])
+      .optional()
+      .describe(
         "Style guardrails appended to every agent's instructions. A string replaces the built-in block, `false` disables it.",
-    },
-    observability: {
-      type: "boolean",
-      description:
+      ),
+    observability: z
+      .boolean()
+      .optional()
+      .describe(
         "Bridge Mastra spans into AppKit's OTel pipeline. Defaults to on only when OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is set.",
-    },
-    feedbackMode: {
-      type: "string",
-      enum: ["auto", "genie", "mlflow", "none"],
-      description:
+      ),
+    feedbackMode: z
+      .enum(["auto", "genie", "mlflow", "none"])
+      .optional()
+      .describe(
         "Feedback destinations. Auto writes traced agent feedback to MLflow and also to Genie when a response is backed by a Genie message. Explicit unavailable modes fail startup.",
-    },
-    mcp: {
-      type: ["boolean", "object"],
-      description:
+      ),
+    mcp: z
+      .union([z.boolean(), jsonObject])
+      .optional()
+      .describe(
         "Serve the built-in Streamable HTTP MCP endpoint. Defaults to agents, workflows, and registered read-only tools; an object can feature selected primitives, allow non-approval writes, and set server identity.",
-    },
-    genieIdentity: {
-      type: "string",
-      // Derived from the resolver's own list, so a mode can never be accepted at
-      // runtime while the published schema (and the UI built from it) omits it.
-      enum: [...IDENTITY_MODES],
-      description:
+      ),
+    // Derived from the resolver's own list, so a mode can never be accepted at
+    // runtime while the published schema (and the UI built from it) omits it.
+    genieIdentity: z
+      .enum(IDENTITY_MODES as [IdentityMode, ...IdentityMode[]])
+      .optional()
+      .describe(
         'Which Databricks identity agent-backed workspace calls (serving catalogue, Genie, statement execution) run as. Direct Genie chat always uses OBO. "user" (default) is always OBO, so callers must be workspace members; "service-principal" always uses the app service principal, so any caller who can open the app works, at the cost of per-user attribution; "auto" uses OBO when the request carries an OBO token and the service principal when it does not, for an app that also serves a tunnel or webhook door. Falls back to MASTRA_GENIE_IDENTITY.',
-    },
-    apiAccess: {
-      type: "string",
-      enum: ["scoped", "full"],
-      description:
-        'How much of the stock @mastra/express API is reachable through the mount. "scoped" (default) allows agent inference, read-only agent metadata, this plugin\'s own routes, and MCP; "full" dispatches the entire management surface.',
-    },
-    brand: {
-      type: "object",
-      description:
+      ),
+    apiAccess: MastraApiAccessSchema,
+    brand: jsonObject
+      .optional()
+      .describe(
         "Portable brand context applied to generated charts (series palette from colors.primary / colors.accent, base font from typography.sans).",
-    },
-  },
-};
+      ),
+  })
+  .describe("JSON-expressible Mastra plugin options.");
+
+/** JSON Schema published on the manifest's `config.schema`. */
+export const MASTRA_CONFIG_SCHEMA = z.toJSONSchema(MastraPluginOptionsSchema, {
+  target: "draft-7",
+  io: "input",
+}) as ConfigSchema;

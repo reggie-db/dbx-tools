@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { configUtils, text, withFileLock, readJsonFile, writeJsonFile } from "@dbx-tools/core";
-import { log, toDate } from "@dbx-tools/shared-core";
+import { log, toDate, toError } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { TUNNEL_CONFIG } from "./config.ts";
 
@@ -92,16 +92,52 @@ export interface SigningKey {
   cutoffMs: number;
 }
 
+/** Storage policy for {@link resolveSigningKey}. */
+export interface SigningKeyStore {
+  /** Load or mint the key scoped to `cutoffMs`. */
+  load(cutoffMs: number): Promise<Uint8Array>;
+  /** Fall back to an ephemeral per-process key, with a warning, when `load` fails. */
+  ephemeralOnError?: boolean;
+}
+
+const JWT_SECRET_ENV = "TUNNEL_AUTH_JWT_SECRET";
+
+/**
+ * Resolve the session cutoff, then use `TUNNEL_AUTH_JWT_SECRET` when set or the
+ * caller's key store otherwise. A configured secret gives every replica the same
+ * deterministic key.
+ */
+export async function resolveSigningKey(
+  configuredCutoff: string | number | Date | undefined,
+  store: SigningKeyStore,
+): Promise<SigningKey> {
+  const cutoffMs = resolveSessionCutoff(configuredCutoff);
+  const configured = text(JWT_SECRET_ENV, TUNNEL_CONFIG);
+  if (configured) return { key: new TextEncoder().encode(configured), cutoffMs };
+  try {
+    return { key: await store.load(cutoffMs), cutoffMs };
+  } catch (error) {
+    if (!store.ephemeralOnError) throw error;
+    logger.warn(
+      `no ${configUtils.name(JWT_SECRET_ENV, TUNNEL_CONFIG)} and the key store is unavailable - using an ephemeral per-process key; sessions will not survive a restart`,
+      { error: toError(error) },
+    );
+    return { key: new Uint8Array(randomBytes(SIGNING_KEY_BYTES)), cutoffMs };
+  }
+}
+
 /** Persist the standalone proxy's signing key beside its SQLite auth database. */
-export async function standaloneSigningKey(
+export function standaloneSigningKey(
   sqlitePath: string,
   configuredCutoff?: string | number | Date,
 ): Promise<SigningKey> {
-  const cutoffMs = resolveSessionCutoff(configuredCutoff);
-  const configured = text("TUNNEL_AUTH_JWT_SECRET", TUNNEL_CONFIG);
-  if (configured) return { key: new TextEncoder().encode(configured), cutoffMs };
-
   const path = `${resolve(sqlitePath)}.signing-key`;
+  return resolveSigningKey(configuredCutoff, {
+    load: (cutoffMs) => loadStandaloneKey(path, cutoffMs),
+  });
+}
+
+function loadStandaloneKey(path: string, cutoffMs: number): Promise<Uint8Array> {
   return withFileLock(["tunnel", "signing-key", path], async () => {
     let stored: z.infer<typeof StandaloneKeySchema> | undefined;
     try {
@@ -120,7 +156,7 @@ export async function standaloneSigningKey(
       if (key.length !== SIGNING_KEY_BYTES) {
         throw new Error(`invalid tunnel signing key at ${path}`);
       }
-      return { key, cutoffMs };
+      return key;
     }
 
     const key = randomBytes(SIGNING_KEY_BYTES);
@@ -133,6 +169,6 @@ export async function standaloneSigningKey(
         mode: 0o600,
       },
     );
-    return { key, cutoffMs };
+    return key;
   });
 }

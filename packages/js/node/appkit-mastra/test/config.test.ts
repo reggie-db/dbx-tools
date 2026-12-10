@@ -7,11 +7,28 @@ import {
   AgentMaxStepsCheckSchema,
   GenieOneModeSchema,
   MASTRA_CONFIG_SCHEMA,
+  MastraApiAccessSchema,
+  MastraPluginOptionsSchema,
+  type MastraPluginConfig,
 } from "../src/config.ts";
 import { normalizeGenieSpaces } from "../src/genie.ts";
 import { invalidFields } from "../src/validation.ts";
 
 describe("mastra config schema", () => {
+  it("publishes JSON Schema generated from the owning Zod options", () => {
+    assert.deepEqual(
+      MASTRA_CONFIG_SCHEMA,
+      MastraPluginOptionsSchema.toJSONSchema({ target: "draft-7", io: "input" }),
+    );
+    // Every published option must be a real plugin config field.
+    const published: Array<keyof MastraPluginConfig> = Object.keys(
+      MastraPluginOptionsSchema.shape,
+    ) as Array<keyof typeof MastraPluginOptionsSchema.shape>;
+    assert.ok(published.includes("apiAccess"));
+    assert.equal(MastraApiAccessSchema.parse(undefined), "scoped");
+    assert.equal(MastraApiAccessSchema.safeParse("admin").success, false);
+  });
+
   it("describes every published property", () => {
     const properties = Object.entries(MASTRA_CONFIG_SCHEMA.properties ?? {});
     assert.ok(properties.length > 0);

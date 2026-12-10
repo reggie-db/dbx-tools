@@ -7,6 +7,7 @@ import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
 export const CATALOG: Catalog = {
   "@chanx-js/client": "2.3.2",
   "@dbx-tools/dbx-model-catalog": "^0.3.2",
+  "@dbx-tools/slides": "0.1.0",
   "@databricks/sdk-modelserving": "0.53.0",
   "@types/json-schema": "^7",
   "@types/pg": "^8",
@@ -31,7 +32,8 @@ export const CATALOG: Catalog = {
   "@mastra/ai-sdk": "1.12.1",
   "@mastra/express": "1.5.30",
   "@mastra/fastembed": "1.4.0",
-  "@mastra/mcp": "2.11.0",
+  "@mastra/mcp": "2.12.0",
+  "@modelcontextprotocol/core": "2.4.0",
   "@modelcontextprotocol/ext-apps": "2.0.3",
   "@mastra/memory": "1.41.3",
   "@mastra/observability": "1.24.3",

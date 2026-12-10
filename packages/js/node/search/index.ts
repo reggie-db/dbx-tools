@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/search";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as client from "./src/client.ts";
 export * as config from "./src/config.ts";
 export * as indexOptions from "./src/index-options.ts";
@@ -18,14 +18,14 @@ export * as schema from "./src/schema.ts";
 export * as tool from "./src/tool.ts";
 export { SearchIndex, SearchClient, createSearchClient } from "./src/client.ts";
 export type { SearchReadBackend, SearchOptions, UniversalSearchOptions, CreateIndexOptions, EnsureEndpointOptions, UpsertDocumentsOptions, ProvisionOptions } from "./src/client.ts";
-export { INDEX_ENV, DATABRICKS_INDEX_ENV, ENDPOINT_ENV, DEFAULT_MODE, DEFAULT_PAGE_SIZE, DEFAULT_TIMEOUT_MS, SEARCH_CONFIG_SCHEMA, defaultAlias, resolveSearchConfig, resolveIndexName, indexConfigFor } from "./src/config.ts";
-export type { SearchIndexConfig, SearchPluginConfig, SearchIngestConfig, EnsureOnSetupConfig, ResolvedIndexConfig, ResolvedSearchConfig } from "./src/config.ts";
+export { INDEX_ENV, DATABRICKS_INDEX_ENV, ENDPOINT_ENV, DEFAULT_MODE, DEFAULT_PAGE_SIZE, DEFAULT_TIMEOUT_MS, SearchIndexConfigSchema, SearchIngestConfigSchema, EnsureOnSetupConfigSchema, SearchPluginOptionsSchema, SEARCH_CONFIG_SCHEMA, defaultAlias, resolveSearchConfig, resolveIndexName, indexConfigFor } from "./src/config.ts";
+export type { SearchIndexConfig, SearchIngestConfig, EnsureOnSetupConfig, SearchPluginConfig, ResolvedIndexConfig, ResolvedSearchConfig } from "./src/config.ts";
 export { toCreateIndexOptions } from "./src/index-options.ts";
 export { INGEST_STATE_DIRECTORY, IngestStateSchema, documentSetHash, fileIngestStateStore, runDocumentIngest, SearchNotReadyError } from "./src/ingest.ts";
 export type { IngestState, IngestStateStore, IngestStatus, RunDocumentIngestOptions } from "./src/ingest.ts";
-export { LakebaseAiSearchPlugin, lakebaseAiSearch } from "./src/lakebase-plugin.ts";
+export { DEFAULT_NUM_RESULTS, LakebaseAiSearchPlugin, lakebaseAiSearch } from "./src/lakebase-plugin.ts";
 export type { LakebaseAiSearchIndexConfig, LakebaseAiSearchConfig } from "./src/lakebase-plugin.ts";
-export { toSearchTerms, toTsQuery, LakebaseSearchBackend } from "./src/lakebase.ts";
+export { DEFAULT_TEXT_COLUMN, toSearchTerms, toTsQuery, LakebaseSearchBackend } from "./src/lakebase.ts";
 export type { LakebaseSearchOptions, LakebaseProvisionOptions } from "./src/lakebase.ts";
 export { nativeAiSearchBackend } from "./src/native.ts";
 export type { AiSearchProvider } from "./src/native.ts";

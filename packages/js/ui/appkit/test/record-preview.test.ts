@@ -225,8 +225,9 @@ describe("recordPreviewRows", () => {
   it("keeps all envelope fields and a small shared copy action in raw mode", () => {
     const value = { output: { message: { result: { amount: 0 } } } };
     const html = renderToStaticMarkup(createElement(RecordPreview, { value, raw: true }));
-    for (const field of ["output", "message", "result", "amount"])
+    for (const field of ["output", "message", "result", "amount"]) {
       assert.match(html, new RegExp(`&quot;${field}&quot;`));
+    }
     assert.match(html, /data-slot="code-copy"/);
     assert.match(html, /text-muted-foreground/);
     assert.match(html, /size-3\.5/);

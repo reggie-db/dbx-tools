@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/cli";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as bootstrap from "./src/bootstrap.ts";
 export * as bun from "./src/bun.ts";
 export * as cli from "./src/cli.ts";
@@ -13,5 +13,5 @@ export { ensureEngineCurrent, bootstrapWorkspace, seedToolchain, runInitialSynth
 export { bunRegistryArgs, bunUsesRegistry, childEnv, runBun, ensureWorkspaceReady, runProjen } from "./src/bun.ts";
 export { prepareAndRunProjen, buildProgram, buildDocumentationProgram, runCli } from "./src/cli.ts";
 export { findWorkspaceRoot, needsBootstrap, needsInstall, needsToolchain, workspaceRoot, rootLabel } from "./src/root.ts";
-export { DatabricksServiceAuthOptionsSchema, databricksServiceAuthCommand, runDatabricksServiceAuth, runDatabricksServiceAuthCli } from "./src/service-auth.ts";
+export { DatabricksServiceAuthOptionsSchema, databricksServiceAuth, databricksServiceAuthCommand, runDatabricksServiceAuth, runDatabricksServiceAuthCli } from "./src/service-auth.ts";
 export type { DatabricksServiceAuthOptions, DatabricksServiceAuthDependencies } from "./src/service-auth.ts";

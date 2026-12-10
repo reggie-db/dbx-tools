@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/core";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as bin from "./src/bin.ts";
 export * as brandFiles from "./src/brand-files.ts";
 export * as bundle from "./src/bundle.ts";
@@ -19,8 +19,8 @@ export { bunExecutable, parseVersion, isVersionAtLeast, ensure } from "./src/bin
 export type { BinContext, BinSelectionContext, BinSelector, BinVersionOutput, BinVersionParser, BinOptions, BinPackageOptions, BinUrlResolveContext, BinSource, BinUrl } from "./src/bin.ts";
 export { findBrandContextFile, loadBrandContextFile, loadBrandContext, brandContextJsonSchema, brandContextPrompt, resolveBrandAssetPath } from "./src/brand-files.ts";
 export { appResources } from "./src/bundle.ts";
-export { ENV_ONLY, valueSchema, bundleResourceSchema, bundleEnvEntrySchema, bundleAppSchema, appEnvEntrySchema, appSchema, flattenBundleEnv, flattenAppEnv, getBundlePath, environmentKeys, text, textAsync, resolveValue, resolveValueAsync, string, boolean, positiveNumber, positiveInt, port, list, bundleFile, appFile } from "./src/config-utils.ts";
-export type { ConfigMapValue, ConfigData, ConfigSource, ConfigOptions, ConfigFile } from "./src/config-utils.ts";
+export { ENV_ONLY, bundleEnvEntrySchema, getBundlePath, text, textAsync, resolveValue, resolveValueAsync, resolveOptField, resolveOpts, resolveOptsAsync, bundleFile, appFile } from "./src/config-utils.ts";
+export type { ConfigMapValue, ConfigData, ConfigSource, ConfigOptions, ConfigFile, OptSource, ResolvedOptField, ExplicitOpts } from "./src/config-utils.ts";
 export { missingDependencies, resolveVersion, resolveDependencies } from "./src/dependency-resolver.ts";
 export type { DependencyResolverOptions, DependencyInfo, ResolvedNpmVersion, NpmSpecifierInput, ResolvedNpmDependencies, MissingDependencyInfo } from "./src/dependency-resolver.ts";
 export { isDevService, commandDevService } from "./src/dev-service.ts";

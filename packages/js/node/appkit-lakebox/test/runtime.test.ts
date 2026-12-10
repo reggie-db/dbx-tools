@@ -87,3 +87,34 @@ describe("LakeboxRuntime readiness", () => {
     }
   });
 });
+
+describe("resolveLakeboxPluginConfig", () => {
+  const keys = ["DBX_TOOLS_LAKEBOX_APPLICATION", "LAKEBOX_IDLE_TIMEOUT_SECONDS", "GATEWAY_PORT"];
+  function withEnvironment(values: Record<string, string>, run: () => void): void {
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    Object.assign(process.env, values);
+    try {
+      run();
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }
+
+  it("ignores AppKit base keys and reads only declared environment names", () => {
+    withEnvironment({ DBX_TOOLS_LAKEBOX_APPLICATION: "configured", GATEWAY_PORT: "1" }, () => {
+      const resolved = resolveLakeboxPluginConfig({ name: "lakebox" });
+      assert.equal(resolved.application, "configured");
+      assert.equal(resolved.gatewayPort, 2222);
+      assert.equal(resolved.idleTimeoutSeconds, 3_600);
+    });
+  });
+
+  it("rejects invalid configured idle timeouts instead of using the default", () => {
+    withEnvironment({ LAKEBOX_IDLE_TIMEOUT_SECONDS: "never" }, () => {
+      assert.throws(() => resolveLakeboxPluginConfig(), /Invalid idleTimeoutSeconds/);
+    });
+  });
+});

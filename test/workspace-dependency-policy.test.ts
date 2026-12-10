@@ -89,6 +89,10 @@ interface PackageManifest {
 /** Deliberate external `@dbx-tools/*` dependencies, keyed by package, field, and dependency. */
 const INTERNAL_DEPENDENCY_EXCEPTIONS = new Map<string, string>([
   [
+    "@dbx-tools/appkit-slides:dependencies:@dbx-tools/slides",
+    "The native slides runtime is released from the separate dbx-slides repository.",
+  ],
+  [
     "@dbx-tools/appkit-mastra:dependencies:@dbx-tools/dbx-model-catalog",
     "The public model catalog is released from the separate dbx-model-catalog repository.",
   ],

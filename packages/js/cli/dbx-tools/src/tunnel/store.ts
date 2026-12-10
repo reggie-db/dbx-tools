@@ -31,6 +31,34 @@ export const TunnelSettingsSchema = z
   .describe("Shared nonsecret tunnel settings.");
 export type TunnelSettings = z.infer<typeof TunnelSettingsSchema>;
 
+/** Explicit options that a saved route and shared settings may fill in. */
+export interface SavedRouteOptions {
+  publicDomain?: string;
+  portrServer?: string;
+  allow?: string[];
+}
+
+/**
+ * Fill the public domain, Portr server, and allow-list from a saved route and
+ * the store settings. Explicit options win; a saved Portr server names
+ * `<subdomain>.<server>` when the route has no domain of its own.
+ */
+export function mergeSavedRoute(
+  options: SavedRouteOptions,
+  route: Pick<TunnelRoute, "subdomain" | "publicDomain">,
+  settings: TunnelSettings,
+): SavedRouteOptions {
+  const portrServer = options.portrServer ?? settings.portrServer;
+  return {
+    publicDomain:
+      options.publicDomain ??
+      route.publicDomain ??
+      (portrServer ? `${route.subdomain}.${portrServer}` : undefined),
+    portrServer,
+    allow: options.allow ?? (settings.authAllow ? [settings.authAllow] : undefined),
+  };
+}
+
 /** Persistent route and nonsecret settings operations shared by storage adapters. */
 export interface TunnelStore {
   settings(): Promise<TunnelSettings>;

@@ -14,7 +14,6 @@ import { log } from "@dbx-tools/shared-core";
 import {
   startFrpTunnel,
   installFrp,
-  resolveFrpConfig,
   resolveJwtVerifier,
   TunnelInterceptorOptionsSchema,
   TunnelTransportSchema,
@@ -30,7 +29,7 @@ import { z } from "zod";
 
 import { resolveTunnelOptions, TunnelOptionsSchema } from "./options.ts";
 import { startProxy } from "./proxy.ts";
-import { openTunnelStore, tunnelStoreConfig, TunnelRouteSchema } from "./store.ts";
+import { mergeSavedRoute, openTunnelStore, tunnelStoreConfig, TunnelRouteSchema } from "./store.ts";
 
 const logger = log.logger("tunnel");
 const RouteStoreOptionsSchema = TunnelOptionsSchema.pick({ routeStore: true });
@@ -58,18 +57,6 @@ const CommandOptionsSchema = TunnelOptionsSchema.extend({
 });
 type CommandOptions = z.output<typeof CommandOptionsSchema>;
 
-function resolveCommandOptions(options: CommandOptions) {
-  const resolved = resolveTunnelOptions(options);
-  if (resolved.frp) {
-    resolved.frp = resolveFrpConfig({
-      ...resolved.frp,
-      path: options.frpPath,
-      stripPrefix: options.frpStripPrefix,
-    });
-  }
-  return resolved;
-}
-
 function requiredRouteStore(location: string | undefined): string {
   if (location) return location;
   throw new CommanderError(1, "tunnel.route-store-required", "--route-store is required");
@@ -88,19 +75,11 @@ async function savedOptions(raw: CommandOptions): Promise<CommandOptions> {
         `No stored tunnel route for ${raw.subdomain}`,
       );
     }
-    const settings = await store.settings();
     return {
       ...raw,
       rewriteUpstreamHost: raw.rewriteUpstreamHost ?? route.rewriteUpstreamHost,
       appPort: raw.appPort ?? route.appPort,
-      publicDomain:
-        raw.publicDomain ??
-        route.publicDomain ??
-        (raw.portrServer || settings.portrServer
-          ? `${route.subdomain}.${raw.portrServer ?? settings.portrServer}`
-          : undefined),
-      allow: raw.allow ?? (settings.authAllow ? [settings.authAllow] : undefined),
-      portrServer: raw.portrServer ?? settings.portrServer,
+      ...mergeSavedRoute(raw, route, await store.settings()),
     };
   } finally {
     await store.close();
@@ -110,7 +89,7 @@ async function savedOptions(raw: CommandOptions): Promise<CommandOptions> {
 async function run(raw: CommandOptions, command: readonly string[]): Promise<void> {
   const [executable, ...args] = command;
   const options = await savedOptions(raw);
-  const resolved = resolveCommandOptions(options);
+  const resolved = resolveTunnelOptions(options);
   const clients: ProcessSupervisor[] = [];
   let app: ChildProcessResult | undefined;
   let gate: AuthGateApi | undefined;
@@ -280,7 +259,7 @@ export function buildProgram(name = "dbx tunnel"): Command {
     CommandOptionsSchema,
   );
   statusCommand.action(async () => {
-    const resolved = resolveCommandOptions(
+    const resolved = resolveTunnelOptions(
       await savedOptions(parseArgs(statusCommand, CommandOptionsSchema)),
     );
     await resolveJwtVerifier(resolved.gate);

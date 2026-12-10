@@ -125,7 +125,12 @@ import {
 import { summarizeApproval } from "./approval-summary.ts";
 import { fetchChart } from "./chart.ts";
 import { agentChatRoutes } from "./chat.ts";
-import { attributedUserId, MASTRA_CONFIG_SCHEMA, type MastraPluginConfig } from "./config.ts";
+import {
+  attributedUserId,
+  MASTRA_CONFIG_SCHEMA,
+  MastraApiAccessSchema,
+  type MastraPluginConfig,
+} from "./config.ts";
 import {
   chartFetchDefaults,
   feedbackWriteDefaults,
@@ -479,7 +484,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       // to a run owned by a plain agent.
       backgroundTurns: backgroundTurnsAvailable(this.built?.agents ?? {}),
       followUpSources: followUpSuggestionSources(followUps?.mode ?? "none"),
-      followUpSuggestionLimit: followUps?.limit ?? 3,
+      followUpSuggestionLimit: followUps?.limit,
       // In `service-principal` mode the chat works for any caller who can open
       // the app, so a UI that hides chat behind an OBO-token probe should show
       // it regardless. `"user"` mode keeps the OBO-gated behavior.
@@ -1200,7 +1205,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       // is mount-relative under the plugin mount. See `server.ts`.
       if (
         !isMastraRequestAllowed(req.method, req.path, {
-          access: this.config.apiAccess ?? "scoped",
+          access: MastraApiAccessSchema.parse(this.config.apiAccess),
           mcpPath: this.mcp?.path ?? null,
           mcpServerIds: new Set(Object.keys(this.mcpServers)),
         })
@@ -1656,7 +1661,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       workflows: Object.keys(this.workflows),
       defaultAgent: this.built.defaultAgentId,
       backgroundTurns: backgroundTurnsAvailable(this.built.agents),
-      apiAccess: this.config.apiAccess ?? "scoped",
+      apiAccess: MastraApiAccessSchema.parse(this.config.apiAccess),
       mcp: this.mcp ? `${this.basePath}${this.mcp.path}` : "off",
       lakebase: memoryPool !== undefined,
       feedback: this.feedbackModes(),

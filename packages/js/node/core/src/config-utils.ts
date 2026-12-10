@@ -24,9 +24,11 @@
  * inputs for the bundle itself (interpolated into targets, resources, and paths),
  * so treating one as a process setting resolves names the deployed app never sees.
  *
- * This module is the repository-wide owner for layered configuration. Reuse it
- * instead of adding local environment-name generation, `.env` readers, bundle
- * validation, App YAML parsing, or scalar coercion policy.
+ * This module is the repository-wide owner for layered configuration sources.
+ * Reuse it instead of adding local `.env` readers, bundle validation, App YAML
+ * parsing, or per-field fallback chains. Field descriptors, environment-name
+ * derivation, and text coercion belong to `@dbx-tools/shared-core` options so
+ * browser-safe `parseOpts` and {@link resolveOpts} share one policy.
  *
  * Node-only (`child_process`, `fs`, `process`).
  *
@@ -39,19 +41,22 @@ import { dirname, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import type { AuthClient } from "@dbx-tools/auth";
 import {
+  coerceOptionValue,
+  environmentKeys,
+  isOptionValuePresent,
   log,
   isDatabricksAppEnv,
+  type OptionField,
+  optionFields,
   parseRecord,
   isRecord,
   sequence,
   type Sequence,
   toBoolean,
-  tcpPortSchema,
   tokenize,
   trimToEmpty,
   trimToNull,
   parseList,
-  toNumber,
   memoize,
 } from "@dbx-tools/shared-core";
 import { parse as parseYaml } from "yaml";
@@ -148,7 +153,7 @@ const CONFIG_APP_KEY = "DBX_TOOLS_CONFIG_APP";
 export const ENV_ONLY = { scope: [] as const, sources: "env" as const };
 
 /** Non-empty literal configuration value with unresolved interpolation rejected. */
-export const valueSchema = z
+const valueSchema = z
   .string()
   .trim()
   .min(1)
@@ -156,13 +161,8 @@ export const valueSchema = z
     message: "Interpolated values are not allowed",
   });
 
-const portValueSchema = tcpPortSchema;
-
-const positiveNumberValue = z.preprocess((input) => toNumber(input), z.number().positive());
-const positiveIntValue = positiveNumberValue.transform(Math.floor);
-
 /** A named bundle or App resource; concrete resource fields pass through. */
-export const bundleResourceSchema = z.object({ name: valueSchema.optional() }).passthrough();
+const bundleResourceSchema = z.object({ name: valueSchema.optional() }).passthrough();
 
 /** Databricks bundle application environment entry. */
 export const bundleEnvEntrySchema = z.object({
@@ -172,21 +172,21 @@ export const bundleEnvEntrySchema = z.object({
 });
 
 /** Databricks bundle application fields used by local configuration resolution. */
-export const bundleAppSchema = z.object({
+const bundleAppSchema = z.object({
   name: valueSchema.optional(),
   config: z.object({ env: z.array(bundleEnvEntrySchema).optional() }).optional(),
   resources: z.array(bundleResourceSchema).optional(),
 });
 
 /** Databricks App YAML environment entry. */
-export const appEnvEntrySchema = z.object({
+const appEnvEntrySchema = z.object({
   name: valueSchema,
   value: z.string().optional(),
   valueFrom: valueSchema.optional(),
 });
 
 /** Databricks App YAML fields used by local configuration resolution. */
-export const appSchema = z.object({
+const appSchema = z.object({
   env: z.array(appEnvEntrySchema).optional(),
   resources: z.array(bundleResourceSchema).optional(),
 });
@@ -196,7 +196,7 @@ const bundleConfigSchema = z.object({
 });
 
 /** Flatten the single bundle App's `config.env`, resolving resource references. */
-export function flattenBundleEnv(data: unknown): Record<string, string> {
+function flattenBundleEnv(data: unknown): Record<string, string> {
   const parsed = bundleConfigSchema.safeParse(data);
   if (!parsed.success) return {};
   const apps = Object.values(parsed.data.resources?.apps ?? {});
@@ -224,7 +224,7 @@ export function flattenBundleEnv(data: unknown): Record<string, string> {
 }
 
 /** Flatten `app.yaml` env entries, resolving `valueFrom` resource references. */
-export function flattenAppEnv(data: unknown): Record<string, string> {
+function flattenAppEnv(data: unknown): Record<string, string> {
   const parsed = appSchema.safeParse(data);
   if (!parsed.success) return {};
   const resources = new Map(
@@ -281,20 +281,6 @@ export function getBundlePath(data: Record<string, unknown>, path: string): stri
     current = next;
   }
   return undefined;
-}
-
-/** Exact, uppercase, and tokenized-uppercase names for a human-friendly key. */
-export function environmentKeys(name: string): readonly string[] {
-  const trimmed = name.trim();
-  if (!trimmed) return [];
-  return sequence(
-    trimmed,
-    trimmed.toUpperCase(),
-    Array.from(tokenize(trimmed)).join("_").toUpperCase(),
-  )
-    .filter(Boolean)
-    .distinct()
-    .toArray();
 }
 
 /** Candidate names in scope, prefix, and input precedence order. */
@@ -418,6 +404,157 @@ export function resolveValueAsync(
   options: ConfigOptions = {},
 ): Promise<string | undefined> {
   return textAsync(environmentKeys(name), options);
+}
+
+/** Where a resolved option value came from. */
+export type OptSource = ConfigSource | "explicit";
+
+/** One option field value before schema validation, tagged with its origin. */
+export interface ResolvedOptField {
+  /** Value coerced to the field's input type. */
+  readonly value: unknown;
+  /** `explicit` for caller-supplied values, otherwise the config source. */
+  readonly source: OptSource;
+  /** Field key for explicit values, otherwise the matched configuration key. */
+  readonly key: string;
+}
+
+/**
+ * Resolve one field from an explicit value or the first present configuration
+ * value, coerced but not validated. Union list fields combine the explicit
+ * value with the first configured source. Returns `undefined` when nothing is
+ * configured, so the schema default applies.
+ */
+export function resolveOptField(
+  field: OptionField,
+  explicit: unknown,
+  options: ConfigOptions = {},
+): ResolvedOptField | undefined {
+  if (field.merge !== "union" && isOptionValuePresent(explicit)) {
+    return combineOptField(field, explicit, undefined);
+  }
+  const lookup = values(field.env, options).at(0);
+  if (typeof lookup === "function") {
+    throw new TypeError("The secret source requires resolveOptsAsync");
+  }
+  return combineOptField(field, explicit, lookup);
+}
+
+async function resolveOptFieldAsync(
+  field: OptionField,
+  explicit: unknown,
+  options: ConfigOptions,
+): Promise<ResolvedOptField | undefined> {
+  if (field.merge !== "union" && isOptionValuePresent(explicit)) {
+    return combineOptField(field, explicit, undefined);
+  }
+  for (const lookup of values(field.env, options)) {
+    const value = typeof lookup === "function" ? await lookup() : lookup;
+    if (value !== undefined) return combineOptField(field, explicit, value);
+  }
+  return combineOptField(field, explicit, undefined);
+}
+
+function combineOptField(
+  field: OptionField,
+  explicit: unknown,
+  sourced: ConfigValue | undefined,
+): ResolvedOptField | undefined {
+  const supplied = isOptionValuePresent(explicit)
+    ? { value: coerceOptionValue(field, explicitValue(explicit)), source: "explicit" as const }
+    : undefined;
+  const configured = sourced && {
+    value: coerceOptionValue(field, sourced.value),
+    source: sourced.source,
+    key: sourced.key,
+  };
+  if (field.merge === "union" && supplied && configured) {
+    return {
+      ...configured,
+      value: [...new Set([...listEntries(supplied.value), ...listEntries(configured.value)])],
+    };
+  }
+  if (supplied) return { ...supplied, key: field.key };
+  return configured;
+}
+
+function listEntries(value: unknown): string[] {
+  return parseList(
+    Array.isArray(value) ? value.map(String) : typeof value === "string" ? value : "",
+  );
+}
+
+function explicitValue(value: unknown): unknown {
+  return typeof value === "string" ? trimToNull(value) : value;
+}
+
+/** Explicit field values accepted by {@link resolveOpts}. */
+export type ExplicitOpts<S extends z.ZodObject> = Partial<z.input<S>> | null | undefined;
+
+/**
+ * Resolve every field of `schema` from explicit values, then layered
+ * configuration, then the schema's own `.default()` or `.catch()`.
+ *
+ * Environment names come from `.meta({ env })`, or from the field key through
+ * `environmentKeys`, and expand through the same scope and prefix rules as
+ * {@link text}. Lookups stay lazy per field. Explicit keys outside the schema
+ * are ignored. Invalid values throw an error naming the field, key, and
+ * source; the value itself is never included.
+ *
+ * @example
+ * const config = configUtils.resolveOpts(SearchConfigSchema, options, configUtils.ENV_ONLY);
+ */
+export function resolveOpts<S extends z.ZodObject>(
+  schema: S,
+  explicit?: ExplicitOpts<S>,
+  options: ConfigOptions = {},
+): z.output<S> {
+  const supplied = explicitRecord(explicit);
+  const resolved = optionFields(schema).map((field) =>
+    resolveOptField(field, supplied[field.key], options),
+  );
+  return parseResolvedOpts(schema, resolved);
+}
+
+/** Asynchronous {@link resolveOpts} that also reads the opt-in secret source. */
+export async function resolveOptsAsync<S extends z.ZodObject>(
+  schema: S,
+  explicit?: ExplicitOpts<S>,
+  options: ConfigOptions = {},
+): Promise<z.output<S>> {
+  const supplied = explicitRecord(explicit);
+  const resolved: (ResolvedOptField | undefined)[] = [];
+  for (const field of optionFields(schema)) {
+    resolved.push(await resolveOptFieldAsync(field, supplied[field.key], options));
+  }
+  return parseResolvedOpts(schema, resolved);
+}
+
+function explicitRecord(explicit: unknown): Readonly<Record<string, unknown>> {
+  return isRecord(explicit) ? explicit : {};
+}
+
+function parseResolvedOpts<S extends z.ZodObject>(
+  schema: S,
+  resolved: readonly (ResolvedOptField | undefined)[],
+): z.output<S> {
+  const fields = optionFields(schema);
+  const input: Record<string, unknown> = {};
+  fields.forEach((field, index) => {
+    const value = resolved[index];
+    if (value === undefined) return;
+    const fieldSchema = schema.shape[field.key] as z.ZodType | undefined;
+    const parsed = fieldSchema?.safeParse(value.value);
+    if (parsed && !parsed.success) throw invalidOptError(field, value, parsed.error);
+    input[field.key] = value.value;
+  });
+  return schema.parse(input) as z.output<S>;
+}
+
+function invalidOptError(field: OptionField, value: ResolvedOptField, error: z.ZodError): Error {
+  const origin = value.source === "explicit" ? "explicit option" : `${value.key} (${value.source})`;
+  const issues = error.issues.map((issue) => issue.message).join("; ");
+  return new Error(`Invalid ${field.key} from ${origin}: ${issues}`);
 }
 
 /**
@@ -551,99 +688,6 @@ function nodeEnvNames(nodeEnv: unknown): string[] {
     }
   }
   return [name];
-}
-
-/**
- * Resolve a string: `configured` when non-empty, else {@link text}, else `undefined`.
- *
- * The coercion rules are deliberately loose (`on` / `yes` / `1` are all
- * `true`) because values may come from a file a human typed.
- *
- * @example
- * config.string(options.host, "SMTP_HOST");
- */
-export function string(
-  configured: unknown,
-  input: ConfigKey,
-  options?: ConfigOptions,
-): string | undefined {
-  return trimToNull(configured) ?? text(input, options);
-}
-
-/**
- * Resolve a boolean through `object.toBoolean`. `undefined` when neither source
- * is interpretable, so the caller picks a default with `??`.
- */
-export function boolean(
-  configured: unknown,
-  input: ConfigKey,
-  options?: ConfigOptions,
-): boolean | undefined {
-  return toBoolean(configured) ?? toBoolean(text(input, options));
-}
-
-/**
- * Resolve a positive number that may be fractional (a score threshold, a ratio).
- * Use {@link positiveInt} for a count, port, or timeout.
- */
-export function positiveNumber(
-  configured: unknown,
-  input: ConfigKey,
-  fallback: number,
-  options?: ConfigOptions,
-): number {
-  const fromConfig = positiveNumberValue.safeParse(configured);
-  if (fromConfig.success) return fromConfig.data;
-  const fromSources = positiveNumberValue.safeParse(text(input, options));
-  return fromSources.success ? fromSources.data : fallback;
-}
-
-/**
- * Resolve a positive integer (a port, a timeout, a page size), floored. A
- * non-numeric or non-positive value is treated as ABSENT rather than fatal -
- * these are ceilings where a sane default beats a boot failure.
- */
-export function positiveInt(
-  configured: unknown,
-  input: ConfigKey,
-  fallback: number,
-  options?: ConfigOptions,
-): number {
-  const fromConfig = positiveIntValue.safeParse(configured);
-  if (fromConfig.success) return fromConfig.data;
-  const fromSources = positiveIntValue.safeParse(text(input, options));
-  return fromSources.success ? fromSources.data : Math.floor(fallback);
-}
-
-/**
- * Resolve a TCP port between 1 and {@link MAX_TCP_PORT}. Invalid configured or
- * sourced values fall back to the caller's default, which may be a sentinel
- * such as `0` when the caller uses one.
- */
-export function port(
-  configured: unknown,
-  input: ConfigKey,
-  fallback: number,
-  options?: ConfigOptions,
-): number {
-  const fromConfig = portValueSchema.safeParse(configured);
-  if (fromConfig.success) return fromConfig.data;
-  const fromSources = portValueSchema.safeParse(text(input, options));
-  return fromSources.success ? fromSources.data : fallback;
-}
-
-/**
- * Resolve a list through `stringUtils.parseList`, so an array from typed config and a
- * `"a, b c"` string normalize identically. `[]` when neither source has entries.
- */
-export function list(
-  configured: string | readonly string[] | undefined | null,
-  input: ConfigKey,
-  transform?: (entry: string) => string,
-  options?: ConfigOptions,
-): string[] {
-  const fromConfig = parseList(configured, transform);
-  return fromConfig.length > 0 ? fromConfig : parseList(text(input, options), transform);
 }
 
 /**

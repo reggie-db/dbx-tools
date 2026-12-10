@@ -11,8 +11,15 @@ import {
   databricksEnvironmentNames,
   formatListenAddress,
   listenAddressSchema,
+  coerceOptionValue,
+  environmentKeys,
+  isOptionValuePresent,
   normalizedUrlSchema,
+  optionFields,
   parseOpts,
+  optionalTrimmedText,
+  positiveIntSchema,
+  positiveNumberSchema,
   postgresEnvironmentNames,
   serializeOptsEnvironment,
   tcpPortOrZeroSchema,
@@ -146,5 +153,90 @@ describe("shared option schemas", () => {
         VALUES: "one,two",
       },
     );
+  });
+
+  it("treats whitespace-only environment values as absent", () => {
+    assert.deepEqual(
+      parseOpts(DatabricksOptionsSchema.pick({ profile: true }), null, {
+        DATABRICKS_CONFIG_PROFILE: "   ",
+      }),
+      {},
+    );
+    assert.equal(isOptionValuePresent(" "), false);
+    assert.equal(isOptionValuePresent([" ", ""]), false);
+    assert.equal(isOptionValuePresent(0), true);
+  });
+
+  it("coerces numeric environment text for plain number fields", () => {
+    const schema = z.object({ limit: z.number().int().positive().optional() });
+    assert.deepEqual(parseOpts(schema, null, { LIMIT: " 20 " }), { limit: 20 });
+    assert.throws(() => parseOpts(schema, null, { LIMIT: "many" }));
+  });
+
+  it("describes fields with derived or declared environment names", () => {
+    const schema = z.object({
+      maxSources: z.number().default(8).describe("Maximum sources."),
+      token: z
+        .string()
+        .optional()
+        .meta({ env: ["TOKEN", "LEGACY_TOKEN"], flag: false }),
+      mode: z.enum(["a", "b"]).default("a"),
+      allow: z.array(z.string()).optional().meta({ merge: "union" }),
+      size: z.string().transform((value) => value.length),
+    });
+    const fields = Object.fromEntries(optionFields(schema).map((field) => [field.key, field]));
+    assert.deepEqual(fields.maxSources?.env, ["maxSources", "MAXSOURCES", "MAX_SOURCES"]);
+    assert.equal(fields.maxSources?.envName, "MAX_SOURCES");
+    assert.equal(fields.maxSources?.default, 8);
+    assert.equal(fields.maxSources?.description, "Maximum sources.");
+    assert.equal(fields.maxSources?.explicitEnv, false);
+    assert.deepEqual(fields.token?.env, ["TOKEN", "LEGACY_TOKEN"]);
+    assert.equal(fields.token?.envName, "TOKEN");
+    assert.equal(fields.token?.flag, false);
+    assert.deepEqual(fields.mode?.choices, ["a", "b"]);
+    assert.equal(fields.allow?.merge, "union");
+    assert.equal(fields.mode?.merge, "first");
+    assert.equal(fields.size?.type, "string");
+    assert.equal(optionFields(schema), optionFields(schema));
+    const listen = optionFields(
+      z.object({ listen: listenAddressSchema({ host: "127.0.0.1", port: 8787 }) }),
+    )[0];
+    assert.deepEqual(listen?.default, { scheme: "tcp", host: "127.0.0.1", port: 8787 });
+  });
+
+  it("derives one environment-name engine for parsing and serialization", () => {
+    assert.deepEqual(environmentKeys("startupTimeoutMs"), [
+      "startupTimeoutMs",
+      "STARTUPTIMEOUTMS",
+      "STARTUP_TIMEOUT_MS",
+    ]);
+    assert.deepEqual(environmentKeys("PORT"), ["PORT"]);
+    const schema = z.object({ startupTimeoutMs: z.number() });
+    assert.deepEqual(serializeOptsEnvironment(schema, { startupTimeoutMs: 5 }), {
+      STARTUP_TIMEOUT_MS: "5",
+    });
+    assert.deepEqual(parseOpts(schema, null, { STARTUP_TIMEOUT_MS: "5" }), {
+      startupTimeoutMs: 5,
+    });
+  });
+
+  it("coerces configuration text by field type", () => {
+    assert.equal(coerceOptionValue({ type: "boolean" }, "yes"), true);
+    assert.equal(coerceOptionValue({ type: "boolean" }, "maybe"), "maybe");
+    assert.equal(coerceOptionValue({ type: "integer" }, "1,000"), 1000);
+    assert.deepEqual(coerceOptionValue({ type: "array" }, "a, b c"), ["a", "b", "c"]);
+    assert.deepEqual(coerceOptionValue({ type: "object" }, '{"a":1}'), { a: 1 });
+    assert.equal(coerceOptionValue({ type: "object" }, "{"), "{");
+    assert.equal(coerceOptionValue({ type: "string" }, " text "), " text ");
+  });
+
+  it("exports shared field schemas", () => {
+    assert.equal(positiveIntSchema.parse("3"), 3);
+    assert.throws(() => positiveIntSchema.parse("1.5"));
+    assert.equal(positiveNumberSchema.parse("0.5"), 0.5);
+    assert.throws(() => positiveNumberSchema.parse(0));
+    assert.equal(optionalTrimmedText("Name.").parse("  a "), "a");
+    assert.equal(optionalTrimmedText("Name.").parse(undefined), undefined);
+    assert.equal(LakebaseOptionsSchema.shape.lakebaseEndpoint.meta()?.env, "LAKEBASE_ENDPOINT");
   });
 });

@@ -17,6 +17,7 @@ Canonical instructions for coding agents and contributors.
 - Use the generated AppKit deploy task for direct Databricks Apps uploads. It validates locally with Bun, skips the Databricks CLI's local npm validation, creates an isolated source snapshot with concrete `catalog:` versions, automatically packs and links the transitive runtime workspace closure when the app uses `workspace:` dependencies, and prints current app logs before returning a deployment failure; consuming repositories must not duplicate that staging, vendoring, materialization, or failure-log retrieval.
 - AppKit deployment must run the vendored packages' native `prepack` scripts before packing any archives, while workspace manifests still expose source entrypoints. Skipping deployment validation does not skip this compilation step; a failed `prepack` must stop deployment before upload.
 - Prefer typed fields, options, and variables over string-keyed maps. Use maps only when keys are genuinely dynamic or an external API requires them.
+- Resolve options through `configUtils.resolveOpts` over the owning Zod schema. Defaults belong in `.default()` / `.catch()` and environment names in `.meta({ env })`; do not hand-write per-field fallback chains or repeat defaults in code.
 - Pass bare logical environment keys to `configUtils`; its default scope adds `DBX_TOOLS_` automatically. Use the `DBX_TOOLS_` prefix only on exact process-environment constants read or serialized without configUtils, and never use the ambiguous `DBX_` prefix. Keep standard external variables such as `DATABRICKS_*`, `PYTHON`, and `UV_*` unchanged.
 - For Databricks CLI operations that access a workspace, ask the user to select a profile and pass `--profile <name>`.
 - Never use emojis in source, generated output, logs, docs, commit messages, or user-facing text.
@@ -69,8 +70,8 @@ Primary ownership:
 - `@dbx-tools/cli-args` owns Commander binding from schemas. `@dbx-tools/cli-service` owns current-user service installation and lifecycle.
 - `@dbx-tools/lakebase`, `@dbx-tools/postgres`, `@dbx-tools/tunnel`, and `@dbx-tools/auth-gate` own their reusable runtime capabilities. Their CLI commands live under `packages/js/cli/dbx-tools/src/`.
 - `@dbx-tools/appkit-*` packages own AppKit plugins. Shared route and client contracts remain in their matching `packages/js/shared/*` package, and reusable React controls remain in `packages/js/ui/*`.
-- `@dbx-tools/appkit-slides` owns the optional managed dbx-slides process and its HTTP proxy. `@dbx-tools/shared-slides` owns its serialized contracts and routes; `@dbx-tools/ui-slides` owns the selector and iframe host. Reuse native Lakebase through the AppKit connection endpoint helper; do not resolve a second database identity.
-- For local slides validation, set `DBX_TOOLS_SLIDES_SOURCE_DIR` in the ignored root `.env` to the dbx-slides checkout. The demo passes it to `sidecar.cwd`; first use runs the native `bun run server`, which builds its own browser assets. The shared development watcher watches that checkout as backend input, including editor/CSS sources; a change restarts the host, cleans up its sidecar and clears MCP sessions/catalogs. Keep watcher controls generic; do not add a slides-specific watcher or use packaging for this mode. Keep application startup lazy and wait for native MCP readiness on first use. Validate locally before deployment when requested.
+- `@dbx-tools/appkit-slides` owns lazy runtime integration and the same-origin HTTP proxy. `@dbx-tools/shared-slides` owns its serialized contracts and routes; `@dbx-tools/ui-slides` owns the selector and iframe host. Reuse native Lakebase through the AppKit connection endpoint helper; do not resolve a second database identity.
+- `@dbx-tools/slides` owns managed slides installation, options, random-port startup, MCP readiness and shutdown. Use its native `start()` and closeable handle lazily; do not add a binary installer, source-checkout runner, readiness poller or slides-specific watcher. The AppKit plugin owns the same-origin proxy, trusted identity, storage authorization and credential broker.
 - If native filesystem watching stalls on a local checkout, use Chokidar's supported `CHOKIDAR_USEPOLLING=1` environment setting for that local demo. Keep this host-specific setting in the ignored `.env`; do not add another watcher or change the shared default.
 - `@dbx-tools/lakebox` owns Lakebox REST and SSH transport. `@dbx-tools/appkit-lakebox` owns application identity, service orchestration, and the controller at `packages/js/node/appkit-lakebox/scripts/lakebox-service.py`.
 - `packages/py/graphiti` owns the FastAPI Graphiti composition and generated PythonMonkey bindings. `packages/py/node-runtime` owns the shared PythonMonkey compatibility runtime.
@@ -102,6 +103,11 @@ processes by killing persisted PIDs from a previous session.
   providing plugin or upstream service. Managed local servers use a random
   loopback port per launch. Let Mastra negotiate Streamable HTTP; pin an older
   protocol only for a demonstrated compatibility requirement.
+- Shared MCP skill tools use Mastra's native Skills extension APIs for
+  discovery, manifests and verified resource reads. Keep bodies and references
+  remote until requested, qualify skills by provider, and preserve trusted user
+  isolation. Do not copy skills into workspace catalogs, implement the protocol
+  or verification locally, or fall back to provider-specific compatibility tools.
 - Surface MCP readiness and discovery failures before model execution, including
   durable turns. Do not let a failed dynamic tool resolver silently turn a
   configured agent into a tool-free agent. Exercise the native durable execution
@@ -139,12 +145,12 @@ processes by killing persisted PIDs from a previous session.
 
 ### Authoring slide decks
 
-- Route deck creation and revision guidance through the packaged
-  `dbx-tools-slides` skill owned by `@dbx-tools/appkit-slides`. Package concise
-  entry instructions and progressive references; do not add a second skill
-  registry, copy native action tables, or invent tool aliases and schemas.
+- Route deck creation and revision guidance through the native dbx-slides
+  skills exposed over the MCP Skills extension. Discover metadata, read the
+  selected entrypoint, then load supporting files as needed. Do not package
+  another skill snapshot, copy native action tables, or invent tool schemas.
 - Treat dbx-slides as the native contract owner. Use its current MCP tools,
-  resources, `turboslide-api`, `turboslide-create`, and `turboslide-verify`
+  resources, `dbx-slides-api`, `dbx-slides-create`, and `dbx-slides-verify`
   procedures when available. Validate examples against the real generated
   names and schemas.
 - Edit slides in place through native revisioned writes; do not delete, trash,
@@ -174,6 +180,7 @@ processes by killing persisted PIDs from a previous session.
 - Generated package entrypoints live only at package roots: `index.ts` for modules directly under `src`, and `index.<sub.folder>.ts` for modules directly under `src/sub/folder`. Never add `exports.ts` or nested `src/**/index.ts` barrels.
 - Package export maps expose `.` and generated folder entrypoints, never individual TypeScript modules. Keep non-TypeScript asset exports only when consumers must address the asset itself.
 - Generated barrels expose module namespaces plus conflict-free flat values and types. Import flat names directly when available; otherwise use the owning module namespace. Do not add compatibility re-export modules or aliases.
+- Do not re-export one `@dbx-tools/*` package's values or types from another package. A consumer that needs `@dbx-tools/shared-core` helpers adds that dependency and imports them from their owner. Rare exceptions need a stated reason in the change.
 - Within a package, import its modules through relative paths rather than importing the package by its own npm name or subpaths.
 - Browser clients for AppKit plugins must consume the plugin's published `clientConfig()` through shared exported schemas and derive every endpoint from shared exported route constants/builders. Never hard-code a plugin base path or keep parallel client/server route strings in node or UI packages.
 - Keep `@dbx-tools/shared-core` logging dependency-free.

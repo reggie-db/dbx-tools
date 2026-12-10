@@ -16,7 +16,7 @@ import {
   codeEmailTextBody,
   expiresIn,
 } from "../src/code-email.ts";
-import { KEY_TTL_SECONDS } from "../src/signing-key.ts";
+import { KEY_TTL_SECONDS, resolveSigningKey, SIGNING_KEY_BYTES } from "../src/signing-key.ts";
 
 describe("allowlist", () => {
   it("matches domain shortcut, glob, and regex patterns", () => {
@@ -120,5 +120,64 @@ describe("gate config and email copy", () => {
     assert.match(codeEmailPreview("123456", copy), /123456/);
     assert.match(codeEmailTextBody("123456", copy), /10 minutes/);
     assert.match(codeEmailHtmlBody("123456", copy), /123456/);
+  });
+
+  it("throws on invalid sourced values, unions lists, and accepts a brand fallback", () => {
+    const keys = ["TUNNEL_AUTH_SESSION_TTL", "TUNNEL_AUTH_ALLOW", "TUNNEL_AUTH_BRAND_NAME"];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    try {
+      for (const key of keys) delete process.env[key];
+      assert.equal(resolveAuthGateConfig({}, { brandName: "Host" }).brandName, "Host");
+      assert.equal(
+        resolveAuthGateConfig({ brandName: "Mine" }, { brandName: "Host" }).brandName,
+        "Mine",
+      );
+      process.env.TUNNEL_AUTH_BRAND_NAME = "Env";
+      assert.equal(resolveAuthGateConfig({}, { brandName: "Host" }).brandName, "Env");
+      process.env.TUNNEL_AUTH_ALLOW = "b@example.com, a@example.com";
+      assert.deepEqual(resolveAuthGateConfig({ allow: ["a@example.com"] }).allow, [
+        "a@example.com",
+        "b@example.com",
+      ]);
+      process.env.TUNNEL_AUTH_SESSION_TTL = "soon";
+      assert.throws(
+        () => resolveAuthGateConfig({}),
+        /Invalid sessionTtlSeconds from TUNNEL_AUTH_SESSION_TTL \(env\)/,
+      );
+      assert.throws(() => resolveAuthGateConfig({ sessionTtlSeconds: -1 }));
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it("ignores callbacks and unrelated caller keys", () => {
+    const config = { sendCode: async () => {}, routeStore: "routes.db", subject: "Hi" };
+    assert.equal(resolveAuthGateConfig(config as never).subject, "Hi");
+  });
+});
+
+describe("resolveSigningKey", () => {
+  it("prefers the configured secret and only degrades when the store allows it", async () => {
+    const previous = process.env.TUNNEL_AUTH_JWT_SECRET;
+    const failing = () => Promise.reject(new Error("unavailable"));
+    try {
+      delete process.env.TUNNEL_AUTH_JWT_SECRET;
+      await assert.rejects(resolveSigningKey(undefined, { load: failing }), /unavailable/);
+      const ephemeral = await resolveSigningKey(undefined, {
+        load: failing,
+        ephemeralOnError: true,
+      });
+      assert.equal(ephemeral.key.byteLength, SIGNING_KEY_BYTES);
+      assert.equal(ephemeral.cutoffMs, 0);
+      process.env.TUNNEL_AUTH_JWT_SECRET = "configured";
+      const configured = await resolveSigningKey(undefined, { load: failing });
+      assert.equal(new TextDecoder().decode(configured.key), "configured");
+    } finally {
+      if (previous === undefined) delete process.env.TUNNEL_AUTH_JWT_SECRET;
+      else process.env.TUNNEL_AUTH_JWT_SECRET = previous;
+    }
   });
 });

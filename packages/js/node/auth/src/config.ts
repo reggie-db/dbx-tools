@@ -1,8 +1,7 @@
 import { authTypeSchema, targetKindSchema } from "@dbx-tools/shared-auth";
-import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
+import { DatabricksOptionsSchema, optionalTrimmedText } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
-const text = (description: string) => z.string().trim().min(1).optional().describe(description);
 const safeInteger = (description: string) =>
   z.coerce.number<number>().int().safe().describe(description);
 const authTypeOptionMeta = DatabricksOptionsSchema.shape.authType.meta() ?? {};
@@ -43,7 +42,7 @@ export const DatabricksAuthOptionsSchema = z
       .record(z.string(), z.string())
       .optional()
       .describe("Additional authentication request headers."),
-    accessTokenHeader: text("Request header carrying a bearer access token."),
+    accessTokenHeader: optionalTrimmedText("Request header carrying a bearer access token."),
     preferUserToMachine: z
       .boolean()
       .optional()

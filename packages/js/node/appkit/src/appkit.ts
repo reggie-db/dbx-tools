@@ -44,9 +44,10 @@ import {
   type LakebaseCredentialsOptions,
 } from "@dbx-tools/shared-appkit";
 import { DEBUG_CAPTURE_PLUGIN_NAME } from "@dbx-tools/shared-appkit/debug";
-import { log, tieAbortSignal } from "@dbx-tools/shared-core";
+import { log, tieAbortSignal, toBoolean } from "@dbx-tools/shared-core";
 
 import { resolveAutoConfigurePolicy } from "./_auto-configure.ts";
+import { appVite } from "./_vite.ts";
 import { loadBrandContext } from "./brand-context.ts";
 import { createAppKitCacheStorage } from "./cache-storage.ts";
 import { debugCapture } from "./debug/plugin.ts";
@@ -411,7 +412,7 @@ let sharedBootTrace: BootTrace | undefined;
  */
 export function bootTrace(): BootTrace {
   sharedBootTrace ??= createBootTrace({
-    enabled: configUtils.boolean(undefined, "BOOT_TRACE", { sources: ["env", "dotenv"] }) === true,
+    enabled: toBoolean(configUtils.text("BOOT_TRACE", { sources: ["env", "dotenv"] })) === true,
   });
   return sharedBootTrace;
 }
@@ -530,6 +531,8 @@ export async function createApp<T extends AppKitPlugins>(
     appConfig.plugins = [filesCache(), ...(appConfig.plugins ?? [])] as unknown as T;
     logger.debug("createApp: files cache injected");
   }
+
+  appConfig.plugins = [...(appConfig.plugins ?? []), appVite()] as unknown as T;
 
   if (debugCaptureEnabled(config?.debug) && !usesPlugin(config, DEBUG_CAPTURE_PLUGIN_NAME)) {
     appConfig.plugins = [...(appConfig.plugins ?? []), debugCapture()] as unknown as T;

@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-mastra";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as agents from "./src/agents.ts";
 export * as approvalSummary from "./src/approval-summary.ts";
 export * as chart from "./src/chart.ts";
@@ -54,7 +54,7 @@ export type { ApprovalSummarizer } from "./src/approval-summary.ts";
 export { chartPlanSchema, chartPlannerRequestSchema, chartToolOutputSchema, prepareChart, fetchChart, planToEchartsOption, buildRenderDataTool } from "./src/chart.ts";
 export type { ChartPlannerRequest, ChartToolOutput, PrepareChartOptions, FetchChartOptions } from "./src/chart.ts";
 export { CHAT_STREAM_KEEPALIVE_MS, CHAT_RUN_OBSERVE_IDLE_TIMEOUT_MS, buildResponseCompleteTransform, buildModelRouteTransform, buildModelUsageTransform, startThreadTitle, buildThreadTitleTransform, backgroundRunAccess, agentAbortSignal, agentChatRoutes } from "./src/chat.ts";
-export { GenieOneModeSchema, AgentMaxStepsCheckSchema, AgentMaxStepsCheckIntervalSchema, configuredMlflowExperiment, MASTRA_USER_KEY, MASTRA_USER_NAME_KEY, MASTRA_USER_EMAIL_KEY, MASTRA_AUTH_MODE_KEY, MASTRA_REQUEST_ID_KEY, DATABRICKS_OAUTH_SCOPES_KEY, TRACE_REQUEST_CONTEXT_KEYS, executionContextUserId, attributedUserId, resolveUserKey, DEFAULT_TOOL_SEARCH_RESULTS, MASTRA_CONFIG_SCHEMA } from "./src/config.ts";
+export { GenieOneModeSchema, AgentMaxStepsCheckSchema, AgentMaxStepsCheckIntervalSchema, configuredMlflowExperiment, MASTRA_USER_KEY, MASTRA_USER_NAME_KEY, MASTRA_USER_EMAIL_KEY, MASTRA_AUTH_MODE_KEY, MASTRA_REQUEST_ID_KEY, DATABRICKS_OAUTH_SCOPES_KEY, TRACE_REQUEST_CONTEXT_KEYS, executionContextUserId, attributedUserId, resolveUserKey, DEFAULT_TOOL_SEARCH_RESULTS, MastraApiAccessSchema, MastraPluginOptionsSchema, MASTRA_CONFIG_SCHEMA } from "./src/config.ts";
 export type { AgentMaxStepsCheck, AgentMaxStepsCheckInterval, User, MastraMemoryConfig, MastraWorkspaceSkillsConfig, MastraSkillToolsConfig, MastraCodeModeTransport, MastraCodeModeConfig, MastraMcpConfig, FollowUpSuggestionsConfig, MastraPluginConfig } from "./src/config.ts";
 export { modelCatalogueDefaults, genieSuggestionDefaults, genieConversationReadDefaults, genieConversationWriteDefaults, statementDataDefaults, chartFetchDefaults, feedbackWriteDefaults } from "./src/defaults.ts";
 export { createMastraEvalDriver } from "./src/evaluation.ts";

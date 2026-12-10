@@ -99,10 +99,10 @@
       "description": "Run tests",
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/native-lifecycle.test.ts --path-ignore-patterns=test/plugin-registry.test.ts --path-ignore-patterns=test/debug-capture.test.ts --path-ignore-patterns=test/lakebase-credentials.test.ts"
+          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/native-lifecycle.test.ts --path-ignore-patterns=test/plugin-registry.test.ts --path-ignore-patterns=test/debug-capture.test.ts --path-ignore-patterns=test/lakebase-credentials.test.ts --path-ignore-patterns=test/vite.test.ts"
         },
         {
-          "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/native-lifecycle.test.ts test/plugin-registry.test.ts test/debug-capture.test.ts test/lakebase-credentials.test.ts"
+          "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/native-lifecycle.test.ts test/plugin-registry.test.ts test/debug-capture.test.ts test/lakebase-credentials.test.ts test/vite.test.ts"
         }
       ]
     },

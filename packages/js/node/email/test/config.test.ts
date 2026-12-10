@@ -151,12 +151,17 @@ describe("resolveEmailConfig sender policy", () => {
         Reflect.apply(resolveEmailConfig, undefined, [
           { smtp: SMTP_CREDENTIALS, domain: "d.com", senderPolicy: "open" },
         ]),
-      z.ZodError,
+      /Invalid senderPolicy from explicit option/,
     );
     process.env.EMAIL_SENDER_POLICY = "open";
     assert.throws(
       () => resolveEmailConfig({ smtp: SMTP_CREDENTIALS, domain: "d.com" }),
-      /Invalid value for senderPolicy/,
+      /Invalid senderPolicy from EMAIL_SENDER_POLICY \(env\)/,
+    );
+    process.env.EMAIL_SENDER_POLICY = " Unrestricted ";
+    assert.equal(
+      resolveEmailConfig({ smtp: SMTP_CREDENTIALS, domain: "d.com" }).senderPolicy,
+      "unrestricted",
     );
   });
 
@@ -205,8 +210,8 @@ describe("email configuration boundary", () => {
       name: "renamed-plugin",
       telemetry: { traces: true },
     });
-    assert.deepEqual(input.smtp, { host: "smtp.example.com" });
-    assert.equal(input.senderPolicy, undefined);
+    assert.deepEqual(input.smtp, { host: "smtp.example.com", port: DEFAULT_SMTP_PORT });
+    assert.equal(input.senderPolicy, "allowlist");
     assert.equal(input.brand?.monoFontFamily, "Courier New");
     assert.equal("telemetry" in input, false);
     assert.equal("name" in input, false);
@@ -228,7 +233,10 @@ describe("email configuration boundary", () => {
       { brand: { accent: "#123456" } },
       { brand: { accent: "#123456", fontFamily: "Arial", monoFontFamily: 7 } },
     ]) {
-      assert.throws(() => Reflect.apply(resolveEmailConfig, undefined, [invalid]), z.ZodError);
+      assert.throws(
+        () => Reflect.apply(resolveEmailConfig, undefined, [invalid]),
+        /Invalid (smtp|allowedSenders|brand) from explicit option/,
+      );
     }
   });
 
@@ -256,14 +264,20 @@ describe("email configuration boundary", () => {
     assert.equal(smtp.secure, false);
   });
 
-  it("leaves numeric SMTP port fallback to the shared configuration resolver", () => {
+  it("reads SMTP_PORT when unset and rejects an invalid explicit port", () => {
     process.env.SMTP_PORT = "2525";
-    const config = resolveEmailConfig({
-      smtp: { ...SMTP_CREDENTIALS, port: 0 },
-      domain: "example.com",
-    });
+    const config = resolveEmailConfig({ smtp: SMTP_CREDENTIALS, domain: "example.com" });
     assert.equal(config.mode, "smtp");
     assert.equal(config.port, 2525);
+    assert.throws(
+      () => resolveEmailConfig({ smtp: { ...SMTP_CREDENTIALS, port: 0 }, domain: "example.com" }),
+      /Invalid smtp from explicit option: Too small/,
+    );
+    process.env.SMTP_PORT = "smtp";
+    assert.throws(
+      () => resolveEmailConfig({ smtp: SMTP_CREDENTIALS, domain: "example.com" }),
+      /Invalid port from SMTP_PORT \(env\)/,
+    );
   });
 });
 

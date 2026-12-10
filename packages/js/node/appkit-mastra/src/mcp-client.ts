@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { PluginContextLike } from "@dbx-tools/appkit";
 import { closeCache, createCache, getOrSet } from "@dbx-tools/cache";
-import { isRecord, log } from "@dbx-tools/shared-core";
+import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import type { InputProcessor } from "@mastra/core/processors";
 import { MASTRA_THREAD_ID_KEY, type RequestContext } from "@mastra/core/request-context";
@@ -14,6 +14,7 @@ import {
   type RequireToolApprovalFn,
   type SerializableMCPToolCatalog,
 } from "@mastra/mcp";
+import { createMcpSkillTools } from "./_mcp-skills.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpProvider } from "./mcp.ts";
 import { MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./request-context.ts";
@@ -90,7 +91,7 @@ export function registerMCP(context: PluginContextLike | undefined) {
                   return !key || (await approvals.get(key)) !== true;
                 } catch (error) {
                   logger.warn("MCP approval scope unavailable; requiring individual approval", {
-                    error,
+                    error: toError(error),
                   });
                   return true;
                 }
@@ -106,11 +107,11 @@ export function registerMCP(context: PluginContextLike | undefined) {
   const active = new Set<MCPClient>();
   let closed = false;
 
-  const resolve = async (requestContext: RequestContext): Promise<MastraTools> => {
+  const connection = async (requestContext: RequestContext) => {
     if (closed) throw new Error("MCP connections are shutting down.");
-    if (!providers.length) return {};
+    if (!providers.length) return undefined;
     const identity = requestContext.get(MASTRA_APPLICATION_USER_KEY);
-    if (typeof identity !== "string" && identity !== null) return {};
+    if (typeof identity !== "string" && identity !== null) return undefined;
     const servers = Object.fromEntries(
       (
         await Promise.all(
@@ -131,12 +132,19 @@ export function registerMCP(context: PluginContextLike | undefined) {
       ).flat(),
     );
     if (closed) throw new Error("MCP connections are shutting down.");
-    if (!Object.keys(servers).length) return {};
+    if (!Object.keys(servers).length) return undefined;
     // A stable explicit id opts into Mastra's own instance cache. Scope it
     // to this app and trusted user, never a durable resource or client turn.
     const id = JSON.stringify([scope, identity]);
     const client = new MCPClient({ id, servers, registerProcessHooks: false });
     active.add(client);
+    return { client, servers: new Set(Object.keys(servers)), id };
+  };
+  const skillTools = createMcpSkillTools(connection);
+  const resolve = async (requestContext: RequestContext): Promise<MastraTools> => {
+    const connected = await connection(requestContext);
+    if (!connected) return {};
+    const { client, id } = connected;
     const definitions = await getOrSet(
       catalogs,
       id,
@@ -152,7 +160,7 @@ export function registerMCP(context: PluginContextLike | undefined) {
     );
     if (closed) throw new Error("MCP connections are shutting down.");
     if (!definitions) throw new Error("MCP tool definitions are unavailable.");
-    return client.toolsFromDefinitions({ definitions });
+    return { ...(await client.toolsFromDefinitions({ definitions })), ...skillTools };
   };
 
   return {
@@ -191,7 +199,9 @@ export function registerMCP(context: PluginContextLike | undefined) {
           } catch (error) {
             // Optional reuse must not turn a completed write into a reported failure.
             tools = undefined;
-            logger.warn("MCP approval reuse unavailable; next write requires approval", { error });
+            logger.warn("MCP approval reuse unavailable; next write requires approval", {
+              error: toError(error),
+            });
           }
         },
       };

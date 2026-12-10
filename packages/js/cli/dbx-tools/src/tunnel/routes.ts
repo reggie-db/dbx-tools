@@ -22,6 +22,7 @@ import { startGateApp } from "./app.ts";
 import { resolveTunnelOptions, type TunnelOptions, type ResolvedTunnelOptions } from "./options.ts";
 import { startProxy } from "./proxy.ts";
 import {
+  mergeSavedRoute,
   openTunnelStore,
   tunnelStoreConfig,
   type TunnelRoute,
@@ -112,17 +113,15 @@ export async function startManagedRoutes(
       });
       const resolved = resolveTunnelOptions({
         ...options,
+        // A route's own domain beats the shared option for managed routes.
+        ...mergeSavedRoute(
+          { ...options, publicDomain: route.publicDomain ?? options.publicDomain },
+          route,
+          settings,
+        ),
         subdomain: route.subdomain,
-        publicDomain:
-          route.publicDomain ??
-          options.publicDomain ??
-          (options.portrServer || settings.portrServer
-            ? `${route.subdomain}.${options.portrServer ?? settings.portrServer}`
-            : undefined),
-        portrServer: options.portrServer ?? settings.portrServer,
         appPort: route.appPort,
         port,
-        allow: options.allow ?? (settings.authAllow ? [settings.authAllow] : undefined),
       });
       if (resolved.transport !== "portr") {
         throw new Error(

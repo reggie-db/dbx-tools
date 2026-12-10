@@ -179,6 +179,10 @@ describe("named JWT signing key", () => {
           delete env[name];
         }
       }
+      // Resolve the temporary application's scope, not the parent Bun script's package.
+      delete env.npm_config_local_prefix;
+      delete env.npm_package_json;
+      delete env.npm_package_name;
       Object.assign(env, {
         DATABRICKS_HOST: "https://example.cloud.databricks.com",
         DATABRICKS_TOKEN: "test-token",

@@ -20,7 +20,7 @@ import {
 } from "./options.ts";
 import { LakebaseProxy } from "./proxy.ts";
 import { PACKAGE_VERSION } from "../../index.ts";
-import { databricksServiceAuthCommand } from "../service-auth.ts";
+import { databricksServiceAuth } from "../service-auth.ts";
 
 /** Injectable service boundary for Lakebase proxy CLI composition and tests. */
 export interface LakebaseProxyCliDependencies {
@@ -33,13 +33,11 @@ export function lakebaseProxyServiceDefinition(
   serviceOptions: Pick<CliServiceInstallOptions, "waitForAuth"> = {},
 ): CliServiceDefinition {
   const resolved = resolveLakebaseProxyOptions(options);
-  const waitForAuth = serviceOptions.waitForAuth ?? "auto";
   return defineService(import.meta.url, {
     id: "dbx-tools.cli-lakebase-proxy",
     name: "dbx lakebase proxy",
     icon: serviceTrayIcon("lakebase"),
-    waitForAuth,
-    authCommand: databricksServiceAuthCommand(waitForAuth, resolved.profile),
+    ...databricksServiceAuth(serviceOptions, resolved.profile),
     command: {
       binName: "dbx-lakebase-proxy",
       arguments: serializeArgs(resolved),

@@ -9,13 +9,14 @@ import {
   resolveAuthStorageConfig,
   createAuthStorage,
 } from "@dbx-tools/auth-gate";
-import { configUtils, projectUtils, string, positiveInt, boolean } from "@dbx-tools/core";
+import { configUtils, projectUtils } from "@dbx-tools/core";
 import { AUTH_BASE_PATH } from "@dbx-tools/shared-auth";
 import { defaultBrandContext, parseList, trimToNull } from "@dbx-tools/shared-core";
 import { jwtVerify } from "jose";
 import { z } from "zod";
 import { looksLikeEmail, matchesAllowlist } from "./allowlist.ts";
 import { TUNNEL_CONFIG } from "./config.ts";
+import { FrpOptionsSchema } from "./frp.ts";
 import { sendCode as defaultSendCode } from "./send-code.ts";
 import { KEY_TTL_SECONDS, resolveSessionCutoff } from "./signing-key.ts";
 
@@ -30,23 +31,39 @@ const textOrList = (description: string) =>
     .optional()
     .describe(description);
 
+const storageFields = AuthStorageConfigSchema.shape;
+
 export const AuthGateConfigSchema = AuthStorageConfigSchema.extend({
-  allow: textOrList("Email allow-list patterns."),
-  subject: text("Verification email subject."),
-  brandName: text("Verification email brand name."),
-  passkeys: z.boolean().optional().describe("Passkey sign-in and enrollment."),
-  passkeyNamePrefix: text("Prefix for humanized tunnel passkey names."),
-  message: text("Verification email message."),
+  storage: storageFields.storage.meta({ env: "TUNNEL_AUTH_STORAGE" }),
+  schemaName: storageFields.schemaName.meta({ env: "TUNNEL_AUTH_SCHEMA" }),
+  sqlitePath: storageFields.sqlitePath.meta({ env: "TUNNEL_AUTH_SQLITE_PATH" }),
+  allow: textOrList("Email allow-list patterns.").meta({
+    env: "TUNNEL_AUTH_ALLOW",
+    merge: "union",
+  }),
+  subject: text("Verification email subject.").meta({ env: "TUNNEL_AUTH_SUBJECT" }),
+  brandName: text("Verification email brand name.").meta({ env: "TUNNEL_AUTH_BRAND_NAME" }),
+  passkeys: z
+    .boolean()
+    .optional()
+    .describe("Passkey sign-in and enrollment.")
+    .meta({ env: "TUNNEL_AUTH_PASSKEYS" }),
+  passkeyNamePrefix: text("Prefix for humanized tunnel passkey names.").meta({
+    env: "TUNNEL_AUTH_PASSKEY_NAME_PREFIX",
+  }),
+  message: text("Verification email message.").meta({ env: "TUNNEL_AUTH_MESSAGE" }),
   sessionTtlSeconds: z.coerce
     .number<number>()
     .positive()
     .optional()
-    .describe("Session lifetime in seconds."),
+    .describe("Session lifetime in seconds.")
+    .meta({ env: "TUNNEL_AUTH_SESSION_TTL" }),
   codeTtlSeconds: z.coerce
     .number<number>()
     .positive()
     .optional()
-    .describe("One-time-code lifetime in seconds."),
+    .describe("One-time-code lifetime in seconds.")
+    .meta({ env: "TUNNEL_AUTH_CODE_TTL" }),
   maxAttempts: z.coerce
     .number<number>()
     .int()
@@ -57,15 +74,27 @@ export const AuthGateConfigSchema = AuthStorageConfigSchema.extend({
     .union([z.string(), z.number(), z.date()])
     .optional()
     .describe("Session invalidation cutoff."),
-  logoutRedirectPath: text("Same-origin path returned after logout."),
-  publicDomain: text("Primary public tunnel domain."),
+  logoutRedirectPath: text("Same-origin path returned after logout.").meta({
+    env: "TUNNEL_AUTH_LOGOUT_REDIRECT",
+  }),
+  publicDomain: text("Primary public tunnel domain.").meta({ env: "TUNNEL_PUBLIC_DOMAIN" }),
   publicDomains: textOrList("Additional public tunnel domains."),
-  forwardHeaders: textOrList("Additional forwarded request header patterns."),
-  gatePaths: textOrList("Additional path prefixes requiring authentication."),
+  forwardHeaders: textOrList("Additional forwarded request header patterns.").meta({
+    env: "TUNNEL_FORWARD_HEADERS",
+    merge: "union",
+  }),
+  gatePaths: textOrList("Additional path prefixes requiring authentication.").meta({
+    env: "TUNNEL_GATE_PATHS",
+    merge: "union",
+  }),
   jwtSecretName: text(
     "Databricks secret name for a UTF-8 signing key (at least 32 bytes) for Authorization: Bearer JWT bypass. Reads only configUtils' secret source using workspace authentication. Tries the tunnel subdomain's scope, then CONFIG_SECRET_SCOPE or the dash-tokenized project scope. Missing keys leave session authentication enabled without JWT bypass. Accepts HS256 JWTs with exp; malformed keys fail startup. Cannot combine with insecure.",
   ).meta({ env: JWT_SECRET_NAME_KEY }),
-  insecure: z.boolean().optional().describe("Run without an authentication gate."),
+  insecure: z
+    .boolean()
+    .optional()
+    .describe("Run without an authentication gate.")
+    .meta({ env: "TUNNEL_INSECURE" }),
 })
   .strict()
   .describe("Serializable authentication gate configuration.");
@@ -92,96 +121,73 @@ export const ResolvedAuthGateConfigSchema = AuthGateConfigSchema.omit({ sessionC
 
 export type ResolvedAuthGateConfig = z.output<typeof ResolvedAuthGateConfigSchema>;
 
-const DEFAULTS = {
-  subject: "Your verification code",
-  // The repo-wide brand context's display name, NOT a hardcoded product string:
-  // this name is what the recipient reads in the code email, so it has to be the
-  // same identity the rest of the app presents. A host with its own
-  // `branding/brand.yaml` overrides it by passing `brandName`; the shared default
-  // is the fallback when nothing is configured.
-  brandName: defaultBrandContext.name,
-  passkeys: true,
-  message: "Your verification code is:",
-  // 30 days, the same window the cache-backed signing key is stored for.
-  sessionTtlSeconds: KEY_TTL_SECONDS,
-  codeTtlSeconds: 600,
-  maxAttempts: 5,
-  logoutRedirectPath: "/",
-};
+const gateFields = AuthGateConfigSchema.shape;
+
+/**
+ * Exact-name tunnel sources and defaults applied by {@link resolveAuthGateConfig}.
+ * Fields without an environment name declare `env: []` so the key is not derived.
+ */
+const AuthGateSourcesSchema = AuthGateConfigSchema.omit({
+  sessionCutoff: true,
+  jwtSecretName: true,
+})
+  .extend({
+    allow: gateFields.allow.default([]),
+    subject: gateFields.subject.default("Your verification code"),
+    passkeys: gateFields.passkeys.default(true),
+    message: gateFields.message.default("Your verification code is:"),
+    // 30 days, the same window the cache-backed signing key is stored for.
+    sessionTtlSeconds: gateFields.sessionTtlSeconds.default(KEY_TTL_SECONDS),
+    codeTtlSeconds: gateFields.codeTtlSeconds.default(600),
+    maxAttempts: gateFields.maxAttempts.default(5).meta({ env: [] }),
+    logoutRedirectPath: gateFields.logoutRedirectPath.default("/"),
+    publicDomains: gateFields.publicDomains.default([]).meta({ env: [] }),
+    frpPublicDomain: FrpOptionsSchema.shape.publicDomain,
+    forwardHeaders: gateFields.forwardHeaders.default([]),
+    gatePaths: gateFields.gatePaths.default([]),
+    insecure: gateFields.insecure.default(false),
+  })
+  .describe("Authentication gate sources resolved from exact tunnel configuration names.");
+
+/** The machine-key name keeps the default dbx-tools configuration scope. */
+const JwtSecretNameSchema = AuthGateConfigSchema.pick({ jwtSecretName: true });
+
+/** Explicit gate fields, validated without callbacks or unrelated caller keys. */
+const ExplicitAuthGateConfigSchema = AuthGateConfigSchema.strip();
+
+/** Fallbacks for values with no static default. */
+export interface AuthGateDefaults {
+  /** Brand name used when none is configured; defaults to the shared brand context name. */
+  brandName?: string;
+}
 
 /** Merge {@link AuthGateConfig} over env over defaults into a resolved config. */
-export function resolveAuthGateConfig(config: AuthGateConfig): ResolvedAuthGateConfig {
-  const storage = resolveAuthStorageConfig({
-    storage: AuthStorageConfigSchema.shape.storage.parse(
-      config.storage ?? configUtils.text("TUNNEL_AUTH_STORAGE", TUNNEL_CONFIG),
-    ),
-    sqlitePath: config.sqlitePath ?? configUtils.text("TUNNEL_AUTH_SQLITE_PATH", TUNNEL_CONFIG),
-    schemaName: config.schemaName ?? configUtils.text("TUNNEL_AUTH_SCHEMA", TUNNEL_CONFIG),
-  });
-  const publicDomain = string(config.publicDomain, "TUNNEL_PUBLIC_DOMAIN", TUNNEL_CONFIG);
-  const frpPublicDomain = configUtils.text("TUNNEL_FRP_PUBLIC_DOMAIN", TUNNEL_CONFIG);
-  const brandName =
-    string(config.brandName, "TUNNEL_AUTH_BRAND_NAME", TUNNEL_CONFIG) ?? DEFAULTS.brandName;
-  const jwtSecretName = configUtils.string(
-    AuthGateConfigSchema.shape.jwtSecretName.parse(config.jwtSecretName),
-    JWT_SECRET_NAME_KEY,
-  );
-  const insecure = boolean(config.insecure, "TUNNEL_INSECURE", TUNNEL_CONFIG) ?? false;
-  if (jwtSecretName && insecure) {
+export function resolveAuthGateConfig(
+  config: AuthGateConfig,
+  defaults: AuthGateDefaults = {},
+): ResolvedAuthGateConfig {
+  const explicit = ExplicitAuthGateConfigSchema.parse(config);
+  const sourced = configUtils.resolveOpts(AuthGateSourcesSchema, explicit, TUNNEL_CONFIG);
+  const { jwtSecretName } = configUtils.resolveOpts(JwtSecretNameSchema, explicit);
+  if (jwtSecretName && sourced.insecure) {
     throw new Error("jwtSecretName cannot be combined with insecure tunnel access");
   }
+  const storage = resolveAuthStorageConfig(sourced);
+  const { frpPublicDomain, ...gate } = sourced;
   return {
-    // Both sources are unioned rather than one overriding: a deployment-wide
-    // TUNNEL_AUTH_ALLOW and a per-invocation `--allow` should both grant access.
-    // Hence `parseList` on each rather than `config.list`, which stops at the
-    // first source that yields anything.
-    allow: [
-      ...parseList(config.allow),
-      ...parseList(configUtils.text("TUNNEL_AUTH_ALLOW", TUNNEL_CONFIG)),
-    ],
-    subject: string(config.subject, "TUNNEL_AUTH_SUBJECT", TUNNEL_CONFIG) ?? DEFAULTS.subject,
-    brandName,
-    passkeys: boolean(config.passkeys, "TUNNEL_AUTH_PASSKEYS", TUNNEL_CONFIG) ?? DEFAULTS.passkeys,
-    passkeyNamePrefix:
-      string(config.passkeyNamePrefix, "TUNNEL_AUTH_PASSKEY_NAME_PREFIX", TUNNEL_CONFIG) ??
-      projectUtils.name(),
-    message: string(config.message, "TUNNEL_AUTH_MESSAGE", TUNNEL_CONFIG) ?? DEFAULTS.message,
-    sessionTtlSeconds: positiveInt(
-      config.sessionTtlSeconds,
-      "TUNNEL_AUTH_SESSION_TTL",
-      DEFAULTS.sessionTtlSeconds,
-      TUNNEL_CONFIG,
-    ),
-    codeTtlSeconds: positiveInt(
-      config.codeTtlSeconds,
-      "TUNNEL_AUTH_CODE_TTL",
-      DEFAULTS.codeTtlSeconds,
-      TUNNEL_CONFIG,
-    ),
-    maxAttempts: config.maxAttempts ?? DEFAULTS.maxAttempts,
-    sessionCutoffMs: resolveSessionCutoff(config.sessionCutoff),
-    logoutRedirectPath: normalizeLogoutRedirectPath(
-      string(config.logoutRedirectPath, "TUNNEL_AUTH_LOGOUT_REDIRECT", TUNNEL_CONFIG) ??
-        DEFAULTS.logoutRedirectPath,
-    ),
-    publicDomain,
+    ...gate,
+    brandName: gate.brandName ?? defaults.brandName ?? defaultBrandContext.name,
+    passkeyNamePrefix: gate.passkeyNamePrefix ?? projectUtils.name(),
+    sessionCutoffMs: resolveSessionCutoff(explicit.sessionCutoff),
+    logoutRedirectPath: normalizeLogoutRedirectPath(gate.logoutRedirectPath),
     publicDomains: [
       ...new Set(
-        [publicDomain, frpPublicDomain, ...parseList(config.publicDomains)].filter(
+        [gate.publicDomain, frpPublicDomain, ...gate.publicDomains].filter(
           (value): value is string => !!value,
         ),
       ),
     ],
-    forwardHeaders: [
-      ...parseList(config.forwardHeaders),
-      ...parseList(configUtils.text("TUNNEL_FORWARD_HEADERS", TUNNEL_CONFIG)),
-    ],
-    gatePaths: [
-      ...parseList(config.gatePaths),
-      ...parseList(configUtils.text("TUNNEL_GATE_PATHS", TUNNEL_CONFIG)),
-    ],
     jwtSecretName,
-    insecure,
     storage: storage.mode,
     sqlitePath: storage.sqlitePath,
     schemaName: storage.schemaName,

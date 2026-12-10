@@ -1,5 +1,6 @@
 /** Thin AppKit boundary for an external slides service. */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
 import {
   ConfigurationError,
   Plugin,
@@ -18,7 +19,6 @@ import {
   requestUserEmail,
 } from "@dbx-tools/appkit";
 import type { MastraMcpProvider } from "@dbx-tools/appkit-mastra";
-import type { ChildProcessResult } from "@dbx-tools/core";
 import { ACCESS_TOKEN_HEADER } from "@dbx-tools/shared-core";
 import {
   SLIDES_BASE_PATH,
@@ -28,20 +28,32 @@ import {
   SLIDES_USER_HEADER,
   SLIDES_LOCAL_USER,
   SlidesClientConfigSchema,
-  SlidesSidecarOptionsSchema,
-  type SlidesSidecarOptions,
   slidesMcpTargetUrl,
   slidesServiceDeckListUrl,
   slidesServiceMcpUrl,
 } from "@dbx-tools/shared-slides";
-import getPort from "get-port";
+import type { SlidesServer, StartOptions } from "@dbx-tools/slides";
 import ProxyModule from "http-proxy-3";
-
-import { provisionSlidesRelease } from "./_install.ts";
-import { createSlidesSidecar } from "./_runtime.ts";
 
 type CredentialApp = Parameters<typeof lakebaseCredentials.createConnectionEndpoint>[0];
 type SlidesMcpServer = NonNullable<Awaited<ReturnType<MastraMcpProvider["mastraMcpServer"]>>>;
+
+/** Native runtime configuration; AppKit owns listener and credential settings. */
+export type SlidesRuntimeOptions = Pick<
+  StartOptions,
+  "cacheDir" | "startupTimeoutMs" | "shutdownTimeoutMs"
+> & {
+  /** Native server settings other than host-controlled transport and credentials. */
+  readonly options?: Omit<
+    NonNullable<StartOptions["options"]>,
+    | "port"
+    | "basePath"
+    | "postgresConnectionUri"
+    | "postgresConnectionEndpoint"
+    | "postgresConnectionBearerToken"
+    | "postgresConnectionBearerTokenFile"
+  >;
+};
 
 /** Preserve the native service's complete short target/revision/verification guidance. */
 export const SLIDES_MCP_INSTRUCTIONS_MAX_LENGTH = 2_048;
@@ -53,8 +65,8 @@ const requireSlidesToolApproval: SlidesMcpServer["requireToolApproval"] = ({ ann
 export interface SlidesPluginConfig extends BasePluginConfig {
   /** Browser-reachable slides URL; managed mode otherwise uses its local listener. */
   readonly serviceUrl?: URL;
-  /** Start dbx-slides on demand and stop its process tree with the AppKit application. */
-  readonly sidecar?: SlidesSidecarOptions;
+  /** Native lazy runtime settings; installation and lifecycle belong to @dbx-tools/slides. */
+  readonly runtime?: SlidesRuntimeOptions;
   /** Slides selected when the browser route does not specify one. */
   readonly defaultDeckId?: string;
   /** Override the native Streamable HTTP MCP endpoint, or disable MCP with false. */
@@ -78,21 +90,19 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
   });
   private serviceUrl?: URL;
   private readonly advertisedUrl?: URL;
-  private readonly sidecar: ReturnType<typeof SlidesSidecarOptionsSchema.parse> | undefined;
   private readonly managed: boolean;
   private readonly startupAbort = new AbortController();
   private connectionEndpoint?: ReturnType<typeof lakebaseCredentials.createConnectionEndpoint>;
   private prepareConnection?: () => Promise<void>;
   private preparationFailed = false;
   private starting?: Promise<void>;
-  private child?: ChildProcessResult;
+  private runtime?: SlidesServer;
   private closed = false;
   private stopping?: Promise<void>;
 
   constructor(config: SlidesPluginConfig = {}) {
     super(config);
-    this.managed = !config.serviceUrl || config.sidecar !== undefined;
-    this.sidecar = config.sidecar ? SlidesSidecarOptionsSchema.parse(config.sidecar) : undefined;
+    this.managed = !config.serviceUrl || config.runtime !== undefined;
     this.advertisedUrl = config.serviceUrl ? new URL(config.serviceUrl) : undefined;
     this.serviceUrl = this.advertisedUrl;
   }
@@ -122,8 +132,12 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
       return undefined;
     }
     await this.ensureStarted();
+    const nativeUrl = this.runtime
+      ? new URL(this.runtime.mcpUrl)
+      : slidesServiceMcpUrl(this.target());
+    if (this.config.defaultDeckId) nativeUrl.searchParams.set("deck", this.config.defaultDeckId);
     return {
-      url: this.config.mcpUrl || slidesServiceMcpUrl(this.target(), this.config.defaultDeckId),
+      url: this.config.mcpUrl || nativeUrl,
       requestInit: {
         headers: { [SLIDES_USER_HEADER]: applicationUserId ?? SLIDES_LOCAL_USER },
       },
@@ -135,11 +149,19 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
 
   override async setup(): Promise<void> {
     if (!this.managed) return;
-    // The native ready event is the first point at which every plugin's pool
-    // exists. Capture storage there, but prepare its schema, mint credentials,
-    // and start the child only after a request reaches the listening server.
+    // AppKit registers every plugin synchronously before awaiting setup promises.
+    // Yield to finish registration, then reject missing dependencies from setup:
+    // lifecycle callbacks log errors rather than propagating them to createApp.
+    await Promise.resolve();
     const context = this.context;
     if (!context) throw new ConfigurationError("Managed slides require AppKit context.");
+    const required = server();
+    if (!(context.getPlugins().get(required.name) instanceof required.plugin)) {
+      throw new ConfigurationError("Managed slides require a native server plugin.");
+    }
+    // The setup-complete event is the first point at which every plugin's pool
+    // exists. Capture storage there, but prepare its schema, mint credentials,
+    // and start the child only after a request reaches the listening server.
     context.onLifecycle("setup:complete", () => {
       if (this.closed) return;
       try {
@@ -155,9 +177,11 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
         lakebaseCredentials.prepareConnectionEndpoint(api);
         const pool = captureServicePrincipalPool(api.lakebase.pool);
         this.prepareConnection = async () => {
+          const { PostgresBlobSchemaName, DEFAULT_POSTGRES_BLOB_SCHEMA } =
+            await import("@dbx-tools/slides/options");
           await prepareLakebaseSchema(pool, {
-            schema: SlidesSidecarOptionsSchema.shape.postgresSchema.parse(
-              this.sidecar?.postgresSchema,
+            schema: PostgresBlobSchemaName.parse(
+              this.config.runtime?.options?.postgresSchema ?? DEFAULT_POSTGRES_BLOB_SCHEMA,
             ),
           });
           this.startupAbort.signal.throwIfAborted();
@@ -170,17 +194,6 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
         this.connectionEndpoint = undefined;
       }
     });
-    this.serviceUrl = new URL(
-      `http://127.0.0.1:${await getPort({ host: "127.0.0.1", reserve: true })}${SLIDES_HOST_PATH}/`,
-    );
-    // Native AppKit constructs every plugin synchronously before awaiting
-    // setup promises. After port allocation, descriptor checks can reject
-    // even when no server exists to invoke injectRoutes later.
-    for (const required of [server()]) {
-      if (!(context.getPlugins().get(required.name) instanceof required.plugin)) {
-        throw new ConfigurationError("Managed slides require a native server plugin.");
-      }
-    }
   }
 
   override clientConfig() {
@@ -206,25 +219,26 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
         this.forward(
           request,
           response,
-          slidesServiceDeckListUrl(this.target(), this.config.defaultDeckId),
-          this.managed ? undefined : { origin: this.target().origin },
+          () => slidesServiceDeckListUrl(this.target(), this.config.defaultDeckId),
+          true,
         ),
     });
 
     if (this.managed) {
       this.skipBodyParsingUnder(SLIDES_ROUTES.host);
       router.use(SLIDES_ROUTES.host, (request, response, next) => {
-        const path = new URL(request.url, this.target());
-        const target = new URL(this.target());
-        target.pathname += path.pathname.replace(/^\/+/, "");
-        target.search = path.search;
         // Express 4 needs an explicit rejection handler for middleware promises.
-        void this.forward(request, response, target).catch(next);
+        void this.forward(request, response, () => {
+          const path = new URL(request.url, this.target());
+          const target = new URL(this.target());
+          target.pathname = `${target.pathname.replace(/\/+$/, "")}/${path.pathname.replace(/^\/+/, "")}`;
+          target.search = path.search;
+          return target;
+        }).catch(next);
       });
     }
 
     if (this.config.mcpUrl === false || (!this.managed && !this.config.mcpUrl)) return;
-    const target = this.config.mcpUrl || slidesServiceMcpUrl(this.target());
     for (const method of ["get", "post", "delete"] as const) {
       this.route(router, {
         name: `slides-mcp-${method}`,
@@ -232,7 +246,12 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
         path: SLIDES_ROUTES.mcp,
         skipBodyParsing: true,
         handler: (request, response) =>
-          this.forward(request, response, slidesMcpTargetUrl(target, request.url)),
+          this.forward(request, response, () =>
+            slidesMcpTargetUrl(
+              this.config.mcpUrl || this.runtime?.mcpUrl || slidesServiceMcpUrl(this.target()),
+              request.url,
+            ),
+          ),
       });
     }
   }
@@ -242,7 +261,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     this.connectionEndpoint?.revoke();
   }
 
-  /** Stop startup, revoke broker access, and let core terminate the process tree. */
+  /** Stop startup, revoke broker access, and close the native runtime handle. */
   shutdown(): Promise<void> {
     return (this.stopping ??= this.stop());
   }
@@ -251,14 +270,14 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     this.closed = true;
     this.abortActiveOperations();
     await this.starting?.catch(() => undefined);
-    await this.child?.shutdown();
-    this.child = undefined;
+    await this.runtime?.close();
+    this.runtime = undefined;
     this.connectionEndpoint = undefined;
     await new Promise<void>((resolve) => this.proxy.close(() => resolve()));
   }
 
   private target(): URL {
-    if (!this.serviceUrl) throw new ConfigurationError("Slides sidecar is not configured.");
+    if (!this.serviceUrl) throw new ConfigurationError("Slides runtime is not ready.");
     return this.serviceUrl;
   }
 
@@ -267,61 +286,59 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
       throw new Error("Slides service is shutting down.");
     }
     if (!this.managed) return;
-    this.starting ??= this.startSidecar().catch(() => {
+    this.starting ??= this.startRuntime().catch(() => {
       this.starting = undefined;
       throw new Error("Slides service unavailable.");
     });
     await this.starting;
   }
 
-  private async startSidecar(): Promise<void> {
+  private async startRuntime(): Promise<void> {
     if (this.preparationFailed || !this.managed) {
       throw new Error("Slides storage is not configured.");
     }
-    const config = this.sidecar
-      ? this.sidecar
-      : await provisionSlidesRelease(this.startupAbort.signal).then((installed) => ({
-          cwd: installed.cwd,
-          task: installed.task,
-          args: ["--deck", installed.deck],
-        }));
+    const { start } = await import("@dbx-tools/slides");
     if (!this.connectionEndpoint) await this.prepareConnection?.();
-    const { child } = await createSlidesSidecar({
-      config,
-      serviceUrl: this.target(),
-      ...(this.connectionEndpoint
-        ? {
-            connectionEndpoint: this.connectionEndpoint.getUrl(),
-            bearerToken: this.connectionEndpoint.bearerToken,
-          }
-        : {}),
+    const runtime = await start({
+      cacheDir: this.config.runtime?.cacheDir,
+      startupTimeoutMs: this.config.runtime?.startupTimeoutMs,
+      shutdownTimeoutMs: this.config.runtime?.shutdownTimeoutMs,
       signal: this.startupAbort.signal,
+      options: {
+        ...this.config.runtime?.options,
+        port: 0,
+        basePath: SLIDES_HOST_PATH,
+        fileStorageDir:
+          this.config.runtime?.options?.fileStorageDir ??
+          join(process.cwd(), ".dbx-tools", "slides"),
+        postgresConnectionUri: undefined,
+        postgresConnectionBearerTokenFile: undefined,
+        postgresConnectionEndpoint: this.connectionEndpoint?.getUrl().href,
+        postgresConnectionBearerToken: this.connectionEndpoint?.bearerToken,
+      },
     });
-    if (this.closed) {
-      await child.shutdown();
+    if (this.closed || this.startupAbort.signal.aborted) {
+      await runtime.close();
       throw new Error("Slides service is shutting down.");
     }
-    this.child = child;
-    // A failed child can be started again by the next request, using the same
-    // captured native provider. Consume both exit and spawn-error completions.
-    void child.then(
-      () => this.childExited(child),
-      () => this.childExited(child),
-    );
-  }
-
-  private childExited(child: ChildProcessResult): void {
-    if (this.child !== child) return;
-    this.child = undefined;
-    this.starting = undefined;
+    this.runtime = runtime;
+    this.serviceUrl = runtime.url;
+    // Only the current handle may invalidate this launch after unexpected exit.
+    void runtime.closed.then(() => {
+      if (this.runtime !== runtime) return;
+      this.runtime = undefined;
+      this.serviceUrl = undefined;
+      this.starting = undefined;
+    });
   }
 
   private async forward(
     request: IncomingMessage,
     response: ServerResponse,
-    target: URL,
-    headers?: Record<string, string>,
+    targetUrl: () => URL,
+    externalOrigin = false,
   ): Promise<void> {
+    let user: string | undefined;
     if (this.managed) {
       // Preserve same-origin checks before changing Origin for the loopback host.
       const origin = request.headers.origin;
@@ -342,7 +359,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
           return typeof value === "string" ? value : undefined;
         },
       };
-      const user =
+      user =
         requestUserId(identityRequest) ?? requestUserEmail(identityRequest) ?? SLIDES_LOCAL_USER;
       // The child needs only its app-owned database broker credential and a
       // trusted display/storage identity, never platform OAuth or host cookies.
@@ -357,7 +374,6 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
           delete request.headers[name];
         }
       }
-      headers = { origin: this.target().origin, [SLIDES_USER_HEADER]: user };
     }
     try {
       await this.ensureStarted();
@@ -369,6 +385,12 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
       if (!response.writableEnded) response.end("Slides service unavailable.");
       return;
     }
+    const target = targetUrl();
+    const headers = this.managed
+      ? { origin: this.target().origin, [SLIDES_USER_HEADER]: user! }
+      : externalOrigin
+        ? { origin: this.target().origin }
+        : undefined;
     return new Promise<void>((resolve) => {
       let settled = false;
       const finish = (): void => {
@@ -387,7 +409,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
           target,
           ignorePath: true,
           changeOrigin: true,
-          ...(headers ? { headers } : {}),
+          headers,
         },
         () => {
           if (!response.headersSent) {

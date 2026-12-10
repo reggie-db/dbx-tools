@@ -6,8 +6,8 @@
 
 import { z } from "zod";
 import { isLoopbackHost, MAX_TCP_PORT, urlBuilder } from "./net.ts";
-import { isRecord, toBoolean } from "./object.ts";
-import { parseList, toIdentifierWithOptions, toSlug } from "./string-utils.ts";
+import { isRecord, sequence, toBoolean, toNumber } from "./object.ts";
+import { parseList, tokenize, toSlug, trimToNull } from "./string-utils.ts";
 
 const environmentName = <T extends string>(name: T, description: string) =>
   z.literal(name).default(name).describe(description);
@@ -114,56 +114,103 @@ export const normalizedUrlSchema = z
   .overwrite(normalizeUrl)
   .describe("URL normalized through the shared URL builder.");
 
-const databricksText = (description: string) =>
-  z.string().trim().min(1).optional().describe(description);
-const databricksOptionMeta = (env: string, flag = true) => ({
-  env,
-  flag,
-  helpDefault: false,
-});
+/** Non-empty text with surrounding whitespace removed. */
+export const trimmedTextSchema = z.string().trim().min(1).describe("Non-empty trimmed text.");
+
+/** Optional {@link trimmedTextSchema} documented with a field description. */
+export function optionalTrimmedText(description: string) {
+  return trimmedTextSchema.optional().describe(description);
+}
+
+/** Positive integer, coerced from numeric text. */
+export const positiveIntSchema = z.coerce
+  .number<number>()
+  .int()
+  .positive()
+  .describe("Positive integer.");
+
+/** Positive finite number, coerced from numeric text. */
+export const positiveNumberSchema = z.coerce
+  .number<number>()
+  .positive()
+  .describe("Positive number.");
+
+function databricksOption<T extends z.ZodType>(
+  schema: T,
+  description: string,
+  env: string,
+  flag = false,
+) {
+  return schema.optional().describe(description).meta({ env, flag, helpDefault: false });
+}
 
 export const DatabricksOptionsSchema = z
   .object({
-    profile: databricksText("Databricks CLI profile.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.profile),
+    profile: databricksOption(
+      trimmedTextSchema,
+      "Databricks CLI profile.",
+      databricksEnvironmentNames.profile,
+      true,
     ),
-    host: normalizedUrlSchema
-      .optional()
-      .describe("Databricks host.")
-      .meta(databricksOptionMeta(databricksEnvironmentNames.host, false)),
-    accountId: databricksText("Databricks account ID.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.accountId, false),
+    host: databricksOption(
+      normalizedUrlSchema,
+      "Databricks host.",
+      databricksEnvironmentNames.host,
     ),
-    workspaceId: databricksText("Databricks workspace ID.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.workspaceId, false),
+    accountId: databricksOption(
+      trimmedTextSchema,
+      "Databricks account ID.",
+      databricksEnvironmentNames.accountId,
     ),
-    configFile: databricksText("Databricks CLI config file.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.configFile, false),
+    workspaceId: databricksOption(
+      trimmedTextSchema,
+      "Databricks workspace ID.",
+      databricksEnvironmentNames.workspaceId,
     ),
-    clientId: databricksText("Databricks OAuth client ID.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.clientId, false),
+    configFile: databricksOption(
+      trimmedTextSchema,
+      "Databricks CLI config file.",
+      databricksEnvironmentNames.configFile,
     ),
-    clientSecret: databricksText("Databricks OAuth client secret.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.clientSecret, false),
+    clientId: databricksOption(
+      trimmedTextSchema,
+      "Databricks OAuth client ID.",
+      databricksEnvironmentNames.clientId,
     ),
-    accessToken: databricksText("Databricks access token.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.accessToken, false),
+    clientSecret: databricksOption(
+      trimmedTextSchema,
+      "Databricks OAuth client secret.",
+      databricksEnvironmentNames.clientSecret,
     ),
-    groupId: databricksText("Databricks group ID.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.groupId, false),
+    accessToken: databricksOption(
+      trimmedTextSchema,
+      "Databricks access token.",
+      databricksEnvironmentNames.accessToken,
     ),
-    authType: databricksText("Databricks authentication type.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.authType, false),
+    groupId: databricksOption(
+      trimmedTextSchema,
+      "Databricks group ID.",
+      databricksEnvironmentNames.groupId,
     ),
-    appName: databricksText("Databricks App name.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.appName, false),
+    authType: databricksOption(
+      trimmedTextSchema,
+      "Databricks authentication type.",
+      databricksEnvironmentNames.authType,
     ),
-    appPort: tcpPortSchema
-      .optional()
-      .describe("Databricks App port.")
-      .meta(databricksOptionMeta(databricksEnvironmentNames.appPort, false)),
-    lakebaseEndpoint: databricksText("Lakebase endpoint.").meta(
-      databricksOptionMeta(databricksEnvironmentNames.lakebaseEndpoint, false),
+    appName: databricksOption(
+      trimmedTextSchema,
+      "Databricks App name.",
+      databricksEnvironmentNames.appName,
+    ),
+    appPort: databricksOption(
+      tcpPortSchema,
+      "Databricks App port.",
+      databricksEnvironmentNames.appPort,
+    ),
+    lakebaseEndpoint: databricksOption(
+      trimmedTextSchema,
+      "Lakebase endpoint.",
+      databricksEnvironmentNames.lakebaseEndpoint,
     ),
   })
   .strict()
@@ -173,13 +220,6 @@ export type DatabricksOptions = z.input<typeof DatabricksOptionsSchema>;
 
 /** Key format used when serializing parsed options. */
 export type OptionSerializationFormat = "flag" | "env";
-
-interface OptionProperty {
-  readonly key: string;
-  readonly type?: string;
-  readonly env?: string | readonly string[];
-  readonly flag?: boolean;
-}
 
 /** Serialize complete parsed options as a process environment map. */
 export function serializeOptsEnvironment<T extends z.ZodRawShape>(
@@ -200,27 +240,20 @@ function serializedOpts<T extends z.ZodRawShape>(
   format: OptionSerializationFormat,
 ): Readonly<Record<string, unknown>> {
   const parsed = schema.parse(values) as Readonly<Record<string, unknown>>;
-  const entries = optionProperties(schema).flatMap((property) => {
-    if (format === "flag" && property.flag === false) return [];
-    const key =
-      format === "flag"
-        ? `--${toSlug(property.key)}`
-        : (optionEnvironmentNames(property.key, property.env)[0] ?? "");
+  const entries = optionFields(schema).flatMap((field) => {
+    if (format === "flag" && field.flag === false) return [];
+    const key = format === "flag" ? `--${toSlug(field.key)}` : field.envName;
     if (!key) return [];
-    const value = parsed[property.key];
+    const value = parsed[field.key];
     return value === undefined ? [] : [[key, serializedOptionValue(value)] as const];
   });
   return Object.fromEntries(entries);
 }
 
-const optionalText = (description: string, env: string) =>
-  z.string().trim().min(1).optional().describe(description).meta({ env, flag: false });
-
 export const LakebaseOptionsSchema = z
   .object({
-    lakebaseEndpoint: optionalText(
+    lakebaseEndpoint: DatabricksOptionsSchema.shape.lakebaseEndpoint.describe(
       "Lakebase project, resource path, host, or URL.",
-      databricksEnvironmentNames.lakebaseEndpoint,
     ),
   })
   .strict()
@@ -242,6 +275,170 @@ export function parseOpts<T extends z.ZodRawShape>(
   return Object.fromEntries(
     Object.keys(configured).map((key) => [key, parsed[key as keyof typeof parsed]]),
   ) as Partial<z.output<z.ZodObject<T>>>;
+}
+
+/** How a field combines values found in more than one configuration source. */
+export type OptionMergeMode = "first" | "union";
+
+/** Field policy read from a Zod field's `.meta()` value. */
+export interface OptionFieldMeta {
+  /** Exact environment name or ordered aliases used instead of field-name derivation. */
+  readonly env?: string | readonly string[];
+  /** Set false to resolve the field from config without generating a CLI flag. */
+  readonly flag?: boolean;
+  /** Set false to hide defaults and defer layered configuration loading until parsing. */
+  readonly helpDefault?: boolean;
+  /** One-character short flag without a dash, or false to disable automatic generation. */
+  readonly short?: string | false;
+  /** `union` combines list entries from every source instead of taking the first. */
+  readonly merge?: OptionMergeMode;
+}
+
+/** One object-schema field with its configuration policy. */
+export interface OptionField extends OptionFieldMeta {
+  /** Object key. */
+  readonly key: string;
+  /** Field description, or an empty string. */
+  readonly description: string;
+  /** JSON Schema input type used for string coercion. */
+  readonly type?: string;
+  /** Allowed values from an enum or literal field. */
+  readonly choices?: readonly string[];
+  /** Schema default, when one is declared. */
+  readonly default?: unknown;
+  /** Candidate environment names in precedence order. */
+  readonly env: readonly string[];
+  /** Canonical environment name shown in help and used for serialization. */
+  readonly envName: string;
+  /** Whether `env` came from `.meta({ env })` rather than the field key. */
+  readonly explicitEnv: boolean;
+  /** Source merge mode. Defaults to `first`. */
+  readonly merge: OptionMergeMode;
+}
+
+/** Structural object schema accepted by {@link optionFields}; compatible across Zod v4 minors. */
+export interface OptionObjectSchema {
+  toJSONSchema(params?: { io?: "input" | "output"; unrepresentable?: "throw" | "any" }): unknown;
+}
+
+const optionFieldCache = new WeakMap<object, readonly OptionField[]>();
+
+/** Exact, uppercase, and tokenized-uppercase names for a human-friendly key. */
+export function environmentKeys(name: string): readonly string[] {
+  const trimmed = name.trim();
+  if (!trimmed) return [];
+  return sequence(
+    trimmed,
+    trimmed.toUpperCase(),
+    Array.from(tokenize(trimmed)).join("_").toUpperCase(),
+  )
+    .filter(Boolean)
+    .distinct()
+    .toArray();
+}
+
+/** Describe every field of a Zod object schema, including its `.meta()` policy. */
+export function optionFields(schema: OptionObjectSchema): readonly OptionField[] {
+  const cached = optionFieldCache.get(schema);
+  if (cached) return cached;
+  const document = schema.toJSONSchema({ io: "input", unrepresentable: "any" });
+  const properties = isRecord(document) ? document.properties : undefined;
+  if (!isRecord(properties)) {
+    throw new TypeError("Option fields require a z.object() schema");
+  }
+  // Input mode keeps pre-transform types for coercion; output mode keeps defaults
+  // that Zod omits from input documents for preprocessed or piped fields.
+  const output = schema.toJSONSchema({ unrepresentable: "any" });
+  const outputProperties = isRecord(output) && isRecord(output.properties) ? output.properties : {};
+  const fields = Object.entries(properties).map(([key, value]) => {
+    if (!isRecord(value)) throw new TypeError(`Cannot describe option field "${key}"`);
+    const fallback = outputProperties[key];
+    return optionField(
+      key,
+      value.default === undefined && isRecord(fallback) && fallback.default !== undefined
+        ? { ...value, default: fallback.default }
+        : value,
+    );
+  });
+  optionFieldCache.set(schema, fields);
+  return fields;
+}
+
+function optionField(key: string, json: Readonly<Record<string, unknown>>): OptionField {
+  const configured =
+    typeof json.env === "string"
+      ? [json.env]
+      : Array.isArray(json.env)
+        ? json.env.filter((name): name is string => typeof name === "string")
+        : undefined;
+  const env = configured ?? environmentKeys(key);
+  const choices = Array.isArray(json.enum)
+    ? json.enum.map(String)
+    : json.const === undefined
+      ? undefined
+      : [String(json.const)];
+  return {
+    key,
+    description: typeof json.description === "string" ? json.description : "",
+    type: typeof json.type === "string" ? json.type : undefined,
+    choices,
+    default: json.default,
+    env,
+    envName: configured ? (env[0] ?? "") : canonicalEnvironmentName(env),
+    explicitEnv: configured !== undefined,
+    flag: typeof json.flag === "boolean" ? json.flag : undefined,
+    helpDefault: typeof json.helpDefault === "boolean" ? json.helpDefault : undefined,
+    short:
+      json.short === false || typeof json.short === "string"
+        ? (json.short as string | false)
+        : undefined,
+    merge: json.merge === "union" ? "union" : "first",
+  };
+}
+
+function canonicalEnvironmentName(names: readonly string[]): string {
+  return (
+    names.find((name) => /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(name)) ??
+    names.find((name) => name === name.toUpperCase() && /[A-Z]/.test(name)) ??
+    names.at(-1) ??
+    ""
+  );
+}
+
+/** Whether a configured value counts as supplied; blank text and empty lists are absent. */
+export function isOptionValuePresent(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value === "string") return trimToNull(value) !== null;
+  if (Array.isArray(value)) return value.some(isOptionValuePresent);
+  return true;
+}
+
+/**
+ * Coerce configuration text to a field's input type: booleans through
+ * `toBoolean`, numbers through `toNumber`, lists through `parseList`, and
+ * objects through JSON. Non-text values and uninterpretable text pass through
+ * unchanged so the field schema reports the error.
+ */
+export function coerceOptionValue(field: Pick<OptionField, "type">, value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  switch (field.type) {
+    case "boolean":
+      return toBoolean(value) ?? value;
+    case "number":
+    case "integer":
+      return toNumber(value) ?? value;
+    case "array":
+      return parseList(value);
+    case "object":
+      try {
+        const parsed: unknown = JSON.parse(value);
+        return isRecord(parsed) ? parsed : value;
+      } catch {
+        return value;
+      }
+    default:
+      return value;
+  }
 }
 
 /** Supported listener transport schemes. */
@@ -393,25 +590,6 @@ function parseListenAddress(
   return { scheme: "tcp", host: tcp || defaults.host, port: defaults.port };
 }
 
-function optionProperties(schema: z.ZodObject<z.ZodRawShape>): OptionProperty[] {
-  const document = z.toJSONSchema(schema);
-  if (!isRecord(document.properties)) return [];
-  return Object.entries(document.properties).flatMap(([key, value]) => {
-    if (!isRecord(value)) return [];
-    return [
-      {
-        key,
-        type: typeof value.type === "string" ? value.type : undefined,
-        env:
-          typeof value.env === "string" || Array.isArray(value.env)
-            ? (value.env as string | readonly string[])
-            : undefined,
-        flag: typeof value.flag === "boolean" ? value.flag : undefined,
-      },
-    ];
-  });
-}
-
 function serializedOptionValue(value: unknown): unknown {
   if (isRecord(value) && value.scheme === "tcp") {
     if (typeof value.host === "string" && typeof value.port === "number") {
@@ -435,43 +613,21 @@ function optionValues<T extends z.ZodRawShape>(
   values: OptionValueMap,
   environment: OptionValueMap,
 ): Record<string, unknown> {
-  const document = z.toJSONSchema(schema);
-  const properties = isRecord(document.properties) ? document.properties : {};
   const configured: Record<string, unknown> = {};
-  for (const [key, property] of Object.entries(properties)) {
-    if (!isRecord(property)) continue;
-    const explicit = firstOptionValue(values, [key, `--${toSlug(key)}`]);
-    if (explicit !== undefined) {
-      configured[key] = optionEnvironmentValue(property.type, explicit);
-      continue;
-    }
-    const names = optionEnvironmentNames(key, property.env);
-    const sourced = firstOptionValue(environment, names);
-    if (sourced === undefined) continue;
-    configured[key] = optionEnvironmentValue(property.type, sourced);
+  for (const field of optionFields(schema)) {
+    const value =
+      firstOptionValue(values, [field.key, `--${toSlug(field.key)}`]) ??
+      firstOptionValue(environment, field.env);
+    if (value !== undefined) configured[field.key] = coerceOptionValue(field, value);
   }
   return configured;
-}
-
-function optionEnvironmentNames(key: string, configured: unknown): string[] {
-  if (typeof configured === "string") return [configured];
-  if (Array.isArray(configured)) {
-    return configured.filter((value): value is string => typeof value === "string");
-  }
-  return [toIdentifierWithOptions({ delimiter: "_" }, key).toUpperCase()];
-}
-
-function optionEnvironmentValue(type: unknown, value: unknown): unknown {
-  if (type === "boolean") return toBoolean(value) ?? value;
-  if (type === "array" && typeof value === "string") return parseList(value);
-  return value;
 }
 
 function firstOptionValue(source: OptionValueMap, keys: readonly string[]): unknown | undefined {
   if (!source) return undefined;
   for (const key of keys) {
     const value = source[key];
-    if (value !== undefined && value !== null && value !== "") return value;
+    if (isOptionValuePresent(value)) return value;
   }
   return undefined;
 }

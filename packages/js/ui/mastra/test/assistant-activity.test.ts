@@ -168,9 +168,13 @@ describe("assistant turn activity", () => {
           sendMessage: () => undefined,
         }),
       );
-      assert.equal((html.match(/data-spinning="true"/g) ?? []).length, 1);
+      assert.equal(
+        (html.match(/data-slot="activity-icon"[^>]*data-(?:spinning|pulsing)="true"/g) ?? [])
+          .length,
+        1,
+      );
       assert.match(html, /Workspace skills ready/);
-      assert.match(html, /aria-label="Copy"/);
+      assert.doesNotMatch(html, /aria-label="Copy"/);
       assert.doesNotMatch(html, /Preparing response|Response in progress|animate-spin/);
     });
   }

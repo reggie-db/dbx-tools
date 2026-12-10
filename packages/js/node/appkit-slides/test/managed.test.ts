@@ -1,346 +1,306 @@
-import {
-  SLIDES_HOST_PATH,
-  SLIDES_USER_HEADER,
-  slidesServiceHealthUrl,
-} from "@dbx-tools/shared-slides";
-import { describe, expect, it, vi } from "vitest";
-import { SlidesPlugin } from "../index.ts";
+/** AppKit boundary tests; the native package owns process and installation tests. */
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { lakebase, runInCallerContext, getCallerContext } from "@databricks/appkit";
+import { createTestApp } from "@databricks/appkit/testing";
+import { SLIDES_HOST_PATH, SLIDES_USER_HEADER } from "@dbx-tools/shared-slides";
+import type { SlidesServer, StartOptions } from "@dbx-tools/slides";
+import { SlidesOptionsSchema } from "@dbx-tools/slides/options";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SlidesPlugin, slides } from "../index.ts";
 
-const provision = vi.hoisted(() => vi.fn());
+const start = vi.hoisted(() => vi.fn<typeof import("@dbx-tools/slides").start>());
 const prepareSchema = vi.hoisted(() =>
   vi.fn<(typeof import("@dbx-tools/appkit"))["prepareLakebaseSchema"]>(async () => {}),
 );
-vi.mock("../src/_install.ts", () => ({ provisionSlidesRelease: provision }));
-vi.mock("@dbx-tools/appkit", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@dbx-tools/appkit")>()),
+vi.mock("@dbx-tools/slides", () => ({ start }));
+vi.mock("@dbx-tools/appkit", async (original) => ({
+  ...(await original<typeof import("@dbx-tools/appkit")>()),
   prepareLakebaseSchema: prepareSchema,
 }));
+const cleanups: Array<() => Promise<unknown>> = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  vi.restoreAllMocks();
+  start.mockReset();
+  prepareSchema.mockReset();
+});
 
-// Exercise the published factory and native setup/route/shutdown wiring with a
-// credential-consuming child, rather than replacing the lifecycle with mocks.
-describe("managed slides service", () => {
-  it("groups only explicit targets when native metadata identifies ordinary deck edits", () => {
-    const plugin = new SlidesPlugin();
-    const definition: Parameters<SlidesPlugin["mastraMcpApprovalScope"]>[1] = {
-      name: "native-edit",
-      inputSchema: { type: "object" },
-      server: { name: "slides" },
-      _meta: { "turboslide.dev/approval-scope": "deck-edit" },
-    };
-    const call = { toolName: definition.name, args: { targetDeck: "deck-one" } };
-    expect(plugin.mastraMcpApprovalScope(call, definition)).toBe("deck-one");
-    expect(plugin.mastraMcpApprovalScope({ ...call, args: {} }, definition)).toBeUndefined();
-    expect(plugin.mastraMcpApprovalScope(call, { ...definition, _meta: {} })).toBeUndefined();
-    expect(
-      plugin.mastraMcpApprovalScope(call, {
-        ...definition,
-        _meta: { "turboslide.dev/approval-scope": "account" },
-      }),
-    ).toBeUndefined();
-  });
-
-  it("runs a local checkout's Bun script lazily without provisioning or packaging a release", async () => {
-    const { createTestApp } = await import("@databricks/appkit/testing");
-    const { slides } = await import("../index.ts");
-    const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
-    const { fileURLToPath } = await import("node:url");
-    const cwd = await mkdtemp(join(tmpdir(), "slides local checkout "));
-    const fixture = fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url));
-    await writeFile(
-      join(cwd, "package.json"),
-      JSON.stringify({ scripts: { server: `bun ${JSON.stringify(fixture)}` } }),
+async function runtime(options?: StartOptions) {
+  if (options?.options?.postgresConnectionEndpoint) {
+    const response = await fetch(options.options.postgresConnectionEndpoint, {
+      method: "POST",
+      headers: { authorization: `Bearer ${options.options.postgresConnectionBearerToken}` },
+    });
+    if (!response.ok) throw new Error("Broker unavailable.");
+    await response.json();
+  }
+  const listener = createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify(
+        req.url?.includes("deck.list")
+          ? [{ id: "deck", title: "Presentation" }]
+          : {
+              path: req.url,
+              user: req.headers[SLIDES_USER_HEADER],
+              oauth: req.headers.authorization,
+              cookie: req.headers.cookie,
+              forwarded: req.headers["x-forwarded-access-token"],
+            },
+      ),
     );
-    const published = vi.spyOn(SlidesPlugin.prototype, "clientConfig");
-    provision.mockClear();
-    const app = await createTestApp({ plugins: [slides({ sidecar: { cwd } })] });
-    try {
-      const plugin = published.mock.contexts[0];
-      if (!(plugin instanceof SlidesPlugin)) throw new Error("Missing native slides instance.");
-      expect(provision).not.toHaveBeenCalled();
-      const [first, second, mcp] = await Promise.all([
-        app.get(`${SLIDES_HOST_PATH}/editor`),
-        app.get(`${SLIDES_HOST_PATH}/editor`),
-        plugin.mastraMcpServer("authenticated-user"),
-      ]);
-      expect(first.status).toBe(200);
-      expect(second.status).toBe(200);
-      const pid = Number(first.headers.get("x-fixture-pid"));
-      expect(pid).toBeGreaterThan(0);
-      expect(second.headers.get("x-fixture-pid")).toBe(String(pid));
-      expect(mcp?.url?.hostname).toBe("127.0.0.1");
-      expect((await app.get(`${SLIDES_HOST_PATH}/editor`)).headers.get("x-fixture-pid")).toBe(
-        String(pid),
-      );
-      expect(provision).not.toHaveBeenCalled();
-    } finally {
-      await app.close();
-      published.mockRestore();
-      await rm(cwd, { recursive: true, force: true });
-    }
+  });
+  listener.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  const address = listener.address();
+  if (!address || typeof address === "string") throw new Error("Missing fixture listener.");
+  const closed = Promise.withResolvers<void>();
+  const close = vi.fn(async () => {
+    listener.closeAllConnections();
+    await new Promise<void>((done) => listener.close(() => done()));
+    closed.resolve();
+  });
+  cleanups.push(close);
+  const handle = {
+    url: new URL(`http://127.0.0.1:${address.port}${SLIDES_HOST_PATH}`),
+    mcpUrl: new URL(`http://127.0.0.1:${address.port}${SLIDES_HOST_PATH}/native-mcp`),
+    editorUrl: new URL(`http://127.0.0.1:${address.port}${SLIDES_HOST_PATH}/editor`),
+    mcpPath: `${SLIDES_HOST_PATH}/native-mcp`,
+    pid: process.pid,
+    options: SlidesOptionsSchema.parse(options?.options ?? {}),
+    get installation(): SlidesServer["installation"] {
+      throw new Error("Boundary tests must not inspect native installation metadata.");
+    },
+    async skills(): ReturnType<SlidesServer["skills"]> {
+      throw new Error("Boundary tests must use the native MCP provider.");
+    },
+    async readSkill(): ReturnType<SlidesServer["readSkill"]> {
+      throw new Error("Boundary tests must use the native MCP provider.");
+    },
+    closed: closed.promise,
+    close,
+    [Symbol.asyncDispose]: close,
+  } satisfies SlidesServer;
+  return { handle, close, exited: closed.resolve };
+}
+
+async function appWith(
+  config: Parameters<typeof slides>[0] = {},
+  options: NonNullable<Parameters<typeof createTestApp>[0]> = {},
+) {
+  const published = vi.spyOn(SlidesPlugin.prototype, "clientConfig");
+  const app = await createTestApp({
+    ...options,
+    plugins: [...(options.plugins ?? []), slides(config)],
+  });
+  cleanups.push(() => app.close());
+  const plugin = published.mock.contexts[0];
+  if (!(plugin instanceof SlidesPlugin)) throw new Error("Missing native slides plugin.");
+  return { app, plugin };
+}
+
+async function appWithLakebase(config: Parameters<typeof slides>[0] = {}) {
+  const password = vi.fn(async () => "app-only-password");
+  const application = await appWith(config, {
+    env: {
+      DATABRICKS_HOST: "https://workspace.invalid",
+      DATABRICKS_WORKSPACE_ID: "test-workspace",
+      PGHOST: "lakebase.invalid",
+      PGDATABASE: "app-database",
+      PGPORT: "5432",
+      PGSSLMODE: "require",
+      LAKEBASE_ENDPOINT: "projects/test/branches/main/endpoints/test",
+    },
+    plugins: [
+      lakebase({
+        pool: {
+          host: "lakebase.invalid",
+          database: "app-database",
+          user: "app-identity",
+          port: 5432,
+          password,
+        },
+      }),
+    ],
+  });
+  return { ...application, password };
+}
+
+describe("native managed slides", () => {
+  it("starts once on first use, routes to the returned port and strips host credentials", async () => {
+    const ready = Promise.withResolvers<SlidesServer>();
+    start.mockReturnValue(ready.promise);
+    const { app, plugin } = await appWith();
+    expect(start).not.toHaveBeenCalled();
+    const first = app.post("/api/slides/decks", { body: {} });
+    const second = app.post("/api/slides/decks", { body: {} });
+    const mcp = plugin.mastraMcpServer("alice");
+    const native = await runtime();
+    ready.resolve(native.handle);
+    expect((await first).status).toBe(200);
+    expect((await second).status).toBe(200);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[0]?.[0]).toMatchObject({
+      options: {
+        port: 0,
+        basePath: SLIDES_HOST_PATH,
+        fileStorageDir: join(process.cwd(), ".dbx-tools", "slides"),
+      },
+      signal: expect.any(AbortSignal),
+    });
+    expect((await mcp)?.url?.href).toBe(native.handle.mcpUrl.href);
+    const proxiedMcp = await app.post("/api/slides/mcp?deck=one", { body: {} });
+    expect(await proxiedMcp.json()).toMatchObject({
+      path: `${native.handle.mcpUrl.pathname}?deck=one`,
+    });
+    const frame = await app.get(`${SLIDES_HOST_PATH}/editor?deck=one`, {
+      headers: {
+        "x-forwarded-user": "alice",
+        [SLIDES_USER_HEADER]: "forged",
+        authorization: "Bearer private",
+        cookie: "session=private",
+        "x-forwarded-access-token": "private",
+      },
+    });
+    expect(await frame.json()).toEqual({
+      path: `${SLIDES_HOST_PATH}/editor?deck=one`,
+      user: "alice",
+    });
+    expect(
+      (
+        await app.post(`${SLIDES_HOST_PATH}/api/actions/deck.list`, {
+          headers: { origin: "https://attacker.invalid" },
+          body: {},
+        })
+      ).status,
+    ).toBe(403);
+    expect(JSON.stringify(plugin.clientConfig())).not.toContain(native.handle.url.origin);
+    await plugin.shutdown();
+    await plugin.shutdown();
+    expect(native.close).toHaveBeenCalledTimes(1);
   });
 
-  it("lazily provisions one released service for zero-configuration concurrent requests", async () => {
-    const { createTestApp } = await import("@databricks/appkit/testing");
-    const { slides } = await import("../index.ts");
-    const { fileURLToPath } = await import("node:url");
-    provision.mockResolvedValue({
-      cwd: process.cwd(),
-      task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
-      deck: "/released/default-deck",
-    });
-    const published = vi.spyOn(SlidesPlugin.prototype, "clientConfig");
-    const app = await createTestApp({ plugins: [slides()] });
-    try {
-      expect(provision).not.toHaveBeenCalled();
-      const responses = await Promise.all([
-        app.post("/api/slides/decks", { body: {} }),
-        app.post("/api/slides/decks", { body: {} }),
-      ]);
-      for (const response of responses) {
-        expect(response.status).toBe(200);
-        expect(await response.json()).toEqual([{ id: "file-deck", title: "File storage" }]);
-      }
-      expect(provision).toHaveBeenCalledTimes(1);
-      const plugin = published.mock.contexts[0];
-      expect(plugin).toBeInstanceOf(SlidesPlugin);
-      if (!(plugin instanceof SlidesPlugin)) throw new Error("Missing native slides instance.");
-      const mcp = await plugin!.mastraMcpServer("authenticated-user");
-      expect(mcp?.url?.hostname).toBe("127.0.0.1");
-      expect(Number(mcp?.url?.port)).toBeGreaterThan(0);
-      expect(mcp?.url?.pathname).toBe(`${SLIDES_HOST_PATH}/mcp`);
-      expect(mcp?.protocolVersion).toBeUndefined();
-      expect(new Headers(mcp?.requestInit?.headers).get(SLIDES_USER_HEADER)).toBe(
-        "authenticated-user",
-      );
-      expect(provision).toHaveBeenCalledTimes(1);
-      const frame = await app.get(`${SLIDES_HOST_PATH}/editor?user=untrusted`, {
-        headers: {
-          "x-forwarded-user": "authenticated-user",
-          [SLIDES_USER_HEADER]: "untrusted",
-          authorization: "Bearer platform-credential",
-          cookie: "host-session=private",
-          "x-forwarded-access-token": "platform-obo",
-          "x-forwarded-host": "app.example",
-        },
-      });
-      expect(frame.status).toBe(200);
-      expect(await frame.json()).toEqual({
-        path: `${SLIDES_HOST_PATH}/editor`,
-        user: "authenticated-user",
-        oauthPresent: false,
-        cookiePresent: false,
-        forwardedPresent: false,
-        hostPresent: false,
-      });
-      const refused = await app.post(`${SLIDES_HOST_PATH}/api/actions/deck.list`, {
-        headers: { origin: "https://attacker.invalid" },
-        body: {},
-      });
-      expect(refused.status).toBe(403);
-    } finally {
-      await app.close();
-      provision.mockReset();
-      published.mockRestore();
-    }
+  it("sanitizes failed startup and retries after native exit", async () => {
+    const first = await runtime();
+    const next = await runtime();
+    start.mockRejectedValueOnce(new Error("private install path and credential"));
+    start.mockResolvedValueOnce(first.handle).mockResolvedValueOnce(next.handle);
+    const { app, plugin } = await appWith();
+    const failed = await app.post("/api/slides/decks", { body: {} });
+    expect(failed.status).toBe(503);
+    expect(await failed.text()).toBe("Slides service unavailable.");
+    expect((await app.post("/api/slides/decks", { body: {} })).status).toBe(200);
+    first.exited();
+    await first.handle.closed;
+    expect((await plugin.mastraMcpServer("alice"))?.url?.port).toBe(next.handle.url.port);
+    expect(start).toHaveBeenCalledTimes(3);
   });
-  it("rejects managed mode without a server to register its routes", async () => {
-    const { createTestApp } = await import("@databricks/appkit/testing");
-    const { slides } = await import("../index.ts");
-    await expect(
-      createTestApp({
-        server: false,
-        plugins: [slides({ sidecar: { cwd: process.cwd() } })],
-      }),
-    ).rejects.toThrow("Managed slides require a native server plugin.");
+
+  it("cancels native startup and closes a handle returned during shutdown", async () => {
+    const pending = Promise.withResolvers<SlidesServer>();
+    const entered = Promise.withResolvers<void>();
+    start.mockImplementation(async () => {
+      entered.resolve();
+      return pending.promise;
+    });
+    const { plugin } = await appWith();
+    const loading = plugin.mastraMcpServer(null);
+    const rejected = expect(loading).rejects.toThrow("unavailable");
+    await entered.promise;
+    const stopping = plugin.shutdown();
+    expect(start.mock.calls[0]?.[0]?.signal?.aborted).toBe(true);
+    const native = await runtime();
+    pending.resolve(native.handle);
+    await rejected;
+    await stopping;
+    expect(native.close).toHaveBeenCalledTimes(1);
   });
-  it("uses file storage without a native Lakebase plugin", async () => {
-    const { createTestApp } = await import("@databricks/appkit/testing");
-    const { slides } = await import("../index.ts");
-    const { fileURLToPath } = await import("node:url");
-    const app = await createTestApp({
-      plugins: [
-        slides({
-          sidecar: {
-            cwd: process.cwd(),
-            task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
-          },
-        }),
-      ],
+
+  it("ignores untyped overrides of host-controlled transport and credentials", async () => {
+    const native = await runtime();
+    start.mockResolvedValue(native.handle);
+    const { plugin } = await appWith({
+      runtime: {
+        options: {
+          port: 1234,
+          basePath: "/untrusted",
+          postgresConnectionUri: "postgresql://private",
+          postgresConnectionBearerToken: "private",
+          postgresConnectionBearerTokenFile: "/private/token",
+        } as never,
+      },
     });
-    try {
-      const response = await app.post("/api/slides/decks", { body: {} });
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual([{ id: "file-deck", title: "File storage" }]);
-      expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(404);
-    } finally {
-      await app.close();
-    }
+    await plugin.mastraMcpServer(null);
+    expect(start.mock.calls[0]?.[0]?.options).toMatchObject({
+      port: 0,
+      basePath: SLIDES_HOST_PATH,
+      postgresConnectionUri: undefined,
+      postgresConnectionEndpoint: undefined,
+      postgresConnectionBearerToken: undefined,
+      postgresConnectionBearerTokenFile: undefined,
+    });
   });
-  it("starts lazily after the broker listens and stops with the native app", async () => {
-    const { createTestApp } = await import("@databricks/appkit/testing");
-    const { getCallerContext, lakebase, runInCallerContext } = await import("@databricks/appkit");
-    const { slides } = await import("../index.ts");
-    const { fileURLToPath } = await import("node:url");
-    let providerCalls = 0;
-    let brokerRequested!: () => void;
-    const brokerStarted = new Promise<void>((resolve) => {
-      brokerRequested = resolve;
-    });
-    let releasePassword!: () => void;
-    const passwordReady = new Promise<void>((resolve) => {
-      releasePassword = resolve;
-    });
-    const published = vi.spyOn(SlidesPlugin.prototype, "clientConfig");
-    const preparing = Promise.withResolvers<void>();
+
+  it("prepares the stable schema before broker authorization and native startup", async () => {
     const prepared = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
     prepareSchema.mockImplementationOnce(async () => {
-      preparing.resolve();
+      entered.resolve();
       await prepared.promise;
     });
-    const app = await createTestApp({
-      env: {
-        DATABRICKS_HOST: "https://workspace.invalid",
-        DATABRICKS_WORKSPACE_ID: "test-workspace",
-        PGHOST: "lakebase.invalid",
-        PGDATABASE: "app-database",
-        LAKEBASE_ENDPOINT: "projects/test/branches/main/endpoints/test",
-        PGPORT: "5432",
-        PGSSLMODE: "require",
-      },
-      plugins: [
-        lakebase({
-          pool: {
-            host: "lakebase.invalid",
-            database: "app-database",
-            user: "app-identity",
-            port: 5432,
-            password: async () => {
-              providerCalls++;
-              brokerRequested();
-              await passwordReady;
-              return "app-only-password";
-            },
-          },
-        }),
-        slides({
-          sidecar: {
-            cwd: process.cwd(),
-            task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
-            postgresSchema: "presentation_storage",
-          },
-        }),
-      ],
+    start.mockImplementation(async (options) => (await runtime(options)).handle);
+    const { app, plugin, password } = await appWithLakebase({
+      runtime: { options: { postgresSchema: "presentation_storage" } },
     });
-    let serviceUrl: string | undefined;
-    let childPid: number | undefined;
-    try {
-      expect(providerCalls).toBe(0);
-      const plugin = published.mock.contexts[0];
-      if (!(plugin instanceof SlidesPlugin)) throw new Error("Missing native slides instance.");
-      let mcpReady = false;
-      const connection = runInCallerContext(
-        {
-          client: app.client,
-          principal: { type: "user", userId: "authenticated-user" },
-          workspaceId: Promise.resolve("test-workspace"),
-        },
-        async () => {
-          const config = await plugin.mastraMcpServer("authenticated-user");
-          expect(getCallerContext()?.principal.userId).toBe("authenticated-user");
-          mcpReady = true;
-          return config;
-        },
-      );
-      await preparing.promise;
-      expect(providerCalls).toBe(0);
-      expect(mcpReady).toBe(false);
-      expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(401);
-      expect(prepareSchema.mock.calls.at(-1)?.[1]).toEqual({ schema: "presentation_storage" });
-      prepared.resolve();
-      await Promise.race([brokerStarted, connection]);
-      // Discovery itself starts the service. It cannot return an endpoint
-      // while the child's credential acquisition and HTTP startup are blocked.
-      expect(mcpReady).toBe(false);
-      expect(providerCalls).toBe(1);
-      releasePassword();
-      const mcp = await connection;
-      expect(mcp?.url).toBeInstanceOf(URL);
-      expect((await fetch(slidesServiceHealthUrl(new URL(".", mcp!.url)))).status).toBe(204);
-      const responses = await Promise.all([
-        app.post("/api/slides/decks", { body: {} }),
-        app.post("/api/slides/decks", { body: {} }),
-      ]);
-      for (const response of responses) {
-        expect(response.status).toBe(200);
-        expect(await response.json()).toEqual([
-          { id: "app-deck", title: "lakebase.invalid/app-database/app-identity" },
-        ]);
-      }
-      expect(providerCalls).toBe(1);
-      serviceUrl = published.mock.results.find((result) => result.type === "return")?.value
-        .serviceUrl;
-      expect(serviceUrl).toBe(`${SLIDES_HOST_PATH}/`);
-      const serialized = JSON.stringify(published.mock.results.map((result) => result.value));
-      expect(serialized).not.toContain("app-only-password");
-      expect(serialized).not.toContain("bearerToken");
-      expect((await app.get("/api/slides/mcp")).status).toBe(200);
-      const frame = await app.get(`${SLIDES_HOST_PATH}/editor`);
-      childPid = Number(frame.headers.get("x-fixture-pid"));
-      expect(childPid).toBeGreaterThan(0);
-      expect(() => process.kill(childPid!, 0)).not.toThrow();
-    } finally {
-      prepared.resolve();
-      releasePassword();
-      await app.close();
-      published.mockRestore();
-    }
-    expect(() => process.kill(childPid!, 0)).toThrow();
+    cleanups.push(async () => prepared.resolve());
+    expect(start).not.toHaveBeenCalled();
+    const connection = runInCallerContext(
+      {
+        client: app.client,
+        principal: { type: "user", userId: "alice" },
+        workspaceId: Promise.resolve("test-workspace"),
+      },
+      async () => {
+        const result = await plugin.mastraMcpServer("alice");
+        expect(getCallerContext()?.principal.userId).toBe("alice");
+        return result;
+      },
+    );
+    await Promise.race([entered.promise, connection]);
+    expect(start).not.toHaveBeenCalled();
+    expect(password).not.toHaveBeenCalled();
+    expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(401);
+    expect(prepareSchema.mock.calls[0]?.[1]).toEqual({ schema: "presentation_storage" });
+    prepared.resolve();
+    expect((await connection)?.url).toBeInstanceOf(URL);
+    expect(password).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(plugin.clientConfig())).not.toMatch(/password|bearerToken/);
   });
-  it("does not mint a broker or start the child on failed schema preparation, and retries", async () => {
-    const { createTestApp } = await import("@databricks/appkit/testing");
-    const { lakebase } = await import("@databricks/appkit");
-    const { slides } = await import("../index.ts");
-    const { fileURLToPath } = await import("node:url");
-    const password = vi.fn(async () => "retry-password");
-    prepareSchema.mockRejectedValueOnce(new Error("permission denied"));
-    const app = await createTestApp({
-      env: {
-        DATABRICKS_HOST: "https://workspace.invalid",
-        PGHOST: "lakebase.invalid",
-        PGDATABASE: "app-database",
-        LAKEBASE_ENDPOINT: "projects/test/branches/main/endpoints/test",
-        PGPORT: "5432",
-        PGSSLMODE: "require",
-      },
-      plugins: [
-        lakebase({
-          pool: {
-            host: "lakebase.invalid",
-            database: "app-database",
-            user: "app-identity",
-            port: 5432,
-            password,
-          },
-        }),
-        slides({
-          sidecar: {
-            cwd: process.cwd(),
-            task: fileURLToPath(new URL("./fixtures/managed-slides.ts", import.meta.url)),
-          },
-        }),
-      ],
-    });
-    try {
-      expect((await app.post("/api/slides/decks", { body: {} })).status).toBe(503);
-      expect(password).not.toHaveBeenCalled();
-      expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(401);
-      const retry = await app.post("/api/slides/decks", { body: {} });
-      expect(retry.status).toBe(200);
-      expect(password).toHaveBeenCalledTimes(1);
-    } finally {
-      await app.close();
-    }
+
+  it("fails closed on schema preparation errors and retries without a credential fallback", async () => {
+    prepareSchema.mockRejectedValueOnce(new Error("private database detail"));
+    prepareSchema.mockResolvedValue(undefined);
+    start.mockImplementation(async (options) => (await runtime(options)).handle);
+    const { app, password } = await appWithLakebase();
+    const failed = await app.post("/api/slides/decks", { body: {} });
+    expect(failed.status).toBe(503);
+    expect(await failed.text()).toBe("Slides service unavailable.");
+    expect(prepareSchema).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    expect(password).not.toHaveBeenCalled();
+    expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(401);
+    expect((await app.post("/api/slides/decks", { body: {} })).status).toBe(200);
+    expect(prepareSchema).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(password).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires an AppKit server without starting the runtime", async () => {
+    await expect(createTestApp({ server: false, plugins: [slides()] })).rejects.toThrow(
+      "native server plugin",
+    );
+    expect(start).not.toHaveBeenCalled();
   });
 });

@@ -419,7 +419,11 @@ describe("parent signal forwarding", () => {
     const parent = nativeSpawn(
       process.execPath,
       [SIGNAL_FORWARDING_FIXTURE, "async-disabled", readyPath, signalPath],
-      { stdio: "ignore" },
+      {
+        stdio: "ignore",
+        // The disabled library hook must be tested independently of Bun's reaper.
+        env: { ...process.env, BUN_FEATURE_FLAG_NO_ORPHANS: "0" },
+      },
     );
     let state: SignalFixtureState | undefined;
     try {

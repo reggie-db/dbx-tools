@@ -45,9 +45,15 @@
  */
 
 import { ConfigurationError, type BasePluginConfig } from "@databricks/appkit";
-import { configUtils, text, ENV_ONLY, boolean, positiveNumber, positiveInt } from "@dbx-tools/core";
+import { configUtils } from "@dbx-tools/core";
 import { DEFAULT_FUZZY_THRESHOLD } from "@dbx-tools/model";
-import { parseRecord, trimToNull } from "@dbx-tools/shared-core";
+import {
+  optionFields,
+  parseList,
+  parseRecord,
+  positiveIntSchema,
+  positiveNumberSchema,
+} from "@dbx-tools/shared-core";
 import type { JSONSchema7 } from "json-schema";
 import { z } from "zod";
 import { parseAllowedUrls, toUrlAllowList, type UrlAllowList } from "./allowlist.ts";
@@ -111,115 +117,106 @@ export const DEFAULT_FETCH_MAX_LENGTH = 50_000;
 /** Default per-request network timeout (ms) for search + fetch. */
 export const DEFAULT_TIMEOUT_MS = 60_000;
 
+const NO_ENV = { env: [] as string[] };
+
 export const WebSearchPluginOptionsSchema = z
   .object({
     model: z
       .string()
+      .trim()
+      .min(1)
       .optional()
       .describe(
         "Web-search endpoint or family. Env: WEB_SEARCH_MODEL, then DATABRICKS_SERVING_ENDPOINT_NAME.",
-      ),
+      )
+      .meta({ env: [MODEL_ENV, SERVING_ENDPOINT_ENV] }),
     modelFallbacks: z
       .union([z.string(), z.array(z.string())])
       .optional()
       .describe(
         "Ordered model candidates, as a list or comma/space-separated string. Env: WEB_SEARCH_MODEL_FALLBACKS; default Gemini then GPT.",
-      ),
+      )
+      .meta({ env: "WEB_SEARCH_MODEL_FALLBACKS" }),
     webSearchTools: z
       .record(z.string(), z.unknown())
       .optional()
-      .describe("Provider request-fragment overrides. Env: WEB_SEARCH_TOOLS (JSON)."),
+      .describe(
+        "Provider request-fragment overrides, merged over WEB_SEARCH_TOOLS (JSON) per family.",
+      )
+      .meta(NO_ENV),
     modelFuzzyMatch: z
       .boolean()
-      .optional()
-      .describe("Fuzzy-match model names. Env: WEB_SEARCH_FUZZY; default true."),
-    modelFuzzyThreshold: z
-      .number()
-      .positive()
+      .default(true)
+      .describe("Fuzzy-match model names. Env: WEB_SEARCH_FUZZY.")
+      .meta({ env: "WEB_SEARCH_FUZZY" }),
+    modelFuzzyThreshold: positiveNumberSchema
       .max(1)
-      .optional()
-      .describe(
-        "Positive Fuse.js threshold up to 1. Env: WEB_SEARCH_FUZZY_THRESHOLD; default shared model threshold.",
-      ),
-    maxCitations: z
-      .number()
-      .int()
-      .positive()
-      .optional()
-      .describe("Positive citation cap. Env: WEB_SEARCH_MAX_CITATIONS; default 10."),
-    fetchMaxLength: z
-      .number()
-      .int()
-      .positive()
-      .optional()
-      .describe(
-        "Positive web-fetch character cap. Env: WEB_SEARCH_FETCH_MAX_LENGTH; default 50000.",
-      ),
-    timeoutMs: z
-      .number()
-      .int()
-      .positive()
-      .optional()
-      .describe(
-        "Positive network timeout in milliseconds. Env: WEB_SEARCH_TIMEOUT_MS; default 60000.",
-      ),
+      .default(DEFAULT_FUZZY_THRESHOLD)
+      .describe("Positive Fuse.js threshold up to 1. Env: WEB_SEARCH_FUZZY_THRESHOLD.")
+      .meta({ env: "WEB_SEARCH_FUZZY_THRESHOLD" }),
+    maxCitations: positiveIntSchema
+      .default(DEFAULT_MAX_CITATIONS)
+      .describe("Positive citation cap. Env: WEB_SEARCH_MAX_CITATIONS.")
+      .meta({ env: "WEB_SEARCH_MAX_CITATIONS" }),
+    fetchMaxLength: positiveIntSchema
+      .default(DEFAULT_FETCH_MAX_LENGTH)
+      .describe("Positive web-fetch character cap. Env: WEB_SEARCH_FETCH_MAX_LENGTH.")
+      .meta({ env: "WEB_SEARCH_FETCH_MAX_LENGTH" }),
+    timeoutMs: positiveIntSchema
+      .default(DEFAULT_TIMEOUT_MS)
+      .describe("Positive network timeout in milliseconds. Env: WEB_SEARCH_TIMEOUT_MS.")
+      .meta({ env: "WEB_SEARCH_TIMEOUT_MS" }),
     scrapeFallback: z
       .boolean()
-      .optional()
+      .default(true)
       .describe(
-        "Scrape DuckDuckGo if no native web-search model exists. Env: WEB_SEARCH_SCRAPE_FALLBACK; default true.",
-      ),
-    urlPolicy: UrlPolicyModeSchema.optional().describe(
-      "URL policy. Env: WEB_SEARCH_URL_POLICY; default allowlist when patterns are configured, otherwise unrestricted.",
-    ),
+        "Scrape DuckDuckGo if no native web-search model exists. Env: WEB_SEARCH_SCRAPE_FALLBACK.",
+      )
+      .meta({ env: "WEB_SEARCH_SCRAPE_FALLBACK" }),
+    urlPolicy: UrlPolicyModeSchema.optional()
+      .describe(
+        "URL policy. Env: WEB_SEARCH_URL_POLICY; default allowlist when patterns are configured, otherwise unrestricted.",
+      )
+      .meta({ env: "WEB_SEARCH_URL_POLICY" }),
     allowedUrls: z
       .union([z.string(), z.array(z.string())])
       .optional()
       .describe(
         "URL globs or hosts, as a list or comma/space-separated string. Env: WEB_SEARCH_ALLOWED_URLS; empty means unrestricted.",
-      ),
-    approval: ApprovalSchema.optional().describe(
-      "Approval policy shared by both tools unless overridden per tool. Default none.",
-    ),
+      )
+      .meta({ env: "WEB_SEARCH_ALLOWED_URLS" }),
+    approval: ApprovalSchema.optional()
+      .describe("Approval policy shared by both tools unless overridden per tool. Default none.")
+      .meta(NO_ENV),
   })
   .strip()
   .describe("Serialized web-search plugin options; unrelated AppKit configuration is ignored.");
 
 export type WebSearchPluginOptions = z.input<typeof WebSearchPluginOptionsSchema>;
 
+type ParsedWebSearchOptions = z.output<typeof WebSearchPluginOptionsSchema>;
+
 /** AppKit base settings plus schema-owned web-search options. */
 export type WebSearchPluginConfig = BasePluginConfig & WebSearchPluginOptions;
 
 /** Concrete, validated config the runtime + tools read. */
-export interface ResolvedWebSearchConfig
-  extends
-    Readonly<
-      Required<
-        Pick<
-          WebSearchPluginOptions,
-          | "webSearchTools"
-          | "maxCitations"
-          | "fetchMaxLength"
-          | "timeoutMs"
-          | "scrapeFallback"
-          | "urlPolicy"
-        >
-      >
-    >,
-    Pick<WebSearchPluginOptions, "model"> {
-  /** Where {@link model} came from, which decides whether an unsupported pin is fatal. */
-  modelSource: ModelSource;
-  /** Ordered fallback model candidates (Gemini, then GPT, then a floor). */
-  modelFallbacks: Readonly<Exclude<WebSearchPluginOptions["modelFallbacks"], string | undefined>>;
-  /** Whether to fuzzy-match loose model names. */
-  fuzzy: NonNullable<WebSearchPluginOptions["modelFuzzyMatch"]>;
-  /** Fuse.js fuzzy threshold. */
-  fuzzyThreshold: NonNullable<WebSearchPluginOptions["modelFuzzyThreshold"]>;
-  /** Compiled allow-list (permit-all under the `unrestricted` policy). */
-  allowList: UrlAllowList;
-  /** Default per-tool approval policy. */
-  approval: ApprovalPolicy;
-}
+export type ResolvedWebSearchConfig = Readonly<
+  Pick<ParsedWebSearchOptions, "model" | "maxCitations" | "fetchMaxLength" | "timeoutMs"> &
+    Required<Pick<ParsedWebSearchOptions, "webSearchTools" | "scrapeFallback" | "urlPolicy">> & {
+      /** Where `model` came from, which decides whether an unsupported pin is fatal. */
+      modelSource: ModelSource;
+      /** Ordered fallback model candidates. */
+      modelFallbacks: readonly string[];
+      /** Whether to fuzzy-match loose model names. */
+      fuzzy: ParsedWebSearchOptions["modelFuzzyMatch"];
+      /** Fuse.js fuzzy threshold. */
+      fuzzyThreshold: ParsedWebSearchOptions["modelFuzzyThreshold"];
+      /** Compiled allow-list (permit-all under the `unrestricted` policy). */
+      allowList: UrlAllowList;
+      /** Default per-tool approval policy. */
+      approval: ApprovalPolicy;
+    }
+>;
 
 /** JSON Schema published on the manifest's `config.schema`. */
 export const WEB_SEARCH_CONFIG_SCHEMA = z.toJSONSchema(WebSearchPluginOptionsSchema, {
@@ -233,7 +230,7 @@ export const WEB_SEARCH_CONFIG_SCHEMA = z.toJSONSchema(WebSearchPluginOptionsSch
  * silently leave the built-in tool specs in place, so it throws.
  */
 function parseToolsEnv(): Record<string, unknown> {
-  const raw = text("WEB_SEARCH_TOOLS", ENV_ONLY);
+  const raw = configUtils.text("WEB_SEARCH_TOOLS", configUtils.ENV_ONLY);
   if (raw === undefined) return {};
   const parsed = parseRecord(raw);
   if (!parsed) {
@@ -245,17 +242,15 @@ function parseToolsEnv(): Record<string, unknown> {
   return parsed;
 }
 
-/** Read the pinned endpoint id and record which source supplied it. */
-function resolveModelPin(config: WebSearchPluginConfig): { model?: string; source: ModelSource } {
-  const fromConfig = trimToNull(config.model);
-  if (fromConfig !== null) return { model: fromConfig, source: "config" };
-  const fromModelEnv = text(MODEL_ENV, ENV_ONLY);
-  if (fromModelEnv !== undefined) return { model: fromModelEnv, source: MODEL_ENV };
-  const fromResourceEnv = text(SERVING_ENDPOINT_ENV, ENV_ONLY);
-  if (fromResourceEnv !== undefined) {
-    return { model: fromResourceEnv, source: SERVING_ENDPOINT_ENV };
-  }
-  return { source: "none" };
+const MODEL_FIELD = optionFields(WebSearchPluginOptionsSchema).find(
+  (field) => field.key === "model",
+)!;
+
+/** Record which source supplied the pinned endpoint id. */
+function modelSource(input: WebSearchPluginConfig): ModelSource {
+  const pin = configUtils.resolveOptField(MODEL_FIELD, input.model, configUtils.ENV_ONLY);
+  if (pin === undefined) return "none";
+  return pin.source === "explicit" ? "config" : (pin.key as ModelSource);
 }
 
 /**
@@ -263,17 +258,10 @@ function resolveModelPin(config: WebSearchPluginConfig): { model?: string; sourc
  * contradicts the allow-list entries it was given.
  */
 function resolveUrlPolicy(
-  configured: UrlPolicyMode | undefined,
+  raw: UrlPolicyMode | undefined,
   patterns: readonly string[],
 ): UrlPolicyMode {
-  const raw = configured ?? text("WEB_SEARCH_URL_POLICY", ENV_ONLY);
   if (raw === undefined) return patterns.length > 0 ? "allowlist" : "unrestricted";
-  if (raw !== "allowlist" && raw !== "unrestricted") {
-    throw new ConfigurationError(
-      'urlPolicy must be "allowlist" or "unrestricted" (env: WEB_SEARCH_URL_POLICY)',
-      { context: { field: "urlPolicy", envVar: "WEB_SEARCH_URL_POLICY" } },
-    );
-  }
   if (raw === "allowlist" && patterns.length === 0) {
     throw new ConfigurationError(
       'urlPolicy "allowlist" needs at least one entry in allowedUrls (env: WEB_SEARCH_ALLOWED_URLS)',
@@ -312,49 +300,27 @@ export function toApprovalPolicy(gate: ApprovalGate | ApprovalPolicy | undefined
  * Resolve plugin config over environment defaults into the concrete
  * {@link ResolvedWebSearchConfig}. Which model is used stays lazy - it is
  * picked at call time against the live catalogue - but everything else is
- * settled here, and a contradiction (unparseable `WEB_SEARCH_TOOLS`, an
- * unknown URL policy, a policy that disagrees with its allow-list) throws a
+ * settled here. An invalid configured value, including an unknown URL
+ * policy, throws an error naming the field and its source; an unparseable
+ * `WEB_SEARCH_TOOLS` or a policy that disagrees with its allow-list throws a
  * {@link ConfigurationError} naming the field and the environment variable.
  */
 export function resolveWebSearchConfig(input: WebSearchPluginConfig = {}): ResolvedWebSearchConfig {
-  const config = WebSearchPluginOptionsSchema.parse(input);
-  const patterns = parseAllowedUrls(
-    config.allowedUrls ?? text("WEB_SEARCH_ALLOWED_URLS", ENV_ONLY),
-  );
+  const config = configUtils.resolveOpts(WebSearchPluginOptionsSchema, input, configUtils.ENV_ONLY);
+  const patterns = parseAllowedUrls(config.allowedUrls);
   const urlPolicy = resolveUrlPolicy(config.urlPolicy, patterns);
-  const { model, source } = resolveModelPin(config);
-  const fallbacks = configUtils.list(
-    config.modelFallbacks,
-    "WEB_SEARCH_MODEL_FALLBACKS",
-    undefined,
-    ENV_ONLY,
-  );
+  const fallbacks = parseList(config.modelFallbacks);
   return {
-    ...(model ? { model } : {}),
-    modelSource: source,
+    ...(config.model ? { model: config.model } : {}),
+    modelSource: modelSource(input),
     modelFallbacks: fallbacks.length > 0 ? fallbacks : DEFAULT_MODEL_FALLBACKS,
     webSearchTools: { ...parseToolsEnv(), ...(config.webSearchTools ?? {}) },
-    fuzzy: boolean(config.modelFuzzyMatch, "WEB_SEARCH_FUZZY", ENV_ONLY) ?? true,
-    fuzzyThreshold: positiveNumber(
-      config.modelFuzzyThreshold,
-      "WEB_SEARCH_FUZZY_THRESHOLD",
-      DEFAULT_FUZZY_THRESHOLD,
-      ENV_ONLY,
-    ),
-    maxCitations: positiveInt(
-      config.maxCitations,
-      "WEB_SEARCH_MAX_CITATIONS",
-      DEFAULT_MAX_CITATIONS,
-      ENV_ONLY,
-    ),
-    fetchMaxLength: positiveInt(
-      config.fetchMaxLength,
-      "WEB_SEARCH_FETCH_MAX_LENGTH",
-      DEFAULT_FETCH_MAX_LENGTH,
-      ENV_ONLY,
-    ),
-    timeoutMs: positiveInt(config.timeoutMs, "WEB_SEARCH_TIMEOUT_MS", DEFAULT_TIMEOUT_MS, ENV_ONLY),
-    scrapeFallback: boolean(config.scrapeFallback, "WEB_SEARCH_SCRAPE_FALLBACK", ENV_ONLY) ?? true,
+    fuzzy: config.modelFuzzyMatch,
+    fuzzyThreshold: config.modelFuzzyThreshold,
+    maxCitations: config.maxCitations,
+    fetchMaxLength: config.fetchMaxLength,
+    timeoutMs: config.timeoutMs,
+    scrapeFallback: config.scrapeFallback,
     urlPolicy,
     allowList: toUrlAllowList(urlPolicy === "allowlist" ? patterns : []),
     approval: toApprovalPolicy(config.approval),

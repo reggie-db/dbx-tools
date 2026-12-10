@@ -5,7 +5,7 @@
  */
 
 import type { BasePluginConfig } from "@databricks/appkit";
-import { projectUtils } from "@dbx-tools/core";
+import { configUtils, projectUtils } from "@dbx-tools/core";
 import { toSlugWithOptions } from "@dbx-tools/shared-core";
 import {
   GraphitiOptionsSchema,
@@ -37,6 +37,9 @@ const GraphitiMemoryOptionsSchema = GraphitiOptionsSchema.partial().describe(
   "Graphiti option overrides for the lazy fallback.",
 );
 
+/** Memory options are read only from explicit plugin configuration. */
+const NO_ENV = { env: [] as string[] };
+
 export const MemoryPluginOptionsSchema = z
   .object({
     databricks: z
@@ -44,17 +47,20 @@ export const MemoryPluginOptionsSchema = z
       .default("auto")
       .describe(
         "Databricks managed memory mode: auto falls back, true requires access, and false disables it.",
-      ),
+      )
+      .meta(NO_ENV),
     graphiti: z
       .union([z.boolean(), GraphitiMemoryOptionsSchema])
       .default(true)
-      .describe("Lazy Graphiti fallback configuration, enabled by default."),
+      .describe("Lazy Graphiti fallback configuration, enabled by default.")
+      .meta(NO_ENV),
     saveTurns: z
       .union([z.literal("auto"), z.boolean()])
       .default("auto")
       .describe(
         "Completed-turn saving mode: auto mirrors only through an already-running Graphiti fallback, true may start Graphiti and requires attachment, and false disables it.",
-      ),
+      )
+      .meta(NO_ENV),
   })
   .strict()
   .describe("AppKit memory plugin options.");
@@ -80,15 +86,11 @@ export interface ResolvedMemoryPluginConfig extends Readonly<
 /** JSON Schema published through the AppKit memory plugin manifest. */
 export const MEMORY_CONFIG_SCHEMA = z.toJSONSchema(MemoryPluginOptionsSchema) as JSONSchema7;
 
-/** Resolve plugin defaults without parsing unrelated AppKit base fields. */
+/** Resolve plugin defaults; unrelated AppKit base fields are outside the schema and ignored. */
 export function resolveMemoryPluginConfig(
   config: MemoryPluginConfig = {},
 ): ResolvedMemoryPluginConfig {
-  const parsed = MemoryPluginOptionsSchema.parse({
-    databricks: config.databricks,
-    graphiti: config.graphiti,
-    saveTurns: config.saveTurns,
-  });
+  const parsed = configUtils.resolveOpts(MemoryPluginOptionsSchema, config);
   if (parsed.databricks === false && parsed.graphiti === false) {
     throw new Error("AppKit memory requires at least one enabled backend");
   }
@@ -108,6 +110,8 @@ export function resolveMemoryPluginConfig(
                   ? parsed.databricks.mode
                   : "auto",
           },
+    // Graphiti keeps only explicitly supplied overrides; the parsed value would
+    // also carry every schema default.
     graphiti:
       config.graphiti === false
         ? false

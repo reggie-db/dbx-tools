@@ -10,22 +10,18 @@
 
 import { basename, extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  configUtils,
-  type ConfigOptions,
-  environmentKeys,
-  list,
-  boolean,
-  text,
-} from "@dbx-tools/core";
+import { configUtils, type ConfigOptions } from "@dbx-tools/core";
 import {
   isRecord,
   formatListenAddress,
   type ListenAddress,
+  type OptionField,
+  type OptionFieldMeta,
+  optionFields,
   toSlug,
   tokenize,
 } from "@dbx-tools/shared-core";
-import { Command, Option } from "commander";
+import { Command, Option, type OptionValueSource } from "commander";
 
 /** Layered config lookup used to resolve argument values and help defaults. */
 export type CliArgsOptions = ConfigOptions;
@@ -37,43 +33,18 @@ export interface ModuleArgsOptions extends Omit<CliArgsOptions, "prefix"> {
 }
 
 /** CLI metadata read from a field's Zod `.meta()` value. */
-export interface CliArgMeta {
-  /** Exact environment name or ordered aliases used instead of field-name derivation. */
-  readonly env?: string | readonly string[];
-  /** Set false to resolve the field from config without generating a Commander flag. */
-  readonly flag?: boolean;
-  /** Set false to hide defaults and defer layered configuration loading until parsing. */
-  readonly helpDefault?: boolean;
-  /** One-character short flag without a dash, or false to disable automatic generation. */
-  readonly short?: string | false;
-}
+export type CliArgMeta = OptionFieldMeta;
 
 /** Structural Zod object contract that remains compatible across Zod v4 minors. */
 export interface CliObjectSchema<
   TOutput extends Readonly<Record<string, unknown>> = Readonly<Record<string, unknown>>,
 > {
   parse(value: unknown): TOutput;
-  toJSONSchema(): unknown;
+  toJSONSchema(params?: { io?: "input" | "output"; unrepresentable?: "throw" | "any" }): unknown;
 }
 
 /** Zod defaults or concrete option values serialized by {@link serializeArgs}. */
 export type ArgumentSource = CliObjectSchema | Readonly<Record<string, unknown>>;
-
-interface JsonField extends CliArgMeta {
-  type?: string;
-  description?: string;
-  default?: unknown;
-  enum?: unknown[];
-  const?: unknown;
-}
-
-interface Field extends CliArgMeta {
-  key: string;
-  description: string;
-  type?: string;
-  choices?: string[];
-  fallback?: unknown;
-}
 
 const boundOptions = new WeakMap<Command, CliArgsOptions>();
 
@@ -88,17 +59,19 @@ export function addArgs<TSchema extends CliObjectSchema>(
   const shortFlags = fieldShortFlags(schemaFields);
   for (const field of schemaFields) {
     if (field.flag === false) continue;
-    const envKeys = fieldEnvKeys(field);
-    const envName = envArgName(field, envKeys, options);
+    const envName = envArgName(field, options);
     const flags = argFlags(field, shortFlags.get(field.key));
-    const sourced = field.helpDefault === false ? undefined : configValue(field, envKeys, options);
-    const fallback = sourced ?? field.fallback;
+    const sourced =
+      field.helpDefault === false
+        ? undefined
+        : configUtils.resolveOptField(field, undefined, options)?.value;
+    const fallback = sourced ?? field.default;
     const option = new Option(flags, field.description);
     Object.defineProperty(option, "schemaHelpDefault", {
-      value: field.helpDefault === false ? undefined : field.fallback,
+      value: field.helpDefault === false ? undefined : field.default,
     });
     if (envName) option.env(envName);
-    if (field.choices && field.choices.length > 0) option.choices(field.choices);
+    if (field.choices && field.choices.length > 0) option.choices([...field.choices]);
     if (fallback !== undefined && field.helpDefault !== false) {
       const address = listenAddress(fallback);
       option.default(fallback, address ? formatListenAddress(address) : undefined);
@@ -126,14 +99,32 @@ export function parseArgs<TSchema extends CliObjectSchema>(
 ): ReturnType<TSchema["parse"]> {
   const values: Record<string, unknown> = {};
   for (const field of fields(schema)) {
-    if (command.getOptionValueSource(field.key) === "cli") {
-      values[field.key] = command.getOptionValue(field.key);
-      continue;
-    }
-    const sourced = configValue(field, fieldEnvKeys(field), options);
-    if (sourced !== undefined) values[field.key] = sourced;
+    const explicit =
+      command.getOptionValueSource(field.key) === "cli"
+        ? command.getOptionValue(field.key)
+        : undefined;
+    const resolved = configUtils.resolveOptField(field, explicit, options);
+    if (resolved !== undefined) values[field.key] = resolved.value;
   }
   return schema.parse(values) as ReturnType<TSchema["parse"]>;
+}
+
+/**
+ * Values whose Commander source is one of `sources`, keyed by option attribute
+ * name. Pass parsed `values` to return schema-validated values instead of raw
+ * Commander values.
+ */
+export function explicitArgs(
+  command: Command,
+  values: Readonly<Record<string, unknown>> = command.opts(),
+  sources: readonly OptionValueSource[] = ["cli"],
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).filter(([key]) => {
+      const source = command.getOptionValueSource(key);
+      return source !== undefined && sources.includes(source);
+    }),
+  );
 }
 
 /** Parse a standalone argv array through Commander and an owning Zod schema. */
@@ -187,31 +178,12 @@ export function serializeArgs(source: ArgumentSource): string[] {
   return Object.entries(source).flatMap(([key, value]) => valueArguments(key, value));
 }
 
-function fields(schema: CliObjectSchema): Field[] {
-  const document = schema.toJSONSchema();
-  const properties = isRecord(document) ? document.properties : undefined;
-  if (!isRecord(properties)) {
-    throw new TypeError("Zod Commander binding requires a z.object() schema");
+function fields(schema: CliObjectSchema): readonly OptionField[] {
+  try {
+    return optionFields(schema);
+  } catch (error) {
+    throw new TypeError("Zod Commander binding requires a z.object() schema", { cause: error });
   }
-  return Object.entries(properties).map(([key, value]) => {
-    if (!isRecord(value)) {
-      throw new TypeError(`Cannot bind CLI argument "${key}"`);
-    }
-    const json = value as JsonField;
-    const choices =
-      json.enum?.map(String) ?? (json.const === undefined ? undefined : [String(json.const)]);
-    return {
-      key,
-      description: typeof json.description === "string" ? json.description : "",
-      type: json.type,
-      choices,
-      fallback: json.default,
-      env: json.env,
-      flag: json.flag,
-      helpDefault: json.helpDefault,
-      short: json.short,
-    };
-  });
 }
 
 function moduleName(moduleUrl: string): string {
@@ -230,14 +202,14 @@ function isCliObjectSchema(value: ArgumentSource): value is CliObjectSchema {
   return typeof value.parse === "function" && typeof value.toJSONSchema === "function";
 }
 
-function argFlags(field: Field, short: string | undefined): string {
+function argFlags(field: OptionField, short: string | undefined): string {
   const long = `--${toSlug(field.key)}`;
   const value = field.type === "boolean" ? "" : " <value>";
   if (short) return `-${short}, ${long}${value}`;
   return `${long}${value}`;
 }
 
-function fieldShortFlags(fields: readonly Field[]): ReadonlyMap<string, string> {
+function fieldShortFlags(fields: readonly OptionField[]): ReadonlyMap<string, string> {
   const result = new Map<string, string>();
   const reserved = new Map<string, string>([["h", "help"]]);
   for (const field of fields) {
@@ -253,7 +225,7 @@ function fieldShortFlags(fields: readonly Field[]): ReadonlyMap<string, string> 
     reserved.set(short, field.key);
     result.set(field.key, short);
   }
-  const candidates = new Map<string, Field[]>();
+  const candidates = new Map<string, OptionField[]>();
   for (const field of fields) {
     if (field.short !== undefined) continue;
     const short = [...tokenize(field.key)][0]?.[0]?.toLowerCase();
@@ -268,34 +240,10 @@ function fieldShortFlags(fields: readonly Field[]): ReadonlyMap<string, string> 
   return result;
 }
 
-function fieldEnvKeys(field: Field): readonly string[] {
-  if (typeof field.env === "string") return [field.env];
-  if (Array.isArray(field.env)) return [...field.env];
-  return environmentKeys(field.key);
-}
-
-function envArgName(field: Field, envKeys: readonly string[], options: CliArgsOptions): string {
-  if (field.env !== undefined) return envKeys[0] ?? "";
-  const canonical =
-    envKeys.find((key) => /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(key)) ??
-    envKeys.find((key) => key === key.toUpperCase() && /[A-Z]/.test(key)) ??
-    envKeys.at(-1) ??
-    "";
+function envArgName(field: OptionField, options: CliArgsOptions): string {
+  if (field.explicitEnv) return field.envName;
   // Help shows the unscoped name; configUtils still reads DBX_TOOLS_ aliases.
-  return configUtils.name(canonical, { ...options, scope: [] });
-}
-
-function configValue(
-  field: Field,
-  envKeys: string | readonly string[],
-  options: CliArgsOptions,
-): unknown {
-  if (field.type === "array") {
-    const values = list(undefined, envKeys, undefined, options);
-    return values.length > 0 ? values : undefined;
-  }
-  if (field.type === "boolean") return boolean(undefined, envKeys, options);
-  return text(envKeys, options);
+  return configUtils.name(field.envName, { ...options, scope: [] });
 }
 
 function valueArguments(key: string, value: unknown): string[] {

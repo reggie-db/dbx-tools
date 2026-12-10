@@ -7,14 +7,12 @@
  */
 import { randomBytes } from "node:crypto";
 import { CacheManager } from "@databricks/appkit";
-import { configUtils, text } from "@dbx-tools/core";
-import { log, toError } from "@dbx-tools/shared-core";
+import { log } from "@dbx-tools/shared-core";
 import {
   KEY_TTL_SECONDS,
-  resolveSessionCutoff,
+  resolveSigningKey,
   SIGNING_KEY_BYTES,
   SigningKeyRecordSchema,
-  TUNNEL_CONFIG,
   type SigningKey,
 } from "@dbx-tools/tunnel";
 import { z } from "zod";
@@ -80,22 +78,7 @@ let pending: Promise<SigningKey> | undefined;
  * delivered to an allow-listed address.
  */
 export function signingKey(configuredCutoff?: string | number | Date): Promise<SigningKey> {
-  pending ??= (async () => {
-    const cutoffMs = resolveSessionCutoff(configuredCutoff);
-    const configured = text("TUNNEL_AUTH_JWT_SECRET", TUNNEL_CONFIG);
-    if (configured) {
-      return { key: new TextEncoder().encode(configured), cutoffMs };
-    }
-    try {
-      return { key: await loadFromCache(cutoffMs), cutoffMs };
-    } catch (error) {
-      logger.warn(
-        `no ${configUtils.name("TUNNEL_AUTH_JWT_SECRET", TUNNEL_CONFIG)} and the cache is unavailable - using an ephemeral per-process key; sessions will not survive a restart`,
-        { error: toError(error) },
-      );
-      return { key: new Uint8Array(randomBytes(SIGNING_KEY_BYTES)), cutoffMs };
-    }
-  })();
+  pending ??= resolveSigningKey(configuredCutoff, { load: loadFromCache, ephemeralOnError: true });
   return pending;
 }
 

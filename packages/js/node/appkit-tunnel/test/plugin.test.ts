@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { mkdtemp, rm, stat } from "node:fs/promises";
+import { createServer as createHttpServer, get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,8 +14,163 @@ import {
 import { configUtils } from "@dbx-tools/core";
 import type { Request, Response } from "express";
 import { SignJWT } from "jose";
-import { describe, it, vi } from "vitest";
+import { createServer as createViteServer, resolveConfig } from "vite";
+import { afterEach, beforeEach, describe, it, vi } from "vitest";
 import { authGate } from "../index.ts";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("published authGate Vite registration", () => {
+  beforeEach(() => {
+    vi.stubEnv("DBX_TOOLS_CONFIG_DOTENV", "false");
+    vi.stubEnv("DBX_TOOLS_CONFIG_BUNDLE", "false");
+    vi.stubEnv("TUNNEL_PUBLIC_DOMAIN", undefined);
+    vi.stubEnv("TUNNEL_FRP_PUBLIC_DOMAIN", undefined);
+  });
+
+  it("adds normalized configured hosts without replacing the application's hosts", async () => {
+    const plugin = createTestPlugin(authGate, {
+      publicDomain: "https://primary.tunnels.example.com:8443",
+      publicDomains: ["extra.tunnels.example.com", "primary.tunnels.example.com"],
+    });
+    const config = await resolveConfig(
+      {
+        configFile: false,
+        plugins: plugin.vitePlugins(),
+        server: { allowedHosts: ["existing.example.com"] },
+      },
+      "serve",
+    );
+    assert.ok(Array.isArray(config.server.allowedHosts));
+    assert.deepEqual(config.server.allowedHosts.slice(0, 3), [
+      "existing.example.com",
+      "primary.tunnels.example.com",
+      "extra.tunnels.example.com",
+    ]);
+    assert.equal(
+      config.server.allowedHosts.filter((host) => host === "primary.tunnels.example.com").length,
+      1,
+    );
+  });
+
+  it("resolves the public host from the environment when Vite starts", async () => {
+    const plugin = createTestPlugin(authGate);
+    const plugins = plugin.vitePlugins();
+    vi.stubEnv("TUNNEL_PUBLIC_DOMAIN", "environment.tunnels.example.com");
+    const config = await resolveConfig({ configFile: false, plugins }, "serve");
+    assert.ok(Array.isArray(config.server.allowedHosts));
+    assert.ok(config.server.allowedHosts.includes("environment.tunnels.example.com"));
+  });
+
+  it("preserves the existing allowlist when no tunnel domain is configured", async () => {
+    const plugin = createTestPlugin(authGate);
+    const config = await resolveConfig(
+      {
+        configFile: false,
+        plugins: plugin.vitePlugins(),
+        server: { allowedHosts: ["existing.example.com"] },
+      },
+      "serve",
+    );
+    assert.deepEqual(config.server.allowedHosts, ["existing.example.com"]);
+  });
+
+  it("adds the configured FRP public host", async () => {
+    vi.stubEnv("TUNNEL_FRP_PUBLIC_DOMAIN", "frp.example.com");
+    const plugin = createTestPlugin(authGate);
+    const config = await resolveConfig(
+      { configFile: false, plugins: plugin.vitePlugins() },
+      "serve",
+    );
+    assert.ok(Array.isArray(config.server.allowedHosts));
+    assert.ok(config.server.allowedHosts.includes("frp.example.com"));
+  });
+
+  it("preserves an application's explicitly unrestricted host policy", async () => {
+    const plugin = createTestPlugin(authGate, { publicDomain: "tunnels.example.com" });
+    const config = await resolveConfig(
+      { configFile: false, plugins: plugin.vitePlugins(), server: { allowedHosts: true } },
+      "serve",
+    );
+    assert.equal(config.server.allowedHosts, true);
+  });
+
+  it("does not add development tunnel hosts to standalone builds", async () => {
+    const plugin = createTestPlugin(authGate, { publicDomain: "tunnels.example.com" });
+    const config = await resolveConfig(
+      {
+        configFile: false,
+        plugins: plugin.vitePlugins(),
+        server: { allowedHosts: ["existing.example.com"] },
+      },
+      "build",
+    );
+    assert.ok(Array.isArray(config.server.allowedHosts));
+    assert.ok(!config.server.allowedHosts.includes("tunnels.example.com"));
+    assert.ok(config.server.allowedHosts.includes("existing.example.com"));
+  });
+
+  it("allows configured hosts through native Vite middleware while rejecting unknown hosts", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "plugin-vite-hosts-"));
+    const plugin = createTestPlugin(authGate, {
+      publicDomain: "primary.tunnels.example.com",
+      publicDomains: ["extra.tunnels.example.com"],
+    });
+    const vite = await createViteServer({
+      root: directory,
+      configFile: false,
+      appType: "custom",
+      plugins: plugin.vitePlugins(),
+      logLevel: "silent",
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        watch: null,
+        allowedHosts: ["existing.example.com"],
+      },
+    });
+    const server = createHttpServer((request, response) => {
+      vite.middlewares(request, response, () => {
+        response.statusCode = 200;
+        response.end("accepted");
+      });
+    });
+    try {
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      const request = (host: string) =>
+        new Promise<number>((resolve, reject) => {
+          get(
+            {
+              host: "127.0.0.1",
+              port: address.port,
+              path: "/host-check",
+              headers: { host },
+              agent: false,
+            },
+            (response) => {
+              response.resume();
+              response.once("end", () => resolve(response.statusCode ?? 0));
+            },
+          ).on("error", reject);
+        });
+      assert.equal(await request("primary.tunnels.example.com"), 200);
+      assert.equal(await request("extra.tunnels.example.com"), 200);
+      assert.equal(await request("existing.example.com"), 200);
+      assert.equal(await request("unknown.example.com"), 403);
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+      await vite.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("published authGate JWT configuration", () => {
   it("rejects a malformed key during plugin setup before creating storage", async () => {

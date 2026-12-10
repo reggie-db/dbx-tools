@@ -102,7 +102,7 @@ function parseTarget(target: string): ParsedProvisionTarget {
 export function resolveLakebaseProvisionTargets(
   configured?: readonly string[],
 ): LakebaseProvisionTarget[] {
-  const environment = configUtils.list(undefined, LAKEBASE_PROVISION_TARGETS_CONFIG_KEY);
+  const environment = parseList(configUtils.text(LAKEBASE_PROVISION_TARGETS_CONFIG_KEY));
   const normalized = [
     ...DEFAULT_LAKEBASE_PROVISION_TARGETS,
     ...parseList(configured),

@@ -7,7 +7,7 @@
  * @module
  */
 
-import { addArgs, parseArgs, type CliObjectSchema } from "@dbx-tools/cli-args";
+import { addArgs, explicitArgs, parseArgs, type CliObjectSchema } from "@dbx-tools/cli-args";
 import { spawn } from "@dbx-tools/core";
 import { Command } from "commander";
 
@@ -100,13 +100,7 @@ export function buildServiceCommand(
         );
       }
     }
-    const overrides = Object.fromEntries(
-      reinstall.options
-        .map((option) => option.attributeName())
-        .filter((key) => reinstall.getOptionValueSource(key) === "cli")
-        .map((key) => [key, reinstall.getOptionValue(key)]),
-    );
-    await service().reinstall(CliServiceReinstallOptionsSchema.parse(overrides));
+    await service().reinstall(CliServiceReinstallOptionsSchema.parse(explicitArgs(reinstall)));
   });
 
   command

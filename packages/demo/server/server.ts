@@ -1,7 +1,6 @@
 import { genie, lakebase, server } from "@databricks/appkit";
 import { aiSearch } from "@databricks/appkit/beta";
 import { bootTrace, createApp, configureNativeHttpTelemetry, filesCache } from "@dbx-tools/appkit";
-import { slidesSkillMounts } from "@dbx-tools/appkit-slides";
 import { generator } from "@dbx-tools/appkit-generator";
 import {
   AppKitLakeboxPlugin,
@@ -20,7 +19,7 @@ import {
 import { memory } from "@dbx-tools/appkit-memory";
 import { authGate, tunnelInterceptor } from "@dbx-tools/appkit-tunnel";
 import { webSearch } from "@dbx-tools/appkit-web-search";
-import { boolean, ENV_ONLY, string } from "@dbx-tools/core";
+import { configUtils } from "@dbx-tools/core";
 import { email, emailTool } from "@dbx-tools/email";
 import { postgresConnectionOptions } from "@dbx-tools/postgres";
 import { lakebaseAiSearch, search } from "@dbx-tools/search";
@@ -164,12 +163,36 @@ const SEARCH_DOCUMENTS = [
     url: "https://dbx.tools/guides/memory-search-and-actions/",
   },
 ];
-const mastraStorage = boolean(undefined, "MASTRA_STORAGE", ENV_ONLY) ?? true;
-const mastraMemory = boolean(undefined, "MASTRA_MEMORY", ENV_ONLY) ?? false;
-const mastraBackgroundTurns = boolean(undefined, "MASTRA_BACKGROUND_TURNS", ENV_ONLY) ?? true;
-const databricksMemoryEnabled = boolean(undefined, "MANAGED_MEMORY", {
-  sources: "env",
-});
+const DemoEnvironmentSchema = z
+  .object({
+    mastraStorage: z.boolean().default(true).meta({ env: "MASTRA_STORAGE" }),
+    mastraMemory: z.boolean().default(false).meta({ env: "MASTRA_MEMORY" }),
+    mastraBackgroundTurns: z.boolean().default(true).meta({ env: "MASTRA_BACKGROUND_TURNS" }),
+    managedMemory: z
+      .boolean()
+      .optional()
+      .meta({ env: ["DBX_TOOLS_MANAGED_MEMORY", "MANAGED_MEMORY"] }),
+    graphitiEnabled: z.boolean().default(true).meta({ env: "GRAPHITI_ENABLED" }),
+    memorySaveTurns: z.boolean().optional().meta({ env: "MEMORY_SAVE_TURNS" }),
+    busEnabled: z.boolean().default(true).meta({ env: "BUS_ENABLED" }),
+    appkitBodyLimit: z
+      .string()
+      .trim()
+      .min(1)
+      .default("100mb")
+      .meta({ env: ["DBX_TOOLS_APPKIT_BODY_LIMIT", "APPKIT_BODY_LIMIT"] }),
+  })
+  .describe("Demo feature switches read from the process environment.");
+const {
+  mastraStorage,
+  mastraMemory,
+  mastraBackgroundTurns,
+  managedMemory: databricksMemoryEnabled,
+  graphitiEnabled,
+  memorySaveTurns,
+  busEnabled,
+  appkitBodyLimit,
+} = configUtils.resolveOpts(DemoEnvironmentSchema, null, configUtils.ENV_ONLY);
 const databricksMemoryStore = process.env.DATABRICKS_AGENT_MEMORY_STORE_ID?.trim();
 const databricksMemory =
   databricksMemoryEnabled === false
@@ -180,10 +203,6 @@ const databricksMemory =
           mode: databricksMemoryEnabled === true ? ("required" as const) : ("auto" as const),
         }
       : (databricksMemoryEnabled ?? "auto");
-const graphitiEnabled = boolean(undefined, "GRAPHITI_ENABLED", ENV_ONLY) ?? true;
-const memorySaveTurns = boolean(undefined, "MEMORY_SAVE_TURNS", ENV_ONLY);
-const busEnabled = boolean(undefined, "BUS_ENABLED", ENV_ONLY) ?? true;
-const appkitBodyLimit = string(undefined, "APPKIT_BODY_LIMIT", { sources: "env" }) ?? "100mb";
 const lakeboxRuntime = new LakeboxRuntime(resolveLakeboxPluginConfig());
 
 // AppKit demo wiring for `@dbx-tools/appkit-mastra`.
@@ -274,9 +293,9 @@ function buildSupportDefinition(
     "about the data the space covers. Reserve direct (no-tool)",
     "answers for pure meta-questions about your own behaviour or",
     "the conversation itself.",
-    "For slides or presentation requests, activate the `dbx-tools-slides` skill",
-    "and use its references with the native slides tools. Do not guess another skill",
-    "name or assume decks must be uploaded or in workspace files.",
+    "For slides or presentation requests, discover native skills with `mcp_list_skills`",
+    "and load the slides authoring entrypoint and relevant references with `mcp_read_skill`.",
+    "Use the native slides tools; do not assume decks must be uploaded or in workspace files.",
     "Durable memory tools are also available. Use them when the user",
     "asks to save or retrieve durable knowledge and preferences.",
     "For branding, use list_brands and get_brand to reuse saved packages;",
@@ -403,7 +422,6 @@ const mastraPlugin = mastra({
   workspaceSkills: false,
   skillTools: { search: false },
   remoteSkills: "aitools",
-  localSkillMounts: slidesSkillMounts(),
 });
 const slidesDemo = createSlidesDemoComposition();
 

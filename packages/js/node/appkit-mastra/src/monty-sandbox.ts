@@ -10,8 +10,8 @@
  */
 
 import { availableParallelism } from "node:os";
-import { boolean } from "@dbx-tools/core";
-import { log, toError, errorMessage, memoize } from "@dbx-tools/shared-core";
+import { configUtils } from "@dbx-tools/core";
+import { log, toError, errorMessage, memoize, toBoolean } from "@dbx-tools/shared-core";
 import {
   MastraSandbox,
   type CommandResult,
@@ -47,7 +47,7 @@ export function montyMaxProcesses(parallelism: number = availableParallelism()):
 
 const montyContext = memoize(async (): Promise<MontyContext> => {
   const errors: Error[] = [];
-  const targets = boolean(undefined, "MONTY_FORCE_WASM")
+  const targets = toBoolean(configUtils.text("MONTY_FORCE_WASM"))
     ? [WASM_MONTY_TARGET]
     : [NATIVE_MONTY_TARGET, WASM_MONTY_TARGET];
   for (const target of targets) {

@@ -12,7 +12,7 @@ import { DatabricksModelRegistry, codexModelSlug } from "@dbx-tools/appkit-model
 import * as auth from "@dbx-tools/auth";
 import { resolveServicePackageBin } from "@dbx-tools/cli-service";
 import { configUtils, type BinContext } from "@dbx-tools/core";
-import { log } from "@dbx-tools/shared-core";
+import { formatListenAddress, log } from "@dbx-tools/shared-core";
 import type { ModelClass } from "@dbx-tools/shared-model";
 import concurrently from "concurrently";
 import getPort from "get-port";
@@ -25,6 +25,7 @@ import {
   type GenieCodeRunnerOptions,
 } from "./options.ts";
 import { RUNNER_OPTIONS_KEY } from "./runner.ts";
+import { listenClientUrl } from "../_listen-url.ts";
 
 const logger = log.logger("genie-code");
 
@@ -133,10 +134,11 @@ export async function prepareGenieCodeRuntime(
     modelClass: options.modelClass,
     model,
   });
-  const urlHost = host.includes(":") ? `[${host}]` : host;
-  const gatewayBaseUrl = `http://${urlHost}:${gatewayPort}/v1`;
-  const gatewayHealthUrl = `http://${urlHost}:${gatewayPort}/api/healthz`;
-  const gatewayListen = `tcp://${urlHost}:${gatewayPort}`;
+  const gateway = { scheme: "tcp", host, port: gatewayPort } as const;
+  const gatewayUrl = listenClientUrl(gateway);
+  const gatewayBaseUrl = `${gatewayUrl}/v1`;
+  const gatewayHealthUrl = `${gatewayUrl}/api/healthz`;
+  const gatewayListen = formatListenAddress(gateway);
   const bearerToken = dependencies.token();
   const home = await dependencies.writeConfig({
     bearerToken,
@@ -183,7 +185,6 @@ export async function runGenieCode(input: RunGenieCodeOptions = {}): Promise<voi
     home: prepared.home.home,
     gatewayHealthUrl: prepared.gatewayHealthUrl,
     bearerToken: prepared.bearerToken,
-    startupTimeoutMs: 60_000,
   };
   const { result } = dependencies.supervise(
     [

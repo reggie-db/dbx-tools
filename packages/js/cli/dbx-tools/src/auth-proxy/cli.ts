@@ -18,13 +18,13 @@ import {
   DatabricksFetchOptionsSchema,
   createDatabricksFetchRuntime,
   decideTarget,
-  loadOrCreateBearerTokenFile,
+  resolveBearerToken,
   resolveDatabricksFetchOptions,
   verifyUpstreams,
   type VerificationResult,
 } from "@dbx-tools/auth-fetch";
 import { startAuthProxyServer } from "@dbx-tools/auth-fetch/server";
-import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
+import { addArgs, explicitArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,
   type CliServiceCliDependencies,
@@ -32,11 +32,11 @@ import {
   type CliServiceInstallOptions,
   defineService,
 } from "@dbx-tools/cli-service";
-import { formatListenAddress } from "@dbx-tools/shared-core";
 import { Command } from "commander";
 
 import { PACKAGE_VERSION } from "../../index.ts";
-import { databricksServiceAuthCommand } from "../service-auth.ts";
+import { listenClientUrl } from "../_listen-url.ts";
+import { databricksServiceAuth } from "../service-auth.ts";
 
 /** Injectable boundaries for CLI tests and embedding. */
 export interface AuthProxyCliDependencies {
@@ -54,7 +54,11 @@ const DEFAULT_DEPENDENCIES: AuthProxyCliDependencies = {
 };
 
 /** CLI-only fields that never reach the runtime options. */
-const CLI_ONLY = new Set(["config", "bearerTokenFile"]);
+const CLI_ONLY = new Set(
+  Object.keys(AuthProxyCliOptionsSchema.shape).filter(
+    (key) => !(key in DatabricksFetchOptionsSchema.shape),
+  ),
+);
 
 /** Build the foreground and service auth-proxy commands without starting a server. */
 export function buildProgram(
@@ -75,7 +79,13 @@ export function buildProgram(
       {
         definition: authProxyServiceDefinition(),
         configure: (serviceOptions) =>
-          authProxyServiceDefinition(explicitOptions(program), serviceOptions),
+          authProxyServiceDefinition(
+            explicitArgs(program, parseArgs(program, AuthProxyCliOptionsSchema), [
+              "cli",
+              "env",
+            ]) as Partial<AuthProxyCliOptions>,
+            serviceOptions,
+          ),
       },
       dependencies.service,
     ),
@@ -99,17 +109,15 @@ export function authProxyServiceDefinition(
     ...(config ? { config: resolve(config) } : {}),
     ...(bearerTokenFile ? { bearerTokenFile: resolve(bearerTokenFile) } : {}),
   };
-  const waitForAuth = serviceOptions.waitForAuth ?? "auto";
   return defineService(import.meta.url, {
     id: "dbx-tools.cli-auth-proxy",
     name: "dbx auth proxy",
-    waitForAuth,
-    authCommand: databricksServiceAuthCommand(waitForAuth, resolved.profile),
+    ...databricksServiceAuth(serviceOptions, resolved.profile),
     command: {
       binName: "dbx-auth-proxy",
       arguments: serializeArgs(persisted),
     },
-    menu: [{ type: "url", label: "Auth proxy", url: clientUrl(resolved.listen) }],
+    menu: [{ type: "url", label: "Auth proxy", url: listenClientUrl(resolved.listen) }],
   });
 }
 
@@ -123,17 +131,16 @@ async function authProxyOptions(
   dependencies: AuthProxyCliDependencies,
 ): Promise<DatabricksFetchOptions & { readonly bearerTokenFile?: string }> {
   const parsed: AuthProxyCliOptions = parseArgs(command, AuthProxyCliOptionsSchema);
-  const explicit = explicitOptions(command, parsed);
+  // Flags and exact environment names override the config file; defaults do not.
+  const explicit = explicitArgs(command, parsed, ["cli", "env"]) as Partial<AuthProxyCliOptions>;
   const base = parsed.config
     ? await readConfigFile(parsed.config, dependencies)
     : (parsed as Record<string, unknown>);
   const merged = Object.fromEntries(
     Object.entries({ ...base, ...explicit }).filter(([key]) => !CLI_ONLY.has(key)),
   );
-  if (parsed.bearerToken) merged.bearerToken = parsed.bearerToken;
-  if (parsed.bearerTokenFile) {
-    merged.bearerToken = await loadOrCreateBearerTokenFile(parsed.bearerTokenFile);
-  }
+  const bearerToken = await resolveBearerToken(parsed);
+  if (bearerToken) merged.bearerToken = bearerToken;
   const validated = DatabricksFetchOptionsSchema.safeParse(merged);
   if (!validated.success) {
     const issue = validated.error.issues[0];
@@ -145,19 +152,6 @@ async function authProxyOptions(
     ...(merged as DatabricksFetchOptions),
     ...(parsed.bearerTokenFile ? { bearerTokenFile: parsed.bearerTokenFile } : {}),
   };
-}
-
-/** Options set by a flag or an environment variable, as opposed to defaults. */
-function explicitOptions(
-  command: Command,
-  parsed: AuthProxyCliOptions = parseArgs(command, AuthProxyCliOptionsSchema),
-): Partial<AuthProxyCliOptions> {
-  const explicit: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(parsed)) {
-    const source = command.getOptionValueSource(key);
-    if (source === "cli" || source === "env") explicit[key] = value;
-  }
-  return explicit as Partial<AuthProxyCliOptions>;
 }
 
 async function readConfigFile(
@@ -221,10 +215,4 @@ function describeRoute(
   if (result?.identity) parts.push(`as ${result.identity}`);
   if (result?.appLink) parts.push(`app permissions ${result.appLink}`);
   return parts.join(", ");
-}
-
-function clientUrl(listen: AuthProxyCliOptions["listen"]): string {
-  if (listen.scheme !== "tcp") return formatListenAddress(listen);
-  const host = listen.host === "0.0.0.0" ? "127.0.0.1" : listen.host === "::" ? "::1" : listen.host;
-  return `http://${host.includes(":") ? `[${host}]` : host}:${listen.port}`;
 }

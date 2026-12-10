@@ -275,7 +275,8 @@ describe("web-search config", () => {
       assert.equal(WebSearchPluginOptionsSchema.safeParse({ maxCitations }).success, false);
     }
     assert.equal(WebSearchPluginOptionsSchema.safeParse({ modelFuzzyThreshold: 2 }).success, false);
-    assert.deepEqual(WebSearchPluginOptionsSchema.parse({ basePath: "/custom" }), {});
+    assert.equal("basePath" in WebSearchPluginOptionsSchema.parse({ basePath: "/custom" }), false);
+    assert.equal(resolveWebSearchConfig({ basePath: "/custom" }).maxCitations, 10);
   });
 
   it("defaults model fallbacks to Gemini-then-GPT and approval to none", () => {
@@ -330,6 +331,22 @@ describe("web-search config", () => {
       () => resolveWebSearchConfig({ urlPolicy: "unrestricted", allowedUrls: ["databricks.com"] }),
       /allowedUrls/,
     );
+  });
+
+  it("rejects invalid environment values instead of using defaults", () => {
+    process.env.WEB_SEARCH_MAX_CITATIONS = "many";
+    process.env.WEB_SEARCH_URL_POLICY = "open";
+    try {
+      assert.throws(
+        () => resolveWebSearchConfig(),
+        /Invalid maxCitations from WEB_SEARCH_MAX_CITATIONS/,
+      );
+      delete process.env.WEB_SEARCH_MAX_CITATIONS;
+      assert.throws(() => resolveWebSearchConfig(), /Invalid urlPolicy from WEB_SEARCH_URL_POLICY/);
+    } finally {
+      delete process.env.WEB_SEARCH_MAX_CITATIONS;
+      delete process.env.WEB_SEARCH_URL_POLICY;
+    }
   });
 
   it("fails loudly on a WEB_SEARCH_TOOLS value that is not a JSON object", () => {

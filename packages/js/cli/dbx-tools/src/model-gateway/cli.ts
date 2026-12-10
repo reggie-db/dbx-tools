@@ -6,7 +6,7 @@
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { createBearerToken, loadOrCreateBearerTokenFile } from "@dbx-tools/auth-fetch";
+import { createBearerToken, resolveBearerToken } from "@dbx-tools/auth-fetch";
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,
@@ -18,15 +18,18 @@ import {
 import {
   MODEL_GATEWAY_ROUTES,
   ModelGatewayCliOptionsSchema,
+  ModelGatewayOptionsSchema,
   resolveModelGatewayCliOptions,
   type ModelGatewayCliOptions,
   type ModelGatewayOptions,
 } from "@dbx-tools/shared-model-gateway";
 import { Command } from "commander";
+import { z } from "zod";
 
 import { selectSmartRouterModel, startModelGateway } from "./server.ts";
 import { PACKAGE_VERSION } from "../../index.ts";
-import { databricksServiceAuthCommand } from "../service-auth.ts";
+import { listenClientUrl } from "../_listen-url.ts";
+import { databricksServiceAuth } from "../service-auth.ts";
 
 /** Injectable foreground gateway boundary for CLI tests. */
 export interface ModelGatewayCliDependencies {
@@ -40,9 +43,19 @@ export interface ModelGatewayCliDependencies {
   readonly service?: CliServiceCliDependencies;
 }
 
-type ModelGatewayServiceOptions = ModelGatewayOptions & {
-  readonly bearerTokenFile?: string;
-};
+type ModelGatewayServiceOptions = z.input<typeof ModelGatewayCliOptionsSchema>;
+
+/** CLI fields that select a command mode or a token source rather than server options. */
+const CLI_ONLY_KEYS = Object.keys(ModelGatewayCliOptionsSchema.shape).filter(
+  (key) => !(key in ModelGatewayOptionsSchema.shape),
+);
+
+/** CLI options without fields the server does not accept. */
+function serverOptions(options: ModelGatewayCliOptions): ModelGatewayOptions {
+  return Object.fromEntries(
+    Object.entries(options).filter(([key]) => !CLI_ONLY_KEYS.includes(key)),
+  ) as ModelGatewayOptions;
+}
 
 const DEFAULT_DEPENDENCIES: ModelGatewayCliDependencies = {
   start: startModelGateway,
@@ -56,24 +69,16 @@ export function modelGatewayServiceDefinition(
   options: ModelGatewayServiceOptions = {},
   serviceOptions: Pick<CliServiceInstallOptions, "waitForAuth"> = {},
 ): CliServiceDefinition {
-  const {
-    runtimeInfo: _,
-    bearerToken: _bearerToken,
-    selectModelFrom: _selectModelFrom,
-    bearerTokenFile,
-    ...resolved
-  } = resolveModelGatewayCliOptions(options);
+  const resolved = resolveModelGatewayCliOptions(options);
+  const { bearerToken: _bearerToken, ...persistedOptions } = serverOptions(resolved);
   const persisted = {
-    ...resolved,
-    ...(bearerTokenFile ? { bearerTokenFile: resolve(bearerTokenFile) } : {}),
+    ...persistedOptions,
+    ...(resolved.bearerTokenFile ? { bearerTokenFile: resolve(resolved.bearerTokenFile) } : {}),
   };
-  const host = urlHost(clientHost(resolved.listen.host));
-  const waitForAuth = serviceOptions.waitForAuth ?? "auto";
   return defineService(import.meta.url, {
     id: "dbx-tools.cli-model-gateway",
     name: "dbx model gateway",
-    waitForAuth,
-    authCommand: databricksServiceAuthCommand(waitForAuth, resolved.profile),
+    ...databricksServiceAuth(serviceOptions, resolved.profile),
     command: {
       binName: "dbx-model-gateway",
       arguments: serializeArgs(persisted),
@@ -82,7 +87,7 @@ export function modelGatewayServiceDefinition(
       {
         type: "url",
         label: "Models",
-        url: `http://${host}:${resolved.listen.port}${MODEL_GATEWAY_ROUTES.models}`,
+        url: `${listenClientUrl(resolved.listen)}${MODEL_GATEWAY_ROUTES.models}`,
       },
     ],
   });
@@ -106,30 +111,31 @@ export function buildProgram(
       process.stdout.write(`${JSON.stringify({ implementation: "typescript-appkit", version })}\n`);
       return;
     }
-    const { runtimeInfo: _, selectModelFrom, ...serverOptions } = options;
-    if (selectModelFrom) {
-      const input = await readSelectionInput(selectModelFrom);
-      const { bearerTokenFile: _bearerTokenFile, ...selectionOptions } = serverOptions;
+    if (options.selectModelFrom) {
+      const input = await readSelectionInput(options.selectModelFrom);
       const selected = await (dependencies.select ?? selectSmartRouterModel)(
-        selectionOptions,
+        serverOptions(options),
         input,
       );
       process.stdout.write(`${JSON.stringify(selected, null, 2)}\n`);
       return;
     }
-    await dependencies.start(await resolveServerOptions(serverOptions));
+    const bearerToken = await resolveBearerToken(options);
+    await dependencies.start({
+      ...serverOptions(options),
+      ...(bearerToken ? { bearerToken } : {}),
+    });
   });
   program
     .command("token")
     .description("Generate or print the configured model-gateway bearer token")
     .action(async () => {
       const options = modelGatewayOptions(program);
-      const token = options.bearerToken
-        ? options.bearerToken
-        : options.bearerTokenFile
-          ? await loadOrCreateBearerTokenFile(options.bearerTokenFile)
-          : (dependencies.createToken ?? createBearerToken)();
-      (dependencies.writeToken ?? DEFAULT_DEPENDENCIES.writeToken!)(token);
+      const token = await resolveBearerToken(
+        options,
+        dependencies.createToken ?? createBearerToken,
+      );
+      (dependencies.writeToken ?? DEFAULT_DEPENDENCIES.writeToken!)(token!);
     });
   const serviceCommand = buildServiceCommand(
     {
@@ -145,27 +151,6 @@ export function buildProgram(
 
 function modelGatewayOptions(command: Command): ModelGatewayCliOptions {
   return parseArgs(command, ModelGatewayCliOptionsSchema);
-}
-
-function urlHost(host: string): string {
-  return host.includes(":") ? `[${host}]` : host;
-}
-
-function clientHost(host: string): string {
-  if (host === "0.0.0.0") return "127.0.0.1";
-  if (host === "::") return "::1";
-  return host;
-}
-
-async function resolveServerOptions(
-  options: Omit<ModelGatewayCliOptions, "runtimeInfo" | "selectModelFrom">,
-): Promise<ModelGatewayOptions> {
-  const { bearerTokenFile, ...serverOptions } = options;
-  if (!bearerTokenFile) return serverOptions;
-  return {
-    ...serverOptions,
-    bearerToken: await loadOrCreateBearerTokenFile(bearerTokenFile),
-  };
 }
 
 async function readSelectionInput(path: string): Promise<unknown> {

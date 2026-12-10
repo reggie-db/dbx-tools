@@ -12,8 +12,8 @@ import { InMemoryStore } from "@mastra/core/storage";
 import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { createTool, type Tool } from "@mastra/core/tools";
 import { MCPServer, type MastraMCPServerDefinition } from "@mastra/mcp";
-import { z } from "zod";
 import type { UIMessageChunk } from "ai";
+import { z } from "zod";
 import { buildAgents, registerMCP, type MastraMcpProvider } from "../index.ts";
 import { agentChatRoutes } from "../src/chat.ts";
 import {
@@ -413,7 +413,12 @@ describe("native Mastra MCP service discovery", () => {
     await entered.promise;
     expect(seen).toHaveLength(0);
     ready.resolve();
-    expect(Object.keys(await loading).sort()).toEqual(["inventory_read", "inventory_write"]);
+    expect(Object.keys(await loading).sort()).toEqual([
+      "inventory_read",
+      "inventory_write",
+      "mcp_list_skills",
+      "mcp_read_skill",
+    ]);
   });
 
   it("rejects partial catalogs and retries failed discovery across unrelated providers", async () => {
@@ -437,6 +442,8 @@ describe("native Mastra MCP service discovery", () => {
       "calendar_write",
       "inventory_read",
       "inventory_write",
+      "mcp_list_skills",
+      "mcp_read_skill",
     ]);
   });
 
@@ -466,7 +473,12 @@ describe("native Mastra MCP service discovery", () => {
     const alice = request("alice");
     const bob = request("bob");
     const [a, b] = await Promise.all([tools.resolve(alice), tools.resolve(bob)]);
-    expect(Object.keys(a).sort()).toEqual(["native_read", "native_write"]);
+    expect(Object.keys(a).sort()).toEqual([
+      "mcp_list_skills",
+      "mcp_read_skill",
+      "native_read",
+      "native_write",
+    ]);
     expect((a.native_write as Tool).requireApproval).toBe(true);
     expect((a.native_write as Tool).mcp?.annotations?.destructiveHint).toBe(true);
     expect(await (a.native_read as Tool).execute?.({}, { requestContext: alice })).toMatchObject({
@@ -509,7 +521,12 @@ describe("native Mastra MCP service discovery", () => {
       tools.resolve(request("alice")),
       tools.resolve(request("alice")),
     ]);
-    expect(Object.keys(first).sort()).toEqual(["native_read", "native_write"]);
+    expect(Object.keys(first).sort()).toEqual([
+      "mcp_list_skills",
+      "mcp_read_skill",
+      "native_read",
+      "native_write",
+    ]);
     expect(Object.keys(second).sort()).toEqual(Object.keys(first).sort());
     const requestsAfterDiscovery = seen.length;
     await tools.resolve(request("alice"));

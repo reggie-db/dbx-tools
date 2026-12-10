@@ -9,10 +9,9 @@ import {
   listenAddressSchema,
   DatabricksOptionsSchema,
   LakebaseOptionsSchema,
+  optionalTrimmedText,
 } from "@dbx-tools/shared-core";
 import { z } from "zod";
-
-const text = (description: string) => z.string().trim().min(1).optional().describe(description);
 
 export const LakebaseProxyOptionsSchema = z
   .object({
@@ -33,7 +32,7 @@ export const LakebaseProxyOptionsSchema = z
 
 export const LakebaseProxyUrlOptionsSchema = z
   .object({
-    target: text("Lakebase project, resource path, host, or URL."),
+    target: optionalTrimmedText("Lakebase project, resource path, host, or URL."),
     lakebaseEndpoint: LakebaseOptionsSchema.shape.lakebaseEndpoint,
     listen: listenAddressSchema({ port: 5432 }).describe("Local proxy address."),
   })

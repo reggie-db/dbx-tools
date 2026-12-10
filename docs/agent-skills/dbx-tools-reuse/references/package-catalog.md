@@ -1,6 +1,6 @@
 # dbx-tools package catalog
 
-Generated from repository manifests and package READMEs for dbx-tools 0.11.53.
+Generated from repository manifests and package READMEs for dbx-tools 0.11.54.
 Inspect the installed manifest, README, exports, and source before relying on a capability.
 
 ## CLI tools
@@ -17,7 +17,7 @@ Inspect the installed manifest, README, exports, and source before relying on a 
 - `@dbx-tools/appkit-mastra` - Host Mastra agents and workflows in a Databricks App with AppKit authentication, streaming routes, memory, Genie tools, and model selection. Source: `packages/js/node/appkit-mastra`.
 - `@dbx-tools/appkit-memory` - Add durable, actor-scoped memory tools to an AppKit application. The plugin checks Databricks Agent Memory first and starts its Graphiti sidecar only when the current actor cannot access the configured managed-memory store. Source: `packages/js/node/appkit-memory`.
 - `@dbx-tools/appkit-model-gateway` - Expose models in a Databricks workspace through OpenAI Responses, OpenAI Chat Completions, Anthropic Messages, embeddings, and Codex-compatible APIs. The gateway discovers the workspace catalogue and selects a compatible Databricks route for each request. Source: `packages/js/node/appkit-model-gateway`.
-- `@dbx-tools/appkit-slides` - Connect an AppKit application to a deck service. The plugin publishes iframe configuration, forwards the native deck.list HTTP action, and automatically supplies agent tools for the same user-owned decks. It can also forward Streamable HTTP MCP traffic when an external service supports it. Source: `packages/js/node/appkit-slides`.
+- `@dbx-tools/appkit-slides` - Embed dbx-slides in an AppKit application. The plugin publishes a same-origin editor/viewer host, forwards native deck actions and MCP, and supplies the trusted application identity for user-isolated storage. Source: `packages/js/node/appkit-slides`.
 - `@dbx-tools/appkit-tunnel` - Add passwordless access and supervised Portr or FRP clients to an AppKit application. The plugin integrates request tracing, cache-backed signing keys, and Lakebase authentication storage with the application's lifecycle. Source: `packages/js/node/appkit-tunnel`.
 - `@dbx-tools/appkit-web-search` - Add web_search and web_fetch to an AppKit or Mastra backend. web_search runs on the Databricks Model Serving native web-search tool: the model searches the web server-side and returns a synthesized answer plus the sources it used without a third-party search API key. Source: `packages/js/node/appkit-web-search`.
 - `@dbx-tools/auth` - Resolve Databricks profiles and produce tokens or authentication headers from Node.js and Bun. The package selects personal access token (PAT), machine-to-machine (M2M), CLI user-to-machine (U2M), Databricks App service-principal, or App on-behalf-of-user (OBO) authentication and coordinates token acquisition in process memory. Source: `packages/js/node/auth`.

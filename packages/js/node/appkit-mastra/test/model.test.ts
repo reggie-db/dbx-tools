@@ -70,10 +70,7 @@ describe("Mastra serving API selection", () => {
   });
 
   it("keeps Chat Completions models on the chat provider", () => {
-    for (const modelId of [
-      "databricks-gpt-oss-120b",
-      "databricks-gemini-3-1-pro",
-    ]) {
+    for (const modelId of ["databricks-gpt-oss-120b", "databricks-gemini-3-1-pro"]) {
       assert.equal(servingApi(modelId), "chat", modelId);
     }
   });

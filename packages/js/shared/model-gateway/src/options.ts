@@ -17,36 +17,36 @@ const SMART_ROUTER_PROBE_TTL_MS_DEFAULT = 300_000;
 const SMART_ROUTER_PROBE_REFRESH_INTERVAL_MS_DEFAULT = 3_600_000;
 const SMART_ROUTER_ROUTE_TTL_SECONDS_DEFAULT = 21_600;
 
-const SmartRouterTimeoutMsSchema = z
-  .number()
+const SmartRouterTimeoutMsSchema = z.coerce
+  .number<number>()
   .int()
   .min(100)
   .max(60_000)
   .describe("Maximum milliseconds allowed for one Databricks Smart Router request.");
 
-const SmartRouterContextTokenBudgetSchema = z
-  .number()
+const SmartRouterContextTokenBudgetSchema = z.coerce
+  .number<number>()
   .int()
   .min(256)
   .max(32_768)
   .describe("o200k_base token budget used to build Smart Router task context.");
 
-const SmartRouterProbeTtlMsSchema = z
-  .number()
+const SmartRouterProbeTtlMsSchema = z.coerce
+  .number<number>()
   .int()
   .min(1_000)
   .max(3_600_000)
   .describe("Milliseconds a successful memoized Smart Router capability probe remains valid.");
 
-const SmartRouterProbeRefreshIntervalMsSchema = z
-  .number()
+const SmartRouterProbeRefreshIntervalMsSchema = z.coerce
+  .number<number>()
   .int()
   .min(60_000)
   .max(86_400_000)
   .describe("Milliseconds between unref'd background refreshes of cached Smart Router probes.");
 
-const SmartRouterRouteTtlSecondsSchema = z
-  .number()
+const SmartRouterRouteTtlSecondsSchema = z.coerce
+  .number<number>()
   .int()
   .min(60)
   .max(86_400)
@@ -259,14 +259,9 @@ const RateLimitFallbackModelsSchema = z
   .meta({ env: "MODEL_GATEWAY_RATE_LIMIT_FALLBACK_MODEL", short: false });
 
 export const ModelGatewayProfilesSchema = z
-  .union([DatabricksProfileNameSchema, z.array(DatabricksProfileNameSchema).min(1)])
-  .transform((value) => (Array.isArray(value) ? value : [value]))
-  .optional()
-  .describe("Ordered Databricks profiles used for model discovery and rate-limit fallback.");
-
-const ModelGatewayCliProfilesSchema = z
   .preprocess(
-    (value) => (typeof value === "string" ? [value] : value),
+    (value: string | readonly string[] | undefined) =>
+      typeof value === "string" ? [value] : value,
     z.array(DatabricksProfileNameSchema).min(1).optional(),
   )
   .meta(DatabricksOptionsSchema.shape.profile.meta() ?? {})
@@ -318,40 +313,32 @@ const ModelGatewayRuntimeOptionsShape = {
     }),
 };
 
+/** Loopback-disabled gateways need a bearer token or a token file. */
+const bearerRequired = {
+  check: (options: {
+    readonly allowLoopback: boolean;
+    readonly bearerToken?: string;
+    readonly bearerTokenFile?: string;
+  }) =>
+    options.allowLoopback ||
+    options.bearerToken !== undefined ||
+    options.bearerTokenFile !== undefined,
+  params: {
+    message: "A bearer token is required when loopback access is disabled.",
+    path: ["bearerToken"],
+  },
+};
+
 export const ModelGatewayOptionsSchema = ModelSelectionOptionsSchema.safeExtend({
   ...ModelGatewayRuntimeOptionsShape,
   rateLimitFallbackRules: RateLimitFallbackRulesSchema,
 })
-  .refine((options) => options.allowLoopback || options.bearerToken !== undefined, {
-    message: "A bearer token is required when loopback access is disabled.",
-    path: ["bearerToken"],
-  })
+  .refine(bearerRequired.check, bearerRequired.params)
   .strict()
   .describe("Model-gateway server configuration.");
 
 export const ModelGatewayCliOptionsSchema = ModelSelectionOptionsSchema.safeExtend({
   ...ModelGatewayRuntimeOptionsShape,
-  profile: ModelGatewayCliProfilesSchema,
-  smartRouterTimeoutMs: z.coerce
-    .number()
-    .pipe(SmartRouterTimeoutMsSchema)
-    .default(SMART_ROUTER_TIMEOUT_MS_DEFAULT),
-  smartRouterContextTokenBudget: z.coerce
-    .number()
-    .pipe(SmartRouterContextTokenBudgetSchema)
-    .default(SMART_ROUTER_CONTEXT_TOKEN_BUDGET_DEFAULT),
-  smartRouterProbeTtlMs: z.coerce
-    .number()
-    .pipe(SmartRouterProbeTtlMsSchema)
-    .default(SMART_ROUTER_PROBE_TTL_MS_DEFAULT),
-  smartRouterProbeRefreshIntervalMs: z.coerce
-    .number()
-    .pipe(SmartRouterProbeRefreshIntervalMsSchema)
-    .default(SMART_ROUTER_PROBE_REFRESH_INTERVAL_MS_DEFAULT),
-  smartRouterRouteTtlSeconds: z.coerce
-    .number()
-    .pipe(SmartRouterRouteTtlSecondsSchema)
-    .default(SMART_ROUTER_ROUTE_TTL_SECONDS_DEFAULT),
   runtimeInfo: z.boolean().default(false).describe("Print runtime implementation metadata."),
   selectModelFrom: z
     .string()
@@ -375,16 +362,7 @@ export const ModelGatewayCliOptionsSchema = ModelSelectionOptionsSchema.safeExte
     message: "Bearer token and bearer token file are mutually exclusive.",
     path: ["bearerTokenFile"],
   })
-  .refine(
-    (options) =>
-      options.allowLoopback ||
-      options.bearerToken !== undefined ||
-      options.bearerTokenFile !== undefined,
-    {
-      message: "A bearer token or bearer token file is required when loopback access is disabled.",
-      path: ["bearerTokenFile"],
-    },
-  )
+  .refine(bearerRequired.check, bearerRequired.params)
   .describe("Model-gateway command-line configuration.");
 
 export type ModelGatewayOptions = z.input<typeof ModelGatewayOptionsSchema>;

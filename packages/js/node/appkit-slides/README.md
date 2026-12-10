@@ -1,184 +1,137 @@
 # @dbx-tools/appkit-slides
 
-Connect an AppKit application to a deck service. The plugin publishes
-iframe configuration, forwards the native `deck.list` HTTP action, and
-automatically supplies agent tools for the same user-owned decks. It can also
-forward Streamable HTTP MCP traffic when an external service supports it.
+Embed dbx-slides in an AppKit application. The plugin publishes a same-origin
+editor/viewer host, forwards native deck actions and MCP, and supplies the
+trusted application identity for user-isolated storage.
 
-## Start a same-application dbx-slides process
+## Start a managed runtime
 
 ```ts
 import { lakebase, server } from "@databricks/appkit";
 import { appkit } from "@dbx-tools/appkit";
+import { mastra } from "@dbx-tools/appkit-mastra";
 import { slides } from "@dbx-tools/appkit-slides";
 
 await appkit.createApp({
-  plugins: [server(), lakebase(), slides()],
+  plugins: [server(), lakebase(), slides(), mastra()],
 });
 ```
 
-## Enable the deck-authoring skill
+The first deck-list, editor or agent request calls `@dbx-tools/slides`' native
+`start()`. Concurrent requests share startup. The native package installs its
+pinned GitHub runtime artifact and resolves its dependencies through the configured
+package registry. It selects a random loopback port, waits for MCP readiness and
+returns a closeable handle. Importing
+the plugin and starting AppKit do not install or launch slides. Failed startup
+returns a sanitized service-unavailable response; later requests can retry.
+An unexpected runtime exit also permits a later restart.
+
+The native package owns release verification, installation locking, caching,
+skill snapshots, startup timeouts and process shutdown. The plugin does not
+look up GitHub's latest release, install a binary or run a source checkout.
+Use an independently running service for native slides development.
+
+Configure native startup and server options through `runtime`:
 
 ```ts
-import { slidesSkillMounts } from "@dbx-tools/appkit-slides";
-import { mastra } from "@dbx-tools/appkit-mastra";
-
-mastra({ localSkillMounts: slidesSkillMounts() });
+slides({
+  runtime: {
+    startupTimeoutMs: 300_000,
+    options: {
+      fileStorageDir: "/persistent/slides",
+      postgresSchema: "presentations",
+    },
+  },
+});
 ```
 
-This opt-in publishes the actual `dbx-tools-slides` skill and its on-demand
-references through Mastra's native skill tools. It adds no registry or action
-adapter. Omitting the mount keeps the skill unavailable; existing first-name
-precedence applies when a consumer supplies another skill with the same name.
+The option types come from `@dbx-tools/slides`; its defaults and validation apply.
+AppKit owns the listener port, base path and PostgreSQL credentials, so callers
+cannot override them. Without Lakebase, file storage defaults to
+`.dbx-tools/slides` under the application working directory. The seed deck is not
+modified. Startup cancellation and application shutdown close the native handle.
+No Chromium installation is required for the embedded runtime.
 
-With no configuration, the first request installs the latest published
-prebuilt dbx-slides Bun archive using its release checksum and immutable source
-revision. Its native preparation command installs only the frozen external
-runtime dependencies, using the application's configured registry. Preparation
-runs in disposable staging under the shared installation lock; a failure cannot
-replace an accepted installation. No application build or Chromium download is
-performed. The completed package is cached by release, platform, architecture,
-and Bun version between runs. The plugin runs the server with its
-bundled default deck on a random loopback port.
+## App-owned Lakebase storage
 
-To run a local checkout without packaging it:
+With native `lakebase()`, the plugin lazily prepares the dedicated `dbx_slides`
+PostgreSQL schema through AppKit's `prepareLakebaseSchema`. It uses the existing
+storage owner and explicit writer roles; it does not promote read-only roles or
+`PUBLIC`. Schema preparation must succeed before broker authorization or launch.
+Set `runtime.options.postgresSchema` to choose another dedicated schema.
+There is no fallback to `public` or a principal-specific schema.
 
-```ts
-slides({ sidecar: { cwd: "/absolute/path/to/dbx-slides" } });
-```
+After preparation, the plugin authorizes a process-local credential consumer for
+`POST /api/lakebase/connection`. The native runtime receives the endpoint and
+ephemeral token through its startup options and IPC, never command arguments,
+browser configuration or a token file. The broker uses the captured AppKit
+Lakebase provider and app service identity; callers cannot select another
+database or identity. Shutdown revokes access before closing the runtime.
 
-The first deck-list or MCP request runs `bun run server` in that directory.
-The native source server builds its own browser assets on demand. Application
-startup does not build or package the checkout, download a release, or install
-dependencies. Install the checkout's dependencies through its native workflow
-before use. Concurrent requests share one startup; failed startup can retry.
-The plugin itself does not watch source files.
-Use `sidecar.args` to select an explicit native `--deck` if needed.
+Managed browser traffic uses `/api/slides/host/`, including assets and native
+actions. The plugin enforces same-origin requests, removes host OAuth, cookies
+and forwarded credentials, then supplies the trusted AppKit user identity.
+Loopback addresses and broker tokens are not published to browsers. Native
+slides owns deck storage and revision semantics.
 
-For this repository's local demo, set `DBX_TOOLS_SLIDES_SOURCE_DIR` to the
-checkout's absolute path in the ignored root `.env`, then run `bun run demo`.
-The demo's shared development watcher automatically treats checkout changes,
-including editor/CSS sources, as backend input. It stops the owned sidecar and
-restarts the host, clearing cached MCP sessions and tool definitions; the next
-slides request starts the current source. Generated and dependency files retain
-the watcher's normal exclusions. A paused watcher holds these restarts until
-the changes are applied. Omitting the checkout path retains the managed release
-installer.
+## Load native skills progressively
 
-When Lakebase is configured,
-the plugin creates a random broker token for this application process and
-supplies it to the child through the dbx-slides credential environment variable,
-not command-line arguments or browser configuration. No persistent token file
-is needed in this mode.
+No local skill mount is required. Mastra's shared `registerMCP` supplies the
+read-only `mcp_list_skills` and `mcp_read_skill` tools using the standard MCP
+Skills extension:
 
-Before authorizing that consumer, the plugin prepares the dedicated
-`dbx_slides` PostgreSQL schema through AppKit's central
-`prepareLakebaseSchema` helper. The schema uses the existing AppKit storage
-schema's owner and explicit writer roles, so local owner and deployed service
-principal access remain aligned. Read-only roles and `PUBLIC` are not promoted
-to writers. Existing-object and future-object grants are normalized
-transactionally; a failure prevents broker authorization and child launch.
-Preparation runs on first use, not during application startup. To select another
-dedicated schema, set `sidecar.postgresSchema`; the plugin passes it to
-dbx-slides with its native `--postgres-schema` option. It never falls back to
-`public` or creates a principal-specific storage schema.
+1. List metadata and choose a skill from its provider, name and description.
+2. Read that skill's entrypoint URI with `mcp_read_skill`.
+3. Request referenced files individually with its optional `ref` field.
 
-The first deck-list or agent MCP request starts the child after AppKit's native
-server is listening. `SlidesHost` loads that list before opening an iframe.
-Concurrent requests share startup, and the MCP provider waits for the native
-dbx-slides `/health` endpoint before returning its endpoint to Mastra. That check
-initializes MCP and discovers its tools before reporting success. Startup probes
-stop after success; application startup never waits for the child.
+Start with the native `dbx-slides-authoring` skill for targets, template/brand
+reuse and revision ordering. Native slides owns all skill content and its
+commit-pinned snapshot. This package ships no copied skill or reference tree.
+Mastra's native client handles manifests and digest checks. Dynamic skills
+retain `verified: false`; reading a skill never executes its scripts or grants
+permission to edit a deck.
 
-When Lakebase is configured, the child obtains
-the complete PostgreSQL
-connection from `POST /api/lakebase/connection` using the captured native
-Lakebase provider and app service identity. Requests cannot select a different
-database or identity. Stopping AppKit revokes broker access, cancels startup,
-and terminates the child process tree through the shared process supervisor.
-A failed startup returns a sanitized service-unavailable response and a later
-request can retry.
+## Agent tools and approval
 
-Managed mode requires a native `server()` plugin. If a native `lakebase()`
-plugin is configured, the child uses its app-owned PostgreSQL connection.
-Without Lakebase, no broker endpoint or token is supplied and dbx-slides uses
-its file storage. Extra arguments cannot override the managed port, connection
-endpoint, or broker authentication.
+Managed slides automatically supplies its Streamable HTTP endpoint to Mastra
+through `MastraMcpProvider`. Native discovery preserves published tools, schemas
+and server instructions. The shared registration caches tool definitions and
+reuses native clients per application user; it does not cache skill bodies or
+authorization decisions. Readiness failures stop a turn before model execution,
+including durable turns. Clients disconnect at application shutdown.
 
-Managed browser traffic is proxied through `/api/slides/host/` on the AppKit
-origin, including editor assets and actions. The loopback address and broker
-token are never published to the browser. Host OAuth and cookies are stripped
-before forwarding; the plugin supplies the authenticated AppKit user identity.
-Native dbx-slides owns user-isolated storage. File mode defaults to
-`.dbx-tools/slides` under the app working directory; set `sidecar.fileStorageDir`
-to use a persistent mounted directory. The bundled seed deck is not modified.
+Read-only tools run directly. Other tools require approval. Native,
+non-destructive `deck-edit` operations may reuse a successful approval within
+one turn for the same explicit `targetDeck`. Implicit targets, destructive
+operations, sharing and administration remain individually gated.
 
-## Let agents use the same decks
+When the native schema declares `targetDeck`, carry the created deck's returned
+id on every subsequent read, revisioned write and final check. Creation and
+browser selection do not retarget an MCP session. Do not invent undeclared
+fields for older independently managed servers.
 
-Managed `slides()` automatically supplies its randomly allocated loopback
-Streamable HTTP MCP endpoint to Mastra. Mastra's native `MCPClient` discovers
-all tools and schemas published by the current dbx-slides server for each
-request's trusted application identity. It connects at run time so durable
-turns can reestablish the session after client context is gone. Mastra reuses
-native clients per application user, and its serialized tool definitions are
-cached in bounded process memory for five minutes and hydrated through its
-native API without rediscovery on each turn. The native
-server owns implemented-tool filtering, deck storage, revision checks, and
-resources. No HTTP action-to-tool wrappers or tool catalog are maintained here.
-
-On native servers whose discovered tools declare `targetDeck`, carry the id
-returned by `deck_create` as `targetDeck` on every subsequent read, revisioned
-write and final check. Creating a deck does not change the cached MCP session's
-default, and browser selection does not retarget it. Confirm the returned deck
-identity before writing. Native routing keeps concurrent calls independent and
-uses the session's trusted user context; the plugin adds no targeting adapter.
-Do not pass undeclared fields to servers that lack this capability.
-
-Read-only MCP tools run directly; tools not marked read-only require Mastra
-approval. Native tools marked as non-destructive `deck-edit` operations reuse
-the first successful approval for the same explicit `targetDeck` within that
-turn. A different deck or turn requires approval again. Destructive operations,
-sharing, account changes, administration, templates, and implicit targets remain
-individually gated. Older servers without this native metadata keep individual
-approvals. The native server binds user identity to each MCP session,
-and clients disconnect at application shutdown.
-
-Set `agentTools: false`
-to disable automatic discovery or `ambientTools: false` on a Mastra agent to
-omit inherited MCP tools. Independently managed services remain opt-in with
-`agentTools: true` and a compatible native MCP endpoint. `mcpUrl` can override
-the target for an independently managed service; it is unnecessary in managed
-mode. Set `mcpUrl: false` to disable both discovery and the MCP proxy.
-AppKit's `/api/slides/mcp` route forwards raw protocol messages for
-clients that need the same-origin endpoint.
+Set `agentTools: false` to disable inherited discovery, or use
+`ambientTools: false` on an individual Mastra agent. Set `mcpUrl: false` to
+disable both discovery and the raw MCP proxy. `mcpUrl` otherwise overrides the
+native endpoint when needed.
 
 ## Connect an independently managed service
 
 ```ts
-import { createApp, server } from "@databricks/appkit";
-import { slides } from "@dbx-tools/appkit-slides";
-
-await createApp({
-  plugins: [
-    server(),
-    slides({
-      serviceUrl: new URL("https://slides.example/?user=current-user"),
-      mcpUrl: new URL("https://slides.example/mcp"),
-    }),
-  ],
+slides({
+  serviceUrl: new URL("https://slides.example/"),
+  mcpUrl: new URL("https://slides.example/mcp"),
+  agentTools: true,
 });
 ```
 
-`serviceUrl` is the browser-reachable URL for the viewer and editor. Query values
-such as `user` are preserved. In external mode it is also the upstream for
-`POST /api/actions/deck.list`. `defaultDeckId` selects a deck when the
-host route has no selection. Managed mode forwards MCP automatically; external mode requires `mcpUrl`.
+External services do not launch a managed runtime. `serviceUrl` is the
+browser-reachable viewer/editor URL and upstream for native `deck.list`.
+Existing query values are preserved. `defaultDeckId` selects a deck when the
+host route has no selection. External agent discovery requires explicit opt-in
+and a compatible native MCP endpoint.
 
-## Forward native HTTP and MCP requests
-
-The local AppKit routes are `POST /api/slides/decks` and, when enabled,
-`GET`, `POST`, and `DELETE /api/slides/mcp`. MCP bodies, headers, session
-identifiers, query values, and streaming responses pass through the HTTP proxy.
-Authentication and protocol semantics remain owned by the upstream service.
-Slides storage and action semantics stay in dbx-slides. The plugin does not
-rebuild the native MCP server or its action implementations.
+The local routes are `POST /api/slides/decks` and, when enabled, `GET`, `POST`
+and `DELETE /api/slides/mcp`. The MCP proxy preserves protocol bodies, session
+identifiers, query values and streams. Upstream authentication and protocol
+semantics remain native; the plugin maintains no action-to-tool adapter.

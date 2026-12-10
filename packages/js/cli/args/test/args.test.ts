@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
   addArgs,
   addModuleArgs,
+  explicitArgs,
   parseArgs,
   parseArgv,
   parseModuleArgv,
@@ -83,7 +84,7 @@ describe("addArgs", () => {
     try {
       writeFileSync(join(cwd, ".env"), "PORT=4123\nDEBUG=true\n");
       const help = addArgs(new Command("demo"), schema, { ...isolated, cwd }).helpInformation();
-      assert.match(help, /default: "4123"/);
+      assert.match(help, /default: 4123\b/);
       assert.match(help, /default: true/);
     } finally {
       restoreEnvironment("PORT", previousPort);
@@ -332,3 +333,31 @@ async function parse<T extends z.ZodRawShape>(
   assert.ok(parsed);
   return parsed;
 }
+
+describe("explicitArgs", () => {
+  it("selects values by Commander source", () => {
+    const configured = z.object({
+      port: z.coerce.number().default(3000).describe("Port"),
+      mode: z.enum(["json", "text"]).default("json").describe("Mode"),
+    });
+    const command = addArgs(new Command("demo"), configured, isolated);
+    command.parse(["--port", "4000"], { from: "user" });
+    assert.deepEqual(explicitArgs(command), { port: "4000" });
+    const parsed = parseArgs(command, configured);
+    assert.deepEqual(explicitArgs(command, parsed), { port: 4000 });
+    assert.deepEqual(explicitArgs(command, parsed, ["default"]), { mode: "json" });
+  });
+
+  it("rejects invalid layered values instead of dropping them", () => {
+    const configured = z.object({ debug: z.boolean().default(false).describe("Debug") });
+    const previous = process.env.DEBUG;
+    process.env.DEBUG = "sometimes";
+    try {
+      const command = addArgs(new Command("demo"), configured, isolated);
+      command.parse([], { from: "user" });
+      assert.throws(() => parseArgs(command, configured), /Invalid input|expected boolean/i);
+    } finally {
+      restoreEnvironment("DEBUG", previous);
+    }
+  });
+});

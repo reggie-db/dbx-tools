@@ -74,6 +74,25 @@ export async function loadOrCreateBearerTokenFile(
   });
 }
 
+/** Bearer-token sources in precedence order: literal token, then token file. */
+export interface BearerTokenSources {
+  readonly bearerToken?: string;
+  readonly bearerTokenFile?: string;
+}
+
+/**
+ * Resolve a listener bearer token: a literal token wins, then a token file
+ * (created when missing or empty), then `create` when supplied.
+ */
+export async function resolveBearerToken(
+  sources: BearerTokenSources,
+  create?: () => string,
+): Promise<string | undefined> {
+  if (sources.bearerToken) return sources.bearerToken;
+  if (sources.bearerTokenFile) return loadOrCreateBearerTokenFile(sources.bearerTokenFile);
+  return create?.();
+}
+
 async function tokenFileState(path: string): Promise<TokenFileState> {
   try {
     const token = (await readFile(path, "utf8")).trim();

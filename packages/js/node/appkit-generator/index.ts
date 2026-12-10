@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-generator";
-export const PACKAGE_VERSION = "0.11.53";
+export const PACKAGE_VERSION = "0.11.54";
 export * as artwork from "./src/artwork.ts";
 export * as assets from "./src/assets.ts";
 export * as brandHistory from "./src/brand-history.ts";
@@ -29,7 +29,7 @@ export type { BrandArtworkInput, BrandArtworkGenerator } from "./src/artwork.ts"
 export { discoverBrandAssets, discoverMobileAppVisuals } from "./src/assets.ts";
 export type { DiscoveredBrandAssets, DiscoveredMobileAppVisuals } from "./src/assets.ts";
 export { updateBrandHistory, editBrandHistory } from "./src/brand-history.ts";
-export { DEFAULT_GENERATOR_TIMEOUT_MS, GENERATOR_CONFIG_SCHEMA, resolveGeneratorConfig } from "./src/config.ts";
+export { DEFAULT_GENERATOR_TIMEOUT_MS, GeneratorConfigSchema, GENERATOR_CONFIG_SCHEMA, resolveGeneratorConfig } from "./src/config.ts";
 export type { GeneratorPluginConfig, ResolvedGeneratorConfig } from "./src/config.ts";
 export { buildGeneratorDashboard, createGeneratorDashboard } from "./src/dashboard.ts";
 export type { CreateGeneratorDashboardInput } from "./src/dashboard.ts";
