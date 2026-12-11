@@ -1,9 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createWebSearchRuntime } from "../src/runtime.ts";
-import { runWebSearch, type WebSearchContext } from "../src/search.ts";
+import { resolveWebSearchContext, runWebSearch, type WebSearchContext } from "../src/search.ts";
 
 describe("web-search provider fallback", () => {
+  it("uses an explicit operator model workspace instead of ambient execution context", async () => {
+    const client = {
+      async getHost() {
+        return "https://developer.example.com";
+      },
+    } as unknown as WebSearchContext["client"];
+
+    assert.deepEqual(await resolveWebSearchContext(client), {
+      client,
+      host: "https://developer.example.com",
+    });
+  });
+
   it("probes Gemini once and caches the GPT fallback across concurrent calls", async () => {
     const endpointNames = ["databricks-gemini-3-8-flash", "databricks-gpt-5-6-sol"];
     const client = {

@@ -51,7 +51,11 @@ import {
   resolveDatabricksWorkspacePaths,
   type DatabricksWorkspacePathOptions,
 } from "../src/_workspaces.ts";
-import { backgroundTurnsAvailable, buildAgents } from "../src/agents.ts";
+import {
+  backgroundTurnsAvailable,
+  buildAgents,
+  CODE_MODE_INSTRUCTION_CHARACTER_BUDGET,
+} from "../src/agents.ts";
 import {
   DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_USER_EMAIL_KEY,
@@ -1580,6 +1584,8 @@ describe("agent workspace selection", () => {
       instructions,
       /wait for a successful load, then call that exact name without adding a prefix/,
     );
+    assert.match(instructions, /Deferred discovery withholds execute_typescript too/);
+    assert.match(instructions, /Do not call execute_typescript before that load step/);
     assert.match(instructions, /Never use execute_typescript merely to wrap a single tool call/);
     assert.match(instructions, /Keep dependent calls as direct sequential tool calls/);
     assert.match(instructions, /A single await, return, argument construction, or try\/catch/);
@@ -1589,6 +1595,15 @@ describe("agent workspace selection", () => {
     );
     assert.ok(tools && "execute_typescript" in tools);
     assert.ok(await built.agents.analyst?.resolveProcessorById("tool-search"));
+    const firstStep = await nativeToolSearchStep(built.agents.analyst!, requestContext);
+    assert.equal(Object.hasOwn(firstStep.tools, "execute_typescript"), false);
+    assert.ok(firstStep.tools.load_tool?.execute);
+    const loadedCodeMode = await firstStep.tools.load_tool.execute(
+      { toolName: "execute_typescript" },
+      { requestContext } as never,
+    );
+    assert.ok(loadedCodeMode && "success" in loadedCodeMode);
+    assert.equal(loadedCodeMode.success, true);
     assert.equal(await built.agents.analyst?.getWorkspace(), workspace);
   });
 
@@ -1653,6 +1668,67 @@ describe("agent workspace selection", () => {
     assert.ok(!("scoped_alpha" in betaTools));
   });
 
+  it("keeps request-resolved approval tools direct and out of Code Mode stubs and dispatch", async () => {
+    let writes = 0;
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        codeMode: "quickjs",
+        agents: {
+          analyst: {
+            instructions: "Answer directly.",
+            tools: () => () => ({
+              inspect_saved_deck: createTool({
+                id: "inspect_saved_deck",
+                description: "Inspect the saved deck.",
+                inputSchema: z.object({}),
+                execute: async () => "saved",
+              }),
+              replace_slide: createTool({
+                id: "replace_slide",
+                description: "Replace a saved slide.",
+                inputSchema: z.object({ slideId: z.string() }),
+                requireApproval: true,
+                execute: async ({ slideId }) => {
+                  writes += 1;
+                  return slideId;
+                },
+              }),
+            }),
+          },
+        },
+        styleInstructions: false,
+      },
+      context: undefined,
+      log: logger("test/agents"),
+    });
+    const requestContext = new RequestContext();
+    const instructions = await built.agents.analyst?.getInstructions({ requestContext });
+    const tools = await built.agents.analyst?.listTools({ requestContext });
+
+    assert.ok(typeof instructions === "string");
+    assert.match(instructions, /external_inspect_saved_deck/);
+    assert.doesNotMatch(instructions, /external_replace_slide/);
+    assert.match(instructions, /Approval-gated tools are intentionally direct-only/);
+    assert.ok(tools?.replace_slide);
+
+    const codeModeTool = tools?.execute_typescript;
+    assert.ok(codeModeTool && "execute" in codeModeTool);
+    const result = await codeModeTool.execute?.(
+      { code: "return await external_replace_slide({ slideId: 'title' });" },
+      {
+        requestContext,
+        observe: {
+          span: (_name: string, execute: () => unknown) => execute(),
+          log: () => undefined,
+        },
+      } as never,
+    );
+    assert.ok(result && typeof result === "object" && "success" in result);
+    assert.equal(result.success, false);
+    assert.equal(writes, 0);
+  });
+
   it("automatically keeps streaming tools direct and out of Code Mode stubs and dispatch", async () => {
     let generated = 0;
     const built = await buildAgents({
@@ -1714,6 +1790,50 @@ describe("agent workspace selection", () => {
     assert.ok(direct && "execute" in direct);
     assert.equal(await direct.execute?.({}, { requestContext } as never), "generated");
     assert.equal(generated, 1);
+  });
+
+  it("keeps oversized schemas direct-only and bounds generated Code Mode instructions", async () => {
+    const largeEnum = Array.from(
+      { length: 600 },
+      (_, index) => `choice_${index}_${"x".repeat(50)}`,
+    ) as [string, ...string[]];
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        codeMode: "quickjs",
+        agents: {
+          analyst: {
+            instructions: "Answer directly.",
+            tools: {
+              compact_read: createTool({
+                id: "compact_read",
+                description: "Read a compact value.",
+                inputSchema: z.object({}),
+                execute: async () => "compact",
+              }),
+              oversized_write: createTool({
+                id: "oversized_write",
+                description: "Write a value with a very large direct schema.",
+                inputSchema: z.object({ choice: z.enum(largeEnum) }),
+                execute: async (input) => input,
+              }),
+            },
+          },
+        },
+        styleInstructions: false,
+      },
+      context: undefined,
+      log: logger("test/agents"),
+    });
+    const requestContext = new RequestContext();
+    const instructions = await built.agents.analyst?.getInstructions({ requestContext });
+    const tools = await built.agents.analyst?.listTools({ requestContext });
+    assert.ok(typeof instructions === "string");
+    assert.match(instructions, /external_compact_read/);
+    assert.doesNotMatch(instructions, /external_oversized_write/);
+    assert.match(instructions, /declarations too large for the Code Mode instruction budget/);
+    assert.ok(instructions.length < CODE_MODE_INSTRUCTION_CHARACTER_BUDGET + 10_000);
+    assert.ok(tools?.oversized_write);
   });
 
   it("detects streaming metadata after native AppKit discovery and toolkit renaming", async () => {

@@ -5,6 +5,7 @@ import {
   executeFromRegistry,
   toolsFromRegistry,
   type AgentToolDefinition,
+  type ToolEntry,
   type ToolProvider,
   type ToolRegistry,
 } from "@databricks/appkit/beta";
@@ -34,6 +35,19 @@ export interface AgentToolExecutionContext {
   readonly writeProgress?: (event: unknown, options?: AgentToolProgressOptions) => Promise<void>;
 }
 
+/** Model-facing projection retained by dbx-tools toolkit adapters. */
+export type AgentToolModelOutput = (output: unknown) => unknown;
+
+/** AppKit definition extended with a model-only output projection. */
+export type ModelOutputAgentToolDefinition = AgentToolDefinition & {
+  readonly toModelOutput?: AgentToolModelOutput;
+};
+
+/** Native registry entry extended with a model-only output projection. */
+export type ModelOutputToolEntry = ToolEntry & {
+  readonly toModelOutput?: AgentToolModelOutput;
+};
+
 /**
  * Implements AppKit's `ToolProvider` contract from one native tool registry.
  *
@@ -48,11 +62,19 @@ export abstract class ToolRegistryPlugin<TConfig extends BasePluginConfig = Base
   protected abstract get toolRegistry(): ToolRegistry;
 
   /** Tool definitions offered to an AppKit agent. */
-  getAgentTools(): AgentToolDefinition[] {
+  getAgentTools(): ModelOutputAgentToolDefinition[] {
     const registry = this.toolRegistry;
     return toolsFromRegistry(registry).map((definition) => {
-      const entry = registry[definition.name];
-      return entry && "mcp" in entry ? { ...definition, mcp: entry.mcp } : definition;
+      const entry = registry[definition.name] as
+        (ModelOutputToolEntry & { mcp?: unknown }) | undefined;
+      if (!entry) return definition;
+      return {
+        ...definition,
+        ...("mcp" in entry ? { mcp: entry.mcp } : {}),
+        ...(typeof entry.toModelOutput === "function"
+          ? { toModelOutput: entry.toModelOutput }
+          : {}),
+      };
     });
   }
 

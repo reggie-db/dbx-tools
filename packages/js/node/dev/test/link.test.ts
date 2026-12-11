@@ -195,6 +195,64 @@ describe("Bun development linking", () => {
     assert.equal(result.stdout.toString().trim(), "tools:slides");
   });
 
+  it("resolves configured singleton packages from the consuming application", () => {
+    const linkedRoot = temp("dev-link-singleton-source-");
+    const consumerRoot = temp("dev-link-singleton-consumer-");
+    write(
+      join(linkedRoot, "local/package.json"),
+      '{"name":"@fixture/uses-shared","exports":"./index.ts"}\n',
+    );
+    write(
+      join(linkedRoot, "local/index.ts"),
+      'import { identity } from "@fixture/shared"; export const linkedIdentity = identity;\n',
+    );
+    write(
+      join(linkedRoot, "local/node_modules/@fixture/shared/package.json"),
+      '{"name":"@fixture/shared","exports":{".":"./index.ts","./package.json":"./package.json"}}\n',
+    );
+    write(
+      join(linkedRoot, "local/node_modules/@fixture/shared/index.ts"),
+      'export const identity = "linked-copy";\n',
+    );
+    write(
+      join(consumerRoot, "node_modules/@fixture/shared/package.json"),
+      '{"name":"@fixture/shared","exports":{".":"./index.ts","./package.json":"./package.json"}}\n',
+    );
+    write(
+      join(consumerRoot, "node_modules/@fixture/shared/index.ts"),
+      'export const identity = "consumer-copy";\n',
+    );
+    const script = join(consumerRoot, "consumer.ts");
+    write(
+      script,
+      [
+        'import { identity } from "@fixture/shared";',
+        'import { linkedIdentity } from "@fixture/uses-shared";',
+        "console.log(JSON.stringify({ identity, linkedIdentity }));",
+        "",
+      ].join("\n"),
+    );
+    const env = preloadEnv(linkedRoot);
+    env[DEV_LINK_OPTIONS_ENV] = JSON.stringify({
+      root: [linkedRoot],
+      cache: false,
+      link: true,
+      consumerPackages: ["@fixture/shared"],
+    });
+    const result = Bun.spawnSync({
+      cmd: [process.execPath, "--preload", PRELOAD, script],
+      cwd: consumerRoot,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    assert.equal(result.exitCode, 0, result.stderr.toString());
+    assert.deepEqual(JSON.parse(result.stdout.toString()), {
+      identity: "consumer-copy",
+      linkedIdentity: "consumer-copy",
+    });
+  });
+
   it("selects duplicate packages deterministically and supports an error policy", () => {
     const root = temp("dev-link-duplicates-");
     for (const [directory, selected] of [

@@ -27,7 +27,11 @@ import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "../src/request-c
 import { MASTRA_RESOLVED_MODEL_KEY } from "../src/serving.ts";
 
 interface RecordsPluginConfig extends BasePluginConfig {
-  definitions?: AgentToolDefinition[];
+  definitions?: Array<
+    AgentToolDefinition & {
+      toModelOutput?: (output: unknown) => unknown;
+    }
+  >;
   calls?: Array<
     Pick<AgentToolExecutionContext, "model" | "origin" | "resourceId" | "threadId"> & {
       name: string;
@@ -116,6 +120,46 @@ class MemoryToolkitPlugin extends Plugin {
 }
 
 describe("AppKit toolkit adaptation", () => {
+  it("preserves plugin model-output projections while returning raw execution results", async () => {
+    const fixture = createTestPluginContext();
+    await fixture.attach(
+      new RecordsPlugin({
+        definitions: [
+          {
+            name: "lookup",
+            description: "Look up one record.",
+            parameters: { type: "object" },
+            toModelOutput: (output) => ({ compact: output }),
+          },
+        ],
+      }),
+    );
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        styleInstructions: false,
+        agents: {
+          analyst: {
+            instructions: "Use records.",
+            tools: (plugins) => plugins.records!.toolkit(),
+          },
+        },
+      },
+      context: fixture.ctx,
+      log: logger("test/toolkit"),
+    });
+    const requestContext = new RequestContext();
+    const tools = await built.agents.analyst!.listTools({ requestContext });
+    const lookup = tools["records.lookup"] as Tool;
+    assert.equal(typeof lookup.toModelOutput, "function");
+    assert.deepEqual(lookup.toModelOutput?.({ verbose: true }), {
+      compact: { verbose: true },
+    });
+    assert.deepEqual(await lookup.execute?.({ verbose: true }, { requestContext } as never), {
+      verbose: true,
+    });
+  });
+
   it("automatically inherits only opted-in native toolkit entries and preserves explicit overrides and identity", async () => {
     const calls: AgentToolExecutionContext[] = [];
     class AutomaticPlugin extends MemoryToolkitPlugin {

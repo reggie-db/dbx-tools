@@ -19,6 +19,7 @@ import {
   type BasePluginConfig,
   type ConfigSchema,
   type ExecutionContext,
+  type WorkspaceClient,
 } from "@databricks/appkit";
 import { type IdentityMode, IDENTITY_MODES } from "@dbx-tools/appkit";
 import { configUtils, type ConfigOptions } from "@dbx-tools/core";
@@ -413,6 +414,14 @@ export interface MastraPluginConfig extends BasePluginConfig {
    * resolver.
    */
   defaultModel?: AgentConfig["model"] | string;
+  /**
+   * Explicit Databricks workspace client for every model-backed plugin capability,
+   * including primary agents, summaries, titles, charts, follow-up suggestions,
+   * approval explanations, and image-model discovery. Use this when the request/OBO
+   * workspace is a customer data plane that must not provide Model Serving.
+   * Per-call `buildModel` overrides retain precedence.
+   */
+  modelWorkspaceClient?: WorkspaceClient;
   /**
    * Fuzzy-match loose model names (`"claude sonnet"`) against the workspace's
    * Model Serving endpoints. Defaults to `true`; no env fallback.

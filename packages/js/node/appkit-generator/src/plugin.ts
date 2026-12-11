@@ -106,6 +106,44 @@ import {
 const logger = log.logger("generator");
 const WORKFLOW_KEY = "generatorDemoAssets";
 
+interface EmbeddedDataMetadata {
+  readonly embeddedData: true;
+  readonly mediaType: string;
+  readonly characters: number;
+}
+
+/** Replace embedded binary data URLs while retaining portable brand semantics and provenance. */
+function compactEmbeddedData(value: unknown): unknown {
+  if (typeof value === "string" && value.startsWith("data:")) {
+    const mediaType = /^data:([^;,]+)/u.exec(value)?.[1] ?? "application/octet-stream";
+    return {
+      embeddedData: true,
+      mediaType,
+      characters: value.length,
+    } satisfies EmbeddedDataMetadata;
+  }
+  if (Array.isArray(value)) return value.map(compactEmbeddedData);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, compactEmbeddedData(entry)]),
+    );
+  }
+  return value;
+}
+
+/** Keep the complete result for clients and persistence while sending a compact form to the model. */
+function compactBrandModelOutput(output: unknown) {
+  return {
+    type: "content" as const,
+    value: [
+      {
+        type: "text" as const,
+        text: JSON.stringify(compactEmbeddedData(output)),
+      },
+    ],
+  };
+}
+
 /** AppKit plugin exposing reusable generator tools and a hosted Mastra workflow. */
 export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
   static manifest = defineManifest<"generator">(manifest);
@@ -158,7 +196,10 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
             throw new Error("Brand generation was cancelled before completing.");
           },
         }),
-        { mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } } },
+        {
+          mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } },
+          toModelOutput: compactBrandModelOutput,
+        },
       ),
       start_brand_generation: defineTool({
         description:
@@ -187,28 +228,34 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
             })),
           ),
       }),
-      get_brand: defineTool({
-        description:
-          "Read a saved brand's complete portable context, artwork, typography, research sources, and generation events.",
-        schema: ReadBrandRequestSchema,
-        annotations: read,
-        autoInheritable: false,
-        execute: async ({ id }) => {
-          const entry = (await this.readBrandHistory(userKey())).find((saved) => saved.id === id);
-          if (!entry) throw new Error("Saved brand not found.");
-          return BrandHistoryEntrySchema.parse(entry);
-        },
-      }),
-      get_default_brand: defineTool({
-        description: "Read the default dbx tools portable brand context.",
-        schema: z.strictObject({}),
-        annotations: read,
-        autoInheritable: false,
-        execute: () => {
-          userKey();
-          return defaultBrandContext;
-        },
-      }),
+      get_brand: Object.assign(
+        defineTool({
+          description:
+            "Read a saved brand's complete portable context, artwork, typography, research sources, and generation events.",
+          schema: ReadBrandRequestSchema,
+          annotations: read,
+          autoInheritable: false,
+          execute: async ({ id }) => {
+            const entry = (await this.readBrandHistory(userKey())).find((saved) => saved.id === id);
+            if (!entry) throw new Error("Saved brand not found.");
+            return BrandHistoryEntrySchema.parse(entry);
+          },
+        }),
+        { toModelOutput: compactBrandModelOutput },
+      ),
+      get_default_brand: Object.assign(
+        defineTool({
+          description: "Read the default dbx tools portable brand context.",
+          schema: z.strictObject({}),
+          annotations: read,
+          autoInheritable: false,
+          execute: () => {
+            userKey();
+            return defaultBrandContext;
+          },
+        }),
+        { toModelOutput: compactBrandModelOutput },
+      ),
       get_brand_schema: defineTool({
         description:
           "Read the canonical portable brand JSON Schema before editing or generating brand data.",
@@ -220,14 +267,17 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           return brandContextJsonSchema();
         },
       }),
-      update_brand: defineTool({
-        description:
-          "Update a saved portable brand while retaining its original research provenance.",
-        schema: UpdateBrandHistoryRequestSchema,
-        annotations: mutation,
-        autoInheritable: false,
-        execute: (input) => this.updateSavedBrand(userKey(), input),
-      }),
+      update_brand: Object.assign(
+        defineTool({
+          description:
+            "Update a saved portable brand while retaining its original research provenance.",
+          schema: UpdateBrandHistoryRequestSchema,
+          annotations: mutation,
+          autoInheritable: false,
+          execute: (input) => this.updateSavedBrand(userKey(), input),
+        }),
+        { toModelOutput: compactBrandModelOutput },
+      ),
       repair_brand_icon: Object.assign(
         defineTool({
           description: "Repair saved brand artwork or explicitly generate a replacement icon.",
@@ -242,7 +292,10 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
               this.reportBrandProgress(context, input.id),
             ),
         }),
-        { mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } } },
+        {
+          mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } },
+          toModelOutput: compactBrandModelOutput,
+        },
       ),
       delete_brand: defineTool({
         description: "Delete one saved brand. Cancel its active generation before deleting it.",
@@ -363,6 +416,9 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
     this.operations = new GeneratorOperations({
       config: this.resolved,
       researchClient,
+      ...(this.config.modelWorkspaceClient
+        ? { modelWorkspaceClient: this.config.modelWorkspaceClient }
+        : {}),
     });
     this.workflow = createGeneratorWorkflow(this.operations);
     this.brandWorkflow = createBrandGenerationWorkflow(
@@ -578,6 +634,9 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
       {
         mode: input.mode,
         fetchImage: this.researchClient().fetchImage,
+        ...(this.config.modelWorkspaceClient
+          ? { workspaceClient: this.config.modelWorkspaceClient }
+          : {}),
         ...(onProgress ? { onProgress } : {}),
       },
       signal,

@@ -185,6 +185,8 @@ export async function repairBrandArtwork(
   options: {
     fetchImage?: BrandResearchClient["fetchImage"];
     generateArtwork?: BrandArtworkGenerator;
+    /** Explicit operator-owned client for replacement image generation. */
+    workspaceClient?: WorkspaceClient;
     mode?: RepairBrandIconRequest["mode"];
     onProgress?: BrandArtworkInput["onProgress"];
   } = {},
@@ -246,7 +248,12 @@ export async function repairBrandArtwork(
     })),
   };
   const generated = await (options.generateArtwork ?? generateBrandArtwork)(
-    { profile, research, ...(options.onProgress ? { onProgress: options.onProgress } : {}) },
+    {
+      profile,
+      research,
+      ...(options.workspaceClient ? { workspaceClient: options.workspaceClient } : {}),
+      ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+    },
     signal,
   );
   if (!generated) {

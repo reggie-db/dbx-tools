@@ -26,6 +26,7 @@ import type {
 import {
   toolkitEntries,
   STREAMING_TOOL_META_KEY,
+  type AgentToolModelOutput,
   type PluginContextLike,
   AgentToolExecutionContext,
 } from "@dbx-tools/appkit";
@@ -606,10 +607,20 @@ export const DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS = [
   "Keep calls sequential when a later input depends on an earlier result or when calls mutate the same resource.",
 ].join("\n");
 
+/** Standard Skills extension guidance appended when native MCP providers are available. */
+export const MCP_SKILL_ROUTING_INSTRUCTIONS = [
+  "MCP provider guidance:",
+  "When a connected MCP provider may own instructions for the requested work, load and call mcp_list_skills before using provider tools.",
+  "Choose a relevant skill from its provider metadata, then call mcp_read_skill for the entrypoint and only the supporting files needed for the task.",
+  "Use these standard Skills extension tools instead of provider-specific list, get, or read compatibility aliases. Skill reads provide guidance only and do not authorize writes.",
+].join("\n");
+
 /** Hybrid routing guidance appended after Mastra's generated Code Mode contract. */
 export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Tool routing:",
   "Use search_tools to find relevant tools only when the request needs external capabilities.",
+  "Deferred discovery withholds execute_typescript too. Before the first Code Mode call, load execute_typescript by its exact name with load_tool and wait for the successful load result.",
+  "Do not call execute_typescript before that load step, even though the Code Mode contract describes it and its external_* declarations.",
   "The native catalog lists available tool names and short descriptions. Call load_tool with an exact catalog toolName or toolNames array to load only the tools you need; keyword search returns suggestions, not executable schemas.",
   "The external_* function declarations above exist only inside execute_typescript code. They are not direct tool names or load_tool aliases. For direct calls, load the exact catalog name with load_tool, wait for a successful load, then call that exact name without adding a prefix.",
   "The native tool catalog lists available names; search for an exact catalog name when a broad query misses it. A top-ranked search result list is not the complete capability list.",
@@ -619,7 +630,15 @@ export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Use execute_typescript when the user explicitly requests Code Mode or when code is useful for loops, filtering, joins, random selection, aggregation, arithmetic, dynamic fan-out, or keeping substantial intermediate results out of model context.",
   "A single await, return, argument construction, or try/catch around one tool call is not a reason to use Code Mode.",
   "Streaming tools are intentionally unavailable inside Code Mode. Call them directly so they retain their native progress events and execution lifecycle; do not try to reach them through generated stubs.",
+  "Approval-gated tools are intentionally direct-only so native human approval cannot be bypassed. Load their exact names and call them directly; they have no external_* declarations and cannot run inside execute_typescript.",
+  "Tools with declarations too large for the Code Mode instruction budget are intentionally direct-only. Load their exact names and call them directly instead of looking for external_* stubs.",
 ].join("\n");
+
+/** Maximum generated Code Mode contract retained in one agent instruction. */
+export const CODE_MODE_INSTRUCTION_CHARACTER_BUDGET = 120_000;
+
+/** Maximum generated Code Mode contract attributable to one tool. */
+export const CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET = 24_000;
 
 /**
  * Style guardrails appended to every agent's `instructions` to curb
@@ -663,10 +682,12 @@ function resolveStyleInstructions(config: MastraPluginConfig): string | null {
 function appendDefaultInstructions(
   instructions: AgentInstructions,
   style: string | null,
+  mcpSkills: boolean,
 ): AgentInstructions {
-  const suffix = style
-    ? `${DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS}\n\n${style}`
+  const workflow = mcpSkills
+    ? `${DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS}\n\n${MCP_SKILL_ROUTING_INSTRUCTIONS}`
     : DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS;
+  const suffix = style ? `${workflow}\n\n${style}` : workflow;
   if (typeof instructions === "string") {
     return `${instructions.trimEnd()}\n\n${suffix}`;
   }
@@ -688,9 +709,10 @@ function composeInstructions<TRequestContext extends Record<string, unknown> | u
   agentInstructions: AgentConfig<string, ToolsInput, undefined, TRequestContext>["instructions"],
   style: string | null,
   resolveCodeMode?: CodeModeResolver<TRequestContext>,
+  mcpSkills = false,
 ): AgentConfig<string, ToolsInput, undefined, TRequestContext>["instructions"] {
   const append = (instructions: AgentInstructions, codeModeInstructions?: string) => {
-    const composed = appendDefaultInstructions(instructions, style);
+    const composed = appendDefaultInstructions(instructions, style, mcpSkills);
     return codeModeInstructions
       ? appendInstructionBlock(
           composed,
@@ -913,18 +935,65 @@ async function buildCodeMode<TRequestContext extends Record<string, unknown> | u
         tool !== null &&
         "execute" in tool &&
         typeof tool.execute === "function" &&
+        !isApprovalGatedTool(tool) &&
         !("mcp" in tool && tool.mcp?._meta?.[STREAMING_TOOL_META_KEY] === true),
     ),
   ) as ToolsInput;
   if (Object.keys(executableTools).length === 0) return undefined;
-  const codeMode = createCodeMode(
-    {
-      tools: executableTools,
-      ...(config.id !== undefined ? { id: config.id } : {}),
-      ...(config.timeout !== undefined ? { timeout: config.timeout } : {}),
-    },
-    config.transport,
-  );
+
+  const create = (selectedTools: ToolsInput) =>
+    createCodeMode(
+      {
+        tools: selectedTools,
+        ...(config.id !== undefined ? { id: config.id } : {}),
+        ...(config.timeout !== undefined ? { timeout: config.timeout } : {}),
+      },
+      config.transport,
+    );
+  const baseInstructionCharacters = create({}).instructions.length;
+  let selectedInstructionCharacters = baseInstructionCharacters;
+  const selectedEntries: Array<[string, ToolsInput[string]]> = [];
+  const excludedTools: string[] = [];
+  for (const [name, executableTool] of Object.entries(executableTools)) {
+    const singleToolMode = create({ [name]: executableTool });
+    const toolInstructionCharacters = Math.max(
+      0,
+      singleToolMode.instructions.length - baseInstructionCharacters,
+    );
+    if (toolInstructionCharacters > CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET) {
+      excludedTools.push(name);
+      continue;
+    }
+    if (
+      selectedInstructionCharacters + toolInstructionCharacters >
+      CODE_MODE_INSTRUCTION_CHARACTER_BUDGET
+    ) {
+      excludedTools.push(name);
+      continue;
+    }
+    selectedEntries.push([name, executableTool]);
+    selectedInstructionCharacters += toolInstructionCharacters;
+  }
+  if (selectedEntries.length === 0) return undefined;
+  let selectedTools = Object.fromEntries(selectedEntries) as ToolsInput;
+  let codeMode = create(selectedTools);
+  while (
+    codeMode.instructions.length > CODE_MODE_INSTRUCTION_CHARACTER_BUDGET &&
+    selectedEntries.length > 1
+  ) {
+    const [excluded] = selectedEntries.pop()!;
+    excludedTools.push(excluded);
+    selectedTools = Object.fromEntries(selectedEntries) as ToolsInput;
+    codeMode = create(selectedTools);
+  }
+  if (excludedTools.length > 0) {
+    codeModeLogger.info("tools excluded from Code Mode instruction budget", {
+      agentId,
+      excludedTools,
+      includedToolCount: selectedEntries.length,
+      instructionCharacters: codeMode.instructions.length,
+    });
+  }
   if (!("mastra_workspace_read_file" in workspaceTools)) return codeMode;
   return {
     ...codeMode,
@@ -1139,7 +1208,13 @@ export async function buildAgents(opts: {
       // metadata. Fall back to a generated one when the definition
       // omits it.
       description: def.description?.trim() || defaultAgentDescription(def.name ?? id),
-      instructions: composeInstructions(id, def.instructions, style, resolveCodeMode),
+      instructions: composeInstructions(
+        id,
+        def.instructions,
+        style,
+        resolveCodeMode,
+        nativeMcpTools.available,
+      ),
       ...(def.requestContextSchema ? { requestContextSchema: def.requestContextSchema } : {}),
       model: resolveModel(config, def.model),
       defaultOptions: async ({ requestContext }) => {
@@ -1622,13 +1697,18 @@ function toolkitEntriesToMastraTools(
  */
 function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolProvider): Tool {
   const annotations = entry.annotations ?? entry.def.annotations;
-  const mcpMeta = (entry.def as AgentToolDefinition & Pick<Tool, "mcp">).mcp?._meta;
+  const definition = entry.def as AgentToolDefinition &
+    Pick<Tool, "mcp"> & { toModelOutput?: AgentToolModelOutput };
+  const mcpMeta = definition.mcp?._meta;
   const effect = annotations?.effect;
   const requiresApproval = effect === "destructive" || annotations?.destructive === true;
   return createTool({
     id: `${entry.pluginName}__${entry.localName}`,
     description: entry.def.description,
     ...(entry.def.parameters ? { inputSchema: entry.def.parameters as never } : {}),
+    ...(typeof definition.toModelOutput === "function"
+      ? { toModelOutput: definition.toModelOutput }
+      : {}),
     ...(requiresApproval ? { requireApproval: true } : {}),
     ...(annotations || mcpMeta
       ? {

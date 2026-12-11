@@ -59,7 +59,7 @@ export type { NativeHttpTelemetryOptions } from "./src/telemetry.ts";
 export { defineOperations, toolRegistryFromOperations } from "./src/tool-operations.ts";
 export type { AppKitToolMeta, AppKitOperationSchemaMeta, AppKitOperation } from "./src/tool-operations.ts";
 export { STREAMING_TOOL_META_KEY, ToolRegistryPlugin } from "./src/tool-provider.ts";
-export type { AgentToolProgressOptions, AgentToolExecutionContext } from "./src/tool-provider.ts";
+export type { AgentToolProgressOptions, AgentToolExecutionContext, AgentToolModelOutput, ModelOutputAgentToolDefinition, ModelOutputToolEntry } from "./src/tool-provider.ts";
 export { name, entries } from "./src/toolkit-entries.ts";
 export { createWorkspaceClient } from "./src/workspace-client.ts";
 export type { WorkspaceClientOptions } from "./src/workspace-client.ts";

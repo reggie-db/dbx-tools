@@ -27,7 +27,10 @@ import {
   ExecutionError,
   getExecutionContext,
 } from "@databricks/appkit";
-import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
+import type {
+  AgentToolExecutionContext,
+  WorkspaceClientLike as AppKitWorkspaceClientLike,
+} from "@dbx-tools/appkit";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { invoke, policy, selection, modelCatalog } from "@dbx-tools/model";
 import { log, isRecord, trimToEmpty } from "@dbx-tools/shared-core";
@@ -49,7 +52,9 @@ import {
 import type { WebSearchCitation, WebSearchRequest, WebSearchResult } from "./schema.ts";
 import { runScrapeSearch } from "./scrape.ts";
 
-type WorkspaceClientLike = modelCatalog.WorkspaceClientLike & invoke.AuthenticatingClientLike;
+type WorkspaceClientLike = modelCatalog.WorkspaceClientLike &
+  invoke.AuthenticatingClientLike &
+  Pick<AppKitWorkspaceClientLike, "getHost">;
 type ProgressWriter = NonNullable<AgentToolExecutionContext["writeProgress"]>;
 const logger = log.logger("web-search/search");
 const { lookupModels } = selection;
@@ -86,9 +91,16 @@ export type WebSearchModelSelectionOptions = Pick<
  * Resolve the OBO workspace client + host from the active AppKit execution
  * context. Inside `agent.stream`'s `asUser(req)` scope this hits the serving
  * endpoint as the requesting user; outside a user context AppKit falls back to
- * the service principal.
+ * the service principal. An explicit operator-owned client overrides that
+ * ambient client so customer data-plane identity never selects or invokes a
+ * customer Model Serving endpoint.
  */
-export async function resolveWebSearchContext(): Promise<WebSearchContext> {
+export async function resolveWebSearchContext(
+  modelWorkspaceClient?: WorkspaceClientLike,
+): Promise<WebSearchContext> {
+  if (modelWorkspaceClient) {
+    return { client: modelWorkspaceClient, host: String(await modelWorkspaceClient.getHost()) };
+  }
   const ctx = getExecutionContext();
   const host = await ctx.client.getHost();
   return { client: ctx.client, host };

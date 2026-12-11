@@ -91,12 +91,58 @@ describe("generator brand tools", () => {
         assert.ok(names.includes(name), name);
       }
       for (const name of ["generate_brand", "repair_brand_icon"]) {
-        const definition = definitions.find((tool) => tool.name === name) as Pick<Tool, "mcp">;
+        const definition = definitions.find((tool) => tool.name === name) as Pick<
+          Tool,
+          "mcp" | "toModelOutput"
+        >;
         assert.equal(definition.mcp?._meta?.[STREAMING_TOOL_META_KEY], true);
+        assert.equal(typeof definition.toModelOutput, "function");
       }
       const background = definitions.find((tool) => tool.name === "start_brand_generation");
       assert.ok(background && !("mcp" in background));
       await assert.rejects(plugin.executeAgentTool("list_brands", {}), /authorized caller/);
+    } finally {
+      await mastra.shutdown();
+    }
+  });
+
+  it("keeps embedded artwork and fonts out of model-facing brand results", async () => {
+    const { plugin, mastra } = fixture(operations);
+    try {
+      const data = "A".repeat(40_000);
+      const output = {
+        brand: {
+          ...brand.brand,
+          assets: {
+            ...brand.brand.assets,
+            icon: { light: `data:image/png;base64,${data}` },
+          },
+          typography: {
+            ...brand.brand.typography,
+            webFont: {
+              family: "Verified Sans",
+              format: "woff2",
+              url: `data:font/woff2;base64,${data}`,
+            },
+          },
+        },
+        sources: [{ url: "https://example.com/brand", fetched: true }],
+        visualReferences: [],
+      };
+      for (const name of ["generate_brand", "get_brand", "get_default_brand"]) {
+        const definition = plugin.getAgentTools().find((tool) => tool.name === name);
+        assert.equal(typeof definition?.toModelOutput, "function");
+        const modelOutput = definition!.toModelOutput!(output) as {
+          value: Array<{ type: string; text: string }>;
+        };
+        const text = modelOutput.value[0]!.text;
+        assert.doesNotMatch(text, /A{100}/);
+        assert.match(text, /"mediaType":"image\/png"/);
+        assert.match(text, /"mediaType":"font\/woff2"/);
+        assert.match(text, /"characters":40022/);
+        assert.match(text, /https:\/\/example\.com\/brand/);
+        assert.match(text, /Verified Sans/);
+      }
     } finally {
       await mastra.shutdown();
     }

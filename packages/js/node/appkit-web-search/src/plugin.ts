@@ -273,7 +273,7 @@ export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
     return runWebSearch(
       request,
       this.runtime,
-      await resolveWebSearchContext(),
+      await resolveWebSearchContext(this.config.modelWorkspaceClient),
       signal,
       writeProgress,
     );

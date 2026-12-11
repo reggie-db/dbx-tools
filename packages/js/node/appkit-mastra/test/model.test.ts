@@ -487,6 +487,60 @@ describe("Mastra serving API selection", () => {
     }
   });
 
+  it("uses the configured model workspace instead of a request customer workspace", async () => {
+    let configuredCalls = 0;
+    let customerCalls = 0;
+    const client = (host: string, onList: () => void) =>
+      ({
+        getHost: () => Promise.resolve(new URL(host)),
+        authenticate: (headers: Headers) => {
+          headers.set("authorization", "Bearer test");
+          return Promise.resolve();
+        },
+        servingEndpoints: {
+          async *list() {
+            onList();
+            yield {
+              name: "test-gpt-99-nano",
+              task: "llm/v1/chat",
+              config: {
+                served_entities: [
+                  {
+                    entity_name: "system.ai.test-gpt-99-nano",
+                    foundation_model: { name: "system.ai.test-gpt-99-nano" },
+                  },
+                ],
+              },
+            };
+          },
+        },
+      }) as unknown as WorkspaceClient;
+    const configured = client(
+      `https://${crypto.randomUUID()}.cloud.databricks.com`,
+      () => configuredCalls++,
+    );
+    const customer = client(
+      `https://${crypto.randomUUID()}.azuredatabricks.net`,
+      () => customerCalls++,
+    );
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_USER_KEY, {
+      id: "customer-user",
+      executionContext: {
+        client: customer,
+        isUserContext: true,
+        userId: "customer-user",
+      },
+    });
+
+    await buildModel({ modelWorkspaceClient: configured }, requestContext, {
+      modelClass: ModelClass.ChatFast,
+    });
+
+    assert.equal(configuredCalls, 1);
+    assert.equal(customerCalls, 0);
+  });
+
   it("reuses the credential-scoped catalogue for internal model classes", async () => {
     let catalogueCalls = 0;
     const identity = `user-${crypto.randomUUID()}`;

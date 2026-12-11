@@ -19,6 +19,7 @@ Register the plugin and give its tools to an agent:
 
 ```ts
 import { createApp, server } from "@databricks/appkit";
+import { createWorkspaceClient } from "@dbx-tools/appkit";
 import { webSearch } from "@dbx-tools/appkit-web-search";
 import { agents, mastra } from "@dbx-tools/appkit-mastra";
 
@@ -29,10 +30,20 @@ const researcher = agents.createAgent({
   },
 });
 
+const operatorModelClient = await createWorkspaceClient({ profile: "DEVELOPER" });
+
 await createApp({
-  plugins: [server(), webSearch(), mastra({ agents: { researcher } })],
+  plugins: [
+    server(),
+    webSearch({ modelWorkspaceClient: operatorModelClient }),
+    mastra({ agents: { researcher } }),
+  ],
 });
 ```
+
+Pass `modelWorkspaceClient` whenever application data and model inference use different workspaces.
+It owns both model discovery and native web-search inference; page and asset fetches remain ordinary
+public-web reads governed by the plugin URL policy.
 
 Registration provides:
 

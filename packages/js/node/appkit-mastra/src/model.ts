@@ -439,11 +439,12 @@ export async function buildModel(
   // HTTP and MCP paths stamp the AppKit user on the request context via
   // `MastraServer`. Non-HTTP callers fall back to the ambient execution
   // context when no request context was supplied.
-  const resolved = overrides.workspaceClient
+  const workspaceClient = overrides.workspaceClient ?? config.modelWorkspaceClient;
+  const resolved = workspaceClient
     ? {
-        client: overrides.workspaceClient,
+        client: workspaceClient,
         auth: "service-principal" as const,
-        catalogIdentity: workspaceClientIdentity(overrides.workspaceClient),
+        catalogIdentity: workspaceClientIdentity(workspaceClient),
       }
     : resolveModelWorkspaceContext(context);
   const { client, auth, catalogIdentity } = resolved;
@@ -648,11 +649,12 @@ export async function buildImageModels(
   overrides: BuildImageModelOverrides = {},
 ): Promise<DatabricksImageModel[]> {
   const context = requestContext ?? new RequestContext();
-  const resolved = overrides.workspaceClient
+  const workspaceClient = overrides.workspaceClient ?? config.modelWorkspaceClient;
+  const resolved = workspaceClient
     ? {
-        client: overrides.workspaceClient,
+        client: workspaceClient,
         auth: "service-principal" as const,
-        catalogIdentity: workspaceClientIdentity(overrides.workspaceClient),
+        catalogIdentity: workspaceClientIdentity(workspaceClient),
       }
     : resolveModelWorkspaceContext(context);
   const { client, auth, catalogIdentity } = resolved;

@@ -4,10 +4,13 @@
  * @module
  */
 
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { configUtils } from "@dbx-tools/core";
 import { DevLinkOptionsSchema, type DevLinkOptionsInput } from "./options.ts";
 import { discoverPackages } from "../packages/discovery.ts";
+import { resolvePackageExports } from "../packages/exports.ts";
 import type { DiscoveredPackage, PackageDiscoverySnapshot } from "../packages/options.ts";
 
 /** One exact module mapping registered with Bun. */
@@ -28,6 +31,41 @@ export interface LocalPackageRegistration {
   readonly mappings: readonly LocalPackageMapping[];
   /** Duplicate and unsupported-export diagnostics. */
   readonly warnings: readonly string[];
+}
+
+function consumerPackageMappings(
+  names: readonly string[],
+  warnings: string[],
+): LocalPackageMapping[] {
+  const mappings: LocalPackageMapping[] = [];
+  for (const name of [...new Set(names)].sort()) {
+    let manifestPath: string;
+    try {
+      manifestPath = Bun.resolveSync(`${name}/package.json`, process.cwd());
+    } catch (error) {
+      throw new Error(`Consumer package ${name} is not installed from ${process.cwd()}`, {
+        cause: error,
+      });
+    }
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+    if (manifest.name !== name) {
+      throw new Error(`Resolved consumer manifest for ${name} declares ${String(manifest.name)}`);
+    }
+    const directory = dirname(manifestPath);
+    const resolved = resolvePackageExports(name, directory, manifest);
+    for (const unsupported of resolved.unsupported) {
+      warnings.push(`Unsupported consumer export for ${name}: ${unsupported}`);
+    }
+    for (const entry of resolved.exports) {
+      if (entry.specifier.endsWith("/package.json")) continue;
+      mappings.push({
+        specifier: entry.specifier,
+        target: entry.target,
+        packageDirectory: directory,
+      });
+    }
+  }
+  return mappings;
 }
 
 function selectedPackages(
@@ -73,12 +111,17 @@ export async function registerLocalPackages(
   const resolved = configUtils.resolveOpts(DevLinkOptionsSchema, options);
   const snapshot = await discoverPackages(resolved);
   const warnings: string[] = [];
-  const mappings: LocalPackageMapping[] = [];
+  const mappings = consumerPackageMappings(resolved.consumerPackages, warnings);
+  const consumerSpecifiers = new Set(mappings.map(({ specifier }) => specifier));
   for (const pkg of selectedPackages(snapshot, resolved.duplicatePolicy, warnings)) {
     for (const unsupported of pkg.unsupportedExports) {
       warnings.push(`Unsupported local export for ${pkg.name}: ${unsupported}`);
     }
     for (const entry of pkg.exports) {
+      if (consumerSpecifiers.has(entry.specifier)) {
+        warnings.push(`Consumer package mapping for ${entry.specifier} overrides ${pkg.directory}`);
+        continue;
+      }
       mappings.push({
         specifier: entry.specifier,
         target: entry.target,

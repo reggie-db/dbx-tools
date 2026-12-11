@@ -45,6 +45,7 @@ NODE_ENV=development dbx dev \
   --link \
   --link-root "$HOME/Projects/github-reggie-db/dbx-tools" \
   --link-root "$HOME/Projects/github-reggie-db/dbx-slides" \
+  --link-consumer-packages "@databricks/appkit" \
   -- bun --cwd packages/server/api src/server.ts
 ```
 
@@ -84,6 +85,7 @@ NODE_ENV=development dbx dev \
   --link \
   --link-root "$HOME/Projects/github-reggie-db/dbx-tools" \
   --link-root "$HOME/Projects/github-reggie-db/dbx-slides" \
+  --link-consumer-packages "@databricks/appkit" \
   --watch \
   --watch-service ./scripts/dev-services.ts \
   -- bun --cwd packages/server/api src/server.ts

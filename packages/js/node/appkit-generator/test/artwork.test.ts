@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { WorkspaceClient } from "@databricks/appkit";
 import sharp from "sharp";
 
 import { brand } from "./fixtures.ts";
@@ -86,6 +87,7 @@ describe("brand artwork evidence", () => {
     const icon = dataUrl("old-icon");
     const replacement = dataUrl("new-icon");
     const progress: unknown[] = [];
+    const workspaceClient = { owner: "operator" } as unknown as WorkspaceClient;
     const repaired = await repairBrandArtwork(
       {
         ...brand,
@@ -96,11 +98,13 @@ describe("brand artwork evidence", () => {
       },
       {
         mode: "generate",
+        workspaceClient,
         onProgress: (event) => {
           progress.push(event);
         },
         fetchImage: async () => assert.fail("Generate must not reuse the saved icon directly"),
-        generateArtwork: async ({ research, onProgress }) => {
+        generateArtwork: async ({ research, workspaceClient: received, onProgress }) => {
+          assert.equal(received, workspaceClient);
           assert.equal(collectBrandIconCandidates(research).length, 1);
           assert.equal(research.assets?.icon.light, icon);
           await onProgress?.({

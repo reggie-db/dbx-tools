@@ -14,6 +14,7 @@ class StreamingPlugin extends ToolRegistryPlugin {
       }),
       {
         mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true, ui: { resourceUri: "ui://generation" } } },
+        toModelOutput: (output: unknown) => ({ compact: output }),
       },
     ),
     read: defineTool({
@@ -34,6 +35,7 @@ describe("ToolRegistryPlugin metadata", () => {
     assert.deepEqual(definition.mcp, {
       _meta: { [STREAMING_TOOL_META_KEY]: true, ui: { resourceUri: "ui://generation" } },
     });
+    assert.deepEqual(definition.toModelOutput?.("done"), { compact: "done" });
     assert.equal("mcp" in definitions.find(({ name }) => name === "read")!, false);
     assert.equal(await plugin.executeAgentTool("generate", {}), "done");
     assert.match(String(await plugin.executeAgentTool("generate", null)), /invalid|expected/i);

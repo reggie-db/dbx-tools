@@ -13,6 +13,11 @@ export const DEV_LINK_OPTIONS_ENV = "DBX_TOOLS_DEV_LINK_OPTIONS";
 
 /** Package discovery plus Bun development-link controls. */
 export const DevLinkOptionsSchema = PackageDiscoveryOptionsSchema.extend({
+  consumerPackages: z
+    .array(z.string().min(1))
+    .default([])
+    .describe("Package names whose exact exports must resolve from the consuming application")
+    .meta({ env: "DEV_LINK_CONSUMER_PACKAGE", merge: "union" }),
   duplicatePolicy: z
     .enum(["warn", "error"])
     .default("warn")

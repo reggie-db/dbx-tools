@@ -44,7 +44,11 @@
  * @module
  */
 
-import { ConfigurationError, type BasePluginConfig } from "@databricks/appkit";
+import {
+  ConfigurationError,
+  type BasePluginConfig,
+  type WorkspaceClient,
+} from "@databricks/appkit";
 import { configUtils } from "@dbx-tools/core";
 import { DEFAULT_FUZZY_THRESHOLD } from "@dbx-tools/model";
 import {
@@ -197,7 +201,11 @@ export type WebSearchPluginOptions = z.input<typeof WebSearchPluginOptionsSchema
 type ParsedWebSearchOptions = z.output<typeof WebSearchPluginOptionsSchema>;
 
 /** AppKit base settings plus schema-owned web-search options. */
-export type WebSearchPluginConfig = BasePluginConfig & WebSearchPluginOptions;
+export type WebSearchPluginConfig = BasePluginConfig &
+  WebSearchPluginOptions & {
+    /** Explicit operator-owned client for model catalogue and web-search inference. */
+    modelWorkspaceClient?: WorkspaceClient;
+  };
 
 /** Concrete, validated config the runtime + tools read. */
 export type ResolvedWebSearchConfig = Readonly<

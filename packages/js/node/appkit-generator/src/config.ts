@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { BasePluginConfig } from "@databricks/appkit";
+import type { BasePluginConfig, WorkspaceClient } from "@databricks/appkit";
 import { configUtils } from "@dbx-tools/core";
 import { optionalTrimmedText, positiveIntSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
@@ -53,7 +53,11 @@ export const GeneratorConfigSchema = z
   .describe("Generator plugin configuration.");
 
 /** AppKit configuration accepted by the generator plugin. */
-export type GeneratorPluginConfig = BasePluginConfig & z.input<typeof GeneratorConfigSchema>;
+export type GeneratorPluginConfig = BasePluginConfig &
+  z.input<typeof GeneratorConfigSchema> & {
+    /** Explicit operator-owned client for every generator model call. */
+    modelWorkspaceClient?: WorkspaceClient;
+  };
 
 /** Fully resolved generator configuration. */
 export type ResolvedGeneratorConfig = z.output<typeof GeneratorConfigSchema>;

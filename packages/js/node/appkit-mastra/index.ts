@@ -47,7 +47,7 @@ export * as validation from "./src/validation.ts";
 export * as workspaces from "./src/workspaces.ts";
 export * from "./src/workspaces.ts";
 export * as writer from "./src/writer.ts";
-export { tool, createAgent, FALLBACK_AGENT_ID, DEFAULT_AGENT_MAX_STEPS, backgroundTurnsAvailable, DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS, CODE_MODE_ROUTING_INSTRUCTIONS, DEFAULT_STYLE_INSTRUCTIONS, buildAgents, approvalGatedToolIds } from "./src/agents.ts";
+export { tool, createAgent, FALLBACK_AGENT_ID, DEFAULT_AGENT_MAX_STEPS, backgroundTurnsAvailable, DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS, MCP_SKILL_ROUTING_INSTRUCTIONS, CODE_MODE_ROUTING_INSTRUCTIONS, CODE_MODE_INSTRUCTION_CHARACTER_BUDGET, CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET, DEFAULT_STYLE_INSTRUCTIONS, buildAgents, approvalGatedToolIds } from "./src/agents.ts";
 export type { MastraTools, AppKitToolOptions, ToolkitOptions, MastraPluginToolkitProvider, MastraPlugins, MastraAgentTools, MastraToolsFn, MastraAgentWorkspaceResolver, MastraAgentDefinition, AnyMastraAgentDefinition, MastraStorageConfigOverride, MastraMemoryConfigOverride, AgentDefaultModel, BuiltAgents, MastraOutputProcessorFactory } from "./src/agents.ts";
 export { summarizeApproval } from "./src/approval-summary.ts";
 export type { ApprovalSummarizer } from "./src/approval-summary.ts";

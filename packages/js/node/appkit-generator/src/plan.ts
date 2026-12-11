@@ -4,6 +4,7 @@
  * @module
  */
 
+import type { WorkspaceClient } from "@databricks/appkit";
 import {
   GeneratorPlanSchema,
   type BrandPackage,
@@ -23,6 +24,8 @@ export interface PlanGeneratorDataInput {
   kpiResearch: KpiResearchResult;
   /** Optional model preference. */
   model?: string;
+  /** Explicit operator-owned client for structured planning. */
+  workspaceClient?: WorkspaceClient;
 }
 
 /** Build a constrained plan that can be compiled without model-authored SQL. */
@@ -50,6 +53,7 @@ export async function planGeneratorData(
     ),
     schema: GeneratorPlanSchema,
     ...(input.model ? { model: input.model } : {}),
+    ...(input.workspaceClient ? { workspaceClient: input.workspaceClient } : {}),
     ...(signal ? { signal } : {}),
   });
   return GeneratorPlanSchema.parse({

@@ -26,6 +26,11 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   remote until requested, qualify skills by provider, and preserve trusted user
   isolation. Do not copy skills into workspace catalogs, implement the protocol
   or verification locally, or fall back to provider-specific compatibility tools.
+- When MCP providers are registered, append one concise shared instruction that tells
+  agents to discover provider guidance with `mcp_list_skills` and read selected files
+  with `mcp_read_skill`. Keep this provider-neutral and load guidance progressively.
+  Host prompts may identify a relevant domain, but must not replace the standard tools
+  with provider-specific skill aliases.
 - Surface MCP readiness and discovery failures before model execution, including
   durable turns. Do not let a failed dynamic tool resolver silently turn a
   configured agent into a tool-free agent. Exercise the native durable execution
@@ -47,6 +52,15 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   shutdown. Keep detailed invariants and deterministic tests in the owning
   modules. See the MCP provider workflow in
   [the package guide](README.md).
+- When the request workspace is not authorized for inference, configure one
+  explicit `modelWorkspaceClient`. Every model-backed plugin capability must use
+  that client, including internal summaries, titles, charts, suggestions,
+  approval explanations, and image discovery; never let those helpers fall back
+  to the ambient request/OBO customer workspace.
+- Approval-gated tools are direct-only. Keep every tool with
+  `requireApproval: true` out of Code Mode declarations and dispatch, including
+  request-resolved MCP tools, so `execute_typescript` cannot bypass the native
+  human-approval suspension. The direct tool remains discoverable and callable.
 - Group repeated approvals only through the shared Mastra MCP registration
   policy and native tool hooks. Providers identify the resource scope; the host
   limits reuse to the trusted caller and current run. Grant reuse only after an
@@ -60,7 +74,6 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   before sidecar launch, not by blocking application startup on service health.
   Keep schema and grant policy in `@dbx-tools/appkit`, not in individual MCP
   plugins. Never fall back to `public` after a permission failure.
-
 
 ## Durable Raw Events and run persistence
 

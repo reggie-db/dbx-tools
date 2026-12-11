@@ -4,7 +4,7 @@
  * @module
  */
 
-import { ConfigurationError } from "@databricks/appkit";
+import { ConfigurationError, type WorkspaceClient } from "@databricks/appkit";
 import type {
   BrandGenerationRequest,
   BrandPackage,
@@ -42,17 +42,21 @@ export interface GeneratorOperationsOptions {
   config: ResolvedGeneratorConfig;
   /** Registered web-search plugin operations. */
   researchClient: BrandResearchClient;
+  /** Explicit operator-owned client for every structured or image model call. */
+  modelWorkspaceClient?: WorkspaceClient;
 }
 
 /** One behavior owner for every generator tool and workflow step. */
 export class GeneratorOperations {
   private readonly config: ResolvedGeneratorConfig;
   private readonly researchClient: BrandResearchClient;
+  private readonly modelWorkspaceClient: WorkspaceClient | undefined;
 
   /** Create operations over one isolated plugin runtime. */
   constructor(options: GeneratorOperationsOptions) {
     this.config = options.config;
     this.researchClient = options.researchClient;
+    this.modelWorkspaceClient = options.modelWorkspaceClient;
   }
 
   /** Generate portable brand assets without KPI research or Databricks writes. */
@@ -67,6 +71,7 @@ export class GeneratorOperations {
       {
         client: this.researchClient,
         ...(this.config.model ? { model: this.config.model } : {}),
+        ...(this.modelWorkspaceClient ? { workspaceClient: this.modelWorkspaceClient } : {}),
         maxSources: this.config.maxSources,
         sourceMaxLength: this.config.sourceMaxLength,
         embedFonts: this.config.embedFonts,
@@ -108,6 +113,7 @@ export class GeneratorOperations {
         client: this.researchClient,
         embedFonts: this.config.embedFonts,
         ...(this.config.model ? { model: this.config.model } : {}),
+        ...(this.modelWorkspaceClient ? { workspaceClient: this.modelWorkspaceClient } : {}),
         ...(onProgress ? { onProgress } : {}),
       },
       AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(this.config.timeoutMs)]),
@@ -123,6 +129,7 @@ export class GeneratorOperations {
         maxSources: this.config.maxSources,
         sourceMaxLength: this.config.sourceMaxLength,
         ...(this.config.model ? { model: this.config.model } : {}),
+        ...(this.modelWorkspaceClient ? { workspaceClient: this.modelWorkspaceClient } : {}),
       },
       signal,
     );
@@ -134,6 +141,7 @@ export class GeneratorOperations {
       {
         ...request,
         ...(this.config.model ? { model: this.config.model } : {}),
+        ...(this.modelWorkspaceClient ? { workspaceClient: this.modelWorkspaceClient } : {}),
       },
       signal,
     );
