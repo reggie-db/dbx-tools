@@ -165,13 +165,13 @@ import {
 } from "./mlflow.ts";
 import { closeModelCatalogs, resolveDefaultModelId, withModelRouterEndpoints } from "./model.ts";
 import { buildObservability, configureOtelPropagation } from "./observability.ts";
+import type { MastraServer } from "./_server-adapter.ts";
 import {
   attachRoutePatchMiddleware,
   attachStaleResumeRecovery,
   clearTrustedRequestContext,
   createRequestContext,
   isMastraRequestAllowed,
-  MastraServer,
   stampRequestContextUser,
 } from "./server.ts";
 import { resolveServingConfig } from "./serving.ts";
@@ -1637,6 +1637,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       identity: (request) =>
         useServicePrincipal(this.identityMode, request) ? "service-principal" : "obo",
     });
+    const { MastraServer } = await import("./_server-adapter.ts");
     const mastraServer = new MastraServer(
       this.config,
       { mlflowFeedback: this.feedbackEnabled("mlflow") },

@@ -16,7 +16,13 @@ import { createRequire } from "node:module";
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { type BinContext, ensure, relativePathWithin, withFileLock } from "@dbx-tools/core";
+import {
+  type BinContext,
+  ensure,
+  executableOnPath,
+  relativePathWithin,
+  withFileLock,
+} from "@dbx-tools/core";
 import { sleep } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { compileWithBun } from "./_compile.ts";
@@ -650,7 +656,16 @@ function resolveHostEntrypoint(): string {
 }
 
 function resolveBunExecutable(): string {
-  return createRequire(import.meta.url).resolve("bun/bin/bun.exe");
+  if (process.versions.bun) return process.execPath;
+  const ambient = executableOnPath("bun");
+  if (ambient) return ambient;
+  try {
+    return createRequire(import.meta.url).resolve("bun/bin/bun.exe");
+  } catch {
+    throw new Error(
+      "Bun is required to compile CLI services. Install Bun on PATH or add the optional bun package.",
+    );
+  }
 }
 
 function trayExecutableName(platform: NodeJS.Platform): string {

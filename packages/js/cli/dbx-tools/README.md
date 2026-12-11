@@ -10,6 +10,25 @@ an application through an access-controlled public URL.
 bun add --global @dbx-tools/cli
 ```
 
+The default package includes workspace lifecycle, development watching, AppKit
+environment export, authentication, auth proxy, and Lakebase proxy commands.
+The `brand`, `genie`, `graphiti`, `model-gateway`, and `tunnel` commands use
+optional feature packages. Install the complete distribution when those
+commands are needed:
+
+```sh
+bun add --global @dbx-tools/cli-full
+```
+
+Use the complete distribution for one-off feature commands:
+
+```sh
+bunx @dbx-tools/cli-full@latest brand --help
+```
+
+Selecting an optional command from the default package without its dependencies
+prints the matching `@dbx-tools/cli-full` install command and version.
+
 `dbx-tools` is an alias for `dbx`. Authentication and a configured Databricks
 profile are resolved automatically. Examples that use `MY-PROFILE` show an
 explicit override.

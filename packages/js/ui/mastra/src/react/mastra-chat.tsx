@@ -1,4 +1,4 @@
-import { getAuthStatus } from "@dbx-tools/shared-auth";
+import { getAuthStatus } from "@dbx-tools/shared-auth/browser";
 import { hash, log, toError } from "@dbx-tools/shared-core";
 import {
   FOLLOW_UP_SUGGESTIONS_PART_TYPE,

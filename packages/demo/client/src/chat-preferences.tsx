@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@databricks/appkit-ui/react";
-import { getAuthStatus } from "@dbx-tools/shared-auth";
+import { getAuthStatus } from "@dbx-tools/shared-auth/browser";
 import type { GenieVisualizationMode } from "@dbx-tools/shared-mastra";
 import { useStoredState, type ActivityPresentation } from "@dbx-tools/ui/react";
 import { GenieLauncherIcon } from "@dbx-tools/ui-mastra/react";

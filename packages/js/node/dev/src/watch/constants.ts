@@ -20,10 +20,8 @@ export const DEV_WATCH_GENERATED_IGNORES: readonly string[] = [
 export const DEV_APP_PORT_ENV = "DATABRICKS_APP_PORT";
 /** AppKit's default listen port. */
 export const DEV_APP_PORT_DEFAULT = 8_000;
-/** Vite's default HMR websocket port; scanned upward for a free one. */
+/** Vite's fixed HMR websocket port under the development supervisor. */
 export const DEV_HMR_PORT_DEFAULT = 24_678;
-/** Ports scanned upward from each default. */
-export const DEV_PORT_SCAN_SPAN = 100;
 /** How long a restart waits for the previous backend to release its ports. */
 export const DEV_PORT_RELEASE_TIMEOUT_MS = 5_000;
 /** Graceful termination window for the supervised backend process tree. */

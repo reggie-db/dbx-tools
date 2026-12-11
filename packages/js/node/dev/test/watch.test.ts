@@ -354,14 +354,14 @@ describe("development services", () => {
     }
   });
 
-  it("pins the app port instead of moving it when services depend on it", async () => {
+  it("fails instead of moving the configured app port", async () => {
     const server = createServer();
     await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
     const port = (server.address() as { port: number }).port;
     try {
       await assert.rejects(
-        reserveDevAppKitPorts({ app: port, hmr: port + 1 }, {}, true),
-        new RegExp(`AppKit port ${port} is still in use`),
+        reserveDevAppKitPorts(undefined, { DATABRICKS_APP_PORT: String(port) }),
+        new RegExp(`AppKit port ${port} is already in use`),
       );
     } finally {
       await new Promise<void>((resolveClose) => server.close(() => resolveClose()));

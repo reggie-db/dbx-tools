@@ -55,6 +55,12 @@ or dependency. If the needed capability is absent, extend the owning package.
 If an external owner lacks it, use a different owner or propose an upstream
 change instead of recreating owned behavior locally.
 
+Use `@dbx-tools/cli` for the default workspace, development, AppKit environment,
+authentication, and proxy commands. Use `@dbx-tools/cli-full` when a workspace
+or one-off `bunx` command needs `brand`, `genie`, `graphiti`, `model-gateway`, or
+`tunnel`; it installs the optional feature stacks at the CLI's matching
+lockstep version.
+
 Treat ownership overlap as a blocking code-quality finding. Require evidence
 that the current owner lacks a capability before accepting a new helper,
 wrapper, generator, parser, workflow, or configuration owner. When adopting the

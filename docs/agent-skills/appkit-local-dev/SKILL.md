@@ -11,12 +11,13 @@ Always use `http://127.0.0.1:<port>`, never `localhost`.
 
 - On macOS a wildcard listener (`0.0.0.0` or `::`) and a `127.0.0.1` listener can share one port. `localhost` may resolve to `::1` and reach a different server than `127.0.0.1` does.
 - AppKit's dev OBO middleware answers 403 `Local OBO emulation only accepts same-origin loopback requests.` unless the request is same-origin loopback.
-- Read the port from the watcher log line `AppKit listen port <port> and Vite HMR port <port> are free on every address`, or from AppKit's `Server running on http://127.0.0.1:<port>`. The port is not always 8000.
+- AppKit listens on `DATABRICKS_APP_PORT`, or `8000` when the variable is unset. Vite HMR listens on `24678`.
+- If either fixed port is already in use, the watcher exits. Stop the conflicting process or configure `DATABRICKS_APP_PORT`; the watcher does not scan for another port.
 
 ## Run under the dev watcher
 
 - `bun run demo` (or the generated `dev:watch` task) restarts the backend only for files in the server's module graph, its `server/` directory, its Vite config, and non-module files. Client and UI-package edits go through Vite HMR with no restart; the watcher logs `UI change <file>; Vite applies it without a backend restart`.
-- Backend restarts run 300 ms after the last backend save and come back on the same port.
+- Backend restarts run 300 ms after the last backend save and come back on the same fixed ports. If either port is not released before the restart deadline, the watcher exits instead of moving the app or retrying indefinitely.
 - For demos, start with `bun run demo -- --watch-pause` or press `p`: UI updates stay live, backend changes are listed in the terminal and in a bottom-right browser status line with an Apply button. `r` or Apply restarts once.
 - Do not kill the backend to restart it; press `r`, use Apply, or save a backend file.
 - `--watch-service <module>[#export]` (`DEV_WATCH_SERVICE`) starts generic `DevService` modules from `@dbx-tools/core` once and keeps them up across backend restarts. Do not use it to own AppKit tunnel clients.
@@ -42,4 +43,4 @@ The dev-loop status line is the fixed-position `[role=status]` element. Its text
 
 ## When two apps run at once
 
-The watcher reserves a listen port and a Vite HMR port that are free on `127.0.0.1`, `0.0.0.0`, and `::`. If an app started outside the watcher behaves oddly (wrong content, another app's HMR reloads), check listeners with `lsof -nP -iTCP -sTCP:LISTEN` for a shared port or a second process on 24678.
+Each app needs a distinct `DATABRICKS_APP_PORT`. Vite HMR remains fixed at `24678`, so only one watcher using Vite HMR can run on the host at a time. If startup fails, inspect listeners with `lsof -nP -iTCP -sTCP:LISTEN`, stop the conflicting process, and restart the watcher.

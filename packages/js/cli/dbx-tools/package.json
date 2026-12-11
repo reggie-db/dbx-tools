@@ -28,50 +28,126 @@
     "projen": "projen"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
-    "@types/node": "catalog:",
-    "@types/pg": "catalog:",
-    "@types/semver": "catalog:",
-    "jose": "catalog:",
-    "typescript": "^5.9.3",
-    "vitest": "catalog:"
-  },
-  "dependencies": {
-    "@clack/prompts": "catalog:",
     "@databricks/appkit": "catalog:",
-    "@dbx-tools/appkit": "workspace:*",
     "@dbx-tools/appkit-generator": "workspace:*",
     "@dbx-tools/appkit-memory": "workspace:*",
     "@dbx-tools/appkit-model-gateway": "workspace:*",
     "@dbx-tools/appkit-web-search": "workspace:*",
+    "@dbx-tools/auth-gate": "workspace:*",
+    "@dbx-tools/email": "workspace:*",
+    "@dbx-tools/shared-generator": "workspace:*",
+    "@dbx-tools/shared-graphiti": "workspace:*",
+    "@dbx-tools/shared-model": "workspace:*",
+    "@dbx-tools/shared-model-gateway": "workspace:*",
+    "@dbx-tools/tunnel": "workspace:*",
+    "@types/bun": "1.4.5",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "@types/semver": "catalog:",
+    "better-call": "catalog:",
+    "concurrently": "catalog:",
+    "express": "catalog:",
+    "http-proxy-3": "catalog:",
+    "jose": "catalog:",
+    "smol-toml": "catalog:",
+    "typescript": "^5.9.3",
+    "vitest": "catalog:",
+    "yaml": "catalog:"
+  },
+  "peerDependencies": {
+    "@databricks/appkit": "catalog:",
+    "@dbx-tools/appkit-generator": "workspace:*",
+    "@dbx-tools/appkit-memory": "workspace:*",
+    "@dbx-tools/appkit-model-gateway": "workspace:*",
+    "@dbx-tools/appkit-web-search": "workspace:*",
+    "@dbx-tools/auth-gate": "workspace:*",
+    "@dbx-tools/email": "workspace:*",
+    "@dbx-tools/shared-generator": "workspace:*",
+    "@dbx-tools/shared-graphiti": "workspace:*",
+    "@dbx-tools/shared-model": "workspace:*",
+    "@dbx-tools/shared-model-gateway": "workspace:*",
+    "@dbx-tools/tunnel": "workspace:*",
+    "better-call": "catalog:",
+    "concurrently": "catalog:",
+    "express": "catalog:",
+    "http-proxy-3": "catalog:",
+    "smol-toml": "catalog:",
+    "yaml": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "@databricks/appkit": {
+      "optional": true
+    },
+    "@dbx-tools/appkit-generator": {
+      "optional": true
+    },
+    "@dbx-tools/appkit-memory": {
+      "optional": true
+    },
+    "@dbx-tools/appkit-model-gateway": {
+      "optional": true
+    },
+    "@dbx-tools/appkit-web-search": {
+      "optional": true
+    },
+    "@dbx-tools/auth-gate": {
+      "optional": true
+    },
+    "@dbx-tools/email": {
+      "optional": true
+    },
+    "@dbx-tools/shared-generator": {
+      "optional": true
+    },
+    "@dbx-tools/shared-graphiti": {
+      "optional": true
+    },
+    "@dbx-tools/shared-model": {
+      "optional": true
+    },
+    "@dbx-tools/shared-model-gateway": {
+      "optional": true
+    },
+    "@dbx-tools/tunnel": {
+      "optional": true
+    },
+    "better-call": {
+      "optional": true
+    },
+    "concurrently": {
+      "optional": true
+    },
+    "express": {
+      "optional": true
+    },
+    "http-proxy-3": {
+      "optional": true
+    },
+    "smol-toml": {
+      "optional": true
+    },
+    "yaml": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@clack/prompts": "catalog:",
+    "@dbx-tools/appkit": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
-    "@dbx-tools/auth-gate": "workspace:*",
     "@dbx-tools/cli-args": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
     "@dbx-tools/core": "workspace:*",
-    "@dbx-tools/databricks": "workspace:*",
     "@dbx-tools/dev": "workspace:*",
-    "@dbx-tools/email": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
-    "@dbx-tools/shared-email": "workspace:*",
-    "@dbx-tools/shared-generator": "workspace:*",
-    "@dbx-tools/shared-graphiti": "workspace:*",
-    "@dbx-tools/shared-model-gateway": "workspace:*",
-    "@dbx-tools/tunnel": "workspace:*",
-    "better-call": "catalog:",
     "clean-stack": "^3.0.1",
     "commander": "catalog:",
-    "concurrently": "catalog:",
     "get-port": "^7.1.0",
-    "http-proxy-3": "catalog:",
     "pg": "catalog:",
     "semver": "catalog:",
-    "smol-toml": "catalog:",
-    "yaml": "catalog:",
     "zod": "catalog:"
   },
   "main": "index.ts",

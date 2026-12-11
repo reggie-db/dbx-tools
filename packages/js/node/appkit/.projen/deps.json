@@ -51,6 +51,11 @@
       "type": "peer"
     },
     {
+      "name": "@databricks/sdk-postgres",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/auth-fetch",
       "version": "workspace:*",
       "type": "runtime"

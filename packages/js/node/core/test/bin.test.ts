@@ -27,6 +27,36 @@ describe("bunExecutable", () => {
   });
 });
 
+describe("executableOnPath", () => {
+  it("returns the first executable candidate from PATH", async () => {
+    const root = await mkdtemp(join(tmpdir(), "dbx-bin-path-"));
+    const first = join(root, "first");
+    const second = join(root, "second");
+    await mkdir(first);
+    await mkdir(second);
+    await writeFile(join(second, "bun"), "#!/bin/sh\nexit 0\n");
+    await chmod(join(second, "bun"), 0o755);
+    try {
+      assert.equal(
+        bin.executableOnPath("bun", { PATH: `${first}:${second}` }, "linux"),
+        join(second, "bun"),
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores non-executable files", async () => {
+    const root = await mkdtemp(join(tmpdir(), "dbx-bin-path-"));
+    await writeFile(join(root, "bun"), "#!/bin/sh\nexit 0\n");
+    try {
+      assert.equal(bin.executableOnPath("bun", { PATH: root }, "linux"), undefined);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
 async function serveFile(path: string): Promise<{
   close: () => Promise<void>;
   url: string;

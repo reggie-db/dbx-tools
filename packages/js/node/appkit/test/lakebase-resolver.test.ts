@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type LakebasePool, ValidationError } from "@databricks/appkit";
+import type { LakebasePool } from "@databricks/appkit";
 import {
   captureServicePrincipalPool,
   nextPollDelay,
@@ -46,7 +46,7 @@ describe("PGPORT validation", () => {
       assert.throws(
         () => parsePort(bad),
         (err) => {
-          assert.ok(err instanceof ValidationError);
+          assert.ok(err instanceof Error);
           assert.match(err.message, /PGPORT/);
           return true;
         },
@@ -70,7 +70,7 @@ describe("PGSSLMODE validation", () => {
     assert.throws(
       () => parseSslMode("verify-full"),
       (err) => {
-        assert.ok(err instanceof ValidationError);
+        assert.ok(err instanceof Error);
         assert.match(err.message, /PGSSLMODE/);
         return true;
       },

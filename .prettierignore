@@ -92,6 +92,15 @@ packages/js/cli/args/LICENSE
 packages/js/cli/args/package.json
 packages/js/cli/args/test/tsconfig.json
 packages/js/cli/args/tsconfig.json
+packages/js/cli/cli-full/.gitattributes
+packages/js/cli/cli-full/.gitignore
+packages/js/cli/cli-full/.projen/deps.json
+packages/js/cli/cli-full/.projen/files.json
+packages/js/cli/cli-full/.projen/tasks.json
+packages/js/cli/cli-full/LICENSE
+packages/js/cli/cli-full/package.json
+packages/js/cli/cli-full/test/tsconfig.json
+packages/js/cli/cli-full/tsconfig.json
 packages/js/cli/dbx-tools/.gitattributes
 packages/js/cli/dbx-tools/.gitignore
 packages/js/cli/dbx-tools/.projen/deps.json
@@ -550,6 +559,7 @@ packages/py/graphiti/pyproject.toml
 **/node_runtime/runtime.js
 packages/demo/index*.ts
 packages/js/cli/args/index*.ts
+packages/js/cli/cli-full/index*.ts
 packages/js/cli/dbx-tools/index*.ts
 packages/js/cli/service/index*.ts
 packages/js/node/appkit/index*.ts

@@ -6,6 +6,20 @@ import { SCOPE } from "../constants.ts";
 import type { PackageSpec } from "../package-spec.ts";
 
 const DOM_TEST_DEPENDENCY = "happy-dom@^21.0.4";
+const CLI_BINS: Readonly<Record<string, string>> = {
+  [SCOPE]: "./bin/dbx-tools.ts",
+  dbx: "./bin/dbx-tools.ts",
+  "dbx-auth-proxy": "./bin/dbx-auth-proxy.ts",
+  "dbx-genie": "./bin/dbx-genie.ts",
+  "dbx-graphiti": "./bin/dbx-graphiti.ts",
+  "dbx-lakebase-proxy": "./bin/dbx-lakebase-proxy.ts",
+  "dbx-model-gateway": "./bin/dbx-model-gateway.ts",
+};
+const FULL_CLI_BINS: Readonly<Record<string, string>> = {
+  "cli-full": "./bin/cli-full.ts",
+  "dbx-full": "./bin/cli-full.ts",
+  "dbx-tools-full": "./bin/cli-full.ts",
+};
 
 /** CLI, UI, and demo package dependency and metadata specifications. */
 export const CLI_UI_PACKAGE_SPECS = [
@@ -29,7 +43,9 @@ export const CLI_UI_PACKAGE_SPECS = [
       "Cross-platform service lifecycle, uv Python runtimes, and system tray menus for CLIs",
     workspaceDeps: ["cli-args", "core", "shared-core"],
     catalogDeps: ["systray2"],
-    deps: [`bun@${bunWorkflow.BUN_VERSION}`],
+    optionalWorkspacePeers: ["auth", "databricks"],
+    optionalPeers: [`bun@${bunWorkflow.BUN_VERSION}`],
+    includes: ["bin/**/*.ts"],
   },
   {
     identifier: "cli",
@@ -38,37 +54,37 @@ export const CLI_UI_PACKAGE_SPECS = [
       "The dbx CLI for workspace lifecycle, AppKit environment, Databricks OAuth, and gated tunnels",
     workspaceDeps: [
       "appkit",
-      "appkit-generator",
-      "appkit-model-gateway",
-      "appkit-web-search",
       "auth",
       "auth-fetch",
-      "auth-gate",
       "cli-args",
       "cli-service",
       "core",
-      "databricks",
       "dev",
-      "email",
-      "appkit-memory",
       "lakebase",
       "postgres",
       "shared-auth",
       "shared-core",
-      "shared-email",
+    ],
+    catalogDeps: ["@clack/prompts", "pg", "semver"],
+    optionalWorkspacePeers: [
+      "appkit-generator",
+      "appkit-memory",
+      "appkit-model-gateway",
+      "appkit-web-search",
+      "auth-gate",
+      "email",
       "shared-generator",
       "shared-graphiti",
+      "shared-model",
       "shared-model-gateway",
       "tunnel",
     ],
-    catalogDeps: [
-      "@clack/prompts",
+    optionalCatalogPeers: [
       "@databricks/appkit",
       "better-call",
       "concurrently",
+      "express",
       "http-proxy-3",
-      "pg",
-      "semver",
       "smol-toml",
       "yaml",
     ],
@@ -76,15 +92,40 @@ export const CLI_UI_PACKAGE_SPECS = [
     devCatalogDeps: ["@types/pg", "@types/semver", "jose", "vitest"],
     devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
     vitestFiles: ["test/model-gateway-server.test.ts"],
-    bins: {
-      [SCOPE]: "./bin/dbx-tools.ts",
-      dbx: "./bin/dbx-tools.ts",
-      "dbx-auth-proxy": "./bin/dbx-auth-proxy.ts",
-      "dbx-genie": "./bin/dbx-genie.ts",
-      "dbx-graphiti": "./bin/dbx-graphiti.ts",
-      "dbx-lakebase-proxy": "./bin/dbx-lakebase-proxy.ts",
-      "dbx-model-gateway": "./bin/dbx-model-gateway.ts",
+    bins: CLI_BINS,
+    configure: (project) => {
+      projectJs.applyCompilerOptions(project, { types: ["node", "bun"] });
     },
+  },
+  {
+    identifier: "cli-full",
+    path: "packages/js/cli/cli-full",
+    tag: "cli",
+    description: "Complete dbx CLI distribution with every optional feature command installed",
+    workspaceDeps: [
+      "cli",
+      "appkit-generator",
+      "appkit-memory",
+      "appkit-model-gateway",
+      "appkit-web-search",
+      "auth-gate",
+      "email",
+      "shared-generator",
+      "shared-graphiti",
+      "shared-model",
+      "shared-model-gateway",
+      "tunnel",
+    ],
+    catalogDeps: [
+      "@databricks/appkit",
+      "better-call",
+      "concurrently",
+      "express",
+      "http-proxy-3",
+      "smol-toml",
+      "yaml",
+    ],
+    bins: FULL_CLI_BINS,
     configure: (project) => {
       projectJs.applyCompilerOptions(project, { types: ["node", "bun"] });
     },
@@ -106,12 +147,14 @@ export const CLI_UI_PACKAGE_SPECS = [
     ],
     catalogDeps: [
       "@better-auth/passkey",
+      "@simplewebauthn/browser",
       "@databricks/appkit-ui",
       "@tanstack/react-table",
       "lucide-react",
       "shiki",
       "tailwindcss",
       "streamdown",
+      "better-auth",
       "zod",
     ],
     exports: {
@@ -137,6 +180,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "ui",
     ],
     catalogDeps: [
+      "@better-auth/passkey",
       "@databricks/appkit-ui",
       "@mastra/client-js",
       "@mastra/core",
@@ -144,6 +188,8 @@ export const CLI_UI_PACKAGE_SPECS = [
       "@tailwindcss/typography",
       "@tanstack/react-table",
       "ai",
+      "@simplewebauthn/browser",
+      "better-auth",
       "echarts",
       "echarts-for-react",
       "lucide-react",

@@ -19,8 +19,12 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@mastra/express": "catalog:",
+    "@mastra/fastembed": "catalog:",
     "@mastra/isolated-vm": "catalog:",
     "@mastra/quickjs": "catalog:",
+    "@mlflow/core": "catalog:",
+    "@pydantic/monty": "catalog:",
     "@types/express": "catalog:",
     "@types/json-schema": "catalog:",
     "@types/node": "catalog:",
@@ -30,15 +34,31 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "@mastra/express": "catalog:",
+    "@mastra/fastembed": "catalog:",
     "@mastra/isolated-vm": "catalog:",
     "@mastra/quickjs": "catalog:",
+    "@mlflow/core": "catalog:",
+    "@pydantic/monty": "catalog:",
     "skills": "^1"
   },
   "peerDependenciesMeta": {
+    "@mastra/express": {
+      "optional": true
+    },
+    "@mastra/fastembed": {
+      "optional": true
+    },
     "@mastra/isolated-vm": {
       "optional": true
     },
     "@mastra/quickjs": {
+      "optional": true
+    },
+    "@mlflow/core": {
+      "optional": true
+    },
+    "@pydantic/monty": {
       "optional": true
     },
     "skills": {
@@ -69,20 +89,16 @@
     "@dbx-tools/shared-model-gateway": "workspace:*",
     "@mastra/ai-sdk": "catalog:",
     "@mastra/core": "catalog:",
-    "@mastra/express": "catalog:",
-    "@mastra/fastembed": "catalog:",
     "@mastra/mcp": "catalog:",
     "@mastra/memory": "catalog:",
     "@mastra/observability": "catalog:",
     "@mastra/otel-bridge": "catalog:",
     "@mastra/pg": "catalog:",
-    "@mlflow/core": "catalog:",
     "@modelcontextprotocol/core": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/core": "catalog:",
     "@opentelemetry/sdk-trace-base": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
-    "@pydantic/monty": "catalog:",
     "ai": "catalog:",
     "express": "catalog:",
     "fuse.js": "catalog:",

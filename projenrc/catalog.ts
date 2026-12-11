@@ -9,6 +9,7 @@ export const CATALOG: Catalog = {
   "@dbx-tools/dbx-model-catalog": "^0.3.2",
   "@dbx-tools/slides": "0.1.1",
   "@databricks/sdk-modelserving": "0.53.0",
+  "@databricks/sdk-postgres": "0.52.0",
   "@types/json-schema": "^7",
   "@types/pg": "^8",
   "@types/semver": "^7.7.1",
@@ -87,6 +88,7 @@ export const CATALOG: Catalog = {
 export const PNPM_OVERRIDES: Readonly<Record<string, string>> = {
   ...installation.CLI_SERVICE_RUNTIME_OVERRIDES,
   "@opentelemetry/api": "1.9.1",
+  "@opentelemetry/semantic-conventions": "1.43.0",
   "@ai-sdk/provider": "4.0.39",
 };
 

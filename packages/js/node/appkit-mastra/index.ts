@@ -91,7 +91,7 @@ export { buildResponsesProviderOptionsProcessor, sanitizeResponsesReasoningRepla
 export { MASTRA_ORIGIN_KEY, MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./src/request-context.ts";
 export { databricksFetch, readResponseText, readResponseJson } from "./src/rest.ts";
 export type { DatabricksFetchInit } from "./src/rest.ts";
-export { clearTrustedRequestContext, requestOrigin, stampRequestContextUser, createRequestContext, MastraServer, isMastraRequestAllowed, attachRoutePatchMiddleware, attachStaleResumeRecovery } from "./src/server.ts";
+export { clearTrustedRequestContext, requestOrigin, stampRequestContextUser, createRequestContext, isMastraRequestAllowed, attachRoutePatchMiddleware, attachStaleResumeRecovery } from "./src/server.ts";
 export type { AttributedIdentity, MastraApiGateOptions } from "./src/server.ts";
 export { MASTRA_MODEL_OVERRIDE_KEY, MASTRA_AI_DECIDE_STRATEGY_KEY, MASTRA_RESOLVED_MODEL_KEY, MASTRA_SMART_ROUTER_INPUT_KEY, MASTRA_MODEL_ROUTE_KEY, extractModelOverride, extractAiDecideStrategy, resolveServingConfig } from "./src/serving.ts";
 export type { MastraModelRoute, ModelOverrideRequest } from "./src/serving.ts";

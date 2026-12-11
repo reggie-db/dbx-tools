@@ -171,6 +171,11 @@
       "type": "override"
     },
     {
+      "name": "@opentelemetry/semantic-conventions",
+      "version": "1.43.0",
+      "type": "override"
+    },
+    {
       "name": "bun",
       "version": "1.4.5",
       "type": "override"

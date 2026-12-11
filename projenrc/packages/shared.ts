@@ -35,7 +35,8 @@ export const SHARED_PACKAGE_SPECS = [
     tag: "shared",
     description: "Browser-safe passwordless and Databricks authentication schemas and types",
     workspaceDeps: ["shared-core"],
-    catalogDeps: ["@better-auth/passkey", "@simplewebauthn/browser", "better-auth", "zod"],
+    catalogDeps: ["zod"],
+    optionalCatalogPeers: ["@better-auth/passkey", "@simplewebauthn/browser", "better-auth"],
   },
   {
     identifier: "shared-lakebox",

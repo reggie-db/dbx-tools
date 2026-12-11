@@ -163,6 +163,27 @@
     },
     {
       "files": [
+        "packages/js/cli/cli-full/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/cli-full",
+                  "@dbx-tools/cli-full/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/js/cli/dbx-tools/**/*.{ts,tsx}"
       ],
       "rules": {

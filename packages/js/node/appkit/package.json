@@ -41,6 +41,7 @@
     }
   },
   "dependencies": {
+    "@databricks/sdk-postgres": "catalog:",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/cache": "workspace:*",
@@ -66,6 +67,10 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./auto-configure": {
+        "types": "./lib/index.auto-configure.d.ts",
+        "default": "./lib/index.auto-configure.js"
+      },
       "./debug": {
         "types": "./lib/index.debug.d.ts",
         "default": "./lib/index.debug.js"
@@ -83,6 +88,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./auto-configure": "./index.auto-configure.ts",
     "./debug": "./index.debug.ts",
     "./package.json": "./package.json"
   },

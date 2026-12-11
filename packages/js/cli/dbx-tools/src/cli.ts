@@ -15,6 +15,8 @@
  */
 import { basename } from "node:path";
 import { Command } from "commander";
+import { PACKAGE_VERSION } from "../index.ts";
+import { runCliMain as runCliMainImplementation } from "./_cli-main.ts";
 import {
   bootstrapWorkspace,
   ensureEngineCurrent,
@@ -26,6 +28,84 @@ import { findWorkspaceRoot, needsBootstrap, needsToolchain } from "./root.ts";
 
 /** Commands the bin exposes, and the names help is rendered under. */
 const PROGRAM_NAMES = ["dbx", "dbx-tools"] as const;
+
+/** Optional runtime packages installed by the matching full CLI distribution. */
+export const OPTIONAL_FEATURE_PACKAGES = {
+  brand: [
+    "@databricks/appkit",
+    "@dbx-tools/appkit-generator",
+    "@dbx-tools/appkit-web-search",
+    "@dbx-tools/shared-generator",
+    "yaml",
+  ],
+  tunnel: [
+    "@dbx-tools/tunnel",
+    "@dbx-tools/auth-gate",
+    "better-call",
+    "@dbx-tools/email",
+    "http-proxy-3",
+  ],
+  "model-gateway": [
+    "@databricks/appkit",
+    "@dbx-tools/appkit-model-gateway",
+    "@dbx-tools/shared-model-gateway",
+    "express",
+  ],
+  genie: [
+    "@dbx-tools/appkit-model-gateway",
+    "@dbx-tools/shared-model",
+    "@dbx-tools/shared-model-gateway",
+    "concurrently",
+    "smol-toml",
+  ],
+  graphiti: ["@dbx-tools/appkit-memory", "@dbx-tools/shared-graphiti"],
+} as const;
+
+function fullCliPackage(): string {
+  return `@dbx-tools/cli-full@${PACKAGE_VERSION}`;
+}
+
+interface ModuleNotFoundError extends Error {
+  readonly code?: string;
+}
+
+function missingOptionalPackage(error: unknown, packages: readonly string[]): string | undefined {
+  if (!(error instanceof Error) || (error as ModuleNotFoundError).code !== "ERR_MODULE_NOT_FOUND") {
+    return undefined;
+  }
+  return packages.find(
+    (packageName) =>
+      error.message.includes(`'${packageName}'`) ||
+      error.message.includes(`"${packageName}"`) ||
+      error.message.includes(` ${packageName} `),
+  );
+}
+
+/**
+ * Load one optional feature command while preserving unrelated module failures.
+ *
+ * Only a missing package explicitly owned by the command becomes the full-CLI
+ * install instruction. Missing transitive packages and initialization errors
+ * retain their original diagnostics.
+ */
+export async function loadOptionalFeatureCommand<T>(
+  name: string,
+  description: string,
+  packages: readonly string[],
+  load: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await load();
+  } catch (error) {
+    const missing = missingOptionalPackage(error, packages);
+    if (!missing) throw error;
+    throw new Error(
+      `${description}\nThe ${name} command requires ${missing}. ` +
+        `Install the matching full CLI with: bun add -D ${fullCliPackage()}`,
+      { cause: error },
+    );
+  }
+}
 
 /**
  * Prepare the workspace at `root`, then run projen (via bun) with `projenArgs`.
@@ -70,6 +150,7 @@ function addForwardedCommand(
   name: string,
   description: string,
   load: () => Promise<(name: string) => Command>,
+  optionalPackages: readonly string[] = [],
 ): void {
   program
     .command(name)
@@ -81,7 +162,10 @@ function addForwardedCommand(
     .allowExcessArguments()
     .helpOption(false)
     .action(async (args: string[]) => {
-      const buildProgram = await load();
+      const buildProgram =
+        optionalPackages.length === 0
+          ? await load()
+          : await loadOptionalFeatureCommand(name, description, optionalPackages, load);
       await buildProgram(`${program.name()} ${name}`).parseAsync(args, { from: "user" });
     });
 }
@@ -134,6 +218,7 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
     "brand",
     "Research and export a portable brand package",
     async () => (await import("./brand/cli.ts")).buildProgram,
+    OPTIONAL_FEATURE_PACKAGES.brand,
   );
 
   addForwardedCommand(
@@ -141,6 +226,7 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
     "tunnel",
     "Run a public portr tunnel with an email-OTP gate",
     async () => (await import("./tunnel/cli.ts")).buildProgram,
+    OPTIONAL_FEATURE_PACKAGES.tunnel,
   );
 
   addForwardedCommand(
@@ -162,6 +248,7 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
     "model-gateway",
     "Run the foreground AppKit Databricks model gateway",
     async () => (await import("./model-gateway/cli.ts")).buildProgram,
+    OPTIONAL_FEATURE_PACKAGES["model-gateway"],
   );
 
   addForwardedCommand(
@@ -169,6 +256,7 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
     "genie",
     "Run managed Genie Code through a local Databricks model gateway",
     async () => (await import("./genie-code/cli.ts")).buildProgram,
+    OPTIONAL_FEATURE_PACKAGES.genie,
   );
 
   addForwardedCommand(
@@ -176,6 +264,7 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
     "graphiti",
     "Run Graphiti or manage its current-user desktop service",
     async () => (await import("./graphiti/cli.ts")).buildProgram,
+    OPTIONAL_FEATURE_PACKAGES.graphiti,
   );
 
   return program;
@@ -214,3 +303,6 @@ function programName(argv: string[]): string {
 export async function runCli(argv: string[]): Promise<void> {
   await buildProgram(programName(argv)).parseAsync(argv);
 }
+
+/** Run a CLI task with the shared public process boundary. */
+export const runCliMain = runCliMainImplementation;

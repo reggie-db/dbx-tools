@@ -5,7 +5,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@databricks/appkit-ui/react";
-import { getAuthStatus } from "@dbx-tools/shared-auth";
+import { getAuthStatus } from "@dbx-tools/shared-auth/browser";
 import {
   ChatComposer,
   ChatView,

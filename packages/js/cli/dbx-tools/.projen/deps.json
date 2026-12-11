@@ -1,6 +1,66 @@
 {
   "dependencies": [
     {
+      "name": "@databricks/appkit",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/appkit-generator",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/appkit-memory",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/appkit-model-gateway",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/appkit-web-search",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/auth-gate",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/email",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/shared-generator",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/shared-graphiti",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/shared-model-gateway",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/shared-model",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/tunnel",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@types/bun",
       "version": "1.4.5",
       "type": "build"
@@ -21,7 +81,32 @@
       "type": "build"
     },
     {
+      "name": "better-call",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "concurrently",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "express",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "http-proxy-3",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "jose",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "smol-toml",
       "version": "catalog:",
       "type": "build"
     },
@@ -36,33 +121,103 @@
       "type": "build"
     },
     {
-      "name": "@clack/prompts",
+      "name": "yaml",
       "version": "catalog:",
-      "type": "runtime"
+      "type": "build"
     },
     {
       "name": "@databricks/appkit",
       "version": "catalog:",
-      "type": "runtime"
+      "type": "peer"
     },
     {
       "name": "@dbx-tools/appkit-generator",
       "version": "workspace:*",
-      "type": "runtime"
+      "type": "peer"
     },
     {
       "name": "@dbx-tools/appkit-memory",
       "version": "workspace:*",
-      "type": "runtime"
+      "type": "peer"
     },
     {
       "name": "@dbx-tools/appkit-model-gateway",
       "version": "workspace:*",
-      "type": "runtime"
+      "type": "peer"
     },
     {
       "name": "@dbx-tools/appkit-web-search",
       "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/auth-gate",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/email",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/shared-generator",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/shared-graphiti",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/shared-model-gateway",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/shared-model",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/tunnel",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "better-call",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "concurrently",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "express",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "http-proxy-3",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "smol-toml",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "yaml",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "@clack/prompts",
+      "version": "catalog:",
       "type": "runtime"
     },
     {
@@ -72,11 +227,6 @@
     },
     {
       "name": "@dbx-tools/auth-fetch",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/auth-gate",
       "version": "workspace:*",
       "type": "runtime"
     },
@@ -101,17 +251,7 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/databricks",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
       "name": "@dbx-tools/dev",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/email",
       "version": "workspace:*",
       "type": "runtime"
     },
@@ -136,36 +276,6 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/shared-email",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/shared-generator",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/shared-graphiti",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/shared-model-gateway",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/tunnel",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "better-call",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "clean-stack",
       "version": "^3.0.1",
       "type": "runtime"
@@ -176,18 +286,8 @@
       "type": "runtime"
     },
     {
-      "name": "concurrently",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "get-port",
       "version": "^7.1.0",
-      "type": "runtime"
-    },
-    {
-      "name": "http-proxy-3",
-      "version": "catalog:",
       "type": "runtime"
     },
     {
@@ -197,16 +297,6 @@
     },
     {
       "name": "semver",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "smol-toml",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "yaml",
       "version": "catalog:",
       "type": "runtime"
     },

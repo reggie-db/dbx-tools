@@ -12,7 +12,7 @@
  * @module
  */
 
-import { autoConfigure } from "@dbx-tools/appkit";
+import { autoConfigure } from "@dbx-tools/appkit/auto-configure";
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import { log } from "@dbx-tools/shared-core";
 import { Command, CommanderError } from "commander";

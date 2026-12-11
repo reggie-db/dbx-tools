@@ -26,6 +26,11 @@
       "type": "peer"
     },
     {
+      "name": "@better-auth/passkey",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/auth-gate",
       "version": "workspace:*",
       "type": "runtime"
@@ -48,6 +53,16 @@
     {
       "name": "@dbx-tools/shared-core",
       "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
+      "name": "@simplewebauthn/browser",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "better-auth",
+      "version": "catalog:",
       "type": "runtime"
     },
     {

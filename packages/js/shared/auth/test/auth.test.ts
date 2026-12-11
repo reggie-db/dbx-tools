@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { AUTH_BASE_PATH, isAuthPath, passkeyDisplayName } from "../src/auth.ts";
-import { getAuthStatus, logout } from "../src/browser.ts";
+import { getAuthStatus, logout } from "../src/browser/client.ts";
 
 describe("isAuthPath", () => {
   it("matches the auth route boundary only", () => {
