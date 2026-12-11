@@ -324,8 +324,12 @@ export type ChatViewProps = {
    * once it is too narrow for one. See {@link ThreadPlacement}.
    */
   threadPlacement?: ThreadPlacement;
-  /** Render a shared chat header, placing its conversation-navigation control inline. */
-  renderHeader?: (navigation: ReactNode) => ReactNode;
+  /**
+   * Render a shared chat header, placing its conversation-navigation control
+   * inline. The layout reports whether it has switched to the narrow
+   * conversation drawer so hosts can keep mobile-only chrome off desktop.
+   */
+  renderHeader?: (navigation: ReactNode, layout: { isNarrow: boolean }) => ReactNode;
   /**
    * Browser-storage key for the ordered open tabs in the `top` placement.
    * Conversation history remains independent: only explicitly opened tabs are

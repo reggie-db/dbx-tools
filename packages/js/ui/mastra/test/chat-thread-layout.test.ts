@@ -133,6 +133,48 @@ describe("chat thread layout", () => {
     }
   });
 
+  it("falls back to the compact desktop toggle when a responsive header is omitted", () => {
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { innerWidth: 1024 },
+    });
+    try {
+      const html = renderToStaticMarkup(
+        createElement(ChatThreadLayout, {
+          children: createElement("div", null, "Transcript"),
+          renderHeader: (navigation, layout) =>
+            layout.isNarrow ? createElement("header", null, navigation, "Assistant") : null,
+          className: "flex-1",
+          threads: [{ id: "one", title: "Conversation" }],
+          threadPlacement: "auto",
+          threadTabsStorageKey: undefined,
+          threadBarActions: undefined,
+          threadHistoryLeadingActions: undefined,
+          threadSidebarHeaderActions: undefined,
+          showThreadBarActions: true,
+          threadNewIcon: undefined,
+          threadHistoryIcon: undefined,
+          activeThreadId: "one",
+          streamingThreadIds: [],
+          isLoadingThreads: false,
+          onSelectThread: () => undefined,
+          onNewThread: () => undefined,
+          onDeleteThread: undefined,
+          onRenameThread: undefined,
+          onCancelThread: undefined,
+          sidebarOpen: false,
+          onToggleSidebar: undefined,
+        }),
+      );
+      assert.doesNotMatch(html, /<header>/);
+      assert.match(html, /aria-label="Show conversations"/);
+    } finally {
+      if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
   it("centers a selected conversation within the available tab viewport", () => {
     assert.equal(
       centeredThreadTabScrollLeft({

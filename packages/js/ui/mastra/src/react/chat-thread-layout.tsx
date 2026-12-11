@@ -245,6 +245,7 @@ export const ChatThreadLayout = ({
       <SidebarToggleIcon className="size-4" />
     </IconTooltipButton>
   ) : null;
+  const renderedHeader = renderHeader?.(sidebarToggle, { isNarrow }) ?? null;
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -253,7 +254,7 @@ export const ChatThreadLayout = ({
         data-slot="aui_thread-frame"
         className={cn("flex h-full min-h-0 min-w-0 flex-col", className)}
       >
-        {renderHeader?.(sidebarToggle)}
+        {renderedHeader}
         <div
           className={cn(
             "flex min-h-0 min-w-0 flex-1",
@@ -289,7 +290,7 @@ export const ChatThreadLayout = ({
                 historyLeadingActions={threadHistoryLeadingActions}
               />
             )}
-            {sidebarToggle && !renderHeader && (
+            {sidebarToggle && !renderedHeader && (
               <div
                 className={cn(
                   "mx-auto flex w-full max-w-4xl items-center gap-2 px-3 pb-2 pt-1 text-xs text-muted-foreground md:gap-3 md:px-6",

@@ -49,19 +49,42 @@ describe("Genie launcher icon", () => {
     assert.doesNotMatch(html, /data-mastra-assistant-genie-glyph/);
   });
 
-  it("keeps page-mode chat open without close, launcher, resize, or hidden app content", () => {
-    const html = renderToStaticMarkup(
-      createElement(MastraAssistant, {
-        mode: "page",
-        title: "Workflow assistant",
-        children: createElement("main", null, "Application"),
-      }),
-    );
-    assert.match(html, /aui_assistant-title/);
-    assert.match(html, /aria-hidden="false"/);
-    assert.doesNotMatch(
-      html,
-      /Close assistant|data-mastra-assistant-launcher|Resize assistant|>Application<|role="dialog"/,
-    );
+  it("keeps the page header mobile-only without close, launcher, resize, or hidden app content", () => {
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    try {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: { innerWidth: 1024, location: { origin: "http://localhost" } },
+      });
+      const desktopHtml = renderToStaticMarkup(
+        createElement(MastraAssistant, {
+          mode: "page",
+          title: "Workflow assistant",
+          children: createElement("main", null, "Application"),
+        }),
+      );
+      assert.doesNotMatch(desktopHtml, /aui_assistant-title/);
+
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: { innerWidth: 375, location: { origin: "http://localhost" } },
+      });
+      const mobileHtml = renderToStaticMarkup(
+        createElement(MastraAssistant, {
+          mode: "page",
+          title: "Workflow assistant",
+          children: createElement("main", null, "Application"),
+        }),
+      );
+      assert.match(mobileHtml, /aui_assistant-title/);
+      assert.match(mobileHtml, /aria-hidden="false"/);
+      assert.doesNotMatch(
+        mobileHtml,
+        /Close assistant|data-mastra-assistant-launcher|Resize assistant|>Application<|role="dialog"/,
+      );
+    } finally {
+      if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
   });
 });

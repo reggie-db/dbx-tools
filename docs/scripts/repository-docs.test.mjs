@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { findFilesSync } from "@dbx-tools/path";
 import { escapeRegExp } from "@dbx-tools/shared-core";
 import {
   discoverJavaScriptPackages,
@@ -214,12 +215,43 @@ describe("agent instructions", () => {
   // Codex loads at most 32 KiB of project instructions and silently drops the rest.
   const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
   const rootFile = join(repositoryRoot, "AGENTS.md");
+  const instructionFiles = [
+    ...findFilesSync("**/AGENTS.md", {
+      cwd: repositoryRoot,
+      dot: true,
+      nodir: true,
+      ignoreOptions: {
+        git: true,
+        test: false,
+      },
+    }),
+  ].map((file) => join(repositoryRoot, file));
   const budgets = [
     [rootFile, 24 * 1024],
-    ...walk(repositoryRoot, [], ["lib", "dist", ".tmp", ".docs-build"])
-      .filter((path) => path.endsWith("/AGENTS.md") && path !== rootFile)
-      .map((path) => [path, 8 * 1024]),
+    ...instructionFiles.filter((path) => path !== rootFile).map((path) => [path, 8 * 1024]),
   ];
+
+  it("uses repository ignore rules when discovering AGENTS.md files", () => {
+    const root = fixture();
+    mkdirSync(join(root, "ignored-worktree"), { recursive: true });
+    writeFileSync(join(root, ".gitignore"), "ignored-worktree/\n");
+    writeFileSync(join(root, "ignored-worktree/AGENTS.md"), "x".repeat(9 * 1024));
+
+    assert.deepEqual(
+      [
+        ...findFilesSync("**/AGENTS.md", {
+          cwd: root,
+          dot: true,
+          nodir: true,
+          ignoreOptions: {
+            git: true,
+            test: false,
+          },
+        }),
+      ],
+      [],
+    );
+  });
 
   it("keeps every AGENTS.md within its byte budget", () => {
     for (const [file, limit] of budgets) {
