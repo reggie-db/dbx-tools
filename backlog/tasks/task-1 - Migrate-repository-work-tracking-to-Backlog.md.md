@@ -1,10 +1,10 @@
 ---
 id: TASK-1
 title: Migrate repository work tracking to Backlog.md
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-11T22:41:21Z'
-updated_date: '2026-12-11T23:10:59Z'
+updated_date: '2026-12-11T23:17:53Z'
 labels:
   - migration
   - documentation
@@ -27,12 +27,12 @@ Replace repository OpenSpec workflows and scattered working-document tracking wi
 - [x] #2 Existing work documents and OpenSpec artifacts have accounted-for destinations, preserved checklist states, and migrated local references.
 - [x] #3 Contributor and agent instructions use the native Backlog.md workflow.
 - [x] #4 OpenSpec global skills and executable are removed and the requested global Backlog skill installation outcome is recorded accurately.
-- [ ] #5 Focused migration and documentation validation passes and scoped changes are committed and pushed.
+- [x] #5 Focused migration and documentation validation passes and scoped changes are committed and pushed.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
+- [x] #1 Acceptance criteria verified with recorded evidence.
 - [x] #2 Affected current documentation updated.
 - [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
@@ -46,13 +46,17 @@ Replace repository OpenSpec workflows and scattered working-document tracking wi
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Imported source records through native Backlog.md commands. The migration document records source-to-destination mappings, original hashes, imported checklist counts, and the global skill installation failure.
+Imported 87 existing task records plus this migration task, 277 source documents and a migration index, and eight evidence assets through native Backlog.md commands. Archived 197 historical documents. The migration index records original source hashes, destinations, checklist counts, and the global skill installer outcome. TASK-2 and TASK-5 preserve recorded completed work as Done. TASK-3 and TASK-4 have three and seven outcome criteria. Website guides, site tooling, authored consumer skills, and release notes remain under docs after the user clarified their placement.
 
-Imported source records through native Backlog.md commands. The migration document records source-to-destination mappings, original hashes, imported checklist counts, and the global skill installation failure.
+All eight evidence assets match their original SHA-256 hashes. All 506 migrated local links resolve, and all 144 migrated fenced or indented code blocks match their source. Backlog doctor passes. The focused documentation and repository-policy suite passed 51 tests. docs:link-check passed again after the evidence correction and validated 254 pages generated from 52 package READMEs, 11 guides, and 188 releases. docs:check-readmes reports an existing stale generated CLI reference in packages/js/cli/dbx-tools/README.md, which belongs to separate runtime/CLI documentation work.
 
-Imported source records through native Backlog.md commands. The migration document records source-to-destination mappings, original hashes, imported checklist counts, and the global skill installation failure.
+The requested global skill command ran and returned No valid skills found. Backlog.md 1.57.4 and a global Backlog skill are available. Repository-local Backlog skill directories contain no installed skills. Seven global OpenSpec skills and the OpenSpec executable were removed. Interpreted the user wording open code skills as OpenSpec, so the separate OpenCode executable remains available.
 
-Imported source records through native Backlog.md commands. The migration document records source-to-destination mappings, original hashes, imported checklist counts, and the global skill installation failure.
-
-Imported 87 existing task records plus this migration task, 277 source documents and a migration index, and eight evidence assets. Archived 197 historical documents. TASK-2 and TASK-5 preserve recorded completed work as Done. TASK-3 and TASK-4 now have three and seven outcome criteria. Website sources and release notes remain under docs after the user clarified their placement. Source hashes were verified before deleting migrated originals. All 506 local links in imported documents resolve, and all 144 imported fenced/indented code blocks match their source. Backlog doctor passes. The focused documentation and repository-policy suite passes 51 tests, and docs:link-check validates 254 pages generated from 52 package READMEs, 11 guides, and 188 releases. docs:check-readmes reports an existing stale generated CLI reference in packages/js/cli/dbx-tools/README.md. That runtime/CLI documentation work remains outside this migration. Commit and push are the remaining migration acceptance step.
+Committed the migration in 7e09180d1 and the byte-preserving HTML evidence correction in 803691b57. Both commits were pushed successfully to origin/main. Unrelated working-tree changes were excluded.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Replaced OpenSpec and scattered engineering-work folders with native Backlog tasks, supporting documents, decisions, and archived history. Simplified open change acceptance criteria and marked recorded completed work Done. Kept website sources, documentation tooling, authored consumer skills, and release notes under docs. Updated contributor and agent instructions. Verified migrated links, code blocks, original evidence hashes, native record integrity, focused policy tests, and website links. Migration commits 7e09180d1 and 803691b57 are pushed to origin/main. An existing stale CLI-reference check remains recorded for its owning work.
+<!-- SECTION:FINAL_SUMMARY:END -->
