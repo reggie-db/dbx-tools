@@ -138,5 +138,6 @@ if (project.tsconfig) projenrc.tsconfig.addExtends(project.tsconfig);
 projenrc.tsconfig.removeInclude("**/*.ts");
 project.defaultTask?.reset("bun .projenrc.ts");
 project.tasks.tryFind("install:ci")?.reset("bun install");
+project.testTask.env("NODE_ENV", "test");
 project.testTask.exec("bun test test");
 project.synth();

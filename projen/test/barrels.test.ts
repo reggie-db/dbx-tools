@@ -107,6 +107,19 @@ describe("generateBarrels", () => {
     });
   });
 
+  it("exposes generated source modules through generated folder barrels", () => {
+    const directory = fixturePackage("generated-source");
+    mkdirSync(join(directory, "src", "branding", "generated"), { recursive: true });
+    writeFileSync(
+      join(directory, "src", "branding", "generated", "assets.ts"),
+      "export const asset = 'icon';\n",
+    );
+
+    assert.equal(generateBarrels({ dirs: [directory] }), 2);
+    const barrel = readFileSync(join(directory, "index.branding.generated.ts"), "utf8");
+    assert.match(barrel, /export \{ asset \} from "\.\/src\/branding\/generated\/assets\.ts";/);
+  });
+
   it("derives deterministic dotted folder barrel names", () => {
     assert.equal(folderBarrelFile("auth/react"), "index.auth.react.ts");
     assert.equal(folderBarrelFile("genie-code"), "index.genie-code.ts");

@@ -41,7 +41,7 @@
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.56",
+  "version": "0.11.57",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [

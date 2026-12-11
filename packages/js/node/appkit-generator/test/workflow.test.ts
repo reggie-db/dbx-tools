@@ -468,7 +468,18 @@ describe("generator workflow", () => {
         const second = await client.startBrandRun({ name: "Acme" }, secondUser);
         assert.notEqual(first.id, tandem.id);
         assert.notEqual(first.id, second.id);
-        await assert.rejects(client.cancelBrandRun(first.id, secondUser), /not found/);
+        let deniedStatus: number | undefined;
+        await assert.rejects(
+          client.cancelBrandRun(first.id, {
+            ...secondUser,
+            fetch: async (input, init) => {
+              const response = await secondUser.fetch!(input, init);
+              deniedStatus = response.status;
+              return response;
+            },
+          }),
+        );
+        assert.equal(deniedStatus, 404);
         release();
         const completed = await finishedRun(client, { ...firstUser, runId: first.id });
         assert.equal(completed.status, "complete");

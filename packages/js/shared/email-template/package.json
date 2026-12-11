@@ -39,10 +39,14 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./generated": {
+        "types": "./lib/index.generated.d.ts",
+        "default": "./lib/index.generated.js"
+      },
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.56",
+  "version": "0.11.57",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [
@@ -52,6 +56,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./generated": "./index.generated.ts",
     "./package.json": "./package.json"
   },
   "files": [

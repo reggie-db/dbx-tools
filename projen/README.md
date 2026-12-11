@@ -687,6 +687,9 @@ Live process/watcher tests with real readiness or debounce budgets use
 `.smoke.test.ts` filenames and belong to the integration tier, not the unit tier.
 Focused and changed selection read Vitest ownership from the generated task
 manifest rather than sending those files through Bun's test runner.
+Generated test tasks set `NODE_ENV=test`, even when the calling shell uses
+production mode. Development and production build/deploy environments remain
+unchanged.
 
 `bun run slop:review` uses the detector's native hard CI gate and emits its JSON
 report. A failing quality verdict returns a nonzero exit code; no local wrapper

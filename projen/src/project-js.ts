@@ -78,6 +78,8 @@ import {
 } from "./workspace-validation.ts";
 import { readWorkspaceVersion, syncWorkspaceManifestVersion } from "./workspace-version.ts";
 
+const TEST_ENV = { NODE_ENV: "test" } as const;
+
 /**
  * The dbx-tools project surface, backed by projen's Node toolchain. A single
  * interface for both the monorepo root and each package: it carries the
@@ -326,7 +328,9 @@ export function srcFolderExports(
   const srcDir = join(pkg.outdir, "src");
   if (!existsSync(srcDir)) return {};
 
-  const discovered = [...findFilesSync("**/*", { cwd: srcDir })].map(toPosix);
+  const discovered = [
+    ...findFilesSync("**/*", { cwd: srcDir, ignoreOptions: { build: false } }),
+  ].map(toPosix);
   const modules = new Set([
     ...discovered.filter((file) => /\.(?:ts|tsx)$/.test(file) && isPublicModuleFile(file)),
     ...additionalModules
@@ -1067,22 +1071,27 @@ class WorkspaceValidationTasks extends Component {
     });
     project.addTask("test:focused", {
       description: "Run tests for explicit workspace packages or paths",
+      env: TEST_ENV,
       execArgs: taskCommand("test-workspace.ts", "focused"),
       receiveArgs: true,
     });
     project.addTask("test:changed", {
       description: "Run tests for changed packages and their dependents",
+      env: TEST_ENV,
       execArgs: taskCommand("test-workspace.ts", "changed"),
       receiveArgs: true,
     });
     this.testUnit = project.addTask("test:unit", {
       description: "Run unit tests in grouped root runners",
+      env: TEST_ENV,
     });
     this.testIntegration = project.addTask("test:integration", {
       description: "Run integration and packed-consumer tests",
+      env: TEST_ENV,
     });
     this.testAll = project.addTask("test:all", {
       description: "Run all JavaScript, TypeScript, and Python tests",
+      env: TEST_ENV,
     });
   }
 
@@ -1162,6 +1171,7 @@ class WorkspaceValidationTasks extends Component {
       const serialFiles = [...serialUnit].map((path) => JSON.stringify(path)).join(" ");
       const bunTask = project.addTask("test:unit:bun", {
         description: "Run parallel-safe Bun tests followed by serial-only files",
+        env: TEST_ENV,
       });
       const parallelCommand = `[ -z "\${CI:-}" ] && timing_args='--timings .tmp/bun-test-timings.json --update-timings' || timing_args=''; parallel_args='--parallel'; if [ "\${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}" = "1" ]; then parallel_args='--parallel=1'; fi; parallel_status=0; bun test $parallel_args ${BUN_CORRECTNESS_ARGS.join(" ")} $timing_args ${parallelFiles} || parallel_status=$?`;
       const serialCommand = serialFiles
@@ -1178,6 +1188,7 @@ class WorkspaceValidationTasks extends Component {
     for (const [index, { directory, files }] of vitestGroups.entries()) {
       const task = project.addTask(`test:unit:vitest:${index + 1}`, {
         description: `Run Vitest-owned unit tests in ${directory}`,
+        env: TEST_ENV,
       });
       task.execArgs(["bunx", "vitest", "run", ...VITEST_CORRECTNESS_ARGS, ...files], {
         cwd: directory,
@@ -1486,6 +1497,8 @@ function initProject(
   project: DBXToolsNodeProject | DBXToolsTypeScriptProject,
   options: DBXToolsJavaScriptProjectOptions,
 ): void {
+  project.testTask.env("NODE_ENV", TEST_ENV.NODE_ENV);
+
   // projen's GithubProject seeds a `# replace this` SampleReadme on every
   // project. READMEs are hand-written and owned outside projen, so drop the
   // generated one (and never mark it read-only) - both root and child.

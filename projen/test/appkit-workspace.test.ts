@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
+import type { TasksManifest } from "projen";
 import { parse } from "yaml";
 
 import { BUN_VERSION } from "../src/bun-workflow.ts";
@@ -65,9 +66,9 @@ it("auto-configures one application project at packages/app", () => {
   assert.match(workspace, /packages\/app/);
   assert.doesNotMatch(workspace, /packages\/app\/client|packages\/app\/server/);
 
-  const tasks = JSON.parse(readFileSync(join(root, ".projen/tasks.json"), "utf8")) as {
-    tasks: Record<string, { cwd?: string; steps?: Array<{ exec?: string; execArgs?: string[] }> }>;
-  };
+  const tasks = JSON.parse(readFileSync(join(root, ".projen/tasks.json"), "utf8")) as Required<
+    Pick<TasksManifest, "tasks">
+  >;
   assert.equal(tasks.tasks["appkit:sync"]?.cwd, "packages/app");
   assert.equal(tasks.tasks["appkit:typegen"]?.cwd, "packages/app");
   assert.deepEqual(tasks.tasks["appkit:deploy"]?.steps?.[0]?.execArgs, [
@@ -79,6 +80,15 @@ it("auto-configures one application project at packages/app", () => {
   assert.equal(tasks.tasks.dev?.cwd, "packages/app");
   assert.equal(tasks.tasks.dev?.steps?.[0]?.exec, "bun --watch server/server.ts");
   assert.deepEqual(tasks.tasks["dev:watch"]?.steps?.[0]?.execArgs, ["dbx-dev", "--watch"]);
+  assert.equal(tasks.tasks.dev?.env?.NODE_ENV, "development");
+  assert.equal(tasks.tasks["appkit:deploy"]?.env?.NODE_ENV, undefined);
+  const appTasks = JSON.parse(
+    readFileSync(join(root, "packages/app/.projen/tasks.json"), "utf8"),
+  ) as Required<Pick<TasksManifest, "tasks">>;
+  assert.equal(appTasks.tasks.test?.env?.NODE_ENV, "test");
+  assert.equal(appTasks.tasks.dev?.env?.NODE_ENV, "development");
+  assert.equal(appTasks.tasks.start?.env?.NODE_ENV, "production");
+  assert.equal(appTasks.tasks.build?.env?.NODE_ENV, undefined);
 
   const prettierIgnore = readFileSync(join(root, ".prettierignore"), "utf8");
   assert.match(prettierIgnore, /packages\/app\/client\/vite\.config\.ts/);

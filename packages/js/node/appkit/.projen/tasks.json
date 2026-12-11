@@ -97,6 +97,9 @@
     "test": {
       "name": "test",
       "description": "Run tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
       "steps": [
         {
           "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/native-lifecycle.test.ts --path-ignore-patterns=test/plugin-registry.test.ts --path-ignore-patterns=test/debug-capture.test.ts --path-ignore-patterns=test/lakebase-credentials.test.ts --path-ignore-patterns=test/vite.test.ts"

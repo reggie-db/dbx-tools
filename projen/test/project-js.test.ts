@@ -23,6 +23,7 @@ describe("srcFolderExports", () => {
     const directory = mkdtempSync(join(tmpdir(), "dbx-tools-project-js-"));
     temporaryDirectories.push(directory);
     mkdirSync(join(directory, "src", "react"), { recursive: true });
+    mkdirSync(join(directory, "src", "branding", "generated"), { recursive: true });
     mkdirSync(join(directory, "src", "_internal"), { recursive: true });
     writeFileSync(join(directory, "src", "client.ts"), "");
     writeFileSync(join(directory, "src", "styles.css"), "");
@@ -30,11 +31,13 @@ describe("srcFolderExports", () => {
     writeFileSync(join(directory, "src", "_private.ts"), "");
     writeFileSync(join(directory, "src", "types.d.ts"), "");
     writeFileSync(join(directory, "src", "react", "component.tsx"), "");
+    writeFileSync(join(directory, "src", "branding", "generated", "assets.ts"), "");
     writeFileSync(join(directory, "src", "_internal", "value.ts"), "");
 
     assert.deepEqual(
       srcFolderExports({ outdir: directory } as Parameters<typeof srcFolderExports>[0]),
       {
+        "./branding/generated": "./index.branding.generated.ts",
         "./react": "./index.react.ts",
         "./styles.css": "./src/styles.css",
       },

@@ -97,6 +97,9 @@
     "test": {
       "name": "test",
       "description": "Run tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
       "steps": [
         {
           "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/approval-summary-route.test.ts --path-ignore-patterns=test/toolkit.test.ts --path-ignore-patterns=test/genie-visualization-route.test.ts --path-ignore-patterns=test/genie-diagnostics.test.ts --path-ignore-patterns=test/trace-message.test.ts --path-ignore-patterns=test/embed-route.test.ts --path-ignore-patterns=test/mcp.test.ts"

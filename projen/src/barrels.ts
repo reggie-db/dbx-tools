@@ -306,7 +306,11 @@ function generateForPackage(pkgDir: string): number {
     return generateBarrel(pkgDir, join(pkgDir, "index.ts"), [], true);
   }
 
-  const discoveredFiles = [...findFilesSync("**/*", { cwd: srcDir })].map(toPosix);
+  // Generated source modules still need public barrels, even though the
+  // general-purpose scanner treats generated directories as build output.
+  const discoveredFiles = [
+    ...findFilesSync("**/*", { cwd: srcDir, ignoreOptions: { build: false } }),
+  ].map(toPosix);
   const nestedIndexes = discoveredFiles.filter((file) =>
     /(^|\/)index\.(?:tsx?|jsx?|mts|cts)$/.test(file),
   );

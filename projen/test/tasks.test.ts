@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-j
 
 type TaskManifest = Required<Pick<TasksManifest, "tasks">>;
 
-function synthTasks(): {
+function synthTasks(vitestFiles: readonly string[] = []): {
   root: TaskManifest;
   child: TaskManifest;
   packageJson: { devDependencies?: Record<string, string> };
@@ -29,6 +30,7 @@ function synthTasks(): {
     parent: root,
     outdir: "packages/member",
     name: "@fixture/member",
+    vitestFiles,
   });
   root.addTask("py:test", { exec: "uv run pytest" });
   mkdirSync(join(outdir, "test"), { recursive: true });
@@ -53,6 +55,43 @@ function synthTasks(): {
 
 describe("workspace validation tasks", () => {
   const tasks = synthTasks();
+
+  it("pins every test entrypoint without changing build environments", () => {
+    const withVitest = synthTasks(["test/browser.test.ts"]);
+    for (const manifest of [withVitest.root, withVitest.child]) {
+      for (const [name, task] of Object.entries(manifest.tasks)) {
+        if (name === "test" || name.startsWith("test:")) {
+          assert.equal(task.env?.NODE_ENV, "test", name);
+        }
+      }
+      for (const name of ["build", "compile", "package"]) {
+        assert.equal(manifest.tasks[name]?.env?.NODE_ENV, undefined, name);
+      }
+    }
+    assert.ok(withVitest.root.tasks["test:unit:vitest:1"]);
+  });
+
+  it("overrides an inherited production environment through the native task runner", () => {
+    const outdir = mkdtempSync(join(tmpdir(), "test-environment-"));
+    const project = new DBXToolsTypeScriptProject({
+      name: "test-environment-fixture",
+      outdir,
+      defaultTagMixins: false,
+    });
+    project.testTask.reset();
+    project.testTask.execArgs([
+      process.execPath,
+      "-e",
+      'require("node:assert/strict").equal(process.env.NODE_ENV, "test")',
+    ]);
+    project.synth();
+    const result = spawnSync(process.execPath, [require.resolve("projen/bin/projen"), "test"], {
+      cwd: outdir,
+      env: { ...process.env, NODE_ENV: "production" },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  });
 
   // A Projen monorepo root gets empty compile/test tasks, so `bun run build`
   // validated nothing. Synthesis composes child TypeScript configs and stable test

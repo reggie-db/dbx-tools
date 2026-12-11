@@ -88,6 +88,9 @@
     "test": {
       "name": "test",
       "description": "Run tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
       "steps": [
         {
           "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"

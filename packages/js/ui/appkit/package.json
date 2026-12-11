@@ -51,7 +51,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "0.11.56",
+  "version": "0.11.57",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [
@@ -63,6 +63,7 @@
     ".": "./index.ts",
     "./auth/react": "./index.auth.react.ts",
     "./branding": "./index.branding.ts",
+    "./branding/generated": "./index.branding.generated.ts",
     "./branding/react": "./index.branding.react.ts",
     "./email/react": "./index.email.react.ts",
     "./react": "./index.react.ts",

@@ -156,6 +156,9 @@
     "test": {
       "name": "test",
       "description": "Run tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
       "steps": [
         {
           "exec": "bun test test"
