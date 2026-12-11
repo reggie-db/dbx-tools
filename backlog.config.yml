@@ -1,0 +1,23 @@
+project_name: "dbx-tools"
+default_status: "Backlog"
+statuses: ["Backlog", "Ready", "In Progress", "Blocked", "In Review", "Verified", "Done"]
+types: ["bug", "feature", "enhancement", "research", "spec", "plan", "migration", "refactor", "cleanup", "tech-debt", "security", "performance", "documentation", "test", "audit", "task"]
+priorities: ["Critical", "High", "Medium", "Low"]
+labels: ["frontend", "backend", "infrastructure", "security", "documentation", "performance", "test", "audit", "migration", "cleanup", "tech-debt"]
+definition_of_done:
+  - "Acceptance criteria verified with recorded evidence."
+  - "Affected current documentation updated."
+  - "Validation results and remaining acceptance gates recorded."
+date_format: "yyyy-mm-dd"
+max_column_width: 20
+auto_open_browser: false
+default_port: 6420
+browser_hostname: "127.0.0.1"
+remote_operations: false
+auto_commit: false
+filesystem_only: false
+bypass_git_hooks: false
+check_active_branches: false
+active_branch_days: 30
+task_prefix: "task"
+backlog_directory: "backlog"

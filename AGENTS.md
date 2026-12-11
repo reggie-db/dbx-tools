@@ -101,21 +101,12 @@ behavior changes:
 - `packages/js/shared/model/src/contracts.ts` owns browser-safe model contracts. Define schemas there and in sibling modules such as `openai-chat.ts`; do not generate a second contract surface.
 - `packages/js/shared/model-gateway` owns compositional Zod gateway and browser-client contracts.
 - `bun run --filter '@dbx-tools/model' metadata` refreshes committed model metadata. Normal synthesis must not perform network-backed metadata refreshes.
-- Documentation is generated from root/package READMEs by `docs/scripts/sync-readmes.mjs`, with API pages from `docs/scripts/generate-api-docs.mjs`. Install the generated site with `bun install`. Run TypeDoc and Astro with Node (`docs/scripts/docs-toolchain.mjs` `DOCS_NODE`); do not use npm.
 
 ## Documentation
 
-- Keep the root `README.md` focused on Databricks developer value.
-- Write package READMEs for users: outcomes, runnable workflows, configuration, and operational limits. Keep development policies and implementation-history explanations out of product guides.
-- Generate CLI command and option references from the owning parser's help or documentation API, including subcommands and forwarded options. Render each command as markdown tables for arguments, options, and child commands that command owns. Do not treat parent flags as global or repeat them on subcommands that do not declare them. Exclude built-in help commands and flags; do not maintain parallel option tables or hand-edit generated README sections.
-- CLI option names, defaults, choices, environment variables, and routine behavior belong in the owning schema descriptions. After changing them, run `bun run docs:cli` and commit the generated reference. Handwritten README prose may mention a flag only in a runnable workflow or when explaining a non-obvious interaction or operational constraint. Never enumerate or restate routine options beside generated help.
-- Put detailed workspace/generator guidance in `projen/README.md`.
-- Keep current product and contributor guides directly under `docs/`; package-specific guidance remains in package READMEs.
-- Track current technical work under `docs/enhancements` and `docs/bugs`. Move valid but non-current enhancement plans to `docs/backlog/enhancements`, and move completed, abandoned, superseded, or obsolete work to the matching `docs/archived` directory.
-- Group research under `docs/research/<topic>/` with an `index.md` that records the topic status. Research remains in `docs/research` when completed; do not move it into the work archive.
-- Keep generated release notes under `docs/releases`; do not mix release history with plans or research.
-- Do not mention predecessor repositories or migrations in public docs.
-- When changing future-agent behavior, update this file first.
+Before changing READMEs, guides, work records, or documentation tooling, read
+[docs/scripts/AGENTS.md](docs/scripts/AGENTS.md). Use Backlog.md for persistent
+work and supporting documents. Keep release notes under `docs/releases/`.
 
 ## Progress checkpoints
 
@@ -174,3 +165,27 @@ Local Phoenix is the preferred way to understand Mastra chat events, span timing
 - Run one owner-driven `bunx projen` synthesis after changing generated configuration. Repeat synthesis only for a Projen or generator upgrade, a substantial generator-ownership change, or when investigating suspected nondeterminism.
 - Run `bun run version:check` after version or workspace changes.
 - Do not fix unrelated failures; report them clearly.
+
+<!-- BACKLOG.MD GUIDELINES START -->
+<!-- backlog.md-instructions-version: 1.57.4 -->
+<CRITICAL_INSTRUCTION>
+
+## Backlog.md Workflow
+
+This project uses Backlog.md for task and project management.
+
+**At the beginning of each conversation in this project, run `backlog instructions overview` before answering or taking action. Re-read it only if you have not read it yet in the current conversation.**
+
+Use the overview to decide whether to search, read, create, or update Backlog tasks.
+
+Before task lifecycle actions, read the matching detailed guide:
+- `backlog instructions task-creation` before creating or splitting tasks
+- `backlog instructions task-execution` before planning, changing status or assignee, adding a plan or implementation notes, or implementing task work
+- `backlog instructions task-finalization` before checking acceptance criteria, writing final summaries, or moving tasks to terminal statuses
+
+Use `backlog <command> --help` before running unfamiliar commands. Help shows options, fields, and examples.
+
+Do not edit Backlog task, draft, document, decision, or milestone markdown files directly. Use the `backlog` CLI so metadata, relationships, and history stay consistent.
+
+</CRITICAL_INSTRUCTION>
+<!-- BACKLOG.MD GUIDELINES END -->

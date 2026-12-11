@@ -1,0 +1,15 @@
+---
+id: doc-202
+title: >-
+  Migration source metadata - openspec - changes - archive -
+  2026-12-07-fix-postgraph-concurrent-schema-initialization
+type: other
+created_date: '2026-12-11T22:45:30Z'
+updated_date: '2026-12-11T22:58:56Z'
+---
+> Imported supporting material for [TASK-17](../../../../tasks/task-17%20-%202026-12-07-fix-postgraph-concurrent-schema-initialization.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
+
+```yaml
+schema: spec-driven
+created: 2026-12-06
+```

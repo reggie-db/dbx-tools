@@ -1,7 +1,7 @@
 # dbx-tools documentation
 
-Use this directory for product guides, current engineering work, backlog,
-research, release history, and the documentation-site generator.
+Use this directory for product guides, release history, and the documentation-site
+generator.
 
 ## Start with a task guide
 
@@ -19,18 +19,23 @@ in [the Projen guide](../projen/README.md).
 
 ## Track engineering work
 
-- [Active enhancements](enhancements/README.md)
-- [Enhancement backlog](backlog/enhancements/README.md)
-- [Active bugs](bugs/README.md)
-- [Research](research/README.md)
-- [Archived work](archived/README.md)
-- [Release notes](releases/)
+Use Backlog.md from the repository root.
 
-Keep direct `docs/*.md` files focused on current user and contributor guides.
-Working plans belong in `enhancements/`, deferred plans in
-`backlog/enhancements/`, open defects in `bugs/`, and closed work in
-`archived/`. Group research by topic under `research/`; completed research
-remains there with its status recorded in the topic index.
+```bash
+backlog instructions overview
+backlog task list --exclude-status Done --plain
+backlog search "query" --plain
+backlog browser
+```
+
+[Project configuration](../backlog.config.yml) defines the workflow.
+[Supporting documents](../backlog/docs) contain specifications and research
+evidence. [Archived records](../backlog/archive) preserve historical work.
+Tasks own acceptance criteria, progress, and verification.
+[Contributor setup](../README.md#track-repository-work)
+and [agent instructions](../AGENTS.md) describe how to use them.
+
+[Release notes](releases) remain alongside the product documentation.
 
 ## Build the site
 

@@ -396,8 +396,31 @@ bun run docs:check-readmes
 bun run docs:link-check
 ```
 
-Use [projen/README.md](projen/README.md) for package generation and workspace
-development. Use [docs/README.md](docs/README.md) for the local documentation
-build.
+Use [the Projen guide](projen/README.md) for workspace development and
+[the documentation index](docs/README.md)
+for product guides and the local documentation build.
+
+### Track repository work
+
+Install Backlog.md globally, then read the project's workflow and queued work
+from the repository root.
+
+```bash
+bun add --global backlog.md@1.57.4
+backlog instructions overview
+backlog task list --status "Ready" --plain
+backlog browser
+```
+
+[backlog.config.yml](backlog.config.yml) configures task types, statuses,
+priorities, and labels. Use tasks for bugs, enhancements, plans, migrations,
+research, and audits. Keep acceptance criteria and progress on the task, and
+attach specifications and evidence from [backlog/docs](backlog/docs).
+Create architecture decisions with `backlog decision create`.
+
+Read the matching `backlog instructions task-creation`, `task-execution`, or
+`task-finalization` guide before changing task records. Use the CLI to preserve
+record metadata and relationships. [AGENTS.md](AGENTS.md) records the repository's
+status and verification conventions.
 
 <!-- docs-site:ignore:end -->
