@@ -338,6 +338,67 @@ describe("MastraPluginClient memory history", () => {
     });
     assert.equal(response.hasMore, true);
   });
+
+  it("retries the thread list through transient gateway 502s", async () => {
+    let attempts = 0;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async () => {
+        attempts += 1;
+        if (attempts <= 2) return new Response("<html>Bad Gateway</html>", { status: 502 });
+        return Response.json({
+          threads: [
+            {
+              id: "thread-1",
+              resourceId: "user-1",
+              title: "Stored conversation",
+              metadata: null,
+              createdAt: "2026-12-10T03:04:56.959Z",
+              updatedAt: "2026-12-10T03:43:33.656Z",
+            },
+          ],
+          total: 1,
+          page: 0,
+          perPage: 30,
+          hasMore: false,
+        });
+      },
+    });
+    const client = new MastraPluginClient({
+      basePath: "/api/mastra",
+      defaultAgent: "support",
+      agents: ["support"],
+      feedbackModes: [],
+      chatAlwaysAvailable: true,
+    });
+
+    const response = await client.threads();
+
+    assert.equal(attempts, 3);
+    assert.deepEqual(
+      response.threads.map((thread) => thread.id),
+      ["thread-1"],
+    );
+  });
+
+  it("does not retry a thread list rejected with a 4xx", async () => {
+    let attempts = 0;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async () => {
+        attempts += 1;
+        return Response.json({ error: "forbidden" }, { status: 403 });
+      },
+    });
+    const client = new MastraPluginClient({
+      basePath: "/api/mastra",
+      defaultAgent: "support",
+      agents: ["support"],
+      feedbackModes: [],
+      chatAlwaysAvailable: true,
+    });
+
+    await assert.rejects(client.threads());
+    assert.equal(attempts, 1);
+  });
 });
 
 describe("MastraPluginClient embeds", () => {
