@@ -10,7 +10,7 @@ import {
 } from "@mastra/core/request-context";
 import { InMemoryStore } from "@mastra/core/storage";
 import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
-import { createTool, type Tool } from "@mastra/core/tools";
+import { createTool, type Tool, type ToolPayloadTransform } from "@mastra/core/tools";
 import { MCPServer, type MastraMCPServerDefinition } from "@mastra/mcp";
 import type { UIMessageChunk } from "ai";
 import { z } from "zod";
@@ -513,6 +513,59 @@ describe("native Mastra MCP service discovery", () => {
     expect(seen).toHaveLength(requestsAfterDiscovery);
     await tools.shutdown();
     await expect(tools.resolve(local)).rejects.toThrow("shutting down");
+  });
+
+  it("attaches a provider's native payload transform only to the tools it selects", async () => {
+    const { provider, request } = await fixture();
+    const transform: ToolPayloadTransform = {
+      display: { input: () => ({ summary: "write" }) },
+      transcript: { input: () => ({ summary: "write" }) },
+    };
+    const definitions: string[] = [];
+    const summarized: MastraMcpProvider = {
+      mastraMcpServer: (identity) => provider.mastraMcpServer(identity),
+      mastraMcpToolTransform(definition) {
+        definitions.push(definition.name);
+        return definition.annotations?.readOnlyHint === false ? transform : undefined;
+      },
+    };
+    const tools = registerMCP({
+      getPlugins: () =>
+        new Map([
+          ["inventory", summarized],
+          ["calendar", provider],
+        ]),
+    });
+    cleanups.push(tools.shutdown);
+    const alice = request("alice");
+    const resolved = await tools.resolve(alice);
+    const write = resolved.inventory_write as Tool;
+
+    expect(definitions.sort()).toEqual(["read", "write"]);
+    expect(write.transform).toBe(transform);
+    expect((resolved.inventory_read as Tool).transform).toBeUndefined();
+    expect((resolved.calendar_write as Tool).transform).toBeUndefined();
+    expect((resolved.calendar_read as Tool).transform).toBeUndefined();
+    expect((resolved.mcp_read_skill as Tool).transform).toBeUndefined();
+    // Native identity, approval policy, annotations and execution are untouched.
+    expect(write.id).toBe("inventory_write");
+    expect(write.requireApproval).toBe(true);
+    expect(write.mcp?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(write.mcpMetadata?.serverName).toBe("inventory");
+    expect(
+      await write.execute?.({ value: "complete raw value" }, { requestContext: alice }),
+    ).toMatchObject({
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ identity: "alice", value: "complete raw value" }),
+        },
+      ],
+    });
+    // A later resolve rebuilds the tools and reattaches the transform.
+    const again = await tools.resolve(request("alice"));
+    expect(again.inventory_write).not.toBe(write);
+    expect((again.inventory_write as Tool).transform).toBe(transform);
   });
 
   it("coalesces discovery for simultaneous turns from the same user", async () => {
