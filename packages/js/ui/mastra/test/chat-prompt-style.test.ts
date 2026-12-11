@@ -22,6 +22,34 @@ describe("chat prompt typography", () => {
     assert.doesNotMatch(html, /data-slot="aui_composer-input"/);
   });
 
+  it("renders the development workspace independently of the model picker", () => {
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages: [],
+        status: "ready",
+        sendMessage: () => undefined,
+        workspaceLabel: "RACETRAC-DEV",
+      }),
+    );
+
+    assert.match(html, /data-slot="workspace-indicator"/);
+    assert.match(html, /aria-label="Development workspace: RACETRAC-DEV"/);
+    assert.match(html, />RACETRAC-DEV</);
+    assert.doesNotMatch(html, /model-selector/);
+  });
+
+  it("omits the development workspace when no workspace or profile is available", () => {
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages: [],
+        status: "ready",
+        sendMessage: () => undefined,
+      }),
+    );
+
+    assert.doesNotMatch(html, /workspace-indicator|Development workspace/);
+  });
+
   it("keeps suggestions and their selected user messages at the same text size", () => {
     const question = "Which transformations are easiest to migrate?";
     const suggestionHtml = renderToStaticMarkup(

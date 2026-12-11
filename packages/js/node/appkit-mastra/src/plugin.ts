@@ -65,6 +65,8 @@ import {
   responseAbortSignal,
   useServicePrincipal,
 } from "@dbx-tools/appkit";
+import { resolveProfile } from "@dbx-tools/auth";
+import { workspaceClient } from "@dbx-tools/databricks";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { downloadGenieVisualization, sendGenieMessageFeedback } from "@dbx-tools/genie";
 import { modelCatalog } from "@dbx-tools/model";
@@ -90,6 +92,7 @@ import {
   type GenieFeedbackRequest,
   MASTRA_ROUTES,
   MastraClientConfigSchema,
+  WorkspaceIndicatorResponseSchema,
   followUpSuggestionSources,
   genieRoutePath,
   GenieChatRequestSchema,
@@ -483,6 +486,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       // Reflect the agents actually registered so the browser never reconnects
       // to a run owned by a plain agent.
       backgroundTurns: backgroundTurnsAvailable(this.built?.agents ?? {}),
+      development: process.env.NODE_ENV === "development",
       followUpSources: followUpSuggestionSources(followUps?.mode ?? "none"),
       followUpSuggestionLimit: followUps?.limit,
       // In `service-principal` mode the chat works for any caller who can open
@@ -511,7 +515,35 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     this.registerGenieChatRoutes(router);
     this.registerFeedbackRoutes(router);
     this.registerMlflowExperimentRoute(router);
+    this.registerWorkspaceIndicatorRoute(router);
     this.registerAgentRoutes(router);
+  }
+
+  /** Publish a best-effort local workspace label only while developing. */
+  private registerWorkspaceIndicatorRoute(router: IAppRouter): void {
+    this.route(router, {
+      name: "workspaceIndicator",
+      method: "get",
+      path: MASTRA_ROUTES.workspaceIndicator,
+      handler: async (_req, res) => {
+        if (process.env.NODE_ENV !== "development") {
+          res.status(404).json({ error: "Workspace indicator is available only in development" });
+          return;
+        }
+        const configuredProfile = process.env.DATABRICKS_CONFIG_PROFILE?.trim();
+        const resolvedProfile =
+          resolveProfile(configuredProfile ? { profile: configuredProfile } : {})?.name ??
+          configuredProfile;
+        const workspaceName = await workspaceClient.tryGetWorkspaceName(
+          resolvedProfile ? { profile: resolvedProfile } : {},
+        );
+        res.json(
+          WorkspaceIndicatorResponseSchema.parse({
+            label: workspaceName ?? resolvedProfile ?? null,
+          }),
+        );
+      },
+    });
   }
 
   /** Register the model-backed fallback used when a tool has no display transform. */

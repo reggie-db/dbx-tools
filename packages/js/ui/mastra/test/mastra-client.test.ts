@@ -12,6 +12,25 @@ afterEach(() => {
 });
 
 describe("MastraPluginClient AI SDK transport", () => {
+  it("resolves the development workspace indicator from its shared route", async () => {
+    let received!: Request;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        received = new Request(new URL(String(input), "http://localhost"), init);
+        return Response.json({ label: "RaceTrac Development" });
+      },
+    });
+    const client = new MastraPluginClient({
+      basePath: "/custom-mastra",
+      defaultAgent: "support",
+      agents: ["support"],
+    });
+
+    assert.equal(await client.workspaceIndicator(), "RaceTrac Development");
+    assert.equal(received.url, `http://localhost/custom-mastra${MASTRA_ROUTES.workspaceIndicator}`);
+    assert.equal(received.credentials, "include");
+  });
+
   it("checks replay with a scoped, uncached HEAD request and no event download", async () => {
     const received: Request[] = [];
     let status = 200;

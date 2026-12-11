@@ -273,6 +273,10 @@ Configure the client with these options:
 - `agentId` selects a registered agent and defaults to the plugin default agent.
 - `genieSpace` selects a configured Genie alias and bypasses the agent.
 - `showModelPicker` fetches `/models` and sends `X-Mastra-Model` overrides.
+- `showWorkspaceIndicator={false}` hides the compact workspace token that is
+  enabled by default in development. The token uses the Accounts API workspace
+  name when accessible, then the active Databricks profile name, and remains
+  independent of `showModelPicker`.
 - `showSelectedModel` adds the friendly model name to the assistant footer as
   soon as routing completes, with the concrete serving endpoint on hover or
   keyboard focus. It is off by default.

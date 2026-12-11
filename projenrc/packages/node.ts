@@ -200,7 +200,7 @@ export const NODE_PACKAGE_SPECS = [
     tag: "node",
     description: "Databricks workspace, filesystem, cloud, and network utilities",
     workspaceDeps: ["auth", "core", "shared-core", "shared-fs"],
-    catalogDeps: ["@databricks/sdk-experimental"],
+    catalogDeps: ["@databricks/sdk-experimental", "zod"],
     devWorkspaceDeps: ["shared-auth"],
     devCatalogDeps: ["vitest"],
   },

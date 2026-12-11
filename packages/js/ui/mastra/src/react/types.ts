@@ -240,6 +240,11 @@ export type ChatViewProps = {
   /** True while the server resolves the unpinned agent's live default model. */
   defaultModelLoading?: boolean;
   /**
+   * Best-effort development workspace or profile label rendered independently
+   * of the model picker. Omit to hide the indicator.
+   */
+  workspaceLabel?: string;
+  /**
    * Host-owned controls rendered in the composer footer immediately before the
    * model selector. Use this for per-turn options that belong beside model
    * routing without forking the chat surface.

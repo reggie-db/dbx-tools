@@ -19,6 +19,7 @@ import {
   THREAD_ID_HEADER,
   MastraRunAbortResponseSchema,
   ServingEndpointsResponseSchema,
+  WorkspaceIndicatorResponseSchema,
   DefaultModelResponseSchema,
   MastraSuggestionsResponseSchema,
   MastraSuggestionGenerationRequestSchema,
@@ -457,6 +458,16 @@ export class MastraPluginClient extends MastraClient {
       signal,
     );
     return payload.endpoints;
+  }
+
+  /** Resolve the best-effort development workspace or profile label. */
+  async workspaceIndicator(signal?: AbortSignal): Promise<string | null> {
+    const payload = await this.getJson(
+      `${this.basePath}${MASTRA_ROUTES.workspaceIndicator}`,
+      WorkspaceIndicatorResponseSchema,
+      signal,
+    );
+    return payload.label;
   }
 
   /** Resolve the highest-ranked live endpoint matching a model family or search term. */
@@ -951,6 +962,35 @@ export const useMastraModels = (
   }, [client, enabled]);
 
   return { models, loading, error };
+};
+
+/**
+ * Resolve the development workspace label independently of model discovery.
+ * Errors intentionally degrade to no indicator because account metadata is
+ * optional and may be inaccessible to the active user.
+ */
+export const useMastraWorkspaceIndicator = (enabled = true): string | null => {
+  const client = useMastraClient();
+  const [label, setLabel] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!enabled) {
+      setLabel(null);
+      return;
+    }
+    const controller = new AbortController();
+    client
+      .workspaceIndicator(controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) setLabel(value);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLabel(null);
+      });
+    return () => controller.abort();
+  }, [client, enabled]);
+
+  return label;
 };
 
 /**

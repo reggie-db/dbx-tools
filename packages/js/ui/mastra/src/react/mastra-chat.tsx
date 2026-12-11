@@ -47,6 +47,7 @@ import {
   useMastraModels,
   useMastraSuggestions,
   useMastraThreads,
+  useMastraWorkspaceIndicator,
   MastraChatRequestError,
   type MastraMemoryThread,
   type MastraStreamResponse,
@@ -204,6 +205,11 @@ export interface UseMastraChatOptions<
    * when `false` the model catalogue isn't even fetched.
    */
   showModelPicker?: boolean;
+  /**
+   * Show the subtle workspace/profile indicator while the plugin server is in
+   * development mode. Defaults to true in development; set false to disable it.
+   */
+  showWorkspaceIndicator?: boolean;
   /**
    * Show the concrete selected model in each assistant footer.
    * Off by default; useful for routing diagnostics and model comparisons.
@@ -367,6 +373,9 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     ? `genie:${genieSpace}`
     : (options.agentId ?? mastraClient.defaultAgent);
   const showModelPicker = Boolean(options.showModelPicker) && !genieSpace;
+  const showWorkspaceIndicator =
+    mastraConfig.development === true && options.showWorkspaceIndicator !== false;
+  const workspaceLabel = useMastraWorkspaceIndicator(showWorkspaceIndicator);
   const controlledModel = options.model?.trim() || undefined;
   const queueMessages = options.queueMessages !== false;
   const conversationHistory = options.conversationHistory ?? "memory";
@@ -1924,6 +1933,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     defaultModelName: showModelPicker ? (defaultModelName ?? undefined) : undefined,
     defaultModelId: showModelPicker ? (defaultModelId ?? undefined) : undefined,
     defaultModelLoading: showModelPicker && defaultModelLoading,
+    workspaceLabel: workspaceLabel ?? undefined,
     onLoadMore: loadOlderHistory,
     isLoadingMore,
     hasMore: activeSession.hasMoreHistory,

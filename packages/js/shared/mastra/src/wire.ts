@@ -102,6 +102,9 @@ export type TurnReplayPartData = z.infer<typeof TurnReplayPartDataSchema>;
  *   - `backgroundTurns`: whether turns use Mastra evented durable execution
  *     and can be observed after the initiating HTTP stream disconnects.
  *     Defaults to `false` for compatibility with older servers.
+ *   - `development`: whether the plugin server is running in development mode.
+ *     The client uses this to enable development-only diagnostics without
+ *     relying on a browser build-time environment.
  *   - `followUpSources`: which post-turn suggestion sources are enabled, as
  *     booleans. AppKit redacts any client-config string that matches a
  *     server environment value, and a mode string such as `"auto"` collides
@@ -165,6 +168,10 @@ export const MastraClientConfigSchema = z
       .boolean()
       .default(false)
       .describe("Whether agent turns continue through durable background execution."),
+    development: z
+      .boolean()
+      .default(false)
+      .describe("Whether the plugin server is running in development mode."),
     followUpSources: FollowUpSuggestionSourcesSchema.default({
       genie: false,
       generated: false,
@@ -180,6 +187,21 @@ export const MastraClientConfigSchema = z
   .describe("Browser-safe Mastra plugin configuration.");
 /** Browser-safe Mastra plugin descriptor used to construct route and stream clients. */
 export type MastraClientConfig = z.input<typeof MastraClientConfigSchema>;
+
+/** Best-effort development workspace label shown beside chat routing controls. */
+export const WorkspaceIndicatorResponseSchema = z
+  .object({
+    label: z
+      .string()
+      .trim()
+      .min(1)
+      .nullable()
+      .describe("Workspace name or configured profile name, or null when neither is available."),
+  })
+  .strict()
+  .describe("Development workspace indicator resolved by the Mastra plugin.");
+/** Development workspace indicator response. */
+export type WorkspaceIndicatorResponse = z.infer<typeof WorkspaceIndicatorResponseSchema>;
 
 /** Response returned after requesting cancellation of one durable agent run. */
 export const MastraRunAbortResponseSchema = z.object({

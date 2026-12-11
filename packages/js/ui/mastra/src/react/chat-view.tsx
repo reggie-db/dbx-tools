@@ -42,6 +42,7 @@ export const ChatView = ({
   defaultModelName,
   defaultModelId,
   defaultModelLoading = false,
+  workspaceLabel,
   composerActions,
   modelSelectorActions,
   composerLeadingActions,
@@ -193,6 +194,7 @@ export const ChatView = ({
           defaultModelName={defaultModelName}
           defaultModelId={defaultModelId}
           defaultModelLoading={defaultModelLoading}
+          workspaceLabel={workspaceLabel}
           composerActions={composerActions}
           modelSelectorActions={modelSelectorActions}
           composerLeadingActions={composerLeadingActions}

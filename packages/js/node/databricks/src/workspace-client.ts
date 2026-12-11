@@ -10,9 +10,10 @@ import {
   type Config,
   type CredentialProvider,
 } from "@databricks/sdk-experimental";
-import { type DatabricksAuthOptions, createAuthClient } from "@dbx-tools/auth";
+import { type AuthClient, type DatabricksAuthOptions, createAuthClient } from "@dbx-tools/auth";
 import {
   boundedRetryDelay,
+  databricksDomain,
   log,
   memoize,
   parseDatabricksAddress,
@@ -21,8 +22,21 @@ import {
   type UrlBuilder,
   urlBuilder,
 } from "@dbx-tools/shared-core";
+import { z } from "zod";
 
 const logger = log.logger("databricks/workspace-client");
+
+const AccountWorkspaceSchema = z
+  .object({
+    workspace_name: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe("Human-readable workspace name returned by the Databricks Accounts API."),
+  })
+  .passthrough()
+  .describe("Databricks account workspace metadata.");
 
 /** Host and credential behavior for an externally authenticated workspace. */
 export interface WorkspaceAuthentication {
@@ -40,6 +54,18 @@ export interface WaitForWorkspaceAuthOptions {
   readonly signal?: AbortSignal;
   /** Delay schedule between attempts; the last entry repeats. */
   readonly delaysMs?: readonly number[];
+}
+
+/** Best-effort workspace-name lookup controls. */
+export interface TryGetWorkspaceNameOptions {
+  /** Resolved authentication client. When omitted, the configured profile is resolved. */
+  readonly auth?: AuthClient;
+  /** Databricks CLI profile to resolve when {@link auth} is omitted. */
+  readonly profile?: string;
+  /** Request implementation, primarily for deterministic tests. */
+  readonly fetch?: typeof globalThis.fetch;
+  /** Stops account metadata lookup. */
+  readonly signal?: AbortSignal;
 }
 
 export { WorkspaceClient };
@@ -154,4 +180,48 @@ export async function getWorkspaceId(workspaceHost?: string): Promise<string | u
   if (!workspaceHost) return undefined;
   const address = parseDatabricksAddress(workspaceHost);
   return address?.kind === "workspace" || address?.kind === "app" ? address.workspaceId : undefined;
+}
+
+/**
+ * Resolve the current workspace's human-readable name through the Accounts API.
+ *
+ * Account access, account id, and workspace id are not available to every
+ * workspace user or profile. This lookup is intentionally best-effort and
+ * returns `undefined` for missing metadata, authentication failures,
+ * permission failures, invalid payloads, or aborted requests.
+ */
+export async function tryGetWorkspaceName(
+  options: TryGetWorkspaceNameOptions = {},
+): Promise<string | undefined> {
+  try {
+    const auth =
+      options.auth ??
+      (await createAuthClient(options.profile?.trim() ? { profile: options.profile.trim() } : {}));
+    const accountId = auth.accountId?.trim();
+    const workspaceId = auth.workspaceId?.trim() || (await getWorkspaceId(auth.host));
+    const accountOrigin = accountOriginForHost(auth.host);
+    if (!accountId || !workspaceId || !accountOrigin) return undefined;
+
+    const response = await (options.fetch ?? globalThis.fetch)(
+      `${accountOrigin}/api/2.0/accounts/${encodeURIComponent(accountId)}/workspaces/${encodeURIComponent(workspaceId)}`,
+      {
+        headers: await auth.headers({ login: false, signal: options.signal }),
+        signal: options.signal,
+      },
+    );
+    if (!response.ok) return undefined;
+    const parsed = AccountWorkspaceSchema.safeParse(await response.json());
+    return parsed.success ? parsed.data.workspace_name : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function accountOriginForHost(host: string): string | undefined {
+  const address = parseDatabricksAddress(host);
+  if (!address) return undefined;
+  if (address.kind === "account") return address.origin;
+  if (!address.cloud) return undefined;
+  const tier = address.tier === "prod" ? "" : `.${address.tier}`;
+  return `https://accounts${tier}.${databricksDomain(address.cloud)}`;
 }
