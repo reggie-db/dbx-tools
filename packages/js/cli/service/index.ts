@@ -6,6 +6,7 @@ export const PACKAGE_IDENTIFIER = "@dbx-tools/cli-service";
 export const PACKAGE_VERSION = "0.11.58";
 export * as cli from "./src/cli.ts";
 export * as definition from "./src/definition.ts";
+export * as environment from "./src/environment.ts";
 export * as icon from "./src/icon.ts";
 export * as installation from "./src/installation.ts";
 export * as service from "./src/service.ts";
@@ -13,6 +14,7 @@ export { buildServiceCommand, buildConfiguredServiceCommand } from "./src/cli.ts
 export type { CliServiceConfiguredDefinition, CliServiceDefinitionSource, CliServiceCliDependencies } from "./src/cli.ts";
 export { CliServiceWaitForAuthSchema, WAIT_FOR_AUTH_DEFAULT, CliServiceCommandSchema, CliServiceMenuItemSchema, CliServicePythonPackageSchema, CliServiceDefinitionSchema, defineService, resolveServicePackageBin } from "./src/definition.ts";
 export type { CliServiceWaitForAuth, CliServiceCommand, CliServiceCommandInput, CliServiceMenuItem, CliServicePythonPackage, CliServicePythonPackageInput, CliServiceDefinition, CliServiceDefinitionOptions } from "./src/definition.ts";
+export { SERVICE_START_NODE_ENV, serviceStartEnv } from "./src/environment.ts";
 export { serviceTrayIcon } from "./src/icon.ts";
 export type { ServiceTrayGlyph } from "./src/icon.ts";
 export { CLI_SERVICE_RUNTIME_OVERRIDES, CliServiceInstallOptionsSchema, CliServiceReinstallOptionsSchema, CliServiceInstallationSchema } from "./src/installation.ts";

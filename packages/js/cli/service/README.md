@@ -32,6 +32,23 @@ Use `command.binName` when the package has multiple executable entries. Set
 package entrypoint. Managed commands default `NODE_ENV` to `production`. An
 explicit `command.environment.NODE_ENV` overrides it.
 
+When executing a service command, the host captures its current
+`NODE_ENV` in `DBX_TOOLS_SERVICE_START_NODE_ENV` before applying command overrides.
+The saved variable is omitted when `NODE_ENV` was absent; an empty value is preserved.
+Services that launch development tools can restore that original runtime mode for
+a child without changing their own production environment:
+
+```ts
+import { serviceStartEnv } from "@dbx-tools/cli-service";
+import { spawn } from "node:child_process";
+
+spawn("node", ["worker.js"], { env: serviceStartEnv() });
+```
+
+`serviceStartEnv` returns a copy with the original `NODE_ENV` restored, or removed
+when no saved value exists, and removes the transport variable. Other variables,
+including `UV_*`, are unchanged.
+
 Set `pythonPackage` when the compiled service command needs a Python runtime:
 
 ```ts

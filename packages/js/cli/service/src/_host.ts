@@ -17,6 +17,7 @@ import {
   listenForServiceControl,
   type ServiceControlResponse,
 } from "./_control.ts";
+import { serviceExecuteEnv } from "./_environment.ts";
 import { defaultRuntimeContext, resolveServicePaths, type ServicePaths } from "./_paths.ts";
 import type { CliServiceCommand, CliServiceDefinition, CliServiceMenuItem } from "./definition.ts";
 
@@ -276,7 +277,7 @@ export class CliServiceHost {
     const logDescriptor = openSync(this.paths.processLog, "a");
     const child = spawn(command.executable, command.arguments ?? [], {
       cwd: command.cwd,
-      env: { ...process.env, ...command.environment },
+      env: serviceExecuteEnv(command, process.env),
       stdin: "ignore",
       stdout: logDescriptor,
       stderr: logDescriptor,

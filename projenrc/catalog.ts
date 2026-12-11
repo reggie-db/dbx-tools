@@ -7,7 +7,7 @@ import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
 export const CATALOG: Catalog = {
   "@chanx-js/client": "2.3.2",
   "@dbx-tools/dbx-model-catalog": "^0.3.2",
-  "@dbx-tools/slides": "0.1.0",
+  "@dbx-tools/slides": "0.1.1",
   "@databricks/sdk-modelserving": "0.53.0",
   "@types/json-schema": "^7",
   "@types/pg": "^8",
