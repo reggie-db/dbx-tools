@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-slides";
-export const PACKAGE_VERSION = "0.11.55";
+export const PACKAGE_VERSION = "0.11.56";
 export * as browser from "./src/browser.ts";
 export { SlidesFullscreenMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesDeckSchema, SlidesDecksSchema, SlidesClientConfigSchema, slidesDeckListUrl, slidesMcpUrl, slidesServiceDeckListUrl, slidesServiceMcpUrl, slidesMcpTargetUrl, slidesFrameUrl } from "./src/browser.ts";
 export type { SlidesDeck, SlidesClientConfig, SlidesFrameMode } from "./src/browser.ts";
