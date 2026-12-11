@@ -17,6 +17,7 @@ date and final status.
 - [Schema-driven option resolution](2026-12-10-schema-driven-option-resolution.md)
 - [Slides tool payload transforms](2026-12-10-slides-tool-payload-transforms.md)
 - [Mastra auth and session lifecycle](2026-12-10-mastra-auth-session-lifecycle.md)
+- [Lean CLI dependencies](2026-12-11-lean-cli-dependencies.md)
 
 ## Cross-repository suggestions
 
