@@ -34,6 +34,7 @@ import {
 } from "@dbx-tools/shared-slides";
 import type { SlidesServer, StartOptions } from "@dbx-tools/slides";
 import ProxyModule from "http-proxy-3";
+import { slidesToolTransform } from "./_payload-transform.ts";
 
 type CredentialApp = Parameters<typeof lakebaseCredentials.createConnectionEndpoint>[0];
 type SlidesMcpServer = NonNullable<Awaited<ReturnType<MastraMcpProvider["mastraMcpServer"]>>>;
@@ -118,6 +119,17 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     return typeof args.targetDeck === "string" && args.targetDeck.trim()
       ? args.targetDeck
       : undefined;
+  }
+
+  /**
+   * Keep slide documents, mutation lists, render records and similar native
+   * payloads out of browser streams, approval cards and saved transcripts.
+   * The native executor and the current model step still receive them.
+   */
+  mastraMcpToolTransform(
+    definition: Parameters<NonNullable<MastraMcpProvider["mastraMcpToolTransform"]>>[0],
+  ): ReturnType<NonNullable<MastraMcpProvider["mastraMcpToolTransform"]>> {
+    return slidesToolTransform(definition);
   }
 
   /** Supply the native Streamable HTTP endpoint directly to Mastra's MCPClient. */

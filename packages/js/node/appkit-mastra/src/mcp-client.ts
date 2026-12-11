@@ -104,6 +104,26 @@ export function registerMCP(context: PluginContextLike | undefined) {
       ] as const;
     }),
   );
+  const transformProviders = new Map(
+    providers.filter(([, provider]) => typeof provider.mastraMcpToolTransform === "function"),
+  );
+  // `toolsFromDefinitions` has no transform option, so attach each provider's
+  // native transform to the tools it just hydrated. Tools are rebuilt per
+  // resolve; execution, schemas, approval callbacks and metadata stay native.
+  const attachProviderTransforms = (
+    tools: Awaited<ReturnType<MCPClient["toolsFromDefinitions"]>>,
+    definitions: SerializableMCPToolCatalog,
+  ): void => {
+    if (!transformProviders.size) return;
+    for (const tool of Object.values(tools)) {
+      const serverName = tool.mcpMetadata?.serverName;
+      const provider = serverName ? transformProviders.get(serverName) : undefined;
+      if (!serverName || !provider) continue;
+      const definition = definitions[serverName]?.[tool.id.slice(serverName.length + 1)];
+      const transform = definition ? provider.mastraMcpToolTransform?.(definition) : undefined;
+      if (transform) tool.transform = transform;
+    }
+  };
   const active = new Set<MCPClient>();
   let closed = false;
 
@@ -160,7 +180,9 @@ export function registerMCP(context: PluginContextLike | undefined) {
     );
     if (closed) throw new Error("MCP connections are shutting down.");
     if (!definitions) throw new Error("MCP tool definitions are unavailable.");
-    return { ...(await client.toolsFromDefinitions({ definitions })), ...skillTools };
+    const tools = await client.toolsFromDefinitions({ definitions });
+    attachProviderTransforms(tools, definitions);
+    return { ...tools, ...skillTools };
   };
 
   return {

@@ -15,6 +15,7 @@ date and final status.
 
 - [Core-first duplication cleanup](2026-11-10-core-dry-audit.md)
 - [Schema-driven option resolution](2026-12-10-schema-driven-option-resolution.md)
+- [Slides tool payload transforms](2026-12-10-slides-tool-payload-transforms.md)
 
 ## Cross-repository suggestions
 

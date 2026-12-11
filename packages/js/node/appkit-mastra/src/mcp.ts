@@ -1,7 +1,7 @@
 /** Built-in Mastra MCP endpoint configuration. */
 
 import type { ServerMCPConfig } from "@mastra/core/server";
-import type { ToolAction } from "@mastra/core/tools";
+import type { ToolAction, ToolPayloadTransform } from "@mastra/core/tools";
 import type {
   MastraMCPServerDefinition,
   RequireToolApprovalContext,
@@ -41,6 +41,17 @@ export interface MastraMcpProvider {
     call: RequireToolApprovalContext,
     definition: SerializableMCPToolDefinition,
   ): string | undefined;
+  /**
+   * Native Mastra display and transcript payload transform for one discovered tool.
+   * The host attaches it to the hydrated tool, so browser streams, approval and
+   * suspension cards, persisted transcripts and replay carry the provider's
+   * projection while the tool and the current model step keep the raw values.
+   * Return undefined to leave the tool unchanged. Runs against the cached native
+   * definition: perform no network calls and keep the result deterministic.
+   */
+  mastraMcpToolTransform?(
+    definition: SerializableMCPToolDefinition,
+  ): ToolPayloadTransform | undefined;
 }
 
 /** Native Mastra tools that can be registered on the application instance. */
