@@ -26,14 +26,23 @@ silent; discovery updates are separate from tool calls and reasoning.
 
 During local development, validated skill-path lists and reads beneath skill
 roots use AppKit's project-scoped disk cache so a backend restart can avoid
-repeating remote filesystem ingestion. Authorization scopes remain isolated,
-entries retain the normal 15-minute hard TTL and five-minute refresh policy,
-and filesystem mutations invalidate matching live entries. Production remains
-memory-only by default.
+repeating remote filesystem ingestion. Saved discoveries remain readable after
+the normal freshness deadline and refresh in the background on restoration.
+Active scopes continue the five-minute background refresh policy; refresh
+failures retain the previous values. Authorization scopes remain isolated, and
+filesystem mutations invalidate matching entries. Production remains memory-only
+by default with its normal hard TTL.
 
 Mastra's skill search index is still process-local. After a restart it rebuilds
 from restored skill files; only the remote filesystem reads are persisted. To
 force a cold reload, remove the project's `appkit-files` dbx-tools cache file.
+
+In development mode, chat stream errors and durable Raw Events replay include
+available native error details: messages, stacks, nested causes, provider status,
+request identifiers, and response diagnostics. Credential fields, authorization
+values, and configured secrets are redacted. Production streams keep a generic
+error message. Raw Events contains the replayed stream, not a separate dump of
+server logs or every tracing span.
 
 ## Choose the runtime
 

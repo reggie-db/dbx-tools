@@ -74,6 +74,10 @@ text, but do not offer Markdown or PDF for activity-only turns. Non-durable turn
 must not offer Raw Events.
 Persist the accepted turn's run and model association on its native input message
 so reloaded interrupted turns remain discoverable before any answer is saved.
+In development mode, preserve available native error details in chat streams and
+Raw Events replay, including nested causes and provider response diagnostics.
+Keep credentials redacted and production error messages safe. Reuse the native
+durable event log rather than introducing a second diagnostic event store.
 Keep available model usage on native response messages at completed steps.
 Live stream-only metadata is insufficient for reloaded turn diagnostics.
 Do not enable `savePerStep` globally or bypass its await: native step flushes

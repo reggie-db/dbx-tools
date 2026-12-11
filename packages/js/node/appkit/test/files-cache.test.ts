@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 
 import { cacheKeys, flushCache, projectCache } from "@dbx-tools/cache";
 import { FilesCacheManager } from "../src/files-cache.ts";
@@ -211,12 +211,11 @@ describe("FilesCacheManager", () => {
     }
   });
 
-  it("discards invalid and expired disk envelopes", async () => {
+  it("discards invalid disk envelopes", async () => {
     const cacheDir = await mkdtemp(join(tmpdir(), "dbx-tools-files-invalid-"));
     try {
       for (const replacement of [
         { version: 999, expiresAt: Date.now() + 60_000, value: { type: "string", value: "bad" } },
-        { version: 1, expiresAt: Date.now() - 1, value: { type: "string", value: "expired" } },
       ]) {
         const first = new FilesCacheManager({ persist: true, cacheDir });
         const cache = await first.forScope({ ...scope, userKey: "one" });
@@ -250,6 +249,94 @@ describe("FilesCacheManager", () => {
     }
   });
 
+  it("serves expired discoveries after restart while refreshing once in the background", async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), "dbx-tools-files-stale-"));
+    let completeRefresh!: (value: string) => void;
+    let refreshing!: () => void;
+    const started = new Promise<void>((resolve) => {
+      refreshing = resolve;
+    });
+    const refreshed = new Promise<string>((resolve) => {
+      completeRefresh = resolve;
+    });
+    let second: FilesCacheManager | undefined;
+    try {
+      const first = new FilesCacheManager({ persist: true, cacheDir });
+      const cache = await first.forScope({ ...scope, userKey: "one" });
+      await cache.read("skill", () => "saved discovery", { persist: true });
+      const disk = projectCache("appkit-files", { cacheDir });
+      const diskKey = [...cacheKeys(disk)][0];
+      assert.ok(diskKey);
+      const saved = await disk.get<Record<string, unknown>>(diskKey);
+      assert.ok(saved);
+      await disk.set(diskKey, { ...saved, expiresAt: Date.now() - 1 }, { ttl: 0 });
+      await first.close();
+
+      second = new FilesCacheManager({ persist: true, cacheDir });
+      const restored = await second.forScope({ ...scope, userKey: "one" });
+      let loads = 0;
+      const load = () => {
+        loads += 1;
+        refreshing();
+        return refreshed;
+      };
+      assert.equal(await restored.read("skill", load, { persist: true }), "saved discovery");
+      await started;
+      assert.equal(await restored.read("skill", load, { persist: true }), "saved discovery");
+      assert.equal(loads, 1);
+      completeRefresh("updated discovery");
+      await second.close();
+      second = undefined;
+
+      const third = new FilesCacheManager({ persist: true, cacheDir });
+      const updated = await third.forScope({ ...scope, userKey: "one" });
+      assert.equal(
+        await updated.read("skill", () => assert.fail("updated discovery must persist"), {
+          persist: true,
+        }),
+        "updated discovery",
+      );
+      await third.close();
+    } finally {
+      completeRefresh?.("updated discovery");
+      await second?.close();
+      await rm(cacheDir, { recursive: true, force: true });
+    }
+  });
+
+  it("retains saved discoveries through idle expiration and failed background refreshes", async () => {
+    mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+    const cacheDir = await mkdtemp(join(tmpdir(), "dbx-tools-files-idle-"));
+    const manager = new FilesCacheManager({ persist: true, cacheDir });
+    try {
+      const cache = await manager.forScope({ ...scope, userKey: "one" });
+      const options = {
+        persist: true,
+        ttlMs: 60_000,
+        refreshAfterWriteMs: 10_000,
+        activeWindowMs: 20_000,
+      };
+      assert.equal(await cache.read("skill", () => "saved", options), "saved");
+      mock.timers.tick(1_000_000);
+      assert.equal(
+        await cache.read(
+          "skill",
+          () => {
+            throw new Error("offline");
+          },
+          options,
+        ),
+        "saved",
+      );
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(await cache.read("skill", () => "not needed", options), "saved");
+    } finally {
+      mock.timers.reset();
+      await manager.close();
+      await rm(cacheDir, { recursive: true, force: true });
+    }
+  });
+
   it("removes exact disk entries during invalidation", async () => {
     const cacheDir = await mkdtemp(join(tmpdir(), "dbx-tools-files-invalidate-"));
     try {
@@ -277,6 +364,83 @@ describe("FilesCacheManager", () => {
       assert.equal(loads, 1);
       await second.close();
     } finally {
+      await rm(cacheDir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not restore disk values from a background refresh invalidated while pending", async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), "dbx-tools-files-pending-invalidate-"));
+    let release!: (value: string) => void;
+    let started!: () => void;
+    const refreshing = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const pending = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const manager = new FilesCacheManager({ persist: true, cacheDir });
+    try {
+      const cache = await manager.forScope({ ...scope, userKey: "one" });
+      await cache.read("skill", () => "saved", { persist: true });
+      const disk = projectCache("appkit-files", { cacheDir });
+      const diskKey = [...cacheKeys(disk)][0];
+      assert.ok(diskKey);
+      const saved = await disk.get<Record<string, unknown>>(diskKey);
+      assert.ok(saved);
+      await disk.set(diskKey, { ...saved, expiresAt: Date.now() - 1 }, { ttl: 0 });
+      await manager.close();
+
+      const restored = new FilesCacheManager({ persist: true, cacheDir });
+      const restoredCache = await restored.forScope({ ...scope, userKey: "one" });
+      await restoredCache.read(
+        "skill",
+        () => {
+          started();
+          return pending;
+        },
+        { persist: true },
+      );
+      await refreshing;
+      await restoredCache.invalidate("skill");
+      await restored.flush();
+      release("obsolete");
+      await restored.close();
+
+      const next = new FilesCacheManager({ persist: true, cacheDir });
+      const nextCache = await next.forScope({ ...scope, userKey: "one" });
+      assert.equal(
+        await nextCache.read("skill", () => "new source", { persist: true }),
+        "new source",
+      );
+      await next.close();
+    } finally {
+      release?.("obsolete");
+      await manager.close();
+      await rm(cacheDir, { recursive: true, force: true });
+    }
+  });
+
+  it("enables discovery persistence by default in development mode", async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), "dbx-tools-files-development-"));
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = "development";
+    try {
+      const first = new FilesCacheManager({ cacheDir });
+      const cache = await first.forScope({ ...scope, userKey: "one" });
+      await cache.read("skill", () => "saved", { persist: true });
+      await first.close();
+      const second = new FilesCacheManager({ cacheDir });
+      const restored = await second.forScope({ ...scope, userKey: "one" });
+      assert.equal(
+        await restored.read("skill", () => assert.fail("must read development disk cache"), {
+          persist: true,
+        }),
+        "saved",
+      );
+      await second.close();
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous;
       await rm(cacheDir, { recursive: true, force: true });
     }
   });

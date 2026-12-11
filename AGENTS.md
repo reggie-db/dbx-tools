@@ -117,6 +117,17 @@ behavior changes:
 - Do not mention predecessor repositories or migrations in public docs.
 - When changing future-agent behavior, update this file first.
 
+## Progress checkpoints
+
+After substantial implementation progress or a completed, validated milestone,
+commit the task's changes and push the current authorized branch to its
+configured remote before reporting completion or handing off. Do not wait for
+another commit request. Keep commits scoped to the task, preserve unrelated
+work, and never force-push or include credentials. Explicit no-commit or no-push
+instructions take precedence. A checkpoint does not authorize a release or
+deployment. If commit or push fails, report the failure and the saved local
+state.
+
 ## Releases
 
 - A user-requested release or deployment hold overrides earlier authorization.
@@ -128,6 +139,13 @@ behavior changes:
 - Keep the detailed release transaction, publication, verification, release-note, and GitHub Actions behavior in [projen/README.md](projen/README.md#run-tasks-from-the-root) and the generated `release --help` reference.
 
 ## Debugging Agent Events And Latency
+
+In development mode, persist workspace skill discoveries and serve saved values
+while refreshing in the background, including after the freshness deadline.
+Keep authorization scoping and explicit invalidation intact. Development chat
+errors and durable Raw Events must retain available error diagnostics instead
+of replacing them with a generic message; redact credentials before export.
+Production responses retain their safe error messages.
 
 Emit user-visible lifecycle updates through the shared agent-status event
 contract. Producers own readable labels and details; renderers must not keep

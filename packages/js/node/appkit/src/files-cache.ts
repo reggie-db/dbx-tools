@@ -96,7 +96,7 @@ export const PersistedFilesCacheEnvelopeSchema = z
       .number()
       .int()
       .positive()
-      .describe("Absolute expiration timestamp in milliseconds."),
+      .describe("Freshness deadline in milliseconds; older development values remain readable."),
     value: persistedFilesCacheValueSchema,
   })
   .strict()
@@ -114,6 +114,7 @@ interface ScopeState {
 }
 
 interface GroupState {
+  invalidationGeneration: number;
   pending: Set<string>;
   scopes: Set<ScopeState>;
   timer?: ReturnType<typeof setTimeout>;
@@ -302,6 +303,7 @@ export class FilesCacheManager {
     const existing = this.groups.get(key);
     if (existing) return existing;
     const group: GroupState = {
+      invalidationGeneration: 0,
       pending: new Set(),
       scopes: new Set(),
     };
@@ -339,7 +341,7 @@ export class FilesCacheManager {
     }
     const usePersistence = options?.persist === true && this.persistence !== undefined;
     const hasMemoryValue = await state.entries.has(key);
-    let restored: T | undefined;
+    let restored: { value: T; stale: boolean } | undefined;
     if (usePersistence && !hasMemoryValue) {
       restored = await this.readPersisted<T>(state.scope, key);
     }
@@ -347,19 +349,37 @@ export class FilesCacheManager {
     const loadValue = async (): Promise<T> => {
       if (returnRestored) {
         returnRestored = false;
-        return restored as T;
+        return restored!.value;
       }
+      const generation = state.group.invalidationGeneration;
       const value = await load();
-      if (usePersistence) await this.writePersisted(state.scope, key, value, ttlMs);
+      if (usePersistence && state.group.invalidationGeneration === generation) {
+        await this.writePersisted(state.scope, key, value, ttlMs);
+      }
       return value;
     };
-    return (await state.entries.getOrSet(key, loadValue, {
-      ttl: ttlMs,
-      ...(options?.refreshAfterWriteMs === undefined
-        ? {}
-        : { refreshAfterWrite: options.refreshAfterWriteMs }),
-      ...(options?.activeWindowMs === undefined ? {} : { activeWindow: options.activeWindowMs }),
+    const value = (await state.entries.getOrSet(key, loadValue, {
+      ttl: usePersistence ? 0 : ttlMs,
+      ...(usePersistence
+        ? {
+            refreshAfterWrite: options?.refreshAfterWriteMs ?? ttlMs,
+            activeWindow: options?.activeWindowMs ?? ttlMs,
+          }
+        : options?.refreshAfterWriteMs === undefined
+          ? {}
+          : { refreshAfterWrite: options.refreshAfterWriteMs }),
+      ...(!usePersistence && options?.activeWindowMs !== undefined
+        ? { activeWindow: options.activeWindowMs }
+        : {}),
     })) as T;
+    if (restored?.stale) {
+      void state.entries.refresh().catch((error) => {
+        logger.warn("development filesystem cache refresh failed", {
+          error: toError(error),
+        });
+      });
+    }
+    return value;
   }
 
   private async closeScope(state: ScopeState): Promise<void> {
@@ -369,18 +389,21 @@ export class FilesCacheManager {
   private async readPersisted<T extends CacheValue>(
     scope: ResolvedFilesCacheScope,
     key: string,
-  ): Promise<T | undefined> {
+  ): Promise<{ value: T; stale: boolean } | undefined> {
     if (!this.persistence) return undefined;
     const diskKey = persistentKey(scope, key);
     try {
       const stored = await this.persistence.get(diskKey);
       if (stored === undefined) return undefined;
       const parsed = PersistedFilesCacheEnvelopeSchema.safeParse(stored);
-      if (!parsed.success || parsed.data.expiresAt <= Date.now()) {
+      if (!parsed.success) {
         await deleteCachedValue(this.persistence, diskKey);
         return undefined;
       }
-      return decodePersistedValue(parsed.data.value) as T;
+      return {
+        value: decodePersistedValue(parsed.data.value) as T,
+        stale: parsed.data.expiresAt <= Date.now(),
+      };
     } catch (error) {
       logger.warn("development filesystem cache read failed", {
         key: diskKey,
@@ -404,7 +427,7 @@ export class FilesCacheManager {
         expiresAt: Date.now() + ttlMs,
         value: encodePersistedValue(value),
       });
-      await this.persistence.set(diskKey, envelope, { ttl: ttlMs });
+      await this.persistence.set(diskKey, envelope, { ttl: 0 });
     } catch (error) {
       logger.warn("development filesystem cache write failed", {
         key: diskKey,
@@ -420,6 +443,7 @@ export class FilesCacheManager {
   }
 
   private queueInvalidation(state: ScopeState, key: string): void {
+    state.group.invalidationGeneration += 1;
     state.group.pending.add(key);
     if (state.group.timer) return;
     state.group.timer = setTimeout(() => {

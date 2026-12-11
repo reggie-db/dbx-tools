@@ -186,6 +186,40 @@ describe("LoadingCache", () => {
       mock.timers.reset();
     }
   });
+
+  it("coalesces explicit refreshes and publishes despite reads while the loader is pending", async () => {
+    const cache = createLoadingCache();
+    let release!: (value: string) => void;
+    let signalStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      signalStarted = resolve;
+    });
+    const pending = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    let refreshLoads = 0;
+    const refresh = () => {
+      refreshLoads += 1;
+      signalStarted();
+      return pending;
+    };
+    try {
+      assert.equal(await cache.getOrSet("skill", () => "saved", options), "saved");
+      assert.equal(await cache.getOrSet("skill", refresh, options), "saved");
+      const first = cache.refresh();
+      const second = cache.refresh();
+      assert.equal(first, second);
+      await started;
+      assert.equal(await cache.getOrSet("skill", refresh, options), "saved");
+      release("updated");
+      await first;
+      assert.equal(await cache.getOrSet("skill", refresh, options), "updated");
+      assert.equal(refreshLoads, 1);
+    } finally {
+      release?.("updated");
+      await cache.close();
+    }
+  });
 });
 
 function immediate(): Promise<void> {

@@ -35,6 +35,7 @@ interface RegisteredLoader {
   readonly ttl?: GetOrSetFunctionOptions["ttl"];
   refreshAfterWriteMs: number;
   readonly refreshAfterWrite: RefreshAfterWrite<unknown>;
+  writtenAt: number;
 }
 
 /** Options for a loading cache. */
@@ -104,14 +105,24 @@ export class LoadingCache {
       throw new TypeError("activeWindow requires refreshAfterWrite");
     }
     const scheduled = activeWindow !== undefined && refreshAfterWrite !== undefined;
+    let loaded = false;
     const value = await getOrSet(
       this.cache,
       key,
-      () => Promise.resolve(load()),
+      () => {
+        loaded = true;
+        return Promise.resolve(load());
+      },
       scheduled ? cacheOptions : options,
     );
     if (scheduled && value !== undefined) {
-      this.register(key, load, cacheOptions, refreshAfterWrite, activeWindow, value);
+      this.register(key, load, cacheOptions, refreshAfterWrite, activeWindow, value, loaded);
+      const entry = this.loaders.get(key);
+      if (entry && Date.now() - entry.writtenAt >= entry.refreshAfterWriteMs) {
+        void this.refresh().catch((error) => {
+          logger.warn("cache access refresh failed", { key, error: toError(error) });
+        });
+      }
     }
     return value;
   }
@@ -125,6 +136,20 @@ export class LoadingCache {
   /** Return whether one value is currently retained. */
   has(key: string): Promise<boolean> {
     return this.cache.has(key);
+  }
+
+  /** Refresh retained active loaders once, coalescing with any refresh already in flight. */
+  refresh(): Promise<void> {
+    this.assertOpen();
+    if (!this.refreshing) {
+      if (this.refreshTimer) clearTimeout(this.refreshTimer);
+      this.refreshTimer = undefined;
+      this.refreshing = this.refreshEntries().finally(() => {
+        this.refreshing = undefined;
+        this.scheduleRefresh();
+      });
+    }
+    return this.refreshing;
   }
 
   /** Iterate keys currently retained by the bounded memory cache. */
@@ -150,15 +175,28 @@ export class LoadingCache {
     refreshAfterWrite: RefreshAfterWrite<T>,
     activeWindow: number | string,
     value: T,
+    loaded: boolean,
   ): void {
-    this.loaders.set(key, {
+    const registration: RegisteredLoader = {
       load: () => Promise.resolve(load()),
       refreshAfterWrite: refreshAfterWrite as RefreshAfterWrite<unknown>,
       refreshAfterWriteMs: resolveDuration(refreshAfterWrite, value, "refreshAfterWrite"),
+      writtenAt: Date.now(),
       activeWindowMs: resolveDuration(activeWindow, undefined, "activeWindow"),
       ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
       ...(options.nonBlocking === undefined ? {} : { nonBlocking: options.nonBlocking }),
-    });
+    };
+    const existing = this.loaders.get(key);
+    // Reads may update the request-scoped loader while its refresh is pending.
+    // Preserve registration identity so they do not discard the refreshed generation.
+    this.loaders.set(
+      key,
+      existing
+        ? Object.assign(existing, registration, {
+            writtenAt: loaded ? registration.writtenAt : existing.writtenAt,
+          })
+        : registration,
+    );
     if (this.loaders.size > this.maxLoaders) {
       const oldestKey = this.loaders.keys().next().value;
       if (oldestKey) this.loaders.delete(oldestKey);
@@ -173,15 +211,14 @@ export class LoadingCache {
     );
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = undefined;
-      this.refreshing = this.refresh().finally(() => {
-        this.refreshing = undefined;
-        this.scheduleRefresh();
+      void this.refresh().catch((error) => {
+        logger.warn("cache scheduled refresh failed", { error: toError(error) });
       });
     }, intervalMs);
     this.refreshTimer.unref?.();
   }
 
-  private async refresh(): Promise<void> {
+  private async refreshEntries(): Promise<void> {
     const now = Date.now();
     const active: Array<readonly [string, RegisteredLoader]> = [];
     for (const [key, entry] of this.loaders) {
@@ -233,6 +270,7 @@ export class LoadingCache {
           ...(entry.ttl === undefined ? {} : { ttl: entry.ttl }),
           ...(entry.nonBlocking === undefined ? {} : { nonBlocking: entry.nonBlocking }),
         });
+        entry.writtenAt = Date.now();
       }
     } finally {
       if (this.refreshSnapshot === snapshot) this.refreshSnapshot = undefined;

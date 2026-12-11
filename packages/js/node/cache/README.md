@@ -58,7 +58,10 @@ Reads keep returning the current generation while a refresh runs. Registered loa
 insertion order, so a later loader can read a newly staged dependency from the same loading cache.
 The cache publishes the staged generation only after every loader succeeds; a failed refresh keeps
 the previous generation. Call `touch()` when activity occurs outside `getOrSet`, `invalidate()` when
-the source changes, and `close()` during shutdown.
+the source changes, and `close()` during shutdown. Call `refresh()` to request
+one immediate background generation; concurrent calls share the same refresh.
+An access after the refresh interval also starts a refresh without waiting for
+the next scheduled timer.
 
 ## Create a memory-only cache
 

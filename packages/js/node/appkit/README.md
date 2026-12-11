@@ -185,10 +185,14 @@ memory-only in production and does not persist credentials, request contexts,
 or filesystem clients.
 
 Persisted values live in the dbx-tools user cache under the current project and
-the `appkit-files` scope. Delete that cache file to force a cold local skill
-reload. Disk keys hash the workspace host, attributed user, optional workspace,
-and filesystem cache key; the existing TTL, refresh window, and invalidation
-rules still determine freshness.
+the `appkit-files` scope. Saved discoveries remain readable after their freshness
+deadline and across backend restarts. Restored reads return immediately while
+the loading cache refreshes them in the background. A failed refresh retains the
+last successful value; explicit filesystem invalidation still removes it.
+Delete that cache file to force a cold local skill reload.
+
+Disk keys hash the workspace host, attributed user, optional workspace, and
+filesystem cache key. Reads without persistence retain their normal hard TTL.
 
 ## Reference
 

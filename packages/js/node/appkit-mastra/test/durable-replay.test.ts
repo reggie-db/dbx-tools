@@ -29,7 +29,16 @@ describe("native durable Raw Events replay", () => {
           start(controller) {
             controller.enqueue({ type: "stream-start", warnings: [] });
             if (failed) {
-              controller.enqueue({ type: "error", error: new Error("Native model failure") });
+              controller.enqueue({
+                type: "error",
+                error: new Error("Native model failure", {
+                  cause: Object.assign(new Error("Provider throttled"), {
+                    statusCode: 429,
+                    requestId: "provider-request-17",
+                    responseBody: '{"error":{"code":"rate_limit","access_token":"private-token"}}',
+                  }),
+                }),
+              });
               controller.close();
               return;
             }
@@ -207,6 +216,30 @@ describe("native durable Raw Events replay", () => {
     const replay = await response.text();
     assert.match(replay, /"type":"error"/);
     assert.match(replay, /"finishReason":"error"/);
+    assert.doesNotMatch(replay, /Provider throttled|provider-request-17|private-token/);
+  });
+
+  it("replays the original provider error details in development mode", async () => {
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = "development";
+    try {
+      const test = await fixture(true);
+      const history = await test.agent.pubsub.getHistory(AGENT_STREAM_TOPIC(test.result.runId));
+      assert.match(JSON.stringify(history), /Native model failure/);
+      const response = await test.response();
+      const replay = await response.text();
+      assert.match(replay, /Native model failure/);
+      assert.match(replay, /Provider throttled/);
+      assert.match(replay, /provider-request-17/);
+      assert.match(replay, /rate_limit/);
+      assert.match(replay, /stack/);
+      assert.match(replay, /REDACTED/);
+      assert.doesNotMatch(replay, /private-token/);
+      assert.match(replay, /"complete":true/);
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous;
+    }
   });
 
   it("downloads a suspended turn with approval events and explicit incomplete status", async () => {
