@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-appkit";
-export const PACKAGE_VERSION = "0.11.58";
+export const PACKAGE_VERSION = "0.11.59";
 export * as lakebaseCredentials from "./src/lakebase-credentials.ts";
 export { LAKEBASE_CONNECTION_ROUTE, LakebaseCredentialsOptionsSchema, LakebaseConnectionRequestSchema, LakebaseConnectionResponseSchema, LakebaseCredentialsErrorSchema } from "./src/lakebase-credentials.ts";
 export type { LakebaseCredentialsOptions, LakebaseConnectionRequest, LakebaseConnectionResponse, LakebaseCredentialsError } from "./src/lakebase-credentials.ts";

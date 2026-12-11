@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/databricks";
-export const PACKAGE_VERSION = "0.11.58";
+export const PACKAGE_VERSION = "0.11.59";
 export * as cloud from "./src/cloud.ts";
 export * as context from "./src/context.ts";
 export * as databricksFS from "./src/databricks-fs.ts";
