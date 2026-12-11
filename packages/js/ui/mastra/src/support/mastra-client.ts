@@ -48,6 +48,16 @@ type NativeAgentClient = ReturnType<MastraClient["getAgent"]>;
 const clientOrigin = (): string =>
   typeof window !== "undefined" ? window.location.origin : "http://localhost";
 
+/**
+ * Backoff for the native Mastra client's read retries. Its defaults
+ * (100 ms doubling to 1 s over three retries) finish within about 0.7 s,
+ * shorter than the gateway 502s a Databricks App can return for a few
+ * seconds after a long idle period. These values spread the same three
+ * retries over about 5 s. Mastra still retries only read requests and
+ * stops on 4xx responses.
+ */
+const READ_RETRY_BACKOFF = { backoffMs: 750, maxBackoffMs: 3_000 } as const;
+
 /** Browser stream and response headers returned by a Mastra chat request. */
 export interface MastraStreamResponse {
   headers: Headers;
@@ -239,6 +249,7 @@ export class MastraPluginClient extends MastraClient {
       apiPrefix: this.basePath,
       credentials: "include",
       headers: this.#routingHeaders(routing),
+      ...READ_RETRY_BACKOFF,
       ...(signal ? { abortSignal: signal } : {}),
     });
   }
@@ -1054,9 +1065,11 @@ export const useMastraSuggestions = (
  * (a new thread appears, or its auto-generated title lands) and after a
  * clear / delete, so the list stays in sync without polling. Pass
  * `enabled: false` to skip the fetch entirely (e.g. when the sidebar is
- * hidden), in which case `threads` stays empty. A failed fetch degrades
- * to an empty list - the conversation list is a non-critical
- * enhancement layered over the always-available default thread.
+ * hidden), in which case `threads` stays empty. A failed fetch sets
+ * `error` and keeps the last loaded list, so a transient gateway failure
+ * does not blank conversations that were already shown. Before any
+ * successful load the list stays empty; callers must treat `error` as
+ * "unknown", not as "the caller has no threads".
  * `clientOverride` replaces the plugin's default client.
  */
 export const useMastraThreads = (
@@ -1094,7 +1107,6 @@ export const useMastraThreads = (
       } catch (caught) {
         if (signal?.aborted || (caught as { name?: string }).name === "AbortError") return [];
         setError(toError(caught));
-        setThreads([]);
         return [];
       }
     },

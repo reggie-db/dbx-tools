@@ -715,9 +715,14 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     threads,
     threadsError,
   ]);
+  // A failed thread-list request says nothing about whether the active
+  // thread exists. Fetch its history anyway, unless it was minted in this
+  // tab, rather than marking a stored conversation empty for the session.
   const historyAvailability = isLoadingThreads
     ? "loading"
-    : threads.some((thread) => thread.id === activeThreadId) || optimisticThreads[activeThreadId]
+    : threads.some((thread) => thread.id === activeThreadId) ||
+        optimisticThreads[activeThreadId] ||
+        (threadsError && !localThreadIdsRef.current.has(activeThreadId))
       ? "present"
       : "missing";
   const { isLoadingHistory, isLoadingMore, loadOlderHistory } = useChatHistory({
