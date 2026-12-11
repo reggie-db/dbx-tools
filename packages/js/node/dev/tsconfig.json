@@ -43,6 +43,7 @@
     "src/**/*.tsx",
     "index.ts",
     "index.*.ts",
+    "bin/**/*.ts",
     "index*.ts"
   ],
   "exclude": [

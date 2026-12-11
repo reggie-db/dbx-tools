@@ -7,6 +7,7 @@
     "directory": "packages/js/node/dev"
   },
   "bin": {
+    "dbx-dev": "./bin/dev.ts",
     "dbx-dev-watch": "./bin/watch.ts"
   },
   "scripts": {
@@ -52,6 +53,7 @@
     "main": "./lib/index.js",
     "types": "./lib/index.d.ts",
     "bin": {
+      "dbx-dev": "./lib/bin/dev.js",
       "dbx-dev-watch": "./lib/bin/watch.js"
     },
     "exports": {

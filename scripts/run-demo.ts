@@ -3,8 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { autoConfigure } from "@dbx-tools/appkit";
-import { bunExecutable, spawn } from "@dbx-tools/core";
-import { DEV_WATCH_SCRIPT } from "@dbx-tools/projen";
+import { parseDevWatchOptions, runDevWatch } from "@dbx-tools/dev/watch";
 import { log } from "@dbx-tools/shared-core";
 import { parse } from "yaml";
 
@@ -13,7 +12,6 @@ const ROOT = process.cwd();
 const DEMO_DIR = path.join(ROOT, "packages/demo");
 const DEMO_BUNDLE = path.join(DEMO_DIR, "databricks.yml");
 const DEMO_SERVER = path.join(path.dirname(DEMO_BUNDLE), "server/server.ts");
-const DEV_WATCH_ENTRY = path.join(ROOT, "projen/tasks", DEV_WATCH_SCRIPT);
 
 /** Resolve the demo endpoint from its bundle variable defaults. */
 async function demoLakebaseEndpoint(): Promise<string> {
@@ -50,12 +48,7 @@ async function runDemo(): Promise<void> {
   process.env.LAKEBASE_ENDPOINT ??= await demoLakebaseEndpoint();
   process.env.PYTHON = path.join(ROOT, ".venv/bin/python");
   await autoConfigure({ autoConfigure: "env" });
-  await spawn(bunExecutable(), [DEV_WATCH_ENTRY, ...demoWatchArgs()], {
-    cwd: ROOT,
-    stdin: "inherit",
-    stdout: "inherit",
-    stderr: "inherit",
-  });
+  await runDevWatch(parseDevWatchOptions(demoWatchArgs()), ROOT);
 }
 
 if (import.meta.main) {

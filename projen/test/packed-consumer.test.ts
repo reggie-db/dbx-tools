@@ -12,7 +12,7 @@ import {
   existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { it } from "node:test";
 
 import {
@@ -100,12 +100,24 @@ it("runs a packed engine through an isolated consumer lifecycle", () => {
   mkdirSync(join(consumer, "modules/example/src"), { recursive: true });
   mkdirSync(join(consumer, "fixtures"), { recursive: true });
   mkdirSync(unrelatedCwd, { recursive: true });
-  const environment = { ...process.env };
+  const environment = {
+    ...process.env,
+    PATH: [join(workspaceRoot, "node_modules/.bin"), process.env.PATH]
+      .filter(Boolean)
+      .join(delimiter),
+  };
   delete environment.PROJEN_DISABLE_POST;
 
   try {
+    const graph = workspaceGraph(workspaceRoot);
+    const packages = new Map(
+      [
+        ...dependencyClosure(graph, "@dbx-tools/projen"),
+        ...dependencyClosure(graph, "@dbx-tools/dev"),
+      ].map((pkg) => [pkg.name, pkg]),
+    );
     const archives = Object.fromEntries(
-      dependencyClosure(workspaceGraph(workspaceRoot), "@dbx-tools/projen").map((pkg) => [
+      [...packages.values()].map((pkg) => [
         pkg.name,
         pack(resolve(workspaceRoot, pkg.path), archiveDir, environment),
       ]),
@@ -152,19 +164,29 @@ it("runs a packed engine through an isolated consumer lifecycle", () => {
 
     run(consumer, ["install", "--force"], environment);
     assert.equal(existsSync(join(consumer, "node_modules/@dbx-tools/projen/shims")), false);
-    for (const task of ["dev-watch.ts", "python-node-bindings.ts"]) {
-      assert.equal(
-        existsSync(join(consumer, "node_modules/@dbx-tools/projen/tasks", task)),
-        true,
-        `packed engine omitted ${task}`,
-      );
-    }
+    assert.equal(
+      existsSync(join(consumer, "node_modules/@dbx-tools/projen/tasks/python-node-bindings.ts")),
+      true,
+      "packed engine omitted python-node-bindings.ts",
+    );
+    run(consumer, ["-e", 'await import("@dbx-tools/dev/register")'], environment);
     run(unrelatedCwd, [join(consumer, ".projenrc.ts")], {
       ...environment,
       PROJEN_DISABLE_POST: "1",
     });
     run(consumer, ["install", "--force"], environment);
     run(unrelatedCwd, [join(consumer, ".projenrc.ts")], environment);
+    const rootManifest = JSON.parse(readFileSync(join(consumer, "package.json"), "utf8")) as {
+      devDependencies?: Record<string, string>;
+    };
+    assert.equal(
+      rootManifest.devDependencies?.["@dbx-tools/dev"],
+      `file:${archives["@dbx-tools/dev"]}`,
+    );
+    const tasks = JSON.parse(readFileSync(join(consumer, ".projen/tasks.json"), "utf8")) as {
+      tasks: Record<string, { steps?: Array<{ execArgs?: string[] }> }>;
+    };
+    assert.deepEqual(tasks.tasks["dev:watch"]?.steps?.[0]?.execArgs, ["dbx-dev", "--watch"]);
     const firstManifest = readFileSync(join(consumer, "modules/example/package.json"), "utf8");
     assert.match(firstManifest, /"codegenInputs"/);
     const firstBarrel = readFileSync(join(consumer, "modules/example/index.ts"), "utf8");

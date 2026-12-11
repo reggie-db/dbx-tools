@@ -1458,7 +1458,7 @@ function registerRootTasks(project: javascript.NodeProject): void {
   project.addTask("clean", { execArgs: taskCommand("clean.ts"), receiveArgs: true });
   project.addTask("dev:watch", {
     description: "Restart a development command after watched changes settle",
-    execArgs: ["dbx-dev-watch"],
+    execArgs: ["dbx-dev", "--watch"],
     receiveArgs: true,
   });
   project.addTask("sync", {

@@ -6,12 +6,9 @@
 
 import { pathToFileURL } from "node:url";
 import { configUtils } from "@dbx-tools/core";
-import { discoverPackages } from "../packages/discovery.ts";
-import type {
-  DiscoveredPackage,
-  PackageDiscoverySnapshot,
-} from "../packages/options.ts";
 import { DevLinkOptionsSchema, type DevLinkOptionsInput } from "./options.ts";
+import { discoverPackages } from "../packages/discovery.ts";
+import type { DiscoveredPackage, PackageDiscoverySnapshot } from "../packages/options.ts";
 
 /** One exact module mapping registered with Bun. */
 export interface LocalPackageMapping {
@@ -47,9 +44,7 @@ function selectedPackages(
   const selected: DiscoveredPackage[] = [];
   for (const [name, packages] of [...byName].sort(([a], [b]) => a.localeCompare(b))) {
     packages.sort(
-      (a, b) =>
-        a.directory.length - b.directory.length ||
-        a.directory.localeCompare(b.directory),
+      (a, b) => a.directory.length - b.directory.length || a.directory.localeCompare(b.directory),
     );
     if (packages.length > 1) {
       const message =

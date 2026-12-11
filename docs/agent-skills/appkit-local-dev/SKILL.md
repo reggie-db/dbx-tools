@@ -18,7 +18,6 @@ Always use `http://127.0.0.1:<port>`, never `localhost`.
 - `bun run demo` (or the generated `dev:watch` task) restarts the backend only for files in the server's module graph, its `server/` directory, its Vite config, and non-module files. Client and UI-package edits go through Vite HMR with no restart; the watcher logs `UI change <file>; Vite applies it without a backend restart`.
 - Backend restarts run 300 ms after the last backend save and come back on the same port.
 - For demos, start with `bun run demo -- --watch-pause` or press `p`: UI updates stay live, backend changes are listed in the terminal and in a bottom-right browser status line with an Apply button. `r` or Apply restarts once.
-- `--watch-disable` / `-d` runs once with no watching; prefer `--watch-pause` so pending backend changes stay visible.
 - Do not kill the backend to restart it; press `r`, use Apply, or save a backend file.
 - `--watch-service <module>[#export]` (`DEV_WATCH_SERVICE`) starts generic `DevService` modules from `@dbx-tools/core` once and keeps them up across backend restarts. Do not use it to own AppKit tunnel clients.
 - `--watch-include` globs replace the default workspace-package directories; `--watch-exclude` matches and AppKit-generated outputs are then dropped.
@@ -33,7 +32,9 @@ Playwriter's `page.goto()` sends `Sec-Fetch-Site: cross-site`, so the first docu
 await state.page.goto("http://127.0.0.1:8000/__bootstrap", { waitUntil: "domcontentloaded" });
 await Promise.all([
   state.page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-  state.page.evaluate(() => { location.href = "/"; }),
+  state.page.evaluate(() => {
+    location.href = "/";
+  }),
 ]);
 ```
 

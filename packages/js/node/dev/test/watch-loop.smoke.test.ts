@@ -1,18 +1,19 @@
 /** Live filesystem/process smoke coverage for watcher scheduling and browser apply. */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { writeAppFixture } from "./dev-watch-app.ts";
 import {
   DEV_LOOP_APPLY_FILE,
   DEV_LOOP_STATE_FILE,
   parseDevLoopState,
   type DevLoopState,
 } from "../src/watch/dev-loop.ts";
-import { writeAppFixture } from "./dev-watch-app.ts";
 
 const DEV_WATCH = join(import.meta.dirname, "../src/watch/supervisor.ts");
+const DEV_COMMAND = join(import.meta.dirname, "../bin/dev.ts");
 const SERVER = [
   'import { appendFileSync } from "node:fs";',
   'import { label } from "../shared/contract.ts";',
@@ -73,7 +74,7 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
     [
       "bun",
       DEV_WATCH,
-      "--debounce-ms",
+      "--watch-debounce-ms",
       "100",
       ...flags,
       "bun",
@@ -88,6 +89,7 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
         START_LOG: log,
         SERVICE_LOG: serviceLog,
         CHILD_PID_LOG: childPidLog,
+        CHOKIDAR_USEPOLLING: "1",
       },
       stdin: "ignore",
       stdout: "ignore",
@@ -125,6 +127,75 @@ async function supervise(flags: readonly string[]): Promise<Supervisor> {
 }
 
 describe("development watcher loop", () => {
+  it("keeps linked backend mappings across watcher restarts", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dev-link-watch-"));
+    const linkedRoot = mkdtempSync(join(tmpdir(), "dev-link-source-"));
+    writeAppFixture(root);
+    const linkedPackage = join(linkedRoot, "backend");
+    mkdirSync(linkedPackage, { recursive: true });
+    writeFileSync(
+      join(linkedPackage, "package.json"),
+      '{"name":"@fixture/linked-backend","exports":"./index.ts"}\n',
+    );
+    writeFileSync(join(linkedPackage, "index.ts"), 'export const linked = "linked";\n');
+    const server = join(root, "packages/app/server/server.ts");
+    const log = join(root, "linked-starts.log");
+    const source = (version: string) =>
+      [
+        'import { appendFileSync } from "node:fs";',
+        'import { linked } from "@fixture/linked-backend";',
+        `appendFileSync(process.env.START_LOG!, \`\${linked}:${version}\\n\`);`,
+        "setInterval(() => {}, 1 << 30);",
+        "",
+      ].join("\n");
+    writeFileSync(server, source("first"));
+    const proc = Bun.spawn(
+      [
+        process.execPath,
+        DEV_COMMAND,
+        "--link",
+        "--watch",
+        "--no-link-cache",
+        "--link-root",
+        linkedRoot,
+        "--watch-debounce-ms",
+        "0",
+        "--",
+        process.execPath,
+        "--cwd",
+        "packages/app",
+        "server/server.ts",
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          NODE_ENV: "development",
+          START_LOG: log,
+          CHOKIDAR_USEPOLLING: "1",
+        },
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+      },
+    );
+    const lines = () =>
+      existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
+    try {
+      await waitFor(() => lines().length === 1, "linked backend initial start");
+      await Bun.sleep(750);
+      writeFileSync(server, source("second"));
+      await waitFor(() => lines().length === 2, "linked backend restart");
+      assert.deepEqual(lines(), ["linked:first", "linked:second"]);
+    } finally {
+      proc.kill("SIGTERM");
+      await Promise.race([proc.exited, Bun.sleep(5_000)]);
+      if (proc.exitCode === null) proc.kill("SIGKILL");
+      rmSync(root, { recursive: true, force: true });
+      rmSync(linkedRoot, { recursive: true, force: true });
+    }
+  });
+
   it("skips UI edits and coalesces a burst of server edits into one restart", async () => {
     const watcher = await supervise([]);
     try {
@@ -141,7 +212,6 @@ describe("development watcher loop", () => {
           join(watcher.root, "packages/app/shared/contract.ts"),
           `export const label = "${value}";\n`,
         );
-        await Bun.sleep(20);
       }
       await waitFor(() => watcher.starts() === 2, "restart after server edits");
       await Bun.sleep(700);

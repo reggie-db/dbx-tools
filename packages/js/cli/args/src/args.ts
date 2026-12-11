@@ -24,7 +24,10 @@ import {
 import { Command, Option, type OptionValueSource } from "commander";
 
 /** Layered config lookup used to resolve argument values and help defaults. */
-export type CliArgsOptions = ConfigOptions;
+export interface CliArgsOptions extends ConfigOptions {
+  /** Long-flag namespace added before every schema field, such as `watch` in `--watch-include`. */
+  readonly flagPrefix?: string;
+}
 
 /** Configuration for a command whose name is derived from its source module. */
 export interface ModuleArgsOptions extends Omit<CliArgsOptions, "prefix"> {
@@ -46,7 +49,7 @@ export interface CliObjectSchema<
 /** Zod defaults or concrete option values serialized by {@link serializeArgs}. */
 export type ArgumentSource = CliObjectSchema | Readonly<Record<string, unknown>>;
 
-const boundOptions = new WeakMap<Command, CliArgsOptions>();
+const boundOptions = new WeakMap<Command, Map<CliObjectSchema, CliArgsOptions>>();
 
 /** Register Commander arguments for every enabled field on a Zod object schema. */
 export function addArgs<TSchema extends CliObjectSchema>(
@@ -54,13 +57,15 @@ export function addArgs<TSchema extends CliObjectSchema>(
   schema: TSchema,
   options: CliArgsOptions = {},
 ): Command {
-  boundOptions.set(command, options);
+  const bindings = boundOptions.get(command) ?? new Map<CliObjectSchema, CliArgsOptions>();
+  bindings.set(schema, options);
+  boundOptions.set(command, bindings);
   const schemaFields = fields(schema);
-  const shortFlags = fieldShortFlags(schemaFields);
+  const shortFlags = options.flagPrefix ? new Map<string, string>() : fieldShortFlags(schemaFields);
   for (const field of schemaFields) {
     if (field.flag === false) continue;
     const envName = envArgName(field, options);
-    const flags = argFlags(field, shortFlags.get(field.key));
+    const flags = argFlags(field, shortFlags.get(field.key), options.flagPrefix);
     const sourced =
       field.helpDefault === false
         ? undefined
@@ -95,13 +100,17 @@ export function addArgs<TSchema extends CliObjectSchema>(
 export function parseArgs<TSchema extends CliObjectSchema>(
   command: Command,
   schema: TSchema,
-  options: CliArgsOptions = boundOptions.get(command) ?? {},
+  options: CliArgsOptions = boundOptions.get(command)?.get(schema) ?? {},
 ): ReturnType<TSchema["parse"]> {
   const values: Record<string, unknown> = {};
   for (const field of fields(schema)) {
+    const option = command.options.find(
+      (candidate) => candidate.long === longFlag(field.key, options.flagPrefix),
+    );
+    const attribute = option?.attributeName() ?? field.key;
     const explicit =
-      command.getOptionValueSource(field.key) === "cli"
-        ? command.getOptionValue(field.key)
+      command.getOptionValueSource(attribute) === "cli"
+        ? command.getOptionValue(attribute)
         : undefined;
     const resolved = configUtils.resolveOptField(field, explicit, options);
     if (resolved !== undefined) values[field.key] = resolved.value;
@@ -168,14 +177,19 @@ export function parseModuleArgv<TSchema extends CliObjectSchema>(
 }
 
 /** Convert schema defaults or concrete option values into Commander arguments. */
-export function serializeArgs(source: ArgumentSource): string[] {
+export function serializeArgs(
+  source: ArgumentSource,
+  options: Pick<CliArgsOptions, "flagPrefix"> = {},
+): string[] {
   if (isCliObjectSchema(source)) {
     const values = source.parse({}) as Readonly<Record<string, unknown>>;
     return fields(source).flatMap((field) =>
-      field.flag === false ? [] : valueArguments(field.key, values[field.key]),
+      field.flag === false ? [] : valueArguments(field.key, values[field.key], options.flagPrefix),
     );
   }
-  return Object.entries(source).flatMap(([key, value]) => valueArguments(key, value));
+  return Object.entries(source).flatMap(([key, value]) =>
+    valueArguments(key, value, options.flagPrefix),
+  );
 }
 
 function fields(schema: CliObjectSchema): readonly OptionField[] {
@@ -202,8 +216,13 @@ function isCliObjectSchema(value: ArgumentSource): value is CliObjectSchema {
   return typeof value.parse === "function" && typeof value.toJSONSchema === "function";
 }
 
-function argFlags(field: OptionField, short: string | undefined): string {
-  const long = `--${toSlug(field.key)}`;
+function longFlag(key: string, prefix?: string): string {
+  const slug = toSlug(key);
+  return `--${prefix ? `${toSlug(prefix)}-` : ""}${slug}`;
+}
+
+function argFlags(field: OptionField, short: string | undefined, prefix?: string): string {
+  const long = longFlag(field.key, prefix);
   const value = field.type === "boolean" ? "" : " <value>";
   if (short) return `-${short}, ${long}${value}`;
   return `${long}${value}`;
@@ -246,9 +265,9 @@ function envArgName(field: OptionField, options: CliArgsOptions): string {
   return configUtils.name(field.envName, { ...options, scope: [] });
 }
 
-function valueArguments(key: string, value: unknown): string[] {
+function valueArguments(key: string, value: unknown, prefix?: string): string[] {
   if (value === undefined || value === null) return [];
-  const flag = `--${toSlug(key)}`;
+  const flag = longFlag(key, prefix);
   if (typeof value === "boolean") return [value ? flag : `--no-${flag.slice(2)}`];
   if (Array.isArray(value)) {
     return value.flatMap((entry) => [flag, scalarArgument(key, entry)]);

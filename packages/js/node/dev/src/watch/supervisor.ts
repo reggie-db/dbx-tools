@@ -1,14 +1,7 @@
 #!/usr/bin/env -S bun
 /** Restart a development command after relevant workspace changes settle. */
 import { once } from "node:events";
-import {
-  existsSync,
-  mkdirSync,
-  rmSync,
-  statSync,
-  watch as watchDirectory,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
@@ -27,6 +20,21 @@ import { log, sleep, toError } from "@dbx-tools/shared-core";
 import { Command, CommanderError } from "commander";
 import { z } from "zod";
 import {
+  DEV_APP_PORT_DEFAULT,
+  DEV_APP_PORT_ENV,
+  DEV_CHILD_KILL_TIMEOUT_MS,
+  DEV_CHILD_TERMINATE_TIMEOUT_MS,
+  DEV_HMR_PORT_DEFAULT,
+  DEV_PAUSE_KEY,
+  DEV_PORT_RELEASE_TIMEOUT_MS,
+  DEV_PORT_SCAN_SPAN,
+  DEV_RESTART_DEBOUNCE_MS,
+  DEV_RESTART_KEY,
+  DEV_SERVICE_STOP_TIMEOUT_MS,
+  DEV_WATCH_GENERATED_IGNORES,
+  DEV_WATCH_TASK,
+} from "./constants.ts";
+import {
   DEV_LOOP_APPLY_FILE,
   DEV_LOOP_HMR_PORT_ENV,
   DEV_LOOP_STATE_DIR_ENV,
@@ -44,21 +52,6 @@ import {
 import { freePort, waitForPortFree } from "./ports.ts";
 import { loadDevServices } from "./services.ts";
 import {
-  DEV_APP_PORT_DEFAULT,
-  DEV_APP_PORT_ENV,
-  DEV_CHILD_KILL_TIMEOUT_MS,
-  DEV_CHILD_TERMINATE_TIMEOUT_MS,
-  DEV_HMR_PORT_DEFAULT,
-  DEV_PAUSE_KEY,
-  DEV_PORT_RELEASE_TIMEOUT_MS,
-  DEV_PORT_SCAN_SPAN,
-  DEV_RESTART_DEBOUNCE_MS,
-  DEV_RESTART_KEY,
-  DEV_SERVICE_STOP_TIMEOUT_MS,
-  DEV_WATCH_GENERATED_IGNORES,
-  DEV_WATCH_TASK,
-} from "./constants.ts";
-import {
   resolveWorkspaceRoot,
   type WorkspacePackage,
   workspacePackages,
@@ -74,60 +67,69 @@ const PORT_RETRY_DELAY_MS = 1_000;
 /** Time for the backend to relay the restarting notice before it is stopped. */
 const RESTART_NOTICE_MS = 150;
 
-export const DevWatchOptionsSchema = z.object({
-  debounceMs: z.coerce
-    .number()
-    .int()
-    .nonnegative("Debounce must be a non-negative number of milliseconds")
-    .default(DEV_RESTART_DEBOUNCE_MS)
-    .describe("Quiet period before restarting the command")
-    .meta({ short: false }),
-  restartKey: z
-    .string()
-    .refine((value) => Array.from(value).length === 1, "Restart key must be exactly one character")
-    .default(DEV_RESTART_KEY)
-    .describe("Interactive immediate-restart key"),
-  watchDisable: z
-    .boolean()
-    .default(false)
-    .describe("Run the command once without watching files or restarting on changes")
-    .meta({ env: "DEV_WATCH_DISABLE", short: "d" }),
-  watchPause: z
-    .boolean()
-    .default(false)
-    .describe(
-      "Start with backend restarts held; UI updates stay live and pending changes are listed",
-    )
-    .meta({ env: "DEV_WATCH_PAUSE", short: false }),
-  watchInclude: z
-    .array(z.string())
-    .default([])
-    .describe("Glob patterns to watch; replaces the default workspace-package directories")
-    .meta({ env: "DEV_WATCH_INCLUDE", short: "i" }),
-  watchExclude: z
-    .array(z.string())
-    .default([])
-    .describe("Glob patterns to ignore after the include set is chosen")
-    .meta({ env: "DEV_WATCH_EXCLUDE", short: "e" }),
-  watchBackend: z
-    .array(z.string().trim().min(1).describe("Directory whose source requires a backend restart."))
-    .default([])
-    .describe(
-      "Additional directories to watch as backend input, including editor assets built by sidecars; appends to normal watch paths and still honors exclusions",
-    )
-    .meta({ env: "DEV_WATCH_BACKEND", short: false }),
-  watchService: z
-    .array(z.string())
-    .default([])
-    .describe(
-      "Persistent service modules (`<module>[#export]`) started once and kept across backend restarts",
-    )
-    .meta({ env: "DEV_WATCH_SERVICE", short: false }),
-});
+export const DevWatchOptionsSchema = z
+  .object({
+    debounceMs: z.coerce
+      .number()
+      .int()
+      .nonnegative("Debounce must be a non-negative number of milliseconds")
+      .default(DEV_RESTART_DEBOUNCE_MS)
+      .describe("Quiet period before restarting the command")
+      .meta({ env: "DEV_WATCH_DEBOUNCE_MS", short: false }),
+    restartKey: z
+      .string()
+      .refine(
+        (value) => Array.from(value).length === 1,
+        "Restart key must be exactly one character",
+      )
+      .default(DEV_RESTART_KEY)
+      .describe("Interactive immediate-restart key")
+      .meta({ env: "DEV_WATCH_RESTART_KEY" }),
+    pause: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Start with backend restarts held; UI updates stay live and pending changes are listed",
+      )
+      .meta({ env: "DEV_WATCH_PAUSE", short: false }),
+    include: z
+      .array(z.string())
+      .default([])
+      .describe("Glob patterns to watch; replaces the default workspace-package directories")
+      .meta({ env: "DEV_WATCH_INCLUDE", short: "i" }),
+    exclude: z
+      .array(z.string())
+      .default([])
+      .describe("Glob patterns to ignore after the include set is chosen")
+      .meta({ env: "DEV_WATCH_EXCLUDE", short: "e" }),
+    backend: z
+      .array(z.string().trim().min(1).describe("Directory whose source requires a backend restart"))
+      .default([])
+      .describe(
+        "Additional directories to watch as backend input, including editor assets built by sidecars; appends to normal watch paths and still honors exclusions",
+      )
+      .meta({ env: "DEV_WATCH_BACKEND", short: false }),
+    service: z
+      .array(z.string())
+      .default([])
+      .describe(
+        "Persistent service modules (`<module>[#export]`) started once and kept across backend restarts",
+      )
+      .meta({ env: "DEV_WATCH_SERVICE", short: false }),
+  })
+  .describe("Development command watcher configuration");
+
+/** Explicit development watcher options accepted before defaults are applied. */
+export type DevWatchOptionsInput = z.input<typeof DevWatchOptionsSchema>;
+
+/** Fully resolved development watcher configuration. */
+export type DevWatchResolvedOptions = z.output<typeof DevWatchOptionsSchema>;
 
 /** Parsed watcher flags plus the pass-through command argv. */
-export type DevWatchOptions = z.output<typeof DevWatchOptionsSchema> & {
+export type DevWatchOptions = DevWatchResolvedOptions & {
   readonly command: readonly string[];
+  /** Base environment inherited by every supervised backend process. */
+  readonly env?: NodeJS.ProcessEnv;
 };
 
 /** Parse watcher flags while passing every token after the command through unchanged. */
@@ -137,6 +139,7 @@ export function parseDevWatchOptions(args: readonly string[]): DevWatchOptions {
       "Restart a development command after watched changes settle",
     ),
     DevWatchOptionsSchema,
+    { flagPrefix: "watch" },
   )
     .name(DEV_WATCH_TASK)
     .exitOverride()
@@ -161,12 +164,12 @@ export function parseDevWatchOptions(args: readonly string[]): DevWatchOptions {
 /** Watcher flags the root demo may forward into a nested `dev:watch`. */
 export type DevWatchForwardOptions = Pick<
   DevWatchOptions,
-  "watchDisable" | "watchPause" | "watchInclude" | "watchExclude" | "watchBackend"
+  "pause" | "include" | "exclude" | "backend"
 >;
 
 /**
- * Parse `--watch-disable` / `--watch-pause` / `--watch-include` / `--watch-exclude` / `--watch-backend` from argv that
- * may contain unrelated tokens (the root demo forwards only these flags).
+ * Parse `--watch-pause` / `--watch-include` / `--watch-exclude` /
+ * `--watch-backend` from argv that may contain unrelated tokens.
  */
 export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardOptions {
   const program = addArgs(
@@ -174,6 +177,7 @@ export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardO
       "Restart a development command after watched changes settle",
     ),
     DevWatchOptionsSchema,
+    { flagPrefix: "watch" },
   )
     .name(DEV_WATCH_TASK)
     .exitOverride()
@@ -182,23 +186,24 @@ export function parseWatchGlobOptions(args: readonly string[]): DevWatchForwardO
     .parse([...args], { from: "user" });
   const options = parseArgs(program, DevWatchOptionsSchema);
   return {
-    watchDisable: options.watchDisable,
-    watchPause: options.watchPause,
-    watchInclude: options.watchInclude,
-    watchExclude: options.watchExclude,
-    watchBackend: options.watchBackend,
+    pause: options.pause,
+    include: options.include,
+    exclude: options.exclude,
+    backend: options.backend,
   };
 }
 
 /** Serialize forwarded watcher flags for a nested `dev:watch`. */
 export function serializedWatchGlobArgs(options: DevWatchForwardOptions): string[] {
-  return serializeArgs({
-    ...(options.watchDisable ? { watchDisable: true } : {}),
-    ...(options.watchPause ? { watchPause: true } : {}),
-    watchInclude: options.watchInclude,
-    watchExclude: options.watchExclude,
-    watchBackend: options.watchBackend,
-  });
+  return serializeArgs(
+    {
+      ...(options.pause ? { pause: true } : {}),
+      include: options.include,
+      exclude: options.exclude,
+      backend: options.backend,
+    },
+    { flagPrefix: "watch" },
+  );
 }
 
 function optionArgument(
@@ -236,9 +241,10 @@ function commandPackage(
   }
 
   const commandCwd = commandWorkingDirectory(command, cwd);
-  for (const token of command) {
+  for (const token of command.slice(1)) {
     if (token.startsWith("-")) continue;
     const candidate = resolve(commandCwd, token);
+    if (!existsSync(candidate)) continue;
     const owner = packages.find(({ dir }) => relativePathWithin(dir, candidate) !== undefined);
     if (owner) return owner;
   }
@@ -365,43 +371,23 @@ export async function devWatchServerGraph(
   }
 }
 
-/** Supervise one command until the user or host stops the task. */
-export async function main(args: string[] = process.argv.slice(2)): Promise<void> {
-  let options: DevWatchOptions;
-  try {
-    options = parseDevWatchOptions(args);
-  } catch (err) {
-    if (!(err instanceof CommanderError)) throw err;
-    if (err.exitCode !== 0) process.exitCode = err.exitCode;
-    return;
-  }
-  const cwd = process.cwd();
+/** Supervise one resolved command until the user or host stops the task. */
+export async function runDevWatch(
+  options: DevWatchOptions,
+  cwd: string = process.cwd(),
+): Promise<void> {
   const commandLabel = options.command.map((part) => JSON.stringify(part)).join(" ");
-  if (options.watchDisable) {
-    logger.info(`watch disabled; running ${commandLabel}`);
-    const [command, ...commandArgs] = options.command;
-    const { exitCode } = await spawn(command!, commandArgs, {
-      cwd,
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-      check: false,
-    });
-    if (exitCode !== 0) process.exitCode = exitCode;
-    return;
-  }
-
   const parentController = new AbortController();
   const stopWatchingParent = onParentExit(() => parentController.abort());
-  const services = await loadDevServices(options.watchService, cwd);
+  const services = await loadDevServices(options.service, cwd);
   const root = resolveWorkspaceRoot(cwd);
   const { paths: watchPaths, ignore: watchIgnore } = devWatchTargets(
     options.command,
     cwd,
-    options.watchInclude,
-    options.watchExclude,
+    options.include,
+    options.exclude,
   );
-  const backendDirectories = [...new Set(options.watchBackend.map((dir) => resolve(root, dir)))];
+  const backendDirectories = [...new Set(options.backend.map((dir) => resolve(root, dir)))];
   for (const directory of backendDirectories) {
     if (!statSync(directory).isDirectory()) {
       throw new Error(`Additional backend source is not a directory: ${directory}`);
@@ -416,9 +402,12 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   let forcing: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let restartReason: string | undefined;
+  let restartVersion = -1;
+  let activeRestartVersion = -1;
+  let backendChangeVersion = 0;
   let restarting = false;
   let stopping = false;
-  let paused = options.watchPause;
+  let paused = options.pause;
   let phase: DevLoopPhase = "running";
   let startedAt = 0;
   const pending = new Set<string>();
@@ -443,6 +432,13 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
 
   const watcher = await watchFiles([...watchPaths], {
     cwd: root,
+    awaitWriteFinish:
+      options.debounceMs > 0
+        ? {
+            stabilityThreshold: options.debounceMs,
+            pollInterval: Math.min(100, Math.max(10, Math.floor(options.debounceMs / 2))),
+          }
+        : false,
     ignore: watchIgnore.length > 0 ? [...watchIgnore] : undefined,
     ignoreInitial: true,
     ignoreOptions: {
@@ -454,6 +450,13 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     backendDirectories.map(async (directory) => {
       const sourceWatcher = await watchFiles(directory, {
         cwd: directory,
+        awaitWriteFinish:
+          options.debounceMs > 0
+            ? {
+                stabilityThreshold: options.debounceMs,
+                pollInterval: Math.min(100, Math.max(10, Math.floor(options.debounceMs / 2))),
+              }
+            : false,
         ignore: [...watchIgnore],
         ignoreInitial: true,
         ignoreOptions: { git: true },
@@ -461,12 +464,24 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       return { directory, watcher: sourceWatcher, ready: once(sourceWatcher, "ready") };
     }),
   );
-  const applyWatcher = watchDirectory(stateDir, (_event, filename) => {
-    if (filename === DEV_LOOP_APPLY_FILE && !stopping) {
-      clearTimeout(timer);
-      requestRestart("apply requested from the browser");
-    }
+  const applyFile = join(stateDir, DEV_LOOP_APPLY_FILE);
+  writeFileSync(applyFile, "0");
+  const onApply = (): void => {
+    if (stopping) return;
+    clearTimeout(timer);
+    requestRestart("apply requested from the browser");
+  };
+  const applyWatcher = await watchFiles(applyFile, {
+    ignoreInitial: true,
+    ignoreOptions: {
+      defaults: false,
+      dot: false,
+      temp: false,
+      test: false,
+      lock: false,
+    },
   });
+  applyWatcher.on("change", onApply);
 
   function stopChild(): Promise<void> {
     const current = child;
@@ -515,7 +530,7 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     const current = spawn(command!, commandArgs, {
       cwd,
       env: {
-        ...process.env,
+        ...(options.env ?? process.env),
         ...serviceEnv,
         [DEV_LOOP_STATE_DIR_ENV]: stateDir,
         ...(ports
@@ -606,7 +621,9 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       await servicesStarting;
       while (restartReason !== undefined && !stopping) {
         const reason = restartReason;
+        activeRestartVersion = restartVersion;
         restartReason = undefined;
+        restartVersion = -1;
         if (child) {
           phase = "restarting";
           writeState();
@@ -636,7 +653,9 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   }
 
   function requestRestart(reason: string): void {
+    if (restarting && backendChangeVersion <= activeRestartVersion) return;
     restartReason = reason;
+    restartVersion = Math.max(restartVersion, backendChangeVersion);
     void drainRestarts();
   }
 
@@ -655,6 +674,7 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
       logger.info(`UI change ${display}; Vite applies it without a backend restart`);
       return;
     }
+    backendChangeVersion++;
     pending.add(display);
     if (paused) {
       writeState();
@@ -691,14 +711,14 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   void Promise.all([applicationReady, ...backendWatches.map((source) => source.ready)]).then(
     () => {
       const count = watchPaths.length + backendWatches.length;
-      const kind = options.watchInclude.length > 0 ? "configured source" : "source directory";
+      const kind = options.include.length > 0 ? "configured source" : "source directory";
       logger.info(
         `watching ${count} ${kind}${count === 1 ? "" : "s"} with ${options.debounceMs}ms restart debounce`,
       );
       void graph.then((traced) => {
         if (traced) {
           logger.info(
-            `backend restarts cover ${traced.files.size} server modules and ${options.watchBackend.length} additional source directories; other UI files use Vite HMR`,
+            `backend restarts cover ${traced.files.size} server modules and ${options.backend.length} additional source directories; other UI files use Vite HMR`,
           );
         }
       });
@@ -773,7 +793,6 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     clearTimeout(timer);
     restartReason = undefined;
     restoreStdin();
-    applyWatcher.close();
     serviceController.abort();
     const deadline = setTimeout(
       () => void forceShutdown(exitCode || 1),
@@ -781,6 +800,7 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     );
     await Promise.allSettled([
       watcher.close(),
+      applyWatcher.close(),
       ...backendWatches.map((source) => source.watcher.close()),
       stopChild(),
     ]);
@@ -804,6 +824,16 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   servicesStarting = startServices();
   requestRestart("initial start");
   await new Promise<void>(() => {});
+}
+
+/** Parse standalone watcher arguments and supervise the selected command. */
+export async function main(args: string[] = process.argv.slice(2)): Promise<void> {
+  try {
+    await runDevWatch(parseDevWatchOptions(args));
+  } catch (err) {
+    if (!(err instanceof CommanderError)) throw err;
+    if (err.exitCode !== 0) process.exitCode = err.exitCode;
+  }
 }
 
 if (import.meta.main) await main();

@@ -75,6 +75,7 @@ function addForwardedCommand(
     .command(name)
     .description(description)
     .argument("[args...]", `arguments forwarded to ${name}`)
+    .enablePositionalOptions()
     .allowUnknownOption()
     .passThroughOptions()
     .allowExcessArguments()

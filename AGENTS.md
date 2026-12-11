@@ -45,7 +45,10 @@ For everyday product UI work, load `product-ui-no-slop` with
 state ahead of static explanation. Preserve decision-critical information,
 accessible labels, and the existing design system.
 
-Run the demo with `bun run demo`. Development-loop flags (`--watch-pause`, `--watch-disable`, `--watch-service`, include/exclude globs) are documented in [projen/README.md](projen/README.md) and the `appkit-local-dev` agent skill.
+Run the demo with `bun run demo`. Development-loop flags (`--watch-pause`,
+`--watch-service`, include/exclude globs) and the unified `dbx dev --watch --
+<command>` runner are documented in [projen/README.md](projen/README.md) and the
+`appkit-local-dev` agent skill.
 
 Primary ownership:
 

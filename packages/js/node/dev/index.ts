@@ -4,3 +4,9 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/dev";
 export const PACKAGE_VERSION = "0.11.55";
+export * as commandOptions from "./src/command-options.ts";
+export * as command from "./src/command.ts";
+export { DevCommandOptionsSchema } from "./src/command-options.ts";
+export type { DevCommandOptionsInput, DevCommandOptions } from "./src/command-options.ts";
+export { prepareDevCommand, buildProgram, main } from "./src/command.ts";
+export type { DevCommandDependencies } from "./src/command.ts";

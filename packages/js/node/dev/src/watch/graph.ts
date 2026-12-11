@@ -82,6 +82,15 @@ export const RUNTIME_LOADED_FILES = [
 ] as const;
 
 const ENTRY_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+const COMMAND_OPTIONS_WITH_VALUES = new Set([
+  "--config",
+  "--cwd",
+  "--define",
+  "--filter",
+  "--preload",
+  "-F",
+  "-r",
+]);
 
 /**
  * First command token that names an existing script file, resolved against the
@@ -92,7 +101,16 @@ export function commandEntryFile(
   command: readonly string[],
   commandCwd: string,
 ): string | undefined {
+  let skipValue = false;
   for (const token of command.slice(1)) {
+    if (skipValue) {
+      skipValue = false;
+      continue;
+    }
+    if (COMMAND_OPTIONS_WITH_VALUES.has(token)) {
+      skipValue = true;
+      continue;
+    }
     if (token.startsWith("-") || !ENTRY_EXTENSIONS.has(extname(token))) continue;
     const candidate = resolve(commandCwd, token);
     if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
