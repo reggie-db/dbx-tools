@@ -6,13 +6,18 @@ import type { TasksManifest } from "projen";
 
 const root = resolve(import.meta.dir, "../..");
 
-it("runs the fast README policy tests before the release command", () => {
+it("runs source and README policy checks before the release command", () => {
   const { tasks } = JSON.parse(
     readFileSync(resolve(root, ".projen/tasks.json"), "utf8"),
   ) as TasksManifest;
   const [preflight, command] = tasks?.release?.steps ?? [];
-  assert.ok(preflight?.spawn, "release must start with the README policy preflight");
+  assert.equal(preflight?.spawn, "release:preflight");
   assert.deepEqual(tasks?.[preflight.spawn]?.steps, [
+    { spawn: "eslint" },
+    { spawn: "format:check" },
+    { spawn: "docs:check-readme-policy" },
+  ]);
+  assert.deepEqual(tasks?.["docs:check-readme-policy"]?.steps, [
     {
       exec: "bun test --no-orphans --isolate --timeout=0 docs/scripts/repository-docs.test.mjs",
     },

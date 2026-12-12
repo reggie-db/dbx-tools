@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-12T07:27:21Z'
+updated_date: '2026-12-12T07:33:32Z'
 labels:
   - backend
   - infrastructure
@@ -84,4 +84,6 @@ Progress checkpoint 2026-12-12: v0.11.61 release is running from the isolated cl
 Release retry checkpoint 2026-12-12: the first v0.11.61 release attempt completed unit, integration, Python, formatting, documentation, and generated-source checks, then stopped before commit or publication because the repository-wide ESLint lane reported one import-order warning in packages/js/node/appkit-model-gateway/src/gateway.ts. Moved the AI SDK type-only import into the configured external import order. The release will be retried from a fresh clean clone after focused lint and formatting validation.
 
 Release preflight checkpoint 2026-12-12: Projen now generates a release:preflight task that runs repository-wide ESLint, format:check, and the package README policy before release preparation changes generated versions. The full test validation remains after the version bump. The generated preflight passed, including the corrected gateway import order. This keeps synthesis focused on generation while moving source-quality failures ahead of release mutation.
+
+Release retry checkpoint 2026-12-12: the generated source preflight passed before bumping to 0.11.61. Full validation then found one repository-policy test that still expected the README check to be attached directly to release. Updated the test to require release:preflight with eslint, format:check, and docs:check-readme-policy, while keeping the release command immediately after it. The focused policy test, ESLint, and formatting checks pass.
 <!-- SECTION:NOTES:END -->
