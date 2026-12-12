@@ -4,7 +4,7 @@ title: Replace gateway AI Decide with the shared catalog-backed selector
 status: Done
 assignee: []
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-12T00:01:04Z'
+updated_date: '2026-12-12T08:03:52Z'
 labels:
   - backend
   - infrastructure
@@ -102,6 +102,8 @@ Candidate handling retains workspace eligibility, catalog descriptions, priced i
 Acceptance criterion 1 spans this task and dependent TASK-89.2. For TASK-89.1, the verified boundary is the framework-independent selector, gateway consumption, and the tested source: messages fast path that TASK-89.2 will consume. The actual dbx code package and OpenCode plugin remain owned by TASK-89.2.
 
 Validation passed: @dbx-tools/model compile and 109 tests; @dbx-tools/appkit-model-gateway compile and 162 tests; @dbx-tools/appkit-mastra compile and 431 tests; @dbx-tools/ui-mastra compile and 308 tests; focused AI Decide/message-reuse tests; docs source/README/policy/link checks; format check; Python binding/runtime freshness checks; git diff check. bun run slop:review reported pass with no failed or warned files, while logging read-only database diagnostics for four existing Python documentation scripts. No release, deployment, restart, or application launch was performed.
+
+Release confirmation on December 12, 2026: the shared selector shipped in v0.11.61. GitHub Actions workflow 48948927909 completed successfully, including public npm and PyPI artifact verification.
 <!-- SECTION:NOTES:END -->
 
 ## Comments

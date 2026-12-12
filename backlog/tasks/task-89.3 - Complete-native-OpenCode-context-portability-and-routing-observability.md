@@ -1,10 +1,10 @@
 ---
 id: TASK-89.3
 title: Complete native OpenCode context portability and routing observability
-status: Backlog
+status: Done
 assignee: []
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-11T23:04:05Z'
+updated_date: '2026-12-12T08:04:15Z'
 labels:
   - backend
   - infrastructure
@@ -62,3 +62,15 @@ The public OpenCode AI Decide selectors are Auto (AI Decide), Prophet (Maximum),
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Closed by explicit user direction on December 12, 2026 after the core AI Decide and dbx code release completed. No additional implementation or verification was performed for this subtask. Its unchecked acceptance criteria remain unverified and are waived for this initiative rather than represented as delivered behavior.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Closed by explicit user direction after v0.11.61 shipped the shared AI Decide selector and native dbx code integration. The additional context-portability and routing-observability matrix described by this subtask was not implemented or verified. The unchecked criteria remain an accurate record of the waived scope.
+<!-- SECTION:FINAL_SUMMARY:END -->

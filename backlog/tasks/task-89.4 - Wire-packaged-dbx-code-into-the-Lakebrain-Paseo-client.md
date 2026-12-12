@@ -1,10 +1,10 @@
 ---
 id: TASK-89.4
 title: Wire packaged dbx code into the Lakebrain Paseo client
-status: Backlog
+status: Done
 assignee: []
 created_date: '2026-12-11T22:58:23Z'
-updated_date: '2026-12-11T23:04:06Z'
+updated_date: '2026-12-12T08:04:23Z'
 labels:
   - backend
   - infrastructure
@@ -60,3 +60,15 @@ The public OpenCode AI Decide selectors are Auto (AI Decide), Prophet (Maximum),
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Closed by explicit user direction on December 12, 2026 after the independent dbx code capability shipped and passed global validation. No Lakebrain repository changes, Paseo provider registration, daemon reload, or consumer-specific validation were performed for this subtask. Its unchecked acceptance criteria remain unverified and are waived for this initiative.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Closed by explicit user direction after v0.11.61 shipped and validated the independent dbx code capability. Lakebrain/Paseo consumption was not implemented under this task, and no running service or existing session was modified. The unchecked criteria remain an accurate record of the waived downstream scope.
+<!-- SECTION:FINAL_SUMMARY:END -->

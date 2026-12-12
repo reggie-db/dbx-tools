@@ -1,11 +1,11 @@
 ---
 id: TASK-89
 title: Ship lazy dbx code with shared AI Decide and native OpenCode
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-12T07:33:32Z'
+updated_date: '2026-12-12T08:04:34Z'
 labels:
   - backend
   - infrastructure
@@ -47,17 +47,17 @@ The public OpenCode AI Decide selectors are Auto (AI Decide), Prophet (Maximum),
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Shared routing, managed code/OpenCode integration, native hardening and Lakebrain consumption have linked ownership and recorded validation through their dependent tasks.
-- [ ] #2 The code capability works independently of Lakebrain/Paseo and does not start or require model-gateway.
-- [ ] #3 The gateway uses the shared selector directly with obsolete AI Decide policy/implementation removed; no legacy-mode rollout or old-plus-new selection calls remain.
-- [ ] #4 New comparison campaigns are not acceptance or release gates, and no savings/quality-equivalence claims are inferred from the archived small-sample measurements.
-- [ ] #5 Installation/configuration, verified behavior, documented limitations and remaining user acceptance are accurately recorded without claiming the historical prototype is a released package.
+- [x] #2 The code capability works independently of Lakebrain/Paseo and does not start or require model-gateway.
+- [x] #3 The gateway uses the shared selector directly with obsolete AI Decide policy/implementation removed; no legacy-mode rollout or old-plus-new selection calls remain.
+- [x] #4 New comparison campaigns are not acceptance or release gates, and no savings/quality-equivalence claims are inferred from the archived small-sample measurements.
+- [x] #5 Installation/configuration, verified behavior, documented limitations and remaining user acceptance are accurately recorded without claiming the historical prototype is a released package.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -86,4 +86,12 @@ Release retry checkpoint 2026-12-12: the first v0.11.61 release attempt complete
 Release preflight checkpoint 2026-12-12: Projen now generates a release:preflight task that runs repository-wide ESLint, format:check, and the package README policy before release preparation changes generated versions. The full test validation remains after the version bump. The generated preflight passed, including the corrected gateway import order. This keeps synthesis focused on generation while moving source-quality failures ahead of release mutation.
 
 Release retry checkpoint 2026-12-12: the generated source preflight passed before bumping to 0.11.61. Full validation then found one repository-policy test that still expected the README check to be attached directly to release. Updated the test to require release:preflight with eslint, format:check, and docs:check-readme-policy, while keeping the release command immediately after it. The focused policy test, ESLint, and formatting checks pass.
+
+Final release evidence on December 12, 2026: v0.11.61 completed GitHub Actions workflow 48948927909, including public npm and PyPI verification and documentation deployment. The global installation contains @dbx-tools/cli@0.11.61 and @dbx-tools/code@0.11.61. Global model discovery listed the Databricks catalog and five selectors without Routerly, and databricks/auto selected databricks-gpt-6-luna and returned DBX_AUTO_OK. By explicit user direction, TASK-89.3 and TASK-89.4 were closed with their unchecked criteria retained as waived, unverified scope.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Shipped the shared catalog-backed AI Decide selector and lazy native dbx code integration in v0.11.61. The gateway and OpenCode plugin share one bounded selector, preserve original inference requests, expose the supported Databricks catalog plus Auto, Prophet, Elite, Jackal, and Grunt, delegate authentication to @dbx-tools/auth, and run independently of Lakebrain and model-gateway. The release workflow published Node and Python packages, deployed documentation, and verified public registry availability. The global installation listed Databricks models without Routerly, and a live databricks/auto request selected databricks-gpt-6-luna and returned DBX_AUTO_OK. The user explicitly closed the additional TASK-89.3 portability/observability matrix and TASK-89.4 Lakebrain/Paseo consumer wiring without implementation; their unchecked criteria remain recorded as waived scope.
+<!-- SECTION:FINAL_SUMMARY:END -->

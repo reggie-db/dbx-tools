@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-12T03:24:34Z'
+updated_date: '2026-12-12T08:04:10Z'
 labels:
   - backend
   - infrastructure
@@ -85,12 +85,12 @@ Defaulted dbx code to OpenCode native standalone mode so every launch receives i
 Final validation on December 12, 2026: @dbx-tools/model, @dbx-tools/code, and @dbx-tools/cli compile successfully. Model tests passed 114/114, native OpenCode package tests passed 17/17, and the four changed CLI suites passed 10/10. format:check, docs:check-readmes, docs:link-check, bun-lockfile --check, bun install --frozen-lockfile, and git diff --check passed. Published-archive validation and live native discovery/Auto inference were completed earlier in this implementation; Auto selected databricks-gpt-6-luna and returned the requested exact response while the model list retained all supported Databricks GPT and Claude models plus the five selectors and omitted bundled free models.
 
 A repository-wide bun run build was attempted. It exposed sandbox process/cache limitations and unrelated existing failures, including duplicate imports in packages/js/ui/mastra/src/support/mastra-client.ts and an AppKit model-gateway import-order warning. An isolated dependency install also found two transitive versions unavailable through the corporate proxy. Focused compilation, tests, packed imports, frozen repository install, documentation gates, and live runtime evidence all passed. No release or deployment was performed.
+
+Release confirmation on December 12, 2026: v0.11.61 completed GitHub Actions workflow 48948927909, including Node and Python publication, GitHub Pages deployment, and public registry verification. The global installation contains @dbx-tools/cli@0.11.61 and @dbx-tools/code@0.11.61. Global dbx code model discovery listed the complete Databricks catalog and Auto, Prophet, Elite, Jackal, and Grunt with Routerly absent. A live databricks/auto request selected databricks-gpt-6-luna and returned DBX_AUTO_OK.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Added the Projen-owned @dbx-tools/code package and a lazy dbx code CLI surface that acquires pinned OpenCode 2.4.5 through Bun and the configured corporate registry only when invoked. The native plugin delegates credentials to @dbx-tools/auth, preserves OpenCode request bodies and native capabilities, exposes the full supported Databricks model catalog plus Auto, Prophet, Elite, Jackal, and Grunt, routes only virtual selectors through the bounded shared AI Decide projection, and retains per-session routing affinity. Standalone mode is the default, --no-standalone opts into the background service, and bundled free models are omitted.
-
-Focused compilation, 141 package tests, 10 changed CLI tests, formatting, generated README and link checks, lockfile policy, frozen installation, packed import validation, native discovery, and live Auto inference passed. The repository-wide build was attempted and remained blocked by sandbox process behavior, unrelated existing source failures, and two corporate-proxy transitive resolution gaps recorded in the implementation notes. No release or deployment was performed.
+Released @dbx-tools/code and the lazy dbx code launcher in v0.11.61. The native OpenCode plugin delegates authentication to @dbx-tools/auth, preserves OpenCode messages and native capabilities, exposes the supported Databricks catalog plus Auto, Prophet, Elite, Jackal, and Grunt, and routes virtual selectors through the shared bounded AI Decide implementation. Standalone mode remains the default and --no-standalone opts into the background service. GitHub Actions workflow 48948927909 published Node and Python artifacts, deployed documentation, and verified public registry availability. The global 0.11.61 installation listed the Databricks catalog without Routerly, and a live databricks/auto request selected databricks-gpt-6-luna and returned DBX_AUTO_OK.
 <!-- SECTION:FINAL_SUMMARY:END -->
