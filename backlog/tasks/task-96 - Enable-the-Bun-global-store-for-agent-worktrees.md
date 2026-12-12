@@ -1,11 +1,11 @@
 ---
 id: TASK-96
 title: Enable the Bun global store for agent worktrees
-status: Verified
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-12T10:39:12Z'
-updated_date: '2026-12-12T10:54:37Z'
+updated_date: '2026-12-12T10:55:52Z'
 labels:
   - infrastructure
 dependencies: []
@@ -24,12 +24,12 @@ The user approved migrating this repository from the hoisted linker to Bun isola
 - [x] #1 The root Projen configuration generates install.linker isolated and install.globalStore true for this repository without changing consumer defaults.
 - [x] #2 Two equivalent installs reuse Bun global-store package directories while workspace links remain checkout-local.
 - [x] #3 Mastra/AppKit/React dependency identity checks and affected TypeScript and runtime validation pass, or concrete incompatibilities are reported without leaving a broken active install.
-- [ ] #4 Generated configuration, regression tests, documentation and applicable lockfile validation are updated and the scoped changes are committed and pushed.
+- [x] #4 Generated configuration, regression tests, documentation and applicable lockfile validation are updated and the scoped changes are committed and pushed.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
+- [x] #1 Acceptance criteria verified with recorded evidence.
 - [x] #2 Affected current documentation updated.
 - [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
@@ -56,4 +56,12 @@ Unrelated gates: full candidate compile found the missing direct @opencode/ai de
 Coordination: sent TASK-95 an explicit synthesis/install all-clear after active frozen/identity/runtime validation. No more synthesis/install work is planned for TASK-96. Scoped partial staging preserves their shared-file hunks. Evidence is under /private/tmp/dbx-tools-bun-global-store. Commit/push and final closeout remain pending.
 
 Concurrent follow-up: TASK-95 exposed Python binding entrypoints that had relied on hoisting at repository root. Included the five direct root generator devDependencies (lakebase, model, postgres, shared-graphiti and shared-model), which match the configured Graphiti binding inputs not already declared at root. Confirmed the native resolvePythonNodeBindings plus resolvePythonNodeBindingModules path now resolves all seven configured package entrypoints. The other agent owns the follow-up synthesis/install; no overlapping install was started here.
+
+Checkpoint: implementation commit befa1600a was successfully pushed to origin/main. Its 20-file diff contains only TASK-96 changes; TASK-95 source, generated artifacts, workspace changes and CLI dependency removal remain outside this commit. After the root generator dependency follow-up, repeated the identity probe, registry-neutral lockfile check and version check successfully. No release, deployment or service restart was performed.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Enabled this repository's Bun isolated linker and global virtual store using native Projen TOML overrides, while retaining hoisted defaults for consumer projects. Migrated the active installation, fixed direct dependency declarations exposed by isolation, documented per-worktree use and shared-cache limits, and added native TOML regression coverage. Cross-checkout sharing and checkout-local workspace links are verified; 120 focused tests pass and all unaffected workspace compile projects pass. The changed test and imported source typecheck. Commit befa1600a is pushed to origin/main. Concurrent TASK-95 full compile/documentation work and the pre-existing packed-consumer test type error are recorded separately. Synthesis/install ownership was returned to TASK-95 without overlap.
+<!-- SECTION:FINAL_SUMMARY:END -->
