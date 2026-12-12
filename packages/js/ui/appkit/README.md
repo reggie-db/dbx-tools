@@ -113,6 +113,16 @@ Applying this context publishes `--brand-font-body-*`,
 `--brand-section-spacing`, and optional semantic chart variables alongside the
 existing family and identity-color variables.
 
+`colors.chart` may also declare `categorical` (2 to 12 roles), `diverging`
+(`negative`, `neutral`, `positive`), and `status` (`success`, `warning`,
+`error`, `info`) roles. Each role pairs a `fill` with the `foreground` used for
+labels drawn on it and may add `encoding` hints: `line` dash, point `marker`,
+and fill `pattern`. Mastra chart specs use categorical roles as the series
+cycle, diverging roles for waterfall rises and falls, and a status role only for
+a series the planner explicitly marks with that status; sign and growth never
+imply status. Without declared roles, native AppKit chart colors apply. Axis,
+grid, and tooltip colors follow the active appearance group.
+
 Complete light and dark appearance groups remap AppKit's neutral, filled, and
 focus tokens. Each group declares page, surface, and muted fills with their text
 colors, a border, and a focus color; `primary` and `accent` fills are optional

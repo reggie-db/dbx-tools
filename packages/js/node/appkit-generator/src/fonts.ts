@@ -245,9 +245,13 @@ export function fontEmbeddingEvidence(font: FontkitFont): BrandFontFace["embeddi
   return { permission: "unknown" };
 }
 
-/** Decode fetched bytes and confirm they are the declared face. */
+/**
+ * Decode fetched bytes and confirm they are the declared font. Weight and style
+ * are checked when declared; a legacy single web font declares neither.
+ */
 export function verifyFontFace(
-  declared: Pick<DeclaredFontFace, "family" | "weight" | "style" | "format">,
+  declared: Pick<DeclaredFontFace, "family" | "format"> &
+    Partial<Pick<DeclaredFontFace, "weight" | "style">>,
   data: Uint8Array,
 ): FontkitFont {
   const signature = signatureFormat(data);
@@ -258,8 +262,12 @@ export function verifyFontFace(
   if (!familyMatches(font, declared.family)) {
     throw new TypeError(`Font family ${font.familyName ?? "unknown"} is not ${declared.family}`);
   }
-  if (!weightMatches(font, declared.weight)) throw new TypeError("Font weight does not match");
-  if (!styleMatches(font, declared.style)) throw new TypeError("Font style does not match");
+  if (declared.weight !== undefined && !weightMatches(font, declared.weight)) {
+    throw new TypeError("Font weight does not match");
+  }
+  if (declared.style !== undefined && !styleMatches(font, declared.style)) {
+    throw new TypeError("Font style does not match");
+  }
   return font;
 }
 

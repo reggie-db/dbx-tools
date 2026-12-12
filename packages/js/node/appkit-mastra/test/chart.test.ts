@@ -327,6 +327,12 @@ describe("planToEchartsOption", () => {
           neutral: role("#E4E2DD", "#1B3139"),
           positive: role("#B2402B"),
         },
+        status: {
+          success: role("#1E7F55"),
+          warning: role("#F2B33D", "#1B1B1B"),
+          error: { ...role("#C4314B"), encoding: { pattern: "crosshatch" } },
+          info: role("#2463EB"),
+        },
       },
     },
   });
@@ -368,6 +374,38 @@ describe("planToEchartsOption", () => {
     assert.equal(line[0]?.itemStyle?.decal, undefined);
     assert.equal(line[1]?.symbol, "triangle");
     assert.equal(line[1]?.lineStyle, undefined);
+  });
+
+  it("applies status roles only to series the plan explicitly marks", () => {
+    const option = planToEchartsOption(
+      {
+        chartType: "bar",
+        categories: ["mon", "tue"],
+        series: [
+          { name: "Succeeded", status: "success", data: [9, 8] },
+          { name: "Failed", status: "error", data: [1, 2] },
+          { name: "Retried", data: [3, 1] },
+        ],
+      },
+      "Jobs",
+      roleBrand,
+    );
+    const series = option.series as Series[];
+    assert.deepEqual(
+      series.map((entry) => entry.itemStyle?.color),
+      ["#1E7F55", "#C4314B", "#2463EB"],
+    );
+    assert.equal(series[1]?.itemStyle?.decal?.symbol, "rect");
+    const unbranded = planToEchartsOption(
+      {
+        chartType: "bar",
+        categories: ["mon"],
+        series: [{ name: "Failed", status: "error", data: [1] }],
+      },
+      "Jobs",
+      parseBrandContext(),
+    ).series as Series[];
+    assert.equal(unbranded[0]?.itemStyle, undefined);
   });
 
   it("keeps legacy chart output unchanged without declared roles", () => {

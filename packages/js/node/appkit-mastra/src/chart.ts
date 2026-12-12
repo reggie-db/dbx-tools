@@ -238,6 +238,13 @@ export const chartPlanSchema = z.object({
           `),
         ),
         type: seriesMarkTypeSchema.nullable().default(null),
+        status: z
+          .enum(["success", "warning", "error", "info"])
+          .nullable()
+          .default(null)
+          .describe(
+            "Operational status this whole series reports, only when the data literally is a status (for example failed jobs). Never infer status from sign, rank, or growth; use null otherwise.",
+          ),
         yAxisIndex: z
           .union([z.literal(0), z.literal(1)])
           .nullable()
@@ -850,13 +857,24 @@ function roleSeriesStyle(
   };
 }
 
-/** Apply declared categorical roles to series in order; other series are unchanged. */
-function applyCategoricalRoles(
+/**
+ * Apply declared chart roles to series in order. A series the planner marked
+ * with an explicit status uses that status role; others take categorical roles
+ * in order. Series stay unchanged when the brand declares no matching role.
+ */
+function applyChartRoles(
   series: Array<Record<string, unknown>>,
-  roles: readonly ChartRole[] | undefined,
+  planned: ChartPlan["series"],
+  chart: BrandContext["colors"]["chart"] | undefined,
 ): Array<Record<string, unknown>> {
-  if (!roles || roles.length === 0) return series;
-  return series.map((entry, index) => roleSeriesStyle(entry, roles[index % roles.length]!));
+  const categorical = chart?.categorical ?? [];
+  return series.map((entry, index) => {
+    const status = planned[index]?.status;
+    const role =
+      (status ? chart?.status?.[status] : undefined) ??
+      (categorical.length > 0 ? categorical[index % categorical.length] : undefined);
+    return role ? roleSeriesStyle(entry, role) : entry;
+  });
 }
 
 /**
@@ -1077,7 +1095,7 @@ export function planToEchartsOption(
   const baseTitle = plan.title ?? fallbackTitle;
   const grid = { left: 48, right: 24, top: 56, bottom: 48, containLabel: true };
   const theme = brand ? brandChartTheme(brand) : undefined;
-  const roles = brand?.colors.chart?.categorical;
+  const chartRoles = brand?.colors.chart;
   const themed = (option: Record<string, unknown>): Record<string, unknown> =>
     theme ? { color: theme.color, textStyle: theme.textStyle, ...option } : option;
   const title = {
@@ -1136,13 +1154,14 @@ export function planToEchartsOption(
       grid,
       xAxis: { type: "value", name: plan.xAxisLabel },
       yAxis: { type: "value", name: plan.yAxisLabel },
-      series: applyCategoricalRoles(
+      series: applyChartRoles(
         plan.series.map((s) => ({
           name: s.name,
           type: "scatter",
           data: scatterPoints(s.data),
         })),
-        roles,
+        plan.series,
+        chartRoles,
       ),
     });
   }
@@ -1254,13 +1273,14 @@ export function planToEchartsOption(
         data: plan.categories ?? [],
         name: plan.yAxisLabel,
       },
-      series: applyCategoricalRoles(
+      series: applyChartRoles(
         plan.series.map((s) => ({
           name: s.name,
           type: "bar",
           data: s.data,
         })),
-        roles,
+        plan.series,
+        chartRoles,
       ),
     });
   }
@@ -1283,7 +1303,7 @@ export function planToEchartsOption(
             { type: "value", name: undefined },
           ]
         : { type: "value", name: plan.yAxisLabel },
-      series: applyCategoricalRoles(
+      series: applyChartRoles(
         plan.series.map((s) => {
           const mark = s.type ?? "bar";
           const seriesType = mark === "area" ? "line" : mark;
@@ -1296,7 +1316,8 @@ export function planToEchartsOption(
             ...(mark === "area" ? { areaStyle: {} } : {}),
           };
         }),
-        roles,
+        plan.series,
+        chartRoles,
       ),
     });
   }
@@ -1315,7 +1336,7 @@ export function planToEchartsOption(
       name: plan.xAxisLabel,
     },
     yAxis: { type: "value", name: plan.yAxisLabel },
-    series: applyCategoricalRoles(
+    series: applyChartRoles(
       plan.series.map((s) => ({
         name: s.name,
         type: seriesType,
@@ -1323,7 +1344,8 @@ export function planToEchartsOption(
         smooth: seriesType === "line",
         ...(isArea ? { areaStyle: {} } : {}),
       })),
-      roles,
+      plan.series,
+      chartRoles,
     ),
   });
 }

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { describe, it } from "node:test";
 import {
   BrandGenerationProgressEventSchema,
@@ -70,6 +73,17 @@ const profile: GeneratedBrandProfile = {
     documentation: "https://acme.example/docs",
   },
 };
+
+// Genuine SIL OFL 1.1 DM Sans bytes from @fontsource/dm-sans.
+const dmSansBytes = new Uint8Array(
+  await readFile(
+    path.join(
+      path.dirname(createRequire(import.meta.url).resolve("@fontsource/dm-sans/package.json")),
+      "files",
+      "dm-sans-latin-400-normal.woff2",
+    ),
+  ),
+);
 
 describe("brand package generation", () => {
   for (const failedStage of ["search", "synthesize"] as const) {
@@ -201,7 +215,19 @@ describe("brand package generation", () => {
   }
 
   it("embeds a verified custom web font in the portable brand JSON", async () => {
-    const fontBytes = new Uint8Array(Buffer.concat([Buffer.from("wOF2"), Buffer.alloc(32, 1)]));
+    const fontBytes = dmSansBytes;
+    const fontProfile = {
+      ...profile,
+      typography: {
+        ...profile.typography,
+        sans: "'DM Sans', ui-sans-serif, system-ui, sans-serif",
+        webFont: {
+          family: "DM Sans",
+          url: "https://acme.example/fonts/dm-sans.woff2",
+          format: "woff2" as const,
+        },
+      },
+    };
     const generated = await generateBrandPackage(
       { name: "Acme", website: "https://acme.example/" },
       {
@@ -238,7 +264,7 @@ describe("brand package generation", () => {
             throw new Error("No image expected");
           },
           async fetchFont(request) {
-            assert.equal(request.url, profile.typography.webFont?.url);
+            assert.equal(request.url, fontProfile.typography.webFont.url);
             return {
               url: request.url,
               contentType: "font/woff2",
@@ -246,14 +272,14 @@ describe("brand package generation", () => {
             };
           },
         },
-        synthesize: async () => profile,
+        synthesize: async () => fontProfile,
         generateArtwork: async () => undefined,
         embedFonts: true,
       },
     );
 
     const webFont = generated.brand.typography.webFont;
-    assert.equal(webFont?.family, "Inter");
+    assert.equal(webFont?.family, "DM Sans");
     assert.equal(webFont?.format, "woff2");
     assert.match(webFont?.url ?? "", /^data:font\/woff2;base64,/);
     assert.deepEqual(
@@ -262,20 +288,53 @@ describe("brand package generation", () => {
     );
   });
 
+  it("does not embed signature-valid bytes that fail decoding", async () => {
+    const progress: string[] = [];
+    const generated = await synthesizeBrandPackage(
+      { name: "Acme", website: "https://acme.example/" },
+      {
+        answer: `Acme uses Inter from ${profile.typography.webFont?.url}`,
+        model: "test-model",
+        sources: [{ url: "https://acme.example/", fetched: true, content: "Acme" }],
+        officialPageUrl: "https://acme.example/",
+        visualReferences: [],
+      },
+      {
+        client: {
+          ...unavailableClient,
+          async fetchFont(request) {
+            return {
+              url: request.url,
+              contentType: "font/woff2",
+              data: new Uint8Array(Buffer.concat([Buffer.from("wOF2"), Buffer.alloc(32, 1)])),
+            };
+          },
+        },
+        synthesize: async () => profile,
+        generateArtwork: async () => undefined,
+        embedFonts: true,
+        onProgress: (event) => void progress.push(event.message),
+      },
+    );
+    // The evidenced remote URL is kept; the corrupt bytes are never embedded.
+    assert.deepEqual(generated.brand.typography.webFont, profile.typography.webFont);
+    assert.ok(progress.includes("Could not embed Inter; keeping its verified web font URL"));
+  });
+
   it("recovers and embeds a first-party font omitted by structured synthesis", async () => {
-    const fontBytes = new Uint8Array(Buffer.concat([Buffer.from("wOF2"), Buffer.alloc(32, 1)]));
-    const fontUrl = "https://www.aa.example/fonts/american-sans/AmericanSansVar.woff2";
+    const fontBytes = dmSansBytes;
+    const fontUrl = "https://www.acme.example/fonts/dm-sans/DMSans-Regular.woff2";
     const generated = await generateBrandPackage(
-      { name: "American", website: "https://www.aa.example/" },
+      { name: "Acme", website: "https://www.acme.example/" },
       {
         client: {
           async search(request) {
             const mobile = request.query.startsWith("site:");
             return {
               query: request.query,
-              answer: mobile ? "No matching app." : `American uses American Sans from ${fontUrl}`,
+              answer: mobile ? "No matching app." : `Acme uses DM Sans from ${fontUrl}`,
               model: "test-model",
-              citations: mobile ? [] : [{ url: "https://www.aa.example/" }],
+              citations: mobile ? [] : [{ url: "https://www.acme.example/" }],
             };
           },
           async fetch(request) {
@@ -283,7 +342,7 @@ describe("brand package generation", () => {
               url: request.url,
               status: 200,
               contentType: "text/html",
-              content: "American source.",
+              content: "Acme source.",
               truncated: false,
             };
           },
@@ -292,7 +351,7 @@ describe("brand package generation", () => {
               url: request.url,
               status: 200,
               contentType: "text/html",
-              content: "<html><body>American</body></html>",
+              content: "<html><body>Acme</body></html>",
               truncated: false,
             };
           },
@@ -306,20 +365,18 @@ describe("brand package generation", () => {
         },
         synthesize: async () => ({
           ...profile,
-          name: "American",
-          shortName: "American",
           typography: {
-            sans: '"American Sans", "AmericanSans", Arial, sans-serif',
+            sans: '"DM Sans", "DMSans", Arial, sans-serif',
             mono: profile.typography.mono,
           },
-          links: { website: "https://www.aa.example/" },
+          links: { website: "https://www.acme.example/" },
         }),
         generateArtwork: async () => undefined,
         embedFonts: true,
       },
     );
 
-    assert.equal(generated.brand.typography.webFont?.family, "American Sans");
+    assert.equal(generated.brand.typography.webFont?.family, "DM Sans");
     assert.equal(generated.brand.typography.webFont?.format, "woff2");
     assert.match(generated.brand.typography.webFont?.url ?? "", /^data:font\/woff2;base64,/);
   });

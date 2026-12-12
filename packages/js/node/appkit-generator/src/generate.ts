@@ -18,7 +18,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import { generateBrandArtwork, type BrandArtworkGenerator } from "./artwork.ts";
 import type { DiscoveredBrandAssets } from "./assets.ts";
-import { resolveFontFaces } from "./fonts.ts";
+import { fontEmbeddingEvidence, resolveFontFaces, verifyFontFace } from "./fonts.ts";
 import { normalizeBrandImage } from "./images.ts";
 import { normalizeBrandPalette, unreadableAppearancePairs } from "./palette.ts";
 import {
@@ -148,15 +148,6 @@ export type BrandIconSelector = (
 const fontDataMime = (format: BrandWebFont["format"]): string =>
   format === "truetype" ? "ttf" : format === "opentype" ? "otf" : format;
 
-const fontSignatureMatches = (format: BrandWebFont["format"], data: Uint8Array): boolean => {
-  if (data.byteLength < 4) return false;
-  const signature = String.fromCharCode(data[0]!, data[1]!, data[2]!, data[3]!);
-  if (format === "woff2") return signature === "wOF2";
-  if (format === "woff") return signature === "wOFF";
-  if (format === "opentype") return signature === "OTTO";
-  return (data[0] === 0 && data[1] === 1 && data[2] === 0 && data[3] === 0) || signature === "true";
-};
-
 async function downloadEmbeddedWebFont(
   webFont: BrandWebFont,
   client: BrandResearchClient,
@@ -167,8 +158,9 @@ async function downloadEmbeddedWebFont(
     { url: webFont.url, maxBytes: MAX_EMBEDDED_FONT_BYTES },
     signal,
   );
-  if (!fontSignatureMatches(webFont.format, font.data)) {
-    throw new TypeError(`Downloaded file is not a valid ${webFont.format} font`);
+  const embedding = fontEmbeddingEvidence(verifyFontFace(webFont, font.data));
+  if (embedding.permission !== "permitted") {
+    throw new TypeError(`Embedding is ${embedding.permission} for ${webFont.family}`);
   }
   return {
     ...webFont,
