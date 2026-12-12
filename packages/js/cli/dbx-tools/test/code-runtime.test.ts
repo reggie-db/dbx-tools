@@ -23,7 +23,7 @@ describe("dbx code runtime", () => {
         DATABRICKS_TOKEN: "secret",
       },
       options: {
-        profile: "PROFILE",
+        profile: ["PROFILE", "SECOND", "THIRD"],
         configFile: "/tmp/databrickscfg",
         standalone: true,
       },
@@ -76,6 +76,7 @@ describe("dbx code runtime", () => {
           package: "/workspace/packages/js/node/code",
           options: {
             profile: "PROFILE",
+            fallbackProfiles: ["SECOND", "THIRD"],
             configFile: "/tmp/databrickscfg",
           },
         },

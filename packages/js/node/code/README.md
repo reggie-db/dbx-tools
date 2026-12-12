@@ -78,11 +78,38 @@ variables.
 
 | Plugin option      | Environment variable            | Purpose                                                     |
 | ------------------ | ------------------------------- | ----------------------------------------------------------- |
+| `fallbackProfiles` | `DATABRICKS_FALLBACK_PROFILES`  | Ordered profiles that serve a rate-limited model request.   |
 | `routingMode`      | `DATABRICKS_ROUTING_MODE`       | `adaptive`, `turn`, `session`, or `step` routing frequency. |
 | `routingTimeoutMs` | `DATABRICKS_ROUTING_TIMEOUT_MS` | AI Decide timeout.                                          |
 | `allowedModels`    | `DATABRICKS_ALLOWED_MODELS`     | Restrict eligible real catalog models.                      |
 | `auxiliaryModel`   | `DATABRICKS_AUXILIARY_MODEL`    | Real model for title and transient generation requests.     |
 | `responsesBaseUrl` | `DATABRICKS_RESPONSES_BASE_URL` | Same-workspace Unified Responses base URL override.         |
+
+## Fall back to other profiles on rate limits
+
+Repeat `--profile` to list profiles in order. The first profile authenticates
+the session, and each later profile serves the same model when the previous one
+returns HTTP 429.
+
+```sh
+dbx code --profile PRIMARY --profile SECOND --profile THIRD
+```
+
+The plugin reuses the model gateway's profile fallback, so cooldowns are kept
+per workspace and model, `Retry-After` and Databricks error bodies set the
+cooldown, and a cooling profile is skipped on later requests. Plugin users set
+`profile` and `fallbackProfiles` instead.
+
+AI Decide runs once. With `databricks/auto` the chosen model stays fixed for the
+turn: a 429 on profile 1 replays the same model on profile 2, then profile 3,
+inside the same OpenCode request. When every profile is limited, OpenCode
+receives the real 429 with a `Retry-After` for the earliest recovery and applies
+its native retry policy. Other HTTP errors, including 401 and 400, return to
+OpenCode unchanged. A profile whose credentials or connection fail before any
+response is skipped for a short time and the next profile serves the request.
+
+Limits: cooldowns are kept per workspace, so profiles should point at different
+workspaces. The AI Decide routing call itself uses the primary profile.
 
 ## Use the plugin directly
 

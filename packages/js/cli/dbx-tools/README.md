@@ -36,7 +36,12 @@ to use its background service explicitly.
 ```sh
 dbx code --profile MY-PROFILE
 dbx code --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
+dbx code --profile PRIMARY --profile SECOND
 ```
+
+Repeat `--profile` to give HTTP 429 fallback profiles in order. The first
+profile authenticates, and each later profile serves the same model after the
+previous one is rate limited, including the model chosen by AI Decide.
 
 The Databricks provider includes compatible real GPT and Claude models plus
 Auto, Prophet, Elite, Jackal, and Grunt selectors. Explicit real models bypass
@@ -370,12 +375,12 @@ dbx code [options] [codeArgs...]
 
 #### Options
 
-| Option                      | Description                                                                                                 |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `-p, --profile <value>`     | Databricks CLI profile. (env: DATABRICKS_CONFIG_PROFILE)                                                    |
-| `-c, --config-file <value>` | Databricks CLI config file. (env: DATABRICKS_CONFIG_FILE)                                                   |
-| `--standalone`              | Run with OpenCode's private server instead of its background service. (default: true, env: CODE_STANDALONE) |
-| `--no-standalone`           | Disable run with opencode's private server instead of its background service.                               |
+| Option                      | Description                                                                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p, --profile <value>`     | Databricks CLI profiles in order: the first authenticates and each later profile serves the same model after HTTP 429. (env: DATABRICKS_CONFIG_PROFILE) |
+| `-c, --config-file <value>` | Databricks CLI config file. (env: DATABRICKS_CONFIG_FILE)                                                                                               |
+| `--standalone`              | Run with OpenCode's private server instead of its background service. (default: true, env: CODE_STANDALONE)                                             |
+| `--no-standalone`           | Disable run with opencode's private server instead of its background service.                                                                           |
 
 ### `dbx dev`
 

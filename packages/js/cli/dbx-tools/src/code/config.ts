@@ -15,6 +15,7 @@ const DEFAULT_CODE_MODEL = "databricks/auto";
 
 interface CodePluginOptions {
   readonly profile?: string;
+  readonly fallbackProfiles?: readonly string[];
   readonly configFile?: string;
 }
 
@@ -33,6 +34,9 @@ export function codeEnvironment(options: CodeEnvironmentOptions): NodeJS.Process
   );
   const pluginOptions = {
     ...(options.profile ? { profile: options.profile } : {}),
+    ...(options.fallbackProfiles?.length
+      ? { fallbackProfiles: [...options.fallbackProfiles] }
+      : {}),
     ...(options.configFile ? { configFile: options.configFile } : {}),
   };
   plugins.push(

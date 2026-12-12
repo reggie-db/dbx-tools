@@ -11,7 +11,8 @@ import type { Model, Plugin } from "@opencode/plugin";
 
 import { resolveCodeConfig, workspaceApiUrl } from "./config.ts";
 import { openCodeSessionRoutingMessages } from "./messages.ts";
-import { codeModel, codeModels, selectorModels, type CodeModel } from "./registry.ts";
+import { createCodeProfilePool } from "./profiles.ts";
+import { codeModel, codeModels, registeredModels, type CodeModel } from "./registry.ts";
 import { reuseAffinity, routingTurn, selectorObjective, type CodeAffinity } from "./routing.ts";
 import {
   CODE_AUTH_MARKER,
@@ -43,6 +44,11 @@ const codePlugin: Plugin.Plugin = {
     let models: CodeModel[] = [];
 
     try {
+      const profilePool = await createCodeProfilePool({
+        primary: auth,
+        fallbackProfiles: config.fallbackProfiles,
+        configFile: config.configFile,
+      });
       const endpoints = await modelClient.listModels();
       registrations.push(
         await ctx.provider.transform((editor) => {
@@ -71,10 +77,7 @@ const codePlugin: Plugin.Plugin = {
             provider.body = undefined;
             provider.headers = undefined;
           });
-          editor.models.set(CODE_PROVIDER_ID, [
-            ...models.map(({ info }) => info),
-            ...selectorModels(models),
-          ]);
+          editor.models.set(CODE_PROVIDER_ID, registeredModels(models));
         }),
       );
       registrations.push(
@@ -181,6 +184,10 @@ const codePlugin: Plugin.Plugin = {
               throw new Error("Databricks outbound model is outside the current registry.");
             }
             await validateResponsesRequest(event.request, baseUrl, model.service);
+            if (profilePool) {
+              event.response = await profilePool.send(event.request, model.service);
+              return;
+            }
             replaceRequestAuth(event.request.headers, await auth.headers({ login: false }));
           },
           { providerID: CODE_PROVIDER_ID },

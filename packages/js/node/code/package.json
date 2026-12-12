@@ -43,7 +43,9 @@
     }
   },
   "dependencies": {
+    "@dbx-tools/appkit-model-gateway": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
+    "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/model": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",

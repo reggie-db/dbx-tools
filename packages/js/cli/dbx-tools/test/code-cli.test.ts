@@ -60,13 +60,31 @@ describe("dbx code CLI", () => {
         cwd: process.cwd(),
         codeArgs: ["run", "--model", "databricks/auto"],
         options: {
-          profile: "PROFILE",
+          profile: ["PROFILE"],
           configFile: "/tmp/databrickscfg",
           standalone: true,
         },
       },
     ]);
     assert.deepEqual(exitCodes, []);
+  });
+
+  it("collects repeated profiles in order for rate-limit fallback", async () => {
+    const calls: Array<{ options: unknown }> = [];
+    await buildProgram("dbx code", {
+      async run(input) {
+        calls.push(input);
+        return 0;
+      },
+      setExitCode() {},
+    }).parseAsync(["--profile", "PRIMARY", "--profile", "SECOND", "--", "models"], {
+      from: "user",
+    });
+
+    assert.deepEqual(calls[0]?.options, {
+      profile: ["PRIMARY", "SECOND"],
+      standalone: true,
+    });
   });
 
   it("forwards unknown native flags and preserves a nonzero exit status", async () => {
@@ -89,7 +107,7 @@ describe("dbx code CLI", () => {
         cwd: process.cwd(),
         codeArgs: ["run", "--continue", "session-1"],
         options: {
-          profile: "PROFILE",
+          profile: ["PROFILE"],
           standalone: true,
         },
       },
@@ -114,7 +132,7 @@ describe("dbx code CLI", () => {
         cwd: process.cwd(),
         codeArgs: ["models"],
         options: {
-          profile: "PROFILE",
+          profile: ["PROFILE"],
           standalone: false,
         },
       },

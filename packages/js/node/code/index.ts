@@ -8,6 +8,7 @@ export * as config from "./src/config.ts";
 export * as messages from "./src/messages.ts";
 export * as plugin from "./src/plugin.ts";
 export * from "./src/plugin.ts";
+export * as profiles from "./src/profiles.ts";
 export * as registry from "./src/registry.ts";
 export * as routing from "./src/routing.ts";
 export * as selectors from "./src/selectors.ts";
@@ -17,7 +18,9 @@ export { CodeRoutingModeSchema, CodeConfigSchema, resolveCodeConfig, workspaceAp
 export type { CodeRoutingMode, CodeConfig } from "./src/config.ts";
 export { openCodeRoutingMessages, openCodeSessionRoutingMessages } from "./src/messages.ts";
 export type { OpenCodeStoredMessage } from "./src/messages.ts";
-export { codeModels, selectorModels, codeModel } from "./src/registry.ts";
+export { createCodeProfilePool } from "./src/profiles.ts";
+export type { CodeProfile, CodeProfilePool, CodeProfilePoolOptions, CodeProfilePoolDependencies } from "./src/profiles.ts";
+export { codeModels, orderedCodeModels, registeredModels, selectorModels, codeModel } from "./src/registry.ts";
 export type { CodeModel } from "./src/registry.ts";
 export { reuseAffinity, routingTurn, selectorObjective } from "./src/routing.ts";
 export type { CodeAffinity } from "./src/routing.ts";

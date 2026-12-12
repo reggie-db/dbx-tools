@@ -41,13 +41,13 @@ describe("native OpenCode plugin", () => {
     assert.deepEqual(
       runtime.registered.map(({ id }) => id),
       [
-        "databricks-gpt-test",
-        "databricks-claude-test",
         "auto",
         "prophet",
         "elite",
         "jackal",
         "grunt",
+        "databricks-claude-test",
+        "databricks-gpt-test",
       ],
     );
 
@@ -198,7 +198,74 @@ describe("native OpenCode plugin", () => {
     );
     await runtime.cleanup();
   });
+
+  it("authenticates the single-profile request natively without a fallback pool", async () => {
+    const runtime = await setup();
+    const event = httpEvent(runtime.registered, "databricks-gpt-test");
+
+    await runtime.hook("http.request")(event as never);
+
+    assert.equal(event.response, undefined);
+    assert.equal(event.request.headers.get("authorization"), "Bearer fresh");
+    assert.equal(createAuthClient.mock.calls.length, 1);
+    await runtime.cleanup();
+  });
+
+  it("keeps the AI Decide model and cycles profiles after a 429", async () => {
+    const hosts: string[] = [];
+    const nativeFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      hosts.push(url.host);
+      return url.host === "workspace.invalid"
+        ? new Response("{}", { status: 429, headers: { "retry-after": "30" } })
+        : new Response("served", { status: 200 });
+    }) as typeof globalThis.fetch;
+    try {
+      const runtime = await setup({ profile: "test", fallbackProfiles: ["SECOND"] });
+      runtime.contexts.set("session", [user("user-1", "Implement the migration.")]);
+
+      const resolved = resolveEvent("auto");
+      await runtime.hook("experimental.model.resolve")(resolved as never);
+      assert.equal(resolved.model.id, "databricks-gpt-test");
+      const stored = structuredClone(runtime.storage.get("dbx-tools.code/affinity/session"));
+
+      const first = httpEvent(runtime.registered, resolved.model.id);
+      await runtime.hook("http.request")(first as never);
+      assert.equal(first.response?.status, 200);
+      assert.equal(await first.response?.text(), "served");
+
+      const second = httpEvent(runtime.registered, resolved.model.id);
+      await runtime.hook("http.request")(second as never);
+      assert.equal(second.response?.status, 200);
+
+      assert.deepEqual(hosts, ["workspace.invalid", "second.invalid", "second.invalid"]);
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+      assert.deepEqual(runtime.storage.get("dbx-tools.code/affinity/session"), stored);
+      await runtime.cleanup();
+    } finally {
+      globalThis.fetch = nativeFetch;
+    }
+  });
 });
+
+function httpEvent(registered: readonly Model.Info[], id: string) {
+  const info = registered.find((model) => model.id === id);
+  if (!info) throw new Error(`Unregistered model ${id}.`);
+  const baseUrl = modelModule.unifiedResponsesBaseUrl("https://workspace.invalid");
+  return {
+    sessionID: "session",
+    agent: "build",
+    kind: "primary" as const,
+    model: modelRef(id),
+    request: new Request(`${baseUrl}/responses`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer stale" },
+      body: JSON.stringify({ model: info.modelID }),
+    }),
+    response: undefined as Response | undefined,
+  };
+}
 
 async function setup(options: Plugin.Context["options"] = { profile: "test" }) {
   const endpoints = [
@@ -216,14 +283,22 @@ async function setup(options: Plugin.Context["options"] = { profile: "test" }) {
   const headers = mock(async () => ({ authorization: "Bearer fresh" }));
   const auth = {
     host: "https://workspace.invalid",
+    profile: "test",
     headers,
+  } as unknown as AuthClient;
+  const second = {
+    host: "https://second.invalid",
+    profile: "SECOND",
+    headers: mock(async () => ({ authorization: "Bearer second" })),
   } as unknown as AuthClient;
   const close = mock(async () => {});
   const modelClient = {
     listModels: mock(async () => endpoints),
     close,
   } as unknown as ModelClient;
-  createAuthClient.mockResolvedValue(auth);
+  createAuthClient.mockImplementation(async (authOptions) =>
+    authOptions?.profile === "SECOND" ? second : auth,
+  );
   createModelClient.mockResolvedValue(modelClient);
   selectWithAiDecide.mockImplementation(async (input: SelectWithAiDecideInput) => {
     const candidate = input.candidates[0]!;

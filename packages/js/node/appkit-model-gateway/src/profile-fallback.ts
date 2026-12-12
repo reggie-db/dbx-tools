@@ -38,10 +38,14 @@ const NETWORK_ERROR_CODES = new Set([
   "FailedToOpenSocket",
 ]);
 
-/** One configured workspace identity in fallback order. */
-export interface ModelGatewayProfile {
+/** Identity that keys cooldowns and failures for one profile in fallback order. */
+export interface FallbackProfile {
   readonly profile?: string;
   readonly workspace: string;
+}
+
+/** One configured workspace identity in fallback order, with its SDK client. */
+export interface ModelGatewayProfile extends FallbackProfile {
   readonly client: WorkspaceClient;
 }
 
@@ -93,12 +97,12 @@ export type ProfileRateLimitObservation =
     });
 
 /** Optional identity and observation inputs for a nonblocking chain attempt. */
-export interface ProfileAvailableOptions {
-  readonly profiles?: readonly ModelGatewayProfile[];
+export interface ProfileAvailableOptions<P extends FallbackProfile = ModelGatewayProfile> {
+  readonly profiles?: readonly P[];
   readonly scope?: string;
   readonly skipCooling?: boolean;
   readonly cooldownPolicy?: (
-    profile: ModelGatewayProfile,
+    profile: P,
     profileIndex: number,
   ) => RateLimitCooldownPolicy | undefined;
   readonly onAttempt?: (observation: ProfileAttemptObservation) => void;
@@ -117,8 +121,13 @@ export interface ProfileAvailableResult {
   readonly exhausted: boolean;
 }
 
-/** Process-local ordered profile cooldowns keyed by workspace, principal, and model. */
-export class ProfileFallback {
+/**
+ * Process-local ordered profile cooldowns keyed by workspace, principal, and model.
+ *
+ * Callers that send through their own transport use any {@link FallbackProfile};
+ * the fetch helpers require the SDK-client form.
+ */
+export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
   private readonly cooldowns = new Map<string, number>();
   private readonly probes = new Set<string>();
   /** Profiles whose credential or connection failed, keyed by profile identity. */
@@ -136,7 +145,7 @@ export class ProfileFallback {
   >();
 
   constructor(
-    readonly profiles: readonly ModelGatewayProfile[],
+    readonly profiles: readonly P[],
     dependencies: ProfileFallbackDependencies = {},
   ) {
     this.now = dependencies.now ?? Date.now;
@@ -146,7 +155,7 @@ export class ProfileFallback {
   }
 
   /** Primary profile used for discovery and workspace-scoped routing. */
-  get primary(): ModelGatewayProfile {
+  get primary(): P {
     return this.profiles[0]!;
   }
 
@@ -154,8 +163,8 @@ export class ProfileFallback {
   async request(
     model: string,
     signal: AbortSignal,
-    send: (profile: ModelGatewayProfile) => Promise<Response>,
-    options: ProfileAvailableOptions = {},
+    send: (profile: P) => Promise<Response>,
+    options: ProfileAvailableOptions<P> = {},
   ): Promise<Response> {
     for (let waited = false; ; waited = true) {
       const result = await this.requestAvailable(model, signal, send, options);
@@ -171,8 +180,8 @@ export class ProfileFallback {
   async requestAvailable(
     model: string,
     signal: AbortSignal,
-    send: (profile: ModelGatewayProfile, index: number) => Promise<Response>,
-    options: ProfileAvailableOptions = {},
+    send: (profile: P, index: number) => Promise<Response>,
+    options: ProfileAvailableOptions<P> = {},
   ): Promise<ProfileAvailableResult> {
     const profiles = options.profiles ?? this.profiles;
     let lastResponse: Response | undefined;
@@ -302,7 +311,7 @@ export class ProfileFallback {
     profileIndex: number,
     plannedWaitMs: number,
     signal: AbortSignal,
-    options: ProfileAvailableOptions,
+    options: ProfileAvailableOptions<P>,
   ): Promise<void> {
     if (!options.onWait) return this.sleep(plannedWaitMs, signal);
     const startedAt = this.monotonicNow();
@@ -327,7 +336,11 @@ export class ProfileFallback {
   }
 
   /** Build an AI SDK fetch that replays a request through the ordered profile pool. */
-  createFetch(model: string, options: ProfileAvailableOptions = {}): typeof globalThis.fetch {
+  createFetch(
+    this: ProfileFallback<ModelGatewayProfile>,
+    model: string,
+    options: ProfileAvailableOptions<ModelGatewayProfile> = {},
+  ): typeof globalThis.fetch {
     return new Proxy(globalThis.fetch, {
       apply: async (_target, _receiver, [input, init]: Parameters<typeof globalThis.fetch>) => {
         const request =
@@ -357,7 +370,10 @@ export class ProfileFallback {
   }
 
   /** Auth fetch bound to one profile's workspace and client, created once. */
-  private profileFetch(profile: ModelGatewayProfile): ReturnType<typeof createDatabricksFetch> {
+  private profileFetch(
+    this: ProfileFallback<ModelGatewayProfile>,
+    profile: ModelGatewayProfile,
+  ): ReturnType<typeof createDatabricksFetch> {
     const existing = this.profileFetches.get(profile);
     if (existing) return existing;
     const name = profile.profile ?? "default";
@@ -374,13 +390,16 @@ export class ProfileFallback {
   }
 
   /** Nonblocking per-profile fetch for a translated chain request. */
-  fetchFor(profile: ModelGatewayProfile): ReturnType<typeof createDatabricksFetch> {
+  fetchFor(
+    this: ProfileFallback<ModelGatewayProfile>,
+    profile: ModelGatewayProfile,
+  ): ReturnType<typeof createDatabricksFetch> {
     return this.profileFetch(profile);
   }
 
   private nextCooldown(
     model: string,
-    profiles: readonly ModelGatewayProfile[],
+    profiles: readonly FallbackProfile[],
     scope?: string,
   ): { readonly retryAfterMs: number; readonly profileIndex: number } | undefined {
     const now = this.now();
@@ -411,12 +430,12 @@ export class ProfileFallback {
     return `${scope}\0${normalizeWorkspace(workspace)}\0${model}`;
   }
 
-  private profileKey(profile: ModelGatewayProfile): string {
+  private profileKey(profile: FallbackProfile): string {
     return `${normalizeWorkspace(profile.workspace)}\0${profile.profile ?? ""}`;
   }
 
   private activeFailure(
-    profile: ModelGatewayProfile,
+    profile: FallbackProfile,
   ): { readonly until: number; readonly error: unknown } | undefined {
     const key = this.profileKey(profile);
     const failure = this.failures.get(key);
@@ -449,7 +468,7 @@ export async function observeProfileAttempt(
   profileIndex: number,
   signal: AbortSignal,
   send: () => Promise<Response>,
-  options: ProfileAvailableOptions = {},
+  options: Pick<ProfileAvailableOptions, "onAttempt" | "onAttemptStarted"> = {},
   now: typeof performance.now = () => performance.now(),
 ): Promise<Response> {
   const startedAt = options.onAttemptStarted ? now() : undefined;

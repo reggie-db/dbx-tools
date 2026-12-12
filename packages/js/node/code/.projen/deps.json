@@ -46,6 +46,16 @@
       "type": "peer"
     },
     {
+      "name": "@dbx-tools/appkit-model-gateway",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
+      "name": "@dbx-tools/auth-fetch",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/auth",
       "version": "workspace:*",
       "type": "runtime"

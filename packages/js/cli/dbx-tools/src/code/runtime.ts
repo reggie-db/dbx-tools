@@ -48,10 +48,12 @@ export interface RunCodeOptions {
 export async function runCode(input: RunCodeOptions): Promise<number> {
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...input.dependencies };
   const registry = requireCorporateRegistry(dependencies.registry());
+  const [profile, ...fallbackProfiles] = input.options.profile ?? [];
   const environment = codeEnvironment({
     environment: input.environment,
     pluginReference: dependencies.pluginReference(),
-    ...(input.options.profile ? { profile: input.options.profile } : {}),
+    ...(profile ? { profile } : {}),
+    ...(fallbackProfiles.length > 0 ? { fallbackProfiles } : {}),
     ...(input.options.configFile ? { configFile: input.options.configFile } : {}),
   });
   environment.npm_config_registry = registry;

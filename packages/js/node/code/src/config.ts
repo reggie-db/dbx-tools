@@ -6,6 +6,7 @@
 
 import { DatabricksAuthOptionsSchema } from "@dbx-tools/auth";
 import { configUtils } from "@dbx-tools/core";
+import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 /** Routing frequency supported by the native OpenCode resolver. */
@@ -34,6 +35,13 @@ const CodeRuntimeConfigSchema = z
       .optional()
       .meta({ env: "DATABRICKS_RESPONSES_BASE_URL" })
       .describe("Same-workspace Databricks Unified Responses base URL."),
+    fallbackProfiles: z
+      .array(DatabricksOptionsSchema.shape.profile.unwrap())
+      .optional()
+      .meta({ env: "DATABRICKS_FALLBACK_PROFILES" })
+      .describe(
+        "Ordered Databricks profiles that serve the same model after the primary profile is rate limited.",
+      ),
     routingMode: CodeRoutingModeSchema,
     routingTimeoutMs: z.coerce
       .number()

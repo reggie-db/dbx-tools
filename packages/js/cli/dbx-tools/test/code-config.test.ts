@@ -45,6 +45,22 @@ describe("dbx code OpenCode configuration", () => {
     assert.equal(environment.OPENCODE_DISABLE_FREE_MODELS, "1");
   });
 
+  it("writes ordered fallback profiles beside the primary profile", () => {
+    const environment = codeEnvironment({
+      environment: {},
+      pluginReference: "/workspace/packages/js/node/code",
+      profile: "PRIMARY",
+      fallbackProfiles: ["SECOND", "THIRD"],
+    });
+
+    assert.deepEqual(JSON.parse(environment[OPENCODE_CONFIG_CONTENT]!).plugins, [
+      {
+        package: "/workspace/packages/js/node/code",
+        options: { profile: "PRIMARY", fallbackProfiles: ["SECOND", "THIRD"] },
+      },
+    ]);
+  });
+
   it("uses the installed plugin as a string when authentication comes from the environment", () => {
     const environment = codeEnvironment({
       environment: {

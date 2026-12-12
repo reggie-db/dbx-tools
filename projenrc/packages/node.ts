@@ -198,7 +198,15 @@ export const NODE_PACKAGE_SPECS = [
     tag: "node",
     description:
       "Native OpenCode integration with Databricks Unified Responses and shared AI Decide routing",
-    workspaceDeps: ["auth", "core", "model", "shared-core", "shared-model"],
+    workspaceDeps: [
+      "appkit-model-gateway",
+      "auth",
+      "auth-fetch",
+      "core",
+      "model",
+      "shared-core",
+      "shared-model",
+    ],
     catalogDeps: ["ai", "zod"],
     devCatalogDeps: ["@opencode/ai", "@opencode/plugin", "@opencode/schema", "vitest"],
     optionalCatalogPeers: ["@opencode/ai", "@opencode/plugin", "@opencode/schema"],

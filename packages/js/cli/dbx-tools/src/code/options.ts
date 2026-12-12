@@ -5,6 +5,7 @@
  */
 
 import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
+import { ModelGatewayProfilesSchema } from "@dbx-tools/shared-model-gateway";
 import { z } from "zod";
 
 /** Wrapper options consumed before the remaining arguments are forwarded to OpenCode. */
@@ -13,6 +14,9 @@ export const CodeCliOptionsSchema = DatabricksOptionsSchema.pick({
   configFile: true,
 })
   .extend({
+    profile: ModelGatewayProfilesSchema.describe(
+      "Databricks CLI profiles in order: the first authenticates and each later profile serves the same model after HTTP 429.",
+    ),
     configFile: DatabricksOptionsSchema.shape.configFile.meta({
       ...(DatabricksOptionsSchema.shape.configFile.meta() ?? {}),
       flag: true,
