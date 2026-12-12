@@ -4,7 +4,7 @@ title: Wire packaged dbx code into the Lakebrain Paseo client
 status: Done
 assignee: []
 created_date: '2026-12-11T22:58:23Z'
-updated_date: '2026-12-12T08:04:23Z'
+updated_date: '2026-12-12T08:06:32Z'
 labels:
   - backend
   - infrastructure
@@ -61,9 +61,19 @@ The public OpenCode AI Decide selectors are Auto (AI Decide), Prophet (Maximum),
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Inspect installed Paseo 0.20.1 and packaged dbx code launch/discovery APIs, then resolve the installed Lakebrain client auth profile and home.
+2. Configure the selected local host native OpenCode command to invoke dbx code with explicit profile and native argument forwarding; retain all unrelated provider and daemon settings.
+3. Apply through supported configuration reload, verify provider/model discovery and a bounded native turn without restarting services or disturbing existing work, and record exact remaining acceptance.
+<!-- SECTION:PLAN:END -->
+
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
+Concurrent follow-up context preserved from the local checkout: the installed global @dbx-tools/cli 0.11.61 exposes dbx code. Lakebrain uses Paseo 0.20.1 under /Users/reggie.pierce/.lakebrain-client with configured profile FEVM-REGGIE-PIERCE-AWS, and OpenCode was disabled when inspected. The proposed native launch configuration required no new provider transport, router, or source wrapper.
+
 Closed by explicit user direction on December 12, 2026 after the independent dbx code capability shipped and passed global validation. No Lakebrain repository changes, Paseo provider registration, daemon reload, or consumer-specific validation were performed for this subtask. Its unchecked acceptance criteria remain unverified and are waived for this initiative.
 <!-- SECTION:NOTES:END -->
 
