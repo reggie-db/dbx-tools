@@ -48,6 +48,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "auth-gate",
       "cli-args",
       "cli-service",
+      "code",
       "core",
       "databricks",
       "dev",

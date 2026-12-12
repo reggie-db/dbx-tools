@@ -2,9 +2,10 @@
 id: TASK-89
 title: Ship lazy dbx code with shared AI Decide and native OpenCode
 status: In Progress
-assignee: []
+assignee:
+  - '@codex'
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-11T23:23:46Z'
+updated_date: '2026-12-12T07:17:09Z'
 labels:
   - backend
   - infrastructure
@@ -58,3 +59,23 @@ The public OpenCode AI Decide selectors are Auto (AI Decide), Prophet (Maximum),
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Remove the saved Routerly provider from the user OpenCode configuration without exposing its credential.
+2. Make @dbx-tools/code runtime-independent from OpenCode package installation by using the host plugin contract as plain objects and keeping OpenCode packages as optional type/build peers.
+3. Install @dbx-tools/code with @dbx-tools/cli so dbx code injects an absolute local plugin path while continuing to acquire only the pinned OpenCode executable through Bun.
+4. Set databricks/auto as the interactive default for dbx code while preserving explicit native model arguments and other OpenCode configuration.
+5. Regenerate Projen-owned manifests, validate focused package and CLI behavior, publish the patch release, reinstall the global CLI, and verify dbx code lists and launches Databricks models.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Post-release validation found that dbx code injected @dbx-tools/code@0.11.60 correctly, but OpenCode attempted a second package installation. The corporate registry lacks exact transitive versions required by the OpenCode package graph, so the plugin failed to load and only the user's saved Routerly provider appeared. Removed the Routerly provider from ~/.config/opencode/opencode.json without printing its credential. The active correction installs @dbx-tools/code with @dbx-tools/cli, injects its absolute local path, removes OpenCode runtime imports from the published plugin, and defaults interactive launches to databricks/auto.
+
+Progress checkpoint 2026-12-12: focused compilation and tests pass for @dbx-tools/code and @dbx-tools/cli, including 17 code-package tests and 11 changed CLI tests. Projen synthesis moved OpenCode packages to development dependencies plus optional peers, made @dbx-tools/code a normal @dbx-tools/cli dependency, and configured the launcher to inject the installed plugin by absolute path. The saved Routerly provider remains removed from the user OpenCode configuration. Release workflow 48944661627 has published Node and Python packages and deployed documentation; publication verification is still running. Remaining work is formatting, package inspection and fresh-install validation, then a patch release and global runtime verification.
+
+Validation checkpoint 2026-12-12: formatting, focused ESLint, TypeScript compilation, 27 OpenCode/CLI tests, 10 package-policy tests, frozen Bun install, lockfile policy, version check, source documentation checks, README checks, and generated Markdown link checks pass. Release-packed @dbx-tools/code JavaScript contains no runtime @opencode imports; the archive materializes OpenCode packages only as optional peers and @dbx-tools/cli materializes @dbx-tools/code at the same exact version. A live workspace launch loaded the plugin by absolute local path, listed 29 real Databricks models plus the five selectors with Routerly absent, and completed a databricks/auto request through databricks-gpt-6-luna with the expected response. A fully cold corporate-registry install remains blocked by unrelated missing negotiator ~0.6.5 and AWS SDK 3.1057.0 versions elsewhere in the broader published dependency graph; the successful user global install and live workspace path both use the existing configured Bun cache.
+<!-- SECTION:NOTES:END -->

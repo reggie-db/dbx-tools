@@ -29,6 +29,7 @@ describe("dbx code OpenCode configuration", () => {
 
     assert.deepEqual(JSON.parse(environment[OPENCODE_CONFIG_CONTENT]!), {
       instructions: ["AGENTS.md"],
+      model: "databricks/auto",
       plugins: [
         "existing-plugin",
         {
@@ -54,8 +55,20 @@ describe("dbx code OpenCode configuration", () => {
     });
 
     assert.deepEqual(JSON.parse(environment[OPENCODE_CONFIG_CONTENT]!), {
+      model: "databricks/auto",
       plugins: ["@dbx-tools/code@0.11.59"],
     });
     assert.equal(environment.OPENCODE_DISABLE_FREE_MODELS, "1");
+  });
+
+  it("preserves an explicit inline model selection", () => {
+    const environment = codeEnvironment({
+      environment: {
+        OPENCODE_CONFIG_CONTENT: '{"model":"databricks/prophet"}',
+      },
+      pluginReference: "/workspace/packages/js/node/code",
+    });
+
+    assert.equal(JSON.parse(environment[OPENCODE_CONFIG_CONTENT]!).model, "databricks/prophet");
   });
 });

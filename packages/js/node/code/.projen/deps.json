@@ -1,6 +1,21 @@
 {
   "dependencies": [
     {
+      "name": "@opencode/ai",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "@opencode/plugin",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "@opencode/schema",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@types/node",
       "version": "catalog:",
       "type": "build"
@@ -14,6 +29,21 @@
       "name": "vitest",
       "version": "catalog:",
       "type": "build"
+    },
+    {
+      "name": "@opencode/ai",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "@opencode/plugin",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "@opencode/schema",
+      "version": "catalog:",
+      "type": "peer"
     },
     {
       "name": "@dbx-tools/auth",
@@ -38,21 +68,6 @@
     {
       "name": "@dbx-tools/shared-model",
       "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@opencode/ai",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "@opencode/plugin",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "@opencode/schema",
-      "version": "catalog:",
       "type": "runtime"
     },
     {

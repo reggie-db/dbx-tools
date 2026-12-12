@@ -6,8 +6,7 @@
 
 import { modelServiceName } from "@dbx-tools/model";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
-import { Model, Provider } from "@opencode/plugin";
-import { Money } from "@opencode/schema/money";
+import type { Model, Provider } from "@opencode/plugin";
 
 import {
   CODE_PROVIDER_ID,
@@ -35,19 +34,16 @@ export function codeModels(
     const template = nativeTemplate(endpoint, native);
     const base: Model.Info = template
       ? structuredClone(template)
-      : (Model.Info.default(
-          Provider.ID.make(CODE_PROVIDER_ID),
-          Model.ID.make(endpoint.name),
-        ) as Model.Info);
+      : defaultModelInfo(CODE_PROVIDER_ID, endpoint.name);
     const catalog = endpoint.catalog!;
     const info: Model.Info = {
       ...base,
-      id: Model.ID.make(endpoint.name),
-      modelID: Model.ID.make(service),
-      providerID: Provider.ID.make(CODE_PROVIDER_ID),
+      id: endpoint.name as Model.ID,
+      modelID: service as Model.ID,
+      providerID: CODE_PROVIDER_ID as Provider.ID,
       canonical: undefined,
       name: endpoint.displayName ?? catalog.name,
-      family: endpoint.family ? Model.Family.make(endpoint.family) : base.family,
+      family: endpoint.family ? (endpoint.family as Model.Family) : base.family,
       package: CODE_RESPONSES_DRIVER,
       enabled: true,
       status: "active",
@@ -139,7 +135,7 @@ function nativeTemplate(
 
 function reasoningVariants(endpoint: ServingEndpointSummary): Model.Variant[] {
   return (endpoint.reasoningEfforts ?? []).map((effort) => ({
-    id: Model.VariantID.make(effort),
+    id: effort as Model.VariantID,
     settings: { reasoningEffort: effort },
   }));
 }
@@ -159,11 +155,11 @@ function openCodeCosts(endpoint: ServingEndpointSummary): Model.Cost[] {
   }
   return [
     {
-      input: Money.USDPerMillionTokens.make(rates.input),
-      output: Money.USDPerMillionTokens.make(rates.output),
+      input: rates.input as Model.Cost["input"],
+      output: rates.output as Model.Cost["output"],
       cache: {
-        read: Money.USDPerMillionTokens.make(rates.cache_read),
-        write: Money.USDPerMillionTokens.make(rates.cache_write),
+        read: rates.cache_read as Model.Cost["cache"]["read"],
+        write: rates.cache_write as Model.Cost["cache"]["write"],
       },
     },
   ];
@@ -177,11 +173,27 @@ function selectorModel(
 ): Model.Info {
   return {
     ...structuredClone(template),
-    id: Model.ID.make(selector.id),
-    modelID: Model.ID.make(selector.id),
+    id: selector.id as Model.ID,
+    modelID: selector.id as Model.ID,
     name: `${selector.name} · ${selector.setting}`,
     variants: [],
     cost: [],
     limit: { context, output },
+  };
+}
+
+function defaultModelInfo(providerID: string, id: string): Model.Info {
+  return {
+    id: id as Model.ID,
+    modelID: id as Model.ID,
+    providerID: providerID as Provider.ID,
+    name: id,
+    capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
+    variants: [],
+    time: { released: 0 },
+    cost: [],
+    status: "active",
+    enabled: true,
+    limit: { context: 200_000, output: 32_000 },
   };
 }

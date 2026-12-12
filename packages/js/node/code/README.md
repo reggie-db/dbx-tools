@@ -7,22 +7,22 @@ Responses endpoint.
 
 ## Run through the dbx CLI
 
-Install the lightweight CLI. OpenCode and this plugin are acquired only when the
-command runs.
+Install the CLI. It includes the dbx-tools plugin, while OpenCode is acquired
+only when the command runs.
 
 ```sh
 bun add --global @dbx-tools/cli
 dbx code --profile MY-PROFILE
 ```
 
-The launcher runs pinned OpenCode through `bun x`. Bun acquires missing packages
-through the configured corporate registry and reuses its native package cache
-on later launches. dbx-tools does not maintain a separate OpenCode installation
-directory or update lifecycle. It starts OpenCode in native standalone mode so
-the private server receives this launch's Databricks plugin configuration
-instead of attaching to an existing background service. Pass
-`--no-standalone` before the native OpenCode arguments to use its background
-service explicitly.
+The launcher passes the installed plugin to pinned OpenCode through an absolute
+local path. Bun acquires only the OpenCode executable through the configured
+corporate registry and reuses its native package cache on later launches.
+dbx-tools does not maintain a separate OpenCode installation directory or update
+lifecycle. It starts OpenCode in native standalone mode so the private server
+receives this launch's Databricks plugin configuration instead of attaching to
+an existing background service. Pass `--no-standalone` before the native
+OpenCode arguments to use its background service explicitly.
 
 Arguments after the wrapper options are forwarded to OpenCode.
 
@@ -31,9 +31,10 @@ dbx code --profile MY-PROFILE -- run --model databricks/auto "Review this reposi
 dbx code --config-file ~/.databrickscfg
 ```
 
-The interactive command uses OpenCode's native model picker. OpenCode 2.4.5
-accepts `--model` on its `run` subcommand rather than on the interactive root
-command.
+The interactive command defaults to `databricks/auto` and retains OpenCode's
+native model picker. An explicit inline OpenCode model remains authoritative.
+OpenCode 2.4.5 accepts `--model` on its `run` subcommand rather than on the
+interactive root command.
 
 The launcher requires a configured corporate package registry for every
 installation.

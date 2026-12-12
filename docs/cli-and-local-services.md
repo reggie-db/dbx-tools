@@ -31,13 +31,14 @@ selection, listener settings, and connection URL formatting.
 ## Run agent development workflows
 
 Run native OpenCode with Databricks models and AI Decide routing through
-`dbx code`. The launcher uses `bun x` with the configured corporate package
-registry, and Bun reuses its native package cache after acquiring the pinned
-OpenCode runtime. It uses OpenCode's native standalone mode so each launch has
-its own server and plugin configuration. Existing OpenCode arguments,
-configuration, tools, MCPs, instructions, permissions, history, subagents, and
-compaction remain native. Pass `--no-standalone` before native OpenCode
-arguments when an existing background service is intentional.
+`dbx code`. The CLI supplies its installed plugin through a local path. The
+launcher uses `bun x` with the configured corporate package registry, and Bun
+reuses its native package cache after acquiring the pinned OpenCode runtime.
+Interactive sessions default to `databricks/auto`. OpenCode's native standalone
+mode gives each launch its own server and plugin configuration. Existing
+OpenCode arguments, configuration, tools, MCPs, instructions, permissions,
+history, subagents, and compaction remain native. Pass `--no-standalone` before
+native OpenCode arguments when an existing background service is intentional.
 
 The Databricks provider exposes compatible real models and the Auto, Prophet,
 Elite, Jackal, and Grunt selectors. Real models bypass AI Decide. OpenCode's

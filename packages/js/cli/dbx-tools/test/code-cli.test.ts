@@ -13,12 +13,12 @@ describe("dbx code CLI", () => {
     assert.match(help, /native OpenCode/);
   });
 
-  it("keeps OpenCode and the plugin outside the ordinary CLI dependency graph", async () => {
+  it("installs the plugin with the CLI while keeping OpenCode lazy", async () => {
     const manifest = JSON.parse(
       await readFile(new URL("../package.json", import.meta.url), "utf8"),
     ) as { dependencies?: Record<string, string> };
 
-    assert.equal(manifest.dependencies?.["@dbx-tools/code"], undefined);
+    assert.equal(manifest.dependencies?.["@dbx-tools/code"], "workspace:*");
     assert.equal(manifest.dependencies?.["@opencode/cli"], undefined);
   });
 

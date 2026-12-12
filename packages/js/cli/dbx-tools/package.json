@@ -49,6 +49,7 @@
     "@dbx-tools/auth-gate": "workspace:*",
     "@dbx-tools/cli-args": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
+    "@dbx-tools/code": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/databricks": "workspace:*",
     "@dbx-tools/dev": "workspace:*",

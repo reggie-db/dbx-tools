@@ -24,14 +24,14 @@ Set `LOG_LEVEL=debug` when rerunning a command to include a cleaned stack trace.
 ## Run native OpenCode
 
 `dbx code` runs the pinned native OpenCode CLI with Databricks workspace models
-and shared AI Decide routing. OpenCode and `@dbx-tools/code` remain outside the
-regular CLI dependency graph. The launcher uses `bun x` with the configured
-corporate package registry, so Bun acquires the pinned OpenCode runtime when
-needed and reuses its native package cache. Each launch uses OpenCode's native
-standalone mode so its private server receives the Databricks plugin
-configuration without attaching to another OpenCode client's background
-service. Pass `--no-standalone` before the native OpenCode arguments to use its
-background service explicitly.
+and shared AI Decide routing. The CLI includes `@dbx-tools/code` and passes that
+installed plugin to OpenCode through a local path. The launcher uses `bun x`
+with the configured corporate package registry, so Bun acquires only the pinned
+OpenCode runtime when needed and reuses its native package cache. Each launch
+uses OpenCode's native standalone mode so its private server receives the
+Databricks plugin configuration without attaching to another OpenCode client's
+background service. Pass `--no-standalone` before the native OpenCode arguments
+to use its background service explicitly.
 
 ```sh
 dbx code --profile MY-PROFILE
@@ -45,8 +45,9 @@ OpenCode retains its native tools, MCPs, instructions, permissions, history,
 subagents, and compaction. The launcher enables OpenCode's native free-model
 filter so bundled free models do not appear beside the Databricks catalog.
 
-The interactive command uses OpenCode's native model picker. Arguments after
-`--` pass unchanged to OpenCode, including `run --model` for a one-shot prompt.
+The interactive command defaults to `databricks/auto` and keeps OpenCode's
+native model picker. Arguments after `--` pass unchanged to OpenCode, including
+`run --model` for a one-shot prompt.
 The launcher preserves the working directory, terminal streams, signals,
 cancellation, and exit status. It merges the installed plugin into existing
 `OPENCODE_CONFIG_CONTENT` while preserving other configuration and plugin

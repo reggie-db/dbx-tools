@@ -7,7 +7,7 @@
 import { createAuthClient } from "@dbx-tools/auth";
 import { createModelClient, selectWithAiDecide, unifiedResponsesBaseUrl } from "@dbx-tools/model";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
-import { Model, Plugin } from "@opencode/plugin";
+import type { Model, Plugin } from "@opencode/plugin";
 
 import { resolveCodeConfig, workspaceApiUrl } from "./config.ts";
 import { openCodeSessionRoutingMessages } from "./messages.ts";
@@ -25,7 +25,7 @@ import { OPENCODE_VERSION } from "./version.ts";
 const AFFINITY_PREFIX = "dbx-tools.code/affinity/";
 
 /** OpenCode owns execution, tools, permissions, history, subagents, and compaction. */
-export default Plugin.define({
+const codePlugin: Plugin.Plugin = {
   id: "dbx-tools.code",
   async setup(ctx) {
     const config = resolveCodeConfig(ctx.options);
@@ -197,7 +197,9 @@ export default Plugin.define({
       await modelClient.close();
     };
   },
-});
+};
+
+export default codePlugin;
 
 async function selectAffinity(
   auth: Awaited<ReturnType<typeof createAuthClient>>,
@@ -273,10 +275,8 @@ function auxiliaryModel(
 function realModelRef(current: Model.Ref, id: string, reasoningEffort?: string): Model.Ref {
   return {
     ...current,
-    id: Model.ID.make(id),
-    ...(reasoningEffort
-      ? { variant: Model.VariantID.make(reasoningEffort) }
-      : { variant: undefined }),
+    id: id as Model.ID,
+    ...(reasoningEffort ? { variant: reasoningEffort as Model.VariantID } : { variant: undefined }),
   };
 }
 

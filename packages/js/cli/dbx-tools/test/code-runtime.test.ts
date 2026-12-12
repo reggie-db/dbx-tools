@@ -70,6 +70,7 @@ describe("dbx code runtime", () => {
     assert.equal(call.options.forwardTerminationSignals, undefined);
     assert.deepEqual(JSON.parse(call.options.env[OPENCODE_CONFIG_CONTENT]!), {
       theme: "system",
+      model: "databricks/auto",
       plugins: [
         {
           package: "/workspace/packages/js/node/code",

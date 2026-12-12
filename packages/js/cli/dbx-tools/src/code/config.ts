@@ -11,6 +11,7 @@ import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 export const OPENCODE_CONFIG_CONTENT = "OPENCODE_CONFIG_CONTENT";
 
 const OPENCODE_DISABLE_FREE_MODELS = "OPENCODE_DISABLE_FREE_MODELS";
+const DEFAULT_CODE_MODEL = "databricks/auto";
 
 interface CodePluginOptions {
   readonly profile?: string;
@@ -39,6 +40,7 @@ export function codeEnvironment(options: CodeEnvironmentOptions): NodeJS.Process
       ? { package: options.pluginReference, options: pluginOptions }
       : options.pluginReference,
   );
+  config.model ??= DEFAULT_CODE_MODEL;
   config.plugins = plugins;
   environment[OPENCODE_CONFIG_CONTENT] = JSON.stringify(config);
   environment[OPENCODE_DISABLE_FREE_MODELS] = "1";

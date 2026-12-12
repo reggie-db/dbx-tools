@@ -86,8 +86,11 @@ export function resolveCodePluginReference(): string {
   let manifestPath: string;
   try {
     manifestPath = require.resolve(`${CODE_PACKAGE_NAME}/package.json`);
-  } catch {
-    return `${CODE_PACKAGE_NAME}@${PACKAGE_VERSION}`;
+  } catch (error) {
+    throw new Error(
+      `${CODE_PACKAGE_NAME} is missing from this ${PACKAGE_VERSION} CLI installation.`,
+      { cause: error },
+    );
   }
   const manifest: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
   if (
@@ -97,7 +100,9 @@ export function resolveCodePluginReference(): string {
     !("version" in manifest) ||
     manifest.version !== PACKAGE_VERSION
   ) {
-    return `${CODE_PACKAGE_NAME}@${PACKAGE_VERSION}`;
+    throw new Error(
+      `${CODE_PACKAGE_NAME} must match the installed CLI version ${PACKAGE_VERSION}.`,
+    );
   }
   return dirname(manifestPath);
 }
