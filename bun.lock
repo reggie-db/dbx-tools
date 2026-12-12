@@ -142,12 +142,12 @@
         "@dbx-tools/auth-gate": "workspace:*",
         "@dbx-tools/cli-args": "workspace:*",
         "@dbx-tools/cli-service": "workspace:*",
-        "@dbx-tools/code": "workspace:*",
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/databricks": "workspace:*",
         "@dbx-tools/dev": "workspace:*",
         "@dbx-tools/email": "workspace:*",
         "@dbx-tools/lakebase": "workspace:*",
+        "@dbx-tools/opencode": "workspace:*",
         "@dbx-tools/postgres": "workspace:*",
         "@dbx-tools/shared-auth": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
@@ -164,7 +164,6 @@
         "express": "catalog:",
         "get-port": "^7.1.0",
         "http-proxy-3": "catalog:",
-        "jsonc-parser": "catalog:",
         "pg": "catalog:",
         "semver": "catalog:",
         "smol-toml": "catalog:",
@@ -576,39 +575,6 @@
         "vitest": "catalog:",
       },
     },
-    "packages/js/node/code": {
-      "name": "@dbx-tools/code",
-      "version": "0.11.61",
-      "dependencies": {
-        "@dbx-tools/appkit-model-gateway": "workspace:*",
-        "@dbx-tools/auth": "workspace:*",
-        "@dbx-tools/auth-fetch": "workspace:*",
-        "@dbx-tools/core": "workspace:*",
-        "@dbx-tools/model": "workspace:*",
-        "@dbx-tools/shared-core": "workspace:*",
-        "@dbx-tools/shared-model": "workspace:*",
-        "ai": "catalog:",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@opencode/ai": "catalog:",
-        "@opencode/plugin": "catalog:",
-        "@opencode/schema": "catalog:",
-        "@types/node": "catalog:",
-        "typescript": "^5.9.3",
-        "vitest": "catalog:",
-      },
-      "peerDependencies": {
-        "@opencode/ai": "catalog:",
-        "@opencode/plugin": "catalog:",
-        "@opencode/schema": "catalog:",
-      },
-      "optionalPeers": [
-        "@opencode/ai",
-        "@opencode/plugin",
-        "@opencode/schema",
-      ],
-    },
     "packages/js/node/core": {
       "name": "@dbx-tools/core",
       "version": "0.11.61",
@@ -835,6 +801,60 @@
       },
       "devDependencies": {
         "@types/json-schema": "catalog:",
+        "@types/node": "catalog:",
+        "typescript": "^5.9.3",
+        "vitest": "catalog:",
+      },
+    },
+    "packages/js/node/opencode": {
+      "name": "@dbx-tools/opencode",
+      "version": "0.11.61",
+      "dependencies": {
+        "@dbx-tools/core": "workspace:*",
+        "@dbx-tools/opencode-ai-decide": "workspace:*",
+        "@dbx-tools/opencode-model-provider": "workspace:*",
+        "@dbx-tools/shared-core": "workspace:*",
+        "jsonc-parser": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/node": "catalog:",
+        "typescript": "^5.9.3",
+      },
+    },
+    "packages/js/node/opencode-ai-decide": {
+      "name": "@dbx-tools/opencode-ai-decide",
+      "version": "0.11.61",
+      "dependencies": {
+        "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/core": "workspace:*",
+        "@dbx-tools/model": "workspace:*",
+        "@dbx-tools/shared-core": "workspace:*",
+        "@dbx-tools/shared-model": "workspace:*",
+        "@opencode/ai": "catalog:",
+        "@opencode/plugin": "catalog:",
+        "ai": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/node": "catalog:",
+        "typescript": "^5.9.3",
+        "vitest": "catalog:",
+      },
+    },
+    "packages/js/node/opencode-model-provider": {
+      "name": "@dbx-tools/opencode-model-provider",
+      "version": "0.11.61",
+      "dependencies": {
+        "@dbx-tools/auth": "workspace:*",
+        "@dbx-tools/core": "workspace:*",
+        "@dbx-tools/model": "workspace:*",
+        "@dbx-tools/shared-core": "workspace:*",
+        "@dbx-tools/shared-model": "workspace:*",
+        "@opencode/plugin": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
         "@types/node": "catalog:",
         "typescript": "^5.9.3",
         "vitest": "catalog:",
@@ -1645,8 +1665,6 @@
 
     "@dbx-tools/cli-service": ["@dbx-tools/cli-service@workspace:packages/js/cli/service"],
 
-    "@dbx-tools/code": ["@dbx-tools/code@workspace:packages/js/node/code"],
-
     "@dbx-tools/core": ["@dbx-tools/core@workspace:packages/js/node/core"],
 
     "@dbx-tools/databricks": ["@dbx-tools/databricks@workspace:packages/js/node/databricks"],
@@ -1672,6 +1690,12 @@
     "@dbx-tools/model": ["@dbx-tools/model@workspace:packages/js/node/model"],
 
     "@dbx-tools/model-protocol": ["@dbx-tools/model-protocol@workspace:packages/js/node/model-protocol"],
+
+    "@dbx-tools/opencode": ["@dbx-tools/opencode@workspace:packages/js/node/opencode"],
+
+    "@dbx-tools/opencode-ai-decide": ["@dbx-tools/opencode-ai-decide@workspace:packages/js/node/opencode-ai-decide"],
+
+    "@dbx-tools/opencode-model-provider": ["@dbx-tools/opencode-model-provider@workspace:packages/js/node/opencode-model-provider"],
 
     "@dbx-tools/path": ["@dbx-tools/path@workspace:packages/js/node/path"],
 

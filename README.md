@@ -258,18 +258,21 @@ when the protocol routes belong inside a Databricks App.
 
 ### Run native OpenCode with Databricks routing
 
-The CLI runs pinned OpenCode through `bun x`, so Bun acquires it only when the
-command is used and reuses its native package cache.
+The CLI installs or updates the supported OpenCode CLI globally, then upserts
+the independent Databricks model-provider and AI Decide plugins in the global
+OpenCode configuration.
 
 ```bash
 dbx code --profile MY-PROFILE
 dbx code --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
 ```
 
-The provider exposes compatible real workspace models plus Auto, Prophet,
-Elite, Jackal, and Grunt routing selectors. OpenCode retains its native tools,
-MCPs, permissions, history, subagents, and compaction. See
-[@dbx-tools/code](packages/js/node/code) for routing and authentication details.
+The model-provider plugin exposes compatible real workspace models. The
+separate AI Decide plugin adds Auto, Prophet, Elite, Jackal, and Grunt. OpenCode
+retains its native tools, MCPs, permissions, history, subagents, and compaction.
+See [@dbx-tools/opencode](packages/js/node/opencode),
+[@dbx-tools/opencode-model-provider](packages/js/node/opencode-model-provider),
+and [@dbx-tools/opencode-ai-decide](packages/js/node/opencode-ai-decide).
 
 ### Resolve Databricks authentication for local tools
 
@@ -341,7 +344,7 @@ Browser code can consume the same validated shape through
 | Per-user Lakebox workloads                | [@dbx-tools/lakebox](packages/js/node/lakebox), [@dbx-tools/appkit-lakebox](packages/js/node/appkit-lakebox), [@dbx-tools/shared-lakebox](packages/js/shared/lakebox), [@dbx-tools/ui-lakebox](packages/js/ui/lakebox)                                       |
 | Workspace model discovery and policy      | [@dbx-tools/model](packages/js/node/model), [@dbx-tools/model-protocol](packages/js/node/model-protocol), [@dbx-tools/shared-model](packages/js/shared/model)                                                                                                |
 | Model protocol gateway                    | [@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway), [@dbx-tools/shared-model-gateway](packages/js/shared/model-gateway), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                   |
-| Native OpenCode with AI Decide routing    | [@dbx-tools/code](packages/js/node/code), [@dbx-tools/model](packages/js/node/model), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                                                                            |
+| Native OpenCode with AI Decide routing    | [@dbx-tools/opencode](packages/js/node/opencode), [@dbx-tools/opencode-model-provider](packages/js/node/opencode-model-provider), [@dbx-tools/opencode-ai-decide](packages/js/node/opencode-ai-decide), [@dbx-tools/cli](packages/js/cli/dbx-tools)          |
 | Databricks authentication                 | [@dbx-tools/auth](packages/js/node/auth), [@dbx-tools/shared-auth](packages/js/shared/auth), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                                                                     |
 | Durable memory and Graphiti               | [@dbx-tools/appkit-memory](packages/js/node/appkit-memory), [dbx-tools-graphiti](packages/py/graphiti)                                                                                                                                                       |
 | AI Search and Lakebase full-text search   | [@dbx-tools/search](packages/js/node/search), [@dbx-tools/shared-search](packages/js/shared/search), [@dbx-tools/ui](packages/js/ui/appkit)                                                                                                                  |

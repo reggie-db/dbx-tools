@@ -23,15 +23,12 @@ Set `LOG_LEVEL=debug` when rerunning a command to include a cleaned stack trace.
 
 ## Run native OpenCode
 
-`dbx code` runs the pinned native OpenCode CLI with Databricks workspace models
-and shared AI Decide routing. The CLI includes `@dbx-tools/code` and passes that
-installed plugin to OpenCode through a local path. The launcher uses `bun x`
-with the configured corporate package registry, so Bun acquires only the pinned
-OpenCode runtime when needed and reuses its native package cache. Each launch
-uses OpenCode's native standalone mode so its private server receives the
-Databricks plugin configuration without attaching to another OpenCode client's
-background service. Pass `--no-standalone` before the native OpenCode arguments
-to use its background service explicitly.
+`dbx code` installs or updates the supported native OpenCode CLI globally and
+upserts two independently installable plugins in the global OpenCode config:
+`@dbx-tools/opencode-model-provider` and
+`@dbx-tools/opencode-ai-decide`. Each launch uses OpenCode's standalone mode by
+default. Pass `--no-standalone` before native OpenCode arguments to use its
+background service explicitly.
 
 ```sh
 dbx code --profile MY-PROFILE
@@ -39,13 +36,14 @@ dbx code --profile MY-PROFILE -- run --model databricks/auto "Review this reposi
 dbx code --profile PRIMARY --profile SECOND
 ```
 
-Repeat `--profile` to give HTTP 429 fallback profiles in order. The first
-profile authenticates, and each later profile serves the same model after the
-previous one is rate limited, including the model chosen by AI Decide.
+One profile exposes `databricks/<model>`. Repeated `--profile` values expose
+profile-scoped IDs such as `databricks/primary/<model>` and
+`databricks/second/<model>`. AI Decide can route among those explicit choices
+using recent calls, failures, status codes, and failure timestamps.
 
-The Databricks provider includes compatible real GPT and Claude models plus
-Auto, Prophet, Elite, Jackal, and Grunt selectors. Explicit real models bypass
-AI Decide. The virtual selectors choose among workspace-accessible models while
+The provider plugin includes compatible real GPT and Claude models. The AI
+Decide plugin adds Auto, Prophet, Elite, Jackal, and Grunt under `databricks`.
+Explicit real models bypass AI Decide. The virtual selectors choose among workspace-accessible models while
 OpenCode retains its native tools, MCPs, instructions, permissions, history,
 subagents, and compaction. The launcher enables OpenCode's native free-model
 filter so bundled free models do not appear beside the Databricks catalog.
@@ -53,14 +51,14 @@ filter so bundled free models do not appear beside the Databricks catalog.
 The interactive command defaults to `databricks/auto` and keeps OpenCode's
 native model picker. Arguments after `--` pass unchanged to OpenCode, including
 `run --model` for a one-shot prompt.
-The launcher preserves the working directory, terminal streams, signals,
-cancellation, and exit status. It merges the installed plugin into existing
-`OPENCODE_CONFIG_CONTENT` while preserving other configuration and plugin
-entries. Shared profile and config-file options pass directly to
-`@dbx-tools/auth` inside the plugin. The launcher does not run `dbx auth`.
+The launcher preserves the working directory, terminal streams, signals, and
+exit status. Its JSONC-aware config upsert preserves unrelated global settings
+and plugin entries. Shared profile and config-file options pass directly to
+`@dbx-tools/auth` inside both plugins. The launcher does not run `dbx auth`.
 
-See [@dbx-tools/code](../../node/code) for selector behavior, routing
-configuration, authentication, and the native plugin boundary.
+See [@dbx-tools/opencode](../../node/opencode),
+[@dbx-tools/opencode-model-provider](../../node/opencode-model-provider), and
+[@dbx-tools/opencode-ai-decide](../../node/opencode-ai-decide).
 
 ## Export a brand package
 
@@ -375,12 +373,12 @@ dbx code [options] [codeArgs...]
 
 #### Options
 
-| Option                      | Description                                                                                                                                             |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-p, --profile <value>`     | Databricks CLI profiles in order: the first authenticates and each later profile serves the same model after HTTP 429. (env: DATABRICKS_CONFIG_PROFILE) |
-| `-c, --config-file <value>` | Databricks CLI config file. (env: DATABRICKS_CONFIG_FILE)                                                                                               |
-| `--standalone`              | Run with OpenCode's private server instead of its background service. (default: true, env: CODE_STANDALONE)                                             |
-| `--no-standalone`           | Disable run with opencode's private server instead of its background service.                                                                           |
+| Option                      | Description                                                                                                 |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `-c, --config-file <value>` | Databricks CLI config file. (env: DATABRICKS_CONFIG_FILE)                                                   |
+| `-p, --profile <value>`     | Databricks CLI profiles exposed as profile-scoped Databricks models. (env: DATABRICKS_CONFIG_PROFILE)       |
+| `--standalone`              | Run with OpenCode's private server instead of its background service. (default: true, env: CODE_STANDALONE) |
+| `--no-standalone`           | Disable run with opencode's private server instead of its background service.                               |
 
 ### `dbx dev`
 

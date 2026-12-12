@@ -1,0 +1,51 @@
+/** Configuration for the native OpenCode AI Decide plugin. */
+
+import { DatabricksAuthOptionsSchema } from "@dbx-tools/auth";
+import { configUtils } from "@dbx-tools/core";
+import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
+import { z } from "zod";
+
+export const AiDecideRoutingModeSchema = z
+  .enum(["adaptive", "turn", "session", "step"])
+  .default("adaptive")
+  .meta({ env: "DATABRICKS_ROUTING_MODE" })
+  .describe("How often primary OpenCode requests reconsider their model.");
+
+export type AiDecideRoutingMode = z.infer<typeof AiDecideRoutingModeSchema>;
+
+export const OpenCodeAiDecideConfigSchema = DatabricksAuthOptionsSchema.pick({
+  host: true,
+  accessToken: true,
+  configFile: true,
+})
+  .extend({
+    profiles: z
+      .array(DatabricksOptionsSchema.shape.profile.unwrap())
+      .optional()
+      .meta({ env: "DATABRICKS_PROFILES" })
+      .describe("Databricks CLI profiles; the first authenticates AI Decide requests."),
+    routingMode: AiDecideRoutingModeSchema,
+    routingTimeoutMs: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(10_000)
+      .meta({ env: "DATABRICKS_ROUTING_TIMEOUT_MS" })
+      .describe("AI Decide timeout in milliseconds."),
+  })
+  .strict()
+  .describe("Native OpenCode AI Decide plugin options.");
+
+export type OpenCodeAiDecideConfig = z.output<typeof OpenCodeAiDecideConfigSchema>;
+
+/** Resolve AI Decide plugin options through their owning schema. */
+export function resolveOpenCodeAiDecideConfig(options: unknown): OpenCodeAiDecideConfig {
+  const explicit =
+    options && typeof options === "object" && !Array.isArray(options)
+      ? (options as z.input<typeof OpenCodeAiDecideConfigSchema>)
+      : undefined;
+  return configUtils.resolveOpts(OpenCodeAiDecideConfigSchema, explicit, {
+    scope: [],
+    prefix: undefined,
+  });
+}

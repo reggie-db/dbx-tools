@@ -1,9 +1,10 @@
 ---
-updated_date: '2026-12-11T23:04:06Z'
+superseded_by: decision-2
+updated_date: '2026-12-12T10:26:45Z'
 id: decision-1
 title: Share AI Decide routing and ship a lazy native OpenCode capability
 date: '2026-12-11T22:58:20Z'
-status: accepted
+status: superseded
 ---
 ## Context
 

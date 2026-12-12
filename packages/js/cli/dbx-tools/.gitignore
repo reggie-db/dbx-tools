@@ -34,4 +34,3 @@ jspm_packages/
 !/src/
 /lib
 /dist/
-!/src/code/version.ts

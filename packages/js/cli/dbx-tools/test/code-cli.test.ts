@@ -18,7 +18,7 @@ describe("dbx code CLI", () => {
       await readFile(new URL("../package.json", import.meta.url), "utf8"),
     ) as { dependencies?: Record<string, string> };
 
-    assert.equal(manifest.dependencies?.["@dbx-tools/code"], "workspace:*");
+    assert.equal(manifest.dependencies?.["@dbx-tools/opencode"], "workspace:*");
     assert.equal(manifest.dependencies?.["@opencode/cli"], undefined);
   });
 
@@ -69,7 +69,7 @@ describe("dbx code CLI", () => {
     assert.deepEqual(exitCodes, []);
   });
 
-  it("collects repeated profiles in order for rate-limit fallback", async () => {
+  it("collects repeated profiles in order for profile-scoped models", async () => {
     const calls: Array<{ options: unknown }> = [];
     await buildProgram("dbx code", {
       async run(input) {

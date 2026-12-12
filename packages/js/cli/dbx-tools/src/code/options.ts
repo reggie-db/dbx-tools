@@ -4,29 +4,20 @@
  * @module
  */
 
-import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
-import { ModelGatewayProfilesSchema } from "@dbx-tools/shared-model-gateway";
+import { OpenCodeOptionsSchema } from "@dbx-tools/opencode";
 import { z } from "zod";
 
 /** Wrapper options consumed before the remaining arguments are forwarded to OpenCode. */
-export const CodeCliOptionsSchema = DatabricksOptionsSchema.pick({
-  profile: true,
-  configFile: true,
+export const CodeCliOptionsSchema = OpenCodeOptionsSchema.extend({
+  profile: OpenCodeOptionsSchema.shape.profile.meta({
+    ...(OpenCodeOptionsSchema.shape.profile.meta() ?? {}),
+    flag: true,
+  }),
+  configFile: OpenCodeOptionsSchema.shape.configFile.meta({
+    ...(OpenCodeOptionsSchema.shape.configFile.meta() ?? {}),
+    flag: true,
+  }),
 })
-  .extend({
-    profile: ModelGatewayProfilesSchema.describe(
-      "Databricks CLI profiles in order: the first authenticates and each later profile serves the same model after HTTP 429.",
-    ),
-    configFile: DatabricksOptionsSchema.shape.configFile.meta({
-      ...(DatabricksOptionsSchema.shape.configFile.meta() ?? {}),
-      flag: true,
-    }),
-    standalone: z
-      .boolean()
-      .default(true)
-      .describe("Run with OpenCode's private server instead of its background service.")
-      .meta({ env: "CODE_STANDALONE", short: false }),
-  })
   .strict()
   .describe("Lazy dbx code launcher options.");
 

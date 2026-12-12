@@ -54,10 +54,11 @@ Run the demo with `bun run demo`. Development-loop flags (`--watch-pause`,
 
 Primary ownership:
 
-- `packages/js/shared/*` owns browser-safe contracts; `packages/js/node/*` owns Node and Bun runtime capabilities; `packages/js/ui/*` owns React presentation; `packages/js/cli/dbx-tools/src/*` owns consolidated CLI orchestration.
-- `@dbx-tools/shared-core` owns dependency-free shared utilities, while `@dbx-tools/core` owns host filesystem, process, executable, and configuration utilities.
-- `@dbx-tools/auth` owns credential resolution and lifecycle. `@dbx-tools/auth-fetch` owns applying credentials to outbound Databricks requests (`fetchWorkspace`, upstream classification, profile matching, the URL-routing `createDatabricksFetch`, and its request handler), and `@dbx-tools/auth-fetch/server` owns the local proxy server. Keep `@dbx-tools/auth` free of peer dependencies so every consumer installs cleanly with npm. Capability packages own their workspace clients and build them on `@dbx-tools/auth-fetch`.
+- `packages/js/shared/*` owns browser contracts; `packages/js/node/*` owns host runtimes; `packages/js/ui/*` owns React; `packages/js/cli/dbx-tools/src/*` owns CLI orchestration.
+- `@dbx-tools/shared-core` owns dependency-free utilities; `@dbx-tools/core` owns host filesystems, processes, executables, and configuration.
+- `@dbx-tools/auth` owns credential resolution and lifecycle without peer dependencies. `@dbx-tools/auth-fetch` owns outbound workspace credential application (`fetchWorkspace`, upstream classification, profile matching, `createDatabricksFetch`, and its request handler); `/server` owns the local proxy. Capability packages own workspace clients built on `@dbx-tools/auth-fetch`.
 - `@dbx-tools/model`, `@dbx-tools/model-protocol`, and `@dbx-tools/appkit-model-gateway` own model discovery and policy, AI SDK protocol translation, and gateway transports respectively.
+- `@dbx-tools/opencode-model-provider` owns Databricks discovery, profile-scoped models, auth, and direct Unified Responses. `@dbx-tools/opencode-ai-decide` owns native selectors over registered models. `@dbx-tools/opencode` owns CLI installation, global config, and launch; future plugins remain separate.
 - `@dbx-tools/cli-args` owns Commander binding from schemas. `@dbx-tools/cli-service` owns current-user service installation and lifecycle.
 - `@dbx-tools/lakebase`, `@dbx-tools/postgres`, `@dbx-tools/tunnel`, and `@dbx-tools/auth-gate` own their reusable runtime capabilities. Their CLI commands live under `packages/js/cli/dbx-tools/src/`.
 - `@dbx-tools/appkit-*` packages own AppKit plugins. Shared route and client contracts remain in their matching `packages/js/shared/*` package, and reusable React controls remain in `packages/js/ui/*`.
@@ -66,9 +67,8 @@ Primary ownership:
 - `@dbx-tools/lakebox` owns Lakebox REST and SSH transport. `@dbx-tools/appkit-lakebox` owns application identity, service orchestration, and the controller at `packages/js/node/appkit-lakebox/scripts/lakebox-service.py`.
 - `packages/py/graphiti` owns the FastAPI Graphiti composition and generated PythonMonkey bindings. `packages/py/node-runtime` owns the shared PythonMonkey compatibility runtime.
 
-Keep lifecycle, concurrency, security, and transport invariants in the source
-module that implements them and in its tests. Do not copy implementation
-details into this repository-wide ownership index.
+Keep lifecycle, concurrency, security, and transport invariants in their source
+modules and tests, not this ownership index.
 
 Keep development shutdown and process-tree signaling in `@dbx-tools/core`.
 Repeated interrupts must not bypass cleanup. Do not recover development

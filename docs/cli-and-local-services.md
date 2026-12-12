@@ -31,21 +31,22 @@ selection, listener settings, and connection URL formatting.
 ## Run agent development workflows
 
 Run native OpenCode with Databricks models and AI Decide routing through
-`dbx code`. The CLI supplies its installed plugin through a local path. The
-launcher uses `bun x` with the configured corporate package registry, and Bun
-reuses its native package cache after acquiring the pinned OpenCode runtime.
+`dbx code`. The launcher installs or updates the supported OpenCode CLI
+globally, then upserts the independently installable Databricks model-provider
+and AI Decide plugins in the global OpenCode configuration.
 Interactive sessions default to `databricks/auto`. OpenCode's native standalone
 mode gives each launch its own server and plugin configuration. Existing
 OpenCode arguments, configuration, tools, MCPs, instructions, permissions,
 history, subagents, and compaction remain native. Pass `--no-standalone` before
 native OpenCode arguments when an existing background service is intentional.
 
-The Databricks provider exposes compatible real models and the Auto, Prophet,
-Elite, Jackal, and Grunt selectors. Real models bypass AI Decide. OpenCode's
-native free-model filter removes its bundled free models without reducing the
-Databricks catalog. The [@dbx-tools/code guide](../packages/js/node/code/README.md)
-describes routing, authentication, native package caching, and the early
-model-resolution context limit.
+The provider plugin exposes compatible real models. One profile uses
+`databricks/<model>`; multiple profiles use explicit dash-cased model prefixes.
+The separate AI Decide plugin adds Auto, Prophet, Elite, Jackal, and Grunt and
+routes among active registered models using recent outcome evidence. See the
+[@dbx-tools/opencode guide](../packages/js/node/opencode/README.md),
+[@dbx-tools/opencode-model-provider guide](../packages/js/node/opencode-model-provider/README.md),
+and [@dbx-tools/opencode-ai-decide guide](../packages/js/node/opencode-ai-decide/README.md).
 
 Run Genie Code with dbx-tools model discovery and authentication. Arguments
 that the wrapper does not own are forwarded to Genie Code. The CLI

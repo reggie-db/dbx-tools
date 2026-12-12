@@ -194,22 +194,12 @@ export const NODE_PACKAGE_SPECS = [
     devCatalogDeps: ["@types/json-schema", "vitest"],
   },
   {
-    identifier: "code",
+    identifier: "opencode-model-provider",
     tag: "node",
-    description:
-      "Native OpenCode integration with Databricks Unified Responses and shared AI Decide routing",
-    workspaceDeps: [
-      "appkit-model-gateway",
-      "auth",
-      "auth-fetch",
-      "core",
-      "model",
-      "shared-core",
-      "shared-model",
-    ],
-    catalogDeps: ["ai", "zod"],
-    devCatalogDeps: ["@opencode/ai", "@opencode/plugin", "@opencode/schema", "vitest"],
-    optionalCatalogPeers: ["@opencode/ai", "@opencode/plugin", "@opencode/schema"],
+    description: "Native OpenCode provider for Databricks workspace models",
+    workspaceDeps: ["auth", "core", "model", "shared-core", "shared-model"],
+    catalogDeps: ["@opencode/plugin", "zod"],
+    devCatalogDeps: ["vitest"],
     exports: {
       "./api": "./index.ts",
       "./plugin": "./src/plugin.ts",
@@ -223,11 +213,39 @@ export const NODE_PACKAGE_SPECS = [
       });
       project.package.addField("main", "src/plugin.ts");
       project.package.addField("types", "src/plugin.ts");
+    },
+  },
+  {
+    identifier: "opencode-ai-decide",
+    tag: "node",
+    description: "Native OpenCode AI Decide selectors for Databricks models",
+    workspaceDeps: ["auth", "core", "model", "shared-core", "shared-model"],
+    catalogDeps: ["@opencode/ai", "@opencode/plugin", "ai", "zod"],
+    devCatalogDeps: ["vitest"],
+    exports: { "./api": "./index.ts", "./plugin": "./src/plugin.ts" },
+    configure: (project) => {
+      projectJs.applyExports(project, {
+        ".": "./src/plugin.ts",
+        "./api": "./index.ts",
+        "./plugin": "./src/plugin.ts",
+        "./package.json": "./package.json",
+      });
+      project.package.addField("main", "src/plugin.ts");
+      project.package.addField("types", "src/plugin.ts");
+    },
+  },
+  {
+    identifier: "opencode",
+    tag: "node",
+    description: "OpenCode installation and dbx-tools plugin configuration",
+    workspaceDeps: ["core", "opencode-ai-decide", "opencode-model-provider", "shared-core"],
+    catalogDeps: ["jsonc-parser", "zod"],
+    configure: (project) => {
       new TextFile(project, "src/version.ts", {
         marker: true,
         readonly: true,
         lines: [
-          "/** OpenCode version supported by this native plugin. */",
+          "/** OpenCode version installed by dbx-tools. */",
           `export const OPENCODE_VERSION = ${JSON.stringify(OPENCODE_VERSION)};`,
         ],
       });

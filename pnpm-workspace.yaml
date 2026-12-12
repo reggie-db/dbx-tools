@@ -18,7 +18,6 @@ packages:
   - packages/js/node/auth-fetch
   - packages/js/node/auth-gate
   - packages/js/node/cache
-  - packages/js/node/code
   - packages/js/node/core
   - packages/js/node/databricks
   - packages/js/node/databricks-zerobus
@@ -30,6 +29,9 @@ packages:
   - packages/js/node/lakebox
   - packages/js/node/model
   - packages/js/node/model-protocol
+  - packages/js/node/opencode
+  - packages/js/node/opencode-ai-decide
+  - packages/js/node/opencode-model-provider
   - packages/js/node/path
   - packages/js/node/postgres
   - packages/js/node/search
