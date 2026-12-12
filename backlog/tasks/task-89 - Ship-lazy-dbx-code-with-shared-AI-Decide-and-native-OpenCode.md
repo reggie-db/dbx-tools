@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-12T07:17:09Z'
+updated_date: '2026-12-12T07:27:21Z'
 labels:
   - backend
   - infrastructure
@@ -78,4 +78,10 @@ Post-release validation found that dbx code injected @dbx-tools/code@0.11.60 cor
 Progress checkpoint 2026-12-12: focused compilation and tests pass for @dbx-tools/code and @dbx-tools/cli, including 17 code-package tests and 11 changed CLI tests. Projen synthesis moved OpenCode packages to development dependencies plus optional peers, made @dbx-tools/code a normal @dbx-tools/cli dependency, and configured the launcher to inject the installed plugin by absolute path. The saved Routerly provider remains removed from the user OpenCode configuration. Release workflow 48944661627 has published Node and Python packages and deployed documentation; publication verification is still running. Remaining work is formatting, package inspection and fresh-install validation, then a patch release and global runtime verification.
 
 Validation checkpoint 2026-12-12: formatting, focused ESLint, TypeScript compilation, 27 OpenCode/CLI tests, 10 package-policy tests, frozen Bun install, lockfile policy, version check, source documentation checks, README checks, and generated Markdown link checks pass. Release-packed @dbx-tools/code JavaScript contains no runtime @opencode imports; the archive materializes OpenCode packages only as optional peers and @dbx-tools/cli materializes @dbx-tools/code at the same exact version. A live workspace launch loaded the plugin by absolute local path, listed 29 real Databricks models plus the five selectors with Routerly absent, and completed a databricks/auto request through databricks-gpt-6-luna with the expected response. A fully cold corporate-registry install remains blocked by unrelated missing negotiator ~0.6.5 and AWS SDK 3.1057.0 versions elsewhere in the broader published dependency graph; the successful user global install and live workspace path both use the existing configured Bun cache.
+
+Progress checkpoint 2026-12-12: v0.11.61 release is running from the isolated clean clone at /private/tmp/dbx-tools-task89-release. The full validation suite is still in progress after the prior focused validation and live Databricks Auto request passed. The primary checkout remains unchanged except for another agent's untracked TASK-91 record, which is intentionally excluded from TASK-89 commits. The global Backlog skill is also being updated so active task records and supporting Backlog documents or decisions for the same work are included in scoped implementation commits while unrelated agents' Backlog records remain untouched.
+
+Release retry checkpoint 2026-12-12: the first v0.11.61 release attempt completed unit, integration, Python, formatting, documentation, and generated-source checks, then stopped before commit or publication because the repository-wide ESLint lane reported one import-order warning in packages/js/node/appkit-model-gateway/src/gateway.ts. Moved the AI SDK type-only import into the configured external import order. The release will be retried from a fresh clean clone after focused lint and formatting validation.
+
+Release preflight checkpoint 2026-12-12: Projen now generates a release:preflight task that runs repository-wide ESLint, format:check, and the package README policy before release preparation changes generated versions. The full test validation remains after the version bump. The generated preflight passed, including the corrected gateway import order. This keeps synthesis focused on generation while moving source-quality failures ahead of release mutation.
 <!-- SECTION:NOTES:END -->

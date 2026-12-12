@@ -52,6 +52,7 @@
     "python-node-runtime": "projen python-node-runtime",
     "python-node-runtime:check": "projen python-node-runtime:check",
     "release": "projen release",
+    "release:preflight": "projen release:preflight",
     "shared-core:usage": "projen shared-core:usage",
     "start": "projen start",
     "sync": "projen sync",

@@ -12,7 +12,6 @@ import {
 } from "@dbx-tools/model";
 import { gatewayDecode } from "@dbx-tools/model-protocol";
 import { isRecord, log } from "@dbx-tools/shared-core";
-import type { ModelMessage } from "ai";
 import {
   AiDecideObjectiveSchema,
   type AiDecideObservation,
@@ -59,6 +58,7 @@ import {
   rateLimitFallbackModelAliases,
   RateLimitFallbackRulesSchema,
 } from "@dbx-tools/shared-model-gateway";
+import type { ModelMessage } from "ai";
 import { z } from "zod";
 
 import { observeGatewayUsage } from "./_usage.ts";

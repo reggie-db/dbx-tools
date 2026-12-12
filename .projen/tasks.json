@@ -1669,7 +1669,7 @@
       "description": "Run bump, commit it, and push an annotated release tag",
       "steps": [
         {
-          "spawn": "docs:check-readme-policy"
+          "spawn": "release:preflight"
         },
         {
           "execArgs": [
@@ -1685,6 +1685,21 @@
             "test"
           ],
           "receiveArgs": true
+        }
+      ]
+    },
+    "release:preflight": {
+      "name": "release:preflight",
+      "description": "Run fast source checks before release preparation changes generated versions",
+      "steps": [
+        {
+          "spawn": "eslint"
+        },
+        {
+          "spawn": "format:check"
+        },
+        {
+          "spawn": "docs:check-readme-policy"
         }
       ]
     },

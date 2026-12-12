@@ -10,7 +10,15 @@ export function configureTasks(root: projectJs.DBXToolsNodeProject): void {
     description: "Check package README policies without generating or building documentation",
     exec: "bun test --no-orphans --isolate --timeout=0 docs/scripts/repository-docs.test.mjs",
   });
-  root.tasks.tryFind("release")?.prependSpawn(readmePolicy);
+  const releasePreflight = root.addTask("release:preflight", {
+    description: "Run fast source checks before release preparation changes generated versions",
+  });
+  for (const taskName of ["eslint", "format:check"]) {
+    const task = root.tasks.tryFind(taskName);
+    if (task) releasePreflight.spawn(task);
+  }
+  releasePreflight.spawn(readmePolicy);
+  root.tasks.tryFind("release")?.prependSpawn(releasePreflight);
 
   const sourceDocs = root.addTask("docs:check-source", {
     description: "Reject new undocumented public TypeScript exports",

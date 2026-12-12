@@ -102,8 +102,8 @@ const root = new projectJs.DBXToolsNodeProject({
 root.rootTsconfig?.config?.addInclude("projenrc/**/*.ts");
 root.rootTsconfig?.config?.addInclude("scripts/chat-trace-probe*.ts");
 applyPackageSpecs(root, PACKAGE_SPECS);
-configureTasks(root);
 configureLint(root);
+configureTasks(root);
 configureRepository(root);
 configurePython(root);
 
