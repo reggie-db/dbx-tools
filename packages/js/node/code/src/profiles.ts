@@ -20,7 +20,11 @@ export interface CodeProfile extends FallbackProfile {
 export interface CodeProfilePool {
   readonly profiles: readonly CodeProfile[];
   /** Send the request for one real model service through the first profile that accepts it. */
-  send(request: Request, model: string): Promise<Response>;
+  send(
+    request: Request,
+    model: string,
+    onResponse?: (response: Response) => void,
+  ): Promise<Response>;
 }
 
 /** Inputs for the profile pool. */
@@ -74,14 +78,14 @@ export async function createCodeProfilePool(
   });
   return {
     profiles,
-    async send(request, model) {
+    async send(request, model, onResponse) {
       const url = new URL(request.url);
       const body = request.body ? await request.clone().arrayBuffer() : undefined;
       const result = await fallback.requestAvailable(
         model,
         request.signal,
-        (profile) =>
-          fetchWorkspace(
+        async (profile) => {
+          const response = await fetchWorkspace(
             profile.auth,
             `${url.pathname}${url.search}`,
             {
@@ -91,7 +95,10 @@ export async function createCodeProfilePool(
               signal: request.signal,
             },
             { login: false, ...(dependencies.fetch ? { fetcher: dependencies.fetch } : {}) },
-          ),
+          );
+          onResponse?.(response);
+          return response;
+        },
         { profiles },
       );
       if (result.response && result.response.status !== 429) return result.response;

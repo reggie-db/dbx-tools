@@ -29,8 +29,11 @@ describe("OpenCode profile fallback pool", () => {
       "second.example": [new Response("ok", { status: 200 })],
     });
     const pool = await createPool(calls);
+    const statuses: number[] = [];
 
-    const response = await pool.send(nativeRequest(), MODEL);
+    const response = await pool.send(nativeRequest(), MODEL, (attempt) =>
+      statuses.push(attempt.status),
+    );
 
     assert.equal(response.status, 200);
     assert.equal(await response.text(), "ok");
@@ -38,6 +41,7 @@ describe("OpenCode profile fallback pool", () => {
       { host: "primary.example", authorization: "Bearer PRIMARY", body: BODY, path: PATH },
       { host: "second.example", authorization: "Bearer SECOND", body: BODY, path: PATH },
     ]);
+    assert.deepEqual(statuses, [429, 200]);
   });
 
   it("cycles every configured profile in order", async () => {

@@ -208,6 +208,18 @@ describe("native OpenCode plugin", () => {
     assert.equal(event.response, undefined);
     assert.equal(event.request.headers.get("authorization"), "Bearer fresh");
     assert.equal(createAuthClient.mock.calls.length, 1);
+    await runtime.hook("http.response")({
+      ...event,
+      response: new Response("limited", { status: 429 }),
+    } as never);
+    runtime.contexts.set("session", [user("user-1", "Try another model.")]);
+    await runtime.hook("experimental.model.resolve")(resolveEvent("auto") as never);
+    const selection = selectWithAiDecide.mock.calls[0]?.[0] as SelectWithAiDecideInput;
+    assert.equal(selection.candidates[0]?.recentActivity?.windowSeconds, 300);
+    assert.equal(selection.candidates[0]?.recentActivity?.calls, 1);
+    assert.equal(selection.candidates[0]?.recentActivity?.failures, 1);
+    assert.deepEqual(selection.candidates[0]?.recentActivity?.httpStatusCounts, { "429": 1 });
+    assert.equal(selection.candidates[0]?.recentActivity?.lastRateLimitSecondsAgo, 0);
     await runtime.cleanup();
   });
 
@@ -242,6 +254,21 @@ describe("native OpenCode plugin", () => {
       assert.deepEqual(hosts, ["workspace.invalid", "second.invalid", "second.invalid"]);
       assert.equal(selectWithAiDecide.mock.calls.length, 1);
       assert.deepEqual(runtime.storage.get("dbx-tools.code/affinity/session"), stored);
+
+      runtime.contexts.set("session", [
+        user("user-1", "Implement the migration."),
+        user("user-2", "Now validate the result."),
+      ]);
+      await runtime.hook("experimental.model.resolve")(resolveEvent("auto") as never);
+      const nextInput = selectWithAiDecide.mock.calls[1]?.[0] as SelectWithAiDecideInput;
+      assert.equal(nextInput.candidates[0]?.recentActivity?.windowSeconds, 300);
+      assert.equal(nextInput.candidates[0]?.recentActivity?.calls, 3);
+      assert.equal(nextInput.candidates[0]?.recentActivity?.failures, 1);
+      assert.deepEqual(nextInput.candidates[0]?.recentActivity?.httpStatusCounts, {
+        "200": 2,
+        "429": 1,
+      });
+      assert.equal(nextInput.candidates[0]?.recentActivity?.lastRateLimitSecondsAgo, 0);
       await runtime.cleanup();
     } finally {
       globalThis.fetch = nativeFetch;

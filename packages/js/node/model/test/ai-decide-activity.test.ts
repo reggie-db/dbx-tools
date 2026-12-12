@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { AiDecideActivityTracker } from "../src/ai-decide-activity.ts";
+
+describe("AiDecideActivityTracker", () => {
+  it("counts calls, failures, and HTTP statuses in the rolling window", () => {
+    let now = 120_000;
+    const tracker = new AiDecideActivityTracker(5 * 60_000, () => now);
+
+    tracker.record("model-a", 200);
+    tracker.record("model-a", 429);
+    tracker.record("model-a", 503);
+    tracker.record("model-b", 200);
+
+    assert.deepEqual(tracker.snapshot("model-a"), {
+      windowSeconds: 300,
+      calls: 3,
+      failures: 2,
+      httpStatusCounts: { "200": 1, "429": 1, "503": 1 },
+      lastFailureAt: "1970-01-01T00:02:00.000Z",
+      lastFailureSecondsAgo: 0,
+      lastRateLimitAt: "1970-01-01T00:02:00.000Z",
+      lastRateLimitSecondsAgo: 0,
+    });
+    assert.deepEqual(tracker.snapshot("model-b"), {
+      windowSeconds: 300,
+      calls: 1,
+      failures: 0,
+      httpStatusCounts: { "200": 1 },
+    });
+
+    now += 6 * 60_000;
+    assert.equal(tracker.snapshot("model-a"), undefined);
+    assert.equal(tracker.snapshot("model-b"), undefined);
+  });
+
+  it("rejects malformed model and status observations", () => {
+    const tracker = new AiDecideActivityTracker();
+    assert.throws(() => tracker.record("", 200), /model identifier/);
+    assert.throws(() => tracker.record("model-a", 99), /HTTP status/);
+  });
+});

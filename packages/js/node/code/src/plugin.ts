@@ -5,7 +5,12 @@
  */
 
 import { createAuthClient } from "@dbx-tools/auth";
-import { createModelClient, selectWithAiDecide, unifiedResponsesBaseUrl } from "@dbx-tools/model";
+import {
+  AiDecideActivityTracker,
+  createModelClient,
+  selectWithAiDecide,
+  unifiedResponsesBaseUrl,
+} from "@dbx-tools/model";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type { Model, Plugin } from "@opencode/plugin";
 
@@ -41,6 +46,7 @@ const codePlugin: Plugin.Plugin = {
       ? workspaceApiUrl(config.responsesBaseUrl, auth.host)
       : unifiedResponsesBaseUrl(auth.host);
     const registrations: Array<{ dispose(): Promise<void> }> = [];
+    const activity = new AiDecideActivityTracker();
     let models: CodeModel[] = [];
 
     try {
@@ -133,6 +139,7 @@ const codePlugin: Plugin.Plugin = {
                 turn,
                 context,
                 affinity,
+                activity,
                 config.routingTimeoutMs,
               );
               pending.set(key, task);
@@ -185,10 +192,26 @@ const codePlugin: Plugin.Plugin = {
             }
             await validateResponsesRequest(event.request, baseUrl, model.service);
             if (profilePool) {
-              event.response = await profilePool.send(event.request, model.service);
+              event.response = await profilePool.send(event.request, model.service, (response) =>
+                activity.record(model.endpoint.name, response.status),
+              );
               return;
             }
             replaceRequestAuth(event.request.headers, await auth.headers({ login: false }));
+          },
+          { providerID: CODE_PROVIDER_ID },
+        ),
+      );
+      registrations.push(
+        await ctx.session.hook(
+          "http.response",
+          async (event) => {
+            if (profilePool) return;
+            const model = codeModel(models, event.model.id);
+            if (!model) {
+              throw new Error("Databricks response model is outside the current registry.");
+            }
+            activity.record(model.endpoint.name, event.response.status);
           },
           { providerID: CODE_PROVIDER_ID },
         ),
@@ -215,6 +238,7 @@ async function selectAffinity(
   turn: string,
   messages: Parameters<typeof openCodeSessionRoutingMessages>[0],
   affinity: CodeAffinity | undefined,
+  activity: AiDecideActivityTracker,
   timeoutMs: number,
 ): Promise<CodeAffinity> {
   const objective = selectorObjective(selector);
@@ -225,13 +249,17 @@ async function selectAffinity(
       routingMessages: openCodeSessionRoutingMessages(messages),
       ...(affinity ? { currentModel: affinity.model } : {}),
     },
-    candidates: models.map(({ endpoint }) => ({
-      endpoint,
-      route: {
-        id: CODE_PROVIDER_ID,
-        description: "Direct Databricks Unified Responses through OpenCode",
-      },
-    })),
+    candidates: models.map(({ endpoint }) => {
+      const recentActivity = activity.snapshot(endpoint.name);
+      return {
+        endpoint,
+        route: {
+          id: CODE_PROVIDER_ID,
+          description: "Direct Databricks Unified Responses through OpenCode",
+        },
+        ...(recentActivity ? { recentActivity } : {}),
+      };
+    }),
     objective,
     requirements: { requiresTools: true },
     timeoutMs,

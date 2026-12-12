@@ -73,6 +73,13 @@ Selecting a real model bypasses AI Decide. Virtual selectors retain independent
 session and child-session affinity through tool loops. Adaptive mode reconsiders
 the model at a new persisted user turn.
 
+The plugin keeps bounded process-local activity for each real model. Each new
+AI Decide call receives completed call counts, failure counts, and HTTP status
+counts from the previous five minutes. Profile fallback attempts are counted
+individually, so a recovered 429 remains visible. AI Decide uses this only to
+distribute close choices and avoid temporary failures; it does not lower a
+model's permanent catalog quality or override required capabilities.
+
 Configure routing through plugin options or the corresponding environment
 variables.
 

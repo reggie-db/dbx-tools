@@ -24,6 +24,7 @@ import {
 import { experimental_decide, type ModelMessage } from "ai";
 import { z } from "zod";
 
+import type { AiDecideRecentActivity } from "./ai-decide-activity.ts";
 import { compareVersionTuples, endpointCapabilities, versionTuple } from "./classify.ts";
 import { modelFamily } from "./policy.ts";
 
@@ -297,6 +298,8 @@ export interface AiDecideRouteOption {
 export interface AiDecideCandidate {
   readonly endpoint: ServingEndpointSummary;
   readonly route: AiDecideRouteOption;
+  /** Process-local completed calls in a bounded recent window. */
+  readonly recentActivity?: AiDecideRecentActivity;
 }
 
 /** Hard request requirements applied before the cross-tier shortlist. */
@@ -1087,9 +1090,7 @@ function buildDecisionRequest(
         ? { expected_output_tokens: context.expectedOutputTokens }
         : {}),
     },
-    candidates: candidates.map(({ endpoint, route }) =>
-      candidateState(endpoint, route, context, cloud),
-    ),
+    candidates: candidates.map((candidate) => candidateState(candidate, context, cloud)),
   };
   const choices = new Map<string, SelectionChoice>();
   let index = 0;
@@ -1132,11 +1133,11 @@ function buildDecisionRequest(
 }
 
 function candidateState(
-  endpoint: ServingEndpointSummary,
-  route: AiDecideRouteOption,
+  candidate: AiDecideCandidate,
   context: AiDecideContext,
   cloud: AiDecideSelectionInput["cloud"],
 ): Record<string, unknown> {
+  const { endpoint, route } = candidate;
   const catalog = endpoint.catalog;
   return {
     id: endpoint.name,
@@ -1182,6 +1183,28 @@ function candidateState(
       : {}),
     ...(estimatedTurnCost(catalog, context, cloud) !== Number.POSITIVE_INFINITY
       ? { estimated_turn_cost_usd: estimatedTurnCost(catalog, context, cloud) }
+      : {}),
+    ...(candidate.recentActivity
+      ? {
+          recent_activity: {
+            window_seconds: candidate.recentActivity.windowSeconds,
+            calls: candidate.recentActivity.calls,
+            failures: candidate.recentActivity.failures,
+            http_status_counts: candidate.recentActivity.httpStatusCounts,
+            ...(candidate.recentActivity.lastFailureAt
+              ? {
+                  last_failure_at: candidate.recentActivity.lastFailureAt,
+                  last_failure_seconds_ago: candidate.recentActivity.lastFailureSecondsAgo,
+                }
+              : {}),
+            ...(candidate.recentActivity.lastRateLimitAt
+              ? {
+                  last_rate_limit_at: candidate.recentActivity.lastRateLimitAt,
+                  last_rate_limit_seconds_ago: candidate.recentActivity.lastRateLimitSecondsAgo,
+                }
+              : {}),
+          },
+        }
       : {}),
     route: {
       id: route.id,
@@ -1254,6 +1277,7 @@ function selectionInstructions(objective: AiDecideObjective, currentModel: strin
     "A combination is sufficient only when it can complete the current request correctly within its documented capabilities and limits.",
     "Lower published rank and first-token latency are better. Rank domains, dates, measured latency, price rates, cache rates, and unknown fields must retain their supplied meaning.",
     "Do not invent values for missing metadata. Missing metadata is unknown.",
+    "Recent activity is temporary process-local evidence, not intrinsic model quality. Among otherwise close sufficient choices, distribute calls toward candidates with fewer recent calls. Treat HTTP 429 and server failures as temporary availability signals whose relevance decays with their supplied age; disregard expired or old failures. Prefer a similarly capable healthy candidate during a recent failure, but do not trade away required capability or correctness merely to balance load.",
     currentModel
       ? `The current model is ${currentModel}. Keep affinity unless switching has a meaningful capability, correctness, price, or latency benefit because a switch may lose prompt caches and change behavior.`
       : "No current-model affinity was supplied.",

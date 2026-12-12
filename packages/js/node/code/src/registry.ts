@@ -84,10 +84,7 @@ export function orderedCodeModels(models: readonly CodeModel[]): CodeModel[] {
 
 /** List AI Decide selectors first, followed by catalog-family-ordered models. */
 export function registeredModels(models: readonly CodeModel[]): Model.Info[] {
-  return [
-    ...selectorModels(models),
-    ...orderedCodeModels(models).map(({ info }) => info),
-  ];
+  return [...selectorModels(models), ...orderedCodeModels(models).map(({ info }) => info)];
 }
 
 /** Add the five virtual AI Decide selectors beside the real models. */

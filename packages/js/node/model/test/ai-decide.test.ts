@@ -171,6 +171,60 @@ describe("selectWithAiDecide", () => {
     assert.equal(result.observation.routerMs, 11);
   });
 
+  it("supplies bounded recent model activity as temporary routing evidence", async () => {
+    let captured: AiDecideRequest | undefined;
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Fix the failing test." }] },
+        candidates: [
+          {
+            ...candidate("databricks-busy", "chat-balanced", { publisher: "OpenAI" }),
+            recentActivity: {
+              windowSeconds: 300,
+              calls: 7,
+              failures: 3,
+              httpStatusCounts: { "200": 4, "429": 2, "503": 1 },
+              lastFailureAt: "2026-12-12T09:00:00.000Z",
+              lastFailureSecondsAgo: 15,
+              lastRateLimitAt: "2026-12-12T08:59:30.000Z",
+              lastRateLimitSecondsAgo: 45,
+            },
+          },
+          candidate("databricks-healthy", "chat-fast", { publisher: "Anthropic" }),
+        ],
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          const selected = Object.entries(request.questions.selection!.criteria).find(
+            ([, description]) =>
+              (JSON.parse(description) as { model: string }).model === "databricks-healthy",
+          );
+          assert.ok(selected);
+          return Promise.resolve(responseFor(selected[0]));
+        },
+      },
+    );
+
+    const state = captured?.state[0];
+    assert.equal(state?.type, "json");
+    const data = state?.type === "json" ? (state.data as Record<string, unknown>) : undefined;
+    const candidates = data?.candidates as Array<Record<string, unknown>> | undefined;
+    assert.deepEqual(candidates?.[0]?.recent_activity, {
+      window_seconds: 300,
+      calls: 7,
+      failures: 3,
+      http_status_counts: { "200": 4, "429": 2, "503": 1 },
+      last_failure_at: "2026-12-12T09:00:00.000Z",
+      last_failure_seconds_ago: 15,
+      last_rate_limit_at: "2026-12-12T08:59:30.000Z",
+      last_rate_limit_seconds_ago: 45,
+    });
+    assert.match(captured?.questions.selection?.instructions ?? "", /distribute calls.*HTTP 429/s);
+    assert.ok(captured && aiDecideInputBytes(captured) <= AI_DECIDE_INPUT_BUDGET_BYTES);
+  });
+
   it("enforces the combined UTF-8 budget with multilingual context", async () => {
     let captured: AiDecideRequest | undefined;
     await selectWithAiDecide(

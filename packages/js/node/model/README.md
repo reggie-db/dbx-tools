@@ -201,6 +201,14 @@ shortlist. Candidate descriptions retain available catalog pricing and cache
 rates, dated rankings and latency, capabilities, and separate input, output,
 and context limits. Missing optional metadata remains absent.
 
+Callers can attach an `AiDecideRecentActivity` snapshot to a candidate. The
+process-local `AiDecideActivityTracker` keeps minute buckets for a bounded
+five-minute window and reports completed calls, failures, and counts by HTTP
+status. AI Decide uses this temporary evidence to distribute otherwise close
+choices and avoid recently rate-limited or failing candidates. It does not
+replace capability or correctness requirements and is not durable model
+quality metadata.
+
 Objectives are `automatic`, `maximum`, `advanced`, `fast`, and `economy`. Each
 choice represents a concrete model, a supported reasoning effort when one is
 available, and a caller-owned route. The result includes the validated
@@ -355,10 +363,10 @@ const record = modelCatalogRecordFor(endpoint);
 const limits = modelRateLimitsFor(endpoint);
 const latency = modelLatencyFor(endpoint);
 const rankings = modelRankingsFor(endpoint);
-const estimate = estimateModelTokenPrice(
-  endpoint,
-  { inputTokens: 1_000_000, outputTokens: 500_000 },
-);
+const estimate = estimateModelTokenPrice(endpoint, {
+  inputTokens: 1_000_000,
+  outputTokens: 500_000,
+});
 
 record?.capabilities.responses;
 record?.status;
