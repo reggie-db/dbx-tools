@@ -310,6 +310,110 @@ describe("planToEchartsOption", () => {
     });
     assert.equal((option.title as { textStyle: { fontSize: number } }).textStyle.fontSize, 18);
   });
+
+  const role = (fill: string, foreground = "#FFFFFF") => ({ fill, foreground });
+  const roleBrand = parseBrandContext({
+    colors: {
+      chart: {
+        baseline: "#112233",
+        expected: "#445566",
+        range: "#778899",
+        categorical: [
+          { ...role("#2463EB"), encoding: { marker: "square", line: "dashed", pattern: "dots" } },
+          { ...role("#F69E23", "#1B1B1B"), encoding: { marker: "triangle", pattern: "diagonal" } },
+        ],
+        diverging: {
+          negative: role("#1F4E9E"),
+          neutral: role("#E4E2DD", "#1B3139"),
+          positive: role("#B2402B"),
+        },
+      },
+    },
+  });
+  type Series = {
+    itemStyle?: { color?: string; decal?: { color: string; symbol: string } };
+    label?: { color?: string };
+    symbol?: string;
+    lineStyle?: { type?: string };
+  };
+
+  it("uses declared categorical roles as the cycle with label-on-fill and non-color encodings", () => {
+    const plan: Parameters<typeof planToEchartsOption>[0] = {
+      chartType: "bar",
+      categories: ["a", "b"],
+      series: [
+        { name: "One", data: [1, 2] },
+        { name: "Two", data: [3, 4] },
+        { name: "Three", data: [5, 6] },
+      ],
+    };
+    const bar = planToEchartsOption(plan, "Bars", roleBrand);
+    assert.deepEqual((bar.color as string[]).slice(0, 2), ["#2463EB", "#F69E23"]);
+    const bars = bar.series as Series[];
+    assert.deepEqual(
+      bars.map((series) => [series.itemStyle?.color, series.label?.color]),
+      [
+        ["#2463EB", "#FFFFFF"],
+        ["#F69E23", "#1B1B1B"],
+        ["#2463EB", "#FFFFFF"],
+      ],
+    );
+    assert.equal(bars[0]?.itemStyle?.decal?.symbol, "circle");
+    assert.equal(bars[1]?.itemStyle?.decal?.color, "#1B1B1B");
+
+    const line = planToEchartsOption({ ...plan, chartType: "line" }, "Lines", roleBrand)
+      .series as Series[];
+    assert.equal(line[0]?.symbol, "rect");
+    assert.equal(line[0]?.lineStyle?.type, "dashed");
+    assert.equal(line[0]?.itemStyle?.decal, undefined);
+    assert.equal(line[1]?.symbol, "triangle");
+    assert.equal(line[1]?.lineStyle, undefined);
+  });
+
+  it("keeps legacy chart output unchanged without declared roles", () => {
+    const plan: Parameters<typeof planToEchartsOption>[0] = {
+      chartType: "bar",
+      categories: ["a"],
+      series: [{ name: "One", data: [1] }],
+    };
+    const legacy = planToEchartsOption(
+      plan,
+      "Bars",
+      parseBrandContext({
+        colors: { chart: { baseline: "#112233", expected: "#445566", range: "#778899" } },
+      }),
+    );
+    assert.deepEqual((legacy.series as Series[])[0], {
+      name: "One",
+      type: "bar",
+      data: [1],
+      smooth: false,
+    });
+  });
+
+  it("colors waterfall direction with diverging roles, not status", () => {
+    const option = planToEchartsOption(
+      {
+        chartType: "waterfall",
+        categories: ["start", "rise", "drop"],
+        series: [{ name: "Delta", data: [10, 5, -3] }],
+      },
+      "Bridge",
+      roleBrand,
+    );
+    const [, increase, decrease] = option.series as Series[];
+    assert.deepEqual([increase?.itemStyle?.color, increase?.label?.color], ["#B2402B", "#FFFFFF"]);
+    assert.equal(decrease?.itemStyle?.color, "#1F4E9E");
+    const plain = planToEchartsOption(
+      {
+        chartType: "waterfall",
+        categories: ["start"],
+        series: [{ name: "Delta", data: [10] }],
+      },
+      "Bridge",
+    ).series as Series[];
+    assert.equal(plain[1]?.itemStyle?.color, "#2EB88A");
+  });
 });
 
 /**

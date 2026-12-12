@@ -409,6 +409,15 @@ describe("brand package generation", () => {
 
     assert.equal(generated.brand.assets.logo.light, officialDataUrl);
     assert.notEqual(generated.brand.assets.icon.light, officialDataUrl);
+    assert.deepEqual(generated.brand.assets.icon.availability, {
+      light: {
+        status: "verified",
+        source: research.visualReferences[0]!.images[0]!.url,
+        page: research.visualReferences[0]!.pageUrl,
+      },
+      dark: { status: "absent" },
+    });
+    assert.equal(generated.brand.assets.icon.dark, undefined);
     const selected = await sharp(
       Buffer.from(generated.brand.assets.icon.light.split(",")[1]!, "base64"),
     )
@@ -474,7 +483,7 @@ describe("brand package generation", () => {
         {
           client: unavailableClient,
           synthesize: async () => profile,
-          generateArtwork: async () => undefined,
+          generateArtwork: async () => assert.fail("Verified artwork must not be regenerated"),
           selectIcon: async () => {
             if (outcome === "error") throw new Error("Image understanding unavailable");
             return undefined;
@@ -485,6 +494,55 @@ describe("brand package generation", () => {
       assert.deepEqual(generated.brand.assets, research.assets);
     });
   }
+
+  it("records generated and placeholder artwork only when sources supplied none", async () => {
+    const research: BrandResearch = {
+      answer: "Acme brand evidence.",
+      model: "test-model",
+      sources: [{ url: "https://acme.example/", fetched: true, content: "Acme" }],
+      officialPageUrl: "https://acme.example/",
+      visualReferences: [],
+    };
+    const generatedUrl = "data:image/png;base64,AAAA";
+    const generated = await synthesizeBrandPackage(
+      { name: "Acme", website: "https://acme.example/" },
+      research,
+      {
+        client: unavailableClient,
+        synthesize: async () => profile,
+        generateArtwork: async () => ({
+          logo: { light: generatedUrl },
+          icon: { light: generatedUrl, dark: generatedUrl },
+          favicon: generatedUrl,
+        }),
+      },
+    );
+    assert.deepEqual(generated.brand.assets.logo.availability, {
+      light: { status: "generated" },
+      dark: { status: "absent" },
+    });
+    assert.deepEqual(generated.brand.assets.icon.availability, {
+      light: { status: "generated" },
+      dark: { status: "generated" },
+    });
+
+    const derived = await synthesizeBrandPackage(
+      { name: "Acme", website: "https://acme.example/" },
+      research,
+      {
+        client: unavailableClient,
+        synthesize: async () => profile,
+        generateArtwork: async () => undefined,
+      },
+    );
+    for (const asset of [derived.brand.assets.logo, derived.brand.assets.icon]) {
+      assert.deepEqual(asset.availability, {
+        light: { status: "placeholder" },
+        dark: { status: "absent" },
+      });
+      assert.equal(asset.dark, undefined);
+    }
+  });
 
   it("does not synthesize a brand when neither search nor page evidence is available", async () => {
     let synthesized = false;
@@ -596,6 +654,16 @@ describe("brand package generation", () => {
       assert.equal(metadata.height, height);
       assert.equal(metadata.format, "png");
     }
+    assert.deepEqual(generated.brand.assets.logo.availability, {
+      light: {
+        status: "verified",
+        source: "https://acme.example/logo.svg",
+        page: "https://acme.example/",
+      },
+      dark: { status: "absent" },
+    });
+    assert.equal(generated.brand.assets.icon.availability?.light.status, "verified");
+    assert.equal(generated.brand.assets.logo.dark, undefined);
     assert.equal(generated.brand.links.documentation, "https://acme.example/docs");
     assert.equal(generated.brand.typography.webFont, undefined);
     assert.equal(generated.brand.links.repository, undefined);

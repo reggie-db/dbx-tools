@@ -44,6 +44,53 @@ describe("brand artwork evidence", () => {
     assert.equal(repaired.logo.light, repaired.icon.light);
   });
 
+  it("records repair origin while preserving untouched variants and placement", async () => {
+    const source = await sharp({
+      create: { width: 64, height: 64, channels: 4, background: "#335577" },
+    })
+      .png()
+      .toBuffer();
+    const url = `data:image/png;base64,${source.toString("base64")}`;
+    const dark = dataUrl("dark-icon");
+    const repaired = await repairBrandArtwork(
+      {
+        ...brand,
+        brand: {
+          ...brand.brand,
+          assets: {
+            logo: { light: "https://acme.example/logo.svg" },
+            icon: {
+              light: url,
+              dark,
+              onPrimary: "backed",
+              availability: {
+                light: {
+                  status: "verified",
+                  source: "https://acme.example/icon.png",
+                  page: "https://acme.example/",
+                },
+                dark: { status: "verified", source: "https://acme.example/icon-dark.png" },
+              },
+            },
+            favicon: url,
+          },
+        },
+      },
+      { generateArtwork: async () => assert.fail("A valid mark does not need a model") },
+    );
+    assert.equal(repaired.icon.dark, dark);
+    assert.equal(repaired.icon.onPrimary, "backed");
+    assert.deepEqual(repaired.icon.availability, {
+      light: {
+        status: "repaired",
+        source: "https://acme.example/icon.png",
+        page: "https://acme.example/",
+      },
+      dark: { status: "verified", source: "https://acme.example/icon-dark.png" },
+    });
+    assert.deepEqual(repaired.logo, { light: "https://acme.example/logo.svg" });
+  });
+
   it("asks an image model when the saved icon is unavailable", async () => {
     const replacement = dataUrl("replacement");
     const repaired = await repairBrandArtwork(

@@ -13,6 +13,7 @@ import { generateBrandPackage } from "@dbx-tools/appkit-generator";
 import {
   runWebAssetPageFetch,
   runWebFetch,
+  runWebFontFetch,
   runWebImageFetch,
   createWebSearchRuntime,
   runWebSearch,
@@ -66,11 +67,13 @@ export async function exportBrandFromPrompt(
         fetch: (request, signal) => runWebFetch(request, runtime, signal),
         fetchAssetPage: (request, signal) => runWebAssetPageFetch(request, runtime, signal),
         fetchImage: (request, signal) => runWebImageFetch(request, runtime, signal),
+        fetchFont: (request, signal) => runWebFontFetch(request, runtime, signal),
       },
       workspaceClient,
       ...(options.model ? { model: options.model } : {}),
       maxSources: options.maxSources,
       sourceMaxLength: options.sourceMaxLength,
+      embedFonts: options.embedFonts,
       ...(callbacks.onProgress ? { onProgress: callbacks.onProgress } : {}),
       onResearch(value) {
         research = value;

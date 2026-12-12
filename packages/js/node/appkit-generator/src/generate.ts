@@ -19,7 +19,7 @@ import { z } from "zod";
 import { generateBrandArtwork, type BrandArtworkGenerator } from "./artwork.ts";
 import type { DiscoveredBrandAssets } from "./assets.ts";
 import { normalizeBrandImage } from "./images.ts";
-import { normalizeBrandPalette } from "./palette.ts";
+import { normalizeBrandPalette, unreadableAppearancePairs } from "./palette.ts";
 import {
   researchBrand,
   type BrandProgressReporter,
@@ -50,6 +50,30 @@ const genericFontFamilies = new Set([
 ]);
 
 type BrandWebFont = NonNullable<BrandContext["typography"]["webFont"]>;
+type BrandAssetEvidence = NonNullable<BrandContext["assets"]["icon"]["availability"]>["light"];
+
+/** Record one origin for every present variant of a discovered asset group. */
+function withOrigin(
+  asset: DiscoveredBrandAssets["icon"],
+  light: BrandAssetEvidence,
+): DiscoveredBrandAssets["icon"] {
+  return {
+    ...asset,
+    availability: {
+      light,
+      dark: asset.dark ? { status: light.status } : { status: "absent" },
+    },
+  };
+}
+
+/** Mark artwork from an image-generation step as generated rather than discovered. */
+function generatedAssets(assets: DiscoveredBrandAssets): DiscoveredBrandAssets {
+  return {
+    ...assets,
+    icon: withOrigin(assets.icon, { status: "generated" }),
+    logo: withOrigin(assets.logo, { status: "generated" }),
+  };
+}
 
 const BrandIconDecisionSchema = z
   .object({
@@ -334,6 +358,7 @@ export const BRAND_SYNTHESIS_INSTRUCTIONS = [
   "and repository links. Do not invent URLs, claims, taglines, or fonts.",
   "Use valid CSS font-family stacks and hex colors. Keep list entries concise.",
   "Only include typography.webFont when sources verify a public HTTPS font-file URL and its family and format; otherwise omit it.",
+  "Include colors.appearances.light or colors.appearances.dark only as complete groups whose text, label, and focus pairs are readable; never derive dark values by copying light ones.",
   "Include typography.display only when evidence supports a distinct heading font, and voice.lexicon for evidenced brand or product terms that must not be renamed or translated.",
   "Choose a short name and accessible colors that can also support a restrained",
   "fallback monogram when no official or app-store icon is reusable.",
@@ -390,8 +415,8 @@ async function derivedBrandAssets(
   ]);
   const iconUrl = `data:${icon.contentType};base64,${Buffer.from(icon.data).toString("base64")}`;
   return {
-    logo: { light: iconUrl },
-    icon: { light: iconUrl },
+    logo: withOrigin({ light: iconUrl }, { status: "placeholder" }),
+    icon: withOrigin({ light: iconUrl }, { status: "placeholder" }),
     favicon: `data:${favicon.contentType};base64,${Buffer.from(favicon.data).toString("base64")}`,
   };
 }
@@ -617,9 +642,17 @@ async function selectedIconAssets(
       message: "Selected the best matching high-resolution brand icon",
       url: selected.image.url,
     });
+    const candidate = candidates.find(({ image }) => image === selected.image);
+    const source = /^https:\/\//i.test(selected.image.url) ? { source: selected.image.url } : {};
     return {
-      logo: research.assets?.logo ?? { light: iconUrl },
-      icon: { light: iconUrl, onPrimary: selected.onPrimary },
+      // Without a discovered logo the selected icon stands in, recorded as a placeholder.
+      logo:
+        research.assets?.logo ??
+        withOrigin({ light: iconUrl }, { status: "placeholder", ...source }),
+      icon: withOrigin(
+        { light: iconUrl, onPrimary: selected.onPrimary },
+        { status: "verified", ...source, ...(candidate ? { page: candidate.pageUrl } : {}) },
+      ),
       favicon: `data:${favicon.contentType};base64,${Buffer.from(favicon.data).toString("base64")}`,
     };
   } catch (error) {
@@ -714,46 +747,57 @@ export async function synthesizeBrandPackage(
     message: "Building the portable brand context",
   });
   const synthesize = options.synthesize ?? synthesizeBrandProfile;
-  const profile = normalizeBrandPalette(
-    await synthesize(
-      {
-        request,
-        research,
-        ...(options.model ? { model: options.model } : {}),
-        ...(options.workspaceClient ? { workspaceClient: options.workspaceClient } : {}),
-      },
-      signal,
-    ).catch(async (error: unknown) => {
-      if (!signal?.aborted) {
-        await options.onProgress?.({
-          type: "progress",
-          stage: "synthesize",
-          status: "error",
-          message: "Could not build the brand context. Try again.",
-        });
-      }
-      throw error;
-    }),
-  );
-  const generateArtwork = options.generateArtwork ?? generateBrandArtwork;
-  const generatedArtwork = await generateArtwork(
+  const synthesized = await synthesize(
     {
-      profile,
+      request,
       research,
+      ...(options.model ? { model: options.model } : {}),
       ...(options.workspaceClient ? { workspaceClient: options.workspaceClient } : {}),
-      ...(options.onProgress ? { onProgress: options.onProgress } : {}),
     },
     signal,
-  );
-  const selectedAssets = generatedArtwork
+  ).catch(async (error: unknown) => {
+    if (!signal?.aborted) {
+      await options.onProgress?.({
+        type: "progress",
+        stage: "synthesize",
+        status: "error",
+        message: "Could not build the brand context. Try again.",
+      });
+    }
+    throw error;
+  });
+  const profile = normalizeBrandPalette(synthesized);
+  for (const appearance of ["light", "dark"] as const) {
+    const proposed = synthesized.colors.appearances?.[appearance];
+    if (!proposed || profile.colors.appearances?.[appearance]) continue;
+    await options.onProgress?.({
+      type: "progress",
+      stage: "synthesize",
+      status: "warning",
+      message: `Omitted the ${appearance} appearance: ${unreadableAppearancePairs(proposed).join("; ")}`,
+    });
+  }
+  // Verified artwork wins. Image generation runs only when sources supplied no
+  // usable artwork at all; it never fills a missing variant of a verified asset.
+  const verifiedAssets =
+    (await selectedIconAssets(request, profile, research, options, signal)) ?? research.assets;
+  const generateArtwork = options.generateArtwork ?? generateBrandArtwork;
+  const generatedArtwork = verifiedAssets
     ? undefined
-    : await selectedIconAssets(request, profile, research, options, signal);
+    : await generateArtwork(
+        {
+          profile,
+          research,
+          ...(options.workspaceClient ? { workspaceClient: options.workspaceClient } : {}),
+          ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+        },
+        signal,
+      );
   const assets =
-    generatedArtwork ??
-    selectedAssets ??
-    research.assets ??
+    verifiedAssets ??
+    (generatedArtwork ? generatedAssets(generatedArtwork) : undefined) ??
     (await derivedBrandAssets(profile, signal));
-  if (!generatedArtwork && !research.assets) {
+  if (!verifiedAssets && !generatedArtwork) {
     await options.onProgress?.({
       type: "progress",
       stage: "assets",

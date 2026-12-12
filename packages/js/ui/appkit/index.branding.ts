@@ -3,5 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as browser from "./src/branding/browser.ts";
-export { resolveBrandAsset, brandCssVariables, applyBrandContext } from "./src/branding/browser.ts";
-export type { BrandAssetResolver, ApplyBrandContextOptions } from "./src/branding/browser.ts";
+export { resolveBrandAsset, brandCssVariables, applyBrandContext, loadBrandFonts } from "./src/branding/browser.ts";
+export type { BrandAssetResolver, ApplyBrandContextOptions, BrandFontLoadResult, LoadBrandFontsOptions, LoadedBrandFonts } from "./src/branding/browser.ts";

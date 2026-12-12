@@ -104,14 +104,18 @@ export function BrandPicker({
   const updateColor = (field: ColorField, next: string) =>
     update({ ...draft, colors: { ...draft.colors, [field]: next } });
 
-  const updateAsset = (group: "icon" | "logo", mode: "light" | "dark", next: string) =>
+  // A hand-entered reference has no source evidence, so the edited group's
+  // availability record is dropped instead of being attributed to the new value.
+  const updateAsset = (group: "icon" | "logo", mode: "light" | "dark", next: string) => {
+    const { availability: _availability, ...asset } = draft.assets[group];
     update({
       ...draft,
       assets: {
         ...draft.assets,
-        [group]: { ...draft.assets[group], [mode]: next || undefined },
+        [group]: { ...asset, [mode]: next || undefined },
       },
     });
+  };
 
   return (
     <Card className={cn("overflow-hidden", className)}>

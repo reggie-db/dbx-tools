@@ -756,12 +756,13 @@ const APPKIT_CHART_PALETTE = [
 ] as const;
 
 /**
- * Expand two brand hex colors into a legible categorical cycle. Echarts
- * repeats the `color` array across series / categories, so a good default
- * needs several distinct hues, not two. We seed with the brand primary and
- * accent (the identity colors) and follow with AppKit's own categorical chart
- * palette, so multi-series / many-slice charts stay readable and match the
- * surrounding AppKit UI while the first one or two marks land on-brand.
+ * Expand brand colors into a legible categorical cycle. Echarts repeats the
+ * `color` array across series / categories, so a good default needs several
+ * distinct hues, not two. Declared categorical roles are the authoritative
+ * cycle. Without them we seed with the legacy semantic colors (when set) and
+ * the brand primary and accent, then follow with AppKit's own categorical
+ * chart palette, so multi-series / many-slice charts stay readable and match
+ * the surrounding AppKit UI while the first marks land on-brand.
  */
 function brandColorCycle(
   primary: string,
@@ -770,15 +771,92 @@ function brandColorCycle(
 ): string[] {
   const spread = APPKIT_CHART_PALETTE;
   const seen = new Set<string>();
-  const preferred = semantic
-    ? [semantic.baseline, semantic.expected, semantic.range, primary, accent]
-    : [primary, accent];
+  const preferred = semantic?.categorical
+    ? semantic.categorical.map((role) => role.fill)
+    : semantic
+      ? [semantic.baseline, semantic.expected, semantic.range, primary, accent]
+      : [primary, accent];
   return [...preferred, ...spread].filter((c) => {
     const key = c.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+}
+
+type ChartRole = NonNullable<NonNullable<BrandContext["colors"]["chart"]>["categorical"]>[number];
+type ChartEncoding = NonNullable<ChartRole["encoding"]>;
+
+/** Echarts symbol names for the portable marker hints. */
+const ECHARTS_MARKERS: Record<NonNullable<ChartEncoding["marker"]>, string> = {
+  circle: "circle",
+  square: "rect",
+  triangle: "triangle",
+  diamond: "diamond",
+};
+
+/** Echarts decal patterns for the portable fill-pattern hints. */
+const ECHARTS_DECALS: Record<
+  Exclude<NonNullable<ChartEncoding["pattern"]>, "none">,
+  Record<string, unknown>
+> = {
+  diagonal: {
+    symbol: "rect",
+    symbolSize: 1,
+    dashArrayX: [1, 0],
+    dashArrayY: [2, 4],
+    rotation: Math.PI / 4,
+  },
+  dots: { symbol: "circle", symbolSize: 0.6, dashArrayX: [2, 4], dashArrayY: [2, 4] },
+  crosshatch: {
+    symbol: "rect",
+    symbolSize: 1,
+    dashArrayX: [1, 0],
+    dashArrayY: [1, 3],
+    rotation: [Math.PI / 4, -Math.PI / 4],
+  },
+};
+
+/**
+ * Style one Echarts series from a declared role: the fill pinned to the role
+ * so the label and encoding stay paired with it, the role's readable label
+ * color for labels drawn on the fill, and supported non-color encodings.
+ */
+function roleSeriesStyle(
+  series: Record<string, unknown>,
+  role: ChartRole,
+): Record<string, unknown> {
+  const encoding = role.encoding;
+  const isLine = series.type === "line";
+  const isPoint = isLine || series.type === "scatter";
+  const isFilled = series.type === "bar" || Boolean(series.areaStyle);
+  const itemStyle = {
+    ...(series.itemStyle as Record<string, unknown> | undefined),
+    color: role.fill,
+    ...(isFilled && encoding?.pattern && encoding.pattern !== "none"
+      ? { decal: { color: role.foreground, ...ECHARTS_DECALS[encoding.pattern] } }
+      : {}),
+  };
+  return {
+    ...series,
+    itemStyle,
+    ...(series.type === "bar"
+      ? { label: { ...(series.label as object), color: role.foreground } }
+      : {}),
+    ...(isPoint && encoding?.marker ? { symbol: ECHARTS_MARKERS[encoding.marker] } : {}),
+    ...(isLine && encoding?.line
+      ? { lineStyle: { ...(series.lineStyle as object), type: encoding.line } }
+      : {}),
+  };
+}
+
+/** Apply declared categorical roles to series in order; other series are unchanged. */
+function applyCategoricalRoles(
+  series: Array<Record<string, unknown>>,
+  roles: readonly ChartRole[] | undefined,
+): Array<Record<string, unknown>> {
+  if (!roles || roles.length === 0) return series;
+  return series.map((entry, index) => roleSeriesStyle(entry, roles[index % roles.length]!));
 }
 
 /**
@@ -919,7 +997,10 @@ function waterfallDeltaSeries(
  * tooltip that hides the helper row, needs a function formatter, and
  * this spec has to survive JSON serialization to the browser.
  */
-function waterfallSeries(values: number[]): Array<Record<string, unknown>> {
+function waterfallSeries(
+  values: number[],
+  diverging?: NonNullable<BrandContext["colors"]["chart"]>["diverging"],
+): Array<Record<string, unknown>> {
   const helpers: number[] = [];
   const increases: Array<number | "-"> = [];
   const decreases: Array<number | "-"> = [];
@@ -947,20 +1028,32 @@ function waterfallSeries(values: number[]): Array<Record<string, unknown>> {
       emphasis: { itemStyle: transparent },
       data: helpers,
     },
-    {
-      name: WATERFALL_INCREASE_NAME,
-      type: "bar",
-      stack: "total",
-      itemStyle: { color: WATERFALL_INCREASE_COLOR },
-      data: increases,
-    },
-    {
-      name: WATERFALL_DECREASE_NAME,
-      type: "bar",
-      stack: "total",
-      itemStyle: { color: WATERFALL_DECREASE_COLOR },
-      data: decreases,
-    },
+    // Declared diverging roles describe direction, so they replace the
+    // default rise/fall fills; status roles are never inferred from sign.
+    diverging
+      ? roleSeriesStyle(
+          { name: WATERFALL_INCREASE_NAME, type: "bar", stack: "total", data: increases },
+          diverging.positive,
+        )
+      : {
+          name: WATERFALL_INCREASE_NAME,
+          type: "bar",
+          stack: "total",
+          itemStyle: { color: WATERFALL_INCREASE_COLOR },
+          data: increases,
+        },
+    diverging
+      ? roleSeriesStyle(
+          { name: WATERFALL_DECREASE_NAME, type: "bar", stack: "total", data: decreases },
+          diverging.negative,
+        )
+      : {
+          name: WATERFALL_DECREASE_NAME,
+          type: "bar",
+          stack: "total",
+          itemStyle: { color: WATERFALL_DECREASE_COLOR },
+          data: decreases,
+        },
   ];
 }
 
@@ -984,6 +1077,7 @@ export function planToEchartsOption(
   const baseTitle = plan.title ?? fallbackTitle;
   const grid = { left: 48, right: 24, top: 56, bottom: 48, containLabel: true };
   const theme = brand ? brandChartTheme(brand) : undefined;
+  const roles = brand?.colors.chart?.categorical;
   const themed = (option: Record<string, unknown>): Record<string, unknown> =>
     theme ? { color: theme.color, textStyle: theme.textStyle, ...option } : option;
   const title = {
@@ -1042,11 +1136,14 @@ export function planToEchartsOption(
       grid,
       xAxis: { type: "value", name: plan.xAxisLabel },
       yAxis: { type: "value", name: plan.yAxisLabel },
-      series: plan.series.map((s) => ({
-        name: s.name,
-        type: "scatter",
-        data: scatterPoints(s.data),
-      })),
+      series: applyCategoricalRoles(
+        plan.series.map((s) => ({
+          name: s.name,
+          type: "scatter",
+          data: scatterPoints(s.data),
+        })),
+        roles,
+      ),
     });
   }
 
@@ -1141,7 +1238,7 @@ export function planToEchartsOption(
         name: plan.xAxisLabel,
       },
       yAxis: { type: "value", name: plan.yAxisLabel },
-      series: waterfallSeries(values),
+      series: waterfallSeries(values, brand?.colors.chart?.diverging),
     });
   }
 
@@ -1157,11 +1254,14 @@ export function planToEchartsOption(
         data: plan.categories ?? [],
         name: plan.yAxisLabel,
       },
-      series: plan.series.map((s) => ({
-        name: s.name,
-        type: "bar",
-        data: s.data,
-      })),
+      series: applyCategoricalRoles(
+        plan.series.map((s) => ({
+          name: s.name,
+          type: "bar",
+          data: s.data,
+        })),
+        roles,
+      ),
     });
   }
 
@@ -1183,18 +1283,21 @@ export function planToEchartsOption(
             { type: "value", name: undefined },
           ]
         : { type: "value", name: plan.yAxisLabel },
-      series: plan.series.map((s) => {
-        const mark = s.type ?? "bar";
-        const seriesType = mark === "area" ? "line" : mark;
-        return {
-          name: s.name,
-          type: seriesType,
-          data: s.data,
-          yAxisIndex: s.yAxisIndex ?? 0,
-          smooth: seriesType === "line",
-          ...(mark === "area" ? { areaStyle: {} } : {}),
-        };
-      }),
+      series: applyCategoricalRoles(
+        plan.series.map((s) => {
+          const mark = s.type ?? "bar";
+          const seriesType = mark === "area" ? "line" : mark;
+          return {
+            name: s.name,
+            type: seriesType,
+            data: s.data,
+            yAxisIndex: s.yAxisIndex ?? 0,
+            smooth: seriesType === "line",
+            ...(mark === "area" ? { areaStyle: {} } : {}),
+          };
+        }),
+        roles,
+      ),
     });
   }
 
@@ -1212,13 +1315,16 @@ export function planToEchartsOption(
       name: plan.xAxisLabel,
     },
     yAxis: { type: "value", name: plan.yAxisLabel },
-    series: plan.series.map((s) => ({
-      name: s.name,
-      type: seriesType,
-      data: s.data,
-      smooth: seriesType === "line",
-      ...(isArea ? { areaStyle: {} } : {}),
-    })),
+    series: applyCategoricalRoles(
+      plan.series.map((s) => ({
+        name: s.name,
+        type: seriesType,
+        data: s.data,
+        smooth: seriesType === "line",
+        ...(isArea ? { areaStyle: {} } : {}),
+      })),
+      roles,
+    ),
   });
 }
 

@@ -16,11 +16,13 @@
  * Scope note: `:root[data-brand]` has higher specificity (0,2,0) than AppKit's
  * `:root` and `.dark` (both 0,1,0), so these win regardless of source order.
  *
- * Deliberately identity-only: it does NOT remap neutrals (`--background`,
- * `--foreground`, `--card`, `--muted`, `--border`). The brand context carries a
- * single light palette, so remapping neutrals would break dark mode; leaving
- * them to AppKit keeps light AND dark themes working while the brand's identity
- * colors + fonts come through.
+ * The legacy palette is identity-only: it does NOT remap neutrals
+ * (`--background`, `--foreground`, `--card`, `--muted`, `--border`). That
+ * palette is a single light palette, so remapping neutrals would break dark
+ * mode; leaving them to AppKit keeps light AND dark themes working while the
+ * brand's identity colors + fonts come through. Complete appearance groups
+ * (`colors.appearances`) are the only path that remaps neutrals; see the end
+ * of this file.
  */
 :root[data-brand] {
   --primary: var(--brand-color-primary);
@@ -82,5 +84,159 @@
     --sidebar-primary: var(--primary);
     --sidebar-primary-foreground: var(--background);
     --sidebar-ring: var(--primary);
+  }
+}
+
+/*
+ * Complete appearance groups. `applyBrandContext()` sets `data-brand-light` /
+ * `data-brand-dark` only when the context declares that complete group, so an
+ * omitted group leaves native AppKit neutrals (and the legacy identity rules
+ * above) in place. Light values are never used as a dark fallback.
+ *
+ * Precedence mirrors AppKit: a `.light` / `.dark` class pins the appearance,
+ * otherwise the system preference decides. Each selector is (0,4,0), above the
+ * legacy dark identity rules (0,3,0). Filled roles fall back to the legacy
+ * identity expression when the group omits them; each fill and its label come
+ * from the same source, so a pair is never split.
+ */
+:root.light[data-brand][data-brand-light] {
+  --background: var(--brand-light-page);
+  --foreground: var(--brand-light-page-foreground);
+  --card: var(--brand-light-surface);
+  --card-foreground: var(--brand-light-surface-foreground);
+  --popover: var(--brand-light-surface);
+  --popover-foreground: var(--brand-light-surface-foreground);
+  --muted: var(--brand-light-muted);
+  --muted-foreground: var(--brand-light-muted-foreground);
+  --border: var(--brand-light-border);
+  --input: var(--brand-light-border);
+  --ring: var(--brand-light-focus);
+  --sidebar: var(--brand-light-surface);
+  --sidebar-foreground: var(--brand-light-surface-foreground);
+  --sidebar-border: var(--brand-light-border);
+  --sidebar-ring: var(--brand-light-focus);
+  --primary: var(--brand-light-primary, var(--brand-color-primary));
+  --primary-foreground: var(--brand-light-primary-foreground, var(--brand-color-background));
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --accent: var(
+    --brand-light-accent,
+    color-mix(in oklab, var(--brand-color-primary-hover) 12%, var(--background))
+  );
+  --accent-foreground: var(--brand-light-accent-foreground, var(--foreground));
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --chart-grid: var(--brand-light-border);
+  --chart-axis-label: var(--brand-light-muted-foreground);
+  --chart-axis-title: var(--brand-light-page-foreground);
+  --chart-tooltip-bg: var(--brand-light-surface);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-brand][data-brand-light]:not(.dark) {
+    --background: var(--brand-light-page);
+    --foreground: var(--brand-light-page-foreground);
+    --card: var(--brand-light-surface);
+    --card-foreground: var(--brand-light-surface-foreground);
+    --popover: var(--brand-light-surface);
+    --popover-foreground: var(--brand-light-surface-foreground);
+    --muted: var(--brand-light-muted);
+    --muted-foreground: var(--brand-light-muted-foreground);
+    --border: var(--brand-light-border);
+    --input: var(--brand-light-border);
+    --ring: var(--brand-light-focus);
+    --sidebar: var(--brand-light-surface);
+    --sidebar-foreground: var(--brand-light-surface-foreground);
+    --sidebar-border: var(--brand-light-border);
+    --sidebar-ring: var(--brand-light-focus);
+    --primary: var(--brand-light-primary, var(--brand-color-primary));
+    --primary-foreground: var(--brand-light-primary-foreground, var(--brand-color-background));
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --accent: var(
+      --brand-light-accent,
+      color-mix(in oklab, var(--brand-color-primary-hover) 12%, var(--background))
+    );
+    --accent-foreground: var(--brand-light-accent-foreground, var(--foreground));
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --chart-grid: var(--brand-light-border);
+    --chart-axis-label: var(--brand-light-muted-foreground);
+    --chart-axis-title: var(--brand-light-page-foreground);
+    --chart-tooltip-bg: var(--brand-light-surface);
+  }
+}
+
+:root.dark[data-brand][data-brand-dark] {
+  --background: var(--brand-dark-page);
+  --foreground: var(--brand-dark-page-foreground);
+  --card: var(--brand-dark-surface);
+  --card-foreground: var(--brand-dark-surface-foreground);
+  --popover: var(--brand-dark-surface);
+  --popover-foreground: var(--brand-dark-surface-foreground);
+  --muted: var(--brand-dark-muted);
+  --muted-foreground: var(--brand-dark-muted-foreground);
+  --border: var(--brand-dark-border);
+  --input: var(--brand-dark-border);
+  --ring: var(--brand-dark-focus);
+  --sidebar: var(--brand-dark-surface);
+  --sidebar-foreground: var(--brand-dark-surface-foreground);
+  --sidebar-border: var(--brand-dark-border);
+  --sidebar-ring: var(--brand-dark-focus);
+  --primary: var(
+    --brand-dark-primary,
+    color-mix(in oklab, var(--brand-color-primary-hover) 58%, var(--foreground))
+  );
+  --primary-foreground: var(--brand-dark-primary-foreground, var(--background));
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --accent: var(
+    --brand-dark-accent,
+    color-mix(in oklab, var(--brand-color-primary-hover) 12%, var(--background))
+  );
+  --accent-foreground: var(--brand-dark-accent-foreground, var(--foreground));
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --chart-grid: var(--brand-dark-border);
+  --chart-axis-label: var(--brand-dark-muted-foreground);
+  --chart-axis-title: var(--brand-dark-page-foreground);
+  --chart-tooltip-bg: var(--brand-dark-surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-brand][data-brand-dark]:not(.light) {
+    --background: var(--brand-dark-page);
+    --foreground: var(--brand-dark-page-foreground);
+    --card: var(--brand-dark-surface);
+    --card-foreground: var(--brand-dark-surface-foreground);
+    --popover: var(--brand-dark-surface);
+    --popover-foreground: var(--brand-dark-surface-foreground);
+    --muted: var(--brand-dark-muted);
+    --muted-foreground: var(--brand-dark-muted-foreground);
+    --border: var(--brand-dark-border);
+    --input: var(--brand-dark-border);
+    --ring: var(--brand-dark-focus);
+    --sidebar: var(--brand-dark-surface);
+    --sidebar-foreground: var(--brand-dark-surface-foreground);
+    --sidebar-border: var(--brand-dark-border);
+    --sidebar-ring: var(--brand-dark-focus);
+    --primary: var(
+      --brand-dark-primary,
+      color-mix(in oklab, var(--brand-color-primary-hover) 58%, var(--foreground))
+    );
+    --primary-foreground: var(--brand-dark-primary-foreground, var(--background));
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --accent: var(
+      --brand-dark-accent,
+      color-mix(in oklab, var(--brand-color-primary-hover) 12%, var(--background))
+    );
+    --accent-foreground: var(--brand-dark-accent-foreground, var(--foreground));
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --chart-grid: var(--brand-dark-border);
+    --chart-axis-label: var(--brand-dark-muted-foreground);
+    --chart-axis-title: var(--brand-dark-page-foreground);
+    --chart-tooltip-bg: var(--brand-dark-surface);
   }
 }

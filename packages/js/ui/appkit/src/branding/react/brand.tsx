@@ -1,9 +1,11 @@
 import {
   type BrandContext,
+  brandFontLoads,
   defaultBrandContext,
   type BrandContextInput,
   parseBrandContext,
   type BrandAssetSet,
+  selectBrandAsset,
 } from "@dbx-tools/shared-core";
 import {
   createContext,
@@ -12,8 +14,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
 } from "react";
-import { applyBrandContext, type BrandAssetResolver, resolveBrandAsset } from "../browser.ts";
+import {
+  applyBrandContext,
+  type BrandAssetResolver,
+  type BrandFontLoadResult,
+  loadBrandFonts,
+  resolveBrandAsset,
+} from "../browser.ts";
 
 interface BrandState {
   context: BrandContext;
@@ -30,6 +39,8 @@ export interface BrandProviderProps extends PropsWithChildren {
   context?: BrandContextInput;
   resolveAsset?: BrandAssetResolver;
   applyToDocument?: boolean;
+  /** Receives per-face outcomes after the current brand's fonts settle. Stale loads are not reported. */
+  onFontsLoaded?: (results: BrandFontLoadResult[]) => void;
 }
 
 /** Provide a validated brand context to descendant React components. */
@@ -38,6 +49,7 @@ export function BrandProvider({
   context,
   resolveAsset = resolveBrandAsset,
   applyToDocument = false,
+  onFontsLoaded,
 }: BrandProviderProps) {
   const parsed = useMemo(() => parseBrandContext(context), [context]);
   const value = useMemo(() => ({ context: parsed, resolveAsset }), [parsed, resolveAsset]);
@@ -46,15 +58,26 @@ export function BrandProvider({
     if (applyToDocument) applyBrandContext(parsed, { resolveAsset });
   }, [applyToDocument, parsed, resolveAsset]);
 
-  const webFont = parsed.typography.webFont;
+  const fonts = useMemo(() => brandFontLoads(parsed.typography), [parsed]);
+  const onFontsLoadedRef = useRef(onFontsLoaded);
+  onFontsLoadedRef.current = onFontsLoaded;
   useEffect(() => {
-    if (!webFont || typeof FontFace === "undefined") return;
-    const font = new FontFace(webFont.family, `url("${webFont.url}") format("${webFont.format}")`);
-    document.fonts.add(font);
+    if (fonts.length === 0 || typeof FontFace === "undefined") return;
+    const controller = new AbortController();
+    let release: (() => void) | undefined;
+    void loadBrandFonts(fonts, { signal: controller.signal }).then((loaded) => {
+      if (controller.signal.aborted) {
+        loaded.release();
+        return;
+      }
+      release = loaded.release;
+      onFontsLoadedRef.current?.(loaded.results);
+    });
     return () => {
-      document.fonts.delete(font);
+      controller.abort();
+      release?.();
     };
-  }, [webFont]);
+  }, [fonts]);
 
   return <BrandReactContext.Provider value={value}>{children}</BrandReactContext.Provider>;
 }
@@ -68,25 +91,54 @@ export function useBrand(): BrandState {
 export interface BrandImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt"> {
   alt?: string;
   mode?: "auto" | "light" | "dark";
+  /**
+   * Surface behind the image. On `primary`, assets recorded as `backed` get the
+   * brand background behind them; `direct` assets and page placement render as-is.
+   */
+  placement?: "page" | "primary";
 }
+
+const primaryBacking = {
+  backgroundColor: "var(--brand-color-background)",
+  borderRadius: "0.25rem",
+  padding: "0.125rem",
+} as const;
 
 function BrandImage({
   asset,
   alt,
   mode = "auto",
+  placement = "page",
+  style,
   ...props
 }: BrandImageProps & { asset: BrandAssetSet }) {
   const { resolveAsset } = useBrand();
   const light = resolveAsset(asset.light);
-  const dark = resolveAsset(asset.dark ?? asset.light);
+  const darkSelection = selectBrandAsset(asset, "dark");
+  const dark = resolveAsset(darkSelection.source);
+  // Placement and fallback evidence for styling hooks; image pixels are never altered.
+  const evidence = {
+    ...(asset.onPrimary ? { "data-brand-on-primary": asset.onPrimary } : {}),
+    ...(darkSelection.fallback ? { "data-brand-dark-fallback": "" } : {}),
+  };
+  const backed = placement === "primary" && asset.onPrimary === "backed";
+  const imageStyle = backed ? { ...primaryBacking, ...style } : style;
 
   if (mode !== "auto") {
-    return <img src={mode === "dark" ? dark : light} alt={alt ?? ""} {...props} />;
+    return (
+      <img
+        src={mode === "dark" ? dark : light}
+        alt={alt ?? ""}
+        style={imageStyle}
+        {...evidence}
+        {...props}
+      />
+    );
   }
   return (
     <picture>
       <source media="(prefers-color-scheme: dark)" srcSet={dark} />
-      <img src={light} alt={alt ?? ""} {...props} />
+      <img src={light} alt={alt ?? ""} style={imageStyle} {...evidence} {...props} />
     </picture>
   );
 }

@@ -4,7 +4,14 @@
  * @module
  */
 
-import { escapeHtml, dedent } from "@dbx-tools/shared-core";
+import {
+  type BrandAppearanceColors,
+  type BrandAssetSet,
+  brandFontLoads,
+  escapeHtml,
+  dedent,
+  selectBrandAsset,
+} from "@dbx-tools/shared-core";
 import type { BrandPackage } from "@dbx-tools/shared-generator";
 
 function safeAsset(value: string | undefined): string | undefined {
@@ -19,6 +26,72 @@ function safeWebsite(value: string | undefined): string | undefined {
 
 function safeFontFamily(value: string): string {
   return /^[\w\s'",.-]+$/.test(value) ? value : "ui-sans-serif, system-ui, sans-serif";
+}
+
+function safeFontUrl(value: string): string | undefined {
+  return /^(?:https:\/\/|data:font\/)[^\s'"()<>\\]*$/i.test(value) ? value : undefined;
+}
+
+/** `@font-face` rules for every declared face, using its verified descriptors. */
+function fontFaceRules(brand: BrandPackage["brand"]): string {
+  return brandFontLoads(brand.typography)
+    .flatMap((font) => {
+      const url = safeFontUrl(font.url);
+      if (!url) return [];
+      return [
+        `@font-face { font-family: "${font.family}"; src: url("${url}") format("${font.format}");${font.weight ? ` font-weight: ${font.weight};` : ""}${font.style ? ` font-style: ${font.style};` : ""} font-display: swap; }`,
+      ];
+    })
+    .join("\n");
+}
+
+/** Face specimens rendered in each declared face, labeled with what the package records. */
+function faceSpecimens(brand: BrandPackage["brand"]): string {
+  const faces = brand.typography.faces;
+  if (!faces) return "";
+  return `<ul class="faces">${faces
+    .map((face) => {
+      const weight =
+        typeof face.weight === "number"
+          ? String(face.weight)
+          : `${face.weight.min} ${face.weight.max}`;
+      const delivery = face.url.startsWith("data:") ? "embedded" : "remote";
+      return `<li style="font-family: &quot;${escapeHtml(face.family)}&quot;, var(--sans); font-weight: ${escapeHtml(weight)}; font-style: ${face.style}">
+        <span>Aa 01</span>
+        <code>${escapeHtml(face.family)} ${escapeHtml(weight)} ${face.style} / ${delivery} / embedding ${face.embedding.permission}</code>
+      </li>`;
+    })
+    .join("")}</ul>`;
+}
+
+function appearancePanel(
+  name: "light" | "dark",
+  colors: BrandAppearanceColors | undefined,
+): string {
+  if (!colors) {
+    return `<div class="appearance missing"><h3>${name}</h3><p>Not declared; native ${name} neutrals apply.</p></div>`;
+  }
+  const pair = (label: string, fill: string, foreground: string) =>
+    `<div class="pair" style="background: ${fill}; color: ${foreground}"><span>${label}</span><code>${fill} / ${foreground}</code></div>`;
+  return `<div class="appearance" style="background: ${colors.page.fill}; color: ${colors.page.foreground}; border-color: ${colors.border}">
+    <h3>${name}</h3>
+    ${pair("Page", colors.page.fill, colors.page.foreground)}
+    ${pair("Surface", colors.surface.fill, colors.surface.foreground)}
+    ${pair("Muted", colors.muted.fill, colors.muted.foreground)}
+    ${colors.primary ? pair("Primary", colors.primary.fill, colors.primary.foreground) : ""}
+    ${colors.accent ? pair("Accent", colors.accent.fill, colors.accent.foreground) : ""}
+    <div class="pair" style="outline: 2px solid ${colors.focus}; outline-offset: 2px"><span>Focus</span><code>${colors.focus}</code></div>
+  </div>`;
+}
+
+/** Dark artwork, or the recorded reason no dark variant is shown. */
+function darkArtwork(label: string, asset: BrandAssetSet): string {
+  const selection = selectBrandAsset(asset, "dark");
+  const source = safeAsset(selection.source);
+  const note = selection.fallback
+    ? `No dark ${label} variant${selection.status ? ` (${selection.status})` : ""}; light artwork shown.`
+    : `Dark ${label}${selection.status ? ` (${selection.status})` : ""}`;
+  return `<figure class="dark-artwork">${source ? `<img src="${escapeHtml(source)}" alt="">` : ""}<figcaption>${escapeHtml(note)}</figcaption></figure>`;
 }
 
 function listItems(values: readonly string[]): string {
@@ -104,7 +177,17 @@ export function renderBrandShowcase(brandPackage: BrandPackage): string {
             --sans: ${safeFontFamily(brand.typography.sans)};
             --mono: ${safeFontFamily(brand.typography.mono)};
           }
+          ${fontFaceRules(brand)}
           * { box-sizing: border-box; }
+          .faces { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; }
+          .faces li { display: flex; gap: 16px; align-items: baseline; }
+          .faces span { font-size: 28px; }
+          .appearances { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+          .appearance { border: 1px solid var(--border); border-radius: 12px; display: grid; gap: 8px; padding: 16px; }
+          .appearance.missing { color: var(--muted); }
+          .pair { align-items: center; border-radius: 8px; display: flex; justify-content: space-between; padding: 8px 12px; }
+          .dark-artwork { background: #111; border-radius: 12px; color: #EEE; margin: 0; padding: 16px; }
+          .dark-artwork img { max-height: 48px; }
           body {
             margin: 0;
             background: var(--background);
@@ -326,6 +409,22 @@ export function renderBrandShowcase(brandPackage: BrandPackage): string {
                 <strong>Aa 01</strong>
                 <code>${html(brand.typography.sans)}</code>
               </div>
+              ${faceSpecimens(brand)}
+            </div>
+          </section>
+
+          <section class="system" aria-label="Appearances and artwork">
+            <div>
+              <div class="section-heading"><h2>Appearances</h2></div>
+              <div class="appearances">
+                ${appearancePanel("light", brand.colors.appearances?.light)}
+                ${appearancePanel("dark", brand.colors.appearances?.dark)}
+              </div>
+            </div>
+            <div>
+              <div class="section-heading"><h2>Dark artwork</h2></div>
+              ${darkArtwork("logo", brand.assets.logo)}
+              ${darkArtwork("icon", brand.assets.icon)}
             </div>
           </section>
 

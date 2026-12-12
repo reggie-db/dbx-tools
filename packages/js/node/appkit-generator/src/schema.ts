@@ -7,6 +7,7 @@
  */
 
 import {
+  BrandColorsSchema,
   BrandRemoteWebFontSchema,
   BrandTypographySchema,
   BrandVoiceSchema,
@@ -16,7 +17,7 @@ import { type BrandGenerationRequest } from "@dbx-tools/shared-generator";
 import { z } from "zod";
 
 const nonBlankString = z.string().trim().min(1);
-const color = z.string().regex(/^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i, "Expected a hex color.");
+const brandColors = BrandColorsSchema.unwrap();
 
 /** Extract the first web address or bare domain from a free-form brand brief. */
 function _promptWebsite(prompt: string): string | undefined {
@@ -70,16 +71,27 @@ export const GeneratedBrandProfileSchema = z
     shortName: nonBlankString.describe("Compact brand name suitable for constrained UI."),
     tagline: nonBlankString.describe("Short brand line suitable for a header or metadata."),
     description: nonBlankString.describe("Plain-language description of the brand."),
-    colors: z
-      .object({
-        primary: color.describe("Primary identity color."),
-        primaryHover: color.describe("Accessible hover or pressed color for the primary color."),
-        accent: color.describe("Secondary accent color."),
-        foreground: color.describe("Default high-contrast text and mark color."),
-        background: color.describe("Default page background."),
-        surface: color.describe("Secondary surface background."),
-        muted: color.describe("Muted text color with readable contrast."),
-        border: color.describe("Default border color."),
+    colors: brandColors
+      .pick({ appearances: true })
+      .extend({
+        primary: brandColors.shape.primary.removeDefault().describe("Primary identity color."),
+        primaryHover: brandColors.shape.primaryHover
+          .removeDefault()
+          .describe("Accessible hover or pressed color for the primary color."),
+        accent: brandColors.shape.accent.removeDefault().describe("Secondary accent color."),
+        foreground: brandColors.shape.foreground
+          .removeDefault()
+          .describe("Default high-contrast text and mark color."),
+        background: brandColors.shape.background
+          .removeDefault()
+          .describe("Default page background."),
+        surface: brandColors.shape.surface
+          .removeDefault()
+          .describe("Secondary surface background."),
+        muted: brandColors.shape.muted
+          .removeDefault()
+          .describe("Muted text color with readable contrast."),
+        border: brandColors.shape.border.removeDefault().describe("Default border color."),
       })
       .strict()
       .describe("Usable interface palette based on the researched identity."),
