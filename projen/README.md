@@ -76,6 +76,38 @@ The engine treats generated barrels, tests, declaration files, and folders
 without exported source modules as implementation details. They do not create
 new package membership.
 
+### Share dependencies across agent worktrees
+
+The engine generates the root `bunfig.toml` as a native Projen `TomlFile`.
+Consumer workspaces keep the hoisted linker by default. To opt a workspace into
+Bun's [global virtual store](https://bun.com/docs/pm/global-store), configure
+the generated file before synthesis:
+
+```ts
+const bunfig = rootProject.tryFindObjectFile("bunfig.toml")!;
+bunfig.addOverride("install.linker", "isolated");
+bunfig.addOverride("install.globalStore", true);
+```
+
+This repository uses that configuration with its pinned Bun version. Run
+`bun run bun install --frozen-lockfile` from each worktree after checkout.
+Eligible dependency graphs reuse directories in Bun's global store; packages
+that depend on workspace packages remain local. Each worktree still owns its
+workspace links and `node_modules`; do not symlink an entire installation
+between worktrees.
+
+Do not run `bun pm cache rm` to refresh registry metadata: it also removes the
+shared store and breaks linked installations until each runs `bun install`
+again. `bun pm cache prune` leaves the global store intact.
+
+Isolated installs require packages to declare their own runtime and type
+dependencies. Root-level generators also need direct devDependencies for the
+packages they load, including configured Python binding entrypoints.
+Before opting another workspace in, validate its TypeScript
+build and identity-sensitive dependencies such as Mastra, AppKit, React, and
+React DOM. Child browser-app `bunfig.toml` files continue to configure the dev
+server independently of the root install settings.
+
 ## Add a Python uv workspace
 
 `DBXToolsPythonWorkspace` attaches Python packaging to an existing projen root

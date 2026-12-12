@@ -36,7 +36,22 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/lakebase",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/model",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/path",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/postgres",
       "version": "workspace:*",
       "type": "build"
     },
@@ -51,7 +66,17 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/shared-graphiti",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/shared-mastra",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/shared-model",
       "version": "workspace:*",
       "type": "build"
     },

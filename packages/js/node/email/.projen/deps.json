@@ -21,6 +21,11 @@
       "type": "build"
     },
     {
+      "name": "@types/react",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "typescript",
       "version": "^5.9.3",
       "type": "build"

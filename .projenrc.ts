@@ -82,9 +82,14 @@ const root = new projectJs.DBXToolsNodeProject({
     "@dbx-tools/cli-service@workspace:*",
     "@dbx-tools/core@workspace:*",
     "@dbx-tools/dev@workspace:*",
+    "@dbx-tools/lakebase@workspace:*",
+    "@dbx-tools/model@workspace:*",
     "@dbx-tools/path@workspace:*",
+    "@dbx-tools/postgres@workspace:*",
     "@dbx-tools/shared-core@workspace:*",
+    "@dbx-tools/shared-graphiti@workspace:*",
     "@dbx-tools/shared-mastra@workspace:*",
+    "@dbx-tools/shared-model@workspace:*",
     "@dbx-tools/projen@workspace:*",
     // Chat probes consume the native AI SDK event parser.
     "ai@catalog:",
@@ -98,6 +103,10 @@ const root = new projectJs.DBXToolsNodeProject({
     "zod@catalog:",
   ],
 });
+
+const bunfig = root.tryFindObjectFile("bunfig.toml")!;
+bunfig.addOverride("install.linker", "isolated");
+bunfig.addOverride("install.globalStore", true);
 
 root.rootTsconfig?.config?.addInclude("projenrc/**/*.ts");
 root.rootTsconfig?.config?.addInclude("scripts/chat-trace-probe*.ts");

@@ -47,35 +47,6 @@ export interface BunBuildFileOptions {
 }
 
 /**
- * Root `bunfig.toml`: pin bun's HOISTED linker workspace-wide.
- *
- * bun's default (isolated) linker instantiates a peer dependency once PER
- * distinct peer context, so a package with many peers (`@mastra/*`) resolves to
- * two peer-hash variants of the SAME `@mastra/core` version - and TypeScript then
- * rejects passing a value built against one to an API typed by the other
- * ("separate declarations of a private property"). The hoisted linker de-dupes to
- * a single flat copy (npm-style), which is what keeps identity-based singletons
- * (AppKit `CacheManager`, Mastra classes, one React) coherent.
- */
-export class RootBunfigFile extends TextFile {
-  constructor(project: Project) {
-    super(project, "bunfig.toml", {
-      marker: false,
-      readonly: true,
-      lines: [
-        ...headerLines({ ...PROJEN_HEADER, comment: "#" }),
-        "# Hoisted (flat) node_modules so a peer dep like @mastra/core resolves to ONE",
-        "# copy - the isolated default splits it into peer-hash variants and breaks",
-        "# identity-based singletons + cross-package types.",
-        "[install]",
-        'linker = "hoisted"',
-        "",
-      ],
-    });
-  }
-}
-
-/**
  * `bunfig.toml`: wire `bun-plugin-tailwind` into the DEV SERVER.
  *
  * Only `[serve.static]` is set - that is the one config bun reads for plugins. The

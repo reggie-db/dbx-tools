@@ -27,6 +27,7 @@ import {
   TaskShell,
   type Task,
   TextFile,
+  TomlFile,
   javascript,
   typescript,
 } from "projen";
@@ -40,7 +41,7 @@ import {
 } from "./appkit-workspace.ts";
 import { folderBarrelFile, generateBarrels } from "./barrels.ts";
 
-import { BUN_APP_OVERRIDES, RootBunfigFile } from "./bun-app.ts";
+import { BUN_APP_OVERRIDES } from "./bun-app.ts";
 import { BUN_LOCKFILE, BunLockfile } from "./bun-lockfile.ts";
 import { BUN_VERSION, BUN_VERSION_CHECK_SCRIPT, MINIMUM_BUN_VERSION } from "./bun-workflow.ts";
 import { codegenModulePaths, generateCodegen } from "./codegen.ts";
@@ -1538,9 +1539,12 @@ function initProject(
   // nested installs/synths, and a wrapper that exported `npm_config_*` broke them.
   project.defaultTask?.reset("bun .projenrc.ts");
 
-  // Pin bun's hoisted linker workspace-wide (see RootBunfigFile) so a peer dep
-  // resolves to one copy and singletons/types stay coherent.
-  new RootBunfigFile(project);
+  // Preserve hoisted installs for consumers unless their root explicitly opts
+  // into another strategy through this native, configurable Projen file.
+  new TomlFile(project, "bunfig.toml", {
+    readonly: true,
+    obj: { install: { linker: "hoisted" } },
+  });
 
   // Only reached on a ROOT (early-returned above otherwise), so the root devDeps
   // always apply; the self-dep is added only when the engine is an installed pkg.

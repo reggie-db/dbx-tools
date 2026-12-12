@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { TomlFile } from "projen";
 import { header } from "../src/generated.ts";
 import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-js.ts";
 import { PACKAGE_TAG_MIXINS } from "../src/tags.ts";
@@ -12,6 +13,8 @@ let outdir: string;
 let bunfig: string;
 let dev: string;
 let build: string;
+let defaultRootBunfig: string;
+let configuredRootBunfig: string;
 
 before(() => {
   process.env.PROJEN_DISABLE_POST = "1";
@@ -31,6 +34,14 @@ before(() => {
   }).with(PACKAGE_TAG_MIXINS.app);
   root.synth();
 
+  defaultRootBunfig = readFileSync(join(outdir, "bunfig.toml"), "utf8");
+  const rootBunfig = root.tryFindObjectFile("bunfig.toml");
+  assert.ok(rootBunfig instanceof TomlFile);
+  rootBunfig.addOverride("install.linker", "isolated");
+  rootBunfig.addOverride("install.globalStore", true);
+  root.synth();
+  configuredRootBunfig = readFileSync(join(outdir, "bunfig.toml"), "utf8");
+
   const packageDir = join(outdir, "packages/app/web");
   bunfig = readFileSync(join(packageDir, "bunfig.toml"), "utf8");
   dev = readFileSync(join(packageDir, "dev.ts"), "utf8");
@@ -38,6 +49,23 @@ before(() => {
 });
 
 after(() => rmSync(outdir, { recursive: true, force: true }));
+
+describe("root Bun install configuration", () => {
+  it("preserves hoisted installs by default without enabling the global store", () => {
+    assert.match(defaultRootBunfig, /\[install\]\nlinker = "hoisted"/);
+    assert.doesNotMatch(defaultRootBunfig, /globalStore/);
+  });
+
+  it("supports isolated global-store installs through native TOML overrides", () => {
+    assert.match(configuredRootBunfig, /\[install\]\nlinker = "isolated"/);
+    assert.match(configuredRootBunfig, /globalStore = true/);
+  });
+
+  it("keeps child browser-app configuration independent of root install settings", () => {
+    assert.match(bunfig, /\[serve\.static\]/);
+    assert.doesNotMatch(bunfig, /\[install\]|linker|globalStore/);
+  });
+});
 
 describe("generated Bun app", () => {
   it("stamps every generated app file", () => {

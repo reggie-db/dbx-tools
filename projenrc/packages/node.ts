@@ -121,7 +121,7 @@ export const NODE_PACKAGE_SPECS = [
       "shared-graphiti",
     ],
     catalogDeps: ["@databricks/appkit", "semver", "zod"],
-    devCatalogDeps: ["@types/json-schema", "vitest"],
+    devCatalogDeps: ["@types/json-schema", "@types/semver", "vitest"],
     optionalWorkspacePeers: ["appkit-mastra"],
     includes: ["smoke/**/*.ts"],
   },
@@ -272,7 +272,7 @@ export const NODE_PACKAGE_SPECS = [
       "zod",
     ],
     deps: ["nodemailer@^7.0.13"],
-    devCatalogDeps: ["@types/express", "@types/json-schema"],
+    devCatalogDeps: ["@types/express", "@types/json-schema", "@types/react"],
     devDeps: ["@types/nodemailer@^7"],
   },
   {

@@ -23,6 +23,7 @@
     "@types/json-schema": "catalog:",
     "@types/node": "catalog:",
     "@types/nodemailer": "^7",
+    "@types/react": "catalog:",
     "typescript": "^5.9.3"
   },
   "dependencies": {

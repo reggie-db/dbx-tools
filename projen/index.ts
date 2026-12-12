@@ -46,7 +46,7 @@ export * as workspaceVersion from "./src/workspace-version.ts";
 export { isAppKitApplication, AppKitWorkspace } from "./src/appkit-workspace.ts";
 export type { AppKitWorkspaceMode, AppKitBundleOptions, AppKitWorkspaceOptions } from "./src/appkit-workspace.ts";
 export { isGeneratedBarrel, folderBarrelFile, generateBarrels } from "./src/barrels.ts";
-export { BUN_DEV_OVERRIDE, BUN_BUILD_OVERRIDE, BUN_APP_OVERRIDES, RootBunfigFile, BunfigFile, BunDevServerFile, BunBuildFile } from "./src/bun-app.ts";
+export { BUN_DEV_OVERRIDE, BUN_BUILD_OVERRIDE, BUN_APP_OVERRIDES, BunfigFile, BunDevServerFile, BunBuildFile } from "./src/bun-app.ts";
 export type { BunBuildFileOptions } from "./src/bun-app.ts";
 export { BUN_LOCKFILE, BUN_LOCKFILE_TASK, BUN_LOCKFILE_BIN, BUN_LOCKFILE_COMMAND, BunLockfileReplacementSchema, BunLockfileOptionsSchema, bunLockfileRegistries, normalizeBunLockfile, normalizeBunLockfileAt, BunLockfile } from "./src/bun-lockfile.ts";
 export type { BunLockfileOptions, BunLockfileOptionsInput, NormalizedBunLockfile, BunLockfileNormalization } from "./src/bun-lockfile.ts";
