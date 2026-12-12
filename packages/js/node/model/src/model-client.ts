@@ -9,7 +9,7 @@
  * @module
  */
 import { ModelServingClient } from "@databricks/sdk-modelserving/v1";
-import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
+import { createAuthClient, type AuthClient, type DatabricksAuthOptions } from "@dbx-tools/auth";
 import {
   createModelCatalogClient,
   type CatalogModelRecord,
@@ -44,15 +44,14 @@ import { lookupModels, resolveModel } from "./selection.ts";
 export const DEFAULT_MODEL_CLIENT_CACHE_TTL_MS = DEFAULT_MODEL_CACHE_TTL_MS;
 
 /** Authentication options exposed by the portable model client. */
-export interface ModelAuthOptions {
-  /** Databricks profile name. */
-  profile?: string;
-}
+export type ModelAuthOptions = DatabricksAuthOptions;
 
 /** Construction options for {@link createModelClient}. */
 export interface ModelClientOptions {
   /** Databricks authentication and profile selection options. */
   auth?: ModelAuthOptions;
+  /** Existing authentication lifecycle to reuse for model discovery. */
+  authClient?: AuthClient;
   /** In-memory endpoint catalogue TTL in milliseconds. */
   cacheTtlMs?: number;
   /** Prefer `system.ai.*` services over serving endpoints for non-exact model selection. */
@@ -282,7 +281,7 @@ class DefaultModelClient implements ModelClient {
 export async function createModelClient(options: ModelClientOptions = {}): Promise<ModelClient> {
   const cacheTtlMs = validateCacheTtl(options.cacheTtlMs);
   return new DefaultModelClient(
-    new AuthenticatedModelClient(await createAuthClient(options.auth)),
+    new AuthenticatedModelClient(options.authClient ?? (await createAuthClient(options.auth))),
     cacheTtlMs,
     options.preferSystemModels ?? false,
   );

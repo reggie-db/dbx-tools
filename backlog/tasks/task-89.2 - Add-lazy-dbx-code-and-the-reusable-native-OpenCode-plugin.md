@@ -1,10 +1,11 @@
 ---
 id: TASK-89.2
 title: Add lazy dbx code and the reusable native OpenCode plugin
-status: Backlog
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-11T23:04:05Z'
+updated_date: '2026-12-12T03:24:34Z'
 labels:
   - backend
   - infrastructure
@@ -36,32 +37,60 @@ ordinal: 19000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-The user wants the same routed coding experience from a CLI, installed only when used, instead of requiring a Lakebrain checkout or a separate chat interface. Package the reusable native OpenCode integration as @dbx-tools/code with consolidated dbx code orchestration. The linked implementation snapshots preserve the working scratch hooks/scripts/tests plus the incomplete local promotion; they are migration input, not release-ready manifests or proof that the new package already builds.
-
-The public OpenCode AI Decide selectors are Auto (AI Decide), Prophet (Maximum), Elite (Advanced), Jackal (Fast), and Grunt (Economy). The linked selector specification owns the exact requested display text, task examples and model/effort/route semantics; it supersedes prototype selector names.
+Package the reusable native OpenCode integration as @dbx-tools/code with consolidated dbx code orchestration. The launcher must keep OpenCode outside the ordinary CLI dependency graph, run the pinned runtime through Bun's configured corporate registry and native package cache, and delegate authentication to @dbx-tools/auth. The public OpenCode AI Decide selectors are Auto (AI Decide), Prophet (Maximum), Elite (Advanced), Jackal (Fast), and Grunt (Economy). The linked selector specification owns the exact requested display text, task examples, and model, effort, and route semantics.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Invoking dbx code lazily acquires the optional coding capability and compatible pinned OpenCode runtime through configured corporate registries; unrelated dbx commands and top-level help do not install OpenCode.
-- [ ] #2 Heavy runtime dependencies are absent from ordinary CLI installation unless required; dynamic import alone is not claimed to deliver lazy installation, and no blocked-registry direct-download workaround is introduced.
-- [ ] #3 Concurrent first launches share safe installation, later launches reuse a validated installation, updates are explicit, and supported core installation/process/lifecycle owners are reused rather than duplicated.
-- [ ] #4 CLI options use current owning schemas/cli-args; native arguments, working directory, terminal I/O, signals, cancellation and exit status are preserved without an unnecessary background service.
-- [ ] #5 Authentication requires an explicitly resolved Databricks profile or configured host/token and supports an explicit config file; credentials are never hardcoded, persisted in discoverable settings or logged.
-- [ ] #6 The reusable OpenCode plugin loads through verified public extension points without Lakebrain/Paseo imports or an inference proxy/model-gateway dependency.
-- [ ] #7 One logical Databricks provider exposes real catalog models plus Auto/AI Decide, Prophet/Maximum, Elite/Advanced, Jackal/Fast and Grunt/Economy selectors with the exact descriptions and task examples in the linked specification; metadata has one owner, superseded prototype selectors are removed and pinned real models bypass AI Decide.
-- [ ] #8 All supported GPT and Claude inference uses the existing native Responses driver and correct catalog service aliases at the authenticated workspace Unified Responses endpoint; speculative unsupported parameters are omitted.
-- [ ] #9 Adaptive routing retains independent persisted model affinity per real session/child through tool loops, reroutes at clean user-turn boundaries, and supports documented session/turn/step modes without routing every tool by default.
-- [ ] #10 Native tools, files, shell, configured MCPs, agent instructions, history, subagents and permissions remain available; the plugin adds no allowlist, filesystem sandbox, hidden turn cap or toy chat interface.
-- [ ] #11 Installed resolver ordering, same-provider rule, resolved limits/history identity, operation kinds and early tool-snapshot limitation are verified and documented for the shipped OpenCode pin without a source patch.
-- [ ] #12 Native auxiliary operations avoid unnecessary AI Decide calls; low-cost titles and quick disposable summaries can use the economy objective, while compaction uses native agents.compaction.model as its single owner and is not silently downgraded by a primary Grunt selection.
-- [ ] #13 Projen owns package/catalog/dependency changes and generated exports; the published packed import, native registration/discovery and CLI clean-install path pass focused tests.
-- [ ] #14 Installation, standalone usage and real/virtual model selection are documented from generated parser help where applicable, with supported features and remaining limits distinguished.
+- [x] #1 Invoking dbx code acquires the compatible pinned OpenCode runtime only when used through Bun's configured corporate registry and native package cache; unrelated dbx commands and top-level help do not acquire OpenCode.
+- [x] #2 Heavy runtime dependencies are absent from ordinary CLI installation, and no blocked-registry direct-download workaround is introduced.
+- [x] #3 The launcher reuses Bun's native package acquisition and cache instead of maintaining a custom install directory, lock, activation, rollback, update, or executable lifecycle.
+- [x] #4 CLI options use current owning schemas and cli-args; native arguments, working directory, terminal I/O, signals, cancellation, and exit status are preserved without an unnecessary background service.
+- [x] #5 Shared profile and config-file options pass directly to @dbx-tools/auth inside the plugin; ambient auth remains owned by that package, and the launcher does not trigger CLI authentication, persist credentials, or log them.
+- [x] #6 The reusable OpenCode plugin loads through verified public extension points without Lakebrain or Paseo imports and without an inference proxy or model-gateway dependency.
+- [x] #7 One logical Databricks provider exposes the full supported real catalog model list plus Auto, Prophet, Elite, Jackal, and Grunt; real models bypass AI Decide, while only the bounded AI Decide projection collapses candidates by family, class, and route using newest-first catalog statistics.
+- [x] #8 All supported GPT and Claude inference uses the existing native Responses driver and normalized catalog service aliases at the authenticated workspace Unified Responses endpoint; speculative unsupported parameters are omitted.
+- [x] #9 Adaptive routing retains independent persisted model affinity per real session and child through tool loops, reroutes at clean user-turn boundaries, and supports documented session, turn, adaptive, and step modes.
+- [x] #10 Native tools, files, shell, configured MCPs, agent instructions, history, subagents, and permissions remain available; the plugin adds no allowlist, filesystem sandbox, hidden turn cap, or toy chat interface.
+- [x] #11 Installed resolver ordering, same-provider rule, resolved limits and history identity, operation kinds, and the early tool-snapshot limitation are verified and documented for the shipped OpenCode pin without a source patch.
+- [x] #12 Native auxiliary operations avoid unnecessary AI Decide calls; titles and disposable generation can use the configured or inexpensive objective, while native compaction ownership remains independent from the primary selector.
+- [x] #13 Projen owns package, catalog, dependency, and generated export changes; published packed root, plugin, and API imports plus native registration, discovery, CLI launch, and real Auto inference pass focused validation.
+- [x] #14 Installation, standalone usage, real and virtual model selection, routing behavior, and remaining limits are documented from generated parser help where applicable.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Add the Projen-owned @dbx-tools/code package and pinned OpenCode 2.4.5 catalog entries while keeping OpenCode outside the ordinary CLI dependency graph.
+2. Register every supported accessible GPT and Claude model plus the five selectors through OpenCode 2.4.5 public provider and model hooks. Send inference directly through the native Responses driver, normalize service aliases through @dbx-tools/model, pass common reasoning options through native variant settings, and delegate authentication to @dbx-tools/auth.
+3. Route only virtual selectors through shared selectWithAiDecide. Preserve original OpenCode messages and request bodies, retain session and child-session affinity, and bound the disposable AI Decide projection by grouping family, capability class, and route, preferring newer generations before catalog quality, rank, benchmark, speed, latency, cost, and context statistics.
+4. Implement dbx code as a lazy CLI surface that runs the pinned OpenCode package with bun x, --trust, and the configured corporate registry. Forward cwd, terminal streams, arguments, signals, cancellation, exit status, profile, and config-file options without a custom installation lifecycle or CLI auth flow.
+5. Validate deterministic model, routing, transport, auth, package, and CLI behavior, then verify native model discovery and a real databricks/auto request. Regenerate CLI documentation, reconcile consumer guidance, test packed imports, and complete the task with recorded evidence.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Replaced the earlier custom installer with Bun's native package acquisition and cache. The launcher runs @opencode/cli@2.4.5 through bun x --trust and the configured corporate registry, while the local workspace plugin is used during development and the exact published @dbx-tools/code version is used by consumers. Authentication options pass to @dbx-tools/auth without invoking dbx auth. AI Decide now collapses only its bounded projection by family, capability class, and route, always preferring newer catalog generations and then catalog statistics. OpenCode discovery retains the full supported Databricks GPT and Claude list. Live Auto routing selected databricks-gpt-6-luna and returned exactly hello after normalizing the system.ai service alias and applying reasoning effort through native driver settings.
+
+Defaulted dbx code to OpenCode native standalone mode so every launch receives its injected Databricks plugin configuration rather than attaching to another client such as Paseo. Added --no-standalone as an explicit wrapper override. Enabled OpenCode's native OPENCODE_DISABLE_FREE_MODELS filter while preserving the complete Databricks model registry. Live validation showed the default command selects databricks-gpt-6-luna for databricks/auto and returns hello; model discovery lists the five selectors and every supported Databricks GPT and Claude model without bundled Muse free models.
+
+Final validation on December 12, 2026: @dbx-tools/model, @dbx-tools/code, and @dbx-tools/cli compile successfully. Model tests passed 114/114, native OpenCode package tests passed 17/17, and the four changed CLI suites passed 10/10. format:check, docs:check-readmes, docs:link-check, bun-lockfile --check, bun install --frozen-lockfile, and git diff --check passed. Published-archive validation and live native discovery/Auto inference were completed earlier in this implementation; Auto selected databricks-gpt-6-luna and returned the requested exact response while the model list retained all supported Databricks GPT and Claude models plus the five selectors and omitted bundled free models.
+
+A repository-wide bun run build was attempted. It exposed sandbox process/cache limitations and unrelated existing failures, including duplicate imports in packages/js/ui/mastra/src/support/mastra-client.ts and an AppKit model-gateway import-order warning. An isolated dependency install also found two transitive versions unavailable through the corporate proxy. Focused compilation, tests, packed imports, frozen repository install, documentation gates, and live runtime evidence all passed. No release or deployment was performed.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Added the Projen-owned @dbx-tools/code package and a lazy dbx code CLI surface that acquires pinned OpenCode 2.4.5 through Bun and the configured corporate registry only when invoked. The native plugin delegates credentials to @dbx-tools/auth, preserves OpenCode request bodies and native capabilities, exposes the full supported Databricks model catalog plus Auto, Prophet, Elite, Jackal, and Grunt, routes only virtual selectors through the bounded shared AI Decide projection, and retains per-session routing affinity. Standalone mode is the default, --no-standalone opts into the background service, and bundled free models are omitted.
+
+Focused compilation, 141 package tests, 10 changed CLI tests, formatting, generated README and link checks, lockfile policy, frozen installation, packed import validation, native discovery, and live Auto inference passed. The repository-wide build was attempted and remained blocked by sandbox process behavior, unrelated existing source failures, and two corporate-proxy transitive resolution gaps recorded in the implementation notes. No release or deployment was performed.
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -166,6 +166,11 @@
       "type": "override"
     },
     {
+      "name": "@aws-sdk/client-cognito-identity",
+      "version": "3.1090.0",
+      "type": "override"
+    },
+    {
       "name": "@opentelemetry/api",
       "version": "1.9.1",
       "type": "override"

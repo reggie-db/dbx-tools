@@ -1,8 +1,9 @@
 /** Node and AppKit workspace package declarations. */
 
 import { bunWorkflow, projectJs } from "@dbx-tools/projen";
-import { javascript } from "projen";
+import { javascript, TextFile } from "projen";
 
+import { OPENCODE_VERSION } from "../catalog.ts";
 import type { PackageSpec } from "../package-spec.ts";
 
 /** Node package dependency, metadata, and unique lifecycle specifications. */
@@ -191,6 +192,37 @@ export const NODE_PACKAGE_SPECS = [
       "zod",
     ],
     devCatalogDeps: ["@types/json-schema", "vitest"],
+  },
+  {
+    identifier: "code",
+    tag: "node",
+    description:
+      "Native OpenCode integration with Databricks Unified Responses and shared AI Decide routing",
+    workspaceDeps: ["auth", "core", "model", "shared-core", "shared-model"],
+    catalogDeps: ["@opencode/ai", "@opencode/plugin", "@opencode/schema", "ai", "zod"],
+    devCatalogDeps: ["vitest"],
+    exports: {
+      "./api": "./index.ts",
+      "./plugin": "./src/plugin.ts",
+    },
+    configure: (project) => {
+      projectJs.applyExports(project, {
+        ".": "./src/plugin.ts",
+        "./api": "./index.ts",
+        "./plugin": "./src/plugin.ts",
+        "./package.json": "./package.json",
+      });
+      project.package.addField("main", "src/plugin.ts");
+      project.package.addField("types", "src/plugin.ts");
+      new TextFile(project, "src/version.ts", {
+        marker: true,
+        readonly: true,
+        lines: [
+          "/** OpenCode version supported by this native plugin. */",
+          `export const OPENCODE_VERSION = ${JSON.stringify(OPENCODE_VERSION)};`,
+        ],
+      });
+    },
   },
   {
     identifier: "lakebase",

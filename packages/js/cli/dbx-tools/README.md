@@ -21,6 +21,41 @@ selected profile, the auth package resolves ambient credentials normally.
 Operational failures print a concise message without an internal stack trace.
 Set `LOG_LEVEL=debug` when rerunning a command to include a cleaned stack trace.
 
+## Run native OpenCode
+
+`dbx code` runs the pinned native OpenCode CLI with Databricks workspace models
+and shared AI Decide routing. OpenCode and `@dbx-tools/code` remain outside the
+regular CLI dependency graph. The launcher uses `bun x` with the configured
+corporate package registry, so Bun acquires the pinned OpenCode runtime when
+needed and reuses its native package cache. Each launch uses OpenCode's native
+standalone mode so its private server receives the Databricks plugin
+configuration without attaching to another OpenCode client's background
+service. Pass `--no-standalone` before the native OpenCode arguments to use its
+background service explicitly.
+
+```sh
+dbx code --profile MY-PROFILE
+dbx code --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
+```
+
+The Databricks provider includes compatible real GPT and Claude models plus
+Auto, Prophet, Elite, Jackal, and Grunt selectors. Explicit real models bypass
+AI Decide. The virtual selectors choose among workspace-accessible models while
+OpenCode retains its native tools, MCPs, instructions, permissions, history,
+subagents, and compaction. The launcher enables OpenCode's native free-model
+filter so bundled free models do not appear beside the Databricks catalog.
+
+The interactive command uses OpenCode's native model picker. Arguments after
+`--` pass unchanged to OpenCode, including `run --model` for a one-shot prompt.
+The launcher preserves the working directory, terminal streams, signals,
+cancellation, and exit status. It merges the installed plugin into existing
+`OPENCODE_CONFIG_CONTENT` while preserving other configuration and plugin
+entries. Shared profile and config-file options pass directly to
+`@dbx-tools/auth` inside the plugin. The launcher does not run `dbx auth`.
+
+See [@dbx-tools/code](../../node/code) for selector behavior, routing
+configuration, authentication, and the native plugin boundary.
+
 ## Export a brand package
 
 ```sh
@@ -272,8 +307,8 @@ bun run barrels
 
 See [@dbx-tools/projen](../../../../projen) for workspace configuration and
 generation. Command implementations are available from `@dbx-tools/cli/appkit`,
-`/auth`, `/brand`, `/genie`, `/graphiti`, `/lakebase-proxy`, `/model-gateway`,
-and `/tunnel` when a Node caller needs to embed one parser.
+`/auth`, `/brand`, `/code`, `/genie`, `/graphiti`, `/lakebase-proxy`,
+`/model-gateway`, and `/tunnel` when a Node caller needs to embed one parser.
 
 <!-- cli-reference:start -->
 
@@ -292,6 +327,7 @@ dbx [command]
 | Command                          | Description                                                                        |
 | -------------------------------- | ---------------------------------------------------------------------------------- |
 | `projen [projenArgs...]`         | Bootstrap or repair a dbx-tools workspace, then forward to projen                  |
+| `code [options] [codeArgs...]`   | Run native OpenCode with Databricks models and AI Decide routing                   |
 | `dev [options] [command...]`     | Discover local packages, link a backend Bun command, and supervise changes         |
 | `appkit`                         | AppKit helpers: resolve the environment an AppKit app would start with.            |
 | `auth [options]`                 | Authenticate to Databricks with user or machine OAuth                              |
@@ -316,6 +352,29 @@ dbx projen [projenArgs...]
 | Argument     | Description                                 |
 | ------------ | ------------------------------------------- |
 | `projenArgs` | Projen task and arguments, for example sync |
+
+### `dbx code`
+
+Run native OpenCode with Databricks models and AI Decide routing
+
+```sh
+dbx code [options] [codeArgs...]
+```
+
+#### Arguments
+
+| Argument   | Description                                                                         |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `codeArgs` | Arguments and unknown flags forwarded to OpenCode. Separate wrapper options with -- |
+
+#### Options
+
+| Option                      | Description                                                                                                 |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `-p, --profile <value>`     | Databricks CLI profile. (env: DATABRICKS_CONFIG_PROFILE)                                                    |
+| `-c, --config-file <value>` | Databricks CLI config file. (env: DATABRICKS_CONFIG_FILE)                                                   |
+| `--standalone`              | Run with OpenCode's private server instead of its background service. (default: true, env: CODE_STANDALONE) |
+| `--no-standalone`           | Disable run with opencode's private server instead of its background service.                               |
 
 ### `dbx dev`
 

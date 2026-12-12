@@ -1,7 +1,9 @@
 /** CLI, React UI, and demo workspace package declarations. */
 
 import { bunWorkflow, projectJs } from "@dbx-tools/projen";
+import { TextFile } from "projen";
 
+import { OPENCODE_VERSION } from "../catalog.ts";
 import { SCOPE } from "../constants.ts";
 import type { PackageSpec } from "../package-spec.ts";
 
@@ -67,6 +69,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "better-call",
       "concurrently",
       "http-proxy-3",
+      "jsonc-parser",
       "pg",
       "semver",
       "smol-toml",
@@ -87,6 +90,14 @@ export const CLI_UI_PACKAGE_SPECS = [
     },
     configure: (project) => {
       projectJs.applyCompilerOptions(project, { types: ["node", "bun"] });
+      new TextFile(project, "src/code/version.ts", {
+        marker: true,
+        readonly: true,
+        lines: [
+          "/** OpenCode version installed by the lazy coding capability. */",
+          `export const OPENCODE_VERSION = ${JSON.stringify(OPENCODE_VERSION)};`,
+        ],
+      });
     },
   },
   {

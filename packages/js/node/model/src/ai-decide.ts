@@ -4,6 +4,13 @@
  * @module
  */
 
+import type {
+  Experimental_DecisionModelV4,
+  Experimental_DecisionModelV4CallOptions,
+  Experimental_DecisionModelV4Result,
+  Experimental_DecisionModelV4State,
+  JSONValue,
+} from "@ai-sdk/provider";
 import { fetchWorkspace, type WorkspaceFetchClient } from "@dbx-tools/auth-fetch";
 import type { CatalogModelRecord, Price } from "@dbx-tools/dbx-model-catalog/browser";
 import {
@@ -14,17 +21,11 @@ import {
   type ReasoningEffort,
   type ServingEndpointSummary,
 } from "@dbx-tools/shared-model";
-import type {
-  Experimental_DecisionModelV4,
-  Experimental_DecisionModelV4CallOptions,
-  Experimental_DecisionModelV4Result,
-  Experimental_DecisionModelV4State,
-  JSONValue,
-} from "@ai-sdk/provider";
 import { experimental_decide, type ModelMessage } from "ai";
 import { z } from "zod";
 
-import { endpointCapabilities } from "./classify.ts";
+import { compareVersionTuples, endpointCapabilities, versionTuple } from "./classify.ts";
+import { modelFamily } from "./policy.ts";
 
 /** Databricks REST path for the AI Functions decision endpoint. */
 export const AI_DECIDE_PATH = "/api/2.0/ai-functions/ai-decide";
@@ -260,14 +261,31 @@ export const AiDecideResponseSchema = z
 
 export type AiDecideResponse = z.infer<typeof AiDecideResponseSchema>;
 
-/** Framework-neutral task context used to prepare one decision. */
-export interface AiDecideContext {
-  readonly messages: readonly ModelMessage[];
+/** One framework-neutral message retained for the disposable routing view. */
+export interface AiDecideRoutingMessage {
+  readonly role: "system" | "user" | "assistant" | "tool";
+  readonly content: string;
+}
+
+interface AiDecideContextSettings {
   readonly currentModel?: string;
   readonly estimatedInputTokens?: number;
   readonly inputUpperBoundTokens?: number;
   readonly expectedOutputTokens?: number;
 }
+
+/** Framework-neutral task context used to prepare one decision. */
+export type AiDecideContext = AiDecideContextSettings &
+  (
+    | {
+        readonly messages: readonly ModelMessage[];
+        readonly routingMessages?: never;
+      }
+    | {
+        readonly routingMessages: readonly AiDecideRoutingMessage[];
+        readonly messages?: never;
+      }
+  );
 
 /** Caller-owned route known to support one candidate endpoint. */
 export interface AiDecideRouteOption {
@@ -343,6 +361,7 @@ interface DecisionState {
   conversation_context: Array<{ role: string; content: string }>;
   history_omitted_messages: number;
   excerpts_truncated: boolean;
+  catalog_metadata_truncated?: boolean;
   current_model?: string;
   objective: AiDecideObjective;
   requirements: Record<string, unknown>;
@@ -360,7 +379,9 @@ export async function selectWithAiDecide(
   const now = dependencies.now ?? (() => performance.now());
   const startedAt = now();
   const objective = AiDecideObjectiveSchema.parse(input.objective ?? "automatic");
-  const projection = projectAiDecideMessages(input.context.messages);
+  const projection = input.context.routingMessages
+    ? projectAiDecideRoutingMessages(input.context.routingMessages)
+    : projectAiDecideMessages(input.context.messages);
   const eligible = eligibleCandidates(input.candidates, input.context, input.requirements);
   if (eligible.length === 0) {
     throw new AiDecideError(400, "No compatible workspace-accessible models are available");
@@ -702,9 +723,18 @@ interface AiDecideMessageProjection {
 export function projectAiDecideMessages(
   messages: readonly ModelMessage[],
 ): AiDecideMessageProjection {
-  const projected = messages
-    .map((message) => ({ role: message.role, content: projectMessageContent(message) }))
-    .filter(({ content }) => content.length > 0);
+  return projectAiDecideRoutingMessages(
+    messages
+      .map((message) => ({ role: message.role, content: projectMessageContent(message) }))
+      .filter(({ content }) => content.length > 0),
+  );
+}
+
+/** Bound framework-neutral routing messages without changing caller-owned input. */
+export function projectAiDecideRoutingMessages(
+  messages: readonly AiDecideRoutingMessage[],
+): AiDecideMessageProjection {
+  const projected = messages.filter(({ content }) => content.trim().length > 0);
   let currentUserIndex = -1;
   for (let index = projected.length - 1; index >= 0; index -= 1) {
     if (projected[index]?.role === "user") {
@@ -874,43 +904,15 @@ function shortlistCandidates(
   requestedLimit: number,
 ): AiDecideCandidate[] {
   const limit = Math.max(1, Math.min(24, Math.floor(requestedLimit)));
-  const byCost = [...candidates].sort(
-    (left, right) =>
-      estimatedTurnCost(left.endpoint.catalog, context, cloud) -
-      estimatedTurnCost(right.endpoint.catalog, context, cloud),
+  const groups = firstByGroup(candidates, candidateGroupKey);
+  const representatives = groups.map(
+    (group) =>
+      [...group].sort((left, right) =>
+        compareCandidateRepresentative(left, right, context, cloud),
+      )[0]!,
   );
-  const byLatency = [...candidates].sort(
-    (left, right) =>
-      (left.endpoint.catalog?.latency?.measurements.time_to_first_token_ms ??
-        Number.POSITIVE_INFINITY) -
-      (right.endpoint.catalog?.latency?.measurements.time_to_first_token_ms ??
-        Number.POSITIVE_INFINITY),
-  );
-  const byContext = [...candidates].sort(
-    (left, right) =>
-      (positiveLimit(right.endpoint.catalog?.limits?.context) ?? 0) -
-      (positiveLimit(left.endpoint.catalog?.limits?.context) ?? 0),
-  );
-  const byRank = [...candidates].sort((left, right) => bestRank(left) - bestRank(right));
   const current = candidates.find(({ endpoint }) => endpoint.name === context.currentModel);
-  const publisherRepresentatives = firstBy(
-    byCost.filter(({ endpoint }) => endpoint.catalog?.publisher),
-    ({ endpoint }) => endpoint.catalog!.publisher!,
-  );
-  const classRepresentatives = firstBy(
-    candidates,
-    ({ endpoint }) => endpoint.class ?? "unclassified",
-  );
-  const picks = [
-    current,
-    ...byCost.slice(0, 2),
-    ...classRepresentatives,
-    ...publisherRepresentatives,
-    ...byRank.slice(0, 2),
-    byLatency[0],
-    byContext[0],
-    ...candidates,
-  ];
+  const picks = [current, ...coverageOrderedRepresentatives(representatives)];
   return [
     ...new Map(
       picks
@@ -918,6 +920,143 @@ function shortlistCandidates(
         .map((candidate) => [`${candidate.endpoint.name}\0${candidate.route.id}`, candidate]),
     ).values(),
   ].slice(0, limit);
+}
+
+function candidateGroupKey(candidate: AiDecideCandidate): string {
+  return [
+    candidateFamily(candidate),
+    candidate.endpoint.class ?? "unclassified",
+    candidate.route.id,
+  ].join("\0");
+}
+
+function candidateFamily(candidate: AiDecideCandidate): string {
+  const endpoint = candidate.endpoint;
+  return (
+    modelFamily(endpoint.name) ??
+    endpoint.catalog?.family?.trim().toLowerCase() ??
+    endpoint.family?.trim().toLowerCase() ??
+    endpoint.catalog?.publisher?.trim().toLowerCase() ??
+    `unknown:${endpoint.name.toLowerCase()}`
+  );
+}
+
+function compareCandidateRepresentative(
+  left: AiDecideCandidate,
+  right: AiDecideCandidate,
+  context: AiDecideContext,
+  cloud: AiDecideSelectionInput["cloud"],
+): number {
+  const freshness = compareCandidateFreshness(left, right);
+  if (freshness !== 0) return freshness;
+  const leftQuality = left.endpoint.profile?.quality ?? Number.NEGATIVE_INFINITY;
+  const rightQuality = right.endpoint.profile?.quality ?? Number.NEGATIVE_INFINITY;
+  if (leftQuality !== rightQuality) return rightQuality - leftQuality;
+  const rank = bestRank(left) - bestRank(right);
+  if (rank !== 0) return rank;
+  const benchmark = bestBenchmarkScore(right) - bestBenchmarkScore(left);
+  if (benchmark !== 0) return benchmark;
+  const leftSpeed = left.endpoint.profile?.speed ?? Number.NEGATIVE_INFINITY;
+  const rightSpeed = right.endpoint.profile?.speed ?? Number.NEGATIVE_INFINITY;
+  if (leftSpeed !== rightSpeed) return rightSpeed - leftSpeed;
+  const latency = firstTokenLatency(left) - firstTokenLatency(right);
+  if (latency !== 0) return latency;
+  const throughput = outputThroughput(right) - outputThroughput(left);
+  if (throughput !== 0) return throughput;
+  const cost =
+    estimatedTurnCost(left.endpoint.catalog, context, cloud) -
+    estimatedTurnCost(right.endpoint.catalog, context, cloud);
+  if (cost !== 0) return cost;
+  const leftCost = left.endpoint.profile?.cost ?? Number.POSITIVE_INFINITY;
+  const rightCost = right.endpoint.profile?.cost ?? Number.POSITIVE_INFINITY;
+  if (leftCost !== rightCost) return leftCost - rightCost;
+  const contextLimit =
+    (positiveLimit(right.endpoint.catalog?.limits?.context) ?? 0) -
+    (positiveLimit(left.endpoint.catalog?.limits?.context) ?? 0);
+  if (contextLimit !== 0) return contextLimit;
+  return left.endpoint.name.localeCompare(right.endpoint.name);
+}
+
+function compareCandidateFreshness(left: AiDecideCandidate, right: AiDecideCandidate): number {
+  const leftRelease = dateValue(left.endpoint.catalog?.release_date);
+  const rightRelease = dateValue(right.endpoint.catalog?.release_date);
+  if (leftRelease !== undefined && rightRelease !== undefined && leftRelease !== rightRelease) {
+    return rightRelease - leftRelease;
+  }
+  const version = compareVersionTuples(
+    versionTuple(left.endpoint.name),
+    versionTuple(right.endpoint.name),
+  );
+  if (version !== 0) return -version;
+  if (leftRelease !== undefined || rightRelease !== undefined) {
+    return leftRelease === undefined ? 1 : -1;
+  }
+  const leftUpdated = dateValue(left.endpoint.catalog?.last_updated);
+  const rightUpdated = dateValue(right.endpoint.catalog?.last_updated);
+  if (leftUpdated !== undefined && rightUpdated !== undefined && leftUpdated !== rightUpdated) {
+    return rightUpdated - leftUpdated;
+  }
+  if (leftUpdated !== undefined || rightUpdated !== undefined) {
+    return leftUpdated === undefined ? 1 : -1;
+  }
+  return 0;
+}
+
+function coverageOrderedRepresentatives(
+  representatives: readonly AiDecideCandidate[],
+): AiDecideCandidate[] {
+  const remaining = [...representatives];
+  const selected: AiDecideCandidate[] = [];
+  const families = new Set<string>();
+  const classes = new Set<string>();
+  while (remaining.length > 0) {
+    let selectedIndex = 0;
+    let selectedCoverage = -1;
+    for (let index = 0; index < remaining.length; index += 1) {
+      const candidate = remaining[index]!;
+      const coverage =
+        Number(!families.has(candidateFamily(candidate))) +
+        Number(!classes.has(candidate.endpoint.class ?? "unclassified"));
+      if (coverage > selectedCoverage) {
+        selectedIndex = index;
+        selectedCoverage = coverage;
+      }
+    }
+    const [candidate] = remaining.splice(selectedIndex, 1);
+    selected.push(candidate!);
+    families.add(candidateFamily(candidate!));
+    classes.add(candidate!.endpoint.class ?? "unclassified");
+  }
+  return selected;
+}
+
+function bestBenchmarkScore(candidate: AiDecideCandidate): number {
+  return (
+    candidate.endpoint.catalog?.benchmarks.reduce(
+      (best, benchmark) => Math.max(best, benchmark.score),
+      Number.NEGATIVE_INFINITY,
+    ) ?? Number.NEGATIVE_INFINITY
+  );
+}
+
+function firstTokenLatency(candidate: AiDecideCandidate): number {
+  return (
+    candidate.endpoint.catalog?.latency?.measurements.time_to_first_token_ms ??
+    Number.POSITIVE_INFINITY
+  );
+}
+
+function outputThroughput(candidate: AiDecideCandidate): number {
+  return (
+    candidate.endpoint.catalog?.latency?.measurements.output_tokens_per_second ??
+    Number.NEGATIVE_INFINITY
+  );
+}
+
+function dateValue(value: string | null | undefined): number | undefined {
+  if (!value) return undefined;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function buildDecisionRequest(
@@ -976,7 +1115,7 @@ function buildDecisionRequest(
       type: "choice" as const,
       instructions: selectionInstructions(objective, context.currentModel),
       criteria: Object.fromEntries(
-        [...choices].map(([label, choice]) => [label, choiceDescription(choice, context, cloud)]),
+        [...choices].map(([label, choice]) => [label, choiceDescription(choice)]),
       ),
     },
   };
@@ -1044,7 +1183,10 @@ function candidateState(
     ...(estimatedTurnCost(catalog, context, cloud) !== Number.POSITIVE_INFINITY
       ? { estimated_turn_cost_usd: estimatedTurnCost(catalog, context, cloud) }
       : {}),
-    route,
+    route: {
+      id: route.id,
+      description: route.description.slice(0, 160),
+    },
   };
 }
 
@@ -1084,34 +1226,11 @@ function candidatePrice(
   };
 }
 
-function choiceDescription(
-  choice: SelectionChoice,
-  context: AiDecideContext,
-  cloud: AiDecideSelectionInput["cloud"],
-): string {
-  const catalog = choice.endpoint.catalog;
+function choiceDescription(choice: SelectionChoice): string {
   return JSON.stringify({
     model: choice.endpoint.name,
-    name: catalog?.name ?? choice.endpoint.displayName,
-    description: (catalog?.description ?? choice.endpoint.description)?.slice(0, 240),
     reasoning_effort: choice.reasoningEffort ?? "default",
-    route: choice.route,
-    pricing: catalog ? candidatePrice(catalog, cloud) : null,
-    estimated_turn_cost_usd:
-      estimatedTurnCost(catalog, context, cloud) === Number.POSITIVE_INFINITY
-        ? null
-        : estimatedTurnCost(catalog, context, cloud),
-    ranks_lower_is_better:
-      catalog?.rankings
-        .slice()
-        .sort((left, right) => left.rank - right.rank)
-        .slice(0, 4)
-        .map(({ domain, category, rank, published_at }) => ({
-          domain,
-          category,
-          rank,
-          ...(published_at ? { published_at } : {}),
-        })) ?? [],
+    route: choice.route.id,
   });
 }
 
@@ -1169,10 +1288,10 @@ function fitInputBudget(input: {
       input.state.excerpts_truncated = true;
       continue;
     }
-    if (input.state.current_request.length > 512) {
+    if (input.state.current_request.length > 4_096) {
       input.state.current_request = input.state.current_request.slice(
         0,
-        Math.max(512, Math.floor(input.state.current_request.length / 2)),
+        Math.max(4_096, Math.floor(input.state.current_request.length / 2)),
       );
       input.state.excerpts_truncated = true;
       continue;
@@ -1185,8 +1304,57 @@ function fitInputBudget(input: {
       input.state.excerpts_truncated = true;
       continue;
     }
+    if (compactCandidateMetadata(input.state.candidates)) {
+      input.state.catalog_metadata_truncated = true;
+      continue;
+    }
+    if (input.state.current_request.length > 512) {
+      input.state.current_request = input.state.current_request.slice(
+        0,
+        Math.max(512, Math.floor(input.state.current_request.length / 2)),
+      );
+      input.state.excerpts_truncated = true;
+      continue;
+    }
     throw new AiDecideError(400, "AI Decide catalog metadata exceeds the 32 KiB request budget");
   }
+}
+
+function compactCandidateMetadata(candidates: Array<Record<string, unknown>>): boolean {
+  for (const candidate of candidates) {
+    const route = candidate.route;
+    if (route && typeof route === "object" && !Array.isArray(route)) {
+      const routeRecord = route as Record<string, unknown>;
+      if (typeof routeRecord.description !== "string" || routeRecord.description.length <= 80) {
+        continue;
+      }
+      routeRecord.description = routeRecord.description.slice(0, 80);
+      return true;
+    }
+  }
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate.rankings) && candidate.rankings.length > 3) {
+      candidate.rankings = candidate.rankings.slice(0, 3);
+      return true;
+    }
+  }
+  for (const field of [
+    "release_date",
+    "last_updated",
+    "rankings",
+    "rank_direction",
+    "latency",
+    "pricing",
+    "description",
+    "name",
+  ]) {
+    const candidate = candidates.find((value) => field in value);
+    if (candidate) {
+      delete candidate[field];
+      return true;
+    }
+  }
+  return false;
 }
 
 function aggregateProbabilities(
@@ -1239,11 +1407,13 @@ function elapsedMs(start: number, end: number): number {
   return Math.max(0, Math.round(end - start));
 }
 
-function firstBy<T>(values: readonly T[], key: (value: T) => string): T[] {
-  const selected = new Map<string, T>();
+function firstByGroup<T>(values: readonly T[], key: (value: T) => string): T[][] {
+  const selected = new Map<string, T[]>();
   for (const value of values) {
     const group = key(value);
-    if (!selected.has(group)) selected.set(group, value);
+    const entries = selected.get(group);
+    if (entries) entries.push(value);
+    else selected.set(group, [value]);
   }
   return [...selected.values()];
 }

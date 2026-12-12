@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import type { WorkspaceFetchClient } from "@dbx-tools/auth-fetch";
+import { experimental_decide } from "ai";
 import {
   AI_DECIDE_INPUT_BUDGET_BYTES,
   AiDecideError,
@@ -10,7 +11,6 @@ import {
   type AiDecideCandidate,
   type AiDecideRequest,
 } from "../src/ai-decide.ts";
-import { experimental_decide } from "ai";
 import { fixtureCatalogRecord } from "./fixtures/model-catalog/record.ts";
 
 const client = {} as WorkspaceFetchClient;
@@ -196,6 +196,187 @@ describe("selectWithAiDecide", () => {
     const state = captured.state[0]?.type === "json" ? captured.state[0].data : undefined;
     assert.ok(state && !Array.isArray(state));
     assert.equal(state.excerpts_truncated, true);
+  });
+
+  it("collapses a large family and class before compacting catalog metadata", async () => {
+    let captured: AiDecideRequest | undefined;
+    const hugeRates = Object.fromEntries(
+      Array.from({ length: 300 }, (_, index) => [`rate_${index}`, index + 1]),
+    );
+    const hugeMeasurements = Object.fromEntries(
+      Array.from({ length: 300 }, (_, index) => [`measurement_${index}`, index + 1]),
+    );
+    const candidates = Array.from({ length: 8 }, (_, index) => {
+      const value = candidate(`system.ai.gpt-${5 + index}-sol`, "chat-thinking", {
+        reasoningEfforts: ["low", "medium", "high", "max"],
+      });
+      value.endpoint.catalog = {
+        ...value.endpoint.catalog!,
+        release_date: `${2020 + index}-01-01`,
+        average_price: {
+          ...value.endpoint.catalog!.average_price,
+          USD: {
+            unit: "per_million_tokens",
+            rates: hugeRates,
+          },
+        },
+        latency: {
+          score: 1,
+          measurements: hugeMeasurements,
+        } as never,
+      };
+      return {
+        ...value,
+        route: {
+          id: "responses",
+          description: "Direct Unified Responses route. ".repeat(100),
+        },
+      };
+    });
+
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Choose a model." }] },
+        candidates,
+        maxCandidates: 8,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+
+    assert.ok(captured);
+    assert.ok(aiDecideInputBytes(captured) <= AI_DECIDE_INPUT_BUDGET_BYTES);
+    const state = captured.state[0]?.type === "json" ? captured.state[0].data : undefined;
+    assert.ok(state && !Array.isArray(state));
+    assert.equal(state.catalog_metadata_truncated, undefined);
+    assert.deepEqual(
+      (state.candidates as Array<{ id: string }>).map(({ id }) => id),
+      ["system.ai.gpt-12-sol"],
+    );
+    assert.equal(Object.keys(captured.questions.selection!.criteria).length, 4);
+  });
+
+  it("prefers a newer model over stronger older catalog statistics", async () => {
+    let captured: AiDecideRequest | undefined;
+    const older = candidate("system.ai.gpt-5-6-sol", "chat-thinking");
+    const newer = candidate("system.ai.gpt-6-1-sol", "chat-thinking");
+    older.endpoint.catalog!.release_date = "2025-01-01";
+    newer.endpoint.catalog!.release_date = "2026-01-01";
+    older.endpoint.catalog!.rankings[0]!.rank = 1;
+    newer.endpoint.catalog!.rankings[0]!.rank = 100;
+
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Choose a model." }] },
+        candidates: [older, newer],
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+
+    assert.deepEqual(candidateIds(captured), ["system.ai.gpt-6-1-sol"]);
+  });
+
+  it("uses catalog statistics to select among same-generation family variants", async () => {
+    let captured: AiDecideRequest | undefined;
+    const sol = candidate("system.ai.gpt-6-1-sol", "chat-thinking");
+    const astra = candidate("system.ai.gpt-6-1-astra", "chat-thinking");
+    sol.endpoint.catalog!.release_date = "2026-06-01";
+    astra.endpoint.catalog!.release_date = "2026-06-01";
+    sol.endpoint.catalog!.rankings[0]!.rank = 4;
+    astra.endpoint.catalog!.rankings[0]!.rank = 1;
+
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Choose a model." }] },
+        candidates: [sol, astra],
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+
+    assert.deepEqual(candidateIds(captured), ["system.ai.gpt-6-1-astra"]);
+  });
+
+  it("retains the current model alongside its newer family representative", async () => {
+    let captured: AiDecideRequest | undefined;
+    const current = candidate("system.ai.gpt-5-6-sol", "chat-thinking");
+    const newer = candidate("system.ai.gpt-6-1-sol", "chat-thinking");
+    current.endpoint.catalog!.release_date = "2025-01-01";
+    newer.endpoint.catalog!.release_date = "2026-01-01";
+
+    await selectWithAiDecide(
+      {
+        client,
+        context: {
+          messages: [{ role: "user", content: "Continue the implementation." }],
+          currentModel: current.endpoint.name,
+        },
+        candidates: [current, newer],
+        maxCandidates: 2,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+
+    assert.deepEqual(candidateIds(captured), ["system.ai.gpt-5-6-sol", "system.ai.gpt-6-1-sol"]);
+  });
+
+  it("preserves cross-family and cross-class representatives", async () => {
+    let captured: AiDecideRequest | undefined;
+    const candidates = [
+      candidate("system.ai.gpt-6-1-sol", "chat-thinking"),
+      candidate("system.ai.gpt-6-1-terra", "chat-balanced"),
+      candidate("system.ai.gpt-6-1-luna", "chat-fast"),
+      candidate("databricks-claude-opus-4-8", "chat-thinking", {
+        publisher: "Anthropic",
+      }),
+      candidate("databricks-claude-sonnet-4-8", "chat-balanced", {
+        publisher: "Anthropic",
+      }),
+      candidate("databricks-claude-haiku-4-8", "chat-fast", {
+        publisher: "Anthropic",
+      }),
+    ];
+
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Choose a model." }] },
+        candidates,
+        maxCandidates: 6,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+
+    assert.deepEqual(
+      new Set(candidateIds(captured)),
+      new Set(candidates.map((c) => c.endpoint.name)),
+    );
   });
 
   it("filters only hard incompatibilities before the shortlist", async () => {
@@ -411,6 +592,13 @@ function responseFor(choice: string) {
     metadata: { version: "2.0" },
     error_message: null,
   };
+}
+
+function candidateIds(request: AiDecideRequest | undefined): string[] {
+  assert.ok(request);
+  const state = request.state[0]?.type === "json" ? request.state[0].data : undefined;
+  assert.ok(state && !Array.isArray(state));
+  return (state.candidates as Array<{ id: string }>).map(({ id }) => id);
 }
 
 function sequenceClock(...values: number[]): () => number {

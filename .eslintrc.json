@@ -478,6 +478,27 @@
     },
     {
       "files": [
+        "packages/js/node/code/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/code",
+                  "@dbx-tools/code/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/js/node/core/**/*.{ts,tsx}"
       ],
       "rules": {

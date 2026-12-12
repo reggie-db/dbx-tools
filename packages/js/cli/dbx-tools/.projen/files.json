@@ -7,6 +7,7 @@
     ".projen/tasks.json",
     "LICENSE",
     "package.json",
+    "src/code/version.ts",
     "test/tsconfig.json",
     "tsconfig.json"
   ],

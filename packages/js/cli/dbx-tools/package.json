@@ -68,6 +68,7 @@
     "concurrently": "catalog:",
     "get-port": "^7.1.0",
     "http-proxy-3": "catalog:",
+    "jsonc-parser": "catalog:",
     "pg": "catalog:",
     "semver": "catalog:",
     "smol-toml": "catalog:",
@@ -110,6 +111,10 @@
         "types": "./lib/index.brand.d.ts",
         "default": "./lib/index.brand.js"
       },
+      "./code": {
+        "types": "./lib/index.code.d.ts",
+        "default": "./lib/index.code.js"
+      },
       "./dev": {
         "types": "./lib/index.dev.d.ts",
         "default": "./lib/index.dev.js"
@@ -151,6 +156,7 @@
     "./auth": "./index.auth.ts",
     "./auth-proxy": "./index.auth-proxy.ts",
     "./brand": "./index.brand.ts",
+    "./code": "./index.code.ts",
     "./dev": "./index.dev.ts",
     "./genie-code": "./index.genie-code.ts",
     "./graphiti": "./index.graphiti.ts",

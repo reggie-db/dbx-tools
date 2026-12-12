@@ -18,6 +18,7 @@ packages:
   - packages/js/node/auth-fetch
   - packages/js/node/auth-gate
   - packages/js/node/cache
+  - packages/js/node/code
   - packages/js/node/core
   - packages/js/node/databricks
   - packages/js/node/databricks-zerobus
@@ -114,9 +115,14 @@ catalog:
   "@opentelemetry/core": 2.11.0
   "@opentelemetry/sdk-trace-base": 2.8.0
   "@opentelemetry/sdk-trace-node": 2.8.0
+  "@opencode/ai": 2.4.5
+  "@opencode/cli": 2.4.5
+  "@opencode/plugin": 2.4.5
+  "@opencode/schema": 2.4.5
   "@mlflow/core": 0.4.0
   generic-pool: ^3.9.0
   http-proxy-3: ^1.23.1
+  jsonc-parser: 3.3.1
   jose: ^6.2.12
   socks: ^2.8.10
   ssh2: ^1.17.0
@@ -154,6 +160,7 @@ overrides:
   bun: 1.4.5
   glob: ^13.0.0
   accepts@^1: 1.3.8
+  "@aws-sdk/client-cognito-identity": 3.1090.0
   "@opentelemetry/api": 1.9.1
   "@ai-sdk/provider": 4.0.39
 verifyDepsBeforeRun: warn

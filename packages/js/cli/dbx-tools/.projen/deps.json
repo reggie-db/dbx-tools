@@ -191,6 +191,11 @@
       "type": "runtime"
     },
     {
+      "name": "jsonc-parser",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "pg",
       "version": "catalog:",
       "type": "runtime"

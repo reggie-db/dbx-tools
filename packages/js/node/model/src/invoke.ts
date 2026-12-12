@@ -54,6 +54,12 @@ export const CHAT_COMPLETIONS_PATH = `${SERVING_ENDPOINTS_PATH}/chat/completions
 /** Unity Gateway OpenAI Responses path used by Codex-compatible model services. */
 export const AI_GATEWAY_CODEX_RESPONSES_PATH = "ai-gateway/codex/v1/responses";
 
+/** Unified Responses base path used for provider-agnostic model services. */
+export const UNIFIED_RESPONSES_BASE_PATH = "ai-gateway/mlflow/v1";
+
+/** Unified Responses request path used for provider-agnostic model services. */
+export const UNIFIED_RESPONSES_PATH = `${UNIFIED_RESPONSES_BASE_PATH}/responses`;
+
 /** Workspace Anthropic provider root path. */
 export const ANTHROPIC_BASE_PATH = `${SERVING_ENDPOINTS_PATH}/anthropic/v1`;
 
@@ -100,6 +106,16 @@ export function chatCompletionsUrl(host: string): string {
 /** Unity Gateway Codex Responses URL (`POST`, model service in the body). */
 export function aiGatewayCodexResponsesUrl(host: string): string {
   return new URL(AI_GATEWAY_CODEX_RESPONSES_PATH, host).toString();
+}
+
+/** Databricks Unified Responses provider base URL. */
+export function unifiedResponsesBaseUrl(host: string): string {
+  return urlBuilder(host)!.withPathReplace(UNIFIED_RESPONSES_BASE_PATH).toString();
+}
+
+/** Databricks Unified Responses request URL (`POST`, model service in the body). */
+export function unifiedResponsesUrl(host: string): string {
+  return new URL(UNIFIED_RESPONSES_PATH, host).toString();
 }
 
 /** Workspace Anthropic Messages URL (`POST`, model in the body). */

@@ -99,6 +99,7 @@ packages/js/cli/dbx-tools/.projen/files.json
 packages/js/cli/dbx-tools/.projen/tasks.json
 packages/js/cli/dbx-tools/LICENSE
 packages/js/cli/dbx-tools/package.json
+packages/js/cli/dbx-tools/src/code/version.ts
 packages/js/cli/dbx-tools/test/tsconfig.json
 packages/js/cli/dbx-tools/tsconfig.json
 packages/js/cli/service/.gitattributes
@@ -227,6 +228,16 @@ packages/js/node/cache/LICENSE
 packages/js/node/cache/package.json
 packages/js/node/cache/test/tsconfig.json
 packages/js/node/cache/tsconfig.json
+packages/js/node/code/.gitattributes
+packages/js/node/code/.gitignore
+packages/js/node/code/.projen/deps.json
+packages/js/node/code/.projen/files.json
+packages/js/node/code/.projen/tasks.json
+packages/js/node/code/LICENSE
+packages/js/node/code/package.json
+packages/js/node/code/src/version.ts
+packages/js/node/code/test/tsconfig.json
+packages/js/node/code/tsconfig.json
 packages/js/node/core/.gitattributes
 packages/js/node/core/.gitignore
 packages/js/node/core/.projen/deps.json
@@ -565,6 +576,7 @@ packages/js/node/auth/index*.ts
 packages/js/node/auth-fetch/index*.ts
 packages/js/node/auth-gate/index*.ts
 packages/js/node/cache/index*.ts
+packages/js/node/code/index*.ts
 packages/js/node/core/index*.ts
 packages/js/node/databricks/index*.ts
 packages/js/node/databricks-zerobus/index*.ts

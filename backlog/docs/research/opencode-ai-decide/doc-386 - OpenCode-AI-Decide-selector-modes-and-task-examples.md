@@ -3,7 +3,7 @@ id: doc-386
 title: OpenCode AI Decide selector modes and task examples
 type: specification
 created_date: '2026-12-11T23:04:04Z'
-updated_date: '2026-12-11T23:04:04Z'
+updated_date: '2026-12-12T02:28:55Z'
 tags:
   - opencode
   - databricks
@@ -15,11 +15,11 @@ tags:
 
 ## Authority
 
-User-approved mode names, settings and OpenCode descriptions, recorded December 11, 2026. This specification supersedes the prototype's public fast/economy/deep and family-specific selector names. The user supplied the display text below; task examples and policy interpretation are implementation guidance, not measured model-quality guarantees. This changes the Backlog handoff only; the selectors have not been implemented or installed.
+User-approved mode names, settings and OpenCode descriptions, recorded December 11, 2026. This specification supersedes the prototype's public fast/economy/deep and family-specific selector names. The user supplied the display text below; task examples and policy interpretation are implementation guidance, not measured model-quality guarantees. TASK-89.2 implements these selectors in the native @dbx-tools/code plugin and exposes them through the lazy dbx code launcher.
 
 ## Exact selector metadata
 
-| Mode | Setting | OpenCode description | Proposed virtual model ID |
+| Mode | Setting | OpenCode description | Virtual model ID |
 |---|---|---|---|
 | **Auto** | AI Decide | Chooses the right model, reasoning effort, and route for each expedition. | `databricks/auto` |
 | **Prophet** | Maximum | High-council reasoning for the hardest missions, prioritizing quality over speed and cost. | `databricks/prophet` |
@@ -27,7 +27,7 @@ User-approved mode names, settings and OpenCode descriptions, recorded December 
 | **Jackal** | Fast | A quick, sharp scout for focused questions, searches, and small changes. | `databricks/jackal` |
 | **Grunt** | Economy | Low-cost frontline support for simple, repetitive, and routine tasks. | `databricks/grunt` |
 
-Use these exact names, setting labels and descriptions wherever OpenCode's supported model discovery/configuration surface exposes them. These are five virtual models within the single Databricks provider, alongside explicitly selectable real models. They are routing policies, not separate agents, provider transports or permission profiles. The underlying model can change as the live catalog and availability change. The ID column is an implementation proposal; verify registration against the shipped OpenCode API.
+Use these exact names, setting labels and descriptions wherever OpenCode's supported model discovery/configuration surface exposes them. These are five virtual models within the single Databricks provider, alongside explicitly selectable real models. They are routing policies, not separate agents, provider transports or permission profiles. The underlying model can change as the live catalog and availability change. The IDs are registered by the shipped OpenCode plugin and covered by deterministic registry tests.
 
 ## Task examples
 

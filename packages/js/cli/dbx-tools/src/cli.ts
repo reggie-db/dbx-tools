@@ -6,6 +6,7 @@
  * `appkit` provides AppKit environment helpers.
  * `auth` manages Databricks OAuth and access tokens.
  * `brand` researches and exports portable brand packages.
+ * `code` runs pinned native OpenCode through Bun with Databricks routing.
  * `tunnel` runs a public portr tunnel with passwordless access gating.
  *
  * Feature commands load their sibling packages only when selected and forward
@@ -110,6 +111,13 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
 
   addForwardedCommand(
     program,
+    "code",
+    "Run native OpenCode with Databricks models and AI Decide routing",
+    async () => (await import("./code/cli.ts")).buildProgram,
+  );
+
+  addForwardedCommand(
+    program,
     "dev",
     "Discover, link, and supervise local development packages",
     async () => (await import("./dev/cli.ts")).buildProgram,
@@ -185,6 +193,7 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
 export async function buildDocumentationProgram(name: string = PROGRAM_NAMES[0]): Promise<Command> {
   const program = buildProgram(name);
   const children = [
+    (await import("./code/cli.ts")).buildProgram("code"),
     (await import("./dev/cli.ts")).buildProgram("dev"),
     (await import("./appkit/cli.ts")).buildProgram("appkit"),
     (await import("./auth/cli.ts")).buildProgram("auth"),

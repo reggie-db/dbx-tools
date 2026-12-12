@@ -3,7 +3,7 @@ id: doc-385
 title: DBX Code and shared AI Decide - current handoff
 type: guide
 created_date: '2026-12-11T22:58:21Z'
-updated_date: '2026-12-11T23:58:15Z'
+updated_date: '2026-12-12T03:21:35Z'
 tags:
   - opencode
   - databricks
@@ -14,13 +14,13 @@ tags:
 
 ## Current authority and scope
 
-Recorded December 11, 2026. This document and the accepted decision override conflicting historical scope or rollout instructions in the imported evidence. TASK-89.1 is implemented and validated in dbx-tools. `@dbx-tools/model` now owns the shared AI Decide v2 schemas, transport, eligibility, cross-tier shortlist, objectives, validated model/effort/route choices, and decision metadata. The gateway and Mastra consume that implementation, and the obsolete two-call complexity classification and model-class pruning paths are removed. TASK-89.2 through TASK-89.4 remain pending. This handoff does not claim that `dbx code` is published, installed, or running.
+Recorded December 11, 2026. This document and the accepted decision override conflicting historical scope or rollout instructions in the imported evidence. TASK-89.1 is implemented and validated in dbx-tools. `@dbx-tools/model` now owns the shared AI Decide v2 schemas, transport, eligibility, cross-tier shortlist, objectives, validated model/effort/route choices, and decision metadata. The gateway and Mastra consume that implementation, and the obsolete two-call complexity classification and model-class pruning paths are removed. TASK-89.2 is implemented and validated locally: `dbx code` lazily launches pinned OpenCode with the reusable native plugin, standalone mode by default, the full supported Databricks model list, and the five AI Decide selectors. TASK-89.3 and TASK-89.4 remain pending. This handoff does not claim that `@dbx-tools/code` is published or released.
 
 ## Authorized architecture
 
-- `@dbx-tools/model` owns framework-independent AI Decide selection: direct GA v2 REST contracts/transport, catalog projection, real prices and domain-specific ranks, hard eligibility, cross-tier shortlist, selection objectives, validated returned choices, switching guidance, and decision metadata. Reuse the repository's existing `model`, `shared-model`, `shared-model-gateway`, `auth` and `auth-fetch` owners instead of duplicating schemas, price algorithms, credential lifecycle or HTTP auth. A separate routing package is justified only by a demonstrated dependency boundary.
-- `@dbx-tools/code` owns the standalone coding capability: managed native OpenCode acquisition/launch, Databricks configuration and the reusable OpenCode plugin. Consolidated CLI orchestration lives in `packages/js/cli/dbx-tools/src/code` following repository policy. `dbx code` is the proposed command, not an already existing feature.
-- The heavy code capability/runtime is installed only on first invocation, with compatible pinned versions acquired through configured corporate registries. A dynamic import alone does not remove a regular dependency from the installation graph. Top-level dbx help and unrelated commands must not acquire OpenCode. Reuse `@dbx-tools/core` executable/filesystem/process/lifecycle capabilities and current managed Genie/slides patterns where applicable; no parallel installer, detached service or public-registry workaround.
+- `@dbx-tools/model` owns framework-independent AI Decide selection: direct GA v2 REST contracts and transport, the disposable catalog projection, hard eligibility, newest-first family, capability-class, and route collapsing, catalog-statistic representative selection, objectives, validated model, effort, and route choices, switching guidance, and decision metadata. The full supported Databricks model list remains available to ordinary consumers and OpenCode discovery. Reuse the repository's existing `model`, `shared-model`, `shared-model-gateway`, `auth`, and `auth-fetch` owners instead of duplicating schemas, price algorithms, credential lifecycle, or HTTP auth.
+- `@dbx-tools/code` owns the standalone coding capability: the reusable native OpenCode plugin and Databricks configuration. Consolidated CLI orchestration lives in `packages/js/cli/dbx-tools/src/code`. `dbx code` runs pinned OpenCode through Bun native package acquisition and cache without adding OpenCode to the ordinary CLI dependency graph.
+- The pinned runtime is acquired only when `dbx code` runs, through `bun x --trust` and the configured corporate registry. Bun owns caching and concurrent acquisition. dbx-tools does not maintain a custom install directory, lock, activation, rollback, update, or executable lifecycle. Top-level dbx help and unrelated commands do not acquire OpenCode, and no detached service or public-registry workaround is introduced.
 - Lakebrain only consumes the published integration and configures Paseo's native OpenCode provider. Prefer an isolated derived `DBX Lakebrain` entry extending `opencode`; regular OpenCode, Codex and Claude stay untouched. The integration itself must work without Paseo or Lakebrain.
 - All OpenCode model inference goes directly to Databricks Unified Responses through OpenCode's existing Responses driver. AI Decide is a separate direct Databricks REST selection request. No model-gateway process, inference proxy, custom agent transport, permission sandbox or tool/MCP restriction is introduced for OpenCode.
 

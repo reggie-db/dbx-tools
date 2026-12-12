@@ -1,10 +1,10 @@
 # Use the dbx CLI and local services
 
-The `dbx` CLI provides Databricks authentication, Lakebase proxying, Genie
-Code, model gateways, Graphiti, gated tunnels, AppKit environment export, and
-current-user services. Use it when a local process needs Databricks identity or
-a workspace-backed capability without adding that orchestration to the
-application itself.
+The `dbx` CLI provides Databricks authentication, native OpenCode and Genie Code
+launchers, Lakebase proxying, model gateways, Graphiti, gated tunnels, AppKit
+environment export, and current-user services. Use it when a local process needs
+Databricks identity or a workspace-backed capability without adding that
+orchestration to the application itself.
 
 ## Resolve the target workspace
 
@@ -29,6 +29,22 @@ choices. The generated CLI package guide owns the runnable commands, target
 selection, listener settings, and connection URL formatting.
 
 ## Run agent development workflows
+
+Run native OpenCode with Databricks models and AI Decide routing through
+`dbx code`. The launcher uses `bun x` with the configured corporate package
+registry, and Bun reuses its native package cache after acquiring the pinned
+OpenCode runtime. It uses OpenCode's native standalone mode so each launch has
+its own server and plugin configuration. Existing OpenCode arguments,
+configuration, tools, MCPs, instructions, permissions, history, subagents, and
+compaction remain native. Pass `--no-standalone` before native OpenCode
+arguments when an existing background service is intentional.
+
+The Databricks provider exposes compatible real models and the Auto, Prophet,
+Elite, Jackal, and Grunt selectors. Real models bypass AI Decide. OpenCode's
+native free-model filter removes its bundled free models without reducing the
+Databricks catalog. The [@dbx-tools/code guide](../packages/js/node/code/README.md)
+describes routing, authentication, native package caching, and the early
+model-resolution context limit.
 
 Run Genie Code with dbx-tools model discovery and authentication. Arguments
 that the wrapper does not own are forwarded to Genie Code. The CLI
