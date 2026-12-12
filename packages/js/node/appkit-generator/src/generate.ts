@@ -18,6 +18,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import { generateBrandArtwork, type BrandArtworkGenerator } from "./artwork.ts";
 import type { DiscoveredBrandAssets } from "./assets.ts";
+import { resolveFontFaces } from "./fonts.ts";
 import { normalizeBrandImage } from "./images.ts";
 import { normalizeBrandPalette, unreadableAppearancePairs } from "./palette.ts";
 import {
@@ -807,13 +808,31 @@ export async function synthesizeBrandPackage(
   }
   const links = evidenceLinks(profile, research);
   const { webFont, ...typography } = profile.typography;
-  const verifiedWebFont = await resolveWebFont(profile, research, links.website, options, signal);
+  // Verified stylesheet faces are authoritative; the legacy single web font is
+  // resolved only when no face could be verified.
+  const resolvedFaces = await resolveFontFaces(typography, research, options, signal);
+  if (resolvedFaces.notes.length > 0) {
+    await options.onProgress?.({
+      type: "progress",
+      stage: "synthesize",
+      status: "warning",
+      message: `Font faces: ${resolvedFaces.notes.join("; ")}`.slice(0, 1_000),
+    });
+  }
+  const verifiedWebFont =
+    resolvedFaces.faces.length > 0
+      ? undefined
+      : await resolveWebFont(profile, research, links.website, options, signal);
   const brand = BrandContextSchema.parse({
     schemaVersion: "1",
     ...profile,
     typography: {
       ...typography,
-      ...(verifiedWebFont ? { webFont: verifiedWebFont } : {}),
+      ...(resolvedFaces.faces.length > 0
+        ? { faces: resolvedFaces.faces }
+        : verifiedWebFont
+          ? { webFont: verifiedWebFont }
+          : {}),
     },
     assets,
     links: {

@@ -113,10 +113,49 @@ Applying this context publishes `--brand-font-body-*`,
 `--brand-section-spacing`, and optional semantic chart variables alongside the
 existing family and identity-color variables.
 
+Complete light and dark appearance groups remap AppKit's neutral, filled, and
+focus tokens. Each group declares page, surface, and muted fills with their text
+colors, a border, and a focus color; `primary` and `accent` fills are optional
+and always carry their label color. An omitted group keeps native AppKit
+neutrals for that appearance, and light values are never used in dark mode. A
+`.light` or `.dark` root class pins the appearance; otherwise the system
+preference applies.
+
+```tsx
+const paired = parseBrandContext({
+  colors: {
+    appearances: {
+      dark: {
+        page: { fill: "#0B1620", foreground: "#F2F5F8" },
+        surface: { fill: "#132331", foreground: "#F2F5F8" },
+        muted: { fill: "#1B2E3E", foreground: "#A9B8C6" },
+        border: "#2A3F52",
+        focus: "#7FB2EE",
+      },
+    },
+  },
+});
+```
+
+`BrandProvider` registers each declared `typography.faces` entry with its weight
+and style. Faces with a SHA-256 digest are fetched, verified, and registered
+from the verified bytes; a failed request, digest mismatch, or decode failure
+leaves the CSS stack in use. `onFontsLoaded` receives one result per face for
+the current context, and faces are removed when the context changes or the
+provider unmounts. The legacy single `webFont` is loaded only when no faces are
+declared.
+
+`BrandIcon` and `BrandLogo` accept `placement="primary"`: artwork recorded as
+`onPrimary: "backed"` is drawn on the brand background, and pixels are never
+altered. When a package records no dark variant, the light artwork is shown and
+the image carries `data-brand-dark-fallback`.
+
 `BrandPicker` edits text and code font stacks alongside identity and colors.
 Host styles should inherit `var(--font-sans)` rather than hard-code a body font;
 the brand bridge updates that token when the active brand changes. Font stacks
 use fonts available to the browser; the picker does not download font files.
+Editing an artwork reference by hand drops that asset's recorded availability,
+because the new value has no source evidence.
 
 ## Authentication
 

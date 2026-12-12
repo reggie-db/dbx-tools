@@ -312,10 +312,12 @@ export const NODE_PACKAGE_SPECS = [
       "@mastra/core",
       "ai",
       "cheerio",
+      "fontkit",
       "sharp",
       "zod",
     ],
-    devCatalogDeps: ["@types/express", "express"],
+    // Redistributable OFL font fixtures for verified font-face tests.
+    devCatalogDeps: ["@fontsource/dm-sans", "@types/express", "express"],
     deps: ["icojs@^1.0.2"],
   },
   {

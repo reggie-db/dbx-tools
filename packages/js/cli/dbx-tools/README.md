@@ -775,19 +775,21 @@ dbx brand [options] <prompt>
 
 #### Options
 
-| Option                        | Description                                                                                                                            |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `-p, --profile <value>`       | Databricks CLI profile. (env: DATABRICKS_CONFIG_PROFILE)                                                                               |
-| `-n, --name <value>`          | Known canonical brand name. (env: NAME)                                                                                                |
-| `-w, --website <value>`       | Known official HTTPS website. (env: WEBSITE)                                                                                           |
-| `-o, --output <value>`        | Persistent output directory for brand.yaml, showcase, provenance, and visual references. Omit for a temporary directory. (env: OUTPUT) |
-| `--model <value>`             | Optional Databricks model preference for brand synthesis. (env: MODEL)                                                                 |
-| `--max-sources <value>`       | Maximum general web sources to read. (default: 4, env: MAX_SOURCES)                                                                    |
-| `--source-max-length <value>` | Maximum characters retained from each source page. (default: 8000, env: SOURCE_MAX_LENGTH)                                             |
-| `--showcase`                  | Responsive HTML brand presentation and website mockups. (default: true, env: SHOWCASE)                                                 |
-| `--no-showcase`               | Disable responsive html brand presentation and website mockups.                                                                        |
-| `-f, --force`                 | Replace files in an existing output directory. (default: false, env: FORCE)                                                            |
-| `--no-force`                  | Disable replace files in an existing output directory.                                                                                 |
+| Option                        | Description                                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p, --profile <value>`       | Databricks CLI profile. (env: DATABRICKS_CONFIG_PROFILE)                                                                                |
+| `-n, --name <value>`          | Known canonical brand name. (env: NAME)                                                                                                 |
+| `-w, --website <value>`       | Known official HTTPS website. (env: WEBSITE)                                                                                            |
+| `-o, --output <value>`        | Persistent output directory for brand.yaml, showcase, provenance, and visual references. Omit for a temporary directory. (env: OUTPUT)  |
+| `--model <value>`             | Optional Databricks model preference for brand synthesis. (env: MODEL)                                                                  |
+| `--max-sources <value>`       | Maximum general web sources to read. (default: 4, env: MAX_SOURCES)                                                                     |
+| `--source-max-length <value>` | Maximum characters retained from each source page. (default: 8000, env: SOURCE_MAX_LENGTH)                                              |
+| `-e, --embed-fonts`           | Embed verified font faces whose license records permit embedding; other faces stay remote. (default: false, env: GENERATOR_EMBED_FONTS) |
+| `--no-embed-fonts`            | Disable embed verified font faces whose license records permit embedding; other faces stay remote.                                      |
+| `--showcase`                  | Responsive HTML brand presentation and website mockups. (default: true, env: SHOWCASE)                                                  |
+| `--no-showcase`               | Disable responsive html brand presentation and website mockups.                                                                         |
+| `-f, --force`                 | Replace files in an existing output directory. (default: false, env: FORCE)                                                             |
+| `--no-force`                  | Disable replace files in an existing output directory.                                                                                  |
 
 ### `dbx tunnel`
 

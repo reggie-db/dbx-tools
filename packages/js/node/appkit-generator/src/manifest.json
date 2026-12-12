@@ -49,7 +49,7 @@
         },
         "embedFonts": {
           "type": "boolean",
-          "description": "Download and embed verified first-party web fonts in portable brand JSON. Env: GENERATOR_EMBED_FONTS.",
+          "description": "Embed verified font faces whose license records permit embedding; other faces stay remote. Env: GENERATOR_EMBED_FONTS.",
           "default": false
         },
         "timeoutMs": {

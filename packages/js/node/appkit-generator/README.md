@@ -139,6 +139,32 @@ bounds decoded inputs to 16 megapixels and each output to 1 MiB. Unreadable or
 unsupported artwork emits a warning and retains its source URL rather than
 failing generation. Previously generated packages are not rewritten.
 
+Each logo and icon records per-variant `availability`: `verified` for artwork
+found in official markup or a selected store icon, `placeholder` when an icon
+stands in for a missing logo or a monogram is derived, `generated` for image
+generation output, and `repaired` for an explicit repair. Discovery is
+light-only, so dark variants are recorded as `absent` rather than copied from
+light artwork. Image generation runs only when sources supplied no usable
+artwork, and repair keeps untouched variants and their evidence.
+
+Fonts come only from `@font-face` rules in the official page's inline styles and
+up to four first-party linked stylesheets, resolved against each stylesheet's
+final URL. Up to 12 faces matching the brand's font stacks are fetched through
+the web-search font fetch (2 MiB per file), hashed with SHA-256, decoded, and
+checked against the declared family, weight, and style. Faces that fail are
+reported as warnings and omitted.
+
+A face is embedded only when `embedFonts` is
+enabled and the font's own license records cite a permissive font license such
+as the SIL Open Font License, within a 6 MiB package budget; other faces stay
+remote with their recorded permission (`prohibited` or `unknown`). This is
+evidence for review, not a licensing decision. Verified faces replace the legacy
+single `webFont`, which is resolved only when no face verifies.
+
+Generated appearance groups are kept only when every text, label, and focus pair
+meets 4.5:1 (3:1 for focus) with opaque colors; an unreadable group is dropped
+whole with a warning.
+
 Browser-independent runs use a registered, durable Mastra workflow. Start a run with
 `client.startBrandRun(request)`, then observe its ordered events and state with
 `client.watchBrandRun(run)`. `client.brandRun()` retrieves the requesting user's

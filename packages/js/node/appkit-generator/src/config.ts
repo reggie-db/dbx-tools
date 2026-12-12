@@ -37,7 +37,9 @@ export const GeneratorConfigSchema = z
     embedFonts: z
       .boolean()
       .default(false)
-      .describe("Download and embed verified first-party web fonts in portable brand JSON.")
+      .describe(
+        "Embed verified font faces whose license records permit embedding; other faces stay remote.",
+      )
       .meta({ env: "GENERATOR_EMBED_FONTS" }),
     timeoutMs: positiveIntSchema
       .default(DEFAULT_GENERATOR_TIMEOUT_MS)
