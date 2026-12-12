@@ -31,8 +31,12 @@ import {
   followUpSuggestionMode,
   genieVisualizationImagePath,
 } from "@dbx-tools/shared-mastra";
-import type { ModelSource, ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
-import type { AiDecideObjective } from "@dbx-tools/shared-model";
+import type {
+  AiDecideObjective,
+  ModelSource,
+  ReasoningEffort,
+  ServingEndpointSummary,
+} from "@dbx-tools/shared-model";
 import { AI_DECIDE_OBJECTIVE_HEADER } from "@dbx-tools/shared-model-gateway";
 import {
   MastraClient,
