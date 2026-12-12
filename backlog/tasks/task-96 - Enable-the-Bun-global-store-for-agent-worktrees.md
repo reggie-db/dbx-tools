@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-12T10:39:12Z'
-updated_date: '2026-12-12T10:55:52Z'
+updated_date: '2026-12-12T10:56:51Z'
 labels:
   - infrastructure
 dependencies: []
@@ -58,10 +58,14 @@ Coordination: sent TASK-95 an explicit synthesis/install all-clear after active 
 Concurrent follow-up: TASK-95 exposed Python binding entrypoints that had relied on hoisting at repository root. Included the five direct root generator devDependencies (lakebase, model, postgres, shared-graphiti and shared-model), which match the configured Graphiti binding inputs not already declared at root. Confirmed the native resolvePythonNodeBindings plus resolvePythonNodeBindingModules path now resolves all seven configured package entrypoints. The other agent owns the follow-up synthesis/install; no overlapping install was started here.
 
 Checkpoint: implementation commit befa1600a was successfully pushed to origin/main. Its 20-file diff contains only TASK-96 changes; TASK-95 source, generated artifacts, workspace changes and CLI dependency removal remain outside this commit. After the root generator dependency follow-up, repeated the identity probe, registry-neutral lockfile check and version check successfully. No release, deployment or service restart was performed.
+
+Final generator follow-up: included root node-stdlib-browser@^1.3.1, an additional Python runtime generator input exposed by isolated linking. TASK-95 owner confirms the complete follow-up root synthesis, normal install, frozen install and registry-neutral lockfile check all pass. Kept this dependency and its matching generated root records in TASK-96, not the OpenCode implementation.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Enabled this repository's Bun isolated linker and global virtual store using native Projen TOML overrides, while retaining hoisted defaults for consumer projects. Migrated the active installation, fixed direct dependency declarations exposed by isolation, documented per-worktree use and shared-cache limits, and added native TOML regression coverage. Cross-checkout sharing and checkout-local workspace links are verified; 120 focused tests pass and all unaffected workspace compile projects pass. The changed test and imported source typecheck. Commit befa1600a is pushed to origin/main. Concurrent TASK-95 full compile/documentation work and the pre-existing packed-consumer test type error are recorded separately. Synthesis/install ownership was returned to TASK-95 without overlap.
+
+The final root generator input node-stdlib-browser is included as a TASK-96 follow-up. The coordinating agent confirmed successful root synthesis and normal/frozen installs after all generator dependency declarations.
 <!-- SECTION:FINAL_SUMMARY:END -->

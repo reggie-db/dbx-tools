@@ -95,6 +95,7 @@ const root = new projectJs.DBXToolsNodeProject({
     "ai@catalog:",
     "commander@catalog:",
     "marked@catalog:",
+    "node-stdlib-browser@^1.3.1",
     "pynect@catalog:",
     "sharp@catalog:",
     "whatwg-url@14.2.0",
