@@ -144,7 +144,8 @@ found in official markup or a selected store icon, `placeholder` when an icon
 stands in for a missing logo or a monogram is derived, `generated` for image
 generation output, and `repaired` for an explicit repair. Discovery is
 light-only, so dark variants are recorded as `absent` rather than copied from
-light artwork. Image generation runs only when sources supplied no usable
+light artwork. Share-preview images (`og:image`, `twitter:image`) are never
+used as logos or icons. Image generation runs only when sources supplied no usable
 artwork, and repair keeps untouched variants and their evidence.
 
 Fonts come only from `@font-face` rules in the official page's inline styles and

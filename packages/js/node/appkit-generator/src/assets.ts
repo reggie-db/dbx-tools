@@ -329,15 +329,11 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
     }
   });
 
-  for (const selector of [
-    'meta[property="og:image"]',
-    'meta[property="og:logo"]',
-    'meta[name="twitter:image"]',
-  ]) {
-    $(selector).each((_index, element) => {
-      appendFirstPartyCandidate(logos, $(element).attr("content"), pageUrl);
-    });
-  }
+  // Social cards (`og:image`, `twitter:image`) are share previews, not marks:
+  // a same-site URL alone does not show that an image is a logo or icon.
+  $('meta[property="og:logo"]').each((_index, element) => {
+    appendFirstPartyCandidate(logos, $(element).attr("content"), pageUrl);
+  });
 
   $("img").each((_index, element) => {
     const descriptor = [
