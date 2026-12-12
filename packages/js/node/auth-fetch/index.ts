@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/auth-fetch";
-export const PACKAGE_VERSION = "0.11.59";
+export const PACKAGE_VERSION = "0.11.60";
 export * as credentials from "./src/credentials.ts";
 export * as databricksFetch from "./src/databricks-fetch.ts";
 export * as forward from "./src/forward.ts";
