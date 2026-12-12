@@ -11,9 +11,14 @@ export const meta = {
   triggers: [{ cron: '* * * * *', timezone: 'UTC' }],
 };
 
-const asOf = args.trigger?.scheduledFor;
-if (args.trigger?.kind !== 'cron' || typeof asOf !== 'string') {
-  throw new Error('Expected a cron trigger with scheduledFor.');
+const trigger = args.trigger;
+let asOf;
+if (trigger?.kind === 'cron' && typeof trigger.scheduledFor === 'string') {
+  asOf = trigger.scheduledFor;
+} else if (trigger == null) {
+  asOf = await step('manual-poll-boundary', () => new Date().toISOString());
+} else {
+  throw new Error('Expected a cron trigger with scheduledFor or a manual run.');
 }
 
 const scan = await agent(
