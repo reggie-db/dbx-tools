@@ -1,4 +1,4 @@
-import { authTypeSchema, targetKindSchema } from "@dbx-tools/shared-auth";
+import { authTypePreferenceSchema, authTypeSchema, targetKindSchema } from "@dbx-tools/shared-auth";
 import { DatabricksOptionsSchema, optionalTrimmedText } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
@@ -43,10 +43,11 @@ export const DatabricksAuthOptionsSchema = z
       .optional()
       .describe("Additional authentication request headers."),
     accessTokenHeader: optionalTrimmedText("Request header carrying a bearer access token."),
+    preferAuthType: authTypePreferenceSchema,
     preferUserToMachine: z
       .boolean()
       .optional()
-      .describe("Prefer a matching user profile over selected machine credentials."),
+      .describe("Deprecated: false disables auth-type preference; use preferAuthType instead."),
   })
   .strict()
   .describe("Databricks profile and credential-source options.");

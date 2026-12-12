@@ -179,6 +179,7 @@ function credentialed(
     profile = matchProfile(upstream, {
       staticProfile: route?.profile ?? options.profile,
       fallbackProfile: options.fallbackProfile,
+      preferAuthType: options.preferAuthType,
       profiles: context.profiles(),
     });
   } catch (error) {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { AuthType } from "@dbx-tools/shared-auth";
 
 import { AITR_APP, AWS_WORKSPACE, AZURE_WORKSPACE, PROFILES } from "./fetch-helpers.ts";
 import { createCredentialPool } from "../src/credentials.ts";
@@ -31,6 +32,20 @@ describe("config", () => {
     assert.equal(options.pathHost, true);
     assert.equal(options.subdomain, false);
     assert.equal(options.login, false);
+    assert.deepEqual(options.preferAuthType, [
+      AuthType.DatabricksCli,
+      AuthType.OAuthM2M,
+      AuthType.PersonalAccessToken,
+    ]);
+    assert.deepEqual(
+      resolveDatabricksFetchOptions({ preferAuthType: AuthType.PersonalAccessToken })
+        .preferAuthType,
+      [AuthType.PersonalAccessToken],
+    );
+    assert.equal(
+      DatabricksFetchOptionsSchema.safeParse({ preferAuthType: ["unknown"] }).success,
+      false,
+    );
   });
 
   it("turns path-host off when a static upstream or routes exist", () => {
@@ -122,6 +137,69 @@ describe("upstream", () => {
           profiles: PROFILES,
         }),
       (error) => error instanceof ProfileMatchError && error.reason === "unmatched",
+    );
+  });
+
+  it("uses the auth owner's preference for multiple profiles on one host", () => {
+    const upstream = classifyUpstream(AWS_WORKSPACE)!;
+    const base = PROFILES[0]!;
+    const profiles = [
+      { ...base, name: "machine", authType: AuthType.OAuthM2M },
+      { ...base, name: "DEFAULT", authType: AuthType.PersonalAccessToken },
+      { ...base, name: "user" },
+      { ...base, name: "gateway-pat", authType: AuthType.PersonalAccessToken },
+    ];
+    assert.equal(matchProfile(upstream, { profiles }), "user");
+    assert.equal(
+      matchProfile(upstream, { profiles, preferAuthType: AuthType.OAuthM2M }),
+      "machine",
+    );
+    assert.equal(matchProfile(upstream, { profiles, staticProfile: "machine" }), "machine");
+    assert.equal(matchProfile(upstream, { profiles, ruleProfile: "DEFAULT" }), "DEFAULT");
+    assert.equal(
+      matchProfile({ ...upstream, profile: "gateway-pat" }, { profiles }),
+      "gateway-pat",
+    );
+    assert.equal(matchProfile(upstream, { profiles, fallbackProfile: "DEFAULT" }), "DEFAULT");
+    assert.throws(
+      () => matchProfile(upstream, { profiles, preferAuthType: [] }),
+      ProfileMatchError,
+    );
+    assert.throws(
+      () => matchProfile(upstream, { profiles, preferAuthType: AuthType.PersonalAccessToken }),
+      ProfileMatchError,
+    );
+  });
+
+  it("applies the same preference to workspace-id matches for app hosts", () => {
+    const base = PROFILES[2]!;
+    assert.equal(
+      matchProfile(classifyUpstream(AITR_APP)!, {
+        profiles: [{ ...base, name: "PAT", authType: AuthType.PersonalAccessToken }, base],
+      }),
+      base.name,
+    );
+  });
+
+  it("does not use auth type to choose among conflicting account identities", () => {
+    const host = "https://accounts.cloud.databricks.com";
+    const base = PROFILES[0]!;
+    assert.throws(
+      () =>
+        matchProfile(classifyUpstream(host)!, {
+          profiles: [
+            { ...base, host, name: "user", target: "account", accountId: "one" },
+            {
+              ...base,
+              host,
+              name: "PAT",
+              target: "account",
+              accountId: "two",
+              authType: AuthType.PersonalAccessToken,
+            },
+          ],
+        }),
+      ProfileMatchError,
     );
   });
 });

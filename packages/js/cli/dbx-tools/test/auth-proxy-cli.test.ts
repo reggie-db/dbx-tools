@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-import type { DatabricksFetchOptions } from "@dbx-tools/auth-fetch";
+import { AuthProxyCliOptionsSchema, type DatabricksFetchOptions } from "@dbx-tools/auth-fetch";
 
 import { authProxyServiceDefinition, buildProgram } from "../src/auth-proxy/cli.ts";
 
@@ -106,6 +106,21 @@ describe("auth-proxy CLI", () => {
       if (previous === undefined) delete process.env.DATABRICKS_CONFIG_PROFILE;
       else process.env.DATABRICKS_CONFIG_PROFILE = previous;
     }
+  });
+
+  it("passes ordered ambient auth preferences without pinning a profile", async () => {
+    const options = await run([
+      "--prefer-auth-type",
+      "databricks-cli,pat",
+      "--prefer-auth-type",
+      "oauth-m2m",
+    ]);
+    assert.equal(options.profile, undefined);
+    assert.deepEqual(options.preferAuthType, ["databricks-cli", "pat", "oauth-m2m"]);
+    const args =
+      authProxyServiceDefinition(AuthProxyCliOptionsSchema.parse(options)).command?.arguments ?? [];
+    assert.ok(args.includes("--prefer-auth-type"));
+    assert.equal(args.includes("--profile"), false);
   });
 
   it("reports the schema path of an invalid config file", async () => {

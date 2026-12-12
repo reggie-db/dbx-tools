@@ -20,6 +20,26 @@ With no options, `createAuthClient()` resolves the standard `DATABRICKS_*`
 environment values and configured default profile together. Explicit options
 override those default sources.
 
+### Ambient profile preference
+
+Without an explicit profile, automatic selection prefers an unambiguous
+same-target CLI user profile, then OAuth M2M, then PAT. This includes replacing
+a PAT `DEFAULT` with a same-target CLI user profile. An explicit `profile` or
+`DATABRICKS_CONFIG_PROFILE` is never re-ranked. Ties within the highest-ranked
+available auth type retain the automatically selected profile.
+
+Override the order when a caller needs a different credential kind:
+
+```ts
+const auth = await client.createAuthClient({
+  preferAuthType: ["databricks-cli", "pat"],
+});
+```
+
+A single auth type is also accepted. Types omitted from the list rank after
+listed types; an empty list disables re-ranking. The deprecated
+`preferUserToMachine: false` also disables re-ranking.
+
 ## Authentication paths
 
 - Standard `.databrickscfg` parsing and default-profile selection.

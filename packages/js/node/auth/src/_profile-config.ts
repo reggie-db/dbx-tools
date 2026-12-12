@@ -21,10 +21,12 @@ import { authLogger } from "./_logging.ts";
 import type { DatabricksProfile } from "./_types.ts";
 import {
   type DatabricksAuthOptions,
+  DatabricksAuthOptionsSchema,
   DEFAULT_ACCESS_TOKEN_HEADER,
   DEFAULT_CLIENT_ID,
   DEFAULT_CONFIG_FILE,
 } from "./config.ts";
+import { selectPreferredProfile } from "./profile-preference.ts";
 
 const logger = authLogger("profile-selection");
 const configCache = new Map<string, IniConfig | Error | undefined>();
@@ -155,7 +157,7 @@ export function resolveProfileName(
   requested: string | undefined,
   explicit: boolean,
   config: IniConfig | undefined,
-  preferUserToMachine: boolean,
+  preference: Pick<DatabricksAuthOptions, "preferAuthType" | "preferUserToMachine">,
 ): string {
   let selected = requested;
   let source = requested ? "requested" : undefined;
@@ -181,38 +183,33 @@ export function resolveProfileName(
   if (selected === SETTINGS_SECTION) {
     throw new AuthError("config", `${SETTINGS_SECTION} is reserved`);
   }
-  if (explicit || !preferUserToMachine || !config) {
+  const disabled =
+    preference.preferUserToMachine === false ||
+    (Array.isArray(preference.preferAuthType) && preference.preferAuthType.length === 0);
+  if (explicit || disabled || !config) {
     logger.debug("selected Databricks profile", {
       profile: selected,
       source,
       explicit,
-      preferUserToMachine,
+      preferAuthType: preference.preferAuthType,
+      reason: explicit ? "explicit-credential-source" : disabled ? "disabled" : "no-config",
     });
     return selected;
   }
   const current = loadRawProfile(config, selected);
-  if (!isM2mProfile(current) || !current.host) {
-    logger.debug("selected Databricks profile", {
-      profile: selected,
-      source,
-      explicit,
-      preferUserToMachine,
-    });
-    return selected;
-  }
-  const matches = [...config.keys()].filter((name) => {
-    if (name === selected || name === SETTINGS_SECTION) return false;
-    const candidate = loadRawProfile(config, name);
-    return candidate.authType === "databricks-cli" && sameTarget(current, candidate);
-  });
-  const preferred = matches.length === 1 ? matches[0]! : selected;
+  const candidates = [...config.keys()]
+    .filter(
+      (name) =>
+        name !== SETTINGS_SECTION &&
+        (name === selected || sameTarget(current, loadRawProfile(config, name))),
+    )
+    .map((name) => ({ name, authType: profileAuthType(loadRawProfile(config, name)) }));
+  const preferred = selectPreferredProfile(candidates, selected, preference)?.name ?? selected;
   logger.debug("selected Databricks profile", {
     profile: preferred,
-    source: preferred === selected ? source : "matching-cli-profile",
+    source: preferred === selected ? source : "preferred-auth-type",
     originalProfile: preferred === selected ? undefined : selected,
     explicit,
-    preferUserToMachine,
-    matchingCliProfiles: matches.length,
   });
   return preferred;
 }
@@ -321,10 +318,12 @@ function sameTarget(left: RawProfile, right: RawProfile): boolean {
   );
 }
 
-function isM2mProfile(profile: RawProfile): boolean {
-  return (
-    profile.authType === AuthType.OAuthM2M ||
-    (!profile.authType && Boolean(profile.clientId && profile.clientSecret))
+function profileAuthType(profile: RawProfile): AuthType {
+  return resolveAuthType(
+    parseAuthType(profile.authType),
+    profile.clientId,
+    profile.clientSecret,
+    profile.accessToken,
   );
 }
 
@@ -347,12 +346,7 @@ export function listDatabricksProfiles(
       const host = stringUtils.trimToUndefined(profile.host);
       const accountId = stringUtils.trimToUndefined(profile.accountId);
       const workspaceId = stringUtils.trimToUndefined(profile.workspaceId);
-      const authType = resolveAuthType(
-        parseAuthType(profile.authType),
-        profile.clientId,
-        profile.clientSecret,
-        profile.accessToken,
-      );
+      const authType = profileAuthType(profile);
       return {
         name,
         ...(host ? { host } : {}),
@@ -373,10 +367,11 @@ export function listDatabricksProfiles(
 
 /** Resolve options, environment, request headers, and configuration into credentials. */
 export function resolveDatabricksProfile(
-  options: DatabricksAuthOptions,
+  input: DatabricksAuthOptions,
   environment: Environment = process.env,
   refresh = false,
 ): DatabricksProfile {
+  const options = DatabricksAuthOptionsSchema.parse(input);
   const inApp = isDatabricksAppEnv({ ...environment });
   const configPath = resolveConfigFile(options.configFile, environment);
   const config = loadConfig(options.configFile, refresh, environment);
@@ -411,12 +406,6 @@ export function resolveDatabricksProfile(
     selectedAuthType === AuthType.AppServicePrincipal;
   const ignoreAmbientCredentials = explicitProfile && !appAuth;
   const requestedName = optionProfile ?? environmentProfile;
-  const profileName = resolveProfileName(
-    requestedName,
-    explicitProfile,
-    config,
-    options.preferUserToMachine ?? true,
-  );
   const ambientCredentials = [
     options.accessToken,
     options.clientId,
@@ -425,6 +414,12 @@ export function resolveDatabricksProfile(
     environment.DATABRICKS_CLIENT_ID,
     environment.DATABRICKS_CLIENT_SECRET,
   ].some((value) => Boolean(stringUtils.trimToUndefined(value)));
+  const profileName = resolveProfileName(
+    requestedName,
+    explicitProfile || ambientCredentials || Boolean(explicitAuthType),
+    config,
+    options,
+  );
   const selectedProfile =
     explicitProfile || (!ambientCredentials && config?.has(profileName)) ? profileName : undefined;
   const configured = selectedProfile ? loadRawProfile(config, profileName) : {};

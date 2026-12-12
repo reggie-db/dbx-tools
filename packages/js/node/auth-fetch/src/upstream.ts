@@ -8,7 +8,7 @@
  * @module
  */
 
-import { listProfiles } from "@dbx-tools/auth";
+import { type DatabricksAuthOptions, listProfiles, selectPreferredProfile } from "@dbx-tools/auth";
 import type { DatabricksProfileSummary } from "@dbx-tools/shared-auth";
 import {
   type DatabricksAddress,
@@ -52,6 +52,8 @@ export interface ProfileMatchInput {
   readonly fallbackProfile?: string | undefined;
   /** Configured profiles, without secrets. */
   readonly profiles: readonly DatabricksProfileSummary[];
+  /** Auth-owned preference applied only to ambient same-target candidates. */
+  readonly preferAuthType?: DatabricksAuthOptions["preferAuthType"];
 }
 
 /** Why an upstream could not be bound to exactly one profile. */
@@ -131,8 +133,8 @@ export function profileSource(configFile?: string): ProfileSource {
 /**
  * Select exactly one profile for an upstream: static profile, then route or
  * host-override profile, then exact origin, then workspace id, then the
- * fallback profile. A tie is broken only when the fallback is a candidate;
- * otherwise ties and misses throw {@link ProfileMatchError}.
+ * fallback profile. Ambient ties use the auth owner's preference order;
+ * unresolved ties and misses throw {@link ProfileMatchError}.
  */
 export function matchProfile(upstream: Upstream, input: ProfileMatchInput): string {
   try {
@@ -159,7 +161,8 @@ interface ProfileSelection {
     | "origin"
     | "workspace-id"
     | "fallback"
-    | "fallback-tie-break";
+    | "fallback-tie-break"
+    | "preferred-auth-type";
 }
 
 function selectProfile(upstream: Upstream, input: ProfileMatchInput): ProfileSelection {
@@ -168,14 +171,14 @@ function selectProfile(upstream: Upstream, input: ProfileMatchInput): ProfileSel
   if (upstream.profile) return { profile: upstream.profile, rule: "host-override" };
   const byOrigin = input.profiles.filter((profile) => profileOrigin(profile) === upstream.origin);
   if (byOrigin.length === 1) return { profile: byOrigin[0]!.name, rule: "origin" };
-  if (byOrigin.length > 1) return breakTie(upstream, byOrigin, input.fallbackProfile);
+  if (byOrigin.length > 1) return breakTie(upstream, byOrigin, input);
   const workspaceId = upstream.workspaceId;
   if (workspaceId) {
     const byWorkspace = input.profiles.filter(
       (profile) => profileWorkspaceId(profile) === workspaceId,
     );
     if (byWorkspace.length === 1) return { profile: byWorkspace[0]!.name, rule: "workspace-id" };
-    if (byWorkspace.length > 1) return breakTie(upstream, byWorkspace, input.fallbackProfile);
+    if (byWorkspace.length > 1) return breakTie(upstream, byWorkspace, input);
   }
   if (input.fallbackProfile) return { profile: input.fallbackProfile, rule: "fallback" };
   throw new ProfileMatchError("unmatched", upstream.origin, []);
@@ -184,11 +187,19 @@ function selectProfile(upstream: Upstream, input: ProfileMatchInput): ProfileSel
 function breakTie(
   upstream: Upstream,
   candidates: readonly DatabricksProfileSummary[],
-  fallbackProfile: string | undefined,
+  input: ProfileMatchInput,
 ): ProfileSelection {
   const names = candidates.map(({ name }) => name);
-  if (fallbackProfile && names.includes(fallbackProfile)) {
-    return { profile: fallbackProfile, rule: "fallback-tie-break" };
+  if (input.fallbackProfile && names.includes(input.fallbackProfile)) {
+    return { profile: input.fallbackProfile, rule: "fallback-tie-break" };
+  }
+  // An auth-type preference cannot select an account or workspace identity.
+  const sameTarget = (["target", "accountId", "workspaceId"] as const).every(
+    (field) => new Set(candidates.map((profile) => profile[field]).filter(Boolean)).size <= 1,
+  );
+  if (sameTarget) {
+    const preferred = selectPreferredProfile(candidates, undefined, input);
+    if (preferred) return { profile: preferred.name, rule: "preferred-auth-type" };
   }
   throw new ProfileMatchError("ambiguous", upstream.origin, names);
 }

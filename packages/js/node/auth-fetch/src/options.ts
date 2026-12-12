@@ -9,6 +9,7 @@
  * @module
  */
 
+import { DatabricksAuthOptionsSchema } from "@dbx-tools/auth";
 import {
   DatabricksAddressKindSchema,
   DatabricksOptionsSchema,
@@ -137,6 +138,7 @@ const AuthProxyShape = {
   fallbackProfile: DatabricksOptionsSchema.shape.profile.describe(
     "Profile used only when no explicit profile, host override, host, or workspace id selects one.",
   ),
+  preferAuthType: DatabricksAuthOptionsSchema.shape.preferAuthType,
   configFile: DatabricksOptionsSchema.shape.configFile,
   upstream: z
     .url({ protocol: /^https$/ })

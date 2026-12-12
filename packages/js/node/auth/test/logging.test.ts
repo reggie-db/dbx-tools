@@ -4,6 +4,34 @@ import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
 describe("authentication debug logging", () => {
+  it("records auth-type preference order and selection reasons without credential material", () => {
+    const preferences = moduleUrl("src/profile-preference.ts");
+    const result = Bun.spawnSync(
+      [
+        "bun",
+        "--eval",
+        `
+      import { selectPreferredProfile } from ${JSON.stringify(preferences)};
+      selectPreferredProfile([
+        {name: "DEFAULT", authType: "pat"},
+        {name: "user", authType: "databricks-cli"},
+      ], "DEFAULT", {preferAuthType: ["databricks-cli", "pat"]});
+    `,
+      ],
+      {
+        env: { ...process.env, LOG_LEVEL: "debug" },
+        stderr: "pipe",
+        stdout: "pipe",
+      },
+    );
+    const output = result.stdout.toString();
+    assert.equal(result.exitCode, 0, output);
+    assert.match(output, /applied Databricks auth-type preference/);
+    assert.match(output, /preferAuthType:.*databricks-cli.*pat/);
+    assert.match(output, /profile:.*user/);
+    assert.match(output, /reason:.*preferred-auth-type/);
+  });
+
   it("reports lifecycle decisions without serializing credentials", () => {
     const lifecycle = moduleUrl("src/_lifecycle.ts");
     const storage = moduleUrl("src/_storage.ts");

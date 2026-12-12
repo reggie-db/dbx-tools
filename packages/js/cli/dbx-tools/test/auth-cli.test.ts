@@ -199,6 +199,61 @@ describe("auth CLI", () => {
     assert.equal(capturedOptions?.auth?.refreshBufferMs, -5);
   });
 
+  it("accepts repeated and comma-separated auth preferences", async () => {
+    let captured: DatabricksAuthOptions | undefined;
+    await buildProgram("dbx auth", {
+      createAuthClient: async (options) => {
+        captured = options;
+        return fakeAuth([]);
+      },
+      writeJson: () => {},
+    }).parseAsync(
+      ["--prefer-auth-type", "pat,oauth-m2m", "--prefer-auth-type", "databricks-cli", "status"],
+      { from: "user" },
+    );
+    assert.deepEqual(captured?.preferAuthType, [
+      AuthType.PersonalAccessToken,
+      AuthType.OAuthM2M,
+      AuthType.DatabricksCli,
+    ]);
+  });
+
+  it("reads the auth preference environment binding and lets CLI values override it", async () => {
+    const key = "DBX_TOOLS_AUTH_PREFER_AUTH_TYPE";
+    const previous = process.env[key];
+    process.env[key] = "pat,databricks-cli";
+    try {
+      for (const args of [[], ["--prefer-auth-type", "oauth-m2m"]]) {
+        let captured: DatabricksAuthOptions | undefined;
+        await buildProgram("dbx auth", {
+          createAuthClient: async (options) => {
+            captured = options;
+            return fakeAuth([]);
+          },
+          writeJson: () => {},
+        }).parseAsync([...args, "status"], { from: "user" });
+        assert.deepEqual(
+          captured?.preferAuthType,
+          args.length
+            ? [AuthType.OAuthM2M]
+            : [AuthType.PersonalAccessToken, AuthType.DatabricksCli],
+        );
+      }
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+  });
+
+  it("rejects unknown auth preferences at the CLI boundary", async () => {
+    await assert.rejects(
+      buildProgram("dbx auth").parseAsync(["--prefer-auth-type", "unknown", "status"], {
+        from: "user",
+      }),
+      /Invalid option|Invalid input/,
+    );
+  });
+
   describe("profile isolation through the published auth client", () => {
     let directory: string;
     let previousDirectory: string;

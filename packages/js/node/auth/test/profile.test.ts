@@ -11,6 +11,7 @@ import {
   parseDatabricksConfig,
   resolveDatabricksProfile,
 } from "../src/_profile-config.ts";
+import { selectPreferredProfile } from "../src/profile-preference.ts";
 import { resolveProfile } from "../src/profile.ts";
 
 async function withConfig(source: string, action: (path: string) => void | Promise<void>) {
@@ -81,6 +82,166 @@ describe("Databricks profile resolution", () => {
         const profile = resolveDatabricksProfile({ configFile, profile: "service" }, {});
         assert.equal(profile.name, "service");
         assert.equal(profile.authType, AuthType.OAuthM2M);
+      },
+    );
+  });
+
+  it("deliberately prefers same-target CLI user auth over a PAT DEFAULT", async () => {
+    await withConfig(
+      `[DEFAULT]
+host=https://example.cloud.databricks.com
+token=private-pat
+
+[user]
+host=https://example.cloud.databricks.com
+auth_type=databricks-cli
+
+[machine]
+host=https://example.cloud.databricks.com
+client_id=service
+client_secret=private-secret
+`,
+      (configFile) => {
+        assert.equal(resolveDatabricksProfile({ configFile }, {}).name, "user");
+        assert.equal(
+          resolveDatabricksProfile(
+            {
+              configFile,
+              preferAuthType: [AuthType.DatabricksCli, AuthType.PersonalAccessToken],
+            },
+            {},
+          ).name,
+          "user",
+        );
+        assert.equal(
+          resolveDatabricksProfile({ configFile, preferAuthType: AuthType.PersonalAccessToken }, {})
+            .name,
+          "DEFAULT",
+        );
+        assert.equal(
+          resolveDatabricksProfile(
+            { configFile, preferAuthType: [AuthType.OAuthM2M, AuthType.DatabricksCli] },
+            {},
+          ).name,
+          "machine",
+        );
+        for (const options of [
+          { preferAuthType: [] },
+          { preferUserToMachine: false },
+          { preferUserToMachine: false, preferAuthType: AuthType.DatabricksCli },
+          { profile: "DEFAULT" },
+        ]) {
+          assert.equal(resolveDatabricksProfile({ configFile, ...options }, {}).name, "DEFAULT");
+        }
+        assert.equal(
+          resolveDatabricksProfile(
+            { configFile, preferAuthType: AuthType.DatabricksCli },
+            { DATABRICKS_CONFIG_PROFILE: "DEFAULT" },
+          ).name,
+          "DEFAULT",
+        );
+      },
+    );
+  });
+
+  it("keeps the automatic choice when the winning auth type is ambiguous", async () => {
+    await withConfig(
+      `[DEFAULT]\nhost=https://example.cloud.databricks.com\ntoken=private\n
+[user-a]\nhost=https://example.cloud.databricks.com\nauth_type=databricks-cli\n
+[user-b]\nhost=https://example.cloud.databricks.com\nauth_type=databricks-cli\n`,
+      (configFile) => {
+        assert.equal(resolveDatabricksProfile({ configFile }, {}).name, "DEFAULT");
+      },
+    );
+  });
+
+  it("never prefers another host, account, or workspace over the selected target", async () => {
+    for (const candidate of [
+      "host=https://other.cloud.databricks.com",
+      "host=https://example.cloud.databricks.com\naccount_id=other-account",
+      "host=https://example.cloud.databricks.com\nworkspace_id=other-workspace",
+    ]) {
+      await withConfig(
+        `[DEFAULT]
+host=https://example.cloud.databricks.com
+account_id=selected-account
+workspace_id=selected-workspace
+token=private
+
+[user]
+${candidate}
+auth_type=databricks-cli
+`,
+        (configFile) => {
+          assert.equal(resolveDatabricksProfile({ configFile }, {}).name, "DEFAULT");
+        },
+      );
+    }
+  });
+
+  it("does not guess among tied target-scoped profiles without an automatic selection", () => {
+    const candidates = [
+      { name: "user-a", authType: AuthType.DatabricksCli },
+      { name: "user-b", authType: AuthType.DatabricksCli },
+      { name: "pat", authType: AuthType.PersonalAccessToken },
+    ];
+    assert.equal(selectPreferredProfile(candidates, undefined), undefined);
+    assert.equal(selectPreferredProfile(candidates, "pat")?.name, "pat");
+    assert.equal(selectPreferredProfile(candidates, "user-a")?.name, "user-a");
+    assert.equal(
+      selectPreferredProfile(candidates, "pat", { preferAuthType: [AuthType.AppOnBehalfOf] })?.name,
+      "pat",
+    );
+  });
+
+  it("validates auth preferences even when an explicit profile bypasses re-ranking", () => {
+    assert.throws(
+      () =>
+        resolveDatabricksProfile(
+          {
+            profile: "explicit",
+            host: "https://example.cloud.databricks.com",
+            preferAuthType: "unknown" as never,
+          },
+          {},
+        ),
+      /Invalid option/,
+    );
+  });
+
+  it("preserves ambient credentials without evaluating unused profile preferences", async () => {
+    await withConfig(
+      "[DEFAULT]\nhost=https://example.cloud.databricks.com\nauth_type=pat\n",
+      (configFile) => {
+        const profile = resolveDatabricksProfile(
+          { configFile },
+          {
+            DATABRICKS_HOST: "https://ambient.cloud.databricks.com",
+            DATABRICKS_TOKEN: "ambient-token",
+          },
+        );
+        assert.equal(profile.selectedProfile, undefined);
+        assert.equal(profile.host, "https://ambient.cloud.databricks.com");
+        assert.equal(profile.authType, AuthType.PersonalAccessToken);
+        assert.equal(profile.accessToken, "ambient-token");
+      },
+    );
+  });
+
+  it("does not re-rank profiles beneath an explicit ambient auth type", async () => {
+    await withConfig(
+      `[DEFAULT]\nhost=https://example.cloud.databricks.com\ntoken=private\n
+[user]\nhost=https://example.cloud.databricks.com\nauth_type=databricks-cli\n`,
+      (configFile) => {
+        assert.equal(
+          resolveDatabricksProfile(
+            { configFile },
+            {
+              DATABRICKS_AUTH_TYPE: AuthType.PersonalAccessToken,
+            },
+          ).name,
+          "DEFAULT",
+        );
       },
     );
   });

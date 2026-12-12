@@ -71,11 +71,16 @@ For a ready-made local proxy, use `dbx auth-proxy` from
    `<app>-<id>.<cloud>.databricksapps.com`.
 5. `fallbackProfile`, which the CLI fills from `DATABRICKS_CONFIG_PROFILE` in
    the environment or `.env`. It also breaks a tie when it is one of the tied
-   profiles.
+   profiles, without applying auth-type preference to that explicit choice.
 
-When nothing matches and no fallback is set, or two profiles tie and the
-fallback is not one of them, the request fails with 502 and the candidate
-profile names. Declare hosts that cannot be recognized by name, such as
+When multiple profiles match an origin or workspace id and no explicit choice
+breaks the tie, the proxy uses `@dbx-tools/auth`'s ambient preference: CLI user
+authentication, then OAuth M2M, then PAT. `preferAuthType` overrides that order.
+It does not choose arbitrarily among multiple profiles of the winning auth type.
+
+When nothing matches and no fallback is set, or a tie remains unresolved, the
+request fails with 502 and the candidate profile names. Declare hosts that
+cannot be recognized by name, such as
 private-link names or custom app domains, in `hosts`:
 
 ```json

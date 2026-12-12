@@ -4,6 +4,7 @@ import { after, describe, it } from "node:test";
 import {
   AITR_APP,
   AWS_WORKSPACE,
+  PROFILES,
   dependencies,
   fakeCredentials,
   recordingFetch,
@@ -187,6 +188,53 @@ describe("createDatabricksFetch", () => {
 });
 
 describe("createDatabricksFetchHandler", () => {
+  it("forwards System One unchanged using ambient user auth among same-host profiles", async () => {
+    const base = PROFILES[0]!;
+    const payload = {
+      model: "system.ai.openjev-qwen35-4b",
+      state: { request: "Which of these is a colour: blue or table?" },
+      questions: {
+        probe: {
+          type: "choice",
+          instructions: "Pick the word that names a colour.",
+          criteria: { blue: "A colour.", table: "A piece of furniture." },
+        },
+      },
+    };
+    const result = { answers: { probe: { choice: "blue", confidence: 0.99 } } };
+    const { fetcher, seen } = recordingFetch(() => Response.json(result));
+    const credentials = fakeCredentials();
+    const handler = createDatabricksFetchHandler(
+      {},
+      {
+        fetcher,
+        credentials,
+        profiles: () => [
+          { ...base, name: "machine", authType: "oauth-m2m" },
+          { ...base, name: "DEFAULT", authType: "pat" },
+          { ...base, name: "user" },
+          { ...base, name: "gateway-pat", authType: "pat" },
+        ],
+      },
+    );
+    const path = "/ai-gateway/typesafe/v1/systemone";
+    const response = await handler(
+      new Request(`http://127.0.0.1:4001/${AWS_HOST}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+      { remoteAddress: "127.0.0.1" },
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), result);
+    assert.equal(seen[0]?.url, `${AWS_WORKSPACE}${path}`);
+    assert.equal(seen[0]?.method, "POST");
+    assert.equal(seen[0]?.body, JSON.stringify(payload));
+    assert.equal(seen[0]?.headers.get("authorization"), "Bearer user-1");
+    assert.deepEqual(credentials.minted, ["user"]);
+  });
+
   it("forwards path-host requests with credentials and the body", async () => {
     const { fetcher, seen } = recordingFetch();
     const handler = createDatabricksFetchHandler({}, dependencies(fetcher));

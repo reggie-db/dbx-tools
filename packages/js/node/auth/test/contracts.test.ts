@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { AuthType, authTypePreferenceSchema } from "@dbx-tools/shared-auth";
 
 import { publicToken } from "../src/_lifecycle.ts";
 import { TokenSchema } from "../src/_types.ts";
@@ -19,8 +20,40 @@ describe("authentication contracts", () => {
     assert.deepEqual(DatabricksAuthOptionsSchema.parse(options), {
       profile: "PROFILE",
       auth: { ...AUTH_DEFAULTS, refreshBufferMs: 0 },
+      preferAuthType: authTypePreferenceSchema.parse(undefined),
     });
     assert.deepEqual(AuthOptionsSchema.parse({}), AUTH_DEFAULTS);
+  });
+
+  it("validates a single auth type or an ordered list without allowing unknown values", () => {
+    for (const [input, expected] of [
+      [AuthType.PersonalAccessToken, [AuthType.PersonalAccessToken]],
+      [
+        [AuthType.DatabricksCli, AuthType.PersonalAccessToken],
+        [AuthType.DatabricksCli, AuthType.PersonalAccessToken],
+      ],
+      [[], []],
+    ]) {
+      assert.deepEqual(
+        DatabricksAuthOptionsSchema.parse({ preferAuthType: input }).preferAuthType,
+        expected,
+      );
+    }
+    for (const input of [
+      "unknown",
+      ["pat", "unknown"],
+      false,
+      {},
+      null,
+      "",
+      [""],
+      [1],
+      ["pat", false],
+      [["pat"]],
+    ]) {
+      assert.equal(DatabricksAuthOptionsSchema.safeParse({ preferAuthType: input }).success, false);
+    }
+    assert.equal(DatabricksAuthOptionsSchema.safeParse({ unknown: true }).success, false);
   });
 
   it("projects the stored token contract without exposing the refresh token", () => {

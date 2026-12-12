@@ -16,7 +16,8 @@ export { beginPasskeySignIn, passkeysAvailable, beginPasskeyEnrollment, cancelPa
 export type { PasskeyOperation } from "./src/browser.ts";
 export { RUNTIME_AUTH_TYPE, databricksAuthClientInfoSchema } from "./src/client.ts";
 export type { DatabricksAuthClientInfo } from "./src/client.ts";
-export { authTypeSchema, targetKindSchema } from "./src/config-schema.ts";
+export { authTypeSchema, authTypePreferenceSchema, targetKindSchema } from "./src/config-schema.ts";
+export type { AuthTypePreference } from "./src/config-schema.ts";
 export { AuthType, TargetKind } from "./src/config.ts";
 export { databricksProfileSummarySchema, databricksProfileListSchema, databricksProfileSelectionSchema } from "./src/profile.ts";
 export type { DatabricksProfileSummary, DatabricksProfileList, DatabricksProfileSelection } from "./src/profile.ts";

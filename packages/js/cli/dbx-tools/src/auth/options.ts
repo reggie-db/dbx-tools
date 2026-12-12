@@ -28,10 +28,8 @@ export const AuthCliOptionsSchema = z
     lockTimeoutMs: AuthOptionsSchema.shape.lockTimeoutMs,
     loginTimeoutMs: AuthOptionsSchema.shape.loginTimeoutMs,
     refreshBufferMs: AuthOptionsSchema.shape.refreshBufferMs,
-    preferUserToMachine: z
-      .boolean()
-      .default(true)
-      .describe("Prefer a matching user profile over selected machine credentials."),
+    preferAuthType: DatabricksAuthOptionsSchema.shape.preferAuthType,
+    preferUserToMachine: DatabricksAuthOptionsSchema.shape.preferUserToMachine,
   })
   .strict()
   .describe("Options shared by every Databricks auth command.");
@@ -65,5 +63,6 @@ export function databricksAuthOptions(options: AuthCliOptions): DatabricksAuthOp
       refreshBufferMs: options.refreshBufferMs,
     },
     preferUserToMachine: options.preferUserToMachine,
+    preferAuthType: options.preferAuthType,
   };
 }

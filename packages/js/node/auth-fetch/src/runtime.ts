@@ -46,6 +46,7 @@ export function createDatabricksFetchRuntime(
     listen: resolved.listen,
     profile: resolved.profile,
     fallbackProfile: resolved.fallbackProfile,
+    preferAuthType: resolved.preferAuthType,
     upstream: resolved.upstream,
     routes: resolved.routes.map((route) => ({
       match: route.match,

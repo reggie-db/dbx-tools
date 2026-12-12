@@ -527,16 +527,17 @@ dbx auth [options] [command]
 
 #### Options
 
-| Option                            | Description                                                                                                    |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `--profile <value>`               | Databricks CLI profile. (env: DATABRICKS_CONFIG_PROFILE)                                                       |
-| `-s, --scopes <value>`            | OAuth scopes. (default: [], env: SCOPES)                                                                       |
-| `-t, --target <value>`            | OAuth target. (choices: "workspace", "account", "unified", env: TARGET)                                        |
-| `--lock-timeout-ms <value>`       | Credential lock timeout in milliseconds. (default: 0, env: LOCK_TIMEOUT_MS)                                    |
-| `--login-timeout-ms <value>`      | Browser login timeout in milliseconds. (default: 900000, env: LOGIN_TIMEOUT_MS)                                |
-| `-r, --refresh-buffer-ms <value>` | Token refresh buffer in milliseconds. (default: 300000, env: REFRESH_BUFFER_MS)                                |
-| `--prefer-user-to-machine`        | Prefer a matching user profile over selected machine credentials. (default: true, env: PREFER_USER_TO_MACHINE) |
-| `--no-prefer-user-to-machine`     | Disable prefer a matching user profile over selected machine credentials.                                      |
+| Option                            | Description                                                                                                                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--profile <value>`               | Databricks CLI profile. (env: DATABRICKS_CONFIG_PROFILE)                                                                                                                                                     |
+| `-s, --scopes <value>`            | OAuth scopes. (default: [], env: SCOPES)                                                                                                                                                                     |
+| `-t, --target <value>`            | OAuth target. (choices: "workspace", "account", "unified", env: TARGET)                                                                                                                                      |
+| `--lock-timeout-ms <value>`       | Credential lock timeout in milliseconds. (default: 0, env: LOCK_TIMEOUT_MS)                                                                                                                                  |
+| `--login-timeout-ms <value>`      | Browser login timeout in milliseconds. (default: 900000, env: LOGIN_TIMEOUT_MS)                                                                                                                              |
+| `-r, --refresh-buffer-ms <value>` | Token refresh buffer in milliseconds. (default: 300000, env: REFRESH_BUFFER_MS)                                                                                                                              |
+| `--prefer-auth-type <value>`      | Ordered auth types for ambient same-target profile selection; repeat or separate with commas. An empty list disables preference. (default: ["databricks-cli","oauth-m2m","pat"], env: AUTH_PREFER_AUTH_TYPE) |
+| `--prefer-user-to-machine`        | Deprecated: false disables auth-type preference; use preferAuthType instead. (env: PREFER_USER_TO_MACHINE)                                                                                                   |
+| `--no-prefer-user-to-machine`     | Disable deprecated: false disables auth-type preference; use preferauthtype instead.                                                                                                                         |
 
 #### Commands
 
@@ -617,27 +618,28 @@ dbx auth-proxy [options] [command]
 
 #### Options
 
-| Option                           | Description                                                                                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `-v, --version`                  | output the version number                                                                                                                                                      |
-| `--listen <value>`               | Auth-proxy listener address. (default: tcp://127.0.0.1:8787, env: LISTEN)                                                                                                      |
-| `--profile <value>`              | Static Databricks profile for every credentialed request; overrides host matching. (env: AUTH_PROXY_PROFILE)                                                                   |
-| `-f, --fallback-profile <value>` | Profile used only when no explicit profile, host override, host, or workspace id selects one. (env: DATABRICKS_CONFIG_PROFILE)                                                 |
-| `-u, --upstream <value>`         | Static HTTPS upstream; every request is forwarded to it. (env: AUTH_PROXY_UPSTREAM)                                                                                            |
-| `--path-host`                    | Route /<databricks-host>/<path> requests; defaults on when no upstream or routes are set. (env: AUTH_PROXY_PATH_HOST)                                                          |
-| `--no-path-host`                 | Disable route /<databricks-host>/<path> requests; defaults on when no upstream or routes are set.                                                                              |
-| `--subdomain`                    | Route <databricks-host>.localhost requests for clients that accept only a host. (default: false, env: AUTH_PROXY_SUBDOMAIN)                                                    |
-| `--no-subdomain`                 | Disable route <databricks-host>.localhost requests for clients that accept only a host.                                                                                        |
-| `--policy <value>`               | Credential handling: preserve keeps caller-supplied authorization, replace always overwrites it. (choices: "replace", "preserve", default: "preserve", env: AUTH_PROXY_POLICY) |
-| `--strip <value>`                | Inbound header names removed before credentials are applied; `identity` adds the identity preset. (default: [], env: AUTH_PROXY_STRIP)                                         |
-| `-a, --allow-loopback`           | Admit direct loopback peers without the bearer token. (default: true, env: AUTH_PROXY_ALLOW_LOOPBACK)                                                                          |
-| `--no-allow-loopback`            | Disable admit direct loopback peers without the bearer token.                                                                                                                  |
-| `--verify`                       | Confirm each static upstream accepts its profile before listening. (default: false, env: AUTH_PROXY_VERIFY)                                                                    |
-| `--no-verify`                    | Disable confirm each static upstream accepts its profile before listening.                                                                                                     |
-| `--login`                        | Allow interactive Databricks login when a profile has no usable token. (default: false, env: AUTH_PROXY_LOGIN)                                                                 |
-| `--no-login`                     | Disable allow interactive databricks login when a profile has no usable token.                                                                                                 |
-| `--config <value>`               | JSON file with routes, hosts, and any other option; flags override it. (env: AUTH_PROXY_CONFIG)                                                                                |
-| `--bearer-token-file <value>`    | File containing the listener bearer token; created when missing or empty. (env: AUTH_PROXY_BEARER_TOKEN_FILE)                                                                  |
+| Option                           | Description                                                                                                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-v, --version`                  | output the version number                                                                                                                                                                                    |
+| `--listen <value>`               | Auth-proxy listener address. (default: tcp://127.0.0.1:8787, env: LISTEN)                                                                                                                                    |
+| `--profile <value>`              | Static Databricks profile for every credentialed request; overrides host matching. (env: AUTH_PROXY_PROFILE)                                                                                                 |
+| `-f, --fallback-profile <value>` | Profile used only when no explicit profile, host override, host, or workspace id selects one. (env: DATABRICKS_CONFIG_PROFILE)                                                                               |
+| `--prefer-auth-type <value>`     | Ordered auth types for ambient same-target profile selection; repeat or separate with commas. An empty list disables preference. (default: ["databricks-cli","oauth-m2m","pat"], env: AUTH_PREFER_AUTH_TYPE) |
+| `-u, --upstream <value>`         | Static HTTPS upstream; every request is forwarded to it. (env: AUTH_PROXY_UPSTREAM)                                                                                                                          |
+| `--path-host`                    | Route /<databricks-host>/<path> requests; defaults on when no upstream or routes are set. (env: AUTH_PROXY_PATH_HOST)                                                                                        |
+| `--no-path-host`                 | Disable route /<databricks-host>/<path> requests; defaults on when no upstream or routes are set.                                                                                                            |
+| `--subdomain`                    | Route <databricks-host>.localhost requests for clients that accept only a host. (default: false, env: AUTH_PROXY_SUBDOMAIN)                                                                                  |
+| `--no-subdomain`                 | Disable route <databricks-host>.localhost requests for clients that accept only a host.                                                                                                                      |
+| `--policy <value>`               | Credential handling: preserve keeps caller-supplied authorization, replace always overwrites it. (choices: "replace", "preserve", default: "preserve", env: AUTH_PROXY_POLICY)                               |
+| `--strip <value>`                | Inbound header names removed before credentials are applied; `identity` adds the identity preset. (default: [], env: AUTH_PROXY_STRIP)                                                                       |
+| `-a, --allow-loopback`           | Admit direct loopback peers without the bearer token. (default: true, env: AUTH_PROXY_ALLOW_LOOPBACK)                                                                                                        |
+| `--no-allow-loopback`            | Disable admit direct loopback peers without the bearer token.                                                                                                                                                |
+| `--verify`                       | Confirm each static upstream accepts its profile before listening. (default: false, env: AUTH_PROXY_VERIFY)                                                                                                  |
+| `--no-verify`                    | Disable confirm each static upstream accepts its profile before listening.                                                                                                                                   |
+| `--login`                        | Allow interactive Databricks login when a profile has no usable token. (default: false, env: AUTH_PROXY_LOGIN)                                                                                               |
+| `--no-login`                     | Disable allow interactive databricks login when a profile has no usable token.                                                                                                                               |
+| `--config <value>`               | JSON file with routes, hosts, and any other option; flags override it. (env: AUTH_PROXY_CONFIG)                                                                                                              |
+| `--bearer-token-file <value>`    | File containing the listener bearer token; created when missing or empty. (env: AUTH_PROXY_BEARER_TOKEN_FILE)                                                                                                |
 
 #### Commands
 
