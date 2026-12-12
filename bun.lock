@@ -42,7 +42,7 @@
     },
     "packages/demo": {
       "name": "@dbx-tools/demo",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@databricks/appkit-ui": "catalog:",
@@ -99,7 +99,7 @@
     },
     "packages/js/cli/args": {
       "name": "@dbx-tools/cli-args",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
@@ -113,7 +113,7 @@
     },
     "packages/js/cli/dbx-tools": {
       "name": "@dbx-tools/cli",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "bin": {
         "dbx": "./bin/dbx-tools.ts",
         "dbx-auth-proxy": "./bin/dbx-auth-proxy.ts",
@@ -175,7 +175,7 @@
     },
     "packages/js/cli/service": {
       "name": "@dbx-tools/cli-service",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/cli-args": "workspace:*",
         "@dbx-tools/core": "workspace:*",
@@ -192,7 +192,7 @@
     },
     "packages/js/node/appkit": {
       "name": "@dbx-tools/appkit",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/auth-fetch": "workspace:*",
@@ -229,7 +229,7 @@
     },
     "packages/js/node/appkit-generator": {
       "name": "@dbx-tools/appkit-generator",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@databricks/sdk-experimental": "catalog:",
@@ -260,7 +260,7 @@
     },
     "packages/js/node/appkit-lakebox": {
       "name": "@dbx-tools/appkit-lakebox",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
@@ -287,7 +287,7 @@
     },
     "packages/js/node/appkit-mastra": {
       "name": "@dbx-tools/appkit-mastra",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
@@ -357,7 +357,7 @@
     },
     "packages/js/node/appkit-memory": {
       "name": "@dbx-tools/appkit-memory",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
@@ -386,7 +386,7 @@
     },
     "packages/js/node/appkit-model-gateway": {
       "name": "@dbx-tools/appkit-model-gateway",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@ai-sdk/provider-utils": "^5.0.0",
         "@databricks/appkit": "catalog:",
@@ -415,7 +415,7 @@
     },
     "packages/js/node/appkit-slides": {
       "name": "@dbx-tools/appkit-slides",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
@@ -437,7 +437,7 @@
     },
     "packages/js/node/appkit-tunnel": {
       "name": "@dbx-tools/appkit-tunnel",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
@@ -467,7 +467,7 @@
     },
     "packages/js/node/appkit-web-search": {
       "name": "@dbx-tools/appkit-web-search",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
@@ -496,7 +496,7 @@
     },
     "packages/js/node/auth": {
       "name": "@dbx-tools/auth",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/cache": "workspace:*",
         "@dbx-tools/core": "workspace:*",
@@ -514,7 +514,7 @@
     },
     "packages/js/node/auth-fetch": {
       "name": "@dbx-tools/auth-fetch",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/core": "workspace:*",
@@ -531,7 +531,7 @@
     },
     "packages/js/node/auth-gate": {
       "name": "@dbx-tools/auth-gate",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@better-auth/kysely-adapter": "catalog:",
         "@better-auth/passkey": "catalog:",
@@ -551,7 +551,7 @@
     },
     "packages/js/node/cache": {
       "name": "@dbx-tools/cache",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
@@ -568,7 +568,7 @@
     },
     "packages/js/node/code": {
       "name": "@dbx-tools/code",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/core": "workspace:*",
@@ -599,7 +599,7 @@
     },
     "packages/js/node/core": {
       "name": "@dbx-tools/core",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/shared-core": "workspace:*",
         "extract-zip": "^2.0.1",
@@ -625,7 +625,7 @@
     },
     "packages/js/node/databricks": {
       "name": "@dbx-tools/databricks",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/sdk-experimental": "catalog:",
         "@dbx-tools/auth": "workspace:*",
@@ -643,7 +643,7 @@
     },
     "packages/js/node/databricks-zerobus": {
       "name": "@dbx-tools/databricks-zerobus",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/zerobus-ingest-sdk": "^1.1.0",
         "@dbx-tools/databricks": "workspace:*",
@@ -656,7 +656,7 @@
     },
     "packages/js/node/dev": {
       "name": "@dbx-tools/dev",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "bin": {
         "dbx-dev": "./bin/dev.ts",
         "dbx-dev-watch": "./bin/watch.ts",
@@ -686,7 +686,7 @@
     },
     "packages/js/node/email": {
       "name": "@dbx-tools/email",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
@@ -712,7 +712,7 @@
     },
     "packages/js/node/fs": {
       "name": "@dbx-tools/fs",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
@@ -725,7 +725,7 @@
     },
     "packages/js/node/genie": {
       "name": "@dbx-tools/genie",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@dbx-tools/appkit": "workspace:*",
@@ -749,7 +749,7 @@
     },
     "packages/js/node/lakebase": {
       "name": "@dbx-tools/lakebase",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/auth-fetch": "workspace:*",
@@ -764,7 +764,7 @@
     },
     "packages/js/node/lakebox": {
       "name": "@dbx-tools/lakebox",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
@@ -783,7 +783,7 @@
     },
     "packages/js/node/model": {
       "name": "@dbx-tools/model",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@ai-sdk/provider": "catalog:",
         "@chanx-js/client": "catalog:",
@@ -808,7 +808,7 @@
     },
     "packages/js/node/model-protocol": {
       "name": "@dbx-tools/model-protocol",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@ai-sdk/anthropic": "catalog:",
         "@ai-sdk/open-responses": "catalog:",
@@ -829,7 +829,7 @@
     },
     "packages/js/node/path": {
       "name": "@dbx-tools/path",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
@@ -845,7 +845,7 @@
     },
     "packages/js/node/postgres": {
       "name": "@dbx-tools/postgres",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/lakebase": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
@@ -867,7 +867,7 @@
     },
     "packages/js/node/search": {
       "name": "@dbx-tools/search",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit": "catalog:",
         "@databricks/sdk-experimental": "catalog:",
@@ -895,7 +895,7 @@
     },
     "packages/js/node/tunnel": {
       "name": "@dbx-tools/tunnel",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/auth-gate": "workspace:*",
@@ -922,7 +922,7 @@
     },
     "packages/js/shared/appkit": {
       "name": "@dbx-tools/shared-appkit",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/shared-core": "workspace:*",
         "zod": "catalog:",
@@ -933,7 +933,7 @@
     },
     "packages/js/shared/auth": {
       "name": "@dbx-tools/shared-auth",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@better-auth/passkey": "catalog:",
         "@dbx-tools/shared-core": "workspace:*",
@@ -947,7 +947,7 @@
     },
     "packages/js/shared/core": {
       "name": "@dbx-tools/shared-core",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -957,7 +957,7 @@
     },
     "packages/js/shared/email": {
       "name": "@dbx-tools/shared-email",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -967,7 +967,7 @@
     },
     "packages/js/shared/email-template": {
       "name": "@dbx-tools/shared-email-template",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/shared-core": "workspace:*",
         "@react-email/components": "catalog:",
@@ -981,7 +981,7 @@
     },
     "packages/js/shared/fs": {
       "name": "@dbx-tools/shared-fs",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/shared-core": "workspace:*",
         "zod": "catalog:",
@@ -992,7 +992,7 @@
     },
     "packages/js/shared/generator": {
       "name": "@dbx-tools/shared-generator",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/shared-core": "workspace:*",
         "eventsource-parser": "catalog:",
@@ -1004,7 +1004,7 @@
     },
     "packages/js/shared/genie": {
       "name": "@dbx-tools/shared-genie",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/shared-core": "workspace:*",
         "zod": "catalog:",
@@ -1016,7 +1016,7 @@
     },
     "packages/js/shared/graphiti": {
       "name": "@dbx-tools/shared-graphiti",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/shared-core": "workspace:*",
         "@dbx-tools/shared-model-gateway": "workspace:*",
@@ -1028,7 +1028,7 @@
     },
     "packages/js/shared/lakebox": {
       "name": "@dbx-tools/shared-lakebox",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -1038,7 +1038,7 @@
     },
     "packages/js/shared/mastra": {
       "name": "@dbx-tools/shared-mastra",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/dbx-model-catalog": "catalog:",
         "@dbx-tools/shared-core": "workspace:*",
@@ -1053,7 +1053,7 @@
     },
     "packages/js/shared/model": {
       "name": "@dbx-tools/shared-model",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/dbx-model-catalog": "catalog:",
         "@dbx-tools/shared-core": "workspace:*",
@@ -1065,7 +1065,7 @@
     },
     "packages/js/shared/model-gateway": {
       "name": "@dbx-tools/shared-model-gateway",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@dbx-tools/dbx-model-catalog": "catalog:",
         "@dbx-tools/shared-core": "workspace:*",
@@ -1078,7 +1078,7 @@
     },
     "packages/js/shared/search": {
       "name": "@dbx-tools/shared-search",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -1088,7 +1088,7 @@
     },
     "packages/js/shared/slides": {
       "name": "@dbx-tools/shared-slides",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "zod": "catalog:",
       },
@@ -1098,7 +1098,7 @@
     },
     "packages/js/ui/appkit": {
       "name": "@dbx-tools/ui",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@better-auth/passkey": "catalog:",
         "@databricks/appkit-ui": "catalog:",
@@ -1131,7 +1131,7 @@
     },
     "packages/js/ui/lakebox": {
       "name": "@dbx-tools/ui-lakebox",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit-ui": "catalog:",
         "@dbx-tools/shared-core": "workspace:*",
@@ -1155,7 +1155,7 @@
     },
     "packages/js/ui/mastra": {
       "name": "@dbx-tools/ui-mastra",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit-ui": "catalog:",
         "@dbx-tools/shared-auth": "workspace:*",
@@ -1201,7 +1201,7 @@
     },
     "packages/js/ui/slides": {
       "name": "@dbx-tools/ui-slides",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "dependencies": {
         "@databricks/appkit-ui": "catalog:",
         "@dbx-tools/shared-slides": "workspace:*",
@@ -1221,7 +1221,7 @@
     },
     "projen": {
       "name": "@dbx-tools/projen",
-      "version": "0.11.60",
+      "version": "0.11.61",
       "bin": {
         "dbx-tools-bun-lockfile": "./tasks/bun-lockfile.ts",
       },

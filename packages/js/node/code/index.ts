@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/code";
-export const PACKAGE_VERSION = "0.11.60";
+export const PACKAGE_VERSION = "0.11.61";
 export * as config from "./src/config.ts";
 export * as messages from "./src/messages.ts";
 export * as plugin from "./src/plugin.ts";
