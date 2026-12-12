@@ -508,7 +508,14 @@ describe("ModelGateway gateway-wide events", () => {
         aiDecide: {
           select(): Promise<{
             endpoint: NonNullable<ModelTarget["endpoint"]>;
-            observation: { selectedModel: string; strategy: "balanced" };
+            route: { id: string; description: string };
+            observation: {
+              selectedModel: string;
+              objective: "automatic";
+              route: string;
+              preparationMs: number;
+              routerMs: number;
+            };
           }>;
         };
       };
@@ -527,7 +534,14 @@ describe("ModelGateway gateway-wide events", () => {
       } else {
         internals.aiDecide.select = async () => ({
           endpoint: target.endpoint!,
-          observation: { selectedModel: target.id, strategy: "balanced" },
+          route: { id: "databricks-chat", description: "Direct Databricks Chat transport." },
+          observation: {
+            selectedModel: target.id,
+            objective: "automatic",
+            route: "databricks-chat",
+            preparationMs: 1,
+            routerMs: 1,
+          },
         });
       }
       stubForward(gateway, () => Response.json({ ok: true }));
@@ -554,6 +568,70 @@ describe("ModelGateway gateway-wide events", () => {
       observed.unsubscribe();
       await gateway.close();
     }
+  });
+
+  it("forwards the original AI Decide request body on a direct route", async () => {
+    const target = chatTarget("databricks-ai-decide-selected");
+    const gateway = new ModelGateway({ events: true }, registry(target));
+    const internals = gateway as unknown as {
+      aiDecide: {
+        select(input: unknown): Promise<{
+          endpoint: NonNullable<ModelTarget["endpoint"]>;
+          route: { id: string; description: string };
+          observation: {
+            selectedModel: string;
+            objective: "automatic";
+            route: string;
+            preparationMs: number;
+            routerMs: number;
+          };
+        }>;
+      };
+      forward(
+        route: unknown,
+        body: Readonly<Record<string, unknown>>,
+        headers: Headers,
+        signal: AbortSignal,
+        observations?: ProfileAvailableOptions,
+      ): Promise<Response>;
+    };
+    let selectionInput: unknown;
+    internals.aiDecide.select = async (input) => {
+      selectionInput = input;
+      return {
+        endpoint: target.endpoint!,
+        route: { id: "databricks-chat", description: "Direct Databricks Chat transport." },
+        observation: {
+          selectedModel: target.id,
+          objective: "automatic",
+          route: "databricks-chat",
+          preparationMs: 1,
+          routerMs: 1,
+        },
+      };
+    };
+    const body = {
+      model: "ai-decide",
+      messages: [{ role: "user", content: "route this" }],
+      metadata: { retained: true },
+    };
+    const before = structuredClone(body);
+    let forwarded: Readonly<Record<string, unknown>> | undefined;
+    internals.forward = async (_route, value, _headers, _signal, observations) => {
+      forwarded = value;
+      observations?.onAttempt?.({ model: target.id, profileIndex: 0, status: 200 });
+      return Response.json({ ok: true });
+    };
+
+    await gateway.inference("openai-chat", body, new Headers(), SIGNAL);
+
+    assert.deepEqual(body, before);
+    assert.deepEqual(forwarded, before);
+    assert.deepEqual(selectionInput, {
+      source: "messages",
+      messages: [{ role: "user", content: "route this" }],
+    });
+    await gateway.close();
   });
 
   it("keeps a named chain to one logical lifecycle", async () => {

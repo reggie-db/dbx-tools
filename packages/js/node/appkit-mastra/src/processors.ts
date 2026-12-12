@@ -8,6 +8,7 @@
  */
 
 import { isRecord, log } from "@dbx-tools/shared-core";
+import { ReasoningEffortSchema } from "@dbx-tools/shared-model";
 import { ProviderHistoryCompat } from "@mastra/core/processors";
 import type {
   CompatRule,
@@ -19,10 +20,12 @@ import type {
 import type { JSONValue } from "ai";
 
 import { RESPONSES_PROVIDER_OPTIONS } from "./model.ts";
+import { MASTRA_AI_DECIDE_REASONING_EFFORT_KEY } from "./serving.ts";
 
 const logger = log.logger("mastra/processors");
 
 const RESPONSES_PROVIDER_SUFFIX = ".responses";
+const CHAT_PROVIDER_SUFFIX = ".chat";
 const MODEL_BOUND_PROVIDER_FIELDS = [
   "itemId",
   "resultItemId",
@@ -47,22 +50,49 @@ function responsesProviderName(model: unknown): string | undefined {
   return provider.slice(0, -RESPONSES_PROVIDER_SUFFIX.length);
 }
 
+function modelProviderName(model: unknown): string | undefined {
+  const provider = asRecord(model)?.provider;
+  if (typeof provider !== "string" || !provider) return undefined;
+  return provider.endsWith(CHAT_PROVIDER_SUFFIX)
+    ? provider.slice(0, -CHAT_PROVIDER_SUFFIX.length)
+    : provider;
+}
+
+function selectedAiDecideReasoningEffort(args: ProcessInputStepArgs) {
+  const effort = args.requestContext?.get(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY);
+  const parsed = ReasoningEffortSchema.safeParse(effort);
+  return parsed.success ? parsed.data : undefined;
+}
+
 /** Add stateless Responses defaults only after Mastra resolves the step model. */
 export function buildResponsesProviderOptionsProcessor(sendReasoning: boolean): InputProcessor {
   return {
     id: "databricks-responses-provider-options",
     description:
-      "Applies stateless replay and visible reasoning defaults to Databricks Responses models.",
+      "Applies Databricks Responses defaults and the reasoning effort selected by AI Decide.",
     processInputStep(args: ProcessInputStepArgs) {
-      const providerName = responsesProviderName(args.model);
-      if (!providerName) return;
+      const responsesName = responsesProviderName(args.model);
+      const selectedEffort = selectedAiDecideReasoningEffort(args);
+      const provider = asRecord(args.model)?.provider;
+      const chatModel = typeof provider === "string" && provider.endsWith(CHAT_PROVIDER_SUFFIX);
+      const providerName = responsesName ?? modelProviderName(args.model);
+      if (!providerName || (!responsesName && !selectedEffort)) return;
       const existing = args.providerOptions?.[providerName] ?? {};
       const next: Record<string, JSONValue> = {
-        ...RESPONSES_PROVIDER_OPTIONS.openai,
+        ...(responsesName ? RESPONSES_PROVIDER_OPTIONS.openai : {}),
         ...existing,
-        store: false,
       };
-      if (!sendReasoning) delete next.reasoningSummary;
+      if (responsesName) {
+        next.store = false;
+        if (!sendReasoning) delete next.reasoningSummary;
+      }
+      if (selectedEffort) {
+        if (responsesName || chatModel) {
+          next.reasoningEffort = selectedEffort;
+        } else {
+          next.effort = selectedEffort;
+        }
+      }
       return {
         providerOptions: {
           ...args.providerOptions,

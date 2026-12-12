@@ -18,6 +18,7 @@ import {
   sanitizeResponsesReasoningReplay,
   stripForeignResponsesState,
 } from "../src/processors.ts";
+import { MASTRA_AI_DECIDE_REASONING_EFFORT_KEY } from "../src/serving.ts";
 
 describe("blocking skill discovery progress", () => {
   function setup() {
@@ -230,6 +231,62 @@ describe("Responses provider options", () => {
     );
   });
 
+  it("applies the AI Decide effort to Responses and Chat provider options", () => {
+    const processor = buildResponsesProviderOptionsProcessor(true);
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, "high");
+
+    assert.deepEqual(
+      processor.processInputStep!({
+        model: { provider: "databricks.responses", modelId: "model-a" },
+        providerOptions: { databricks: { reasoningEffort: "low" } },
+        requestContext,
+      } as never),
+      {
+        providerOptions: {
+          databricks: {
+            store: false,
+            reasoningSummary: "auto",
+            reasoningEffort: "high",
+          },
+        },
+      },
+    );
+    assert.deepEqual(
+      processor.processInputStep!({
+        model: { provider: "databricks.chat", modelId: "model-b" },
+        requestContext,
+      } as never),
+      {
+        providerOptions: {
+          databricks: {
+            reasoningEffort: "high",
+          },
+        },
+      },
+    );
+  });
+
+  it("maps the AI Decide effort to the native Anthropic effort option", () => {
+    const processor = buildResponsesProviderOptionsProcessor(true);
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, "xhigh");
+
+    assert.deepEqual(
+      processor.processInputStep!({
+        model: { provider: "databricks", modelId: "claude-model" },
+        requestContext,
+      } as never),
+      {
+        providerOptions: {
+          databricks: {
+            effort: "xhigh",
+          },
+        },
+      },
+    );
+  });
+
   it("serializes the default summary into the Responses request", async () => {
     let received: Request | undefined;
     const model = createDatabricksLanguageModel({
@@ -249,8 +306,11 @@ describe("Responses provider options", () => {
         },
       }),
     });
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, "high");
     const result = buildResponsesProviderOptionsProcessor(true).processInputStep!({
       model,
+      requestContext,
     } as never) as ProcessInputStepResult;
 
     assert.ok(result.providerOptions);
@@ -263,7 +323,7 @@ describe("Responses provider options", () => {
     );
     assert.ok(received);
     const body = JSON.parse(await received.clone().text()) as Record<string, unknown>;
-    assert.deepEqual(body.reasoning, { summary: "auto" });
+    assert.deepEqual(body.reasoning, { effort: "high", summary: "auto" });
   });
 });
 

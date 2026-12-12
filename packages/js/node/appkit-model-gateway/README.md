@@ -86,6 +86,38 @@ The gateway supports:
 - OpenAI-compatible embeddings.
 - Codex model discovery and Responses traffic.
 
+## Select through AI Decide
+
+Choose the virtual model `ai-decide` to select a concrete workspace endpoint,
+supported reasoning effort, and compatible gateway route through one Databricks
+AI Decide v2 request. The gateway builds candidates from the live model
+registry, rejects request-incompatible models, validates the returned selection
+against a fresh registry read, and applies the selected effort before inference.
+For OpenAI Chat, Anthropic Messages, and OpenAI Responses requests, the gateway
+uses `decodeGatewayRequest()` once to build canonical AI SDK `ModelMessage[]`.
+AI Decide receives a bounded disposable projection of those messages. The
+projection is discarded after selection and never becomes inference input. A
+
+A direct selected route continues from the request body. An AI SDK translation
+route reuses the already-decoded messages and translates only when the selected
+upstream requires it.
+
+AI SDK-native consumers can pass already-decoded messages through the router's
+`source: "messages"` input. This avoids a wire-protocol decode and is the
+preferred path for native OpenCode integration.
+
+The optional `x-dbx-tools-ai-decide-objective` request header accepts
+`automatic`, `maximum`, `advanced`, `fast`, or `economy`. The default is
+`automatic`. Responses identify the concrete model through
+`x-dbx-tools-ai-decide-model`, repeat the objective through
+`x-dbx-tools-ai-decide-objective`, and include
+`x-dbx-tools-ai-decide-confidence` when the service returns confidence.
+
+AI Decide availability is scoped to the active workspace identity and requires
+at least two compatible candidates. The gateway preserves Smart Router,
+rate-limit fallback chains, cooldown behavior, and operational event ownership
+as separate routing layers.
+
 ## Configure rate-limit fallback models
 
 Declare each named chain with a repeated option. Member names use the same

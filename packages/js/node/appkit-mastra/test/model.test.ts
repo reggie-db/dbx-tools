@@ -21,8 +21,9 @@ import {
   servingApi,
 } from "../src/model.ts";
 import {
-  extractAiDecideStrategy,
-  MASTRA_AI_DECIDE_STRATEGY_KEY,
+  extractAiDecideObjective,
+  MASTRA_AI_DECIDE_OBJECTIVE_KEY,
+  MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
   MASTRA_MODEL_OVERRIDE_KEY,
   MASTRA_MODEL_ROUTE_KEY,
   MASTRA_SMART_ROUTER_INPUT_KEY,
@@ -46,13 +47,13 @@ after(() => {
 });
 
 describe("Mastra serving API selection", () => {
-  it("reads the ai_decide strategy header", () => {
+  it("reads the AI Decide objective header", () => {
     assert.equal(
-      extractAiDecideStrategy({ headers: { "x-dbx-tools-ai-decide-strategy": "cost" } }),
-      "cost",
+      extractAiDecideObjective({ headers: { "x-dbx-tools-ai-decide-objective": "economy" } }),
+      "economy",
     );
     assert.equal(
-      extractAiDecideStrategy({ headers: { "x-dbx-tools-ai-decide-strategy": "unknown" } }),
+      extractAiDecideObjective({ headers: { "x-dbx-tools-ai-decide-objective": "unknown" } }),
       undefined,
     );
   });
@@ -343,9 +344,9 @@ describe("Mastra serving API selection", () => {
     }
   });
 
-  it("forwards the request ai_decide cost strategy", async () => {
+  it("forwards the request AI Decide economy objective", async () => {
     const previousFetch = globalThis.fetch;
-    const client = workspaceClient(["test-gpt-99-nano", "test-gpt-99-sol"]);
+    const client = workspaceClient(["databricks-gpt-test", "test-gpt-99-nano"]);
     let selectedModel = "";
     mock.method(
       globalThis,
@@ -358,29 +359,43 @@ describe("Mastra serving API selection", () => {
           "https://example.cloud.databricks.com/api/2.0/ai-functions/ai-decide",
         );
         const body = (await request.json()) as {
-          state: { strategy?: string; candidates?: Array<{ id: string }> };
-          questions: { task_complexity?: unknown };
+          state: Array<{
+            type: "json";
+            data: { objective?: string; candidates?: Array<{ id: string }> };
+          }>;
+          questions: {
+            selection: { criteria: Record<string, string> };
+          };
+          options: { version: string };
         };
-        if (body.questions.task_complexity) {
-          return Response.json({
-            response: {
-              answers: { task_complexity: { type: "choice", choice: "simple" } },
-            },
-          });
-        }
-        assert.equal(body.state.strategy, "cost");
-        selectedModel = body.state.candidates![0]!.id;
+        assert.equal(body.options.version, "2.0");
+        assert.equal(body.state[0]?.data.objective, "economy");
+        selectedModel = body.state[0]!.data.candidates![0]!.id;
+        const selectedChoice = Object.entries(body.questions.selection.criteria).find(
+          ([, description]) => {
+            const choice = JSON.parse(description) as {
+              model: string;
+              reasoning_effort?: string;
+            };
+            return choice.model === selectedModel && choice.reasoning_effort === "low";
+          },
+        )?.[0];
+        assert.ok(selectedChoice);
         return Response.json({
           response: {
-            answers: { model: { type: "choice", choice: "model_1", confidence: 0.9 } },
+            answers: {
+              selection: { type: "choice", choice: selectedChoice, confidence: 0.9 },
+            },
           },
+          metadata: { version: "2.0" },
+          error_message: null,
         });
       },
     );
 
     try {
       const requestContext = new RequestContext();
-      requestContext.set(MASTRA_AI_DECIDE_STRATEGY_KEY, "cost");
+      requestContext.set(MASTRA_AI_DECIDE_OBJECTIVE_KEY, "economy");
       await buildModel({}, requestContext, {
         modelId: "ai-decide",
         smartRouterInput: { messages: [{ role: "user", content: "Summarize this sentence." }] },
@@ -389,7 +404,9 @@ describe("Mastra serving API selection", () => {
 
       const route = requestContext.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute;
       assert.equal(route.model, selectedModel);
-      assert.equal(route.aiDecide?.strategy, "cost");
+      assert.equal(route.aiDecide?.objective, "economy");
+      assert.equal(route.aiDecide?.reasoningEffort, "low");
+      assert.equal(requestContext.get(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY), "low");
     } finally {
       globalThis.fetch = previousFetch;
     }

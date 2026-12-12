@@ -84,7 +84,15 @@ function decide(handler: (request: Request) => Response | Promise<Response>): vo
 }
 
 function answer(choice: string): Response {
-  return Response.json({ response: { answers: { progress: { type: "choice", choice } } } });
+  return Response.json({
+    response: { answers: { progress: { type: "choice", choice } } },
+    metadata: { version: "2.0" },
+    error_message: null,
+  });
+}
+
+function progressState(request: ProgressRequest): ProgressRequest["state"][0]["data"] {
+  return request.state[0].data;
 }
 
 async function prepare(
@@ -164,14 +172,12 @@ describe("agent progress checkpoints", () => {
       probes += 1;
       const body: unknown = await request.json();
       assert.ok(body && typeof body === "object" && "questions" in body);
-      const questions = body.questions as Record<string, unknown>;
       return Response.json({
         response: {
-          answers:
-            "task_complexity" in questions
-              ? { task_complexity: { type: "choice", choice: "simple" } }
-              : { model: { type: "choice", choice: "model_1" } },
+          answers: { selection: { type: "choice", choice: "choice_1" } },
         },
+        metadata: { version: "2.0" },
+        error_message: null,
       });
     });
     const first = await stepBudgetOptions({}, 7);
@@ -179,7 +185,7 @@ describe("agent progress checkpoints", () => {
     assert.equal(first.maxSteps, undefined);
     assert.equal(typeof first.stopWhen, "function");
     assert.equal(typeof second.stopWhen, "function");
-    assert.equal(probes, 2, "One probe consists of complexity and model decisions");
+    assert.equal(probes, 1, "One probe uses one shared AI Decide request");
   });
 
   it("rejects invalid budgets instead of creating an unbounded run", async () => {
@@ -211,12 +217,15 @@ describe("agent progress checkpoints", () => {
     assert.equal(await stopped(options, 13), true);
     assert.equal(await stopped(options, 14), true);
     assert.deepEqual(
-      requests.map(({ state }) => state.total_steps),
+      requests.map((request) => progressState(request).total_steps),
       [3, 8, 13],
     );
-    assert.equal(requests[0]?.state.original_request, "Finish the requested analysis.");
-    assert.equal(requests[0]?.state.total_elapsed_ms, 1_500);
-    assert.match(requests[0]!.state.recent_history, /inspect: Found 3 records/);
+    assert.equal(
+      requests[0] ? progressState(requests[0]).original_request : undefined,
+      "Finish the requested analysis.",
+    );
+    assert.equal(requests[0] ? progressState(requests[0]).total_elapsed_ms : undefined, 1_500);
+    assert.match(progressState(requests[0]!).recent_history, /inspect: Found 3 records/);
   });
 
   it("emits one lifecycle status per decision with stable run-scoped identity", async () => {
@@ -249,13 +258,13 @@ describe("agent progress checkpoints", () => {
     const retry = { ...steps(1)[0], finishReason: "retry" } as unknown as Step;
     assert.equal(await stopped(first, [...steps(1), retry]), false);
     await Promise.all([stopped(first, 2), stopped(first, 2), stopped(second, 2)]);
-    assert.deepEqual(requests.map(({ state }) => state.original_request).sort(), [
+    assert.deepEqual(requests.map((request) => progressState(request).original_request).sort(), [
       "First request.",
       "Second request.",
     ]);
     await stopped(first, 4);
     assert.deepEqual(
-      requests.map(({ state }) => state.total_steps),
+      requests.map((request) => progressState(request).total_steps),
       [2, 2, 4],
     );
   });
@@ -308,8 +317,8 @@ describe("agent progress checkpoints", () => {
     );
     assert.equal(await stopped(options, history), true);
     assert.ok(captured);
-    assert.ok(countModelTokens(captured.state.original_request) <= 1_024);
-    assert.ok(countModelTokens(captured.state.recent_history) <= 3_072);
+    assert.ok(countModelTokens(progressState(captured).original_request) <= 1_024);
+    assert.ok(countModelTokens(progressState(captured).recent_history) <= 3_072);
     assert.doesNotMatch(JSON.stringify(captured), /private-(reasoning|arguments|image)/);
   });
 
@@ -482,12 +491,12 @@ describe("native Mastra continuation", () => {
         }
         assert.equal(modelSteps, scenario.expectedSteps);
         assert.deepEqual(
-          requests.map(({ state }) => state.total_steps),
+          requests.map((request) => progressState(request).total_steps),
           scenario.checks,
         );
         if (requests.length) {
-          assert.equal(requests[0]?.state.original_request, "Complete the inspection.");
-          assert.match(requests[0]!.state.recent_history, /Verified another result/);
+          assert.equal(progressState(requests[0]!).original_request, "Complete the inspection.");
+          assert.match(progressState(requests[0]!).recent_history, /Verified another result/);
           assert.ok(streamed.length > 0, "Progress status reaches the native stream");
           if (isDurableAgent(agent)) {
             const replay = await agent.observe(result.runId, { closeOnSuspend: true });

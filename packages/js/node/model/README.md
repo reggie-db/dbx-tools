@@ -141,6 +141,78 @@ The `source` label is useful for logs and debug UIs. It distinguishes explicit
 matches from class-based selection, environment defaults, and fallback results,
 so operators can tell whether a request used the intended model policy.
 
+## Select with AI Decide
+
+Use `selectWithAiDecide()` when the caller has AI SDK `ModelMessage[]` input and
+a set of workspace-accessible endpoints with known invocation routes. Native AI
+SDK and OpenCode callers pass their messages directly without a wire-protocol
+conversion.
+
+```ts
+import { selectWithAiDecide } from "@dbx-tools/model";
+
+const selected = await selectWithAiDecide({
+  client,
+  context: {
+    messages: [
+      { role: "user", content: "Keep the existing storage format." },
+      {
+        role: "user",
+        content: "Refactor the session cache without changing its public API.",
+      },
+    ],
+    currentModel: "databricks-gpt-6-1-sol",
+    inputUpperBoundTokens: 12_000,
+    expectedOutputTokens: 4_000,
+  },
+  candidates: endpoints.map((endpoint) => ({
+    endpoint,
+    route: {
+      id: "responses",
+      description: "Direct Databricks Responses transport.",
+    },
+  })),
+  objective: "advanced",
+  requirements: { requiresTools: true },
+  signal,
+});
+
+console.log(
+  selected.endpoint.name,
+  selected.reasoningEffort,
+  selected.route.id,
+  selected.observation.confidence,
+);
+```
+
+The selector creates a bounded, disposable projection from validated messages.
+It omits provider metadata and file bytes, bounds text and tool results by UTF-8
+bytes, and leaves the caller's messages unchanged. The projection exists only
+for routing.
+
+The Databricks decision-model adapter maps AI SDK text and JSON state to AI
+Decide v2 content parts, maps AI SDK Boolean questions to Databricks `noul`,
+and validates choice and score responses through `experimental_decide`. The
+selector sets `maxRetries: 0`, enforces the documented combined 32 KiB UTF-8
+budget, and makes one physical router call.
+
+The selector filters hard incompatibilities before a compact cross-tier
+shortlist. Candidate descriptions retain available catalog pricing and cache
+rates, dated rankings and latency, capabilities, and separate input, output,
+and context limits. Missing optional metadata remains absent.
+
+Objectives are `automatic`, `maximum`, `advanced`, `fast`, and `economy`. Each
+choice represents a concrete model, a supported reasoning effort when one is
+available, and a caller-owned route. The result includes the validated
+combination, service-reported confidence, an optional service explanation, and
+separate preparation and router timings. Confidence describes support for the
+service assessment and does not measure task success.
+
+Pass the active request signal to propagate cancellation. The selector also
+applies a bounded timeout to the AI Decide request. Use `validateSelection` when
+the caller must confirm the selected model and route against a fresh registry
+read before inference.
+
 ## Build a model picker
 
 ```ts

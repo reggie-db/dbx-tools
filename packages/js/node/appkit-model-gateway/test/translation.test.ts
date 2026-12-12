@@ -153,6 +153,48 @@ describe("model gateway translation", () => {
     assert.equal(response.headers.get("x-request-id"), "request-1");
     assert.equal(await response.text(), responseBody);
   });
+
+  it("reuses caller-decoded messages without rebuilding them from the wire body", async () => {
+    let upstreamBody = "";
+    const response = await translateGatewayRequest(
+      route(),
+      {
+        model: "databricks-gpt-test",
+        messages: [{ role: "user", content: "wire message" }],
+      },
+      new AbortController().signal,
+      {
+        client: workspaceClient(),
+        messages: [{ role: "user", content: "canonical message" }],
+        fetch: async (_input, init) => {
+          upstreamBody = String(init?.body ?? "");
+          return new Response(
+            `data: ${JSON.stringify({
+              type: "response.completed",
+              response: {
+                id: "resp_1",
+                object: "response",
+                created_at: 1,
+                status: "completed",
+                model: "databricks-gpt-test",
+                output: [],
+                usage: {
+                  input_tokens: 1,
+                  output_tokens: 0,
+                  total_tokens: 1,
+                },
+              },
+            })}\n\n`,
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        },
+      },
+    );
+
+    await response.text();
+    assert.match(upstreamBody, /canonical message/);
+    assert.doesNotMatch(upstreamBody, /wire message/);
+  });
 });
 
 function route(): GatewayRoute {

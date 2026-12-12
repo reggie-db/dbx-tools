@@ -19,13 +19,14 @@ import {
   MODEL_OVERRIDE_QUERY,
   MODEL_OVERRIDE_BODY_FIELDS,
 } from "@dbx-tools/shared-mastra";
-import type { ResolvedModelSelection } from "@dbx-tools/shared-model";
-import type {
-  AiDecideObservation,
-  AiDecideStrategy,
-  SmartRouterObservation,
-} from "@dbx-tools/shared-model-gateway";
-import { AI_DECIDE_STRATEGY_HEADER, AiDecideStrategySchema } from "@dbx-tools/shared-model-gateway";
+import {
+  AiDecideObjectiveSchema,
+  type AiDecideObjective,
+  type AiDecideObservation,
+  type ResolvedModelSelection,
+} from "@dbx-tools/shared-model";
+import type { SmartRouterObservation } from "@dbx-tools/shared-model-gateway";
+import { AI_DECIDE_OBJECTIVE_HEADER } from "@dbx-tools/shared-model-gateway";
 
 import type { MastraPluginConfig } from "./config.ts";
 
@@ -37,7 +38,10 @@ import type { MastraPluginConfig } from "./config.ts";
 export const MASTRA_MODEL_OVERRIDE_KEY = "mastra__model_override";
 
 /** RequestContext key carrying the caller-selected ai_decide optimization objective. */
-export const MASTRA_AI_DECIDE_STRATEGY_KEY = "mastra__ai_decide_strategy";
+export const MASTRA_AI_DECIDE_OBJECTIVE_KEY = "mastra__ai_decide_objective";
+
+/** RequestContext key carrying the reasoning effort selected by ai_decide. */
+export const MASTRA_AI_DECIDE_REASONING_EFFORT_KEY = "mastra__ai_decide_reasoning_effort";
 
 /** RequestContext key carrying the endpoint selected for the active agent step. */
 export const MASTRA_RESOLVED_MODEL_KEY = "mastra__resolved_model";
@@ -111,14 +115,14 @@ export function extractModelOverride(req: ModelOverrideRequest): string | null {
   return null;
 }
 
-/** Read and validate the optional ai_decide optimization objective from a request. */
-export function extractAiDecideStrategy(req: ModelOverrideRequest): AiDecideStrategy | undefined {
+/** Read and validate the optional AI Decide optimization objective from a request. */
+export function extractAiDecideObjective(req: ModelOverrideRequest): AiDecideObjective | undefined {
   const value = firstNonEmpty(
-    req.headers?.[AI_DECIDE_STRATEGY_HEADER] ??
-      req.headers?.[AI_DECIDE_STRATEGY_HEADER.toLowerCase()],
+    req.headers?.[AI_DECIDE_OBJECTIVE_HEADER] ??
+      req.headers?.[AI_DECIDE_OBJECTIVE_HEADER.toLowerCase()],
   );
   if (!value) return undefined;
-  const parsed = AiDecideStrategySchema.safeParse(value.toLowerCase());
+  const parsed = AiDecideObjectiveSchema.safeParse(value.toLowerCase());
   return parsed.success ? parsed.data : undefined;
 }
 

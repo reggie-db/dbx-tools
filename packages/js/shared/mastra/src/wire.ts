@@ -38,13 +38,11 @@ import {
   MessageStatusSchema,
 } from "@dbx-tools/shared-genie";
 import {
+  AiDecideObservationSchema,
   ResolvedModelSelectionSchema,
   ServingEndpointSummarySchema,
 } from "@dbx-tools/shared-model";
-import {
-  AiDecideObservationSchema,
-  SmartRouterObservationSchema,
-} from "@dbx-tools/shared-model-gateway";
+import { SmartRouterObservationSchema } from "@dbx-tools/shared-model-gateway";
 import { z } from "zod";
 import { FeedbackDestinationsSchema } from "./feedback.ts";
 import { GenieVisualizationModeSchema } from "./genie-visualization.ts";

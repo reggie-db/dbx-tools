@@ -32,7 +32,8 @@ import {
   genieVisualizationImagePath,
 } from "@dbx-tools/shared-mastra";
 import type { ModelSource, ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
-import { AI_DECIDE_STRATEGY_HEADER, type AiDecideStrategy } from "@dbx-tools/shared-model-gateway";
+import type { AiDecideObjective } from "@dbx-tools/shared-model";
+import { AI_DECIDE_OBJECTIVE_HEADER } from "@dbx-tools/shared-model-gateway";
 import {
   MastraClient,
   type ListAgentSuspendedRunsResponse,
@@ -165,13 +166,13 @@ export class MastraPluginClient extends MastraClient {
   #routingHeaders(routing: {
     threadId?: string;
     model?: string;
-    aiDecideStrategy?: AiDecideStrategy;
+    aiDecideObjective?: AiDecideObjective;
   }): Record<string, string> {
     const headers: Record<string, string> = {};
     if (routing.threadId) headers[THREAD_ID_HEADER] = routing.threadId;
     if (routing.model) headers[MODEL_OVERRIDE_HEADER] = routing.model;
-    if (routing.aiDecideStrategy) {
-      headers[AI_DECIDE_STRATEGY_HEADER] = routing.aiDecideStrategy;
+    if (routing.aiDecideObjective) {
+      headers[AI_DECIDE_OBJECTIVE_HEADER] = routing.aiDecideObjective;
     }
     return headers;
   }
@@ -181,7 +182,7 @@ export class MastraPluginClient extends MastraClient {
     chatId: string;
     messages: UIMessage[];
     body?: object;
-    routing: { threadId?: string; model?: string; aiDecideStrategy?: AiDecideStrategy };
+    routing: { threadId?: string; model?: string; aiDecideObjective?: AiDecideObjective };
     signal?: AbortSignal;
   }): Promise<MastraStreamResponse> {
     const request = this.#chatTransport(options.path, options.routing);
@@ -217,7 +218,7 @@ export class MastraPluginClient extends MastraClient {
 
   #chatTransport(
     path: string,
-    routing: { threadId?: string; model?: string; aiDecideStrategy?: AiDecideStrategy },
+    routing: { threadId?: string; model?: string; aiDecideObjective?: AiDecideObjective },
     reconnect = false,
   ): { transport: DefaultChatTransport<UIMessage>; headers: () => Headers } {
     let headers = new Headers();
@@ -272,7 +273,7 @@ export class MastraPluginClient extends MastraClient {
     runId: string;
     threadId?: string;
     model?: string;
-    aiDecideStrategy?: AiDecideStrategy;
+    aiDecideObjective?: AiDecideObjective;
     reasoningEffort?: ReasoningEffort;
     generateFollowUpSuggestions?: boolean;
     requestContext?: RequestContext;

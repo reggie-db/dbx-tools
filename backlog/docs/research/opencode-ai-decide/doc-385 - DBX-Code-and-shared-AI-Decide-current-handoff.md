@@ -3,7 +3,7 @@ id: doc-385
 title: DBX Code and shared AI Decide - current handoff
 type: guide
 created_date: '2026-12-11T22:58:21Z'
-updated_date: '2026-12-11T23:04:05Z'
+updated_date: '2026-12-11T23:58:15Z'
 tags:
   - opencode
   - databricks
@@ -14,7 +14,7 @@ tags:
 
 ## Current authority and scope
 
-Recorded December 11, 2026. This document and the accepted decision override conflicting historical scope or rollout instructions in the imported evidence. The latest user instruction is to use Backlog.md to preserve the researched work in dbx-tools, leave comparison work out for now, and directly replace the existing gateway AI Decide implementation ("just rip and replace"). This handoff records future implementation; it does not claim that dbx code is implemented, published, installed, or running.
+Recorded December 11, 2026. This document and the accepted decision override conflicting historical scope or rollout instructions in the imported evidence. TASK-89.1 is implemented and validated in dbx-tools. `@dbx-tools/model` now owns the shared AI Decide v2 schemas, transport, eligibility, cross-tier shortlist, objectives, validated model/effort/route choices, and decision metadata. The gateway and Mastra consume that implementation, and the obsolete two-call complexity classification and model-class pruning paths are removed. TASK-89.2 through TASK-89.4 remain pending. This handoff does not claim that `dbx code` is published, installed, or running.
 
 ## Authorized architecture
 

@@ -11,6 +11,11 @@
       "type": "build"
     },
     {
+      "name": "@ai-sdk/provider",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@chanx-js/client",
       "version": "catalog:",
       "type": "runtime"
@@ -61,12 +66,22 @@
       "type": "runtime"
     },
     {
+      "name": "ai",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "fuse.js",
       "version": "catalog:",
       "type": "runtime"
     },
     {
       "name": "pynect",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "zod",
       "version": "catalog:",
       "type": "runtime"
     }

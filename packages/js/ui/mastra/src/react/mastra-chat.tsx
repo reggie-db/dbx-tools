@@ -8,8 +8,7 @@ import {
   type ModelRoutePartData,
   type ModelUsagePartData,
 } from "@dbx-tools/shared-mastra";
-import type { ReasoningEffort } from "@dbx-tools/shared-model";
-import type { AiDecideStrategy } from "@dbx-tools/shared-model-gateway";
+import type { AiDecideObjective, ReasoningEffort } from "@dbx-tools/shared-model";
 import { useBrand } from "@dbx-tools/ui/branding/react";
 import { readStoredItem, writeStoredItem } from "@dbx-tools/ui/react";
 import type { RequestContext } from "@mastra/client-js";
@@ -225,7 +224,7 @@ export interface UseMastraChatOptions<
    */
   model?: string;
   /** Optimization objective used when {@link model} is the `ai-decide` virtual model. */
-  aiDecideStrategy?: AiDecideStrategy;
+  aiDecideObjective?: AiDecideObjective;
   /**
    * Conversation context source. `"memory"` sends only the newest message and
    * lets Mastra's stored thread remain authoritative. `"browser"` sends the
@@ -398,8 +397,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   modelRef.current = controlledModel ?? model;
   const reasoningEffortRef = useRef(reasoningEffort);
   reasoningEffortRef.current = reasoningEffort;
-  const aiDecideStrategyRef = useRef(options.aiDecideStrategy);
-  aiDecideStrategyRef.current = options.aiDecideStrategy;
+  const aiDecideObjectiveRef = useRef(options.aiDecideObjective);
+  aiDecideObjectiveRef.current = options.aiDecideObjective;
   const requestContextRef = useRef(options.requestContext);
   requestContextRef.current = options.requestContext;
   const modelRouteRef = useRef(options.onModelRoute);
@@ -1080,7 +1079,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           runId,
           threadId: streamThreadId,
           model,
-          aiDecideStrategy: aiDecideStrategyRef.current,
+          aiDecideObjective: aiDecideObjectiveRef.current,
           reasoningEffort: turnReasoningEffort,
           generateFollowUpSuggestions: false,
           requestContext,

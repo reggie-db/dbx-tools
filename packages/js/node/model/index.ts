@@ -4,6 +4,7 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/model";
 export const PACKAGE_VERSION = "0.11.59";
+export * as aIDecide from "./src/ai-decide.ts";
 export * as bindings from "./src/bindings.ts";
 export * from "./src/bindings.ts";
 export * as classes from "./src/classes.ts";
@@ -19,6 +20,8 @@ export * as policy from "./src/policy.ts";
 export * as reasoningTranslation from "./src/reasoning-translation.ts";
 export * as resolve from "./src/resolve.ts";
 export * as selection from "./src/selection.ts";
+export { AI_DECIDE_PATH, AI_DECIDE_INPUT_BUDGET_BYTES, DEFAULT_AI_DECIDE_TIMEOUT_MS, AiDecideStatePartSchema, AiDecideNoulQuestionSchema, AiDecideChoiceQuestionSchema, AiDecideScoreQuestionSchema, AiDecideQuestionSchema, AiDecideRequestSchema, AiDecideChoiceAnswerSchema, AiDecideNoulAnswerSchema, AiDecideScoreAnswerSchema, AiDecideAnswerSchema, AiDecideResponseSchema, selectWithAiDecide, aiDecideInputBytes, AiDecideError, createDatabricksDecisionModel, invokeAiDecide, projectAiDecideMessages } from "./src/ai-decide.ts";
+export type { AiDecideStatePart, AiDecideChoiceQuestion, AiDecideQuestion, AiDecideRequest, AiDecideChoiceAnswer, AiDecideResponse, AiDecideContext, AiDecideRouteOption, AiDecideCandidate, AiDecideRequirements, AiDecideSelectionInput, AiDecideSelection, AiDecideInvoker, AiDecideSelectorDependencies, DatabricksDecisionModelOptions } from "./src/ai-decide.ts";
 export { CHAT_CLASS_ORDER, MODEL_CLASS_ORDER, isChatClass, parseModelClass, classesAtOrBelow } from "./src/classes.ts";
 export { supportsToolsByFamily, endpointCapabilities, versionTuple, compareVersionTuples, classifyByFamily, classifyEndpoints } from "./src/classify.ts";
 export { modelsForClass, FALLBACK_MODEL_IDS } from "./src/fallback.ts";

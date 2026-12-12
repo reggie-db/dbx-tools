@@ -62,9 +62,9 @@ import {
   MASTRA_ORIGIN_KEY,
 } from "./request-context.ts";
 import {
-  extractAiDecideStrategy,
+  extractAiDecideObjective,
   extractModelOverride,
-  MASTRA_AI_DECIDE_STRATEGY_KEY,
+  MASTRA_AI_DECIDE_OBJECTIVE_KEY,
   MASTRA_MODEL_OVERRIDE_KEY,
   MASTRA_RESOLVED_MODEL_KEY,
   MASTRA_SMART_ROUTER_INPUT_KEY,
@@ -458,11 +458,11 @@ export class MastraServer extends ExpressMastraServer {
       });
       if (override) requestContext.set(MASTRA_MODEL_OVERRIDE_KEY, override);
     }
-    const aiDecideStrategy = extractAiDecideStrategy({
+    const aiDecideObjective = extractAiDecideObjective({
       headers: req.headers as Record<string, string | string[] | undefined>,
     });
-    if (aiDecideStrategy) {
-      requestContext.set(MASTRA_AI_DECIDE_STRATEGY_KEY, aiDecideStrategy);
+    if (aiDecideObjective) {
+      requestContext.set(MASTRA_AI_DECIDE_OBJECTIVE_KEY, aiDecideObjective);
     }
   }
 

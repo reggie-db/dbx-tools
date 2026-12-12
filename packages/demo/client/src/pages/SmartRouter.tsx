@@ -405,7 +405,7 @@ const ModelChatPane = ({
       : {
           agentId: "models",
           model: pane.initialModel,
-          aiDecideStrategy: pane.initialModel === AI_DECIDE_MODEL ? "cost" : undefined,
+          aiDecideObjective: pane.initialModel === AI_DECIDE_MODEL ? "economy" : undefined,
           conversationHistory: "browser",
         }),
     showSelectedModel: true,

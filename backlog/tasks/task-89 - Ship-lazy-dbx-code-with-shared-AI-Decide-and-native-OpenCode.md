@@ -1,10 +1,10 @@
 ---
 id: TASK-89
 title: Ship lazy dbx code with shared AI Decide and native OpenCode
-status: Backlog
+status: In Progress
 assignee: []
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-11T23:04:05Z'
+updated_date: '2026-12-11T23:23:46Z'
 labels:
   - backend
   - infrastructure

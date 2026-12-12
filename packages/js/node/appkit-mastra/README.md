@@ -63,6 +63,21 @@ Its [streaming tools](../../../../docs/appkit-mastra.md#genie-one) provide
 request-scoped OBO access, progress commentary, source citations, and recovery
 by response ID alongside the existing Genie space tools.
 
+## Use AI Decide model selection
+
+Set an agent or request model to `ai-decide` to select a concrete endpoint
+through the shared `@dbx-tools/model` AI Decide implementation. The server uses
+the current turn as routing context, decodes it once into AI SDK messages for
+the disposable routing projection, and retains the original provider request
+for inference. It accepts the optional
+`x-dbx-tools-ai-decide-objective` header with `automatic`, `maximum`,
+`advanced`, `fast`, or `economy`.
+
+Mastra applies the returned model and supported reasoning effort to the native
+provider request. The selected model, route, objective, confidence, optional
+explanation, and preparation and router timings remain available in the
+model-route metadata used by chat diagnostics and usage events.
+
 ## Tool routing
 
 Code Mode is optional and is intended for computation and multi-tool data

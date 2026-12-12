@@ -33,6 +33,7 @@ import {
   type ExecutionContextLike,
 } from "@dbx-tools/appkit";
 import {
+  aiDecideCandidates,
   AiDecideRouterService,
   SmartRouterService,
   smartRouterCandidates,
@@ -53,7 +54,7 @@ import {
   type DatabricksImageModel,
   type DatabricksLanguageModel,
 } from "@dbx-tools/model-protocol";
-import { log } from "@dbx-tools/shared-core";
+import { isRecord, log } from "@dbx-tools/shared-core";
 import { contracts, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 import {
   AI_DECIDE_MODEL_ID,
@@ -73,7 +74,8 @@ import {
   type User,
 } from "./config.ts";
 import {
-  MASTRA_AI_DECIDE_STRATEGY_KEY,
+  MASTRA_AI_DECIDE_OBJECTIVE_KEY,
+  MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
   MASTRA_MODEL_OVERRIDE_KEY,
   MASTRA_MODEL_ROUTE_KEY,
   MASTRA_RESOLVED_MODEL_KEY,
@@ -368,7 +370,14 @@ export async function aiDecideAvailable(
     resolveServingConfig(config).ttlMs,
   );
   const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog, client);
-  return aiDecideRouter.isEnabled(endpoints, client);
+  return aiDecideRouter.isEnabled(
+    aiDecideCandidates(
+      endpoints,
+      "mastra-language-model",
+      "Mastra language-model transport selected for the concrete endpoint.",
+    ),
+    client,
+  );
 }
 
 function selectionInput(
@@ -507,6 +516,9 @@ export async function buildModel(
     );
   };
   if (aiDecideRequested && overrides.modelClass === undefined && smartRouterInput !== undefined) {
+    if (!isRecord(smartRouterInput)) {
+      throw new Error("ai_decide requires an OpenAI Chat request body");
+    }
     let pending = context.get(MASTRA_AI_DECIDE_RESOLUTION_KEY) as
       Promise<SmartRouterModelResolution> | undefined;
     if (!pending) {
@@ -516,9 +528,22 @@ export async function buildModel(
           "mastra.model.ai_decide.select",
           { "appkit.mastra.model.candidate_count": endpoints.length },
           () =>
-            aiDecideRouter.select(smartRouterInput, endpoints, client, {
-              strategy: context.get(MASTRA_AI_DECIDE_STRATEGY_KEY),
-            }),
+            aiDecideRouter.select(
+              {
+                source: "gateway",
+                protocol: "openai-chat",
+                body: smartRouterInput,
+              },
+              aiDecideCandidates(
+                endpoints,
+                "mastra-language-model",
+                "Mastra language-model transport selected for the concrete endpoint.",
+              ),
+              client,
+              {
+                objective: context.get(MASTRA_AI_DECIDE_OBJECTIVE_KEY),
+              },
+            ),
         );
         return {
           modelId: selected.endpoint.name,
@@ -629,6 +654,7 @@ export async function buildModel(
   if (requested) route = { ...route, requestedModel: requested };
   const catalog = (await loadEndpoints()).find((endpoint) => endpoint.name === modelId)?.catalog;
   if (catalog) route = { ...route, catalog };
+  context.set(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, route.aiDecide?.reasoningEffort);
   context.set(MASTRA_RESOLVED_MODEL_KEY, modelId);
   context.set(MASTRA_MODEL_ROUTE_KEY, route);
   recordActiveTraceModel(modelId);
@@ -704,7 +730,14 @@ export async function withModelRouterEndpoints(
   );
   const [smartRouterEnabled, aiDecideEnabled] = await Promise.all([
     smartRouter.isEnabled(candidates, client),
-    aiDecideRouter.isEnabled(endpoints, client),
+    aiDecideRouter.isEnabled(
+      aiDecideCandidates(
+        endpoints,
+        "mastra-language-model",
+        "Mastra language-model transport selected for the concrete endpoint.",
+      ),
+      client,
+    ),
   ]);
   return [
     ...(smartRouterEnabled ? [SMART_ROUTER_ENDPOINT] : []),

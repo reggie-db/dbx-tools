@@ -7,6 +7,7 @@
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { openEventStream, requestHeaders, writeEvent } from "@dbx-tools/appkit";
+import { AiDecideError } from "@dbx-tools/model";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import {
   MODEL_GATEWAY_EVENT_VERSION,
@@ -15,7 +16,6 @@ import {
 } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
-import { AiDecideRouterError } from "./ai-decide.ts";
 import { classifyGatewayFailure } from "./events.ts";
 import { ModelGateway, ModelGatewayError } from "./gateway.ts";
 import { isCodexRequest, UnsupportedGatewayFeatureError } from "./router.ts";
@@ -256,7 +256,7 @@ export async function sendInference(
 function sendError(protocol: ClientProtocol, response: express.Response, error: unknown): void {
   const status =
     error instanceof ModelGatewayError ||
-    error instanceof AiDecideRouterError ||
+    error instanceof AiDecideError ||
     error instanceof SmartRouterError ||
     error instanceof UnsupportedGatewayFeatureError
       ? error.status

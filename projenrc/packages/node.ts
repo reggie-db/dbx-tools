@@ -167,12 +167,15 @@ export const NODE_PACKAGE_SPECS = [
     description: "Workspace-aware Databricks Model Serving selection",
     workspaceDeps: ["cache", "auth", "auth-fetch", "shared-core", "shared-model", "appkit"],
     catalogDeps: [
+      "@ai-sdk/provider",
       "@chanx-js/client",
       "@dbx-tools/dbx-model-catalog",
       "@databricks/sdk-modelserving",
       "@databricks/appkit",
+      "ai",
       "fuse.js",
       "pynect",
+      "zod",
     ],
   },
   {

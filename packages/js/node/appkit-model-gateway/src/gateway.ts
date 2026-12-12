@@ -4,10 +4,18 @@
  * @module
  */
 
-import { modelTemperatureSupportFor } from "@dbx-tools/model";
-import { gatewayDecode } from "@dbx-tools/model-protocol";
-import { log } from "@dbx-tools/shared-core";
 import {
+  AiDecideError,
+  modelTemperatureSupportFor,
+  type AiDecideCandidate,
+  type AiDecideSelection,
+} from "@dbx-tools/model";
+import { gatewayDecode } from "@dbx-tools/model-protocol";
+import { isRecord, log } from "@dbx-tools/shared-core";
+import type { ModelMessage } from "ai";
+import {
+  AiDecideObjectiveSchema,
+  type AiDecideObservation,
   ModelClass,
   ModelClassSchema,
   toModelDisplayName,
@@ -16,7 +24,6 @@ import {
   type ModelClass as ModelClassType,
 } from "@dbx-tools/shared-model";
 import type {
-  AiDecideObservation,
   ClientProtocol,
   GatewayRoute,
   ModelCapabilityOverride,
@@ -30,13 +37,13 @@ import type {
   ModelTarget,
   ModelGatewayRequestTerminal,
   ModelGatewayFailure,
+  RequestedFeatures,
 } from "@dbx-tools/shared-model-gateway";
 import {
   AI_DECIDE_CONFIDENCE_HEADER,
   AI_DECIDE_MODEL_ID,
+  AI_DECIDE_OBJECTIVE_HEADER,
   AI_DECIDE_SELECTED_MODEL_HEADER,
-  AI_DECIDE_STRATEGY_HEADER,
-  AiDecideStrategySchema,
   ModelGatewayOptionsSchema,
   SMART_ROUTER_HARNESS_HEADER,
   SMART_ROUTER_MODEL_ID,
@@ -55,7 +62,7 @@ import {
 import { z } from "zod";
 
 import { observeGatewayUsage } from "./_usage.ts";
-import { AiDecideRouterService } from "./ai-decide.ts";
+import { aiDecideCandidates, AiDecideRouterService } from "./ai-decide.ts";
 import { ModelGatewayEvents, type ModelGatewayEventListener } from "./events.ts";
 import { listModelsPayload } from "./models.ts";
 import {
@@ -293,9 +300,13 @@ export class ModelGateway {
     const aiDecideEnabled =
       (!query || aiDecideSearch) &&
       (await this.aiDecide.isEnabled(
-        targets
-          .map((target) => target.endpoint)
-          .filter((endpoint): endpoint is ServingEndpointSummary => endpoint !== undefined),
+        aiDecideCandidates(
+          targets
+            .map((target) => target.endpoint)
+            .filter((endpoint): endpoint is ServingEndpointSummary => endpoint !== undefined),
+          "gateway",
+          "Model gateway route selected after the concrete endpoint is chosen.",
+        ),
         this.primaryProfile?.client,
       ));
     if (this.smartRouterMode === "true" && !smartRouterEnabled) {
@@ -432,27 +443,58 @@ export class ModelGateway {
       }
       const aiDecideTargets =
         !smartRouter && selection.aiDecide ? await this.registry.list() : undefined;
+      const aiDecideDecoded =
+        aiDecideTargets === undefined
+          ? undefined
+          : gatewayDecode.decodeGatewayRequest(
+              protocol as Exclude<ClientProtocol, "openai-embeddings">,
+              requestBody,
+            );
+      const aiDecideCandidatesForRequest =
+        aiDecideTargets === undefined
+          ? []
+          : gatewayAiDecideCandidates(
+              aiDecideTargets,
+              protocol as Exclude<ClientProtocol, "openai-embeddings">,
+              headers,
+              features,
+              this.preferSystemModels,
+            );
       const aiDecide = selection.aiDecide
         ? await this.aiDecide.select(
-            requestBody,
-            (aiDecideTargets ?? [])
-              .map((candidate) => candidate.endpoint)
-              .filter((endpoint): endpoint is ServingEndpointSummary => endpoint !== undefined),
+            {
+              source: "messages",
+              messages: aiDecideDecoded!.messages,
+              ...(aiDecideDecoded!.maxOutputTokens !== undefined
+                ? { expectedOutputTokens: aiDecideDecoded!.maxOutputTokens }
+                : {}),
+            },
+            aiDecideCandidatesForRequest,
             this.primaryProfile?.client,
             {
-              strategy: aiDecideStrategy(headers),
-              filters: {
+              objective: aiDecideObjective(headers),
+              requirements: {
                 ...(features.tools ? { requiresTools: true } : {}),
                 ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),
               },
               signal,
+              validateSelection: (candidate) =>
+                this.validateAiDecideSelection(
+                  candidate,
+                  protocol as Exclude<ClientProtocol, "openai-embeddings">,
+                  headers,
+                  features,
+                ),
             },
           )
         : undefined;
       const target =
         smartRouter?.target ??
         (aiDecide
-          ? aiDecideTargets?.find((candidate) => candidate.id === aiDecide.endpoint.name)
+          ? await this.registry.resolve(aiDecide.endpoint.name, {
+              ...(features.tools ? { requiresTools: true } : {}),
+              ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),
+            })
           : undefined) ??
         (await this.registry.resolve(selection.model, {
           ...(protocol === "openai-embeddings" ? { modelClass: ModelClass.Embedding } : {}),
@@ -479,18 +521,25 @@ export class ModelGateway {
           : {}),
         originator: headers.get("originator") ?? undefined,
         preferSystemModels: this.preferSystemModels,
-        features,
+        features: aiDecide?.reasoningEffort ? { ...features, reasoning: true } : features,
         target,
       });
+      if (aiDecide && route.upstreamProtocol !== aiDecide.route.id) {
+        throw new AiDecideError(
+          409,
+          `AI Decide route ${aiDecide.route.id} is no longer available for ${target.id}`,
+        );
+      }
       logger.debug("routed", {
         clientProtocol: protocol,
         model: target.id,
         upstreamProtocol: route.upstreamProtocol,
       });
 
+      const decisionBody = applyAiDecideReasoning(requestBody, aiDecide);
       const temperatureBody = adaptInferenceTemperature(
         target.endpoint ?? target.id,
-        smartRouter?.body ?? requestBody,
+        smartRouter?.body ?? decisionBody,
       );
       const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
       const requestStats: GatewayRequestStats | undefined =
@@ -515,6 +564,7 @@ export class ModelGateway {
         signal,
         observation,
         eventRequest,
+        aiDecideDecoded?.messages,
       );
       const retryBody = await learnAndAdaptReasoningRetry({
         model: target.id,
@@ -526,7 +576,15 @@ export class ModelGateway {
       });
       if (retryBody) {
         await response.body?.cancel().catch(() => undefined);
-        response = await this.forward(route, retryBody, headers, signal, observation, eventRequest);
+        response = await this.forward(
+          route,
+          retryBody,
+          headers,
+          signal,
+          observation,
+          eventRequest,
+          aiDecideDecoded?.messages,
+        );
       }
 
       logResponse(route.upstreamProtocol, target.id, response);
@@ -569,6 +627,27 @@ export class ModelGateway {
     return this.registry.refresh();
   }
 
+  private async validateAiDecideSelection(
+    selection: AiDecideSelection,
+    protocol: Exclude<ClientProtocol, "openai-embeddings">,
+    headers: Headers,
+    features: RequestedFeatures,
+  ): Promise<boolean> {
+    const target = await this.registry.resolve(selection.endpoint.name, {
+      ...(features.tools ? { requiresTools: true } : {}),
+      ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),
+    });
+    if (!target || target.id !== selection.endpoint.name) return false;
+    const [candidate] = gatewayAiDecideCandidates(
+      [target],
+      protocol,
+      headers,
+      features,
+      this.preferSystemModels,
+    );
+    return candidate?.route.id === selection.route.id;
+  }
+
   private async forward(
     route: GatewayRoute,
     body: Readonly<Record<string, unknown>>,
@@ -576,6 +655,7 @@ export class ModelGateway {
     signal: AbortSignal,
     observations?: ProfileAvailableOptions,
     eventRequest?: GatewayEventRequest,
+    messages?: readonly ModelMessage[],
   ): Promise<Response> {
     const translation = this.prepareUsage(eventRequest, route);
     if (route.upstreamProtocol === "ai-sdk") {
@@ -588,6 +668,7 @@ export class ModelGateway {
             translateGatewayRequest(route, body, signal, {
               ...(translation ? { observation: translation } : {}),
               ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
+              ...(messages ? { messages } : {}),
             }),
           observations,
         );
@@ -595,6 +676,7 @@ export class ModelGateway {
       const response = await translateGatewayRequest(route, body, signal, {
         ...(translation ? { observation: translation } : {}),
         ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
+        ...(messages ? { messages } : {}),
         ...(this.profileFallback
           ? { fetch: this.profileFallback.createFetch(route.upstreamModel, observations) }
           : {}),
@@ -1267,15 +1349,72 @@ function applySmartRouterObservationHeaders(
 
 function applyAiDecideObservationHeaders(headers: Headers, observation: AiDecideObservation): void {
   headers.set(AI_DECIDE_SELECTED_MODEL_HEADER, observation.selectedModel);
-  headers.set(AI_DECIDE_STRATEGY_HEADER, observation.strategy);
+  headers.set(AI_DECIDE_OBJECTIVE_HEADER, observation.objective);
   if (observation.confidence !== undefined) {
     headers.set(AI_DECIDE_CONFIDENCE_HEADER, String(observation.confidence));
   }
 }
 
-function aiDecideStrategy(headers: Headers) {
-  const value = headers.get(AI_DECIDE_STRATEGY_HEADER)?.trim().toLowerCase();
-  return value ? AiDecideStrategySchema.parse(value) : "balanced";
+function aiDecideObjective(headers: Headers) {
+  const value = headers.get(AI_DECIDE_OBJECTIVE_HEADER)?.trim().toLowerCase();
+  return value ? AiDecideObjectiveSchema.parse(value) : "automatic";
+}
+
+function gatewayAiDecideCandidates(
+  targets: readonly ModelTarget[],
+  protocol: Exclude<ClientProtocol, "openai-embeddings">,
+  headers: Headers,
+  features: RequestedFeatures,
+  preferSystemModels: boolean,
+): AiDecideCandidate[] {
+  return targets.flatMap((target) => {
+    if (!target.endpoint) return [];
+    const routeFeatures =
+      target.reasoningEfforts.length > 0 ? { ...features, reasoning: true } : features;
+    try {
+      const route = resolveRoute({
+        clientProtocol: protocol,
+        originator: headers.get("originator") ?? undefined,
+        preferSystemModels,
+        features: routeFeatures,
+        target,
+      });
+      return [
+        {
+          endpoint: target.endpoint,
+          route: {
+            id: route.upstreamProtocol,
+            description: route.translateRequest
+              ? "Gateway AI SDK translation that preserves the client protocol."
+              : `Direct Databricks ${route.upstreamProtocol} transport.`,
+          },
+        },
+      ];
+    } catch (error) {
+      if (error instanceof UnsupportedGatewayFeatureError) return [];
+      throw error;
+    }
+  });
+}
+
+function applyAiDecideReasoning(
+  body: Readonly<Record<string, unknown>>,
+  selection: AiDecideSelection | undefined,
+): Readonly<Record<string, unknown>> {
+  if (!selection?.reasoningEffort) return body;
+  const next: Record<string, unknown> = {
+    ...body,
+    reasoning_effort: selection.reasoningEffort,
+  };
+  delete next.reasoning;
+  delete next.thinking;
+  if (isRecord(next.output_config)) {
+    const outputConfig = { ...next.output_config };
+    delete outputConfig.effort;
+    if (Object.keys(outputConfig).length > 0) next.output_config = outputConfig;
+    else delete next.output_config;
+  }
+  return next;
 }
 
 function stringParam(

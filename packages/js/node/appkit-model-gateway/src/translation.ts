@@ -23,6 +23,7 @@ import {
   type FinishReason,
   type LanguageModel,
   type LanguageModelUsage,
+  type ModelMessage,
   type ToolSet,
 } from "ai";
 
@@ -43,13 +44,15 @@ export async function translateGatewayRequest(
   options: {
     readonly client?: WorkspaceClient;
     readonly fetch?: DatabricksLanguageModelOptions["fetch"];
+    readonly messages?: readonly ModelMessage[];
     readonly observation?: GatewayTranslationObservation;
   } = {},
 ): Promise<Response> {
   const decoded = decodeGatewayRequest(route.clientProtocol, body);
+  const messages = options.messages ?? decoded.messages;
   logger.debug("decoded request", {
     clientProtocol: route.clientProtocol,
-    messageCount: decoded.messages.length,
+    messageCount: messages.length,
     model: route.target.id,
     stream: body.stream === true,
     toolCount: Object.keys(decoded.tools).length,
@@ -57,7 +60,7 @@ export async function translateGatewayRequest(
   const model = await translationModel(route, options.client, options.fetch);
   const result = streamText({
     model,
-    messages: decoded.messages,
+    messages: [...messages],
     allowSystemInMessages: true,
     ...(Object.keys(decoded.tools).length > 0 ? { tools: decoded.tools } : {}),
     ...(decoded.maxOutputTokens !== undefined ? { maxOutputTokens: decoded.maxOutputTokens } : {}),

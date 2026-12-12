@@ -4,11 +4,8 @@
  * @module
  */
 import { randomUUID } from "node:crypto";
-import {
-  invokeAiDecide,
-  normalizeModelContext,
-  truncateModelText,
-} from "@dbx-tools/appkit-model-gateway";
+import { normalizeModelContext, truncateModelText } from "@dbx-tools/appkit-model-gateway";
+import { AiDecideRequestSchema, invokeAiDecide } from "@dbx-tools/model";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import type { AgentExecutionOptions } from "@mastra/core/agent";
@@ -33,28 +30,46 @@ const CHECK_TIMEOUT_MS = 10_000;
 export const ProgressRequestSchema = z
   .object({
     state: z
-      .object({
-        original_request: z
-          .string()
-          .min(1)
-          .describe("Current turn's bounded original user request."),
-        total_steps: z.number().int().positive().describe("Completed non-retry model steps."),
-        total_elapsed_ms: z
-          .number()
-          .int()
-          .nonnegative()
-          .describe("Elapsed turn time in milliseconds."),
-        initial_step_budget: z.number().int().positive().describe("Initial model-step allowance."),
-        check_interval: z
-          .number()
-          .int()
-          .positive()
-          .describe("Additional steps allowed per decision."),
-        recent_history: z
-          .string()
-          .describe("Token-bounded recent assistant text and tool outcomes."),
-      })
-      .describe("Evidence used to judge continued progress."),
+      .tuple([
+        z
+          .object({
+            type: z.literal("json").describe("Structured progress-check state."),
+            data: z
+              .object({
+                original_request: z
+                  .string()
+                  .min(1)
+                  .describe("Current turn's bounded original user request."),
+                total_steps: z
+                  .number()
+                  .int()
+                  .positive()
+                  .describe("Completed non-retry model steps."),
+                total_elapsed_ms: z
+                  .number()
+                  .int()
+                  .nonnegative()
+                  .describe("Elapsed turn time in milliseconds."),
+                initial_step_budget: z
+                  .number()
+                  .int()
+                  .positive()
+                  .describe("Initial model-step allowance."),
+                check_interval: z
+                  .number()
+                  .int()
+                  .positive()
+                  .describe("Additional steps allowed per decision."),
+                recent_history: z
+                  .string()
+                  .describe("Token-bounded recent assistant text and tool outcomes."),
+              })
+              .strict()
+              .describe("Evidence used to judge continued progress."),
+          })
+          .strict(),
+      ])
+      .describe("Typed AI Decide v2 progress-check state."),
     questions: z
       .object({
         progress: z
@@ -73,9 +88,19 @@ export const ProgressRequestSchema = z
       .describe("Progress question sent to ai_decide."),
     options: z
       .object({
-        version: z.literal("1.0").describe("ai_decide API version."),
+        version: z.literal("2.0").describe("AI Decide API version."),
       })
+      .strict()
       .describe("Decision API options."),
+  })
+  .strict()
+  .superRefine((request, context) => {
+    const parsed = AiDecideRequestSchema.safeParse(request);
+    if (parsed.success) return;
+    context.addIssue({
+      code: "custom",
+      message: parsed.error.issues.map((issue) => issue.message).join("; "),
+    });
   })
   .describe("Progress-check request to Databricks ai_decide.");
 
@@ -169,14 +194,19 @@ export async function stepBudgetOptions(
             invokeAiDecide(
               client,
               ProgressRequestSchema.parse({
-                state: {
-                  original_request: originalRequest,
-                  total_steps: completedSteps.length,
-                  total_elapsed_ms: Math.round(performance.now() - startedAt),
-                  initial_step_budget: maxSteps,
-                  check_interval: interval,
-                  recent_history: history,
-                },
+                state: [
+                  {
+                    type: "json",
+                    data: {
+                      original_request: originalRequest,
+                      total_steps: completedSteps.length,
+                      total_elapsed_ms: Math.round(performance.now() - startedAt),
+                      initial_step_budget: maxSteps,
+                      check_interval: interval,
+                      recent_history: history,
+                    },
+                  },
+                ],
                 questions: {
                   progress: {
                     type: "choice",
@@ -189,7 +219,7 @@ export async function stepBudgetOptions(
                     },
                   },
                 },
-                options: { version: "1.0" },
+                options: { version: "2.0" },
               }),
               signal ?? new AbortController().signal,
               CHECK_TIMEOUT_MS,

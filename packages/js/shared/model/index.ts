@@ -4,9 +4,12 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-model";
 export const PACKAGE_VERSION = "0.11.59";
+export * as aIDecide from "./src/ai-decide.ts";
 export * as contracts from "./src/contracts.ts";
 export * as display from "./src/display.ts";
 export * as openaiChat from "./src/openai-chat.ts";
+export { AiDecideObjectiveSchema, AiDecideObservationSchema } from "./src/ai-decide.ts";
+export type { AiDecideObjective, AiDecideObservation } from "./src/ai-decide.ts";
 export { ModelClassSchema, ModelClass, ModelOptimizationSchema, ReasoningEffortSchema, ReasoningEffort, ReasoningEffortValues, ModelProfileSchema, ModelSourceSchema, ServingEndpointSummarySchema, ModelQuerySchema, RankedModelSchema, EndpointCapabilitiesSchema, FamilyClassSchema, ResolvedModelSchema, ResolveModelOptionsSchema, ScoredEndpointSchema, ResolveModelInputSchema, ResolvedModelSelectionSchema } from "./src/contracts.ts";
 export type { ModelOptimization, ModelProfile, ModelSource, ServingEndpointSummary, ModelQuery, RankedModel, EndpointCapabilities, FamilyClass, ResolvedModel, ResolveModelOptions, ScoredEndpoint, ResolveModelInput, ResolvedModelSelection } from "./src/contracts.ts";
 export { toModelDisplayName } from "./src/display.ts";
