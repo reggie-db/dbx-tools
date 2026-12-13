@@ -7,7 +7,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:27:03Z'
-updated_date: '2026-12-13T20:59:15Z'
+updated_date: '2026-12-13T21:29:23Z'
 labels:
   - test
   - performance
@@ -62,10 +62,14 @@ Audit findings and implementation evidence (2026-12-13):
 - Passed final policy/quality checks: test/test-tier-policy.test.ts (4), docs repository policy (10), eslint, format:check, compile, and git diff --check.
 
 Integration follow-up (2026-12-13): the lean CLI merge exposed undeclared root imports used by scripts/demo-deploy.ts. Declared @dbx-tools/appkit-mastra and pg as direct Projen-owned root devDependencies, regenerated manifests, and verified scripts/demo-deploy.test.ts (6 passed) plus the complete unit lane (2613 passed across Bun and Vitest groups, 1 skipped, 0 failed). The prior unit import failure is resolved.
+
+Release and deployment follow-up (2026-12-13): release v0.11.62 was published from commit 770f9f20c. The deterministic validation lanes passed before publication; the explicit live smoke lane completed with 13 process/timing smoke failures, which remained classified outside correctness gates. The initial demo deployment exposed three packaging dependency gaps and then a strict auth-options boundary error. Commits bd6ba5e58, db6aa07b7, 94481a976, and 4569a3229 declared the required demo runtime graph and kept AppKit clientOptions out of the strict @dbx-tools/auth schema while preserving them for the native AppKit client. Focused demo-deploy tests (7), AppKit tests (116 across Bun and Vitest), AppKit compile, format:check, lockfile/version/dependency policy checks, and frozen install validation passed. Deployment 01f1f73c13471e12ae9af25014c0e261 succeeded; dbx-tools-demo is RUNNING with ACTIVE compute at https://dbx-tools-demo-7474652124440999.aws.databricksapps.com.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Separated deterministic unit/integration coverage from live smoke coverage across generated Bun, Vitest, package, focused, changed, and Python runners. Added lint and assignment regression guards, converted real sleeps to controlled events or fixed clocks where correctness was deterministic, moved 87 existing live suites to smoke, and removed two obsolete watcher cases that could wait indefinitely. The Bun unit lane fell from 86.77 seconds to about 41 seconds and now passes completely after the integration follow-up declared the root demo-deploy script dependencies. JavaScript smoke terminates and exposes existing process/package fixture failures instead of hanging; all Vitest smoke groups and both Python tiers passed. Repository policy, documentation, formatting, lint, compile, tier regression, focused demo-deploy, and complete unit checks passed. Remaining Bun smoke failures are unchanged live-fixture issues outside this audit implementation.
+
+Release v0.11.62 was published, and the demo deployment follow-up completed successfully after correcting its declared dependency graph and AppKit auth-option boundary. Deployment 01f1f73c13471e12ae9af25014c0e261 is SUCCEEDED; the app is RUNNING with ACTIVE compute.
 <!-- SECTION:FINAL_SUMMARY:END -->
