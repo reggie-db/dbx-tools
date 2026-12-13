@@ -416,6 +416,7 @@ export const NODE_PACKAGE_SPECS = [
       "@dbx-tools/dbx-model-catalog",
       "@mastra/core",
       "@mastra/ai-sdk",
+      "@mastra/express",
       "ai",
       "express",
       "@mastra/mcp",
@@ -435,7 +436,6 @@ export const NODE_PACKAGE_SPECS = [
     ],
     devCatalogDeps: ["@types/express", "@types/json-schema", "@types/pg", "vitest"],
     optionalCatalogPeers: [
-      "@mastra/express",
       "@mastra/fastembed",
       "@mastra/isolated-vm",
       "@mastra/quickjs",

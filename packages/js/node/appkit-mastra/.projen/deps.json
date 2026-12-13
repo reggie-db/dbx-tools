@@ -1,11 +1,6 @@
 {
   "dependencies": [
     {
-      "name": "@mastra/express",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
       "name": "@mastra/fastembed",
       "version": "catalog:",
       "type": "build"
@@ -64,11 +59,6 @@
       "name": "vitest",
       "version": "catalog:",
       "type": "build"
-    },
-    {
-      "name": "@mastra/express",
-      "version": "catalog:",
-      "type": "peer"
     },
     {
       "name": "@mastra/fastembed",
@@ -212,6 +202,11 @@
     },
     {
       "name": "@mastra/core",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "@mastra/express",
       "version": "catalog:",
       "type": "runtime"
     },

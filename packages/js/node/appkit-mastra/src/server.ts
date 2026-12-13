@@ -1,6 +1,6 @@
 /**
  * Express-layer helpers for request context, route patching, and the scoped
- * native API gate. The optional `@mastra/express` adapter is loaded separately.
+ * native API gate. The required `@mastra/express` adapter is loaded separately.
  *
  * @module
  */

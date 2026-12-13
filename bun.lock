@@ -418,6 +418,7 @@
         "@dbx-tools/shared-model-gateway": "workspace:*",
         "@mastra/ai-sdk": "catalog:",
         "@mastra/core": "catalog:",
+        "@mastra/express": "catalog:",
         "@mastra/mcp": "catalog:",
         "@mastra/memory": "catalog:",
         "@mastra/observability": "catalog:",
@@ -436,7 +437,6 @@
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@mastra/express": "catalog:",
         "@mastra/fastembed": "catalog:",
         "@mastra/isolated-vm": "catalog:",
         "@mastra/quickjs": "catalog:",
@@ -451,7 +451,6 @@
         "vitest": "catalog:",
       },
       "peerDependencies": {
-        "@mastra/express": "catalog:",
         "@mastra/fastembed": "catalog:",
         "@mastra/isolated-vm": "catalog:",
         "@mastra/quickjs": "catalog:",
@@ -460,7 +459,6 @@
         "skills": "^1",
       },
       "optionalPeers": [
-        "@mastra/express",
         "@mastra/fastembed",
         "@mastra/isolated-vm",
         "@mastra/quickjs",

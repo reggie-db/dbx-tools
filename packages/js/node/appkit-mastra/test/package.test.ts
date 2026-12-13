@@ -11,13 +11,22 @@ interface PackageManifest {
 }
 
 describe("appkit-mastra package", () => {
+  it("installs the required Mastra Express server adapter", () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as PackageManifest;
+
+    assert.equal(manifest.dependencies?.["@mastra/express"], "catalog:");
+    assert.equal(manifest.peerDependencies?.["@mastra/express"], undefined);
+    assert.equal(manifest.peerDependenciesMeta?.["@mastra/express"], undefined);
+  });
+
   it("keeps optional feature runtimes out of hard dependencies", () => {
     const manifest = JSON.parse(
       readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     ) as PackageManifest;
 
     for (const dependency of [
-      "@mastra/express",
       "@mastra/fastembed",
       "@mastra/isolated-vm",
       "@mastra/quickjs",

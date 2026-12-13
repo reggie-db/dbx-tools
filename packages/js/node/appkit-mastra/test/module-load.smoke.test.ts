@@ -36,7 +36,7 @@ console.log(${JSON.stringify(MARKER)} + JSON.stringify([...hits].sort()));
 }
 
 describe("appkit-mastra root module", () => {
-  it("does not load optional server, embedding, MLflow, or ONNX runtimes", { timeout: 0 }, () => {
+  it("does not eagerly load server, embedding, MLflow, or ONNX runtimes", { timeout: 0 }, () => {
     assert.deepEqual(
       importedPackages("@dbx-tools/appkit-mastra", [
         "@mastra/express",
