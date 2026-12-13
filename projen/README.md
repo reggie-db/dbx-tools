@@ -760,6 +760,7 @@ or separate interpretation of the report is required.
 | `bun run bump`             | increment `VERSION` and regenerate version surfaces   |
 | `bun run version:check`    | verify every generated version against `VERSION`      |
 | `bun run release`          | run the configured release transaction                |
+| `bun run release:verify-publications -- <args>` | verify exact release artifacts against public registries on demand |
 
 In this repository, `bun run docs:check-readme-policy` checks published package
 READMEs against the same policy used by documentation generation, without
@@ -774,8 +775,8 @@ diverged. From `main`, it calls the existing `bump` task, commits the generated
 version changes, pushes `main`, and pushes the matching annotated `vX.Y.Z` tag.
 Pass `--no-bump` only to release an existing synchronized local bump. The tag
 workflow verifies that the tag points at the exact `origin/main` commit. A newer
-tag cancels the previous release run, including leftover publish, wait, and docs
-jobs. The local task completes local publication and demo deployment first, then
+tag cancels the previous release run, including leftover publish and docs jobs.
+The local task completes local publication and demo deployment first, then
 prints the tag-triggered workflow URL and returns without waiting for remote jobs.
 Pass `--watch-github-actions` to block through `gh run watch --exit-status`; a
 failed remote run then fails the local command and prints failed-step logs.
@@ -795,15 +796,23 @@ workspace. Each Python package retains its own publishing environment and waits
 for its package dependencies to publish. The npm job uses the bundled archive
 publisher without a checkout or workspace install. If npm reports that a version
 is already staged, that publisher waits for the public artifact instead of
-publishing the version again. After all selected public publishers finish, the
-publication verifier becomes eligible immediately; it depends only on the npm
-and PyPI publisher jobs, downloads their artifacts, and polls only unresolved
-packages concurrently. Documentation deployment waits for its build artifact
-and the selected publishers, but not for publication verification. Local npm
-and Python registry publication remains available through the direct local
-publication tooling and does not wait for registry propagation. Those local
-publishers run concurrently; a failure or release termination stops every live
-publisher before the command returns.
+publishing the version again. GitHub Actions does not wait for public-registry
+propagation after a successful publish. Documentation deployment waits for its
+build artifact and the selected publishers. Local npm and Python registry
+publication remains available through the direct local publication tooling and
+does not wait for registry propagation. Those local publishers run concurrently;
+a failure or release termination stops every live publisher before the command
+returns.
+
+To verify exact npm archives or Python distributions against the public
+registries after a release, run the local task explicitly:
+
+```bash
+bun run release:verify-publications -- \
+  --version "$(cat VERSION)" \
+  --npm-directory .release/npm \
+  --pypi-directory .release/python
+```
 
 The default release publishes npm, Python, and docs, then publishes to
 configured local registries. Use `bun run release --help` or the generated

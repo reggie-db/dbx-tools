@@ -12,7 +12,6 @@ import {
 } from "./workflow.ts";
 import { BUN_VERSION } from "../src/bun-workflow.ts";
 import { DBXToolsNodeProject } from "../src/project-js.ts";
-import { PUBLICATION_WAIT_TIMEOUT_SECONDS } from "../src/release-context.ts";
 
 let outdir: string;
 let release: WorkflowDefinition;
@@ -71,9 +70,10 @@ describe("unified release workflow", () => {
       group: "release",
       "cancel-in-progress": true,
     });
-    for (const name of ["publish-node", "verify-publications", "deploy-docs"] as const) {
+    for (const name of ["publish-node", "deploy-docs"] as const) {
       assert.match(release.jobs[name]?.if ?? "", /always\(\) && !cancelled\(\)/);
     }
+    assert.equal(release.jobs["verify-publications"], undefined);
     assert.deepEqual(release.permissions, { contents: "read" });
 
     const verifyJob = release.jobs["validate-release"]!;
@@ -164,24 +164,6 @@ describe("unified release workflow", () => {
     assert.ok(publish.run?.includes(".release/npm/publish-npm.mjs --directory .release/npm"));
     assert.equal(publish.env?.RELEASE_VERSION, "${{ needs['build-npm'].outputs.release_version }}");
     assert.doesNotMatch(publish.run ?? "", /release-automation|ACCEPT_STAGED/);
-
-    const availability = release.jobs["verify-publications"]!;
-    assert.equal(
-      availability["timeout-minutes"],
-      Math.ceil(PUBLICATION_WAIT_TIMEOUT_SECONDS / 60) + 5,
-    );
-    assert.deepEqual(availability.needs, "publish-node");
-    assert.doesNotMatch(availability.if ?? "", /deploy-docs/);
-    assert.equal(step(availability, "Checkout release source").with?.ref, "${{ github.ref_name }}");
-    assert.deepEqual(step(availability, "Download npm archives").with, {
-      name: "release-npm",
-      path: ".release/npm",
-    });
-    assert.ok(
-      step(availability, "Wait for public package availability").run?.includes(
-        "--npm-directory .release/npm",
-      ),
-    );
   });
 
   it("builds and selectively deploys docs in the same workflow", () => {
@@ -286,7 +268,7 @@ describe("unified release workflow", () => {
 });
 
 describe("release task contracts", () => {
-  it("exposes pure bump, version check, and direct tag release tasks", () => {
+  it("exposes pure bump, version check, local publication verification, and direct release tasks", () => {
     const tasks = JSON.parse(readFileSync(join(outdir, ".projen/tasks.json"), "utf8")) as {
       tasks: Record<string, { steps?: Array<{ execArgs?: string[] }> }>;
     };
@@ -297,6 +279,10 @@ describe("release task contracts", () => {
     assert.deepEqual(tasks.tasks["version:check"]?.steps?.[0]?.execArgs, [
       "bun",
       "node_modules/@dbx-tools/projen/tasks/version-check.ts",
+    ]);
+    assert.deepEqual(tasks.tasks["release:verify-publications"]?.steps?.[0]?.execArgs, [
+      "bun",
+      "node_modules/@dbx-tools/projen/tasks/verify-publications.ts",
     ]);
     assert.deepEqual(tasks.tasks.release?.steps?.[0]?.execArgs?.slice(0, 6), [
       "bun",

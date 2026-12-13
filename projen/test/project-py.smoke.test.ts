@@ -316,18 +316,7 @@ describe("DBXToolsPythonWorkspace", () => {
       "build-python",
       "publish-pypi-core",
     ]);
-    const availability = release.jobs["verify-publications"]!;
-    assert.deepEqual(availability.needs, ["publish-node", "publish-pypi-core", "publish-pypi-app"]);
-    assert.deepEqual(workflowStep(availability, "Download Python distributions").with, {
-      pattern: "release-python-*",
-      path: ".release/python",
-      "merge-multiple": true,
-    });
-    assert.ok(
-      workflowStep(availability, "Wait for public package availability").run?.includes(
-        "--pypi-directory .release/python",
-      ),
-    );
+    assert.equal(release.jobs["verify-publications"], undefined);
     assert.deepEqual(release.jobs["deploy-docs"]?.needs, [
       "build-docs",
       "publish-node",
@@ -620,7 +609,7 @@ describe("optional Python release stages", () => {
       assert.ok(workflow.jobs["build-python"]);
       assert.ok(workflow.jobs["publish-pypi-core"]);
       assert.equal(workflow.jobs["publish-node"], undefined);
-      assert.equal(workflow.jobs["verify-publications"]?.needs, "publish-pypi-core");
+      assert.equal(workflow.jobs["verify-publications"], undefined);
       assert.equal("repository_dispatch" in workflow.on, false);
       assert.equal("workflow_run" in workflow.on, false);
     } finally {
