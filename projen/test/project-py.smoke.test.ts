@@ -20,6 +20,7 @@ import { DBXToolsNodeProject } from "../src/project-js.ts";
 import { DBXToolsPythonWorkspace } from "../src/project-py.ts";
 import { generatePythonNodeBindings } from "../src/python-node-bindings.ts";
 import { PYTHON_NODE_RUNTIME_DISTRIBUTION } from "../src/python-node-runtime.ts";
+import { UV_VERSION } from "../src/release.ts";
 import { DEFAULT_VERSION } from "../src/workspace-version.ts";
 
 let outdir: string;
@@ -245,7 +246,10 @@ describe("DBXToolsPythonWorkspace", () => {
     assert.ok(!packageJson.workspaces?.some((member) => member.startsWith("python/packages/")));
     const validation = readWorkflow(outdir, "build");
     assert.match(workflowStep(validation.jobs.build!, "Setup Python").uses ?? "", /setup-python@/);
-    assert.equal(workflowStep(validation.jobs.build!, "Setup uv").uses, "astral-sh/setup-uv@v7");
+    assert.equal(
+      workflowStep(validation.jobs.build!, "Setup uv").run,
+      `python -m pip install --disable-pip-version-check --no-deps uv==${UV_VERSION}`,
+    );
     const release = readWorkflow(outdir);
     const validationJob = release.jobs["validate-release"]!;
     const publishCore = release.jobs["publish-pypi-core"]!;
@@ -257,7 +261,10 @@ describe("DBXToolsPythonWorkspace", () => {
     for (const job of [validationJob, build, release.jobs["build-docs"]!]) {
       assert.match(workflowStep(job, "Setup Python").uses ?? "", /^actions\/setup-python@/);
       assert.deepEqual(workflowStep(job, "Setup Python").with, { "python-version": "3.13" });
-      assert.equal(workflowStep(job, "Setup uv").uses, "astral-sh/setup-uv@v7");
+      assert.equal(
+        workflowStep(job, "Setup uv").run,
+        `python -m pip install --disable-pip-version-check --no-deps uv==${UV_VERSION}`,
+      );
       assert.equal(workflowStep(job, "Setup uv").with, undefined);
     }
     const docs = readWorkflow(outdir, "docs");
@@ -265,7 +272,10 @@ describe("DBXToolsPythonWorkspace", () => {
     assert.deepEqual(workflowStep(docsBuild, "Setup Python").with, {
       "python-version": "3.13",
     });
-    assert.equal(workflowStep(docsBuild, "Setup uv").uses, "astral-sh/setup-uv@v7");
+    assert.equal(
+      workflowStep(docsBuild, "Setup uv").run,
+      `python -m pip install --disable-pip-version-check --no-deps uv==${UV_VERSION}`,
+    );
     assert.ok(
       docsBuild.steps.findIndex((candidate) => candidate.name === "Setup uv") <
         docsBuild.steps.findIndex((candidate) => candidate.name === "Upload Pages artifact"),

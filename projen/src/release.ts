@@ -26,6 +26,8 @@ import type { ReleaseStepSelection } from "./release-options.ts";
 
 /** Node.js version used by release build and documentation jobs. */
 export const NODE_VERSION = "24";
+/** Exact uv version installed in Python workflow jobs. */
+export const UV_VERSION = "0.11.28";
 const NPM_VERSION = "11.4.2";
 const PUBLICATION_VERIFIER_JOB = "verify-publications";
 /** Job that verifies the tagged source and runs optional release validation. */
@@ -138,11 +140,11 @@ export function nodeReleaseSetupSteps(): readonly JobStep[] {
   ];
 }
 
-/** Install uv for Python release builds. */
+/** Install uv through the Python runtime already configured for the workflow job. */
 export function uvSetupStep(): JobStep {
   return {
     name: "Setup uv",
-    uses: "astral-sh/setup-uv@v7",
+    run: `python -m pip install --disable-pip-version-check --no-deps uv==${UV_VERSION}`,
   };
 }
 

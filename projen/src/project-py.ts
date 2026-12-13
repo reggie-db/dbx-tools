@@ -180,9 +180,16 @@ function resolvedJobSteps(job: Job): JobStep[] {
 }
 
 function missingSetupSteps(job: Job, setupSteps: readonly JobStep[]): JobStep[] {
-  const actionName = (step: JobStep): string | undefined => step.uses?.split("@", 1)[0];
-  const existing = new Set(resolvedJobSteps(job).map(actionName));
-  return setupSteps.filter((step) => !existing.has(actionName(step)));
+  const stepIdentity = (step: JobStep): string | undefined => {
+    if (step.uses) return `uses:${step.uses.split("@", 1)[0]}`;
+    if (step.name) return `name:${step.name}`;
+    return undefined;
+  };
+  const existing = new Set(resolvedJobSteps(job).map(stepIdentity).filter(Boolean));
+  return setupSteps.filter((step) => {
+    const identity = stepIdentity(step);
+    return identity === undefined || !existing.has(identity);
+  });
 }
 
 /**
