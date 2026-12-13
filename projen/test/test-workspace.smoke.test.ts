@@ -7,7 +7,7 @@ import { afterEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   BUN_CORRECTNESS_ARGS,
-  isIntegrationTest,
+  workspaceTestTier,
   runWorkspaceTests,
   VITEST_CORRECTNESS_ARGS,
   workspaceGraph,
@@ -53,9 +53,9 @@ it("isolates process-global authentication and fetch state between selected file
 });
 
 it("keeps explicitly named live smoke tests out of the unit tier", () => {
-  assert.equal(isIntegrationTest("projen/test/dev-watch-loop.smoke.test.ts"), true);
-  assert.equal(isIntegrationTest("packages/service/test/host.smoke.test.ts"), true);
-  assert.equal(isIntegrationTest("packages/service/test/control.test.ts"), false);
+  assert.equal(workspaceTestTier("projen/test/dev-watch-loop.smoke.test.ts"), "smoke");
+  assert.equal(workspaceTestTier("packages/service/test/host.smoke.test.ts"), "smoke");
+  assert.equal(workspaceTestTier("packages/service/test/control.test.ts"), "unit");
 });
 
 for (const sequential of ["0", "1"]) {
@@ -94,7 +94,7 @@ it("uses the generated native Vitest runner for only the selected files", async 
   const root = fixture();
   const bin = join(root, "bin");
   const directory = join(root, "packages/member");
-  const selectedFile = "test/selected.test.ts";
+  const selectedFile = "test/selected.smoke.test.ts";
   const output = join(root, "vitest-args.json");
   mkdirSync(bin);
   mkdirSync(join(root, ".projen"));
@@ -111,7 +111,7 @@ it("uses the generated native Vitest runner for only the selected files", async 
     join(root, ".projen/tasks.json"),
     JSON.stringify({
       tasks: {
-        "test:unit:vitest:1": {
+        "test:smoke:vitest:1": {
           steps: [
             {
               cwd: "packages/member",

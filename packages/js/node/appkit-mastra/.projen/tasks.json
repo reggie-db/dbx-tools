@@ -102,10 +102,119 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/approval-summary-route.test.ts --path-ignore-patterns=test/toolkit.test.ts --path-ignore-patterns=test/genie-visualization-route.test.ts --path-ignore-patterns=test/genie-diagnostics.test.ts --path-ignore-patterns=test/trace-message.test.ts --path-ignore-patterns=test/embed-route.test.ts --path-ignore-patterns=test/mcp.test.ts"
+          "spawn": "test:unit"
         },
         {
-          "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/approval-summary-route.test.ts test/toolkit.test.ts test/genie-visualization-route.test.ts test/genie-diagnostics.test.ts test/trace-message.test.ts test/embed-route.test.ts test/mcp.test.ts"
+          "spawn": "test:integration"
+        },
+        {
+          "spawn": "test:smoke"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/durable-replay.smoke.test.ts",
+            "./test/mcp-skills.smoke.test.ts",
+            "./test/mlflow.smoke.test.ts",
+            "./test/plugin-mcp.smoke.test.ts",
+            "./test/remote-skills.smoke.test.ts",
+            "./test/workspaces.smoke.test.ts"
+          ]
+        },
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/approval-summary-route.smoke.test.ts",
+            "test/embed-route.smoke.test.ts",
+            "test/genie-diagnostics.smoke.test.ts",
+            "test/genie-visualization-route.smoke.test.ts",
+            "test/mcp.smoke.test.ts",
+            "test/trace-message.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/approval-summary.test.ts",
+            "./test/attribution.test.ts",
+            "./test/chart.test.ts",
+            "./test/chat-errors.test.ts",
+            "./test/chat.test.ts",
+            "./test/config.test.ts",
+            "./test/empty-answer-retry.test.ts",
+            "./test/eval.test.ts",
+            "./test/feedback-mode.test.ts",
+            "./test/filesystems.test.ts",
+            "./test/follow-up-suggestions.test.ts",
+            "./test/genie-chat.test.ts",
+            "./test/genie-one.test.ts",
+            "./test/genie.test.ts",
+            "./test/identity.test.ts",
+            "./test/lifecycle.test.ts",
+            "./test/mcp-readiness.test.ts",
+            "./test/memory.test.ts",
+            "./test/model-usage.test.ts",
+            "./test/model.test.ts",
+            "./test/monty-sandbox.test.ts",
+            "./test/output-processor-extension.test.ts",
+            "./test/package.test.ts",
+            "./test/processors.test.ts",
+            "./test/server-context.test.ts",
+            "./test/statement.test.ts",
+            "./test/step-budget.test.ts",
+            "./test/telemetry.test.ts",
+            "./test/tool-input.test.ts",
+            "./test/tool-presentation.test.ts",
+            "./test/trace-topology.test.ts",
+            "./test/workflow-registration.test.ts"
+          ]
+        },
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/toolkit.test.ts"
+          ]
         }
       ]
     },

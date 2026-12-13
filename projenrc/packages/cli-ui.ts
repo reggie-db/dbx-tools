@@ -81,7 +81,7 @@ export const CLI_UI_PACKAGE_SPECS = [
     deps: ["clean-stack@^3.0.1", "get-port@^7.1.0"],
     devCatalogDeps: ["@types/express", "@types/pg", "@types/semver", "jose", "vitest"],
     devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
-    vitestFiles: ["test/model-gateway-server.test.ts"],
+    vitestFiles: ["test/model-gateway-server.smoke.test.ts"],
     bins: {
       [SCOPE]: "./bin/dbx-tools.ts",
       dbx: "./bin/dbx-tools.ts",

@@ -93,7 +93,56 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "spawn": "test:unit"
+        },
+        {
+          "spawn": "test:integration"
+        },
+        {
+          "spawn": "test:smoke"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/activity-disclosure.test.ts",
+            "./test/activity.test.ts",
+            "./test/brand-picker.test.ts",
+            "./test/branding-css.test.ts",
+            "./test/browser-record.test.ts",
+            "./test/data-table.test.ts",
+            "./test/email-preview.test.ts",
+            "./test/record-preview.test.ts",
+            "./test/search-use-search.test.ts",
+            "./test/storage.test.ts",
+            "./test/visual-viewport-frame.test.ts"
+          ]
         }
       ]
     },

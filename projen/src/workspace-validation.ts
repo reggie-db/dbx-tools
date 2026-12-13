@@ -1,6 +1,6 @@
 /** Workspace dependency and test selection used by generated Projen tasks. */
 import { existsSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { readJsonFileSync, spawn, spawnSync, writeJsonFileSync } from "@dbx-tools/core";
 import { findFilesSync } from "@dbx-tools/path";
 import { log, sequence } from "@dbx-tools/shared-core";
@@ -8,8 +8,12 @@ import type { TasksManifest } from "projen";
 import { recordedPackages, toPosix, workspaceDependencyNames } from "./packages.ts";
 
 const logger = log.logger("projen:test");
-const PROJEN_INTEGRATION_TEST =
-  /(?:local-publish|npm-release|packed-consumer|project-py|publish|python-sync|release|root-install|sdk-boundary).*\.test\.ts$/;
+
+/** Explicit test tiers shared by generated and dependency-aware runners. */
+export const TEST_TIERS = ["unit", "integration", "smoke"] as const;
+
+/** A deterministic correctness tier or the live-dependency smoke tier. */
+export type TestTier = (typeof TEST_TIERS)[number];
 
 /** Native Bun correctness policy: clean up descendants, isolate files, and impose no time budget. */
 export const BUN_CORRECTNESS_ARGS = ["--no-orphans", "--isolate", "--timeout=0"] as const;
@@ -75,7 +79,8 @@ export function writeWorkspaceGraph(root: string, graph: WorkspaceGraph): void {
   logger.info(`wrote ${relative(root, path)}`);
 }
 
-function testFiles(directory: string): string[] {
+/** Discover maintained tests, including colocated source tests, beneath a package. */
+export function packageTestFiles(directory: string): string[] {
   return [
     ...findFilesSync("**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}", {
       cwd: directory,
@@ -86,22 +91,22 @@ function testFiles(directory: string): string[] {
   ].sort();
 }
 
-/** True when a test belongs to the explicit integration tier. */
-export function isIntegrationTest(path: string): boolean {
-  return (
-    path.includes(".integration.test.") ||
-    path.includes(".smoke.test.") ||
-    (toPosix(path).includes("/projen/test/") && PROJEN_INTEGRATION_TEST.test(basename(path)))
-  );
+/** Classify by explicit filename, never by a package or historical basename. */
+export function workspaceTestTier(path: string): TestTier {
+  if (path.includes(".smoke.test.") || path.includes(".smoke.spec.")) return "smoke";
+  if (path.includes(".integration.test.") || path.includes(".integration.spec.")) {
+    return "integration";
+  }
+  return "unit";
 }
 
 /** Every JavaScript and TypeScript test owned by the workspace. */
 export function workspaceTestFiles(root: string, graph = workspaceGraph(root)): string[] {
   return [
-    ...graph.packages.flatMap((pkg) => testFiles(join(root, pkg.path, "test"))),
-    ...testFiles(join(root, "test")),
-    ...testFiles(join(root, "scripts")),
-    ...testFiles(join(root, "docs/scripts")),
+    ...graph.packages.flatMap((pkg) => packageTestFiles(join(root, pkg.path))),
+    ...packageTestFiles(join(root, "test")),
+    ...packageTestFiles(join(root, "scripts")),
+    ...packageTestFiles(join(root, "docs/scripts")),
   ];
 }
 
@@ -166,8 +171,10 @@ export function selectWorkspaceTests(
   mode: Exclude<DynamicTestMode, "graph">,
   selections: readonly string[],
   base?: string,
+  tier: TestTier | "all" = "unit",
 ): string[] {
-  const all = workspaceTestFiles(root, graph);
+  const inventory = workspaceTestFiles(root, graph);
+  const all = inventory.filter((path) => tier === "all" || workspaceTestTier(path) === tier);
   let names: Set<string> | "all";
   if (mode === "changed") {
     const changed = changedFiles(root, base);
@@ -179,13 +186,29 @@ export function selectWorkspaceTests(
     const packagesByPath = [...graph.packages].sort(
       (left, right) => right.path.length - left.path.length,
     );
+    const explicitFiles = new Set<string>();
     for (const value of selections) {
+      const file = resolve(root, value);
+      if (all.includes(file)) {
+        explicitFiles.add(file);
+        continue;
+      }
+      if (inventory.includes(file)) continue;
       const direct = graph.packages.find((pkg) => pkg.name === value);
       const byPath =
         direct ?? packageForPath(packagesByPath, toPosix(relative(root, resolve(root, value))));
       if (!byPath) throw new Error(`Unknown workspace package or path: ${value}`);
       names.add(byPath.name);
     }
+    const selectedNames = names;
+    return all.filter(
+      (file) =>
+        explicitFiles.has(file) ||
+        graph.packages.some(
+          (pkg) =>
+            selectedNames.has(pkg.name) && toPosix(relative(root, file)).startsWith(`${pkg.path}/`),
+        ),
+    );
   }
   if (names === "all") return all;
   const paths = new Set(graph.packages.filter((pkg) => names.has(pkg.name)).map((pkg) => pkg.path));
@@ -229,7 +252,7 @@ export async function runWorkspaceTests(root: string, files: readonly string[]):
       const cwd = resolve(root, step.cwd ?? ".");
       const paths = args.slice(3).filter((arg) => selected.has(resolve(cwd, arg)));
       if (paths.length === 0) continue;
-      const ownedTests = new Set(testFiles(cwd));
+      const ownedTests = new Set(packageTestFiles(cwd));
       const selectedArgs = args
         .slice(1)
         .filter((arg) => !ownedTests.has(resolve(cwd, arg)) || selected.has(resolve(cwd, arg)));

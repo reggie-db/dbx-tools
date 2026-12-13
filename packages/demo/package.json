@@ -17,6 +17,9 @@
     "pre-compile": "projen pre-compile",
     "start": "projen start",
     "test": "projen test",
+    "test:integration": "projen test:integration",
+    "test:smoke": "projen test:smoke",
+    "test:unit": "projen test:unit",
     "watch": "projen watch",
     "projen": "projen"
   },

@@ -29,6 +29,10 @@ exclude = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = [ "packages/py" ]
+markers = [
+  "smoke: requires live processes, clocks, listeners, or external services"
+]
+addopts = "--strict-markers"
 
 [tool.uv]
 package = false

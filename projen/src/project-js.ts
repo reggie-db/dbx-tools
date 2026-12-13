@@ -72,8 +72,10 @@ import {
 import { configureVsCode } from "./vscode.ts";
 import {
   BUN_CORRECTNESS_ARGS,
+  TEST_TIERS,
   VITEST_CORRECTNESS_ARGS,
-  isIntegrationTest,
+  packageTestFiles,
+  workspaceTestTier,
   workspaceGraph,
   workspaceTestFiles,
 } from "./workspace-validation.ts";
@@ -689,7 +691,7 @@ export type DBXToolsJavaScriptProjectOptions = CommonProjectOptions &
     readonly releasePythonRoot?: string;
     /** Repository task names run during local release preparation before publication. */
     readonly releaseValidationTasks?: readonly string[];
-    /** Root-relative unit-test files run serially after the parallel-safe Bun group. */
+    /** Root-relative tests run serially after the parallel-safe group in their tier. */
     readonly serialTestFiles?: readonly string[];
     /** Release build prerequisites installed before repository validation tasks. */
     readonly releaseSetupSteps?: readonly JobStep[];
@@ -976,6 +978,36 @@ export class DBXToolsTypeScriptProject
 
   public override preSynthesize(): void {
     prepareRootSynthesis(this, this.rootInstallOnly);
+    if (this.parent) {
+      const files = packageTestFiles(this.outdir).map((path) =>
+        toPosix(relative(this.outdir, path)),
+      );
+      for (const tier of TEST_TIERS) {
+        const task =
+          this.tasks.tryFind(`test:${tier}`) ??
+          this.addTask(`test:${tier}`, {
+            description: `Run package ${tier} tests`,
+            env: TEST_ENV,
+          });
+        task.reset();
+        const selected = files.filter((path) => workspaceTestTier(path) === tier);
+        const bunFiles = selected.filter((path) => !this.vitestFiles.includes(path));
+        if (bunFiles.length > 0) {
+          task.execArgs([
+            "bun",
+            "test",
+            ...BUN_CORRECTNESS_ARGS,
+            ...bunFiles.map((path) => `./${path}`),
+          ]);
+        }
+        const vitestFiles = selected.filter((path) => this.vitestFiles.includes(path));
+        if (vitestFiles.length > 0) {
+          task.execArgs(["bunx", "vitest", "run", ...VITEST_CORRECTNESS_ARGS, ...vitestFiles]);
+        }
+      }
+      this.testTask.reset();
+      for (const tier of TEST_TIERS) this.testTask.spawn(this.tasks.tryFind(`test:${tier}`)!);
+    }
     super.preSynthesize();
     resolveRootWorkspace(this, this.extraWorkspaceMembers);
     preSynthesizeProject(this);
@@ -1056,6 +1088,7 @@ class WorkspaceValidationTasks extends Component {
 
   private readonly testUnit?: Task;
   private readonly testIntegration?: Task;
+  private readonly testSmoke?: Task;
   private readonly testAll?: Task;
   private readonly buildAll?: Task;
 
@@ -1087,7 +1120,11 @@ class WorkspaceValidationTasks extends Component {
       env: TEST_ENV,
     });
     this.testIntegration = project.addTask("test:integration", {
-      description: "Run integration and packed-consumer tests",
+      description: "Run deterministic integration tests",
+      env: TEST_ENV,
+    });
+    this.testSmoke = project.addTask("test:smoke", {
+      description: "Run smoke tests requiring live processes, clocks, listeners, or services",
       env: TEST_ENV,
     });
     this.testAll = project.addTask("test:all", {
@@ -1099,7 +1136,15 @@ class WorkspaceValidationTasks extends Component {
   public override preSynthesize(): void {
     if (this.configured) return;
     this.configured = true;
-    if (!this.testUnit || !this.testIntegration || !this.testAll || !this.buildAll) return;
+    if (
+      !this.testUnit ||
+      !this.testIntegration ||
+      !this.testSmoke ||
+      !this.testAll ||
+      !this.buildAll
+    ) {
+      return;
+    }
     const project = this.project as DBXToolsNodeProject | DBXToolsTypeScriptProject;
     if (project.subprojects.length === 0 && project.extraWorkspaceMembers.length === 0) {
       return;
@@ -1149,61 +1194,69 @@ class WorkspaceValidationTasks extends Component {
         files.map((file) => toPosix(join(directory, file))),
       ),
     );
-    const unit = tests
-      .filter((path) => !isIntegrationTest(path))
-      .map((path) => toPosix(relative(root, path)));
-    const integration = tests
-      .filter(isIntegrationTest)
-      .map((path) => toPosix(relative(root, path)));
-    const serialUnit = new Set(project.serialTestFiles);
-    const unknownSerial = [...serialUnit].filter((path) => !unit.includes(path));
+    const relativeTests = tests.map((path) => toPosix(relative(root, path)));
+    const serial = new Set(project.serialTestFiles);
+    const unknownSerial = [...serial].filter((path) => !relativeTests.includes(path));
     if (unknownSerial.length > 0) {
       throw new Error(
-        `Serial unit tests are not in the workspace test graph: ${unknownSerial.join(", ")}`,
+        `Serial tests are not in the workspace test graph: ${unknownSerial.join(", ")}`,
       );
     }
-    const unitRunners: string[] = [];
-    if (unit.length > 0) {
-      const parallelFiles = unit
-        .filter((path) => !vitestPaths.has(path))
-        .filter((path) => !serialUnit.has(path))
-        .map((path) => JSON.stringify(path))
-        .join(" ");
-      const serialFiles = [...serialUnit].map((path) => JSON.stringify(path)).join(" ");
-      const bunTask = project.addTask("test:unit:bun", {
-        description: "Run parallel-safe Bun tests followed by serial-only files",
-        env: TEST_ENV,
-      });
-      const parallelCommand = `[ -z "\${CI:-}" ] && timing_args='--timings .tmp/bun-test-timings.json --update-timings' || timing_args=''; parallel_args='--parallel'; if [ "\${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}" = "1" ]; then parallel_args='--parallel=1'; fi; parallel_status=0; bun test $parallel_args ${BUN_CORRECTNESS_ARGS.join(" ")} $timing_args ${parallelFiles} || parallel_status=$?`;
-      const serialCommand = serialFiles
-        ? `serial_status=0; bun test ${BUN_CORRECTNESS_ARGS.join(" ")} ${serialFiles} || serial_status=$?`
-        : "serial_status=0";
-      bunTask.exec(
-        `${parallelCommand}; ${serialCommand}; [ "$parallel_status" -eq 0 ] && [ "$serial_status" -eq 0 ]`,
-        {
-          shell: TaskShell.sh(),
-        },
-      );
-      unitRunners.push(bunTask.name);
-    }
-    for (const [index, { directory, files }] of vitestGroups.entries()) {
-      const task = project.addTask(`test:unit:vitest:${index + 1}`, {
-        description: `Run Vitest-owned unit tests in ${directory}`,
-        env: TEST_ENV,
-      });
-      task.execArgs(["bunx", "vitest", "run", ...VITEST_CORRECTNESS_ARGS, ...files], {
-        cwd: directory,
-      });
-      unitRunners.push(task.name);
-    }
-    if (unitRunners.length > 0) {
-      this.testUnit.exec(validationCommand(unitRunners), { shell: TaskShell.sh() });
-    }
-    if (integration.length > 0) {
-      this.testIntegration.execArgs(["bun", "test", ...BUN_CORRECTNESS_ARGS, ...integration]);
+    for (const tier of TEST_TIERS) {
+      const tierTask = {
+        unit: this.testUnit,
+        integration: this.testIntegration,
+        smoke: this.testSmoke,
+      }[tier];
+      const tierFiles = relativeTests.filter((path) => workspaceTestTier(path) === tier);
+      const runners: string[] = [];
+      const bunFiles = tierFiles.filter((path) => !vitestPaths.has(path));
+      if (bunFiles.length > 0) {
+        const parallelFiles = bunFiles
+          .filter((path) => !serial.has(path))
+          .map((path) => JSON.stringify(path))
+          .join(" ");
+        const serialFiles = bunFiles
+          .filter((path) => serial.has(path))
+          .map((path) => JSON.stringify(path))
+          .join(" ");
+        const bunTask = project.addTask(`test:${tier}:bun`, {
+          description: "Run parallel-safe Bun tests followed by serial-only files",
+          env: TEST_ENV,
+        });
+        const parallelCommand = parallelFiles
+          ? `[ -z "\${CI:-}" ] && timing_args='--timings .tmp/bun-${tier}-test-timings.json --update-timings' || timing_args=''; parallel_args='--parallel'; if [ "\${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}" = "1" ]; then parallel_args='--parallel=1'; fi; parallel_status=0; bun test $parallel_args ${BUN_CORRECTNESS_ARGS.join(" ")} $timing_args ${parallelFiles} || parallel_status=$?`
+          : "parallel_status=0";
+        const serialCommand = serialFiles
+          ? `serial_status=0; bun test ${BUN_CORRECTNESS_ARGS.join(" ")} ${serialFiles} || serial_status=$?`
+          : "serial_status=0";
+        bunTask.exec(
+          `${parallelCommand}; ${serialCommand}; [ "$parallel_status" -eq 0 ] && [ "$serial_status" -eq 0 ]`,
+          {
+            shell: TaskShell.sh(),
+          },
+        );
+        runners.push(bunTask.name);
+      }
+      for (const [index, { directory, files: ownedFiles }] of vitestGroups.entries()) {
+        const files = ownedFiles.filter((path) => workspaceTestTier(path) === tier);
+        if (files.length === 0) continue;
+        const task = project.addTask(`test:${tier}:vitest:${index + 1}`, {
+          description: `Run Vitest-owned ${tier} tests in ${directory}`,
+          env: TEST_ENV,
+        });
+        task.execArgs(["bunx", "vitest", "run", ...VITEST_CORRECTNESS_ARGS, ...files], {
+          cwd: directory,
+        });
+        runners.push(task.name);
+      }
+      if (runners.length > 0) {
+        tierTask.exec(validationCommand(runners), { shell: TaskShell.sh() });
+      }
     }
     this.testAll.spawn(this.testUnit);
     this.testAll.spawn(this.testIntegration);
+    this.testAll.spawn(this.testSmoke);
     const pythonTests = project.tasks.tryFind("py:test");
     if (pythonTests) this.testAll.spawn(pythonTests);
     const lanes = [
@@ -1215,6 +1268,7 @@ class WorkspaceValidationTasks extends Component {
       "py",
       "test:unit",
       "test:integration",
+      "test:smoke",
       "docs:check-source",
       "docs:check-readmes",
     ].filter((task) => project.tasks.tryFind(task));

@@ -121,6 +121,274 @@
     },
     {
       "files": [
+        "**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+      ],
+      "excludedFiles": [
+        "**/*.smoke.{test,spec}.*"
+      ],
+      "rules": {
+        "@typescript-eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "child_process",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:child_process",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "worker_threads",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:worker_threads",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "cluster",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:cluster",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "timers",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:timers",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "timers/promises",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:timers/promises",
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "@dbx-tools/core",
+                "importNames": [
+                  "spawn",
+                  "spawnSync",
+                  "exec"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "http",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:http",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "https",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:https",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "http2",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:http2",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "net",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:net",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "tls",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:tls",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "dgram",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              },
+              {
+                "name": "node:dgram",
+                "importNames": [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket"
+                ],
+                "allowTypeImports": true,
+                "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+              }
+            ]
+          }
+        ],
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "CallExpression[callee.name=/^(setTimeout|setInterval)$/]",
+            "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+          },
+          {
+            "selector": "CallExpression[callee.object.name=/^(globalThis|window)$/][callee.property.name=/^(setTimeout|setInterval)$/]",
+            "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+          },
+          {
+            "selector": "CallExpression[callee.object.name='Bun'][callee.property.name=/^(spawn|spawnSync|serve|sleep|sleepSync|build)$/]",
+            "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+          },
+          {
+            "selector": "CallExpression[callee.object.name='Atomics'][callee.property.name='wait']",
+            "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+          },
+          {
+            "selector": "NewExpression[callee.name=/^(Worker|WebSocket)$/]",
+            "message": "Use a *.smoke.test.* suite for live processes, listeners, and clocks."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/demo/**/*.{ts,tsx}"
       ],
       "rules": {

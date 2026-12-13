@@ -5,6 +5,7 @@ import { runTaskMain, taskCommand, taskOptions, taskPositionals, taskRoot } from
 import {
   runWorkspaceTests,
   selectWorkspaceTests,
+  TEST_TIERS,
   workspaceGraph,
   writeWorkspaceGraph,
 } from "../src/workspace-validation.ts";
@@ -15,6 +16,10 @@ export const TestWorkspaceOptionsSchema = z
   .object({
     root: z.string().trim().min(1).optional().describe("Repository or workspace root"),
     base: z.string().trim().min(1).optional().describe("Git base used for changed-test selection"),
+    tier: z
+      .enum([...TEST_TIERS, "all"])
+      .default("unit")
+      .describe("Test tier to select; live process, clock, and service tests require smoke or all"),
   })
   .describe("Select workspace tests by dependency graph");
 
@@ -33,7 +38,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   const graph = workspaceGraph(root);
   writeWorkspaceGraph(root, graph);
   if (mode === "graph") return;
-  await runWorkspaceTests(root, selectWorkspaceTests(root, graph, mode, selections, options.base));
+  await runWorkspaceTests(
+    root,
+    selectWorkspaceTests(root, graph, mode, selections, options.base, options.tier),
+  );
 }
 
 await runTaskMain(import.meta, main);
