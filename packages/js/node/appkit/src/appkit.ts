@@ -37,17 +37,20 @@ import {
   lakebase as nativeLakebase,
   server as nativeServer,
 } from "@databricks/appkit";
-import { resolveProfile } from "@dbx-tools/auth";
 import { configUtils } from "@dbx-tools/core";
 import {
   LakebaseCredentialsOptionsSchema,
   type LakebaseCredentialsOptions,
 } from "@dbx-tools/shared-appkit";
 import { DEBUG_CAPTURE_PLUGIN_NAME } from "@dbx-tools/shared-appkit/debug";
-import { log, tieAbortSignal, toBoolean } from "@dbx-tools/shared-core";
+import { log, toBoolean } from "@dbx-tools/shared-core";
 
-import { resolveAutoConfigurePolicy } from "./_auto-configure.ts";
 import { appVite } from "./_vite.ts";
+import {
+  autoConfigure as autoConfigureEnvironment,
+  redactLakebaseConnection,
+  type AutoConfigureMode,
+} from "./auto-configure/auto-configure.ts";
 import { loadBrandContext } from "./brand-context.ts";
 import { createAppKitCacheStorage } from "./cache-storage.ts";
 import { debugCapture } from "./debug/plugin.ts";
@@ -60,12 +63,8 @@ import {
   type ResolvedAppEnv,
 } from "./interceptor.ts";
 import { registerLakebaseCredentials } from "./lakebase-credentials.ts";
-import { applyLakebaseEnv, type LakebaseConnection } from "./lakebase-resolver.ts";
-import {
-  provisionLakebaseAccess,
-  resolveLakebaseProvisionTargets,
-  type LakebaseProvisionTarget,
-} from "./provision.ts";
+import type { LakebaseConnection } from "./lakebase-resolver.ts";
+import type { LakebaseProvisionTarget } from "./provision.ts";
 import {
   applyConfiguredOtlpEndpoints,
   bindNativeTelemetryProvider,
@@ -79,29 +78,7 @@ const logger = log.logger("appkit");
 type AppKitCreateAppConfig = NonNullable<Parameters<typeof appkitCreateApp>[0]>;
 type AppKitPlugins = NonNullable<AppKitCreateAppConfig["plugins"]>;
 
-/**
- * What auto-configuration does before AppKit boots.
- *
- * - `"provision"`: resolve the Lakebase connection into `process.env`, then
- *   grant the built-in and configured provisioning targets to the connecting
- *   role.
- * - `"env"`: resolve the Lakebase connection into `process.env` only.
- *
- * Omit it to resolve database environment when a native `lakebase` or
- * `database` plugin is registered. Implicit grants remain gated on `lakebase`;
- * `database` owns its own pool and does not broaden grants. Set the
- * mode explicitly to run regardless of the plugin list, or pass `false` to skip
- * auto-configuration entirely.
- *
- * Set it EXPLICITLY on an app that has no `lakebase()` plugin but still wants
- * AppKit's PERSISTENT cache. AppKit picks Lakebase for `CacheManager` only when
- * `createLakebasePool()` can build a pool, and that reads `LAKEBASE_ENDPOINT` /
- * `PGHOST` / `PGDATABASE` straight from `process.env` - so without this step the
- * cache silently falls back to in-memory, and anything it holds (a session
- * signing key, a one-time code) is lost on restart. `"env"` is the right mode
- * there: the app SP cannot grant on the cache schema anyway.
- */
-export type AutoConfigureMode = "env" | "provision";
+export type { AutoConfigureMode };
 
 /** Automatic browser debug-capture registration policy. */
 export type DebugCaptureMode = "auto" | boolean;
@@ -142,15 +119,6 @@ export type CreateAppConfig<T extends AppKitPlugins = AppKitPlugins> = Omit<
 
 const LAKEBASE_PLUGIN = "lakebase";
 
-/**
- * Upper bound on boot-time auto-configuration. It runs as the service principal
- * before any plugin is constructed, so it sits outside AppKit's interceptor
- * chain and inherits no timeout, retry, or telemetry from it. The budget covers
- * the resolver's own worst case (create a project, then wait for its endpoint)
- * plus the Lakebase grants.
- */
-const AUTO_CONFIGURE_TIMEOUT_MS = 11 * 60_000;
-
 function usesPlugin<T extends AppKitPlugins>(
   config: CreateAppConfig<T> | undefined,
   name: string,
@@ -158,7 +126,7 @@ function usesPlugin<T extends AppKitPlugins>(
   return Boolean(config?.plugins?.some((entry) => entry.name === name));
 }
 
-/** Plugin names for boot logs (order preserved). */
+/** Plugin names for boot logs, preserving registration order. */
 function pluginNames(config: CreateAppConfig | undefined): string[] {
   return (config?.plugins ?? []).map((entry) => entry.name);
 }
@@ -191,104 +159,7 @@ export async function autoConfigure<T extends AppKitPlugins>(
   config?: CreateAppConfig<T>,
   signal?: AbortSignal,
 ): Promise<LakebaseConnection | undefined> {
-  const bundleProfile = applyDefaultProfile();
-  const plugins = pluginNames(config);
-  const policy = resolveAutoConfigurePolicy(plugins, config?.autoConfigure);
-  logger.debug("autoConfigure: start", {
-    ...policy,
-    plugins,
-    timeoutMs: AUTO_CONFIGURE_TIMEOUT_MS,
-    callerSignal: Boolean(signal),
-  });
-
-  if (!policy.shouldResolve) {
-    logger.debug("autoConfigure: skip", { ...policy, plugins });
-    logger.info("ready", {
-      autoConfigure: policy.mode,
-      lakebasePluginPresent: policy.lakebasePluginPresent,
-      databasePluginPresent: policy.databasePluginPresent,
-      provisioned: false,
-      skippedReason: policy.skippedReason,
-    });
-    return undefined;
-  }
-
-  const controller = new AbortController();
-  tieAbortSignal(controller, signal);
-  tieAbortSignal(controller, AbortSignal.timeout(AUTO_CONFIGURE_TIMEOUT_MS));
-
-  logger.debug("autoConfigure: resolve lakebase", {
-    provision: policy.provision,
-    mode: policy.mode,
-  });
-  const provisionTargets = policy.provision
-    ? resolveLakebaseProvisionTargets(config?.lakebaseProvisionTargets)
-    : [];
-  const resolved = await autoConfigureLakebase(provisionTargets, controller.signal, bundleProfile);
-  logger.debug("autoConfigure: done", {
-    mode: policy.mode,
-    lakebasePluginPresent: policy.lakebasePluginPresent,
-    databasePluginPresent: policy.databasePluginPresent,
-    provisioned: policy.provision,
-    ...redactLakebaseConnection(resolved),
-  });
-  logger.info("ready", {
-    autoConfigure: policy.mode,
-    lakebasePluginPresent: policy.lakebasePluginPresent,
-    databasePluginPresent: policy.databasePluginPresent,
-    provisioned: policy.provision,
-  });
-  return resolved;
-}
-
-/**
- * Resolve Lakebase Postgres connection info, write the resolved values to
- * `process.env`, and return the record. Used by {@link autoConfigure}; call
- * {@link applyLakebaseEnv} directly when finer control is needed (a different
- * `autoCreate` policy, or a caller that wants the env without booting AppKit).
- */
-async function autoConfigureLakebase(
-  provisionTargets: readonly LakebaseProvisionTarget[],
-  signal: AbortSignal,
-  bundleProfile?: string,
-): Promise<LakebaseConnection> {
-  logger.debug("autoConfigureLakebase: applyLakebaseEnv");
-  const { resolved, user } = await applyLakebaseEnv({ bundleProfile }, signal);
-  logger.debug("autoConfigureLakebase: env applied", {
-    ...redactLakebaseConnection(resolved),
-    user,
-    env: {
-      LAKEBASE_ENDPOINT: process.env.LAKEBASE_ENDPOINT,
-      PGHOST: process.env.PGHOST,
-      PGPORT: process.env.PGPORT,
-      PGDATABASE: process.env.PGDATABASE,
-      PGUSER: process.env.PGUSER,
-      PGSSLMODE: process.env.PGSSLMODE,
-    },
-  });
-  logger.info("env updated", { ...redactLakebaseConnection(resolved), user });
-  if (provisionTargets.length > 0) {
-    logger.debug("autoConfigureLakebase: provisionLakebaseAccess", {
-      user,
-      targets: provisionTargets,
-    });
-    await provisionLakebaseAccess(user, provisionTargets, logger);
-    logger.debug("autoConfigureLakebase: provisionLakebaseAccess done");
-  } else {
-    logger.debug("autoConfigureLakebase: skip provision (mode=env)");
-  }
-  return resolved;
-}
-
-function applyDefaultProfile(): string | undefined {
-  const configured = process.env.DATABRICKS_CONFIG_PROFILE?.trim();
-  const resolved = resolveProfile(configured ? { profile: configured } : {});
-  if (!resolved) {
-    delete process.env.DATABRICKS_CONFIG_PROFILE;
-    return undefined;
-  }
-  process.env.DATABRICKS_CONFIG_PROFILE = resolved.name;
-  return resolved.name;
+  return autoConfigureEnvironment(config, signal);
 }
 
 /** Whether `createApp` should inject the default memory-first cache storage. */
@@ -297,18 +168,6 @@ function shouldInjectCacheStorage(config: CreateAppConfig | undefined): boolean 
   if (cache?.enabled === false) return false;
   if (cache?.storage) return false;
   return true;
-}
-
-function redactLakebaseConnection(resolved: LakebaseConnection): Record<string, unknown> {
-  return {
-    project: resolved.project,
-    branch: resolved.branch,
-    endpoint: resolved.endpoint,
-    database: resolved.database,
-    host: resolved.host,
-    port: resolved.port,
-    sslMode: resolved.sslMode,
-  };
 }
 
 /** Build the {@link ResolvedAppEnv} interceptors read, from the auto-config result. */

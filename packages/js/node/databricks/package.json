@@ -27,10 +27,10 @@
   "dependencies": {
     "@databricks/sdk-experimental": "catalog:",
     "@dbx-tools/auth": "workspace:*",
-    "@dbx-tools/cli-service": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
-    "@dbx-tools/shared-fs": "workspace:*"
+    "@dbx-tools/shared-fs": "workspace:*",
+    "zod": "catalog:"
   },
   "main": "index.ts",
   "license": "Apache-2.0",

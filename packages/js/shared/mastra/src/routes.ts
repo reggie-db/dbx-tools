@@ -24,6 +24,7 @@ export const MASTRA_ROUTES = {
   feedback: "/route/feedback",
   approvalSummary: "/route/approval-summary",
   mlflowExperiment: "/route/mlflow-experiment",
+  workspaceIndicator: "/route/workspace-indicator",
   suggestions: "/suggestions",
   suggestionGeneration: "/suggestions/generate",
   models: "/models",

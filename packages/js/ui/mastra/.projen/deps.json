@@ -56,6 +56,11 @@
       "type": "peer"
     },
     {
+      "name": "@better-auth/passkey",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@databricks/appkit-ui",
       "version": "catalog:",
       "type": "runtime"
@@ -116,6 +121,11 @@
       "type": "runtime"
     },
     {
+      "name": "@simplewebauthn/browser",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@tailwindcss/typography",
       "version": "catalog:",
       "type": "runtime"
@@ -127,6 +137,11 @@
     },
     {
       "name": "ai",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "better-auth",
       "version": "catalog:",
       "type": "runtime"
     },

@@ -30,7 +30,7 @@ export { downloadFile } from "./src/support/download.ts";
 export { readRawTurnEvents, exportRawTurnEvents, exportChat, messageText } from "./src/support/export.ts";
 export type { ExportFormat, ExportBrand, EmbedResolver, ExportChatOptions } from "./src/support/export.ts";
 export { GenieChatClient, useGenieDiagnosticLink } from "./src/support/genie-client.ts";
-export { MastraChatRequestError, MastraPluginClient, useMastraConfig, useMastraClient, useMastraMlflowExperiment, useMastraModels, useMastraDefaultModel, useMastraSuggestions, useMastraThreads, useChartFetch, useStatementFetch, useVisualizationFetch } from "./src/support/mastra-client.ts";
+export { MastraChatRequestError, MastraPluginClient, useMastraConfig, useMastraClient, useMastraMlflowExperiment, useMastraModels, useMastraWorkspaceIndicator, useMastraDefaultModel, useMastraSuggestions, useMastraThreads, useChartFetch, useStatementFetch, useVisualizationFetch } from "./src/support/mastra-client.ts";
 export type { MastraStreamResponse, MastraMemoryThread, ByIdFetchState } from "./src/support/mastra-client.ts";
 export { MCPAppHost } from "./src/support/mcp-app-host.ts";
 export type { MCPAppHostOptions } from "./src/support/mcp-app-host.ts";

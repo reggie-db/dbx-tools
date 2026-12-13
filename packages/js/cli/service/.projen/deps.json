@@ -1,14 +1,44 @@
 {
   "dependencies": [
     {
+      "name": "@dbx-tools/auth",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/databricks",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@types/node",
       "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "bun",
+      "version": "1.4.5",
       "type": "build"
     },
     {
       "name": "typescript",
       "version": "^5.9.3",
       "type": "build"
+    },
+    {
+      "name": "@dbx-tools/auth",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/databricks",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "bun",
+      "version": "1.4.5",
+      "type": "peer"
     },
     {
       "name": "@dbx-tools/cli-args",
@@ -23,11 +53,6 @@
     {
       "name": "@dbx-tools/shared-core",
       "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "bun",
-      "version": "1.4.5",
       "type": "runtime"
     },
     {

@@ -19,7 +19,7 @@ import {
   authLogoutResultSchema,
   authStatusSchema,
   passkeyDisplayName as formatPasskeyDisplayName,
-} from "./auth.ts";
+} from "../auth.ts";
 
 interface BrowserLocation {
   readonly hostname: string;

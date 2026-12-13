@@ -27,7 +27,6 @@ import {
   DEV_HMR_PORT_DEFAULT,
   DEV_PAUSE_KEY,
   DEV_PORT_RELEASE_TIMEOUT_MS,
-  DEV_PORT_SCAN_SPAN,
   DEV_RESTART_DEBOUNCE_MS,
   DEV_RESTART_KEY,
   DEV_SERVICE_STOP_TIMEOUT_MS,
@@ -49,7 +48,7 @@ import {
   serverModuleGraph,
   type ServerModuleGraph,
 } from "./graph.ts";
-import { freePort, waitForPortFree } from "./ports.ts";
+import { waitForPortFree } from "./ports.ts";
 import { loadDevServices } from "./services.ts";
 import {
   resolveWorkspaceRoot,
@@ -62,8 +61,6 @@ const logger = log.logger("dev:watch");
 /** Final wait for the backend: graceful plus forced termination and a margin. */
 const CHILD_SHUTDOWN_DEADLINE_MS =
   DEV_CHILD_TERMINATE_TIMEOUT_MS + DEV_CHILD_KILL_TIMEOUT_MS + 1_000;
-/** Pause between attempts to claim a development port that is still bound. */
-const PORT_RETRY_DELAY_MS = 1_000;
 /** Time for the backend to relay the restarting notice before it is stopped. */
 const RESTART_NOTICE_MS = 150;
 
@@ -310,34 +307,30 @@ export function commandUsesAppKit(
 }
 
 /**
- * Reserve an AppKit listen port and a Vite HMR port that are free on loopback and
- * on both wildcard addresses. `preferred` ports are kept when they free up within
- * the release timeout, so a restarted backend returns on the same URL. With
- * `pinApp`, a preferred app port that is still bound is an error instead of a
- * move, because persistent services target it.
+ * Require the configured AppKit listen port and fixed Vite HMR port to be free
+ * on loopback and both wildcard addresses. Restarts wait for the same ports to
+ * be released. A conflict is an error; the supervisor never selects a new port.
  */
 export async function reserveDevAppKitPorts(
   preferred?: DevAppKitPorts,
   env: NodeJS.ProcessEnv = process.env,
-  pinApp = false,
+  waitForFree: typeof waitForPortFree = waitForPortFree,
 ): Promise<DevAppKitPorts> {
-  const keep = async (port: number | undefined): Promise<number | undefined> =>
-    port !== undefined && (await waitForPortFree(port, DEV_PORT_RELEASE_TIMEOUT_MS))
-      ? port
-      : undefined;
-  const keptApp = await keep(preferred?.app);
-  if (pinApp && preferred && keptApp === undefined) {
-    throw new Error(
-      `AppKit port ${preferred.app} is still in use after ${DEV_PORT_RELEASE_TIMEOUT_MS}ms; ` +
-        "persistent dev services target it, so the backend waits for it",
-    );
+  const app = preferred?.app ?? (Number(env[DEV_APP_PORT_ENV]) || DEV_APP_PORT_DEFAULT);
+  const hmr = preferred?.hmr ?? DEV_HMR_PORT_DEFAULT;
+  if (app === hmr) {
+    throw new Error(`AppKit and Vite HMR cannot share port ${app}`);
   }
-  const app =
-    keptApp ??
-    (await freePort(Number(env[DEV_APP_PORT_ENV]) || DEV_APP_PORT_DEFAULT, DEV_PORT_SCAN_SPAN));
-  const hmr =
-    (await keep(preferred?.hmr)) ??
-    (await freePort(DEV_HMR_PORT_DEFAULT, DEV_PORT_SCAN_SPAN, new Set([app])));
+  for (const [label, port] of [
+    ["AppKit", app],
+    ["Vite HMR", hmr],
+  ] as const) {
+    const free = await waitForFree(port, preferred ? DEV_PORT_RELEASE_TIMEOUT_MS : 0);
+    if (!free) {
+      const waited = preferred ? ` after ${DEV_PORT_RELEASE_TIMEOUT_MS}ms` : "";
+      throw new Error(`${label} port ${port} is already in use${waited}`);
+    }
+  }
   return { app, hmr };
 }
 
@@ -503,19 +496,14 @@ export async function runDevWatch(
     return childStopping;
   }
 
-  /** Keep the previous backend's ports when they free up; otherwise move and say so. */
+  /** Require the configured ports; never move a backend after a conflict. */
   async function claimPorts(): Promise<void> {
     if (!appKit) return;
     const previous = ports;
-    ports = await reserveDevAppKitPorts(previous, process.env, startedServices.length > 0);
+    ports = await reserveDevAppKitPorts(previous, process.env);
     if (!previous) {
       logger.info(
         `AppKit listen port ${ports.app} and Vite HMR port ${ports.hmr} are free on every address`,
-      );
-    } else if (previous.app !== ports.app || previous.hmr !== ports.hmr) {
-      logger.warn(
-        `previous backend ports were not released within ${DEV_PORT_RELEASE_TIMEOUT_MS}ms; ` +
-          `AppKit now listens on ${ports.app} (was ${previous.app}), Vite HMR on ${ports.hmr} (was ${previous.hmr})`,
       );
     }
   }
@@ -589,11 +577,7 @@ export async function runDevWatch(
   /** Claim the backend port, then start each service once before the first backend start. */
   async function startServices(): Promise<void> {
     if (services.length === 0) return;
-    try {
-      await claimPorts();
-    } catch (err) {
-      logger.error("no free development port for dev services", { error: toError(err) });
-    }
+    await claimPorts();
     for (const service of services) {
       if (stopping) return;
       await startService(service);
@@ -636,14 +620,13 @@ export async function runDevWatch(
         try {
           await claimPorts();
         } catch (err) {
-          logger.warn(`no free development port; retrying in ${PORT_RETRY_DELAY_MS}ms`, {
+          logger.error("development port conflict; stopping the supervisor", {
             error: toError(err),
           });
-          phase = "restarting";
+          phase = "exited";
           writeState();
-          restartReason ??= reason;
-          await sleep(PORT_RETRY_DELAY_MS);
-          continue;
+          void shutdown(1);
+          break;
         }
         if (!stopping) startChild(reason);
       }
@@ -821,7 +804,10 @@ export async function runDevWatch(
   if (paused) {
     logger.info("backend reload paused; UI updates stay live and backend changes are listed");
   }
-  servicesStarting = startServices();
+  servicesStarting = startServices().catch((err) => {
+    logger.error("development service startup failed", { error: toError(err) });
+    void shutdown(1);
+  });
   requestRestart("initial start");
   await new Promise<void>(() => {});
 }

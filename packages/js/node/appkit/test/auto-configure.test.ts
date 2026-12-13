@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { resolveAutoConfigurePolicy } from "../src/_auto-configure.ts";
-import { autoConfigure } from "../src/appkit.ts";
+import { autoConfigure } from "../src/auto-configure/auto-configure.ts";
 
 describe("automatic database configuration policy", () => {
   it("writes auth's resolved default profile when the environment is missing it", async () => {

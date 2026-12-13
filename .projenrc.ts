@@ -28,6 +28,8 @@ const root = new projectJs.DBXToolsNodeProject({
     let resolved = defaults;
     if (pkg.memberPath === "packages/js/cli/dbx-tools") {
       resolved = { ...defaults, name: `@${SCOPE}/cli` };
+    } else if (pkg.memberPath === "packages/js/cli/cli-full") {
+      resolved = { ...defaults, name: `@${SCOPE}/cli-full` };
     } else if (pkg.memberPath === "packages/js/ui/appkit") {
       resolved = { ...defaults, name: `@${SCOPE}/ui` };
     }

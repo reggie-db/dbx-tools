@@ -81,12 +81,15 @@ import { workspaceClient } from "@dbx-tools/databricks";
 
 const url = await workspaceClient.getWorkspaceUrl();
 const id = await workspaceClient.getWorkspaceId();
+const name = await workspaceClient.tryGetWorkspaceName();
 ```
 
 `workspaceClient.getWorkspaceUrl()` checks the active AppKit execution context when
 present, then a default Databricks SDK client, then environment/config. Use it in
 libraries that should work inside an AppKit request and from a standalone
-script.
+script. `tryGetWorkspaceName()` uses the Accounts API when the active profile
+contains account and workspace identifiers. It returns `undefined` when those
+identifiers are absent or the caller cannot read account workspace metadata.
 
 ## Detect cloud provider and region
 
@@ -120,7 +123,7 @@ short-lived reuse.
 ## Modules
 
 - `databricks-fs` / `databricks-path` - rooted `FileSystem` over workspace / volumes / DBFS.
-- `workspace` - workspace URL/id, `tryGetWorkspaceClient` / `getWorkspaceClient`, and current username.
+- `workspace` - workspace URL/id/name, workspace clients, and current username.
 - `cloud` - provider/region detection from public cloud IP ranges.
 - `net` - DNS A/AAAA resolution and outbound public-IP discovery.
 

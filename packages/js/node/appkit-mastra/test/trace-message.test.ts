@@ -31,7 +31,8 @@ import {
   stripUntrustedTraceParts,
 } from "../index.ts";
 import { attachChatTurnTelemetry } from "../src/_telemetry.ts";
-import { clearTrustedRequestContext, MastraServer } from "../src/server.ts";
+import { MastraServer } from "../src/_server-adapter.ts";
+import { clearTrustedRequestContext } from "../src/server.ts";
 
 const traceId = `tr-${"a".repeat(32)}`;
 

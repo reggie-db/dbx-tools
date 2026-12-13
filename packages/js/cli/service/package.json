@@ -19,14 +19,32 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@dbx-tools/auth": "workspace:*",
+    "@dbx-tools/databricks": "workspace:*",
     "@types/node": "catalog:",
+    "bun": "1.4.5",
     "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "@dbx-tools/auth": "workspace:*",
+    "@dbx-tools/databricks": "workspace:*",
+    "bun": "1.4.5"
+  },
+  "peerDependenciesMeta": {
+    "@dbx-tools/auth": {
+      "optional": true
+    },
+    "@dbx-tools/databricks": {
+      "optional": true
+    },
+    "bun": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@dbx-tools/cli-args": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
-    "bun": "1.4.5",
     "commander": "catalog:",
     "systray2": "catalog:",
     "zod": "catalog:"
@@ -42,6 +60,10 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./databricks": {
+        "types": "./lib/index.databricks.d.ts",
+        "default": "./lib/index.databricks.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -55,6 +77,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./databricks": "./index.databricks.ts",
     "./package.json": "./package.json"
   },
   "files": [

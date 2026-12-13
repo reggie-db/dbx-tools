@@ -19,13 +19,29 @@
     "projen": "projen"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
-  },
-  "dependencies": {
     "@better-auth/passkey": "catalog:",
-    "@dbx-tools/shared-core": "workspace:*",
     "@simplewebauthn/browser": "catalog:",
     "better-auth": "catalog:",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "@better-auth/passkey": "catalog:",
+    "@simplewebauthn/browser": "catalog:",
+    "better-auth": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "@better-auth/passkey": {
+      "optional": true
+    },
+    "@simplewebauthn/browser": {
+      "optional": true
+    },
+    "better-auth": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@dbx-tools/shared-core": "workspace:*",
     "zod": "catalog:"
   },
   "main": "index.ts",
@@ -38,6 +54,10 @@
       ".": {
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
+      },
+      "./browser": {
+        "types": "./lib/index.browser.d.ts",
+        "default": "./lib/index.browser.js"
       },
       "./package.json": "./package.json"
     }
@@ -52,6 +72,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./browser": "./index.browser.ts",
     "./package.json": "./package.json"
   },
   "files": [

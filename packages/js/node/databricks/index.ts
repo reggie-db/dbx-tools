@@ -19,5 +19,5 @@ export type { DatabricksFileSystemClientResolver, DatabricksFileSystemOptions, D
 export { expandHomePath, normalizeDatabricksRoot, resolveDatabricksRoot, isWorkspaceFilesPath, isVolumesPath, isDbfsPath, resolveDatabricksFilesBackend } from "./src/databricks-path.ts";
 export type { DatabricksFilesBackend, NormalizeDatabricksRootOptions, ResolveDatabricksRootOptions } from "./src/databricks-path.ts";
 export { getPublicIp, resolveHostIps } from "./src/net.ts";
-export { WorkspaceClient, createWorkspaceClient, createWorkspaceClientFromAuthentication, refreshWorkspaceClientAuthentication, getWorkspaceClient, getCurrentUserName, waitForWorkspaceAuth, getWorkspaceUrl, getWorkspaceId } from "./src/workspace-client.ts";
-export type { WorkspaceAuthentication, WaitForWorkspaceAuthOptions } from "./src/workspace-client.ts";
+export { WorkspaceClient, createWorkspaceClient, createWorkspaceClientFromAuthentication, refreshWorkspaceClientAuthentication, getWorkspaceClient, getCurrentUserName, waitForWorkspaceAuth, getWorkspaceUrl, getWorkspaceId, tryGetWorkspaceName } from "./src/workspace-client.ts";
+export type { WorkspaceAuthentication, WaitForWorkspaceAuthOptions, TryGetWorkspaceNameOptions } from "./src/workspace-client.ts";
