@@ -7,7 +7,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:27:03Z'
-updated_date: '2026-12-13T20:22:22Z'
+updated_date: '2026-12-13T20:59:15Z'
 labels:
   - test
   - performance
@@ -60,10 +60,12 @@ Audit findings and implementation evidence (2026-12-13):
 - JavaScript smoke tier now completes in 92 seconds instead of hanging. All five Vitest smoke groups passed (49 tests). Bun smoke completed but reported existing fixture/product failures: 24 failures in the parallel group and 17 in the serial group, including process-tree shutdown, package/release consumer fixtures, and remote-skill package resolution. These failures are in unchanged or renamed live test bodies, not tier assignment.
 - Python validation passed: 124 unit tests in 10.01 seconds and 29 smoke tests in 19.53 seconds after py:sync. Deterministic integration tier passed (currently empty).
 - Passed final policy/quality checks: test/test-tier-policy.test.ts (4), docs repository policy (10), eslint, format:check, compile, and git diff --check.
+
+Integration follow-up (2026-12-13): the lean CLI merge exposed undeclared root imports used by scripts/demo-deploy.ts. Declared @dbx-tools/appkit-mastra and pg as direct Projen-owned root devDependencies, regenerated manifests, and verified scripts/demo-deploy.test.ts (6 passed) plus the complete unit lane (2613 passed across Bun and Vitest groups, 1 skipped, 0 failed). The prior unit import failure is resolved.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Separated deterministic unit/integration coverage from live smoke coverage across generated Bun, Vitest, package, focused, changed, and Python runners. Added lint and assignment regression guards, converted real sleeps to controlled events or fixed clocks where correctness was deterministic, moved 87 existing live suites to smoke, and removed two obsolete watcher cases that could wait indefinitely. The Bun unit lane fell from 86.77 seconds to 38 seconds. JavaScript smoke now terminates in 92 seconds and exposes existing process/package fixture failures instead of hanging; all Vitest smoke groups and both Python tiers passed. Repository policy, documentation, formatting, lint, compile, and tier regression checks passed. The remaining unit import failure and Bun smoke failures are recorded as pre-existing or unchanged live-fixture issues outside this audit implementation.
+Separated deterministic unit/integration coverage from live smoke coverage across generated Bun, Vitest, package, focused, changed, and Python runners. Added lint and assignment regression guards, converted real sleeps to controlled events or fixed clocks where correctness was deterministic, moved 87 existing live suites to smoke, and removed two obsolete watcher cases that could wait indefinitely. The Bun unit lane fell from 86.77 seconds to about 41 seconds and now passes completely after the integration follow-up declared the root demo-deploy script dependencies. JavaScript smoke terminates and exposes existing process/package fixture failures instead of hanging; all Vitest smoke groups and both Python tiers passed. Repository policy, documentation, formatting, lint, compile, tier regression, focused demo-deploy, and complete unit checks passed. Remaining Bun smoke failures are unchanged live-fixture issues outside this audit implementation.
 <!-- SECTION:FINAL_SUMMARY:END -->

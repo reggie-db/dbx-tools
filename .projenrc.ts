@@ -80,6 +80,7 @@ const root = new projectJs.DBXToolsNodeProject({
     // client is bundled into the generated PythonMonkey model runtime.
     "@chanx-js/client@catalog:",
     "@dbx-tools/appkit@workspace:*",
+    "@dbx-tools/appkit-mastra@workspace:*",
     "@dbx-tools/auth@workspace:*",
     "@dbx-tools/cli-args@workspace:*",
     "@dbx-tools/cli-service@workspace:*",
@@ -99,6 +100,7 @@ const root = new projectJs.DBXToolsNodeProject({
     "commander@catalog:",
     "marked@catalog:",
     "node-stdlib-browser@^1.3.1",
+    "pg@catalog:",
     "pynect@catalog:",
     "sharp@catalog:",
     "whatwg-url@14.2.0",
