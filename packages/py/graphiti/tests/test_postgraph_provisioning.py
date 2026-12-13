@@ -16,6 +16,7 @@ from post_graph import AsyncPostGraph
 
 pytestmark = pytest.mark.smoke
 
+
 def driver_for(dsn, schema):
     return PostGraphDriver(
         dsn=dsn,

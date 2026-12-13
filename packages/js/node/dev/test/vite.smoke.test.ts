@@ -65,7 +65,7 @@ describe("dev-loop Vite plugin", () => {
     process.env[DEV_LOOP_HMR_PORT_ENV] = "24701";
     try {
       const config = devLoopPlugin().config as () => unknown;
-      assert.deepEqual(config(), { server: { hmr: { port: 24701 } } });
+      assert.deepEqual(config(), { server: { strictPort: true, hmr: { port: 24701 } } });
     } finally {
       delete process.env[DEV_LOOP_HMR_PORT_ENV];
     }

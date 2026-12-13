@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-13T22:08:35Z'
-updated_date: '2026-12-13T22:23:16Z'
+updated_date: '2026-12-13T22:39:55Z'
 labels:
   - appkit
   - mastra
@@ -56,4 +56,6 @@ Moved @mastra/express into appkit-mastra catalogDeps so generated manifests and 
 Validation before release: focused package and module-load tests passed (3 tests), appkit-mastra TypeScript compile passed, full appkit-mastra unit lane passed previously (266 Bun and 7 Vitest tests), prepack passed, demo deploy tests passed (7), test-tier policy passed (4), workspace dependency policy passed (5), format:check passed, frozen install passed, lockfile policy passed, version:check passed, and git diff --check passed.
 
 First v0.11.63 release attempt stopped before commit, tag, publication, or deployment. The parallel full validation exposed one Ruff import-order issue in an existing Python smoke test and contention-sensitive failures in the live smoke lane. Ruff fixed the single blank-line/import-layout defect. A sequential smoke rerun progressed through the previously failing packed-consumer fixture and other process/external suites without reproducing those failures before the user interruption; the release retry will run the full validation sequentially.
+
+Release retry evidence (2026-12-13): full sequential validation completed and stopped before tagging or deployment. The release gate found two Ruff formatting defects in existing Graphiti smoke tests, a stale generated dbx code CLI README section, and an outdated Vite smoke expectation that omitted the now-required strictPort setting. Formatted both Python files, regenerated the CLI README, and updated the smoke assertion. Focused Vite smoke passed (3 tests), Ruff check and format check passed for all Python sources, docs:check-readmes passed, format:check passed, and git diff --check passed. The isolated Bun smoke rerun otherwise completed 684 parallel tests plus 116 serial tests; its only failure was the now-corrected Vite expectation.
 <!-- SECTION:NOTES:END -->

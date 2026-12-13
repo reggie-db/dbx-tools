@@ -27,6 +27,7 @@ TIME = datetime(2026, 12, 1, tzinfo=UTC)
 
 pytestmark = pytest.mark.smoke
 
+
 def node(identity, group="realm", **extra):
     return EntityNode(uuid=identity, group_id=group, name=identity, created_at=TIME, **extra)
 
