@@ -242,6 +242,16 @@ export const CLI_UI_PACKAGE_SPECS = [
       "ui-slides",
       "tunnel",
     ],
-    catalogDeps: ["@mastra/core", "lucide-react", "react-router-dom", "sharp", "tw-shimmer", "zod"],
+    catalogDeps: [
+      "@better-auth/passkey",
+      "@mastra/core",
+      "@simplewebauthn/browser",
+      "better-auth",
+      "lucide-react",
+      "react-router-dom",
+      "sharp",
+      "tw-shimmer",
+      "zod",
+    ],
   },
 ] satisfies readonly PackageSpec[];

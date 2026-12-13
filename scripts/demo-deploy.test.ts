@@ -15,6 +15,25 @@ describe("demo deploy options", () => {
     assert.equal(parseArgv(DemoDeployOptionsSchema, ["--no-validation"]).validation, false);
   });
 
+  it("declares browser authentication runtimes for isolated deployment installs", () => {
+    const manifest = JSON.parse(readFileSync("packages/demo/package.json", "utf8")) as {
+      dependencies?: Record<string, string>;
+    };
+    assert.deepEqual(
+      Object.fromEntries(
+        ["@better-auth/passkey", "@simplewebauthn/browser", "better-auth"].map((dependency) => [
+          dependency,
+          manifest.dependencies?.[dependency],
+        ]),
+      ),
+      {
+        "@better-auth/passkey": "catalog:",
+        "@simplewebauthn/browser": "catalog:",
+        "better-auth": "catalog:",
+      },
+    );
+  });
+
   it("derives Lakebase schemas from the registered demo agent ids", () => {
     assert.deepEqual(DEMO_AGENT_STORAGE_SCHEMAS, ["mastra_support", "mastra_models"]);
   });

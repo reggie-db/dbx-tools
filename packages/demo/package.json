@@ -33,6 +33,7 @@
     "vite": "catalog:"
   },
   "dependencies": {
+    "@better-auth/passkey": "catalog:",
     "@databricks/appkit": "catalog:",
     "@databricks/appkit-ui": "catalog:",
     "@databricks/sdk-experimental": "catalog:",
@@ -63,8 +64,10 @@
     "@dbx-tools/ui-mastra": "workspace:*",
     "@dbx-tools/ui-slides": "workspace:*",
     "@mastra/core": "catalog:",
+    "@simplewebauthn/browser": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "better-auth": "catalog:",
     "bun": "1.4.5",
     "lucide-react": "catalog:",
     "react": "catalog:",
