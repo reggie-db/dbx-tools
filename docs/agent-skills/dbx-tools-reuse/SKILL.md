@@ -2,7 +2,7 @@
 name: dbx-tools-reuse
 description: Enforce owning-library-first reuse of current @dbx-tools packages, Projen, and installed frameworks before adding or reviewing types, schemas, options, generators, wrappers, helpers, dependencies, workflows, or Databricks integration code. Use for work in github-reggie-db and for new Bun-first TypeScript or polyglot repositories.
 metadata:
-  version: "0.11.61"
+  version: "0.11.62"
 ---
 
 # dbx-tools reuse
@@ -63,12 +63,6 @@ installed version and existing dependencies before introducing another helper
 or dependency. If the needed capability is absent, extend the owning package.
 If an external owner lacks it, use a different owner or propose an upstream
 change instead of recreating owned behavior locally.
-
-Use `@dbx-tools/cli` for the default workspace, development, AppKit environment,
-authentication, and proxy commands. Use `@dbx-tools/cli-full` when a workspace
-or one-off `bunx` command needs `brand`, `genie`, `graphiti`, `model-gateway`, or
-`tunnel`; it installs the optional feature stacks at the CLI's matching
-lockstep version.
 
 Treat ownership overlap as a blocking code-quality finding. Require evidence
 that the current owner lacks a capability before accepting a new helper,
