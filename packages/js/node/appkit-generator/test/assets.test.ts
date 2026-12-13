@@ -64,13 +64,30 @@ describe("brand asset discovery", () => {
     });
   });
 
-  it("uses discovered artwork instead of an unverified conventional favicon", () => {
+  it("uses declared logo metadata but never promotes social cards to marks", () => {
     const assets = discoverBrandAssets(
-      '<meta property="og:image" content="/assets/brand.png">',
+      '<meta property="og:logo" content="/assets/brand.png">',
       "https://example.com/",
     );
     assert.equal(assets.icon.light, "https://example.com/assets/brand.png");
     assert.equal(assets.favicon, "https://example.com/assets/brand.png");
+
+    const social = discoverBrandAssets(
+      `<meta property="og:image" content="/assets/share-card.png">
+       <meta name="twitter:image" content="/assets/share-card.png">
+       <link rel="icon" sizes="32x32" href="/favicon-32.png">
+       <img class="site-logo" src="/assets/logo.svg">`,
+      "https://example.com/",
+    );
+    assert.equal(social.logo.light, "https://example.com/assets/logo.svg");
+    assert.equal(social.icon.light, "https://example.com/favicon-32.png");
+    assert.deepEqual(
+      discoverBrandAssets(
+        '<meta property="og:image" content="/assets/share-card.png">',
+        "https://example.com/",
+      ).icon.light,
+      "https://example.com/favicon.ico",
+    );
   });
 
   it("ignores cross-site edge-provider artwork from an official-page response", () => {

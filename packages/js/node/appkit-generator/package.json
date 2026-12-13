@@ -19,6 +19,7 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@fontsource/dm-sans": "catalog:",
     "@types/express": "catalog:",
     "@types/node": "catalog:",
     "express": "catalog:",
@@ -41,6 +42,7 @@
     "@mastra/core": "catalog:",
     "ai": "catalog:",
     "cheerio": "catalog:",
+    "fontkit": "catalog:",
     "icojs": "^1.0.2",
     "sharp": "catalog:",
     "zod": "catalog:"

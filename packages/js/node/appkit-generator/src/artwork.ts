@@ -179,6 +179,33 @@ function imageDataUrl(image: { data: Uint8Array; contentType: string }): string 
   return `data:${image.contentType};base64,${Buffer.from(image.data).toString("base64")}`;
 }
 
+type BrandAsset = BrandPackage["brand"]["assets"]["icon"];
+
+/**
+ * Replace the light variant of a saved asset, recording the replacement's
+ * origin while keeping untouched variants, placement, and their evidence.
+ */
+function replacedLight(
+  asset: BrandAsset,
+  light: string,
+  status: "repaired" | "generated",
+): BrandAsset {
+  const previous = asset.availability?.light;
+  return {
+    ...asset,
+    light,
+    availability: {
+      light: {
+        status,
+        ...(status === "repaired" && previous?.source ? { source: previous.source } : {}),
+        ...(status === "repaired" && previous?.page ? { page: previous.page } : {}),
+      },
+      dark:
+        asset.availability?.dark ?? (asset.dark ? { status: "verified" } : { status: "absent" }),
+    },
+  };
+}
+
 /** Repair saved artwork without changing its brand profile or research history. */
 export async function repairBrandArtwork(
   brandPackage: BrandPackage,
@@ -209,8 +236,11 @@ export async function repairBrandArtwork(
         ]);
         const repaired = imageDataUrl(icon);
         return {
-          logo: brand.assets.logo.light === source ? { light: repaired } : brand.assets.logo,
-          icon: { light: repaired },
+          logo:
+            brand.assets.logo.light === source
+              ? replacedLight(brand.assets.logo, repaired, "repaired")
+              : brand.assets.logo,
+          icon: replacedLight(brand.assets.icon, repaired, "repaired"),
           favicon: imageDataUrl(favicon),
         };
       }
@@ -225,8 +255,22 @@ export async function repairBrandArtwork(
     shortName: brand.shortName,
     tagline: brand.tagline ?? brand.name,
     description: brand.description,
-    colors: brand.colors,
-    typography: brand.typography,
+    colors: {
+      primary: brand.colors.primary,
+      primaryHover: brand.colors.primaryHover,
+      accent: brand.colors.accent,
+      foreground: brand.colors.foreground,
+      background: brand.colors.background,
+      surface: brand.colors.surface,
+      muted: brand.colors.muted,
+      border: brand.colors.border,
+      ...(brand.colors.appearances ? { appearances: brand.colors.appearances } : {}),
+    },
+    typography: {
+      sans: brand.typography.sans,
+      mono: brand.typography.mono,
+      ...(brand.typography.display ? { display: brand.typography.display } : {}),
+    },
     voice: brand.voice,
     links: brand.links,
   });
@@ -262,7 +306,11 @@ export async function repairBrandArtwork(
     );
   }
   return {
-    ...generated,
-    logo: brand.assets.logo.light === source ? { light: generated.icon.light } : brand.assets.logo,
+    favicon: generated.favicon,
+    icon: replacedLight(brand.assets.icon, generated.icon.light, "generated"),
+    logo:
+      brand.assets.logo.light === source
+        ? replacedLight(brand.assets.logo, generated.icon.light, "generated")
+        : brand.assets.logo,
   };
 }

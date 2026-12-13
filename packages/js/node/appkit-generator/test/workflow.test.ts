@@ -216,6 +216,25 @@ describe("generator workflow", () => {
       release = resolve;
     });
     const imageBytes = new Uint8Array([0, 255, 42, 127]);
+    const checkpointHtml = '<link rel="stylesheet" href="/assets/site.css">';
+    const checkpointAssets = {
+      logo: {
+        light: "https://acme.example/logo.svg",
+        availability: {
+          light: { status: "verified", source: "https://acme.example/logo.svg" },
+          dark: { status: "absent" },
+        },
+      },
+      icon: {
+        light: "https://acme.example/icon.svg",
+        onPrimary: "backed",
+        availability: {
+          light: { status: "verified", page: "https://acme.example/" },
+          dark: { status: "rejected" },
+        },
+      },
+      favicon: "https://acme.example/favicon.ico",
+    } as const;
     const original = createBrandGenerationWorkflow(
       brandOperations({
         researchBrand: async (_request, _signal, onProgress) => {
@@ -227,6 +246,8 @@ describe("generator workflow", () => {
           });
           return {
             ...research,
+            officialPageHtml: checkpointHtml,
+            assets: checkpointAssets,
             officialIcon: {
               url: "https://acme.example/favicon.png",
               role: "icon",
@@ -297,6 +318,8 @@ describe("generator workflow", () => {
             throw new Error("Checkpointed research must not be repeated");
           },
           synthesizeBrand: async (_request, restoredResearch) => {
+            assert.deepEqual(restoredResearch.assets, checkpointAssets);
+            assert.equal(restoredResearch.officialPageHtml, checkpointHtml);
             assert.deepEqual(restoredResearch.officialIcon?.data, imageBytes);
             assert.equal(restoredResearch.officialIcon?.sourceWidth, 32);
             assert.equal(restoredResearch.officialIcon?.sourceHasAlpha, true);

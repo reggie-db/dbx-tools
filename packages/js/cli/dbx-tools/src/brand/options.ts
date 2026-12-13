@@ -4,6 +4,7 @@
  * @module
  */
 
+import { GeneratorConfigSchema } from "@dbx-tools/appkit-generator";
 import { DatabricksAuthOptionsSchema } from "@dbx-tools/auth";
 import { z } from "zod";
 
@@ -41,6 +42,7 @@ export const BrandExportOptionsSchema = z
       .max(20_000)
       .default(8_000)
       .describe("Maximum characters retained from each source page."),
+    embedFonts: GeneratorConfigSchema.shape.embedFonts,
     showcase: z
       .boolean()
       .default(true)
