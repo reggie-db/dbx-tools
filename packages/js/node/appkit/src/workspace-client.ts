@@ -88,8 +88,9 @@ export function createWorkspaceClient(
 async function createAuthenticatedWorkspaceClient(
   source: WorkspaceClientOptions | AuthClient,
 ): Promise<WorkspaceClient> {
-  const auth = isAuthClient(source) ? source : await createAuthClient(source);
-  const clientOptions = isAuthClient(source) ? undefined : source.clientOptions;
+  const { auth, clientOptions } = isAuthClient(source)
+    ? { auth: source, clientOptions: undefined }
+    : await createWorkspaceAuth(source);
   const headers = await auth.headers();
   const authorization = headerValue(headers, DEFAULT_ACCESS_TOKEN_HEADER);
   if (!authorization) throw new Error("Databricks authentication did not return authorization");
@@ -105,6 +106,16 @@ async function createAuthenticatedWorkspaceClient(
     origin: () => Promise.resolve(origin),
     headers: (signal) => auth.headers(signal ? { signal } : {}),
   });
+}
+
+async function createWorkspaceAuth(
+  source: WorkspaceClientOptions,
+): Promise<{ auth: AuthClient; clientOptions: WorkspaceClientOptions["clientOptions"] }> {
+  const { clientOptions, ...authOptions } = source;
+  return {
+    auth: await createAuthClient(authOptions),
+    clientOptions,
+  };
 }
 
 function wrapExistingWorkspaceClient(
