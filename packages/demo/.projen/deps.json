@@ -36,7 +36,22 @@
       "type": "build"
     },
     {
+      "name": "@better-auth/core",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@better-auth/passkey",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "@better-auth/utils",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "@better-fetch/fetch",
       "version": "catalog:",
       "type": "runtime"
     },
@@ -207,6 +222,11 @@
     },
     {
       "name": "better-auth",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "better-call",
       "version": "catalog:",
       "type": "runtime"
     },

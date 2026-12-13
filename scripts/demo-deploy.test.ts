@@ -21,15 +21,24 @@ describe("demo deploy options", () => {
     };
     assert.deepEqual(
       Object.fromEntries(
-        ["@better-auth/passkey", "@simplewebauthn/browser", "better-auth"].map((dependency) => [
-          dependency,
-          manifest.dependencies?.[dependency],
-        ]),
+        [
+          "@better-auth/core",
+          "@better-auth/passkey",
+          "@better-auth/utils",
+          "@better-fetch/fetch",
+          "@simplewebauthn/browser",
+          "better-auth",
+          "better-call",
+        ].map((dependency) => [dependency, manifest.dependencies?.[dependency]]),
       ),
       {
+        "@better-auth/core": "catalog:",
         "@better-auth/passkey": "catalog:",
+        "@better-auth/utils": "catalog:",
+        "@better-fetch/fetch": "catalog:",
         "@simplewebauthn/browser": "catalog:",
         "better-auth": "catalog:",
+        "better-call": "catalog:",
       },
     );
   });
