@@ -210,6 +210,7 @@ def test_postgraph_driver_defers_schema_initialization_to_graphiti_runtime() -> 
 
 
 @pytest.mark.asyncio
+@pytest.mark.smoke
 async def test_postgraph_schema_initialization_surfaces_creation_failures(
     graph_driver, monkeypatch
 ) -> None:
@@ -785,6 +786,7 @@ async def test_docs_are_served_before_runtime_ready(monkeypatch) -> None:
     started = asyncio.Event()
     release = asyncio.Event()
     closed = asyncio.Event()
+    session_entered = asyncio.Event()
 
     class Clients:
         llm_model = "chat"
@@ -808,6 +810,7 @@ async def test_docs_are_served_before_runtime_ready(monkeypatch) -> None:
 
     class Session:
         async def __aenter__(self):
+            session_entered.set()
             return self
 
         async def __aexit__(self, *_: object) -> None:
@@ -829,12 +832,7 @@ async def test_docs_are_served_before_runtime_ready(monkeypatch) -> None:
         )
         assert "/healthcheck" in main.app.openapi()["paths"]
         release.set()
-        for _ in range(50):
-            if getattr(main.app.state, "ready", False):
-                break
-            await asyncio.sleep(0.01)
-        else:
-            raise AssertionError("runtime never became healthy")
+        await session_entered.wait()
         healthy = await main.healthcheck()
         assert healthy.status_code == 200
         assert json.loads(healthy.body) == {"status": "healthy"}

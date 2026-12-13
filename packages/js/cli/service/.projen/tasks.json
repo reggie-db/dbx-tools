@@ -102,7 +102,70 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "spawn": "test:unit"
+        },
+        {
+          "spawn": "test:integration"
+        },
+        {
+          "spawn": "test:smoke"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/compile.smoke.test.ts",
+            "./test/control.smoke.test.ts",
+            "./test/host-environment.smoke.test.ts",
+            "./test/host.smoke.test.ts",
+            "./test/runtime.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/cli.test.ts",
+            "./test/databricks-service-auth.test.ts",
+            "./test/definition.test.ts",
+            "./test/environment.test.ts",
+            "./test/icon.test.ts",
+            "./test/package.test.ts",
+            "./test/paths.test.ts",
+            "./test/service.test.ts",
+            "./test/startup.test.ts"
+          ]
         }
       ]
     },

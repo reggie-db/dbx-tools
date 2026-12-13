@@ -47,7 +47,11 @@ function alive(pid: number): boolean {
 }
 
 async function until(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 5_000;
   while (!condition()) {
+    if (Date.now() >= deadline) {
+      throw new Error("smoke condition was not met within 5 seconds");
+    }
     await Bun.sleep(25);
   }
 }

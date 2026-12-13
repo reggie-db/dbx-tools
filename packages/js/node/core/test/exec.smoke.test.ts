@@ -77,6 +77,18 @@ async function childExit(child: ChildProcess): Promise<void> {
   await once(child, "exit");
 }
 
+function smokeDeadline<T>(operation: PromiseLike<T>, label: string, timeoutMs = 5_000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`${label} exceeded ${timeoutMs}ms`)),
+      timeoutMs,
+    );
+    Promise.resolve(operation)
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer));
+  });
+}
+
 function processTreeFixture(mode: "graceful" | "force" | "late") {
   let ready!: (pid: number) => void;
   let lateReady!: (pid: number) => void;
@@ -557,11 +569,14 @@ process.stdout.write(String(child.signalCode));`,
       { ...QUIET_STDIO, stdout: "capture" },
     );
     try {
-      const result = await child;
+      const result = await smokeDeadline(child, "forced descendant shutdown");
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdout, "SIGKILL");
     } finally {
-      await child.shutdown({ terminateTimeout: 0, killTimeout: 1_000 });
+      await smokeDeadline(
+        child.shutdown({ terminateTimeout: 0, killTimeout: 1_000 }),
+        "forced descendant cleanup",
+      );
     }
   });
 
@@ -582,21 +597,24 @@ process.stdout.write(String(child.signalCode));`,
     const { child, started } = processTreeFixture("graceful");
     let descendantPid: number | undefined;
     try {
-      descendantPid = await started;
+      descendantPid = await smokeDeadline(started, "graceful process-tree startup");
       const shutdown = child.shutdown({
         terminateTimeout: 1_000,
         killTimeout: 1_000,
       });
       assert.equal(child.shutdown(), shutdown);
-      await shutdown;
-      await child;
+      await smokeDeadline(shutdown, "graceful process-tree shutdown");
+      await smokeDeadline(child, "graceful process-tree exit");
 
       assert.equal(processExists(child.pid!), false);
       assert.equal(processExists(descendantPid), false);
     } finally {
       forceKill(descendantPid);
       forceKill(child.pid);
-      await child.catch(() => undefined);
+      await smokeDeadline(
+        child.catch(() => undefined),
+        "graceful process-tree cleanup",
+      );
     }
   });
 
@@ -607,12 +625,15 @@ process.stdout.write(String(child.signalCode));`,
       const { child, started, gracefulSignals } = processTreeFixture("force");
       let descendantPid: number | undefined;
       try {
-        descendantPid = await started;
-        await child.shutdown({
-          terminateTimeout: 25,
-          killTimeout: 1_000,
-        });
-        await child;
+        descendantPid = await smokeDeadline(started, "forced process-tree startup");
+        await smokeDeadline(
+          child.shutdown({
+            terminateTimeout: 25,
+            killTimeout: 1_000,
+          }),
+          "forced process-tree shutdown",
+        );
+        await smokeDeadline(child, "forced process-tree exit");
 
         assert.equal(child.signalCode, "SIGKILL");
         assert.equal(processExists(descendantPid), false);
@@ -620,7 +641,10 @@ process.stdout.write(String(child.signalCode));`,
       } finally {
         forceKill(descendantPid);
         forceKill(child.pid);
-        await child.catch(() => undefined);
+        await smokeDeadline(
+          child.catch(() => undefined),
+          "forced process-tree cleanup",
+        );
       }
     },
   );
@@ -633,19 +657,22 @@ process.stdout.write(String(child.signalCode));`,
       let descendantPid: number | undefined;
       let latePid: number | undefined;
       try {
-        descendantPid = await started;
+        descendantPid = await smokeDeadline(started, "late process-tree startup");
         const shutdown = child.shutdown({
           terminateTimeout: 1_000,
           killTimeout: 1_000,
         });
-        latePid = await Promise.race([
-          lateStarted,
-          shutdown.then(() => {
-            throw new Error("Process tree exited before the late descendant started");
-          }),
-        ]);
-        await shutdown;
-        await child;
+        latePid = await smokeDeadline(
+          Promise.race([
+            lateStarted,
+            shutdown.then(() => {
+              throw new Error("Process tree exited before the late descendant started");
+            }),
+          ]),
+          "late descendant startup",
+        );
+        await smokeDeadline(shutdown, "late process-tree shutdown");
+        await smokeDeadline(child, "late process-tree exit");
 
         assert.equal(processExists(descendantPid), false);
         assert.equal(processExists(latePid), false);
@@ -653,7 +680,10 @@ process.stdout.write(String(child.signalCode));`,
         forceKill(latePid);
         forceKill(descendantPid);
         forceKill(child.pid);
-        await child.catch(() => undefined);
+        await smokeDeadline(
+          child.catch(() => undefined),
+          "late process-tree cleanup",
+        );
       }
     },
   );

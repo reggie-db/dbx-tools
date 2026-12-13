@@ -102,7 +102,69 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "spawn": "test:unit"
+        },
+        {
+          "spawn": "test:integration"
+        },
+        {
+          "spawn": "test:smoke"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/namespace-provision.smoke.test.ts",
+            "./test/workflow.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/artwork.test.ts",
+            "./test/assets.test.ts",
+            "./test/brand-history.test.ts",
+            "./test/brand-tools.test.ts",
+            "./test/config.test.ts",
+            "./test/data.test.ts",
+            "./test/fonts.test.ts",
+            "./test/generate.test.ts",
+            "./test/images.test.ts",
+            "./test/palette.test.ts",
+            "./test/presentation.test.ts"
+          ]
         }
       ]
     },

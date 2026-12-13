@@ -32,11 +32,16 @@ function synthTasks(vitestFiles: readonly string[] = []): {
     name: "@fixture/member",
     vitestFiles,
   });
+  for (const file of vitestFiles) {
+    mkdirSync(join(outdir, "packages/member", file, ".."), { recursive: true });
+    writeFileSync(join(outdir, "packages/member", file), "export {};\n");
+  }
   root.addTask("py:test", { exec: "uv run pytest" });
   mkdirSync(join(outdir, "test"), { recursive: true });
   writeFileSync(join(outdir, "test/serial.test.ts"), "export {};\n");
   writeFileSync(join(outdir, "test/root.test.ts"), "export {};\n");
   writeFileSync(join(outdir, "test/root.integration.test.ts"), "export {};\n");
+  writeFileSync(join(outdir, "test/root.smoke.test.ts"), "export {};\n");
   root.synth();
 
   const read = (path: string): TaskManifest =>
@@ -131,6 +136,7 @@ describe("workspace validation tasks", () => {
       "test:changed",
       "test:unit",
       "test:integration",
+      "test:smoke",
       "test:all",
     ]) {
       assert.ok(tasks.root.tasks[name]);
@@ -139,7 +145,7 @@ describe("workspace validation tasks", () => {
     assert.equal(tasks.root.tasks["test:changed"]?.steps?.[0]?.receiveArgs, true);
     assert.deepEqual(
       tasks.root.tasks["test:all"]?.steps?.map((step) => step.spawn),
-      ["test:unit", "test:integration", "py:test"],
+      ["test:unit", "test:integration", "test:smoke", "py:test"],
     );
     const unitCommand = tasks.root.tasks["test:unit"]?.steps?.[0]?.exec ?? "";
     assert.deepEqual(tasks.root.tasks["test:unit"]?.steps?.[0]?.shell, ["sh", "-c"]);
@@ -152,16 +158,35 @@ describe("workspace validation tasks", () => {
       bunUnitCommand,
       /DBX_TOOLS_SEQUENTIAL_VALIDATION[^;]*; then parallel_args='--parallel=1'; fi/,
     );
-    assert.match(bunUnitCommand, /--timings \.tmp\/bun-test-timings\.json --update-timings/);
+    assert.match(bunUnitCommand, /--timings \.tmp\/bun-unit-test-timings\.json --update-timings/);
     assert.match(bunUnitCommand, /\[ -z "\$\{CI:-\}" \]/);
-    assert.deepEqual(tasks.root.tasks["test:integration"]?.steps?.[0]?.execArgs, [
-      "bun",
-      "test",
-      "--no-orphans",
-      "--isolate",
-      "--timeout=0",
-      "test/root.integration.test.ts",
+    for (const tier of ["integration", "smoke"]) {
+      const command = tasks.root.tasks[`test:${tier}:bun`]?.steps?.[0]?.exec ?? "";
+      assert.ok(command.includes(`test/root.${tier}.test.ts`));
+      assert.doesNotMatch(bunUnitCommand, new RegExp(`root\\.${tier}\\.test`));
+    }
+  });
+
+  it("partitions native Vitest and package runners without dropping smoke coverage", () => {
+    const manifest = synthTasks(["test/browser.test.ts", "test/server.smoke.test.ts"]);
+    assert.deepEqual(manifest.root.tasks["test:unit:vitest:1"].steps?.[0]?.execArgs?.slice(-1), [
+      "test/browser.test.ts",
     ]);
+    assert.deepEqual(manifest.root.tasks["test:smoke:vitest:1"].steps?.[0]?.execArgs?.slice(-1), [
+      "test/server.smoke.test.ts",
+    ]);
+    assert.deepEqual(manifest.child.tasks["test:unit"].steps?.[0]?.execArgs?.slice(-1), [
+      "test/browser.test.ts",
+    ]);
+    assert.deepEqual(manifest.child.tasks["test:smoke"].steps?.[0]?.execArgs?.slice(-1), [
+      "test/server.smoke.test.ts",
+    ]);
+    for (const name of ["test", "build"]) {
+      assert.match(
+        manifest.root.tasks[name].steps?.find((step) => step.exec)?.exec ?? "",
+        /test:smoke/,
+      );
+    }
   });
 
   it("protects every generated Bun correctness invocation from orphaned descendants", () => {
@@ -260,10 +285,11 @@ describe("workspace validation tasks", () => {
   });
 
   it("does not swallow package test failures", () => {
-    const command = tasks.child.tasks.test.steps?.find((step) => step.exec)?.exec ?? "";
-    const condition = tasks.child.tasks.test.steps?.find((step) => step.exec)?.condition ?? "";
-    assert.equal(command, "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests");
-    assert.equal(condition, "");
+    assert.deepEqual(tasks.child.tasks.test.steps, [
+      { spawn: "test:unit" },
+      { spawn: "test:integration" },
+      { spawn: "test:smoke" },
+    ]);
   });
 
   it("registers only executable engine task entrypoints", () => {

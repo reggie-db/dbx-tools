@@ -93,7 +93,97 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "spawn": "test:unit"
+        },
+        {
+          "spawn": "test:integration"
+        },
+        {
+          "spawn": "test:smoke"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/mastra-client.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/active-runs.test.ts",
+            "./test/activity-clock.test.ts",
+            "./test/activity-timing.test.ts",
+            "./test/approval-summary.test.ts",
+            "./test/assistant-activity.test.ts",
+            "./test/assistant-response-status.test.ts",
+            "./test/browser-transcript.test.ts",
+            "./test/chart-option.test.ts",
+            "./test/chat-approvals.test.ts",
+            "./test/chat-diagnostics.test.ts",
+            "./test/chat-feedback.test.ts",
+            "./test/chat-prompt-style.test.ts",
+            "./test/chat-stream.test.ts",
+            "./test/chat-thread-layout.test.ts",
+            "./test/chat-transcript-follow.test.ts",
+            "./test/chat-view-empty-state.test.ts",
+            "./test/composer-autosize.test.ts",
+            "./test/export-menu.test.ts",
+            "./test/external-link-dialog.test.ts",
+            "./test/genie-client.test.ts",
+            "./test/genie-image.test.ts",
+            "./test/genie-launcher-icon.test.ts",
+            "./test/history-messages.test.ts",
+            "./test/image-attachments.test.ts",
+            "./test/markdown.test.ts",
+            "./test/mcp-app-host.test.ts",
+            "./test/message-text.test.ts",
+            "./test/model-selection.test.ts",
+            "./test/raw-events.test.ts",
+            "./test/request-context.test.ts",
+            "./test/selected-model-pill.test.ts",
+            "./test/statement-presentation.test.ts",
+            "./test/suggestions.test.ts",
+            "./test/thoughts-disclosure.test.ts",
+            "./test/thread-labels.test.ts",
+            "./test/thread-persistence.test.ts",
+            "./test/thread-sessions.test.ts",
+            "./test/thread-tabs.test.ts",
+            "./test/tool-events.test.ts",
+            "./test/tool-pill.test.ts"
+          ]
         }
       ]
     },

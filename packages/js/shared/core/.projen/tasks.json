@@ -102,7 +102,69 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "spawn": "test:unit"
+        },
+        {
+          "spawn": "test:integration"
+        },
+        {
+          "spawn": "test:smoke"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/log.smoke.test.ts",
+            "./test/poll.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/async-utils.test.ts",
+            "./test/brand-utils.test.ts",
+            "./test/databricks-address.test.ts",
+            "./test/environment-utils.test.ts",
+            "./test/execution.test.ts",
+            "./test/hash.test.ts",
+            "./test/json.test.ts",
+            "./test/object.test.ts",
+            "./test/options.test.ts",
+            "./test/pattern.test.ts",
+            "./test/string-utils.test.ts"
+          ]
         }
       ]
     },

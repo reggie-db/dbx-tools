@@ -102,10 +102,60 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/plugin.test.ts"
+          "spawn": "test:unit"
         },
         {
-          "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/plugin.test.ts"
+          "spawn": "test:integration"
+        },
+        {
+          "spawn": "test:smoke"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/plugin.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/gate-middleware.test.ts",
+            "./test/interceptor.test.ts",
+            "./test/signing-key.test.ts"
+          ]
         }
       ]
     },

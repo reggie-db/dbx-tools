@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import type { AuthClient } from "@dbx-tools/auth";
 
@@ -9,6 +10,18 @@ import {
 } from "../src/model-client.ts";
 
 const HOST = "https://workspace.example.com";
+const previousCatalogPath = process.env.DBX_MODEL_CATALOG_PATH;
+
+before(() => {
+  process.env.DBX_MODEL_CATALOG_PATH = fileURLToPath(
+    new URL("fixtures/model-catalog/catalog.json", import.meta.url),
+  );
+});
+
+after(() => {
+  if (previousCatalogPath === undefined) delete process.env.DBX_MODEL_CATALOG_PATH;
+  else process.env.DBX_MODEL_CATALOG_PATH = previousCatalogPath;
+});
 
 describe("ModelClient", () => {
   it("coalesces cached discovery and refreshes explicitly", async () => {
@@ -96,7 +109,7 @@ describe("ModelClient", () => {
     const client = createModelClientWithDatabricksClient(
       fakeClient(async () => ({
         endpoints: [
-          endpoint("databricks-gpt-5-4"),
+          endpoint("databricks-gpt-test"),
           endpoint("databricks-bge-large-en", "llm/v1/embeddings"),
         ],
       })),

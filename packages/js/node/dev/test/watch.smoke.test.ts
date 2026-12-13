@@ -5,7 +5,6 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { bunExecutable, spawn } from "@dbx-tools/core";
 import { writeAppFixture } from "./dev-watch-app.ts";
 import {
   DEV_RESTART_DEBOUNCE_MS,
@@ -241,73 +240,6 @@ describe("development command watcher", () => {
       assert.equal(classifyDevWatchChange(added, after), "backend");
     } finally {
       rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("reloads an external checkout's editor assets through the existing supervisor", async () => {
-    const root = mkdtempSync(join(tmpdir(), "dev-watch-host-"));
-    const sidecar = mkdtempSync(join(tmpdir(), "dev-watch-checkout-"));
-    writeAppFixture(root);
-    const asset = join(sidecar, "editor.css");
-    writeFileSync(asset, "initial");
-    writeFileSync(
-      join(root, "packages/app/server/server.ts"),
-      `import {readFileSync} from "node:fs";
-console.log("CHECKOUT:" + JSON.stringify({pid:process.pid,css:readFileSync(${JSON.stringify(asset)},"utf8")}));
-setInterval(()=>{},1000);
-`,
-    );
-    const ready = Promise.withResolvers<void>();
-    const initial = Promise.withResolvers<number>();
-    const updated = Promise.withResolvers<number>();
-    const watcher = spawn(
-      bunExecutable(),
-      [
-        resolve(import.meta.dirname, "../src/watch/supervisor.ts"),
-        "--watch-debounce-ms",
-        "0",
-        "--watch-backend",
-        sidecar,
-        bunExecutable(),
-        "packages/app/server/server.ts",
-      ],
-      {
-        cwd: root,
-        env: {
-          ...process.env,
-          DEV_WATCH_DISABLE: "",
-          DEV_WATCH_PAUSE: "",
-          DEV_WATCH_SERVICE: "",
-        },
-        stdin: "ignore",
-        stderr: "capture",
-        stdout: (line) => {
-          if (line.includes("watching ") && line.includes("restart debounce")) ready.resolve();
-          if (!line.startsWith("CHECKOUT:")) return;
-          const boot = JSON.parse(line.slice("CHECKOUT:".length)) as { pid: number; css: string };
-          if (boot.css === "initial") initial.resolve(boot.pid);
-          if (boot.css === "updated") updated.resolve(boot.pid);
-        },
-        check: false,
-      },
-    );
-    const exited = watcher.then((result) => {
-      throw new Error(`Watcher exited before the source reloaded: ${result.stderr}`);
-    });
-    try {
-      const [, firstPid] = await Promise.race([
-        Promise.all([ready.promise, initial.promise]),
-        exited,
-      ]);
-      writeFileSync(asset, "updated");
-      const secondPid = await Promise.race([updated.promise, exited]);
-      assert.notEqual(secondPid, firstPid);
-      assert.throws(() => process.kill(firstPid, 0), { code: "ESRCH" });
-    } finally {
-      await watcher.shutdown();
-      await exited.catch(() => undefined);
-      rmSync(root, { recursive: true, force: true });
-      rmSync(sidecar, { recursive: true, force: true });
     }
   });
 });

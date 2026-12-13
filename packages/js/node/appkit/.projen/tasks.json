@@ -102,10 +102,98 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/native-lifecycle.test.ts --path-ignore-patterns=test/plugin-registry.test.ts --path-ignore-patterns=test/debug-capture.test.ts --path-ignore-patterns=test/lakebase-credentials.test.ts --path-ignore-patterns=test/vite.test.ts"
+          "spawn": "test:unit"
         },
         {
-          "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/native-lifecycle.test.ts test/plugin-registry.test.ts test/debug-capture.test.ts test/lakebase-credentials.test.ts test/vite.test.ts"
+          "spawn": "test:integration"
+        },
+        {
+          "spawn": "test:smoke"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/module-load.smoke.test.ts",
+            "./test/provision.smoke.test.ts"
+          ]
+        },
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/lakebase-credentials.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/auto-configure.test.ts",
+            "./test/boot-trace.test.ts",
+            "./test/cache-storage.test.ts",
+            "./test/event-stream.test.ts",
+            "./test/files-cache.test.ts",
+            "./test/http.test.ts",
+            "./test/identity.test.ts",
+            "./test/interceptor.test.ts",
+            "./test/lakebase-resolver.test.ts",
+            "./test/openapi-tool.test.ts",
+            "./test/provision.test.ts",
+            "./test/request-tags.test.ts",
+            "./test/telemetry.test.ts",
+            "./test/tool-operations.test.ts",
+            "./test/tool-provider.test.ts",
+            "./test/toolkit-entries.test.ts",
+            "./test/workspace-client.test.ts"
+          ]
+        },
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/debug-capture.test.ts",
+            "test/native-lifecycle.test.ts",
+            "test/plugin-registry.test.ts",
+            "test/vite.test.ts"
+          ]
         }
       ]
     },

@@ -715,10 +715,23 @@ and hook deadlines.
 Use events, controlled promises, or fake clocks for ordering, cancellation, and
 expiry assertions; elapsed-time budgets belong in explicit smoke or performance
 tests. CI job limits remain the backstop for a stuck validation process.
-Live process/watcher tests with real readiness or debounce budgets use
-`.smoke.test.ts` filenames and belong to the integration tier, not the unit tier.
-Focused and changed selection read Vitest ownership from the generated task
-manifest rather than sending those files through Bun's test runner.
+Tests launching real processes, compilers, package managers, installers, or
+network listeners, calling external services, or depending on real clocks use
+`.smoke.test.ts` filenames and the separate `test:smoke` tier. Mocked clients,
+controlled promises, fixed clocks, and deterministic integrations do not require
+smoke classification. ESLint rejects direct process, listener, and real-clock
+primitives in non-smoke tests; reviewers must also check indirect library startup.
+Python uses the registered `smoke` marker for the same boundary.
+
+Focused and changed selection defaults to unit tests. Add `--tier smoke`,
+`--tier integration`, or `--tier all` to include another tier. An explicit test
+file selects only that file; a package name or directory selects its tier's tests,
+including colocated tests. These modes read Vitest ownership from the generated
+task manifest rather than sending those files through Bun's test runner.
+Package `test` remains a full package check; generated package `test:unit`,
+`test:integration`, and `test:smoke` tasks offer the same separation.
+Root `test`, `test:all`, and `build` retain smoke coverage, so using the fast unit
+lane does not silently weaken full validation or release checks.
 Generated test tasks set `NODE_ENV=test`, even when the calling shell uses
 production mode. Development and production build/deploy environments remain
 unchanged.
@@ -727,21 +740,26 @@ unchanged.
 report. A failing quality verdict returns a nonzero exit code; no local wrapper
 or separate interpretation of the report is required.
 
-| Task                      | What it does                                          |
-| ------------------------- | ----------------------------------------------------- |
-| `bun run build`           | synth, compile, and all validation lanes concurrently |
-| `bun run compile`         | one incremental workspace `tsc --build`               |
-| `bun run test`            | run all non-compile validation lanes concurrently     |
-| `bun run test:unit`       | run Bun and Vitest unit groups with serial quarantine |
-| `bun run format:check`    | check maintained files without rewriting them         |
-| `bun run sync`            | run one complete Projen synthesis                     |
-| `bun run sync -- --watch` | focused generation; synthesize when required          |
-| `bun run barrels`         | regenerate the read-only `index.ts` barrels           |
-| `bun run workspace:graph` | write package dependency and reverse-dependency data  |
-| `bun run ui:bundle-sizes` | report focused auth, email, and search bundle sizes   |
-| `bun run bump`            | increment `VERSION` and regenerate version surfaces   |
-| `bun run version:check`   | verify every generated version against `VERSION`      |
-| `bun run release`         | run the configured release transaction                |
+| Task                       | What it does                                          |
+| -------------------------- | ----------------------------------------------------- |
+| `bun run build`            | synth, compile, and all validation lanes concurrently |
+| `bun run compile`          | one incremental workspace `tsc --build`               |
+| `bun run test`             | run all non-compile validation lanes concurrently     |
+| `bun run test:unit`        | run Bun and Vitest unit groups with serial quarantine |
+| `bun run test:integration` | run deterministic integration tests                   |
+| `bun run test:smoke`       | run live process, clock, listener, and service checks |
+| `bun run test:all`         | run every test tier, including Python                 |
+| `bun run py:test:unit`     | run Python tests excluding the smoke marker           |
+| `bun run py:test:smoke`    | run Python smoke tests                                |
+| `bun run format:check`     | check maintained files without rewriting them         |
+| `bun run sync`             | run one complete Projen synthesis                     |
+| `bun run sync -- --watch`  | focused generation; synthesize when required          |
+| `bun run barrels`          | regenerate the read-only `index.ts` barrels           |
+| `bun run workspace:graph`  | write package dependency and reverse-dependency data  |
+| `bun run ui:bundle-sizes`  | report focused auth, email, and search bundle sizes   |
+| `bun run bump`             | increment `VERSION` and regenerate version surfaces   |
+| `bun run version:check`    | verify every generated version against `VERSION`      |
+| `bun run release`          | run the configured release transaction                |
 
 In this repository, `bun run docs:check-readme-policy` checks published package
 READMEs against the same policy used by documentation generation, without

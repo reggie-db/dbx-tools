@@ -553,6 +553,8 @@ export class DBXToolsPythonWorkspace extends Component {
           ini_options: {
             asyncio_mode: "auto",
             testpaths: testPaths,
+            markers: ["smoke: requires live processes, clocks, listeners, or external services"],
+            addopts: "--strict-markers",
           },
         },
         ruff: {
@@ -597,6 +599,15 @@ export class DBXToolsPythonWorkspace extends Component {
     });
     test.spawn(sync);
     test.exec("uv run --no-sync pytest");
+    for (const [tier, expression] of [
+      ["unit", "not smoke"],
+      ["smoke", "smoke"],
+    ] as const) {
+      const task = project.addTask(`py:test:${tier}`, {
+        description: `Run Python ${tier} tests without package synchronization`,
+      });
+      task.exec(`uv run --no-sync pytest -m "${expression}"`);
+    }
     const lint = project.addTask("py:lint", {
       exec: `uv run --no-sync ruff check ${lintPaths.join(" ")}`,
       description: "Lint Python workspace packages",
