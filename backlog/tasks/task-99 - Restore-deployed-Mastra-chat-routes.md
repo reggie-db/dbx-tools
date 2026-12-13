@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-13T22:08:35Z'
-updated_date: '2026-12-13T22:11:58Z'
+updated_date: '2026-12-13T22:23:16Z'
 labels:
   - appkit
   - mastra
@@ -54,4 +54,6 @@ Diagnosis from deployment 01f1f73c13471e12ae9af25014c0e261: setup:complete faile
 Moved @mastra/express into appkit-mastra catalogDeps so generated manifests and packed/vendored installs carry the required server adapter. Updated package policy coverage to distinguish it from optional feature runtimes and clarified the lazy root-module smoke test and server module documentation.
 
 Validation before release: focused package and module-load tests passed (3 tests), appkit-mastra TypeScript compile passed, full appkit-mastra unit lane passed previously (266 Bun and 7 Vitest tests), prepack passed, demo deploy tests passed (7), test-tier policy passed (4), workspace dependency policy passed (5), format:check passed, frozen install passed, lockfile policy passed, version:check passed, and git diff --check passed.
+
+First v0.11.63 release attempt stopped before commit, tag, publication, or deployment. The parallel full validation exposed one Ruff import-order issue in an existing Python smoke test and contention-sensitive failures in the live smoke lane. Ruff fixed the single blank-line/import-layout defect. A sequential smoke rerun progressed through the previously failing packed-consumer fixture and other process/external suites without reproducing those failures before the user interruption; the release retry will run the full validation sequentially.
 <!-- SECTION:NOTES:END -->
