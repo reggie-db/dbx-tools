@@ -5,10 +5,14 @@ import { z } from "zod";
 
 export const OpenCodeOptionsSchema = DatabricksOptionsSchema.pick({ configFile: true })
   .extend({
+    configFile: DatabricksOptionsSchema.shape.configFile.meta({
+      ...DatabricksOptionsSchema.shape.configFile.meta(),
+      flag: true,
+    }),
     profile: z
       .array(DatabricksOptionsSchema.shape.profile.unwrap())
       .optional()
-      .meta({ env: "DATABRICKS_CONFIG_PROFILE" })
+      .meta({ ...DatabricksOptionsSchema.shape.profile.meta(), flag: true })
       .describe("Databricks CLI profiles exposed as profile-scoped Databricks models."),
     standalone: z
       .boolean()

@@ -5,13 +5,10 @@
 export const PACKAGE_IDENTIFIER = "@dbx-tools/opencode";
 export const PACKAGE_VERSION = "0.11.64";
 export * as config from "./src/config.ts";
-export * as options from "./src/options.ts";
 export * as runtime from "./src/runtime.ts";
 export * as version from "./src/version.ts";
 export { MODEL_PROVIDER_PACKAGE, AI_DECIDE_PACKAGE, globalOpenCodeConfigPath, upsertOpenCodeConfig } from "./src/config.ts";
 export type { OpenCodePluginReferences, UpsertOpenCodeConfigOptions } from "./src/config.ts";
-export { OpenCodeOptionsSchema } from "./src/options.ts";
-export type { OpenCodeOptions, ResolvedOpenCodeOptions } from "./src/options.ts";
 export { OPENCODE_PACKAGE_NAME, runOpenCode, resolveOpenCodePluginReferences } from "./src/runtime.ts";
 export type { OpenCodeRuntimeDependencies, RunOpenCodeOptions } from "./src/runtime.ts";
 export { OPENCODE_VERSION } from "./src/version.ts";

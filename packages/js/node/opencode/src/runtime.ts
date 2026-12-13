@@ -11,7 +11,7 @@ import {
   upsertOpenCodeConfig,
   type OpenCodePluginReferences,
 } from "./config.ts";
-import type { ResolvedOpenCodeOptions } from "./options.ts";
+import type { ResolvedOpenCodeOptions } from "./options/schema.ts";
 import { OPENCODE_VERSION } from "./version.ts";
 
 /** Globally installed OpenCode CLI package. */

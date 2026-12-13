@@ -134,6 +134,7 @@
             "--isolate",
             "--timeout=0",
             "./test/bun.smoke.test.ts",
+            "./test/code-import.smoke.test.ts",
             "./test/lakebase-proxy-protocol.smoke.test.ts",
             "./test/lakebase-proxy-proxy.smoke.test.ts",
             "./test/tunnel-app.smoke.test.ts",

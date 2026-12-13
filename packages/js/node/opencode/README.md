@@ -31,3 +31,10 @@ Arguments after `--` pass to OpenCode unchanged. Standalone mode is the default.
 ```sh
 dbx code --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
 ```
+
+## Embed the launcher
+
+Import `OpenCodeOptionsSchema` from `@dbx-tools/opencode/options` to parse
+launcher options without loading installation or configuration code. Load
+`runOpenCode` from `@dbx-tools/opencode` when ready to launch. The launcher
+resolves plugin paths without importing either plugin's runtime.

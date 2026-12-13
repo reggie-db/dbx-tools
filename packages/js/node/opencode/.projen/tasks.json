@@ -141,6 +141,7 @@
             "--isolate",
             "--timeout=0",
             "./test/config.test.ts",
+            "./test/options.test.ts",
             "./test/runtime.test.ts"
           ]
         }

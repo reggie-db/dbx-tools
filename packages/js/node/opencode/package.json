@@ -44,6 +44,10 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./options": {
+        "types": "./lib/index.options.d.ts",
+        "default": "./lib/index.options.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -57,6 +61,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./options": "./index.options.ts",
     "./package.json": "./package.json"
   },
   "files": [

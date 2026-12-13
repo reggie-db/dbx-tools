@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
+import { databricksEnvironmentNames } from "@dbx-tools/shared-core";
 
 import { buildProgram as buildRootProgram } from "../src/cli.ts";
 import { buildProgram } from "../src/code/cli.ts";
@@ -13,13 +14,14 @@ describe("dbx code CLI", () => {
     assert.match(help, /native OpenCode/);
   });
 
-  it("installs the plugin with the CLI while keeping OpenCode lazy", async () => {
+  it("depends on the launcher owner without CLI-local JSONC or OpenCode runtimes", async () => {
     const manifest = JSON.parse(
       await readFile(new URL("../package.json", import.meta.url), "utf8"),
     ) as { dependencies?: Record<string, string> };
 
     assert.equal(manifest.dependencies?.["@dbx-tools/opencode"], "workspace:*");
     assert.equal(manifest.dependencies?.["@opencode/cli"], undefined);
+    assert.equal(manifest.dependencies?.["jsonc-parser"], undefined);
   });
 
   it("reuses shared profile and config-file options and forwards OpenCode arguments", async () => {
@@ -85,6 +87,46 @@ describe("dbx code CLI", () => {
       profile: ["PRIMARY", "SECOND"],
       standalone: true,
     });
+  });
+
+  it("reads the owning Databricks environment bindings when flags are absent", async () => {
+    const { profile, configFile } = databricksEnvironmentNames;
+    const previousProfile = process.env[profile];
+    const previousConfigFile = process.env[configFile];
+    const calls: Array<{ options: unknown }> = [];
+    try {
+      process.env[profile] = "ENVIRONMENT";
+      process.env[configFile] = "/config/environment";
+      await buildProgram("dbx code", {
+        async run(input) {
+          calls.push(input);
+          return 0;
+        },
+        setExitCode() {},
+      }).parseAsync(["--", "models"], { from: "user" });
+      assert.deepEqual(calls[0]?.options, {
+        profile: ["ENVIRONMENT"],
+        configFile: "/config/environment",
+        standalone: true,
+      });
+    } finally {
+      if (previousProfile === undefined) delete process.env[profile];
+      else process.env[profile] = previousProfile;
+      if (previousConfigFile === undefined) delete process.env[configFile];
+      else process.env[configFile] = previousConfigFile;
+    }
+  });
+
+  it("preserves cli-args normalization of blank profiles to an absent option", async () => {
+    const calls: Array<{ options: unknown }> = [];
+    await buildProgram("dbx code", {
+      async run(input) {
+        calls.push(input);
+        return 0;
+      },
+      setExitCode() {},
+    }).parseAsync(["--profile", " ", "--", "models"], { from: "user" });
+    assert.deepEqual(calls[0]?.options, { standalone: true });
   });
 
   it("forwards unknown native flags and preserves a nonzero exit status", async () => {

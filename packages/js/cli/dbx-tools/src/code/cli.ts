@@ -5,19 +5,18 @@
  */
 
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
+import type { runOpenCode } from "@dbx-tools/opencode";
+import { OpenCodeOptionsSchema } from "@dbx-tools/opencode/options";
 import { Command } from "commander";
-
-import { CodeCliOptionsSchema } from "./options.ts";
-import { runCode } from "./runtime.ts";
 
 /** Injectable launcher boundary for parser tests and embedding. */
 export interface CodeCliDependencies {
-  readonly run: typeof runCode;
+  readonly run: typeof runOpenCode;
   readonly setExitCode: (exitCode: number) => void;
 }
 
 const DEFAULT_DEPENDENCIES: CodeCliDependencies = {
-  run: runCode,
+  run: async (input) => (await import("@dbx-tools/opencode")).runOpenCode(input),
   setExitCode: (exitCode) => {
     process.exitCode = exitCode;
   },
@@ -40,13 +39,13 @@ export function buildProgram(
       .passThroughOptions()
       .allowExcessArguments()
       .showHelpAfterError(),
-    CodeCliOptionsSchema,
+    OpenCodeOptionsSchema,
   );
   program.action(async (codeArgs: string[]) => {
     const exitCode = await dependencies.run({
       cwd: process.cwd(),
       codeArgs,
-      options: parseArgs(program, CodeCliOptionsSchema),
+      options: parseArgs(program, OpenCodeOptionsSchema),
     });
     if (exitCode !== 0) dependencies.setExitCode(exitCode);
   });

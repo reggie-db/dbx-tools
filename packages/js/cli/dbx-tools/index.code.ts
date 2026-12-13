@@ -3,10 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as cli from "./src/code/cli.ts";
-export * as options from "./src/code/options.ts";
-export * as runtime from "./src/code/runtime.ts";
 export { buildProgram, runCli } from "./src/code/cli.ts";
 export type { CodeCliDependencies } from "./src/code/cli.ts";
-export { CodeCliOptionsSchema } from "./src/code/options.ts";
-export type { CodeCliOptions, ResolvedCodeCliOptions } from "./src/code/options.ts";
-export { runCode } from "./src/code/runtime.ts";
