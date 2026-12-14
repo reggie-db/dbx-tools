@@ -127,11 +127,10 @@ describe("Databricks OpenCode provider plugin", () => {
     assert.equal(provider.activation, "enabled");
     assert.equal(current[0], original);
     assert.equal(current[1], other);
-    assert.deepEqual(current.map(({ id }) => id), [
-      "primary/databricks-gpt-primary",
-      "configured-only",
-      "secondary/databricks-gpt-secondary",
-    ]);
+    assert.deepEqual(
+      current.map(({ id }) => id),
+      ["primary/databricks-gpt-primary", "configured-only", "secondary/databricks-gpt-secondary"],
+    );
     const event = {
       model: { providerID: Provider.ID.make("databricks"), id: original.id },
       headers: { authorization: "configured" },

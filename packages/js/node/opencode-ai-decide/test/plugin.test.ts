@@ -92,10 +92,7 @@ describe("OpenCode AI Decide plugin", () => {
     await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
     assert.deepEqual(
       selectWithAiDecide.mock.calls[1]?.[0].candidates.map(({ endpoint }) => endpoint.name),
-      [
-        "databricks/primary/databricks-gpt-test",
-        "databricks/primary/databricks-gpt-added",
-      ],
+      ["databricks/primary/databricks-gpt-test", "databricks/primary/databricks-gpt-added"],
     );
 
     await hooks.get("http.response")!({
