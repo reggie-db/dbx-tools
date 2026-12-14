@@ -5,12 +5,15 @@
 export const PACKAGE_IDENTIFIER = "@dbx-tools/opencode-model-provider";
 export const PACKAGE_VERSION = "0.11.67";
 export * as config from "./src/config.ts";
+export * as liveModels from "./src/live-models.ts";
 export * as plugin from "./src/plugin.ts";
 export * from "./src/plugin.ts";
 export * as registry from "./src/registry.ts";
 export * as transport from "./src/transport.ts";
 export { DatabricksProviderConfigSchema, resolveDatabricksProviderConfig, profileSlug, profileModelPrefixes, workspaceApiUrl } from "./src/config.ts";
 export type { DatabricksProviderConfig } from "./src/config.ts";
+export { registerLiveDatabricksRoutingModels, liveDatabricksRoutingModelIDs } from "./src/live-models.ts";
+export type { LiveDatabricksRoutingRegistration } from "./src/live-models.ts";
 export { DATABRICKS_PROVIDER_PREFIX, DATABRICKS_RESPONSES_DRIVER, databricksProviderModels } from "./src/registry.ts";
 export type { DatabricksProviderModel } from "./src/registry.ts";
 export { validateResponsesRequest } from "./src/transport.ts";

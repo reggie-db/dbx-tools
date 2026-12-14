@@ -22,14 +22,14 @@ export interface CodeSelector {
 export const CODE_SELECTORS = [
   {
     id: "auto",
-    name: "Auto",
+    name: "AI Decide - Auto",
     setting: "AI Decide",
     description: "Chooses the right model, reasoning effort, and route for each expedition.",
     objective: "automatic",
   },
   {
     id: "prophet",
-    name: "Prophet",
+    name: "AI Decide - Prophet",
     setting: "Maximum",
     description:
       "High-council reasoning for the hardest missions, prioritizing quality over speed and cost.",
@@ -37,21 +37,21 @@ export const CODE_SELECTORS = [
   },
   {
     id: "elite",
-    name: "Elite",
+    name: "AI Decide - Elite",
     setting: "Advanced",
     description: "Battle-proven coding for complex implementation, architecture, and review.",
     objective: "advanced",
   },
   {
     id: "jackal",
-    name: "Jackal",
+    name: "AI Decide - Jackal",
     setting: "Fast",
     description: "A quick, sharp scout for focused questions, searches, and small changes.",
     objective: "fast",
   },
   {
     id: "grunt",
-    name: "Grunt",
+    name: "AI Decide - Grunt",
     setting: "Economy",
     description: "Low-cost frontline support for simple, repetitive, and routine tasks.",
     objective: "economy",

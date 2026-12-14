@@ -7,7 +7,7 @@ import { z } from "zod";
 
 export const AiDecideRoutingModeSchema = z
   .enum(["adaptive", "turn", "session", "step"])
-  .default("adaptive")
+  .default("turn")
   .meta({ env: "DATABRICKS_ROUTING_MODE" })
   .describe("How often primary OpenCode requests reconsider their model.");
 

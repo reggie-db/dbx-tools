@@ -25,6 +25,39 @@ export const CodeAffinitySchema = z
 
 export type CodeAffinity = z.infer<typeof CodeAffinitySchema>;
 
+/** Metadata key used on durable native OpenCode session events. */
+export const CODE_SELECTION_METADATA_KEY = "dbx-tools.ai-decide.selection";
+
+/** Durable selection details available to native OpenCode clients. */
+export const CodeSelectionSchema = z
+  .object({
+    kind: z.literal("ai-decide.model-selected").describe("Selection record discriminator."),
+    text: z.string().min(1).describe("Human-readable selection summary for native clients."),
+    selector: z
+      .object({
+        id: z.string().min(1).describe("Public OpenCode selector model identifier."),
+        name: z.string().min(1).describe("Human-readable selector display name."),
+        objective: z.string().min(1).describe("AI Decide optimization objective."),
+      })
+      .strict()
+      .describe("Requested AI Decide selector."),
+    turn: z.string().min(1).describe("User-turn identity at the decision boundary."),
+    model: z
+      .object({
+        providerID: z.string().min(1).describe("Resolved OpenCode provider identifier."),
+        id: z.string().min(1).describe("Resolved OpenCode model identifier."),
+        name: z.string().min(1).describe("Resolved model display name."),
+        variant: z.string().min(1).optional().describe("Resolved reasoning variant."),
+      })
+      .strict()
+      .describe("Concrete model selected for the turn."),
+    observation: AiDecideObservationSchema.optional().describe("AI Decide routing observation."),
+  })
+  .strict()
+  .describe("Durable per-turn AI Decide model selection.");
+
+export type CodeSelection = z.infer<typeof CodeSelectionSchema>;
+
 /** Decide whether one primary request can reuse its real-model affinity. */
 export function reuseAffinity(
   affinity: CodeAffinity | undefined,

@@ -6,6 +6,7 @@ import {
   selectWithAiDecide,
   type AiDecideCandidate,
 } from "@dbx-tools/model";
+import { liveDatabricksRoutingModelIDs } from "@dbx-tools/opencode-model-provider/api";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin, Provider } from "@opencode/plugin";
 
@@ -13,17 +14,29 @@ import { resolveOpenCodeAiDecideConfig } from "./config.ts";
 import { openCodeSessionRoutingMessages } from "./messages.ts";
 import {
   CodeAffinitySchema,
+  CODE_SELECTION_METADATA_KEY,
+  CodeSelectionSchema,
   reuseAffinity,
   routingTurn,
   selectorObjective,
   type CodeAffinity,
 } from "./routing.ts";
-import { CODE_PROVIDER_ID, CODE_SELECTORS, codeSelector } from "./selectors.ts";
+import { CODE_PROVIDER_ID, CODE_SELECTORS, codeSelector, type CodeSelector } from "./selectors.ts";
 
 const PROVIDER_ID = CODE_PROVIDER_ID;
 const AFFINITY_PREFIX = "affinity/";
 
 type RegisteredModel = Awaited<ReturnType<Plugin.Context["model"]["list"]>>["data"][number];
+
+interface ModelEligibility {
+  readonly id: string;
+  readonly providerID: string;
+  readonly enabled: boolean;
+  readonly status: string;
+  readonly capabilities: {
+    readonly tools: boolean;
+  };
+}
 
 /** Native AI Decide selector plugin. */
 const openCodeAiDecidePlugin = Plugin.define({
@@ -43,7 +56,7 @@ const openCodeAiDecidePlugin = Plugin.define({
     registrations.push(
       await ctx.provider.transform((editor) => {
         const record = editor.get(PROVIDER_ID);
-        const real = record ? [...record.models.values()].filter(isRealDatabricksModel) : [];
+        const real = record ? eligibleDatabricksModels(ctx, [...record.models.values()]) : [];
         const template = real[0];
         if (!template) return;
         const context = Math.min(...real.map(({ limit }) => limit.context));
@@ -54,7 +67,7 @@ const openCodeAiDecidePlugin = Plugin.define({
             id: Model.ID.make(selector.id),
             modelID: Model.ID.make(selector.id),
             providerID: Provider.ID.make(PROVIDER_ID),
-            name: `${selector.name} · ${selector.setting}`,
+            name: selector.name,
             variants: [],
             cost: [],
             limit: { context, output },
@@ -71,7 +84,7 @@ const openCodeAiDecidePlugin = Plugin.define({
         const messages = await ctx.session.context({ sessionID: event.sessionID });
         const turn = routingTurn(messages);
         const affinity = await readAffinity(ctx, event.sessionID);
-        const real = (await ctx.model.list()).data.filter(isRealDatabricksModel);
+        const real = eligibleDatabricksModels(ctx, (await ctx.model.list()).data);
         const available = new Set(real.map(modelKey));
         if (event.kind !== "primary") {
           const auxiliary = real[0];
@@ -126,6 +139,11 @@ const openCodeAiDecidePlugin = Plugin.define({
             target.id,
             selected.reasoningEffort,
           );
+          const resolved = real.find((model) => modelKey(model) === selected.model);
+          if (!resolved) {
+            throw new Error("AI Decide selected a model outside the current OpenCode registry.");
+          }
+          await publishSelectionMetadata(ctx, event.sessionID, selector, selected, resolved);
         } finally {
           if (pending.get(key) === task) pending.delete(key);
         }
@@ -207,12 +225,63 @@ async function selectAffinity(
   };
 }
 
-function isRealDatabricksModel(model: Model.Info | RegisteredModel): boolean {
+async function publishSelectionMetadata(
+  ctx: Plugin.Context,
+  sessionID: string,
+  selector: CodeSelector,
+  selection: CodeAffinity,
+  model: RegisteredModel,
+): Promise<void> {
+  const metadata = selectionMetadata(selector, selection, model);
+  await ctx.session
+    .update({
+      sessionID,
+      metadata: { [CODE_SELECTION_METADATA_KEY]: metadata },
+    })
+    .catch(() => undefined);
+}
+
+function selectionMetadata(
+  selector: CodeSelector,
+  selection: CodeAffinity,
+  model: RegisteredModel,
+) {
+  const variant = selection.reasoningEffort ? ` (${selection.reasoningEffort})` : "";
+  return CodeSelectionSchema.parse({
+    kind: "ai-decide.model-selected",
+    text: `${selector.name} selected ${model.name}${variant}.`,
+    selector: {
+      id: selector.id,
+      name: selector.name,
+      objective: selector.objective,
+    },
+    turn: selection.turn,
+    model: {
+      providerID: model.providerID,
+      id: model.id,
+      name: model.name,
+      ...(selection.reasoningEffort ? { variant: selection.reasoningEffort } : {}),
+    },
+    ...(selection.observation ? { observation: selection.observation } : {}),
+  });
+}
+
+function isRealDatabricksModel(model: ModelEligibility): boolean {
   return (
     isRealDatabricksRef(model) &&
     model.enabled &&
     model.status === "active" &&
     model.capabilities.tools
+  );
+}
+
+function eligibleDatabricksModels<T extends ModelEligibility>(
+  ctx: Pick<Plugin.Context, "location">,
+  models: readonly T[],
+): T[] {
+  const live = liveDatabricksRoutingModelIDs(ctx.location);
+  return models.filter(
+    (model) => isRealDatabricksModel(model) && (live === undefined || live.has(model.id)),
   );
 }
 

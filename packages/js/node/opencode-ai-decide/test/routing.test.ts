@@ -4,11 +4,14 @@ import { describe, it } from "node:test";
 import type { OpenCodeStoredMessage } from "../src/messages.ts";
 import {
   CodeAffinitySchema,
+  CODE_SELECTION_METADATA_KEY,
+  CodeSelectionSchema,
   reuseAffinity,
   routingTurn,
   selectorObjective,
   type CodeAffinity,
 } from "../src/routing.ts";
+import { CODE_SELECTORS } from "../src/selectors.ts";
 
 const affinity: CodeAffinity = {
   selector: "auto",
@@ -18,6 +21,57 @@ const affinity: CodeAffinity = {
 };
 
 describe("OpenCode routing affinity", () => {
+  it("uses normalized display names without changing public selector IDs", () => {
+    assert.deepEqual(
+      CODE_SELECTORS.map(({ id, name }) => ({ id, name })),
+      [
+        { id: "auto", name: "AI Decide - Auto" },
+        { id: "prophet", name: "AI Decide - Prophet" },
+        { id: "elite", name: "AI Decide - Elite" },
+        { id: "jackal", name: "AI Decide - Jackal" },
+        { id: "grunt", name: "AI Decide - Grunt" },
+      ],
+    );
+  });
+
+  it("owns the durable native-client selection metadata contract", () => {
+    assert.equal(CODE_SELECTION_METADATA_KEY, "dbx-tools.ai-decide.selection");
+    assert.deepEqual(
+      CodeSelectionSchema.parse({
+        kind: "ai-decide.model-selected",
+        text: "AI Decide - Auto selected GPT Test (high).",
+        selector: {
+          id: "auto",
+          name: "AI Decide - Auto",
+          objective: "automatic",
+        },
+        turn: "user-1",
+        model: {
+          providerID: "databricks",
+          id: "primary/databricks-gpt-test",
+          name: "GPT Test",
+          variant: "high",
+        },
+      }),
+      {
+        kind: "ai-decide.model-selected",
+        text: "AI Decide - Auto selected GPT Test (high).",
+        selector: {
+          id: "auto",
+          name: "AI Decide - Auto",
+          objective: "automatic",
+        },
+        turn: "user-1",
+        model: {
+          providerID: "databricks",
+          id: "primary/databricks-gpt-test",
+          name: "GPT Test",
+          variant: "high",
+        },
+      },
+    );
+  });
+
   it("validates persisted affinity with the shared decision and effort contracts", () => {
     const stored = {
       ...affinity,

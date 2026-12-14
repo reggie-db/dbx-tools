@@ -4,6 +4,10 @@ import { describe, it } from "node:test";
 import { resolveOpenCodeAiDecideConfig } from "../src/config.ts";
 
 describe("OpenCode AI Decide profile configuration", () => {
+  it("routes once per user turn by default", () => {
+    assert.equal(resolveOpenCodeAiDecideConfig({}).routingMode, "turn");
+  });
+
   it("does not promote ambient host and token to explicit profile overrides", () => {
     const host = process.env.DATABRICKS_HOST;
     const token = process.env.DATABRICKS_TOKEN;

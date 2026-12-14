@@ -9,6 +9,7 @@ import {
   resolveDatabricksProviderConfig,
   workspaceApiUrl,
 } from "./config.ts";
+import { registerLiveDatabricksRoutingModels } from "./live-models.ts";
 import {
   DATABRICKS_PROVIDER_PREFIX,
   databricksProviderModels,
@@ -31,6 +32,7 @@ const databricksModelProviderPlugin = Plugin.define({
     const prefixes = profileModelPrefixes(profiles);
     const runtimes: ProviderRuntime[] = [];
     const discoveredModels = new Set<string>();
+    const liveModels = registerLiveDatabricksRoutingModels(ctx.location);
     const clients: Array<{ close(): Promise<void> }> = [];
     const registrations: Array<{ dispose(): Promise<void> }> = [];
 
@@ -88,6 +90,13 @@ const databricksModelProviderPlugin = Plugin.define({
           const additions = runtimes.flatMap(({ models }) =>
             models.map(({ info }) => info).filter(({ id }) => !reserved.has(id)),
           );
+          liveModels.replace(
+            runtimes.flatMap(({ models }) =>
+              models
+                .filter(({ endpoint }) => endpoint.catalog?.capabilities.apply_patch === true)
+                .map(({ info }) => info.id),
+            ),
+          );
           discoveredModels.clear();
           for (const model of additions) discoveredModels.add(model.id);
           editor.update(DATABRICKS_PROVIDER_PREFIX, (provider) => {
@@ -139,11 +148,13 @@ const databricksModelProviderPlugin = Plugin.define({
     } catch (error) {
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
       await Promise.allSettled(clients.map(({ close }) => close()));
+      liveModels.dispose();
       throw error;
     }
     return async () => {
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
       await Promise.allSettled(clients.map(({ close }) => close()));
+      liveModels.dispose();
     };
   },
 });

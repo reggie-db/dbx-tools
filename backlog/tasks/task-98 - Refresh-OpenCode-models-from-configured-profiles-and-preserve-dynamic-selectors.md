@@ -3,11 +3,11 @@ id: TASK-98
 title: >-
   Refresh OpenCode models from configured profiles and preserve dynamic
   selectors
-status: Done
+status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T18:13:04Z'
+updated_date: '2026-12-14T19:07:48Z'
 labels:
   - opencode
 dependencies: []
@@ -28,6 +28,8 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 - [x] #2 AI Decide reads eligible candidates dynamically from the active OpenCode registry, including additions, removals, and profile-scoped duplicates.
 - [x] #3 All five selectors are registered together first without renaming public IDs; native CLI or UI ordering constraints are verified and reported.
 - [x] #4 Deterministic regressions and the real two-profile model listing are validated; changes are committed and pushed without releasing.
+- [x] #5 AI Decide defaults to one model decision per user turn and publishes a durable structured native OpenCode session metadata event that clients can read without creating another assistant step.
+- [x] #6 All five selector display names use the normalized AI Decide - Auto, Prophet, Elite, Jackal, and Grunt format without changing public model IDs.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -40,11 +42,12 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. Preserve auth ownership: do not elevate ambient host/token to explicit plugin auth overrides; retain explicit plugin overrides.
-2. Add profile-discovered definitions without overwriting existing native public IDs; preserve native config overlays and transport for retained models.
-3. Keep selector candidate lookup dynamic and add deterministic tests for registry changes, disabled models, profile-scoped duplicates, and precedence.
-4. Verify native configuration precedence and real two-profile listing; document native lexical CLI ordering rather than patching it. Validate focused source/test compiles and docs, then commit/push without release.
-5. Normalize catalog-supplied upstream modelID values with the existing modelServiceName policy in the provider transform, before native explicit overrides. Preserve catalog bodies, modes and variants. Remove the generated alias list; do not infer Fast from public ID suffixes or keep endpoint-specific rules. Verify refreshed entries and the native registration path.
+1. Preserve configured/native Databricks entries and merge every explicitly configured profile without promoting ambient workspace credentials.
+2. Publish the model-provider plugin's live catalog-derived coding eligibility for the current OpenCode location and restrict AI Decide candidates to that set without model or endpoint allowlists.
+3. Keep fixed-model selection unchanged and route selectors once per user turn by default, while preserving explicit session and step modes.
+4. Publish each new selection through native durable OpenCode session metadata with readable text and structured selector, turn, model, variant, and routing observation data. Do not create synthetic messages or client-specific integration.
+5. Normalize all five selector display names to AI Decide - Auto, Prophet, Elite, Jackal, and Grunt while retaining public IDs.
+6. Validate focused packages, the global plugin setup from the repository and another directory, multi-turn response counts, durable metadata, formatting, lint, docs links, and lockfile integrity; commit and push without releasing.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -67,12 +70,20 @@ December 14, 2026 released-runtime verification: the configured global Bun manif
 The gpt-sol 404 was transient stale runtime/catalog state: after refresh, both the virtual alias and concrete databricks-gpt-6-1-sol probes succeeded. No token permission change was required; a permission failure would need separate 401/403 evidence.
 
 Model identity normalization remains catalog-driven: the provider derives the upstream service through modelServiceName from each native catalog modelID on every registry refresh, preserves the catalog request body, and applies explicit native overrides afterward. There is no DeepSeek/Fast endpoint allowlist or public-ID suffix inference. OpenCode 2.4.5 also exposes requested session selection through session.model.selected and the resolved per-step provider/model/variant through session.step.started and assistant message metadata. A future Paseo consumer can show requested Auto separately from the resolved target without a dbx-tools lookup table; that consumer integration is outside this repository change.
+
+December 14, 2026 regression after closeout: a new Paseo databricks/auto session at 1:14 PM selected databricks/system.ai.gpt-6-2-sol#low. OpenCode persisted a 404 ENDPOINT_NOT_FOUND for that resolved model. The model is one of 83 retained native catalog entries but is absent from both live profile-scoped discovery sets, so restarting alone cannot make it eligible. Reopened the task to make AI Decide consume the model-provider plugin live-discovery set rather than every active native catalog entry.
+
+December 14, 2026 scope extension: user requested per-turn routing by default, a native durable selection record readable by Paseo, and consistent `AI Decide - <Selector>` display names. Public IDs remain unchanged.
+
+December 14, 2026 native metadata verification: removed the synthetic-message approach after live OpenCode proved that even a queued non-resuming synthetic message could start another assistant step. The final implementation calls native session.update, which emits durable session.metadata.updated data under dbx-tools.ai-decide.selection. A two-turn archived global OpenCode session produced exactly two user messages and two assistant messages; metadata updated to the latest user-turn ID and contained readable text, the resolved profile-scoped GPT-5.1 model, reasoning variant, and AI Decide observation. A separate plain opencode Auto run from /private/tmp also produced exactly one assistant response and the native selection metadata. The worktree and /private/tmp model listings were identical at 37 entries and included all five unchanged selector IDs. No Paseo-specific implementation or documentation was added; disabling Enhance Timeline only changes client-side presentation of native events.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-OpenCode now preserves configured native Databricks models, adds profile-scoped discoveries for every selected profile, and resolves AI Decide candidates dynamically from the active registry. Native catalog modelID values drive upstream service aliases through the shared modelServiceName policy; catalog bodies and variants remain intact, and explicit configured overrides retain precedence.
+OpenCode now preserves configured/native Databricks models while adding profile-scoped discoveries, and AI Decide only routes to models the provider plugin confirmed from live catalog discovery. Eligibility is catalog-derived; there are no model or endpoint allowlists, and explicit configured entries retain precedence.
 
-Validation passed for both affected packages: 19 focused unit tests and both TypeScript compiles. Live Paseo discovery returned 155 models: 83 retained native entries, 38 E2-scoped entries, 29 FEVM-scoped entries, and all five selectors. Release 0.11.67 is installed without the temporary override. A fresh Paseo OpenCode agent using databricks/databricks-deepseek-v4-1-flash-1017-fast returned PASEO_OPENCODE_01167_OK. The earlier gpt-sol chain 404 cleared after refresh and did not require a token permission change. OpenCode emits resolved per-step model metadata that a future Paseo consumer can display; no Paseo UI change is part of this repository task.
+AI Decide routes once per user turn by default and publishes each new resolution through native durable OpenCode session metadata under `dbx-tools.ai-decide.selection`. The payload includes readable text, selector, user-turn ID, resolved provider/model/display name/variant, and the routing observation. It does not create a synthetic message or another assistant step. Selector display names are normalized to `AI Decide - Auto`, `Prophet`, `Elite`, `Jackal`, and `Grunt`; public IDs are unchanged.
+
+Focused validation passed: 22 unit tests across the provider and selector packages, both package compiles, both test TypeScript projects, targeted ESLint and Prettier, docs link validation, lockfile validation, and a frozen Bun install. Plain global `opencode models` returned identical 37-model catalogs from the worktree and `/private/tmp`. A two-turn Auto session produced exactly two assistant responses and updated durable selection metadata to the second user turn; a separate Auto run from `/private/tmp` produced one response and the same metadata. The global OpenCode service was restarted for verification only. No release was run.
 <!-- SECTION:FINAL_SUMMARY:END -->

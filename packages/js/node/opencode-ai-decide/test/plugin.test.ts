@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 
 import * as authModule from "@dbx-tools/auth";
 import * as modelModule from "@dbx-tools/model";
+import { registerLiveDatabricksRoutingModels } from "@dbx-tools/opencode-model-provider/api";
 import { Model, Provider } from "@opencode/plugin";
 import type { Plugin } from "@opencode/plugin";
+
+import { CODE_SELECTION_METADATA_KEY } from "../src/routing.ts";
 
 const createAuthClient = mock<typeof authModule.createAuthClient>();
 const selectWithAiDecide = mock<typeof modelModule.selectWithAiDecide>();
@@ -13,6 +16,10 @@ mock.module("@dbx-tools/auth", () => ({ ...authModule, createAuthClient }));
 mock.module("@dbx-tools/model", () => ({ ...modelModule, selectWithAiDecide }));
 
 const { default: plugin } = await import("../src/plugin.ts");
+const location = {
+  directory: "/workspace",
+  project: { id: "project", directory: "/workspace", canonical: "/workspace" },
+} as unknown as Plugin.Context["location"];
 
 describe("OpenCode AI Decide plugin", () => {
   beforeEach(() => {
@@ -36,11 +43,16 @@ describe("OpenCode AI Decide plugin", () => {
     const models = [
       realModel("databricks", "primary/databricks-gpt-test"),
       realModel("databricks", "secondary/databricks-claude-test"),
+      realModel("databricks", "system.ai.gpt-6-2-sol"),
     ];
+    const live = registerLiveDatabricksRoutingModels(location);
+    live.replace(models.slice(0, 2).map(({ id }) => id));
     const hooks = new Map<string, (event: never) => Promise<void>>();
     const storage = new Map<string, unknown>();
+    const updates: Array<Record<string, unknown>> = [];
     let messages = [user("u1", "Implement this.")];
     const context = {
+      location,
       options: { profiles: ["PRIMARY", "SECONDARY"] },
       provider: {
         transform: async (transform: (editor: unknown) => void) => {
@@ -56,6 +68,9 @@ describe("OpenCode AI Decide plugin", () => {
         hook: async (name: string, hook: (event: never) => Promise<void>) => {
           hooks.set(name, hook);
           return registration();
+        },
+        update: async (input: Record<string, unknown>) => {
+          updates.push(input);
         },
       },
       storage: {
@@ -73,6 +88,33 @@ describe("OpenCode AI Decide plugin", () => {
     await hooks.get("experimental.model.resolve")!(first as never);
     assert.equal(first.model.providerID, "databricks");
     assert.equal(first.model.id, "primary/databricks-gpt-test");
+    assert.deepEqual(updates[0], {
+      sessionID: "session",
+      metadata: {
+        [CODE_SELECTION_METADATA_KEY]: {
+          kind: "ai-decide.model-selected",
+          text: "AI Decide - Auto selected primary/databricks-gpt-test.",
+          selector: {
+            id: "auto",
+            name: "AI Decide - Auto",
+            objective: "automatic",
+          },
+          turn: "u1",
+          model: {
+            providerID: "databricks",
+            id: "primary/databricks-gpt-test",
+            name: "primary/databricks-gpt-test",
+          },
+          observation: {
+            selectedModel: "databricks/primary/databricks-gpt-test",
+            objective: "automatic",
+            route: "databricks/primary/databricks-gpt-test",
+            preparationMs: 1,
+            routerMs: 1,
+          },
+        },
+      },
+    });
     assert.deepEqual(
       selectWithAiDecide.mock.calls[0]?.[0].candidates.map(({ endpoint, route }) => [
         endpoint.name,
@@ -87,9 +129,15 @@ describe("OpenCode AI Decide plugin", () => {
       ],
     );
     models.push(realModel("databricks", "primary/databricks-gpt-added"));
+    live.replace([
+      "primary/databricks-gpt-test",
+      "secondary/databricks-claude-test",
+      "primary/databricks-gpt-added",
+    ]);
     models[6] = { ...models[6]!, enabled: false };
     messages = [user("u1", "Implement this."), user("u2", "Use the new model.")];
     await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+    assert.equal(updates.length, 2);
     assert.deepEqual(
       selectWithAiDecide.mock.calls[1]?.[0].candidates.map(({ endpoint }) => endpoint.name),
       ["databricks/primary/databricks-gpt-test", "databricks/primary/databricks-gpt-added"],
@@ -105,11 +153,13 @@ describe("OpenCode AI Decide plugin", () => {
       user("u3", "Try again."),
     ];
     await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+    assert.equal(updates.length, 3);
     assert.equal(
       selectWithAiDecide.mock.calls[2]?.[0].candidates[0]?.recentActivity?.httpStatusCounts["429"],
       1,
     );
     await cleanup?.();
+    live.dispose();
   });
 });
 

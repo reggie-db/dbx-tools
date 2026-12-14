@@ -14,6 +14,11 @@ const createModelClient = mock<typeof modelModule.createModelClient>();
 mock.module("@dbx-tools/auth", () => ({ ...authModule, createAuthClient }));
 mock.module("@dbx-tools/model", () => ({ ...modelModule, createModelClient }));
 const { default: plugin } = await import("../src/plugin.ts");
+const { liveDatabricksRoutingModelIDs } = await import("../src/live-models.ts");
+const location = {
+  directory: "/workspace",
+  project: { id: "project", directory: "/workspace", canonical: "/workspace" },
+} as unknown as Plugin.Context["location"];
 
 describe("Databricks OpenCode provider plugin", () => {
   beforeEach(() => {
@@ -27,12 +32,14 @@ describe("Databricks OpenCode provider plugin", () => {
     createAuthClient.mockImplementation(async ({ profile } = {}) =>
       profile === "SECONDARY" ? secondary : primary,
     );
-    createModelClient.mockImplementation(async ({ authClient } = {}) =>
-      modelClient((authClient as AuthClient).profile ?? "default"),
-    );
+    createModelClient.mockImplementation(async ({ authClient } = {}) => {
+      const profile = ((authClient as AuthClient).profile ?? "default").toLowerCase();
+      return modelClient(profile, [endpoint(profile), endpoint(`${profile}-no-patch`, false)]);
+    });
     const hooks = new Map<string, (event: never) => Promise<void>>();
     const models: Model.Info[] = [];
     const context = {
+      location,
       options: { profiles: ["PRIMARY", "SECONDARY"] },
       provider: {
         transform: async (transform: (editor: unknown) => void) => {
@@ -53,8 +60,14 @@ describe("Databricks OpenCode provider plugin", () => {
       models.map(({ providerID, id }) => `${providerID}/${id}`),
       [
         "databricks/primary/databricks-gpt-primary",
+        "databricks/primary/databricks-gpt-primary-no-patch",
         "databricks/secondary/databricks-gpt-secondary",
+        "databricks/secondary/databricks-gpt-secondary-no-patch",
       ],
+    );
+    assert.deepEqual(
+      [...liveDatabricksRoutingModelIDs(location)!],
+      ["primary/databricks-gpt-primary", "secondary/databricks-gpt-secondary"],
     );
     const ref = {
       providerID: Provider.ID.make("databricks"),
@@ -77,6 +90,7 @@ describe("Databricks OpenCode provider plugin", () => {
     await hooks.get("http.request")!({ model: ref, request } as never);
     assert.equal(request.headers.get("authorization"), "Bearer secondary");
     await cleanup?.();
+    assert.equal(liveDatabricksRoutingModelIDs(location), undefined);
   });
 
   it("keeps configured models and their transport when a discovered model has the same ID", async () => {
@@ -103,6 +117,7 @@ describe("Databricks OpenCode provider plugin", () => {
       modelClient((authClient as AuthClient).profile ?? "default"),
     );
     const context = {
+      location,
       options: { profiles: ["PRIMARY", "SECONDARY"] },
       provider: {
         transform: async (transform: (editor: unknown) => void) => {
@@ -177,6 +192,7 @@ describe("Databricks OpenCode provider plugin", () => {
       return registration();
     };
     const cleanup = await plugin.setup({
+      location,
       options: { profiles: ["PRIMARY"] },
       provider: { transform },
       session: { hook: async () => registration() },
@@ -213,14 +229,17 @@ function auth(profile: string, host: string, authorization: string): AuthClient 
   } as unknown as AuthClient;
 }
 
-function modelClient(profile: string): ModelClient {
+function modelClient(
+  profile: string,
+  endpoints: readonly ServingEndpointSummary[] = [endpoint(profile.toLowerCase())],
+): ModelClient {
   return {
-    listModels: async () => [endpoint(profile.toLowerCase())],
+    listModels: async () => endpoints,
     close: async () => {},
   } as unknown as ModelClient;
 }
 
-function endpoint(name: string): ServingEndpointSummary {
+function endpoint(name: string, applyPatch = true): ServingEndpointSummary {
   return {
     name: `databricks-gpt-${name}`,
     displayName: `GPT ${name}`,
@@ -237,7 +256,12 @@ function endpoint(name: string): ServingEndpointSummary {
       status: "active",
       aliases: [`system.ai.gpt-${name}`],
       modalities: { input: ["text"], output: ["text"] },
-      capabilities: { tools: true, streaming: true, structured_output: true },
+      capabilities: {
+        tools: true,
+        streaming: true,
+        structured_output: true,
+        apply_patch: applyPatch,
+      },
       limits: { context: 128_000, output: 16_000 },
       price: {},
       rankings: [],
