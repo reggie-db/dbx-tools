@@ -421,6 +421,441 @@ Register `@dbx-tools/appkit-memory` as a sibling plugin and request
 `recall_memory` tools. The memory plugin selects Databricks managed memory or
 Graphiti. Mastra storage and PgVector memory remain independently configured.
 
+## Model selection
+
+`model.buildModel()` adapts the generic resolver from
+[@dbx-tools/model](../packages/js/node/model) to Mastra, then constructs a request-scoped
+Vercel AI SDK ProviderV4 model through
+[@dbx-tools/model-protocol](../packages/js/node/model-protocol). It resolves the model per
+request, so OBO identity and request-specific overrides stay isolated.
+
+Model priority is:
+
+1. Request override (`X-Mastra-Model`, `?model=`, body `model` / `modelId`).
+1. Per-agent `model`.
+1. Plugin `defaultModel`.
+1. `DATABRICKS_SERVING_ENDPOINT_NAME`.
+1. Highest-ranked available GPT from the live workspace catalogue,
+   then the highest-ranked live chat model when no GPT is deployed.
+
+The unconfigured default is live-only and fails clearly when the workspace has
+no usable endpoint. Static fallback ids remain available for explicitly
+configured classes or fallback policy, but are never advertised as an available
+automatic default without a catalogue match.
+
+```ts
+mastra({
+  agents: analyst,
+  defaultModel: "claude sonnet",
+  modelFuzzyMatch: true,
+  modelOverride: true,
+});
+```
+
+Use `serving.extractModelOverride()` and `serving.resolveServingConfig()` when
+building custom routes that should behave like the plugin's `/models` and stream
+routes.
+
+The Chat provider uses a provider-local fetch from
+`@dbx-tools/model-protocol`. Mastra does not patch `globalThis.fetch`. The
+shared fetch repairs provider-specific wire requirements for both
+`fetch(url, { body })` and `fetch(new Request(...))`. In particular,
+Databricks-hosted GPT 5.6 Chat Completions with function tools receives
+`reasoning_effort: "none"` even when a caller default selected another effort.
+Other Chat models receive no synthesized effort, while an explicit supported
+caller value is preserved. Responses-only models such as GPT Astra use the
+native Responses provider. Claude reasoning replay and Gemini/Claude structured
+response content continue through the same shared sanitizer.
+
+Chat routes emit provider reasoning parts to the AI SDK UI stream by default.
+Responses models request `reasoning.summary: "auto"`; Chat models retain their
+native reasoning behavior. Set `sendReasoning: false` on `mastra(...)` to omit
+the Responses summary request and suppress reasoning parts from the UI stream.
+
+Every completed agent turn also emits a persisted `data-model-usage` part
+through Mastra's native `onFinish` writer. Its validated payload contains the
+concrete endpoint, selection policy, cumulative token usage, and an estimated
+USD cost when the selected catalogue entry publishes a blended cost rate. A
+Smart Router turn additionally includes the router observation: returned model
+service, harness, source, latency, rationale, and profiler metadata. The
+selection remains available to server-side tools through
+`MASTRA_RESOLVED_MODEL_KEY`; callers do not need a second inference route to
+observe it.
+
+Responses turns set `store: false`. The OpenAI provider automatically includes
+encrypted reasoning state so a tool continuation sends the complete stateless
+conversation. Databricks does not store Responses and rejects
+`item_reference` inputs. Mastra stamps persisted assistant messages with the
+concrete model that produced them. When a later turn selects a different
+Responses model, the prompt compatibility processor removes the prior model's
+encrypted reasoning and item ids from the outbound prompt while retaining the
+persisted reasoning, answer text, and tool history.
+
+The plugin also serves `GET /default-model` (and `/default-model/:agentId`),
+returning `{ agentId, model, displayName }`: the static serving endpoint an
+agent falls back to when the client pins no model, plus its humanized label.
+`model` / `displayName` are `null` when the agent resolves its model
+dynamically at call time. This lets a model picker label its default option
+without waiting on the `/models` catalogue (so it never flashes a raw id). A
+`:agentId` that is not registered returns `404` with the registered ids, the
+same as the history and threads routes.
+
+## Threads, history, and suggestions
+
+When storage is enabled, the plugin provides route helpers and in-process
+functions for conversation management:
+
+- `history.loadHistory()` and `history.clearHistory()` read or clear one thread.
+- `threads.listThreads()`, `threads.renameThread()`, and
+  `threads.deleteThread()` operate on the caller's scoped conversations.
+- `genie.collectSpaceSuggestions()` reads starter questions from the configured
+  Genie space.
+
+The plugin resolves the active thread from `x-mastra-thread-id`, `?threadId=`,
+or a per-session fallback cookie. That keeps streaming, history, and clear
+operations aligned around the same conversation id.
+
+## Charts and data embeds
+
+`chart.prepareChart()` mints a chart id immediately, caches an in-progress
+record, resolves the data in the background, and stores a terminal chart or
+error. `chart.fetchChart()` long-polls that cache for route handlers and custom
+clients.
+
+Both take a `userKey`: the chart cache is namespaced by the caller's identity,
+so a chart id lifted from another user's transcript resolves to nothing and the
+embed route answers `404`. Use `config.resolveUserKey()`, which reads the AppKit
+user off the Mastra request context and falls back to the ambient execution
+context. Outside a Mastra turn, where there is a request but no request context,
+use `config.attributedUserId(getExecutionContext(), requestUserId(req))` instead.
+Both spell the same rule, which matters under `genieIdentity:
+"service-principal"`: the shared credential is the app service principal, but
+charts stay keyed to the forwarded caller, so a reader that keyed off the
+credential alone would miss every chart and show it as expired.
+
+```ts
+const userKey = config.resolveUserKey(requestContext);
+
+const { chartId } = await chart.prepareChart({
+  config: pluginConfig,
+  userKey,
+  title: "Revenue by region",
+  description: "Compare total revenue by region.",
+  resolveData: async () => ({ rows }),
+});
+
+const resolved = await chart.fetchChart(chartId, { userKey });
+```
+
+Agents can return `[chart:<id>]` and `[data:<statement_id>]` markers in prose.
+The embed route resolves them later, which avoids forcing the language model to
+inline large tables or wait for chart planning before continuing its answer.
+Agent Mode and polling query attachments carry statement ids when Databricks
+returns them. Direct Genie chat also uses
+`[visualization:<statement_id>]` for AppKit UI's native Genie visualization.
+
+### Chart types and hand-written charts
+
+The planner does not emit a raw Echarts option. It fills a small plan (chart
+type, categories, series) that `planToEchartsOption` expands, so tooltip,
+legend, grid, and brand defaults stay consistent and a fast model has few ways
+to go wrong. The vocabulary is `bar`, `horizontalBar`, `line`, `area`, `combo`,
+`waterfall`, `scatter`, `heatmap`, `radar`, `pie`, `funnel`, `treemap`.
+
+Some of those are Echarts series types and some are not. `heatmap`, `radar`,
+`pie`, `funnel`, `treemap`, and `scatter` map to native series. `area` compiles
+to a line with an `areaStyle`, `horizontalBar` to a bar with swapped axes,
+`combo` to per-series types, and `waterfall` to the stacked transparent-helper
+bars Echarts documents, since it has no waterfall series.
+
+For a chart the plan cannot express, such as a sankey, boxplot, candlestick,
+sunburst, gauge, network graph, calendar, parallel coordinates, or `custom`
+series, the planner picks `custom` and hand-writes the entire Echarts option
+into the plan's `option` field. That option is passed through as-is: no axes,
+tooltip, or legend are grafted on, and only a centered title is filled in when
+the object omits one. A configured `brand` theme still applies underneath, so
+anything the option sets wins over it.
+
+`option` is a JSON object encoded in a **string**, not a nested object, and
+that is deliberate. The plan is the planner's provider-enforced structured
+output, so a free-form object would become an unconstrained
+`additionalProperties` schema, which strict OpenAI and Gemini serving endpoints
+reject outright. That would break every chart rather than one. A string is
+universally representable, and a malformed one fails only its own chart. Values
+must be plain JSON: a string-valued Echarts formatter is treated as a template,
+and nothing in the option is ever evaluated as code.
+
+Prefer a listed type whenever one fits. `custom` trades the shared defaults for
+reach, so it is the answer for an unsupported chart shape, not a way to restyle
+a supported one.
+
+### Brand the charts
+
+Pass a `brand` to the plugin to theme every generated chart with your brand's
+palette and font. Omit it for the default Echarts look.
+
+```ts
+import { brandUtils } from "@dbx-tools/shared-core";
+
+mastra({ agents, storage: true, brand: brandUtils.defaultBrandContext });
+```
+
+`brand` is the portable `BrandContext` shared across the UI, email, and
+libraries, so charts, email, and the chat UI theme from one source. The chart
+planner derives an Echarts theme from it: a series color cycle seeded from
+`colors.primary` / `colors.accent` (plus a colorblind-friendly spread so
+many-series charts stay legible) and the `typography.sans` font stack. Charts
+render to canvas, so this is applied server-side on the Echarts option rather
+than through the browser `[data-brand]` CSS bridge.
+
+The planner does not set any text color. A spec is planned here and
+read later in a browser whose light/dark theme the server cannot know, so the
+brand's single (light) foreground would produce near-black labels on a dark chat
+surface. The renderer resolves tick labels, axis names, grid lines, and the
+tooltip from AppKit's live CSS tokens instead. See
+[@dbx-tools/ui-mastra](../packages/js/ui/mastra)'s chart theming. Brand colors and fonts
+are the same in light and dark mode. Axis, grid, and tooltip colors follow the
+active theme.
+
+## Genie tools
+
+`genie.buildGenieTools()` and `plugins.genie.toolkit()` expose tools for:
+
+- Asking a configured Genie space.
+- Reading space descriptions and serialized space metadata.
+- Fetching statement rows by `statement_id`.
+- Preparing charts from Genie result sets.
+
+The central agent drives those tools directly. Genie events stream through the
+Mastra writer using the shared contract from
+[@dbx-tools/shared-mastra](../packages/js/shared/mastra), so clients can show thinking,
+SQL, row counts, summaries, chart markers, and data markers as the turn runs.
+Independent `ask_genie` calls can run in parallel. One invocation owns the
+thread's reusable Genie conversation while overlapping invocations use isolated
+conversations, preventing concurrent messages from colliding in one Genie
+conversation. Sequential calls continue to reuse conversation context.
+
+`ask_genie` uses the Genie Agent Mode SSE API by default, projecting reasoning,
+SQL function calls, query output, and the synthesized answer into the existing
+writer events and terminal `GenieMessage`. Set `genieAgentMode: false` on
+`mastra(...)` to force the Conversation API polling flow. A pre-stream
+`FEATURE_DISABLED` or preview-toggle error falls back to polling automatically.
+Agent Mode carries query results inline as Markdown and projects the
+`statement_id` from each query output onto its query attachment when Databricks
+supplies one. Use that id with `get_statement`, `prepare_chart`, or a data
+marker. Use `render_data` only when rows are available without a statement id.
+
+```ts
+const agent = agents.createAgent({
+  instructions: `${baseInstructions}\n\n${genie.GENIE_INSTRUCTIONS}`,
+  async tools(plugins) {
+    return { ...(await plugins.genie?.toolkit({ prefix: "" })) };
+  },
+});
+```
+
+### Genie One
+
+Genie One is separate from configured Genie spaces. Enable its streaming tools
+for agents that inherit ambient tools:
+
+```ts
+mastra({
+  genieOne: "auto",
+  agents: { analyst },
+});
+```
+
+The default is `false`, which registers no Genie One tools and makes no
+availability requests. `"auto"` checks API access once per workspace, user, and
+OAuth scope set with a read-only conversation-metadata request. Concurrent
+checks coalesce. The bounded process-memory cache retains success, permission
+denial, and disabled-preview results until eviction or restart; transient
+failures are retried on a later request. No questions are submitted by the
+check. `true` enables the tools without that preflight and surfaces API errors
+when invoked. `ambientTools: false` excludes them for an agent, and explicit
+same-named tools take precedence.
+
+The workspace must enable the Genie One API preview. Each request and tool
+execution requires the signed-in user's AppKit OBO identity and `genie` or
+`all-apis` OAuth scope. `genieIdentity: "service-principal"` does not change this
+requirement. Cached availability never substitutes for the current user's
+credentials; no client, token, answer, or conversation is cached by these tools.
+
+- `ask_genie_one` accepts `input`, optional `conversation_id`, `warehouse_id`,
+  and `user_timezone`. It streams public commentary into the existing tool
+  progress UI and returns the response, including Markdown, message phases,
+  citations, conversation ID, and response ID.
+- `get_genie_one_response` retrieves an accepted response by `conversation_id`
+  and `response_id` without creating another question. An `in_progress` result
+  can be retrieved again; `completed`, `failed`, and `incomplete` are terminal.
+
+Pass a returned conversation ID for related follow-ups; omit it for independent
+questions. A conversation accepts only one active response. Streamed output
+items are complete replacements, and citation numbers are one-based source
+references, not array offsets. Final answers remain in the tool result rather
+than being appended to progress messages.
+
+These tools use the direct Genie One API instead of flattening its MCP catalog:
+the API exposes public commentary, typed citations, and early response IDs for
+recovery. It does not expose internal reasoning, SQL/tool execution details,
+statement IDs, or visualization bytes. Existing Genie space tools retain their
+SQL, statement, and chart capabilities. No separate serving endpoint needs to
+be configured or discovered for Genie One.
+
+The driver never automatically repeats a POST after an ambiguous failure. If a
+stream drops after acceptance, it retrieves the stored response once with GET.
+If that GET also fails, `ask_genie_one` returns the accepted response IDs with
+`in_progress` so the agent can use `get_genie_one_response`. Aborting or closing
+the stream stops local consumption; it does not cancel Genie One's accepted
+execution. Stored response reads return historical content and do not recheck
+permissions on the underlying data.
+
+### Follow-up suggestions
+
+Post-turn suggestions are off by default. Enable one source, or let automatic
+mode combine native Genie questions with complementary ChatFast suggestions:
+
+```ts
+mastra({
+  followUpSuggestions: true,
+  agents: { analyst },
+});
+
+mastra({
+  followUpSuggestions: { mode: "generated", limit: 10 },
+  agents: { analyst },
+});
+```
+
+Accepted shorthand values are `false`, `"genie"`, `"generated"`, and `true`.
+`true` resolves to automatic mode and supplies native Genie questions to the
+ChatFast generator so it avoids repeats. The default limit is three and the
+maximum is ten. Generation runs through Mastra's final output processor and
+stream transform outside the primary agent step budget, persists with the
+assistant message, and fails open without changing the answer. Automatic
+generation sends only bounded copies of the user request and final assistant
+response, with a small output-token cap; it never sends the primary agent's
+instructions or tools. Set `exposeTool: true` only when the primary agent should
+also be able to request suggestions explicitly with optional tool context.
+
+### Direct Genie chat
+
+The plugin also exposes a Genie-only transport for the paired Mastra UI. It
+keeps the standard AI SDK `UIMessage` stream and the same tool, thought, table,
+and thread presentation without running a Mastra agent:
+
+```tsx
+import { MastraChat } from "@dbx-tools/ui-mastra/react";
+
+<MastraChat genieSpace="sales" />;
+```
+
+The alias must exist in `genieSpaces`. Genie owns the state in this mode:
+conversations are thread IDs and Genie messages are projected into the
+transcript. No supervisor agent runs. When Mastra memory is configured, direct
+turns use the default agent's native memory instance for resource-scoped
+semantic recall and save completed question-answer pairs back to it.
+
+Direct Genie chat always uses AppKit's OBO user context, matching the native
+AppKit Genie plugin. Service-principal conversations cannot safely back a
+multi-user thread list because every viewer would share the same Databricks
+conversation owner. Users therefore need workspace access to the configured
+space even when agent-backed calls use `genieIdentity: "service-principal"` or
+`"auto"`.
+
+Direct turns require the
+[Genie Agent API](https://docs.databricks.com/aws/en/genie-agents/api). They
+never fall back to the classic start/create/get-message polling flow, and
+history comes only from the Agent API conversation-items endpoint. The GA
+space conversation-list endpoint is used only to discover conversations marked
+`GENIE_CONVERSATION_TYPE_AGENT`. The GA delete endpoints provide the management
+operations that the Agent API does not expose.
+
+Agent Mode receives Genie's visualization tool. When Genie places a
+visualization in its final answer, the answer contains a
+`[visualization:<statement_id>]` marker at that position and the client renders
+the result with AppKit UI's native Genie Chart/Table component. This path does
+not use a supervisor or Model Serving chart planner. Query results that Genie
+does not place in its answer are not appended as tables or charts; the query,
+its SQL, and its progress stay in the Genie activity details.
+
+To display the chart Genie rendered rather than infer a chart locally, select
+the image renderer from the host UI:
+
+```tsx
+<MastraChat genieSpace="sales" genieVisualization="image" />
+```
+
+or make it the server default:
+
+```ts
+mastra({
+  genieSpaces: { sales: spaceId },
+  genieVisualization: "image",
+});
+```
+
+The Chart tab shows the original PNG returned by Genie's
+`download-visualization` endpoint, without recoloring or redrawing it. The Table
+tab keeps the linked query result. This works with the existing Agent Mode
+stream and conversation IDs, including reloaded history; it does not use MCP
+or switch to classic Chat mode. Downloads run through the app under the
+viewer's OBO identity, and credentials never enter the image URL. If an image
+expires or cannot be downloaded, Chart reports that it is unavailable while
+Table remains accessible. Chat exports retain the backing table, not the PNG.
+The default `"appkit"` mode and agent chart tools remain unchanged.
+
+Operational limits:
+
+- The thread list contains the newest 100 Agent Mode conversations.
+- Conversation history is Genie-owned and loaded as one UI history page.
+- Genie conversations cannot be renamed.
+- File attachments, MLflow feedback, approval continuations, background runs,
+  and stream reconnection are unavailable.
+- Aborting the browser stream cancels that request instead of leaving a durable
+  Mastra run to reconnect.
+
+## Databricks AI Tools
+
+[Databricks AI Tools](https://github.com/databricks/databricks-agent-skills) are
+Databricks-owned Agent-Skill trees (bundles, jobs, SQL, Genie, and more). The
+`"aitools"` source folds them into every default-workspace agent, so an agent
+gets first-class Databricks skills without anyone hand-copying `SKILL.md` files:
+
+```ts
+mastra({
+  agents: { assistant: agents.createAgent({ instructions: "..." }) },
+  remoteSkills: "aitools",
+});
+
+// A curated subset, plus another source alongside it:
+mastra({
+  remoteSkills: [
+    { source: "aitools", skills: ["databricks-core", "databricks-jobs"] },
+    { source: "owner/repo", name: "team-runbooks" },
+  ],
+});
+```
+
+The source reads the public
+[databricks/databricks-agent-skills](https://github.com/databricks/databricks-agent-skills)
+repository's generated `manifest.json` and downloads the selected skill files.
+It doesn't require the Databricks CLI or Databricks authentication.
+
+Per-source options for `"aitools"`:
+
+- `skills` - install only the named skills instead of the full stable set.
+- `experimental` - include the repo's `experimental/` skills (off by default).
+- `ref` - pin a tag / branch / sha. Defaults to `main`.
+
+AI Tools is hydrated from the daily cache snapshot into one shared read-only
+memory filesystem at `/.databricks/skills`. Other sources also receive a
+process-memory copy, including when they persist into a Databricks workspace
+destination. These trees are supplied to every agent as standard agent-level
+skills rather than workspace-search roots. Local filesystem mounts remain
+available below `/.skills` when a Databricks destination is unavailable.
+
 ## Workspace capabilities
 
 Every `agents.createAgent()` gets a default Mastra `Workspace` from
@@ -798,441 +1233,6 @@ mastra({
 
 Changing a source's `skills`, `experimental`, or `ref` option refreshes it
 immediately.
-
-## Databricks AI Tools
-
-[Databricks AI Tools](https://github.com/databricks/databricks-agent-skills) are
-Databricks-owned Agent-Skill trees (bundles, jobs, SQL, Genie, and more). The
-`"aitools"` source folds them into every default-workspace agent, so an agent
-gets first-class Databricks skills without anyone hand-copying `SKILL.md` files:
-
-```ts
-mastra({
-  agents: { assistant: agents.createAgent({ instructions: "..." }) },
-  remoteSkills: "aitools",
-});
-
-// A curated subset, plus another source alongside it:
-mastra({
-  remoteSkills: [
-    { source: "aitools", skills: ["databricks-core", "databricks-jobs"] },
-    { source: "owner/repo", name: "team-runbooks" },
-  ],
-});
-```
-
-The source reads the public
-[databricks/databricks-agent-skills](https://github.com/databricks/databricks-agent-skills)
-repository's generated `manifest.json` and downloads the selected skill files.
-It doesn't require the Databricks CLI or Databricks authentication.
-
-Per-source options for `"aitools"`:
-
-- `skills` - install only the named skills instead of the full stable set.
-- `experimental` - include the repo's `experimental/` skills (off by default).
-- `ref` - pin a tag / branch / sha. Defaults to `main`.
-
-AI Tools is hydrated from the daily cache snapshot into one shared read-only
-memory filesystem at `/.databricks/skills`. Other sources also receive a
-process-memory copy, including when they persist into a Databricks workspace
-destination. These trees are supplied to every agent as standard agent-level
-skills rather than workspace-search roots. Local filesystem mounts remain
-available below `/.skills` when a Databricks destination is unavailable.
-
-## Genie tools
-
-`genie.buildGenieTools()` and `plugins.genie.toolkit()` expose tools for:
-
-- Asking a configured Genie space.
-- Reading space descriptions and serialized space metadata.
-- Fetching statement rows by `statement_id`.
-- Preparing charts from Genie result sets.
-
-The central agent drives those tools directly. Genie events stream through the
-Mastra writer using the shared contract from
-[@dbx-tools/shared-mastra](../packages/js/shared/mastra), so clients can show thinking,
-SQL, row counts, summaries, chart markers, and data markers as the turn runs.
-Independent `ask_genie` calls can run in parallel. One invocation owns the
-thread's reusable Genie conversation while overlapping invocations use isolated
-conversations, preventing concurrent messages from colliding in one Genie
-conversation. Sequential calls continue to reuse conversation context.
-
-`ask_genie` uses the Genie Agent Mode SSE API by default, projecting reasoning,
-SQL function calls, query output, and the synthesized answer into the existing
-writer events and terminal `GenieMessage`. Set `genieAgentMode: false` on
-`mastra(...)` to force the Conversation API polling flow. A pre-stream
-`FEATURE_DISABLED` or preview-toggle error falls back to polling automatically.
-Agent Mode carries query results inline as Markdown and projects the
-`statement_id` from each query output onto its query attachment when Databricks
-supplies one. Use that id with `get_statement`, `prepare_chart`, or a data
-marker. Use `render_data` only when rows are available without a statement id.
-
-```ts
-const agent = agents.createAgent({
-  instructions: `${baseInstructions}\n\n${genie.GENIE_INSTRUCTIONS}`,
-  async tools(plugins) {
-    return { ...(await plugins.genie?.toolkit({ prefix: "" })) };
-  },
-});
-```
-
-### Genie One
-
-Genie One is separate from configured Genie spaces. Enable its streaming tools
-for agents that inherit ambient tools:
-
-```ts
-mastra({
-  genieOne: "auto",
-  agents: { analyst },
-});
-```
-
-The default is `false`, which registers no Genie One tools and makes no
-availability requests. `"auto"` checks API access once per workspace, user, and
-OAuth scope set with a read-only conversation-metadata request. Concurrent
-checks coalesce. The bounded process-memory cache retains success, permission
-denial, and disabled-preview results until eviction or restart; transient
-failures are retried on a later request. No questions are submitted by the
-check. `true` enables the tools without that preflight and surfaces API errors
-when invoked. `ambientTools: false` excludes them for an agent, and explicit
-same-named tools take precedence.
-
-The workspace must enable the Genie One API preview. Each request and tool
-execution requires the signed-in user's AppKit OBO identity and `genie` or
-`all-apis` OAuth scope. `genieIdentity: "service-principal"` does not change this
-requirement. Cached availability never substitutes for the current user's
-credentials; no client, token, answer, or conversation is cached by these tools.
-
-- `ask_genie_one` accepts `input`, optional `conversation_id`, `warehouse_id`,
-  and `user_timezone`. It streams public commentary into the existing tool
-  progress UI and returns the response, including Markdown, message phases,
-  citations, conversation ID, and response ID.
-- `get_genie_one_response` retrieves an accepted response by `conversation_id`
-  and `response_id` without creating another question. An `in_progress` result
-  can be retrieved again; `completed`, `failed`, and `incomplete` are terminal.
-
-Pass a returned conversation ID for related follow-ups; omit it for independent
-questions. A conversation accepts only one active response. Streamed output
-items are complete replacements, and citation numbers are one-based source
-references, not array offsets. Final answers remain in the tool result rather
-than being appended to progress messages.
-
-These tools use the direct Genie One API instead of flattening its MCP catalog:
-the API exposes public commentary, typed citations, and early response IDs for
-recovery. It does not expose internal reasoning, SQL/tool execution details,
-statement IDs, or visualization bytes. Existing Genie space tools retain their
-SQL, statement, and chart capabilities. No separate serving endpoint needs to
-be configured or discovered for Genie One.
-
-The driver never automatically repeats a POST after an ambiguous failure. If a
-stream drops after acceptance, it retrieves the stored response once with GET.
-If that GET also fails, `ask_genie_one` returns the accepted response IDs with
-`in_progress` so the agent can use `get_genie_one_response`. Aborting or closing
-the stream stops local consumption; it does not cancel Genie One's accepted
-execution. Stored response reads return historical content and do not recheck
-permissions on the underlying data.
-
-### Follow-up suggestions
-
-Post-turn suggestions are off by default. Enable one source, or let automatic
-mode combine native Genie questions with complementary ChatFast suggestions:
-
-```ts
-mastra({
-  followUpSuggestions: true,
-  agents: { analyst },
-});
-
-mastra({
-  followUpSuggestions: { mode: "generated", limit: 10 },
-  agents: { analyst },
-});
-```
-
-Accepted shorthand values are `false`, `"genie"`, `"generated"`, and `true`.
-`true` resolves to automatic mode and supplies native Genie questions to the
-ChatFast generator so it avoids repeats. The default limit is three and the
-maximum is ten. Generation runs through Mastra's final output processor and
-stream transform outside the primary agent step budget, persists with the
-assistant message, and fails open without changing the answer. Automatic
-generation sends only bounded copies of the user request and final assistant
-response, with a small output-token cap; it never sends the primary agent's
-instructions or tools. Set `exposeTool: true` only when the primary agent should
-also be able to request suggestions explicitly with optional tool context.
-
-### Direct Genie chat
-
-The plugin also exposes a Genie-only transport for the paired Mastra UI. It
-keeps the standard AI SDK `UIMessage` stream and the same tool, thought, table,
-and thread presentation without running a Mastra agent:
-
-```tsx
-import { MastraChat } from "@dbx-tools/ui-mastra/react";
-
-<MastraChat genieSpace="sales" />;
-```
-
-The alias must exist in `genieSpaces`. Genie owns the state in this mode:
-conversations are thread IDs and Genie messages are projected into the
-transcript. No supervisor agent runs. When Mastra memory is configured, direct
-turns use the default agent's native memory instance for resource-scoped
-semantic recall and save completed question-answer pairs back to it.
-
-Direct Genie chat always uses AppKit's OBO user context, matching the native
-AppKit Genie plugin. Service-principal conversations cannot safely back a
-multi-user thread list because every viewer would share the same Databricks
-conversation owner. Users therefore need workspace access to the configured
-space even when agent-backed calls use `genieIdentity: "service-principal"` or
-`"auto"`.
-
-Direct turns require the
-[Genie Agent API](https://docs.databricks.com/aws/en/genie-agents/api). They
-never fall back to the classic start/create/get-message polling flow, and
-history comes only from the Agent API conversation-items endpoint. The GA
-space conversation-list endpoint is used only to discover conversations marked
-`GENIE_CONVERSATION_TYPE_AGENT`. The GA delete endpoints provide the management
-operations that the Agent API does not expose.
-
-Agent Mode receives Genie's visualization tool. When Genie places a
-visualization in its final answer, the answer contains a
-`[visualization:<statement_id>]` marker at that position and the client renders
-the result with AppKit UI's native Genie Chart/Table component. This path does
-not use a supervisor or Model Serving chart planner. Query results that Genie
-does not place in its answer are not appended as tables or charts; the query,
-its SQL, and its progress stay in the Genie activity details.
-
-To display the chart Genie rendered rather than infer a chart locally, select
-the image renderer from the host UI:
-
-```tsx
-<MastraChat genieSpace="sales" genieVisualization="image" />
-```
-
-or make it the server default:
-
-```ts
-mastra({
-  genieSpaces: { sales: spaceId },
-  genieVisualization: "image",
-});
-```
-
-The Chart tab shows the original PNG returned by Genie's
-`download-visualization` endpoint, without recoloring or redrawing it. The Table
-tab keeps the linked query result. This works with the existing Agent Mode
-stream and conversation IDs, including reloaded history; it does not use MCP
-or switch to classic Chat mode. Downloads run through the app under the
-viewer's OBO identity, and credentials never enter the image URL. If an image
-expires or cannot be downloaded, Chart reports that it is unavailable while
-Table remains accessible. Chat exports retain the backing table, not the PNG.
-The default `"appkit"` mode and agent chart tools remain unchanged.
-
-Operational limits:
-
-- The thread list contains the newest 100 Agent Mode conversations.
-- Conversation history is Genie-owned and loaded as one UI history page.
-- Genie conversations cannot be renamed.
-- File attachments, MLflow feedback, approval continuations, background runs,
-  and stream reconnection are unavailable.
-- Aborting the browser stream cancels that request instead of leaving a durable
-  Mastra run to reconnect.
-
-## Charts and data embeds
-
-`chart.prepareChart()` mints a chart id immediately, caches an in-progress
-record, resolves the data in the background, and stores a terminal chart or
-error. `chart.fetchChart()` long-polls that cache for route handlers and custom
-clients.
-
-Both take a `userKey`: the chart cache is namespaced by the caller's identity,
-so a chart id lifted from another user's transcript resolves to nothing and the
-embed route answers `404`. Use `config.resolveUserKey()`, which reads the AppKit
-user off the Mastra request context and falls back to the ambient execution
-context. Outside a Mastra turn, where there is a request but no request context,
-use `config.attributedUserId(getExecutionContext(), requestUserId(req))` instead.
-Both spell the same rule, which matters under `genieIdentity:
-"service-principal"`: the shared credential is the app service principal, but
-charts stay keyed to the forwarded caller, so a reader that keyed off the
-credential alone would miss every chart and show it as expired.
-
-```ts
-const userKey = config.resolveUserKey(requestContext);
-
-const { chartId } = await chart.prepareChart({
-  config: pluginConfig,
-  userKey,
-  title: "Revenue by region",
-  description: "Compare total revenue by region.",
-  resolveData: async () => ({ rows }),
-});
-
-const resolved = await chart.fetchChart(chartId, { userKey });
-```
-
-Agents can return `[chart:<id>]` and `[data:<statement_id>]` markers in prose.
-The embed route resolves them later, which avoids forcing the language model to
-inline large tables or wait for chart planning before continuing its answer.
-Agent Mode and polling query attachments carry statement ids when Databricks
-returns them. Direct Genie chat also uses
-`[visualization:<statement_id>]` for AppKit UI's native Genie visualization.
-
-### Chart types and hand-written charts
-
-The planner does not emit a raw Echarts option. It fills a small plan (chart
-type, categories, series) that `planToEchartsOption` expands, so tooltip,
-legend, grid, and brand defaults stay consistent and a fast model has few ways
-to go wrong. The vocabulary is `bar`, `horizontalBar`, `line`, `area`, `combo`,
-`waterfall`, `scatter`, `heatmap`, `radar`, `pie`, `funnel`, `treemap`.
-
-Some of those are Echarts series types and some are not. `heatmap`, `radar`,
-`pie`, `funnel`, `treemap`, and `scatter` map to native series. `area` compiles
-to a line with an `areaStyle`, `horizontalBar` to a bar with swapped axes,
-`combo` to per-series types, and `waterfall` to the stacked transparent-helper
-bars Echarts documents, since it has no waterfall series.
-
-For a chart the plan cannot express, such as a sankey, boxplot, candlestick,
-sunburst, gauge, network graph, calendar, parallel coordinates, or `custom`
-series, the planner picks `custom` and hand-writes the entire Echarts option
-into the plan's `option` field. That option is passed through as-is: no axes,
-tooltip, or legend are grafted on, and only a centered title is filled in when
-the object omits one. A configured `brand` theme still applies underneath, so
-anything the option sets wins over it.
-
-`option` is a JSON object encoded in a **string**, not a nested object, and
-that is deliberate. The plan is the planner's provider-enforced structured
-output, so a free-form object would become an unconstrained
-`additionalProperties` schema, which strict OpenAI and Gemini serving endpoints
-reject outright. That would break every chart rather than one. A string is
-universally representable, and a malformed one fails only its own chart. Values
-must be plain JSON: a string-valued Echarts formatter is treated as a template,
-and nothing in the option is ever evaluated as code.
-
-Prefer a listed type whenever one fits. `custom` trades the shared defaults for
-reach, so it is the answer for an unsupported chart shape, not a way to restyle
-a supported one.
-
-### Brand the charts
-
-Pass a `brand` to the plugin to theme every generated chart with your brand's
-palette and font. Omit it for the default Echarts look.
-
-```ts
-import { brandUtils } from "@dbx-tools/shared-core";
-
-mastra({ agents, storage: true, brand: brandUtils.defaultBrandContext });
-```
-
-`brand` is the portable `BrandContext` shared across the UI, email, and
-libraries, so charts, email, and the chat UI theme from one source. The chart
-planner derives an Echarts theme from it: a series color cycle seeded from
-`colors.primary` / `colors.accent` (plus a colorblind-friendly spread so
-many-series charts stay legible) and the `typography.sans` font stack. Charts
-render to canvas, so this is applied server-side on the Echarts option rather
-than through the browser `[data-brand]` CSS bridge.
-
-The planner does not set any text color. A spec is planned here and
-read later in a browser whose light/dark theme the server cannot know, so the
-brand's single (light) foreground would produce near-black labels on a dark chat
-surface. The renderer resolves tick labels, axis names, grid lines, and the
-tooltip from AppKit's live CSS tokens instead. See
-[@dbx-tools/ui-mastra](../packages/js/ui/mastra)'s chart theming. Brand colors and fonts
-are the same in light and dark mode. Axis, grid, and tooltip colors follow the
-active theme.
-
-## Model selection
-
-`model.buildModel()` adapts the generic resolver from
-[@dbx-tools/model](../packages/js/node/model) to Mastra, then constructs a request-scoped
-Vercel AI SDK ProviderV4 model through
-[@dbx-tools/model-protocol](../packages/js/node/model-protocol). It resolves the model per
-request, so OBO identity and request-specific overrides stay isolated.
-
-Model priority is:
-
-1. Request override (`X-Mastra-Model`, `?model=`, body `model` / `modelId`).
-1. Per-agent `model`.
-1. Plugin `defaultModel`.
-1. `DATABRICKS_SERVING_ENDPOINT_NAME`.
-1. Highest-ranked available GPT from the live workspace catalogue,
-   then the highest-ranked live chat model when no GPT is deployed.
-
-The unconfigured default is live-only and fails clearly when the workspace has
-no usable endpoint. Static fallback ids remain available for explicitly
-configured classes or fallback policy, but are never advertised as an available
-automatic default without a catalogue match.
-
-```ts
-mastra({
-  agents: analyst,
-  defaultModel: "claude sonnet",
-  modelFuzzyMatch: true,
-  modelOverride: true,
-});
-```
-
-Use `serving.extractModelOverride()` and `serving.resolveServingConfig()` when
-building custom routes that should behave like the plugin's `/models` and stream
-routes.
-
-The Chat provider uses a provider-local fetch from
-`@dbx-tools/model-protocol`. Mastra does not patch `globalThis.fetch`. The
-shared fetch repairs provider-specific wire requirements for both
-`fetch(url, { body })` and `fetch(new Request(...))`. In particular,
-Databricks-hosted GPT 5.6 Chat Completions with function tools receives
-`reasoning_effort: "none"` even when a caller default selected another effort.
-Other Chat models receive no synthesized effort, while an explicit supported
-caller value is preserved. Responses-only models such as GPT Astra use the
-native Responses provider. Claude reasoning replay and Gemini/Claude structured
-response content continue through the same shared sanitizer.
-
-Chat routes emit provider reasoning parts to the AI SDK UI stream by default.
-Responses models request `reasoning.summary: "auto"`; Chat models retain their
-native reasoning behavior. Set `sendReasoning: false` on `mastra(...)` to omit
-the Responses summary request and suppress reasoning parts from the UI stream.
-
-Every completed agent turn also emits a persisted `data-model-usage` part
-through Mastra's native `onFinish` writer. Its validated payload contains the
-concrete endpoint, selection policy, cumulative token usage, and an estimated
-USD cost when the selected catalogue entry publishes a blended cost rate. A
-Smart Router turn additionally includes the router observation: returned model
-service, harness, source, latency, rationale, and profiler metadata. The
-selection remains available to server-side tools through
-`MASTRA_RESOLVED_MODEL_KEY`; callers do not need a second inference route to
-observe it.
-
-Responses turns set `store: false`. The OpenAI provider automatically includes
-encrypted reasoning state so a tool continuation sends the complete stateless
-conversation. Databricks does not store Responses and rejects
-`item_reference` inputs. Mastra stamps persisted assistant messages with the
-concrete model that produced them. When a later turn selects a different
-Responses model, the prompt compatibility processor removes the prior model's
-encrypted reasoning and item ids from the outbound prompt while retaining the
-persisted reasoning, answer text, and tool history.
-
-The plugin also serves `GET /default-model` (and `/default-model/:agentId`),
-returning `{ agentId, model, displayName }`: the static serving endpoint an
-agent falls back to when the client pins no model, plus its humanized label.
-`model` / `displayName` are `null` when the agent resolves its model
-dynamically at call time. This lets a model picker label its default option
-without waiting on the `/models` catalogue (so it never flashes a raw id). A
-`:agentId` that is not registered returns `404` with the registered ids, the
-same as the history and threads routes.
-
-## Threads, history, and suggestions
-
-When storage is enabled, the plugin provides route helpers and in-process
-functions for conversation management:
-
-- `history.loadHistory()` and `history.clearHistory()` read or clear one thread.
-- `threads.listThreads()`, `threads.renameThread()`, and
-  `threads.deleteThread()` operate on the caller's scoped conversations.
-- `genie.collectSpaceSuggestions()` reads starter questions from the configured
-  Genie space.
-
-The plugin resolves the active thread from `x-mastra-thread-id`, `?threadId=`,
-or a per-session fallback cookie. That keeps streaming, history, and clear
-operations aligned around the same conversation id.
 
 ## Evaluate in process
 

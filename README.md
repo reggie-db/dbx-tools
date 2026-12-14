@@ -160,17 +160,26 @@ selection guide.
   authentication, server plugins, shared configuration, and React UI.
 - [Build an agent or Genie experience](docs/agents-and-genie.md) with native
   AppKit Agents, Mastra, direct Genie chat, durable threads, and data embeds.
-- [Give each app user a Lakebox](docs/lakebox.md) with a terminal, desktop,
-  persistent home, OCI services, and a Mastra workspace sandbox.
+- [Host Mastra agents with AppKit](docs/appkit-mastra.md) using streaming
+  routes, AppKit toolkits, workflows, MCP, memory, and model selection.
+- [Configure AppKit backends](docs/appkit-backend.md) so configuration and
+  Lakebase access resolve before native plugins initialize.
 - [Connect model clients to Databricks](docs/model-gateway.md) using OpenAI
   Responses, Chat Completions, Anthropic Messages, embeddings, or Codex.
 - [Add memory, search, and approved actions](docs/memory-search-and-actions.md)
   to an AppKit or Mastra application.
 - [Work with Databricks files and ingestion](docs/data-and-files.md) using
   AppKit Files, portable filesystems, or Zerobus.
+- [Add approval-gated email](docs/email.md) with sender policy, SMTP or outbox
+  delivery, and a Mastra approval step.
+- [Give each app user a Lakebox](docs/lakebox.md) with a terminal, desktop,
+  persistent home, OCI services, and a Mastra workspace sandbox.
 - [Use the dbx CLI and local services](docs/cli-and-local-services.md) for
   authentication, native OpenCode, Lakebase proxying, Genie Code, model
   gateways, and tunnels.
+- [Use shared cross-runtime utilities](docs/shared-core.md) for parsing,
+  schemas, async control, hashing, networking, and logging that run in a
+  browser, Node, or Bun.
 
 ## Common workflows
 

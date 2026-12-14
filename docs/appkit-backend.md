@@ -200,221 +200,6 @@ AppKit closes injected storage during shutdown. Native composition should call
 `close()` when it owns the storage directly. That drains tracked write-behind
 work before disconnecting the persistent levels.
 
-## Browser debug capture
-
-Development `createApp()` calls automatically register a hidden browser capture
-route. `@dbx-tools/ui/react` exposes `BrowserDebugCaptureButton`, which records
-bounded browser, viewport, focus, input, pointer, touch, scroll, and resize
-diagnostics without recording input values or printable key content. Captures
-are JSONL files under `.tmp/debug-captures` in development.
-
-Register the plugin explicitly when native AppKit composition or a custom
-capture directory is required:
-
-```ts
-import { debugCapture } from "@dbx-tools/appkit/debug";
-
-debugCapture({ directory: ".tmp/browser-captures" });
-```
-
-## Filesystem cache plugin
-
-Register `filesCache()` when provider-backed filesystems should share one
-AppKit-lifecycle cache:
-
-```ts
-import { filesCache } from "@dbx-tools/appkit/files-cache";
-import { server } from "@databricks/appkit";
-import { appkit } from "@dbx-tools/appkit";
-
-await appkit.createApp({
-  plugins: [server(), filesCache()],
-});
-```
-
-The plugin exposes `forScope({ host, workspaceId?, userKey, ttlMs? })`, which
-returns the `FileSystemCache` consumed by `@dbx-tools/shared-fs` `fs.cache()`.
-Values are isolated by host, optional workspace id, and attributed user. A
-batched invalidation clears matching keys across active user scopes without
-sharing authorization-sensitive values.
-
-`forFileSystem(scope, { paths, key? }, load)` retains one framework filesystem
-source for the same user and mounted paths. `key` separates framework
-instances that use different policies over the same paths. This gives frameworks
-such as Mastra a stable source identity across page refreshes and turns without
-introducing a second parsed catalogue cache.
-
-Values and retained filesystem sources use bounded process-local Cacheable stores.
-Nothing is written to Lakebase or another persistent level. App restarts and
-replica changes begin with a cold filesystem cache.
-
-This cache is intentionally separate from the application cache adapter.
-`FilesCachePlugin` remains the single app-lifetime owner for local-only filesystem
-values rather than creating one cache per workspace or persisting
-authorization-sensitive filesystem state.
-
-`lakebaseResolver.resolveLakebaseConnection()` accepts:
-
-| Option       | Type                                 | Default                                  | Description                                                                                                    |
-| ------------ | ------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `endpoint`   | `string`                             | `LAKEBASE_ENDPOINT`                      | Any address `pgaddress.parseAddress()` understands: resource path, Postgres URI, hostname, or bare project id. |
-| `project`    | `string`                             | discovered                               | Lakebase project id. Resolved from the workspace when unset.                                                   |
-| `branch`     | `string`                             | project default                          | Branch id within the project.                                                                                  |
-| `database`   | `string`                             | `PGDATABASE`, else `databricks_postgres` | Postgres database name.                                                                                        |
-| `host`       | `string`                             | `PGHOST`, else the endpoint's host       | Postgres hostname.                                                                                             |
-| `port`       | `number`                             | `PGPORT`, else `5432`                    | Postgres port.                                                                                                 |
-| `sslMode`    | `"require" \| "disable" \| "prefer"` | `PGSSLMODE`, else `require`              | Postgres TLS mode.                                                                                             |
-| `autoCreate` | `string \| false`                    | slug of the package name                 | Project id to create when the workspace has none. `false` fails instead of creating.                           |
-
-Environment variables read during resolution:
-
-| Variable            | Description                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `LAKEBASE_ENDPOINT` | Endpoint resource path, Postgres URI, hostname, or project id.                                   |
-| `PGHOST`            | Postgres hostname. Skips the endpoint lookup when set with `PGDATABASE` and `LAKEBASE_ENDPOINT`. |
-| `PGDATABASE`        | Postgres database name.                                                                          |
-| `PGPORT`            | Postgres port. A value outside 1-65535 fails with a `ValidationError`.                           |
-| `PGSSLMODE`         | `require`, `disable`, or `prefer`. Any other value fails with a `ValidationError`.               |
-| `PGUSER`            | Connecting role. Filled from the workspace identity when unset.                                  |
-
-Resolved values are written back to `process.env` by
-`lakebaseResolver.applyLakebaseToEnv()`, which never overwrites a variable that
-is already set. That function covers everything except `PGUSER`, which needs an
-await. `lakebaseResolver.applyLakebaseEnv()` resolves and applies the full set.
-
-## Resolve local and bundle config
-
-Use `@dbx-tools/core` directly for configuration. Its default precedence is
-constant config, process env, `.env`, bundle `config.env`, then `app.yaml` /
-`app.yml`.
-
-```ts
-import { configUtils } from "@dbx-tools/core";
-
-const warehouseId = configUtils.resolveValue("DATABRICKS_WAREHOUSE_ID", {
-  data: { DATABRICKS_WAREHOUSE_ID: flags.warehouse },
-});
-```
-
-Use this in CLIs and setup scripts that should behave the same locally and in a
-Databricks App deployment. `configUtils.bundleFile()` exposes validated bundle
-output, while `configUtils.appFile()` exposes parsed App YAML. Both cache successful,
-missing, and invalid results for the process lifetime.
-
-## Parse Lakebase addresses
-
-`pgaddress.parseAddress()` accepts resource paths, Postgres URLs, bare
-Lakebase hosts, and partial inputs. It gives the resolver a common shape without
-requiring users to remember one canonical format.
-
-```ts
-import { pgaddress } from "@dbx-tools/appkit";
-
-pgaddress.parseAddress(
-  "postgresql://user@ep-foo.database.azuredatabricks.net/databricks_postgres?sslmode=require",
-);
-```
-
-`pgaddress.parseResourcePath()` is useful when you specifically expect a
-`projects/<id>/branches/<id>/endpoints/<id>` value.
-
-## Use AppKit execution context safely
-
-`appkit.tryGetExecutionContext()` returns the active AppKit request context when
-code is running under AppKit, and `undefined` elsewhere. That lets libraries
-preserve OBO auth in apps while still working from scripts.
-
-```ts
-import { appkit } from "@dbx-tools/appkit";
-import { createWorkspaceClient } from "@databricks/appkit";
-
-const client = appkit.tryGetExecutionContext()?.client ?? createWorkspaceClient();
-```
-
-`appkit.ensureInitialized()` lazily initializes AppKit runtime state before
-context lookup in code paths that may run early.
-
-## Adapt Databricks SDK cancellation
-
-The legacy Databricks SDK accepts a `Context`. Many app and web APIs use
-`AbortSignal`. `@dbx-tools/databricks` owns that compatibility boundary.
-
-```ts
-import { createWorkspaceClient, toContext } from "@dbx-tools/databricks";
-
-const client = await createWorkspaceClient();
-await client.apiClient.request(
-  {
-    path: "/api/2.0/serving-endpoints",
-    method: "GET",
-    headers: new Headers(),
-    raw: false,
-  },
-  toContext(request.signal),
-);
-```
-
-## Look up sibling plugins
-
-AppKit's plugin map is intentionally generic. `pluginRegistry.data()`,
-`pluginRegistry.instance()`, and `pluginRegistry.require()` keep lookups typed and produce better
-errors when a required plugin is missing.
-
-```ts
-import { lakebase } from "@databricks/appkit";
-import { pluginRegistry } from "@dbx-tools/appkit";
-
-const lake = pluginRegistry.instance(this.context, lakebase);
-const pool = lake?.exports().pool;
-
-const required = pluginRegistry.require(this.context, lakebase, "my-plugin").exports();
-```
-
-Use this in AppKit plugins that depend on sibling plugin exports but should not
-hard-code registered names or casts at every call site. A missing required
-plugin throws AppKit's `ConfigurationError`, naming both the caller and the
-plugin to register.
-
-## Provision Lakebase access
-
-`createApp({ autoConfigure: "provision" })` includes the existing `appkit` and
-`mastra_instance` schemas. Add application schemas or individual tables with
-`lakebaseProvisionTargets`, or set the CSV
-`DBX_TOOLS_APPKIT_LAKEBASE_PROVISION_TARGETS` variable. Exact duplicates are
-removed.
-
-Schema-wide grants run first in their own transactions. When one succeeds,
-table targets under that schema are skipped. When it fails because the local
-identity can modify a table but not the whole schema, the failure is logged and
-the explicit table targets are attempted independently. Missing schemas and
-tables are debug-logged and skipped.
-
-```ts
-await appkit.createApp({
-  autoConfigure: "provision",
-  lakebaseProvisionTargets: ["reporting", "operations.events"],
-  plugins: [lakebase()],
-});
-```
-
-`provision.provisionLakebaseAccess()` exposes the same grant runner for callers
-that already resolved Lakebase connection environment values.
-
-```ts
-import { provision } from "@dbx-tools/appkit";
-
-await provision.provisionLakebaseAccess("app-service-principal@databricks.com", [
-  "appkit",
-  "mastra_instance",
-  "reporting",
-  "operations.events",
-]);
-```
-
-Pass a third argument to report progress on your own logger. Provisioning is
-skipped inside a Databricks App, and target failures are logged rather than
-thrown so a degraded cache never blocks startup.
-
 ## Choose the request identity
 
 AppKit gives a plugin two identities: the ambient service context (the app's own
@@ -493,6 +278,221 @@ runs as the service principal while the rest of the turn keeps the user's
 identity. For one-off work, use `identity.runAsServicePrincipal(() => ...)`.
 Use these only for state the app owns: the service principal's grants apply to
 everything inside.
+
+## Provision Lakebase access
+
+`createApp({ autoConfigure: "provision" })` includes the existing `appkit` and
+`mastra_instance` schemas. Add application schemas or individual tables with
+`lakebaseProvisionTargets`, or set the CSV
+`DBX_TOOLS_APPKIT_LAKEBASE_PROVISION_TARGETS` variable. Exact duplicates are
+removed.
+
+Schema-wide grants run first in their own transactions. When one succeeds,
+table targets under that schema are skipped. When it fails because the local
+identity can modify a table but not the whole schema, the failure is logged and
+the explicit table targets are attempted independently. Missing schemas and
+tables are debug-logged and skipped.
+
+```ts
+await appkit.createApp({
+  autoConfigure: "provision",
+  lakebaseProvisionTargets: ["reporting", "operations.events"],
+  plugins: [lakebase()],
+});
+```
+
+`provision.provisionLakebaseAccess()` exposes the same grant runner for callers
+that already resolved Lakebase connection environment values.
+
+```ts
+import { provision } from "@dbx-tools/appkit";
+
+await provision.provisionLakebaseAccess("app-service-principal@databricks.com", [
+  "appkit",
+  "mastra_instance",
+  "reporting",
+  "operations.events",
+]);
+```
+
+Pass a third argument to report progress on your own logger. Provisioning is
+skipped inside a Databricks App, and target failures are logged rather than
+thrown so a degraded cache never blocks startup.
+
+## Filesystem cache plugin
+
+Register `filesCache()` when provider-backed filesystems should share one
+AppKit-lifecycle cache:
+
+```ts
+import { filesCache } from "@dbx-tools/appkit/files-cache";
+import { server } from "@databricks/appkit";
+import { appkit } from "@dbx-tools/appkit";
+
+await appkit.createApp({
+  plugins: [server(), filesCache()],
+});
+```
+
+The plugin exposes `forScope({ host, workspaceId?, userKey, ttlMs? })`, which
+returns the `FileSystemCache` consumed by `@dbx-tools/shared-fs` `fs.cache()`.
+Values are isolated by host, optional workspace id, and attributed user. A
+batched invalidation clears matching keys across active user scopes without
+sharing authorization-sensitive values.
+
+`forFileSystem(scope, { paths, key? }, load)` retains one framework filesystem
+source for the same user and mounted paths. `key` separates framework
+instances that use different policies over the same paths. This gives frameworks
+such as Mastra a stable source identity across page refreshes and turns without
+introducing a second parsed catalogue cache.
+
+Values and retained filesystem sources use bounded process-local Cacheable stores.
+Nothing is written to Lakebase or another persistent level. App restarts and
+replica changes begin with a cold filesystem cache.
+
+This cache is intentionally separate from the application cache adapter.
+`FilesCachePlugin` remains the single app-lifetime owner for local-only filesystem
+values rather than creating one cache per workspace or persisting
+authorization-sensitive filesystem state.
+
+`lakebaseResolver.resolveLakebaseConnection()` accepts:
+
+| Option       | Type                                 | Default                                  | Description                                                                                                    |
+| ------------ | ------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `endpoint`   | `string`                             | `LAKEBASE_ENDPOINT`                      | Any address `pgaddress.parseAddress()` understands: resource path, Postgres URI, hostname, or bare project id. |
+| `project`    | `string`                             | discovered                               | Lakebase project id. Resolved from the workspace when unset.                                                   |
+| `branch`     | `string`                             | project default                          | Branch id within the project.                                                                                  |
+| `database`   | `string`                             | `PGDATABASE`, else `databricks_postgres` | Postgres database name.                                                                                        |
+| `host`       | `string`                             | `PGHOST`, else the endpoint's host       | Postgres hostname.                                                                                             |
+| `port`       | `number`                             | `PGPORT`, else `5432`                    | Postgres port.                                                                                                 |
+| `sslMode`    | `"require" \| "disable" \| "prefer"` | `PGSSLMODE`, else `require`              | Postgres TLS mode.                                                                                             |
+| `autoCreate` | `string \| false`                    | slug of the package name                 | Project id to create when the workspace has none. `false` fails instead of creating.                           |
+
+Environment variables read during resolution:
+
+| Variable            | Description                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------ |
+| `LAKEBASE_ENDPOINT` | Endpoint resource path, Postgres URI, hostname, or project id.                                   |
+| `PGHOST`            | Postgres hostname. Skips the endpoint lookup when set with `PGDATABASE` and `LAKEBASE_ENDPOINT`. |
+| `PGDATABASE`        | Postgres database name.                                                                          |
+| `PGPORT`            | Postgres port. A value outside 1-65535 fails with a `ValidationError`.                           |
+| `PGSSLMODE`         | `require`, `disable`, or `prefer`. Any other value fails with a `ValidationError`.               |
+| `PGUSER`            | Connecting role. Filled from the workspace identity when unset.                                  |
+
+Resolved values are written back to `process.env` by
+`lakebaseResolver.applyLakebaseToEnv()`, which never overwrites a variable that
+is already set. That function covers everything except `PGUSER`, which needs an
+await. `lakebaseResolver.applyLakebaseEnv()` resolves and applies the full set.
+
+## Browser debug capture
+
+Development `createApp()` calls automatically register a hidden browser capture
+route. `@dbx-tools/ui/react` exposes `BrowserDebugCaptureButton`, which records
+bounded browser, viewport, focus, input, pointer, touch, scroll, and resize
+diagnostics without recording input values or printable key content. Captures
+are JSONL files under `.tmp/debug-captures` in development.
+
+Register the plugin explicitly when native AppKit composition or a custom
+capture directory is required:
+
+```ts
+import { debugCapture } from "@dbx-tools/appkit/debug";
+
+debugCapture({ directory: ".tmp/browser-captures" });
+```
+
+## Use AppKit execution context safely
+
+`appkit.tryGetExecutionContext()` returns the active AppKit request context when
+code is running under AppKit, and `undefined` elsewhere. That lets libraries
+preserve OBO auth in apps while still working from scripts.
+
+```ts
+import { appkit } from "@dbx-tools/appkit";
+import { createWorkspaceClient } from "@databricks/appkit";
+
+const client = appkit.tryGetExecutionContext()?.client ?? createWorkspaceClient();
+```
+
+`appkit.ensureInitialized()` lazily initializes AppKit runtime state before
+context lookup in code paths that may run early.
+
+## Resolve local and bundle config
+
+Use `@dbx-tools/core` directly for configuration. Its default precedence is
+constant config, process env, `.env`, bundle `config.env`, then `app.yaml` /
+`app.yml`.
+
+```ts
+import { configUtils } from "@dbx-tools/core";
+
+const warehouseId = configUtils.resolveValue("DATABRICKS_WAREHOUSE_ID", {
+  data: { DATABRICKS_WAREHOUSE_ID: flags.warehouse },
+});
+```
+
+Use this in CLIs and setup scripts that should behave the same locally and in a
+Databricks App deployment. `configUtils.bundleFile()` exposes validated bundle
+output, while `configUtils.appFile()` exposes parsed App YAML. Both cache successful,
+missing, and invalid results for the process lifetime.
+
+## Parse Lakebase addresses
+
+`pgaddress.parseAddress()` accepts resource paths, Postgres URLs, bare
+Lakebase hosts, and partial inputs. It gives the resolver a common shape without
+requiring users to remember one canonical format.
+
+```ts
+import { pgaddress } from "@dbx-tools/appkit";
+
+pgaddress.parseAddress(
+  "postgresql://user@ep-foo.database.azuredatabricks.net/databricks_postgres?sslmode=require",
+);
+```
+
+`pgaddress.parseResourcePath()` is useful when you specifically expect a
+`projects/<id>/branches/<id>/endpoints/<id>` value.
+
+## Adapt Databricks SDK cancellation
+
+The legacy Databricks SDK accepts a `Context`. Many app and web APIs use
+`AbortSignal`. `@dbx-tools/databricks` owns that compatibility boundary.
+
+```ts
+import { createWorkspaceClient, toContext } from "@dbx-tools/databricks";
+
+const client = await createWorkspaceClient();
+await client.apiClient.request(
+  {
+    path: "/api/2.0/serving-endpoints",
+    method: "GET",
+    headers: new Headers(),
+    raw: false,
+  },
+  toContext(request.signal),
+);
+```
+
+## Look up sibling plugins
+
+AppKit's plugin map is intentionally generic. `pluginRegistry.data()`,
+`pluginRegistry.instance()`, and `pluginRegistry.require()` keep lookups typed and produce better
+errors when a required plugin is missing.
+
+```ts
+import { lakebase } from "@databricks/appkit";
+import { pluginRegistry } from "@dbx-tools/appkit";
+
+const lake = pluginRegistry.instance(this.context, lakebase);
+const pool = lake?.exports().pool;
+
+const required = pluginRegistry.require(this.context, lakebase, "my-plugin").exports();
+```
+
+Use this in AppKit plugins that depend on sibling plugin exports but should not
+hard-code registered names or casts at every call site. A missing required
+plugin throws AppKit's `ConfigurationError`, naming both the caller and the
+plugin to register.
 
 ## Modules
 
