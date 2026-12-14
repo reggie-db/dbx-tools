@@ -8,7 +8,7 @@ describe("runtime commands", () => {
   it("registers lazy proxy commands without executing them", () => {
     const help = buildProgram().helpInformation();
 
-    assert.match(help, /code/);
+    assert.match(help, /\bopencode\b/);
     assert.match(help, /genie/);
     assert.match(help, /model-gateway/);
     assert.match(help, /lakebase-proxy/);

@@ -195,9 +195,9 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
 
   addForwardedCommand(
     program,
-    "code",
+    "opencode",
     "Run native OpenCode with Databricks models and AI Decide routing",
-    async () => (await import("./code/cli.ts")).buildProgram,
+    async () => (await import("./opencode/cli.ts")).buildProgram,
   );
 
   addForwardedCommand(
@@ -282,7 +282,7 @@ export function buildProgram(name: string = PROGRAM_NAMES[0]): Command {
 export async function buildDocumentationProgram(name: string = PROGRAM_NAMES[0]): Promise<Command> {
   const program = buildProgram(name);
   const children = [
-    (await import("./code/cli.ts")).buildProgram("code"),
+    (await import("./opencode/cli.ts")).buildProgram("opencode"),
     (await import("./dev/cli.ts")).buildProgram("dev"),
     (await import("./appkit/cli.ts")).buildProgram("appkit"),
     (await import("./auth/cli.ts")).buildProgram("auth"),

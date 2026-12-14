@@ -1,6 +1,6 @@
 # @dbx-tools/opencode
 
-Installs the supported OpenCode CLI globally, updates it when `dbx code` runs,
+Installs the supported OpenCode CLI globally, updates it when `dbx opencode` runs,
 and idempotently adds the dbx-tools model-provider and AI Decide plugins to the
 user's global OpenCode configuration.
 
@@ -10,18 +10,18 @@ can also be installed and configured independently.
 
 ## Install and configure OpenCode
 
-Use the owning `dbx code` command. It installs or updates the supported global
+Use the owning `dbx opencode` command. It installs or updates the supported global
 OpenCode version and upserts both plugin paths without replacing unrelated
 global settings.
 
 ```sh
-dbx code --profile MY-PROFILE -- models
+dbx opencode --profile MY-PROFILE -- models
 ```
 
 Repeat `--profile` to publish profile-scoped model IDs.
 
 ```sh
-dbx code --profile PRIMARY --profile SECONDARY -- models
+dbx opencode --profile PRIMARY --profile SECONDARY -- models
 ```
 
 ## Launch native OpenCode arguments
@@ -29,7 +29,7 @@ dbx code --profile PRIMARY --profile SECONDARY -- models
 Arguments after `--` pass to OpenCode unchanged. Standalone mode is the default.
 
 ```sh
-dbx code --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
+dbx opencode --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
 ```
 
 ## Embed the launcher

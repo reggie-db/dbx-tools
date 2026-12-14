@@ -36,7 +36,7 @@ dbx [command]
 | Command                    | Description                                                             |
 | -------------------------- | ----------------------------------------------------------------------- |
 | `projen [projenArgs...]`   | Bootstrap or repair a dbx-tools workspace, then forward to projen       |
-| `code [args...]`           | Run native OpenCode with Databricks models and AI Decide routing        |
+| `opencode [args...]`       | Run native OpenCode with Databricks models and AI Decide routing        |
 | `dev [args...]`            | Discover, link, and supervise local development packages                |
 | `appkit [args...]`         | AppKit helpers (env: print the environment an AppKit app resolves)      |
 | `auth [args...]`           | Authenticate to Databricks and manage OAuth tokens                      |
@@ -62,19 +62,19 @@ dbx projen [projenArgs...]
 | ------------ | ------------------------------------------- |
 | `projenArgs` | Projen task and arguments, for example sync |
 
-### `dbx code`
+### `dbx opencode`
 
 Run native OpenCode with Databricks models and AI Decide routing
 
 ```sh
-dbx code [args...]
+dbx opencode [args...]
 ```
 
 #### Arguments
 
-| Argument | Description                 |
-| -------- | --------------------------- |
-| `args`   | arguments forwarded to code |
+| Argument | Description                     |
+| -------- | ------------------------------- |
+| `args`   | arguments forwarded to opencode |
 
 ### `dbx dev`
 

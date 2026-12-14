@@ -1,5 +1,5 @@
 /**
- * Lazy `dbx code` command.
+ * Lazy `dbx opencode` command.
  *
  * @module
  */
@@ -10,12 +10,12 @@ import { OpenCodeOptionsSchema } from "@dbx-tools/opencode/options";
 import { Command } from "commander";
 
 /** Injectable launcher boundary for parser tests and embedding. */
-export interface CodeCliDependencies {
+export interface OpenCodeCliDependencies {
   readonly run: typeof runOpenCode;
   readonly setExitCode: (exitCode: number) => void;
 }
 
-const DEFAULT_DEPENDENCIES: CodeCliDependencies = {
+const DEFAULT_DEPENDENCIES: OpenCodeCliDependencies = {
   run: async (input) => (await import("@dbx-tools/opencode")).runOpenCode(input),
   setExitCode: (exitCode) => {
     process.exitCode = exitCode;
@@ -24,15 +24,15 @@ const DEFAULT_DEPENDENCIES: CodeCliDependencies = {
 
 /** Build the lazy native OpenCode command without installing or launching it. */
 export function buildProgram(
-  name = "dbx code",
-  dependencies: CodeCliDependencies = DEFAULT_DEPENDENCIES,
+  name = "dbx opencode",
+  dependencies: OpenCodeCliDependencies = DEFAULT_DEPENDENCIES,
 ): Command {
   const program = addArgs(
     new Command()
       .name(name)
       .description("Run native OpenCode with Databricks models and AI Decide routing")
       .argument(
-        "[codeArgs...]",
+        "[opencodeArgs...]",
         "Arguments and unknown flags forwarded to OpenCode. Separate wrapper options with --",
       )
       .allowUnknownOption()
@@ -41,10 +41,10 @@ export function buildProgram(
       .showHelpAfterError(),
     OpenCodeOptionsSchema,
   );
-  program.action(async (codeArgs: string[]) => {
+  program.action(async (opencodeArgs: string[]) => {
     const exitCode = await dependencies.run({
       cwd: process.cwd(),
-      codeArgs,
+      codeArgs: opencodeArgs,
       options: parseArgs(program, OpenCodeOptionsSchema),
     });
     if (exitCode !== 0) dependencies.setExitCode(exitCode);

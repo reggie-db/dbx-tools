@@ -31,7 +31,7 @@ selection, listener settings, and connection URL formatting.
 ## Run agent development workflows
 
 Run native OpenCode with Databricks models and AI Decide routing through
-`dbx code`. The launcher installs or updates the supported OpenCode CLI
+`dbx opencode`. The launcher installs or updates the supported OpenCode CLI
 globally, then upserts the independently installable Databricks model-provider
 and AI Decide plugins in the global OpenCode configuration.
 Interactive sessions default to `databricks/auto`. OpenCode's native standalone

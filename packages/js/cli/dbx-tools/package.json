@@ -191,10 +191,6 @@
         "types": "./lib/index.brand.d.ts",
         "default": "./lib/index.brand.js"
       },
-      "./code": {
-        "types": "./lib/index.code.d.ts",
-        "default": "./lib/index.code.js"
-      },
       "./dev": {
         "types": "./lib/index.dev.d.ts",
         "default": "./lib/index.dev.js"
@@ -214,6 +210,10 @@
       "./model-gateway": {
         "types": "./lib/index.model-gateway.d.ts",
         "default": "./lib/index.model-gateway.js"
+      },
+      "./opencode": {
+        "types": "./lib/index.opencode.d.ts",
+        "default": "./lib/index.opencode.js"
       },
       "./tunnel": {
         "types": "./lib/index.tunnel.d.ts",
@@ -236,12 +236,12 @@
     "./auth": "./index.auth.ts",
     "./auth-proxy": "./index.auth-proxy.ts",
     "./brand": "./index.brand.ts",
-    "./code": "./index.code.ts",
     "./dev": "./index.dev.ts",
     "./genie-code": "./index.genie-code.ts",
     "./graphiti": "./index.graphiti.ts",
     "./lakebase-proxy": "./index.lakebase-proxy.ts",
     "./model-gateway": "./index.model-gateway.ts",
+    "./opencode": "./index.opencode.ts",
     "./tunnel": "./index.tunnel.ts",
     "./package.json": "./package.json"
   },

@@ -46,7 +46,41 @@ describe("OpenCode import boundaries", () => {
     assert.equal(typeof references.aiDecide, "string");
   });
 
-  for (const args of [["--help"], ["code", "--help"], ["auth", "--help"]]) {
+  it("imports the renamed CLI subpath without loading the launcher", () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--eval",
+        `${forbidPlugins}
+        ${forbidLauncher}
+        const { buildProgram } = await import("@dbx-tools/cli/opencode");
+        console.log(buildProgram().helpInformation());
+        `,
+      ],
+      { cwd: import.meta.dirname, encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Usage: dbx opencode/);
+  });
+
+  it("rejects the removed code command without loading the launcher", () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--eval",
+        `${forbidPlugins}
+        ${forbidLauncher}
+        const { buildProgram } = await import("../src/cli.ts");
+        await buildProgram().parseAsync(["code"], { from: "user" });
+        `,
+      ],
+      { cwd: import.meta.dirname, encoding: "utf8" },
+    );
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /unknown command 'code'/);
+  });
+
+  for (const args of [["--help"], ["opencode", "--help"], ["auth", "--help"]]) {
     it(`serves dbx ${args.join(" ")} without loading launcher or plugin runtimes`, () => {
       const result = spawnSync(
         process.execPath,

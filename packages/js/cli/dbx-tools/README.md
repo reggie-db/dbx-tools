@@ -42,7 +42,7 @@ Set `LOG_LEVEL=debug` when rerunning a command to include a cleaned stack trace.
 
 ## Run native OpenCode
 
-`dbx code` installs or updates the supported native OpenCode CLI globally and
+`dbx opencode` installs or updates the supported native OpenCode CLI globally and
 upserts two independently installable plugins in the global OpenCode config:
 `@dbx-tools/opencode-model-provider` and
 `@dbx-tools/opencode-ai-decide`. Each launch uses OpenCode's standalone mode by
@@ -50,9 +50,9 @@ default. Pass `--no-standalone` before native OpenCode arguments to use its
 background service explicitly.
 
 ```sh
-dbx code --profile MY-PROFILE
-dbx code --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
-dbx code --profile PRIMARY --profile SECOND
+dbx opencode --profile MY-PROFILE
+dbx opencode --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
+dbx opencode --profile PRIMARY --profile SECOND
 ```
 
 One profile exposes `databricks/<model>`. Repeated `--profile` values expose
@@ -347,20 +347,20 @@ dbx [command]
 
 #### Commands
 
-| Command                          | Description                                                                        |
-| -------------------------------- | ---------------------------------------------------------------------------------- |
-| `projen [projenArgs...]`         | Bootstrap or repair a dbx-tools workspace, then forward to projen                  |
-| `code [options] [codeArgs...]`   | Run native OpenCode with Databricks models and AI Decide routing                   |
-| `dev [options] [command...]`     | Discover local packages, link a backend Bun command, and supervise changes         |
-| `appkit`                         | AppKit helpers: resolve the environment an AppKit app would start with.            |
-| `auth [options]`                 | Authenticate to Databricks with user or machine OAuth                              |
-| `auth-proxy [options]`           | Run a local proxy that adds Databricks credentials to upstream requests            |
-| `brand [options] <prompt>`       | Research a brand brief and export brand.yaml with web and mobile visual references |
-| `tunnel [options] [command...]`  | Expose a local HTTP port or command through a public tunnel and passwordless auth  |
-| `lakebase-proxy [options]`       | Run a loopback PostgreSQL proxy for Databricks Lakebase                            |
-| `model-gateway [options]`        | Run or manage the AppKit Databricks model gateway                                  |
-| `genie [options] [genieArgs...]` | Run Genie Code through an authenticated local Databricks model gateway             |
-| `graphiti [options]`             | Run Graphiti or manage its current-user desktop service                            |
+| Command                                | Description                                                                        |
+| -------------------------------------- | ---------------------------------------------------------------------------------- |
+| `projen [projenArgs...]`               | Bootstrap or repair a dbx-tools workspace, then forward to projen                  |
+| `opencode [options] [opencodeArgs...]` | Run native OpenCode with Databricks models and AI Decide routing                   |
+| `dev [options] [command...]`           | Discover local packages, link a backend Bun command, and supervise changes         |
+| `appkit`                               | AppKit helpers: resolve the environment an AppKit app would start with.            |
+| `auth [options]`                       | Authenticate to Databricks with user or machine OAuth                              |
+| `auth-proxy [options]`                 | Run a local proxy that adds Databricks credentials to upstream requests            |
+| `brand [options] <prompt>`             | Research a brand brief and export brand.yaml with web and mobile visual references |
+| `tunnel [options] [command...]`        | Expose a local HTTP port or command through a public tunnel and passwordless auth  |
+| `lakebase-proxy [options]`             | Run a loopback PostgreSQL proxy for Databricks Lakebase                            |
+| `model-gateway [options]`              | Run or manage the AppKit Databricks model gateway                                  |
+| `genie [options] [genieArgs...]`       | Run Genie Code through an authenticated local Databricks model gateway             |
+| `graphiti [options]`                   | Run Graphiti or manage its current-user desktop service                            |
 
 ### `dbx projen`
 
@@ -376,19 +376,19 @@ dbx projen [projenArgs...]
 | ------------ | ------------------------------------------- |
 | `projenArgs` | Projen task and arguments, for example sync |
 
-### `dbx code`
+### `dbx opencode`
 
 Run native OpenCode with Databricks models and AI Decide routing
 
 ```sh
-dbx code [options] [codeArgs...]
+dbx opencode [options] [opencodeArgs...]
 ```
 
 #### Arguments
 
-| Argument   | Description                                                                         |
-| ---------- | ----------------------------------------------------------------------------------- |
-| `codeArgs` | Arguments and unknown flags forwarded to OpenCode. Separate wrapper options with -- |
+| Argument       | Description                                                                         |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `opencodeArgs` | Arguments and unknown flags forwarded to OpenCode. Separate wrapper options with -- |
 
 #### Options
 

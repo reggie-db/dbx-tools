@@ -3,31 +3,45 @@ import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { databricksEnvironmentNames } from "@dbx-tools/shared-core";
 
-import { buildProgram as buildRootProgram } from "../src/cli.ts";
-import { buildProgram } from "../src/code/cli.ts";
+import { buildProgram as buildRootProgram, buildDocumentationProgram } from "../src/cli.ts";
+import { buildProgram } from "../src/opencode/cli.ts";
 
-describe("dbx code CLI", () => {
+describe("dbx opencode CLI", () => {
   it("documents the command without acquiring or launching OpenCode", () => {
     const help = buildRootProgram().helpInformation();
 
-    assert.match(help, /\bcode\b/);
+    assert.match(help, /\bopencode\b/);
     assert.match(help, /native OpenCode/);
+    assert.equal(buildProgram().name(), "dbx opencode");
+  });
+
+  it("registers opencode without a code alias in runtime and documentation trees", async () => {
+    for (const program of [buildRootProgram(), await buildDocumentationProgram()]) {
+      const commands = program.commands.map((command) => command.name());
+      assert.ok(commands.includes("opencode"));
+      assert.ok(!commands.includes("code"));
+    }
   });
 
   it("depends on the launcher owner without CLI-local JSONC or OpenCode runtimes", async () => {
     const manifest = JSON.parse(
       await readFile(new URL("../package.json", import.meta.url), "utf8"),
-    ) as { dependencies?: Record<string, string> };
+    ) as {
+      dependencies?: Record<string, string>;
+      exports?: Record<string, string>;
+    };
 
     assert.equal(manifest.dependencies?.["@dbx-tools/opencode"], "workspace:*");
     assert.equal(manifest.dependencies?.["@opencode/cli"], undefined);
     assert.equal(manifest.dependencies?.["jsonc-parser"], undefined);
+    assert.ok(manifest.exports?.["./opencode"]);
+    assert.equal(manifest.exports?.["./code"], undefined);
   });
 
   it("reuses shared profile and config-file options and forwards OpenCode arguments", async () => {
     const calls: unknown[] = [];
     const exitCodes: number[] = [];
-    const program = buildProgram("dbx code", {
+    const program = buildProgram("dbx opencode", {
       async run(input) {
         calls.push(input);
         return 0;
@@ -73,7 +87,7 @@ describe("dbx code CLI", () => {
 
   it("collects repeated profiles in order for profile-scoped models", async () => {
     const calls: Array<{ options: unknown }> = [];
-    await buildProgram("dbx code", {
+    await buildProgram("dbx opencode", {
       async run(input) {
         calls.push(input);
         return 0;
@@ -97,7 +111,7 @@ describe("dbx code CLI", () => {
     try {
       process.env[profile] = "ENVIRONMENT";
       process.env[configFile] = "/config/environment";
-      await buildProgram("dbx code", {
+      await buildProgram("dbx opencode", {
         async run(input) {
           calls.push(input);
           return 0;
@@ -119,7 +133,7 @@ describe("dbx code CLI", () => {
 
   it("preserves cli-args normalization of blank profiles to an absent option", async () => {
     const calls: Array<{ options: unknown }> = [];
-    await buildProgram("dbx code", {
+    await buildProgram("dbx opencode", {
       async run(input) {
         calls.push(input);
         return 0;
@@ -132,7 +146,7 @@ describe("dbx code CLI", () => {
   it("forwards unknown native flags and preserves a nonzero exit status", async () => {
     const calls: unknown[] = [];
     const exitCodes: number[] = [];
-    await buildProgram("dbx code", {
+    await buildProgram("dbx opencode", {
       async run(input) {
         calls.push(input);
         return 17;
@@ -159,7 +173,7 @@ describe("dbx code CLI", () => {
 
   it("can opt into OpenCode's background service without changing native arguments", async () => {
     const calls: unknown[] = [];
-    await buildProgram("dbx code", {
+    await buildProgram("dbx opencode", {
       async run(input) {
         calls.push(input);
         return 0;
