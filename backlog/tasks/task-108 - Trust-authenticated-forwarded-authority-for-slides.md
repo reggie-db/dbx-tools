@@ -5,7 +5,7 @@ status: Verified
 assignee:
   - '@codex'
 created_date: '2026-12-14T19:52:16Z'
-updated_date: '2026-12-14T21:04:09Z'
+updated_date: '2026-12-14T21:20:00Z'
 labels: []
 dependencies: []
 priority: high
@@ -62,6 +62,8 @@ Branch synchronization completed against origin/main at 826dfc6c5 through merge 
 A new origin/main commit appeared after the first synchronization push; reopening briefly to integrate and revalidate the final remote head.
 
 Final synchronization incorporated origin/main 0039bd05f through merge commit 1ab400f79 after that documentation-only commit landed during validation. Origin/main is now an ancestor of the feature branch with zero commits missing. Because the added main commit only changes Backlog research records, the previously completed code/test validation remains applicable; post-merge diff, formatting, lockfile, README policy, and source-documentation checks also pass.
+
+December 14, 2026 release integration: merged diagnose-slides-not-loading-demo through 5750ae17c, including its main synchronization and requested 0039bd05f research commit. The integrated source passes the AppKit HTTP regressions, both affected package compiles, and a fresh complete appkit-slides smoke run (6 Bun plus 7 managed Vitest tests). Shared demo deployment and service-principal grants remain untouched; release authorization is not treated as demo deployment authorization.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

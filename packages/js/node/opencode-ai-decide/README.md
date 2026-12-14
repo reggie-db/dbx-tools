@@ -50,7 +50,7 @@ model, the user-turn ID, and the routing observation without affecting
 inference.
 
 When a model returns an availability failure, automatic routing temporarily
-excludes that exact configured model identity. Other models and profile-scoped
+excludes that exact configured model identity within the running process. Other models and profile-scoped
 copies remain eligible. Native retries rebuild the request for a remaining
 candidate without an added retry delay; an unavailable model cannot retain
 turn or session affinity. The cooldown honors a longer upstream retry hint,
