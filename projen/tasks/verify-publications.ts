@@ -1,5 +1,5 @@
 #!/usr/bin/env -S bun
-/** Wait for one release batch to become available from public package registries. */
+/** Verify one release batch against public package registries on demand. */
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -50,7 +50,7 @@ interface PypiReleaseIdentity {
   readonly version: string;
 }
 
-/** One public artifact group checked during the shared availability barrier. */
+/** One public artifact group checked during on-demand verification. */
 export interface PublicationProbe {
   /** Human-readable package identity used in progress and timeout messages. */
   readonly label: string;
@@ -58,7 +58,7 @@ export interface PublicationProbe {
   available(signal: AbortSignal): boolean | PromiseLike<boolean>;
 }
 
-/** Timing and concurrency controls for the shared publication barrier. */
+/** Timing and concurrency controls for on-demand publication verification. */
 export interface PublicationWaitOptions {
   readonly concurrency?: number;
   readonly intervalMs?: number;
@@ -266,7 +266,7 @@ export const VerifyPublicationsOptionsSchema = z
   .refine((options) => options.npmDirectory || options.pypiDirectory, {
     message: "At least one publication directory is required",
   })
-  .describe("Options for the public package availability barrier");
+  .describe("Options for on-demand public package verification");
 
 /** Parse expected release artifacts and wait for their public registry records. */
 export const main = await runTaskMain(

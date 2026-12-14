@@ -1,12 +1,13 @@
 # dbx-tools package catalog
 
-Generated from repository manifests and package READMEs for dbx-tools 0.11.61.
+Generated from repository manifests and package READMEs for dbx-tools 0.11.65.
 Inspect the installed manifest, README, exports, and source before relying on a capability.
 
 ## CLI tools
 
 - `@dbx-tools/cli` - Use dbx to authenticate with Databricks, connect local PostgreSQL tools to Lakebase, expose workspace models to local clients, run graph memory, and share an application through an access-controlled public URL. Source: `packages/js/cli/dbx-tools`.
 - `@dbx-tools/cli-args` - Generate Commander flags, help text, parsed values, and argv from one Zod object schema without installing the full dbx package. Source: `packages/js/cli/args`.
+- `@dbx-tools/cli-full` - Complete distribution of the dbx CLI, including every optional feature command. Source: `packages/js/cli/cli-full`.
 - `@dbx-tools/cli-service` - Add current-user service installation, lifecycle commands, optional uv-managed Python dependencies, and a tray menu to a Commander CLI. The managed command continues after its terminal closes on macOS, Linux, and Windows. Source: `packages/js/cli/service`.
 
 ## Node and AppKit
@@ -24,9 +25,6 @@ Inspect the installed manifest, README, exports, and source before relying on a 
 - `@dbx-tools/auth-fetch` - Add Databricks credentials to requests for workspaces, Serving Endpoints, and Databricks Apps. The package works out the workspace from the URL, picks the matching profile through @dbx-tools/auth, and adds authorization and x-databricks-workspace-id when the request does not already carry them. Use it as a fetch, as a request handler inside your own server, or as a local reverse proxy. Source: `packages/js/node/auth-fetch`.
 - `@dbx-tools/auth-gate` - Create a platform-neutral passwordless runtime with Better Auth, email one-time passwords, passkeys, caller-provided identity policy, and persistent storage. Source: `packages/js/node/auth-gate`.
 - `@dbx-tools/cache` - Cache Node.js and Bun values in bounded memory with optional project-scoped disk or Keyv-compatible persistence. Foreground writes don't wait for persistence, and shutdown can drain tracked writes. Source: `packages/js/node/cache`.
-- `@dbx-tools/opencode` - Installs or updates the supported global OpenCode CLI and upserts dbx-tools plugins without owning provider or routing behavior. Source: `packages/js/node/opencode`.
-- `@dbx-tools/opencode-model-provider` - Native OpenCode provider plugin for sorted, profile-scoped Databricks workspace models and direct Unified Responses authentication. Source: `packages/js/node/opencode-model-provider`.
-- `@dbx-tools/opencode-ai-decide` - Native OpenCode plugin that adds Auto, Prophet, Elite, Jackal, and Grunt over registered Databricks models using recent outcome evidence. Source: `packages/js/node/opencode-ai-decide`.
 - `@dbx-tools/core` - Use shared Node and Bun helpers for layered configuration, binary installation, process execution, locking, and project discovery. Browser-safe utilities live in @dbx-tools/shared-core. Source: `packages/js/node/core`.
 - `@dbx-tools/databricks` - Resolve Databricks workspace identity, access workspace files, detect cloud and region, resolve DNS, and discover the caller's public IP. Source: `packages/js/node/databricks`.
 - `@dbx-tools/databricks-zerobus` - Create a Zerobus SDK client and open ingest streams without constructing the region-specific Databricks endpoint yourself. Source: `packages/js/node/databricks-zerobus`.
@@ -38,6 +36,9 @@ Inspect the installed manifest, README, exports, and source before relying on a 
 - `@dbx-tools/lakebox` - Connect to, provision, and run commands on Databricks Lakeboxes. Source: `packages/js/node/lakebox`.
 - `@dbx-tools/model` - Resolve a loose model request such as "claude sonnet" or "chat-fast" to a concrete Databricks Model Serving endpoint in the active workspace. @dbx-tools/dbx-model-catalog owns public catalog loading, workspace endpoint listing, exact matching, provenance, and principal-scoped caching. This package adds model classes, fuzzy ranking, routing policy, and optional embedding probes. Source: `packages/js/node/model`.
 - `@dbx-tools/model-protocol` - Construct Vercel AI SDK ProviderV4 models for Databricks endpoints and translate gateway traffic between supported model protocols. Source: `packages/js/node/model-protocol`.
+- `@dbx-tools/opencode` - Installs the supported OpenCode CLI globally, updates it when dbx opencode runs, and idempotently adds the dbx-tools model-provider and AI Decide plugins to the user's global OpenCode configuration. Source: `packages/js/node/opencode`.
+- `@dbx-tools/opencode-ai-decide` - Native OpenCode plugin that adds Auto, Prophet, Elite, Jackal, and Grunt over the Databricks models already registered in OpenCode. Source: `packages/js/node/opencode-ai-decide`.
+- `@dbx-tools/opencode-model-provider` - Native OpenCode server plugin that discovers compatible Databricks workspace models and invokes them directly through Unified Responses. Source: `packages/js/node/opencode-model-provider`.
 - `@dbx-tools/path` - Discover, match, ignore, scan, and watch filesystem paths with the same rules used by the CLI, Projen, barrel generation, code generation, and documentation tooling. Source: `packages/js/node/path`.
 - `@dbx-tools/postgres` - Use connection-correct PostgreSQL advisory locks and a structured LISTEN/NOTIFY topic bus from Node.js. The package also provides optional message persistence, sender identity, and connection helpers. Source: `packages/js/node/postgres`.
 - `@dbx-tools/search` - Add agent tools, federated search, index lifecycle helpers, or a Lakebase-backed full-text provider to AppKit AI Search. Use native AppKit aiSearch for Databricks AI Search queries. Add this package when an agent needs search / universal_search, an app needs to create, sync, or seed indexes, or a deployment needs the same AppKit query contract backed by PostgreSQL full-text search instead of Vector Search. Source: `packages/js/node/search`.

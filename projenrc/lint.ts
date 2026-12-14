@@ -20,6 +20,77 @@ const FORMAT_PATHS = [
 /** Configure repository lint and format checks over explicit source roots. */
 export function configureLint(root: projectJs.DBXToolsNodeProject): void {
   const eslint = javascript.Eslint.of(root)!;
+  // Native lint rules guard direct live boundaries. Indirect library startup
+  // still needs semantic review when adding or changing a test.
+  const smokeMessage = "Use a *.smoke.test.* suite for live processes, listeners, and clocks.";
+  eslint.addOverride({
+    files: ["**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"],
+    excludedFiles: ["**/*.smoke.{test,spec}.*"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            ...["child_process", "worker_threads", "cluster", "timers", "timers/promises"].flatMap(
+              (name) =>
+                [name, `node:${name}`].map((name) => ({
+                  name,
+                  allowTypeImports: true,
+                  message: smokeMessage,
+                })),
+            ),
+            {
+              name: "@dbx-tools/core",
+              importNames: ["spawn", "spawnSync", "exec"],
+              allowTypeImports: true,
+              message: smokeMessage,
+            },
+            ...["http", "https", "http2", "net", "tls", "dgram"].flatMap((name) =>
+              [name, `node:${name}`].map((name) => ({
+                name,
+                importNames: [
+                  "createServer",
+                  "createSecureServer",
+                  "createConnection",
+                  "connect",
+                  "createSocket",
+                  "Server",
+                  "Socket",
+                ],
+                allowTypeImports: true,
+                message: smokeMessage,
+              })),
+            ),
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.name=/^(setTimeout|setInterval)$/]",
+          message: smokeMessage,
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name=/^(globalThis|window)$/][callee.property.name=/^(setTimeout|setInterval)$/]",
+          message: smokeMessage,
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='Bun'][callee.property.name=/^(spawn|spawnSync|serve|sleep|sleepSync|build)$/]",
+          message: smokeMessage,
+        },
+        {
+          selector: "CallExpression[callee.object.name='Atomics'][callee.property.name='wait']",
+          message: smokeMessage,
+        },
+        {
+          selector: "NewExpression[callee.name=/^(Worker|WebSocket)$/]",
+          message: smokeMessage,
+        },
+      ],
+    },
+  });
   eslint.eslintTask.env("NODE_OPTIONS", "--max-old-space-size=8192");
   eslint.addLintPattern(".projenrc.ts");
   eslint.addLintPattern("projenrc");

@@ -1,12 +1,27 @@
 {
   "dependencies": [
     {
+      "name": "@mastra/fastembed",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@mastra/isolated-vm",
       "version": "catalog:",
       "type": "build"
     },
     {
       "name": "@mastra/quickjs",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "@mlflow/core",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "@pydantic/monty",
       "version": "catalog:",
       "type": "build"
     },
@@ -46,12 +61,27 @@
       "type": "build"
     },
     {
+      "name": "@mastra/fastembed",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
       "name": "@mastra/isolated-vm",
       "version": "catalog:",
       "type": "peer"
     },
     {
       "name": "@mastra/quickjs",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "@mlflow/core",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "@pydantic/monty",
       "version": "catalog:",
       "type": "peer"
     },
@@ -181,11 +211,6 @@
       "type": "runtime"
     },
     {
-      "name": "@mastra/fastembed",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "@mastra/mcp",
       "version": "catalog:",
       "type": "runtime"
@@ -211,11 +236,6 @@
       "type": "runtime"
     },
     {
-      "name": "@mlflow/core",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "@modelcontextprotocol/core",
       "version": "catalog:",
       "type": "runtime"
@@ -237,11 +257,6 @@
     },
     {
       "name": "@opentelemetry/sdk-trace-node",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "@pydantic/monty",
       "version": "catalog:",
       "type": "runtime"
     },

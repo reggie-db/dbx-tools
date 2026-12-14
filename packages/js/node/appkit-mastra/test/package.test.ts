@@ -11,12 +11,28 @@ interface PackageManifest {
 }
 
 describe("appkit-mastra package", () => {
-  it("keeps Code Mode transports optional while retaining development types", () => {
+  it("installs the required Mastra Express server adapter", () => {
     const manifest = JSON.parse(
       readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     ) as PackageManifest;
 
-    for (const dependency of ["@mastra/isolated-vm", "@mastra/quickjs"]) {
+    assert.equal(manifest.dependencies?.["@mastra/express"], "catalog:");
+    assert.equal(manifest.peerDependencies?.["@mastra/express"], undefined);
+    assert.equal(manifest.peerDependenciesMeta?.["@mastra/express"], undefined);
+  });
+
+  it("keeps optional feature runtimes out of hard dependencies", () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as PackageManifest;
+
+    for (const dependency of [
+      "@mastra/fastembed",
+      "@mastra/isolated-vm",
+      "@mastra/quickjs",
+      "@mlflow/core",
+      "@pydantic/monty",
+    ]) {
       assert.equal(manifest.dependencies?.[dependency], undefined);
       assert.equal(manifest.optionalDependencies?.[dependency], undefined);
       assert.equal(manifest.peerDependencies?.[dependency], "catalog:");

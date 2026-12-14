@@ -30,6 +30,48 @@ describe("brand generation input and history", () => {
     assert.deepEqual(edited?.[0]?.events, events);
   });
 
+  it("stores and edits extended brand evidence without losing it", () => {
+    const extended = {
+      ...brand,
+      brand: {
+        ...brand.brand,
+        assets: {
+          ...brand.brand.assets,
+          icon: {
+            light: "https://example.com/icon.svg",
+            onPrimary: "backed" as const,
+            availability: {
+              light: { status: "verified" as const, source: "https://example.com/icon.svg" },
+              dark: { status: "absent" as const },
+            },
+          },
+        },
+        typography: {
+          ...brand.brand.typography,
+          faces: [
+            {
+              family: "DM Sans",
+              url: "https://example.com/fonts/dm-sans.woff2",
+              format: "woff2" as const,
+              weight: 400,
+              style: "normal" as const,
+              sha256: "d".repeat(64),
+              embedding: { permission: "unknown" as const },
+            },
+          ],
+        },
+      },
+    };
+    const [stored] = updateBrandHistory([], { name: "Extended" }, extended, 10);
+    assert.deepEqual(JSON.parse(JSON.stringify(stored!.package.brand)), extended.brand);
+    const [edited] = editBrandHistory([stored!], {
+      id: stored!.id,
+      brand: { ...stored!.package.brand, name: "Edited" },
+    })!;
+    assert.deepEqual(edited!.package.brand.assets.icon, extended.brand.assets.icon);
+    assert.deepEqual(edited!.package.brand.typography.faces, extended.brand.typography.faces);
+  });
+
   it("cannot create an update target outside the user's saved history", () => {
     assert.throws(
       () => updateBrandHistory([], { name: "Other", historyId: "unowned" }, brand, 10),

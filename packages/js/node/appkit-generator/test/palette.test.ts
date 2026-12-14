@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { colorContrastRatio, normalizeBrandPalette } from "../src/palette.ts";
+import {
+  colorContrastRatio,
+  normalizeBrandPalette,
+  unreadableAppearancePairs,
+} from "../src/palette.ts";
 import type { GeneratedBrandProfile } from "../src/schema.ts";
 
 const profile: GeneratedBrandProfile = {
@@ -46,5 +50,53 @@ describe("generated brand palette", () => {
     }
     assert.notEqual(normalized.colors.primary, profile.colors.primary);
     assert.equal(normalized.colors.accent, profile.colors.accent);
+  });
+
+  const light = {
+    page: { fill: "#FFFFFF", foreground: "#1B3139" },
+    surface: { fill: "#F7F7F7", foreground: "#1B3139" },
+    muted: { fill: "#EEF1F2", foreground: "#4E5C63" },
+    border: "#DCE0E2",
+    focus: "#0B5CAD",
+    primary: { fill: "#B3261E", foreground: "#FFFFFF" },
+  };
+  const dark = {
+    page: { fill: "#0F1A1F", foreground: "#F2F5F6" },
+    surface: { fill: "#172429", foreground: "#F2F5F6" },
+    muted: { fill: "#1F2F35", foreground: "#A9B6BC" },
+    border: "#2E4148",
+    focus: "#7FB2EE",
+  };
+
+  it("keeps readable appearance groups and drops unreadable ones whole", () => {
+    assert.deepEqual(unreadableAppearancePairs(light), []);
+    assert.deepEqual(unreadableAppearancePairs(dark), []);
+    const kept = normalizeBrandPalette({
+      ...profile,
+      colors: { ...profile.colors, appearances: { light, dark } },
+    });
+    assert.deepEqual(kept.colors.appearances, { light, dark });
+
+    const unreadableDark = { ...dark, muted: { fill: "#1F2F35", foreground: "#2A3A40" } };
+    assert.deepEqual(unreadableAppearancePairs(unreadableDark), [
+      "muted text contrast is below 4.5:1",
+      "muted text on page contrast is below 4.5:1",
+    ]);
+    const partial = normalizeBrandPalette({
+      ...profile,
+      colors: { ...profile.colors, appearances: { light, dark: unreadableDark } },
+    });
+    assert.deepEqual(partial.colors.appearances, { light });
+
+    const translucent = { ...light, focus: "#0B5CAD80" };
+    assert.deepEqual(unreadableAppearancePairs(translucent), [
+      "focus on page uses a translucent color",
+      "focus on surface uses a translucent color",
+    ]);
+    const none = normalizeBrandPalette({
+      ...profile,
+      colors: { ...profile.colors, appearances: { light: translucent } },
+    });
+    assert.equal(none.colors.appearances, undefined);
   });
 });

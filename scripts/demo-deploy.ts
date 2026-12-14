@@ -169,7 +169,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     parse(readFileSync(path.join(APP_DIR, "databricks.yml"), "utf8")),
   );
   const target = bundleTarget(config);
-  const client = await createAuthClient(options);
+  const client = await createAuthClient({ profile: options.profile });
   await client.token({ login: true, refresh: true });
   const selection = ["--target", target, ...(client.profile ? ["--profile", client.profile] : [])];
 

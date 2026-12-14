@@ -697,13 +697,14 @@ bootstrap a folder that has no `.projenrc.ts` or toolchain yet.
 
 Every repo-wide task lives on the root. `compile` runs package pre-compile
 lifecycles, one incremental `tsc --build`, and package post-compile lifecycles.
-`test` runs lint, formatting, generated-artifact freshness, Python, unit,
-integration, and documentation checks concurrently with complete failure
-reporting. `build` adds `compile` to that parallel group. Set
-`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` to keep the same lanes and failure
-aggregation while running them sequentially. VS Code starts the continuous sync
-task on folder open. Outside VS Code, run `bun run sync -- --watch` for the same
-behavior or `bun run sync` for one synthesis. Work from the root:
+`test` runs lint, formatting, generated-artifact freshness, Ruff, deterministic
+Python tests, JavaScript/TypeScript unit and integration tests, and documentation
+checks concurrently with complete failure reporting. `build` adds `compile` to
+that parallel group. Both exclude smoke tests. `test:all` is the explicit
+all-tier command. Set `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` to change lane ordering
+without changing the selected tiers. VS Code starts the continuous sync task on
+folder open. Outside VS Code, run `bun run sync -- --watch` for the same behavior
+or `bun run sync` for one synthesis. Work from the root:
 
 Bun correctness suites enable the native `--no-orphans` guard, isolate each
 file's globals, and disable per-test elapsed deadlines. The guard propagates to
@@ -715,10 +716,24 @@ and hook deadlines.
 Use events, controlled promises, or fake clocks for ordering, cancellation, and
 expiry assertions; elapsed-time budgets belong in explicit smoke or performance
 tests. CI job limits remain the backstop for a stuck validation process.
-Live process/watcher tests with real readiness or debounce budgets use
-`.smoke.test.ts` filenames and belong to the integration tier, not the unit tier.
-Focused and changed selection read Vitest ownership from the generated task
-manifest rather than sending those files through Bun's test runner.
+Tests launching real processes, compilers, package managers, installers, or
+network listeners, calling external services, or depending on real clocks use
+`.smoke.test.ts` filenames and the separate `test:smoke` tier. Mocked clients,
+controlled promises, fixed clocks, and deterministic integrations do not require
+smoke classification. ESLint rejects direct process, listener, and real-clock
+primitives in non-smoke tests; reviewers must also check indirect library startup.
+Python uses the registered `smoke` marker for the same boundary.
+
+Focused and changed selection defaults to unit tests. Add `--tier smoke`,
+`--tier integration`, or `--tier all` to include another tier. An explicit test
+file selects only that file; a package name or directory selects its tier's tests,
+including colocated tests. These modes read Vitest ownership from the generated
+task manifest rather than sending those files through Bun's test runner.
+Package `test`, root `test`, and root `build` run deterministic unit and
+integration coverage only. Generated `test:smoke` and `py:test:smoke` tasks keep
+live coverage explicit. Use `test:all` only for an intentional one-off run of
+every deterministic and smoke tier, or run the affected smoke task after
+deployment or through a non-blocking schedule.
 Generated test tasks set `NODE_ENV=test`, even when the calling shell uses
 production mode. Development and production build/deploy environments remain
 unchanged.
@@ -727,37 +742,56 @@ unchanged.
 report. A failing quality verdict returns a nonzero exit code; no local wrapper
 or separate interpretation of the report is required.
 
-| Task                      | What it does                                          |
-| ------------------------- | ----------------------------------------------------- |
-| `bun run build`           | synth, compile, and all validation lanes concurrently |
-| `bun run compile`         | one incremental workspace `tsc --build`               |
-| `bun run test`            | run all non-compile validation lanes concurrently     |
-| `bun run test:unit`       | run Bun and Vitest unit groups with serial quarantine |
-| `bun run format:check`    | check maintained files without rewriting them         |
-| `bun run sync`            | run one complete Projen synthesis                     |
-| `bun run sync -- --watch` | focused generation; synthesize when required          |
-| `bun run barrels`         | regenerate the read-only `index.ts` barrels           |
-| `bun run workspace:graph` | write package dependency and reverse-dependency data  |
-| `bun run ui:bundle-sizes` | report focused auth, email, and search bundle sizes   |
-| `bun run bump`            | increment `VERSION` and regenerate version surfaces   |
-| `bun run version:check`   | verify every generated version against `VERSION`      |
-| `bun run release`         | run the configured release transaction                |
+| Task                                            | What it does                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------ |
+| `bun run build`                                 | synth, compile, and deterministic validation lanes                 |
+| `bun run compile`                               | one incremental workspace `tsc --build`                            |
+| `bun run test`                                  | run deterministic non-compile validation lanes                     |
+| `bun run test:unit`                             | run Bun and Vitest unit groups with serial quarantine              |
+| `bun run test:integration`                      | run deterministic integration tests                                |
+| `bun run test:smoke`                            | run live process, clock, listener, and service checks              |
+| `bun run test:all`                              | explicitly run every deterministic and smoke tier                  |
+| `bun run py:test`                               | synchronize and run deterministic Python tests                     |
+| `bun run py:test:all`                           | explicitly run every Python test tier                              |
+| `bun run py:test:unit`                          | run Python tests excluding the smoke marker                        |
+| `bun run py:test:smoke`                         | run Python smoke tests                                             |
+| `bun run format:check`                          | check maintained files without rewriting them                      |
+| `bun run sync`                                  | run one complete Projen synthesis                                  |
+| `bun run sync -- --watch`                       | focused generation; synthesize when required                       |
+| `bun run barrels`                               | regenerate the read-only `index.ts` barrels                        |
+| `bun run workspace:graph`                       | write package dependency and reverse-dependency data               |
+| `bun run ui:bundle-sizes`                       | report focused auth, email, and search bundle sizes                |
+| `bun run bump`                                  | increment `VERSION` and regenerate version surfaces                |
+| `bun run version:check`                         | verify every generated version against `VERSION`                   |
+| `bun run release`                               | run the configured release transaction                             |
+| `bun run release:verify-publications -- <args>` | verify exact release artifacts against public registries on demand |
 
 In this repository, `bun run docs:check-readme-policy` checks published package
 READMEs against the same policy used by documentation generation, without
 generating pages, installing documentation dependencies, or building the site.
-The root release task runs these tests first, before commits, version bumps,
-tags, publication, or deployment, even when `--no-validation` skips the full suite.
+The root release task runs this fast policy gate first, before dependency
+installation, local preparation commits, version bumps, tags, publication, or
+deployment, even when `--no-validation` skips the full suite. The release
+command then aligns the source branch with its remote, commits pending source
+changes locally, and builds the exact candidate that will advance `main`. It
+runs the configured `releaseValidationTasks` once on that candidate before any
+remote push, version bump, release commit, tag, publication, or deployment. In
+this repository that task is the root `test` task, whose deterministic
+validation lanes run concurrently unless
+`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set.
 
-Run `bun run release` from any branch. Pending changes are committed and
-the current branch is pushed first. A non-`main` branch then fast-forwards
-`main`. The command fails without creating a merge commit if either branch has
-diverged. From `main`, it calls the existing `bump` task, commits the generated
-version changes, pushes `main`, and pushes the matching annotated `vX.Y.Z` tag.
+Run `bun run release` from any branch. When a non-`main` source branch and
+`origin/main` have diverged, the command creates a local merge candidate with
+`origin/main` as the first parent. A conflict-free candidate is validated, then
+the source and release branches advance together; a merge conflict aborts,
+restores the source branch, and leaves both remote refs unchanged. From the
+validated candidate, the command calls the existing `bump` task, commits the
+generated version changes, pushes `main`, and pushes the matching annotated
+`vX.Y.Z` tag.
 Pass `--no-bump` only to release an existing synchronized local bump. The tag
 workflow verifies that the tag points at the exact `origin/main` commit. A newer
-tag cancels the previous release run, including leftover publish, wait, and docs
-jobs. The local task completes local publication and demo deployment first, then
+tag cancels the previous release run, including leftover publish and docs jobs.
+The local task completes local publication and demo deployment first, then
 prints the tag-triggered workflow URL and returns without waiting for remote jobs.
 Pass `--watch-github-actions` to block through `gh run watch --exit-status`; a
 failed remote run then fails the local command and prints failed-step logs.
@@ -777,15 +811,23 @@ workspace. Each Python package retains its own publishing environment and waits
 for its package dependencies to publish. The npm job uses the bundled archive
 publisher without a checkout or workspace install. If npm reports that a version
 is already staged, that publisher waits for the public artifact instead of
-publishing the version again. After all selected public publishers finish, the
-publication verifier becomes eligible immediately; it depends only on the npm
-and PyPI publisher jobs, downloads their artifacts, and polls only unresolved
-packages concurrently. Documentation deployment waits for its build artifact
-and the selected publishers, but not for publication verification. Local npm
-and Python registry publication remains available through the direct local
-publication tooling and does not wait for registry propagation. Those local
-publishers run concurrently; a failure or release termination stops every live
-publisher before the command returns.
+publishing the version again. GitHub Actions does not wait for public-registry
+propagation after a successful publish. Documentation deployment waits for its
+build artifact and the selected publishers. Local npm and Python registry
+publication remains available through the direct local publication tooling and
+does not wait for registry propagation. Those local publishers run concurrently;
+a failure or release termination stops every live publisher before the command
+returns.
+
+To verify exact npm archives or Python distributions against the public
+registries after a release, run the local task explicitly:
+
+```bash
+bun run release:verify-publications -- \
+  --version "$(cat VERSION)" \
+  --npm-directory .release/npm \
+  --pypi-directory .release/python
+```
 
 The default release publishes npm, Python, and docs, then publishes to
 configured local registries. Use `bun run release --help` or the generated
@@ -806,10 +848,9 @@ fallback, and deploys it. When auth selects a profile, the deploy passes that
 resolved profile explicitly to every bundle command. The deployment selection
 and profile are not recorded in the annotated tag.
 
-After bump, release starts generating
-`docs/releases/vX.Y.Z.md` with `dbx genie exec -C "$PWD" --sandbox read-only
---ephemeral -o` concurrently with configured validation. It first finds the
-newest tag whose GitHub Actions release
+After validation and bump, release generates `docs/releases/vX.Y.Z.md` with
+`dbx genie exec -C "$PWD" --sandbox read-only --ephemeral -o`. It first finds
+the newest tag whose GitHub Actions release
 workflow succeeded, then asks Genie for cumulative notes from that deployed
 baseline through HEAD. Newer failed-release tags and their notes remain source
 material instead of shortening the delta to a retry-only workflow fix. The
@@ -820,10 +861,13 @@ and are omitted for an existing committed bump. Supplied notes skip generation.
 
 Automatic installation retains Projen's manifest-based install trigger; the
 other install modes force installation or reuse the current dependency tree.
-Local release validation runs by default and executes each selected fail-closed
-task once without a mutation pass. The tag-triggered workflow does not repeat
-those tasks unless `--ci-validation` is passed. CI rebuilds selected release
-artifacts instead of checking generated-source fingerprints.
+Local release validation runs by default after local source preparation and
+merge-candidate construction, but before remote pushes, release commits, and
+version mutation. It executes each selected fail-closed task once without a
+mutation pass and preserves the validation tasks' normal caches. The
+tag-triggered workflow does not repeat those tasks unless `--ci-validation` is
+passed. CI rebuilds selected release artifacts instead of checking
+generated-source fingerprints.
 
 Scopes select artifacts, not the normal commit and tag-push transaction.
 The annotated tag records CI step selections, so publishing a selected scope does
@@ -970,7 +1014,7 @@ release [options]
 | `--prefix <value>`                     | Release tag prefix (default: "v", env: PROJEN_RELEASE_PREFIX)                                                                                                     |
 | `--remote <value>`                     | Git remote (default: "origin", env: PROJEN_RELEASE_REMOTE)                                                                                                        |
 | `--python-root <value>`                | Python package root for local publish (default: "packages/py", env: PROJEN_RELEASE_PYTHON_ROOT)                                                                   |
-| `--validate <value>`                   | Repeatable task to run before pushing (default: [], env: PROJEN_RELEASE_VALIDATE)                                                                                 |
+| `--validate <value>`                   | Repeatable task to run on the merged candidate before remote release side effects (default: [], env: PROJEN_RELEASE_VALIDATE)                                     |
 | `--bump`                               | Create and synchronize a patch bump; disable only for an existing committed bump (default: true, env: PROJEN_RELEASE_BUMP)                                        |
 | `--no-bump`                            | Disable create and synchronize a patch bump; disable only for an existing committed bump                                                                          |
 | `--publish <value>`                    | Publication scope (choices: "auto", "npm", "pypi", "local", "none", default: "auto", env: PROJEN_RELEASE_PUBLISH)                                                 |
@@ -981,8 +1025,8 @@ release [options]
 | `--no-pypi`                            | Disable build and publish python packages                                                                                                                         |
 | `--docs`                               | Build and deploy documentation (env: PROJEN_RELEASE_DOCS)                                                                                                         |
 | `--no-docs`                            | Disable build and deploy documentation                                                                                                                            |
-| `--validation`                         | Run release validation tasks locally before publishing (default: true, env: PROJEN_RELEASE_VALIDATION)                                                            |
-| `--no-validation`                      | Disable run release validation tasks locally before publishing                                                                                                    |
+| `--validation`                         | Run release validation tasks locally before remote release side effects (default: true, env: PROJEN_RELEASE_VALIDATION)                                           |
+| `--no-validation`                      | Disable run release validation tasks locally before remote release side effects                                                                                   |
 | `-c, --ci-validation`                  | Repeat release validation tasks in the tag-triggered GitHub Actions workflow (default: false, env: PROJEN_RELEASE_CI_VALIDATION)                                  |
 | `--no-ci-validation`                   | Disable repeat release validation tasks in the tag-triggered github actions workflow                                                                              |
 | `-w, --watch-github-actions`           | Wait for the tag-triggered GitHub Actions release to complete (default: false, env: PROJEN_RELEASE_WATCH_GITHUB_ACTIONS)                                          |

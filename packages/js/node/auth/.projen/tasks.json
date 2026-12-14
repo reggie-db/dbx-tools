@@ -102,7 +102,61 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "spawn": "test:unit"
+        },
+        {
+          "spawn": "test:integration"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/databricks-auth.smoke.test.ts",
+            "./test/lifecycle.smoke.test.ts",
+            "./test/logging.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/bindings.test.ts",
+            "./test/contracts.test.ts",
+            "./test/databricks-cli.test.ts",
+            "./test/profile.test.ts",
+            "./test/runtime-auth.test.ts"
+          ]
         }
       ]
     },

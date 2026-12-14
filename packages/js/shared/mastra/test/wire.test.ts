@@ -7,7 +7,28 @@ import {
   AgentStatusPartDataSchema,
   AskGenieDoneEventSchema,
   GenieWriterEventSchema,
+  MastraClientConfigSchema,
+  WorkspaceIndicatorResponseSchema,
 } from "../src/wire.ts";
+
+describe("development workspace indicator", () => {
+  it("defaults old client configs to production behavior", () => {
+    const config = MastraClientConfigSchema.parse({
+      basePath: "/api/mastra",
+      defaultAgent: "support",
+      agents: ["support"],
+    });
+    assert.equal(config.development, false);
+  });
+
+  it("accepts a workspace or profile label and rejects an empty token", () => {
+    assert.deepEqual(WorkspaceIndicatorResponseSchema.parse({ label: "RACETRAC-DEV" }), {
+      label: "RACETRAC-DEV",
+    });
+    assert.deepEqual(WorkspaceIndicatorResponseSchema.parse({ label: null }), { label: null });
+    assert.equal(WorkspaceIndicatorResponseSchema.safeParse({ label: "" }).success, false);
+  });
+});
 
 describe("foreground agent status", () => {
   it("validates lifecycle updates independently of tool-call ids", () => {

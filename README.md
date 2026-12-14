@@ -263,8 +263,8 @@ the independent Databricks model-provider and AI Decide plugins in the global
 OpenCode configuration.
 
 ```bash
-dbx code --profile MY-PROFILE
-dbx code --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
+dbx opencode --profile MY-PROFILE
+dbx opencode --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
 ```
 
 The model-provider plugin exposes compatible real workspace models. The

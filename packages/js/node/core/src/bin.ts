@@ -5,6 +5,7 @@
  */
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { accessSync, constants as fsConstants } from "node:fs";
 import {
   chmod,
   cp,
@@ -18,7 +19,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -36,6 +37,31 @@ const logger = log.logger("core:bin");
 /** Resolve Bun to the active runtime when running under Bun, otherwise to the ambient command. */
 export function bunExecutable(): string {
   return process.versions.bun ? process.execPath : "bun";
+}
+
+/** Resolve an executable from `PATH` without spawning a shell. */
+export function executableOnPath(
+  name: string,
+  environment: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const directories = environment.PATH?.split(delimiter).filter(Boolean) ?? [];
+  const extensions =
+    platform === "win32"
+      ? (environment.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)
+      : [""];
+  for (const directory of directories) {
+    for (const extension of extensions) {
+      const candidate = join(directory, `${name}${extension}`);
+      try {
+        accessSync(candidate, platform === "win32" ? fsConstants.F_OK : fsConstants.X_OK);
+        return candidate;
+      } catch {
+        // Continue through PATH candidates.
+      }
+    }
+  }
+  return undefined;
 }
 
 interface ParsedVersion {

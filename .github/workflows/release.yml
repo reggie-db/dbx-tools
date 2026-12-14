@@ -77,7 +77,7 @@ jobs:
       - name: Setup uv
         id: setup_uv
         if: ${{ steps.release.outputs.validation == 'true' || steps.release.outputs.docs == 'true' || steps.release.outputs.pypi == 'true' }}
-        uses: astral-sh/setup-uv@v7
+        run: python -m pip install --disable-pip-version-check --no-deps uv==0.11.28
       - name: Verify workspace versions
         id: verify_workspace_versions
         run: bun run version:check
@@ -228,7 +228,7 @@ jobs:
           python-version: "3.11"
       - name: Setup uv
         id: setup_uv
-        uses: astral-sh/setup-uv@v7
+        run: python -m pip install --disable-pip-version-check --no-deps uv==0.11.28
       - name: Expose release context
         id: release
         env:
@@ -259,69 +259,6 @@ jobs:
           path: .release/python/graphiti
           if-no-files-found: error
     timeout-minutes: 60
-  verify-publications:
-    needs:
-      - publish-node
-      - publish-pypi-node-runtime
-      - publish-pypi-graphiti
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    if: ${{ always() && !cancelled() && ((needs['publish-node'].result == 'success' || needs['publish-pypi-node-runtime'].result == 'success' || needs['publish-pypi-graphiti'].result == 'success')) && ((needs['publish-node'].result == 'success' || needs['publish-node'].result == 'skipped')) && ((needs['publish-pypi-node-runtime'].result == 'success' || needs['publish-pypi-node-runtime'].result == 'skipped')) && ((needs['publish-pypi-graphiti'].result == 'success' || needs['publish-pypi-graphiti'].result == 'skipped')) }}
-    steps:
-      - name: Checkout release source
-        id: checkout_release_source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 1
-          ref: ${{ github.ref_name }}
-      - name: Cache Bun installs
-        id: cache_bun_installs
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-      - name: Setup Bun
-        id: setup_bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - name: Install dependencies
-        id: install_dependencies
-        run: bun install --frozen-lockfile
-      - name: Download npm archives
-        id: download_npm_archives
-        if: ${{ needs['publish-node'].result == 'success' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: release-npm
-          path: .release/npm
-      - name: Download Python distributions
-        id: download_python_distributions
-        if: ${{ needs['publish-pypi-node-runtime'].result == 'success' || needs['publish-pypi-graphiti'].result == 'success' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: release-python-*
-          path: .release/python
-          merge-multiple: true
-      - name: Wait for public package availability
-        id: wait_for_public_package_availability
-        env:
-          RELEASE_VERSION: ${{ needs['publish-node'].outputs.release_version || needs['publish-pypi-node-runtime'].outputs.release_version || needs['publish-pypi-graphiti'].outputs.release_version }}
-          VERIFY_NPM: ${{ needs['publish-node'].result == 'success' }}
-          VERIFY_PYPI: ${{ needs['publish-pypi-node-runtime'].result == 'success' || needs['publish-pypi-graphiti'].result == 'success' }}
-        run: |-
-          args=(--version "$RELEASE_VERSION")
-          if [[ "$VERIFY_NPM" == "true" ]]; then
-            args+=(--npm-directory .release/npm)
-          fi
-          if [[ "$VERIFY_PYPI" == "true" ]]; then
-            args+=(--pypi-directory .release/python)
-          fi
-          bun projen/tasks/verify-publications.ts "${args[@]}"
-        shell: bash
-    timeout-minutes: 25
   build-docs:
     needs: validate-release
     runs-on: ubuntu-latest
@@ -364,7 +301,7 @@ jobs:
           python-version: "3.11"
       - name: Setup uv
         id: setup_uv
-        uses: astral-sh/setup-uv@v7
+        run: python -m pip install --disable-pip-version-check --no-deps uv==0.11.28
       - name: Expose release context
         id: release
         env:

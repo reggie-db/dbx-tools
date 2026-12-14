@@ -15,6 +15,9 @@
     "pre-compile": "projen pre-compile",
     "prepack": "projen prepack",
     "test": "projen test",
+    "test:integration": "projen test:integration",
+    "test:smoke": "projen test:smoke",
+    "test:unit": "projen test:unit",
     "watch": "projen watch",
     "projen": "projen"
   },
@@ -41,10 +44,14 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./options": {
+        "types": "./lib/index.options.d.ts",
+        "default": "./lib/index.options.js"
+      },
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.61",
+  "version": "0.11.65",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [
@@ -54,6 +61,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./options": "./index.options.ts",
     "./package.json": "./package.json"
   },
   "files": [

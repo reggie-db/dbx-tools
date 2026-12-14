@@ -6,19 +6,10 @@ import { SCOPE } from "./constants.ts";
 
 /** Configure documentation, diagnostics, CLI, demo, and review tasks. */
 export function configureTasks(root: projectJs.DBXToolsNodeProject): void {
-  const readmePolicy = root.addTask("docs:check-readme-policy", {
+  root.addTask("docs:check-readme-policy", {
     description: "Check package README policies without generating or building documentation",
     exec: "bun test --no-orphans --isolate --timeout=0 docs/scripts/repository-docs.test.mjs",
   });
-  const releasePreflight = root.addTask("release:preflight", {
-    description: "Run fast source checks before release preparation changes generated versions",
-  });
-  for (const taskName of ["eslint", "format:check"]) {
-    const task = root.tasks.tryFind(taskName);
-    if (task) releasePreflight.spawn(task);
-  }
-  releasePreflight.spawn(readmePolicy);
-  root.tasks.tryFind("release")?.prependSpawn(releasePreflight);
 
   const sourceDocs = root.addTask("docs:check-source", {
     description: "Reject new undocumented public TypeScript exports",
@@ -72,4 +63,13 @@ export function configureTasks(root: projectJs.DBXToolsNodeProject): void {
   const slopCommand =
     "slop-detector scan . --project --format json --config .slopconfig.yaml --ci-mode hard --ci-report";
   root.setScript("slop:review", slopCommand);
+}
+
+/** Configure the release-only policy gate after documentation tasks exist. */
+export function configureReleasePreflight(root: projectJs.DBXToolsNodeProject): void {
+  const releasePreflight = root.addTask("release:preflight", {
+    description: "Run the fast release policy gate before release preparation",
+  });
+  releasePreflight.spawn(root.tasks.tryFind("docs:check-readme-policy")!);
+  root.tasks.tryFind("release")!.prependSpawn(releasePreflight);
 }

@@ -35,15 +35,10 @@
  * @module
  */
 
-import {
-  ConfigurationError,
-  ExecutionError,
-  getUsernameWithApiLookup,
-  type LakebasePool,
-  ValidationError,
-  type WorkspaceClient,
-} from "@databricks/appkit";
+import type { LakebasePool } from "@databricks/appkit";
+import { PostgresClient } from "@databricks/sdk-postgres/v1";
 import { projectUtils, resolveValue } from "@dbx-tools/core";
+import { createWorkspaceClient, getCurrentUserName } from "@dbx-tools/databricks";
 import {
   parseAddress,
   parseResourcePath,
@@ -60,7 +55,6 @@ import {
   toSlugWithOptions,
   MAX_TCP_PORT,
 } from "@dbx-tools/shared-core";
-import { createWorkspaceClient } from "./workspace-client.ts";
 
 const logger = log.logger("lakebase-resolver");
 const DEFAULT_PORT = 5432;
@@ -127,7 +121,6 @@ export function captureServicePrincipalPool(pool: LakebasePool): LakebasePool {
   return routingPool.activePool?.call(pool) ?? pool;
 }
 
-type PostgresClient = WorkspaceClient["postgres"];
 type Project = NonNullable<Awaited<ReturnType<PostgresClient["listProjects"]>>["projects"]>[number];
 type Branch = NonNullable<Awaited<ReturnType<PostgresClient["listBranches"]>>["branches"]>[number];
 type Endpoint = NonNullable<
@@ -142,28 +135,28 @@ const portSchema = tcpPortSchema;
 
 /**
  * Validate a `PGPORT`-shaped value. Returns `undefined` when unset, and throws
- * a {@link ValidationError} naming `PGPORT` for anything that is not a TCP
+ * an error naming `PGPORT` for anything that is not a TCP
  * port, so a typo cannot reach the connection record as `NaN`.
  */
 export function parsePort(value: string | number | undefined): number | undefined {
   if (value === undefined || value === "") return undefined;
   const parsed = portSchema.safeParse(value);
   if (!parsed.success) {
-    throw ValidationError.invalidValue("PGPORT", value, `a TCP port between 1 and ${MAX_TCP_PORT}`);
+    throw invalidValue("PGPORT", value, `a TCP port between 1 and ${MAX_TCP_PORT}`);
   }
   return parsed.data;
 }
 
 /**
  * Validate a `PGSSLMODE`-shaped value. Returns `undefined` when unset, and
- * throws a {@link ValidationError} naming `PGSSLMODE` for an unsupported mode
+ * throws an error naming `PGSSLMODE` for an unsupported mode
  * rather than handing `pg` a value it will reject at connect time.
  */
 export function parseSslMode(value: string | undefined): SslMode | undefined {
   if (value === undefined || value === "") return undefined;
   const parsed = parseNativeSslMode(value);
   if (parsed === undefined) {
-    throw ValidationError.invalidValue("PGSSLMODE", value, SSL_MODES.join(", "));
+    throw invalidValue("PGSSLMODE", value, SSL_MODES.join(", "));
   }
   return parsed;
 }
@@ -382,42 +375,53 @@ export async function applyLakebaseEnv(
   const resolved = await resolveLakebaseConnectionWithClient(config, signal, getClient);
   applyLakebaseToEnv(resolved);
   const configuredUser = process.env.PGUSER || process.env.DATABRICKS_CLIENT_ID;
-  const user =
-    configuredUser ?? (await getUsernameWithApiLookup({ workspaceClient: await getClient() }));
+  const user = configuredUser ?? (await resolveCurrentUserName(config?.bundleProfile));
   if (user) process.env.PGUSER ??= user;
   return { resolved, ...(user ? { user } : {}) };
 }
 
-type WorkspaceClientResolver = () => Promise<WorkspaceClient>;
+async function resolveCurrentUserName(profile?: string): Promise<string | undefined> {
+  try {
+    return await getCurrentUserName(await createWorkspaceClient(profile ? { profile } : {}));
+  } catch {
+    return undefined;
+  }
+}
+
+type WorkspaceClientResolver = () => Promise<PostgresClient>;
 
 /** Resolve one auth-backed SDK client lazily and reuse it across this operation. */
 function workspaceClientResolver(config?: LakebaseResolverInputs): WorkspaceClientResolver {
-  let pending: Promise<WorkspaceClient> | undefined;
+  let pending: Promise<PostgresClient> | undefined;
   return () =>
-    (pending ??= Promise.resolve(createWorkspaceClient({ profile: config?.bundleProfile })));
+    (pending ??= Promise.resolve(
+      new PostgresClient({
+        profileOptions: config?.bundleProfile ? { profile: config.bundleProfile } : {},
+      }),
+    ));
 }
 
-async function listProjects(ws: WorkspaceClient, signal?: AbortSignal): Promise<Project[]> {
-  const res = await ws.postgres.listProjects({}, { signal });
+async function listProjects(ws: PostgresClient, signal?: AbortSignal): Promise<Project[]> {
+  const res = await ws.listProjects({}, { signal });
   return res.projects ?? [];
 }
 
 async function listBranches(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   project: string,
   signal?: AbortSignal,
 ): Promise<Branch[]> {
-  const res = await ws.postgres.listBranches({ parent: `projects/${project}` }, { signal });
+  const res = await ws.listBranches({ parent: `projects/${project}` }, { signal });
   return res.branches ?? [];
 }
 
 async function listEndpoints(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   project: string,
   branch: string,
   signal?: AbortSignal,
 ): Promise<Endpoint[]> {
-  const res = await ws.postgres.listEndpoints(
+  const res = await ws.listEndpoints(
     { parent: `projects/${project}/branches/${branch}` },
     { signal },
   );
@@ -425,12 +429,12 @@ async function listEndpoints(
 }
 
 async function listDatabases(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   project: string,
   branch: string,
   signal?: AbortSignal,
 ): Promise<Database[]> {
-  const res = await ws.postgres.listDatabases(
+  const res = await ws.listDatabases(
     { parent: `projects/${project}/branches/${branch}` },
     { signal },
   );
@@ -438,13 +442,13 @@ async function listDatabases(
 }
 
 async function getEndpoint(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   project: string,
   branch: string,
   endpointId: string,
   signal?: AbortSignal,
 ): Promise<Endpoint> {
-  return ws.postgres.getEndpoint(
+  return ws.getEndpoint(
     { name: `projects/${project}/branches/${branch}/endpoints/${endpointId}` },
     { signal },
   );
@@ -460,7 +464,7 @@ async function getEndpoint(
  * since this is a best-effort fallback.
  */
 async function findEndpointByHost(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   host: string,
   signal?: AbortSignal,
 ): Promise<{ project: string; branch: string; endpoint: string } | null> {
@@ -503,7 +507,7 @@ async function findEndpointByHost(
  *    `config.project` or pin a project id in `LAKEBASE_ENDPOINT`).
  */
 async function pickOrCreateProject(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   autoCreate: string | false | undefined,
   signal?: AbortSignal,
 ): Promise<string> {
@@ -517,7 +521,7 @@ async function pickOrCreateProject(
   }
   if (projects.length === 0) {
     if (autoCreate === false) {
-      throw ConfigurationError.resourceNotFound(
+      throw resourceNotFound(
         "Lakebase project",
         "autoCreate is false; create a project or set config.project / LAKEBASE_ENDPOINT.",
       );
@@ -529,7 +533,7 @@ async function pickOrCreateProject(
     .map((p) => parseResourcePath(p.name).project)
     .filter((id): id is string => Boolean(id))
     .join(", ");
-  throw ConfigurationError.invalidConnection(
+  throw invalidConnection(
     "Lakebase",
     `Multiple projects found; set config.project or pin a project id in LAKEBASE_ENDPOINT. Candidates: ${candidates}`,
   );
@@ -549,7 +553,7 @@ async function defaultProjectId(): Promise<string> {
   const slug = toSlugWithOptions({ maxLength: PROJECT_ID_MAX_LEN }, name);
   if (!slug || !/^[a-z]/.test(slug)) {
     logger.warn("autopg: project name does not slugify to a Lakebase project id", { name });
-    throw ConfigurationError.invalidConnection(
+    throw invalidConnection(
       "Lakebase",
       "Could not derive a project id from the package name; pass autoCreate explicitly.",
     );
@@ -568,13 +572,13 @@ async function defaultProjectId(): Promise<string> {
  * alongside; downstream pickers handle the rest.
  */
 async function ensureProject(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   projectId: string,
   signal?: AbortSignal,
 ): Promise<string> {
   logger.warn("autopg: no projects found; creating", { project: projectId });
   try {
-    const operation = await ws.postgres.createProject(
+    const operation = await ws.createProject(
       {
         projectId,
         project: { spec: { pgVersion: DEFAULT_PG_VERSION } },
@@ -622,7 +626,7 @@ function isAlreadyExistsError(error: unknown): boolean {
  * will wake it. Returns the final endpoint payload (with `hosts.host`).
  */
 async function waitEndpointReady(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   project: string,
   branch: string,
   endpointId: string,
@@ -643,15 +647,11 @@ async function waitEndpointReady(
     logger.debug("autopg: waiting for endpoint", { endpointId, state });
     await pollDelay(attempt, ENDPOINT_READY_POLL_MS, signal);
   }
-  throw new ExecutionError(`Lakebase endpoint did not become ready: ${endpointId}`, {
-    context: {
-      project,
-      branch,
-      endpointId,
-      timeoutMs: ENDPOINT_READY_TIMEOUT_MS,
-      lastState: last?.status?.currentState ?? "unknown",
-    },
-  });
+  throw new Error(
+    `Lakebase endpoint did not become ready: ${endpointId} ` +
+      `(project=${project}, branch=${branch}, timeoutMs=${ENDPOINT_READY_TIMEOUT_MS}, ` +
+      `lastState=${last?.status?.currentState ?? "unknown"})`,
+  );
 }
 
 /**
@@ -661,13 +661,13 @@ async function waitEndpointReady(
  * when there's exactly one. Otherwise throws with the candidate list.
  */
 async function pickBranch(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   project: string,
   signal?: AbortSignal,
 ): Promise<string> {
   const branches = await listBranches(ws, project, signal);
   if (branches.length === 0) {
-    throw ConfigurationError.resourceNotFound(
+    throw resourceNotFound(
       `Lakebase branch in project '${project}'`,
       "The project has no branches; create one or set config.branch.",
     );
@@ -681,7 +681,7 @@ async function pickBranch(
       .map((b) => parseResourcePath(b.name).branch)
       .filter((id): id is string => Boolean(id))
       .join(", ");
-    throw ConfigurationError.invalidConnection(
+    throw invalidConnection(
       "Lakebase",
       `Project '${project}' has multiple branches and none marked default; set config.branch or include the branch in LAKEBASE_ENDPOINT. Candidates: ${candidates}`,
     );
@@ -698,14 +698,14 @@ async function pickBranch(
  * from a single call.
  */
 async function pickEndpoint(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   project: string,
   branch: string,
   signal?: AbortSignal,
 ): Promise<{ name: string; host?: string }> {
   const endpoints = await listEndpoints(ws, project, branch, signal);
   if (endpoints.length === 0) {
-    throw ConfigurationError.resourceNotFound(
+    throw resourceNotFound(
       `Lakebase endpoint in 'projects/${project}/branches/${branch}'`,
       "The branch has no endpoints; create one or set LAKEBASE_ENDPOINT.",
     );
@@ -715,7 +715,7 @@ async function pickEndpoint(
     (endpoints.length === 1 ? endpoints[0] : undefined);
   if (!primary?.name) {
     const names = endpoints.map((e) => e.name).filter(Boolean);
-    throw ConfigurationError.invalidConnection(
+    throw invalidConnection(
       "Lakebase",
       `Branch has no primary read-write endpoint; set LAKEBASE_ENDPOINT or config.endpoint. Candidates: ${names.join(", ")}`,
     );
@@ -735,14 +735,14 @@ async function pickEndpoint(
  * database.
  */
 async function pickDatabase(
-  ws: WorkspaceClient,
+  ws: PostgresClient,
   project: string,
   branch: string,
   signal?: AbortSignal,
 ): Promise<string> {
   const databases = await listDatabases(ws, project, branch, signal);
   if (databases.length === 0) {
-    throw ConfigurationError.resourceNotFound(
+    throw resourceNotFound(
       `Lakebase database in 'projects/${project}/branches/${branch}'`,
       "The branch has no databases; create one or set PGDATABASE.",
     );
@@ -753,11 +753,23 @@ async function pickDatabase(
   const choice =
     names.find((n) => n === DEFAULT_DATABASE) ?? (names.length === 1 ? names[0] : undefined);
   if (!choice) {
-    throw ConfigurationError.invalidConnection(
+    throw invalidConnection(
       "Lakebase",
       `Multiple databases and no '${DEFAULT_DATABASE}'; set PGDATABASE or config.database. Candidates: ${names.join(", ")}`,
     );
   }
   logger.debug("autopg: resolved database", { database: choice });
   return choice;
+}
+
+function invalidValue(field: string, value: unknown, expected: string): Error {
+  return new Error(`${field} must be ${expected}; received ${String(value)}`);
+}
+
+function resourceNotFound(resource: string, guidance: string): Error {
+  return new Error(`${resource} was not found. ${guidance}`);
+}
+
+function invalidConnection(resource: string, message: string): Error {
+  return new Error(`${resource} connection is invalid. ${message}`);
 }

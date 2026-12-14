@@ -277,6 +277,7 @@ async def _write(projection, *, key="event-1", nodes=None, edges=(), **kwargs):
     )
 
 
+@pytest.mark.smoke
 def test_public_import_and_factory_are_model_free():
     result = subprocess.run(
         [

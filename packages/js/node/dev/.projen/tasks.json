@@ -102,7 +102,61 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "spawn": "test:unit"
+        },
+        {
+          "spawn": "test:integration"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/discovery.smoke.test.ts",
+            "./test/link.smoke.test.ts",
+            "./test/vite.smoke.test.ts",
+            "./test/watch-loop.smoke.test.ts",
+            "./test/watch-ports.smoke.test.ts",
+            "./test/watch-shutdown.smoke.test.ts",
+            "./test/watch.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/command.test.ts"
+          ]
         }
       ]
     },

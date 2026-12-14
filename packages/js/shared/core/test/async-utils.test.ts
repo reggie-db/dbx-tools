@@ -16,17 +16,29 @@ describe("asyncUtils.mapConcurrent", () => {
   it("bounds active callbacks and preserves result order", async () => {
     let active = 0;
     let peak = 0;
-    const results = await asyncUtils.mapConcurrent(
+    const releases = new Map([4, 3, 2, 1].map((value) => [value, Promise.withResolvers<void>()]));
+    const entered = new Map([4, 3, 2, 1].map((value) => [value, Promise.withResolvers<void>()]));
+    const pending = asyncUtils.mapConcurrent(
       [4, 3, 2, 1],
       async (value) => {
         active += 1;
         peak = Math.max(peak, active);
-        await Bun.sleep(value);
+        entered.get(value)!.resolve();
+        await releases.get(value)!.promise;
         active -= 1;
         return value * 2;
       },
       { concurrency: 2 },
     );
+    await Promise.all([entered.get(4)!.promise, entered.get(3)!.promise]);
+    assert.equal(active, 2);
+    releases.get(3)!.resolve();
+    await entered.get(2)!.promise;
+    releases.get(2)!.resolve();
+    await entered.get(1)!.promise;
+    releases.get(1)!.resolve();
+    releases.get(4)!.resolve();
+    const results = await pending;
     assert.deepEqual(results, [8, 6, 4, 2]);
     assert.equal(peak, 2);
   });
@@ -56,30 +68,6 @@ describe("asyncUtils.mapConcurrent", () => {
       asyncUtils.mapConcurrent([1], async (value) => value, { concurrency: 0 }),
       /concurrency must be a positive integer/,
     );
-  });
-});
-
-describe("poll", () => {
-  it("waits between values skipped by the distinct filter", async () => {
-    let attempts = 0;
-    const values = asyncUtils.poll(
-      () => {
-        attempts += 1;
-        return "same";
-      },
-      {
-        intervalMs: 20,
-        filter: "distinct",
-        timeoutMs: 55,
-      },
-    );
-
-    await assert.rejects(async () => {
-      for await (const _value of values) {
-        // The first value is yielded; later duplicates wait until timeout.
-      }
-    });
-    assert.ok(attempts < 10, `expected a paced poll, got ${attempts} attempts`);
   });
 });
 

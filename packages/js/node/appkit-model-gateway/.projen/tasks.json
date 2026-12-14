@@ -107,10 +107,67 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/plugin.test.ts --path-ignore-patterns=test/model-context.test.ts"
+          "spawn": "test:unit"
         },
         {
-          "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/plugin.test.ts test/model-context.test.ts"
+          "spawn": "test:integration"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/ai-decide.test.ts",
+            "./test/events.test.ts",
+            "./test/gateway-events.test.ts",
+            "./test/gateway.test.ts",
+            "./test/models.test.ts",
+            "./test/profile-fallback.test.ts",
+            "./test/reasoning-adapt.test.ts",
+            "./test/registry.test.ts",
+            "./test/router.test.ts",
+            "./test/routes.test.ts",
+            "./test/smart-router.test.ts",
+            "./test/translation.test.ts",
+            "./test/transport.test.ts",
+            "./test/usage.test.ts"
+          ]
+        },
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/model-context.test.ts",
+            "test/plugin.test.ts"
+          ]
         }
       ]
     },

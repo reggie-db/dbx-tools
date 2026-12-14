@@ -105,7 +105,10 @@ describe("AppKit workspace authentication", () => {
         },
       });
 
-      const client = await createWorkspaceClient({ profile: "EXPLICIT" });
+      const client = await createWorkspaceClient({
+        profile: "EXPLICIT",
+        clientOptions: ServiceContext.getClientOptions(),
+      });
       assert.equal(await client.getHost(), "https://profile.example.com");
       const installedFetch = globalThis.fetch;
       assert.equal(installedFetch.preconnect, originalFetch.preconnect);

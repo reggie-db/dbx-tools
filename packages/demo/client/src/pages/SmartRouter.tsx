@@ -5,7 +5,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@databricks/appkit-ui/react";
-import { getAuthStatus } from "@dbx-tools/shared-auth";
+import { getAuthStatus } from "@dbx-tools/shared-auth/browser";
 import {
   ChatComposer,
   ChatView,
@@ -334,6 +334,7 @@ const SmartRouter = () => {
           defaultModelName={undefined}
           defaultModelId={undefined}
           defaultModelLoading={false}
+          workspaceLabel={undefined}
           reasoningEffort={undefined}
           onReasoningEffortChange={undefined}
           composerActions={undefined}

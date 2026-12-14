@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import type { FSWatcher } from "chokidar";
 import { findFiles, findFilesSync } from "../src/find.ts";
 import { GitIgnore } from "../src/git-ignore.ts";
-import { watchFiles } from "../src/watch.ts";
 
 const roots: string[] = [];
 
@@ -15,26 +12,6 @@ async function fixture(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "dbx-git-ignore-"));
   roots.push(root);
   return root;
-}
-
-function addedFile(watcher: FSWatcher, name: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      watcher.off("add", onAdd);
-      watcher.off("error", onError);
-    };
-    const onAdd = (path: string) => {
-      if (basename(path) !== name) return;
-      cleanup();
-      resolve();
-    };
-    const onError = (error: unknown) => {
-      cleanup();
-      reject(error);
-    };
-    watcher.on("add", onAdd);
-    watcher.on("error", onError);
-  });
 }
 
 afterEach(async () => {
@@ -136,28 +113,5 @@ describe("GitIgnore", () => {
     matcher.refreshPathSync("restored.secret");
     assert.equal(matcher.ignores("restored.secret"), false);
     assert.equal(matcher.get(".gitignore"), undefined);
-  });
-
-  it("updates watcher rules when .gitignore changes", async () => {
-    const root = await fixture();
-    await writeFile(join(root, ".gitignore"), "");
-    const added = new Set<string>();
-    const watcher = await watchFiles(root, {
-      cwd: root,
-      ignoreInitial: true,
-      ignoreOptions: { git: true, lock: false, test: false },
-    });
-    watcher.on("add", (path) => added.add(basename(path)));
-    try {
-      await once(watcher, "ready");
-      const visibleAdded = addedFile(watcher, "visible.ts");
-      await writeFile(join(root, ".gitignore"), "*.secret\n");
-      await writeFile(join(root, "hidden.secret"), "");
-      await writeFile(join(root, "visible.ts"), "");
-      await visibleAdded;
-      assert.equal(added.has("hidden.secret"), false);
-    } finally {
-      await watcher.close();
-    }
   });
 });

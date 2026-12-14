@@ -110,7 +110,65 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "spawn": "test:unit"
+        },
+        {
+          "spawn": "test:integration"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/frp-install.smoke.test.ts",
+            "./test/frp.smoke.test.ts",
+            "./test/jwt.smoke.test.ts",
+            "./test/node-adapter.smoke.test.ts",
+            "./test/package-boundary.smoke.test.ts",
+            "./test/path-proxy.smoke.test.ts",
+            "./test/portr-install.smoke.test.ts",
+            "./test/supervisor.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/gate.test.ts",
+            "./test/headers.test.ts",
+            "./test/portr.test.ts",
+            "./test/request-context.test.ts"
+          ]
         }
       ]
     },

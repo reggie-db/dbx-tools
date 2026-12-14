@@ -1,5 +1,5 @@
 import { Button, Separator } from "@databricks/appkit-ui/react";
-import { browser, getAuthStatus } from "@dbx-tools/shared-auth";
+import { getAuthStatus, logout as logoutBrowser } from "@dbx-tools/shared-auth/browser";
 import { defaultBrandContext, parseBrandContext, PACKAGE_VERSION } from "@dbx-tools/shared-core";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
 import {
@@ -296,7 +296,7 @@ const Nav = ({
     if (!logoutEnabled || loggingOut) return;
     setLoggingOut(true);
     try {
-      if (!(await browser.logout())) setLoggingOut(false);
+      if (!(await logoutBrowser())) setLoggingOut(false);
     } catch {
       setLoggingOut(false);
     }

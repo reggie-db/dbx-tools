@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/core";
-export const PACKAGE_VERSION = "0.11.61";
+export const PACKAGE_VERSION = "0.11.65";
 export * as bin from "./src/bin.ts";
 export * as brandFiles from "./src/brand-files.ts";
 export * as bundle from "./src/bundle.ts";
@@ -15,7 +15,7 @@ export * as fileLock from "./src/file-lock.ts";
 export * as file from "./src/file.ts";
 export * as processLock from "./src/process-lock.ts";
 export * as projectUtils from "./src/project-utils.ts";
-export { bunExecutable, parseVersion, isVersionAtLeast, ensure } from "./src/bin.ts";
+export { bunExecutable, executableOnPath, parseVersion, isVersionAtLeast, ensure } from "./src/bin.ts";
 export type { BinContext, BinSelectionContext, BinSelector, BinVersionOutput, BinVersionParser, BinOptions, BinPackageOptions, BinUrlResolveContext, BinSource, BinUrl } from "./src/bin.ts";
 export { findBrandContextFile, loadBrandContextFile, loadBrandContext, brandContextJsonSchema, brandContextPrompt, resolveBrandAssetPath } from "./src/brand-files.ts";
 export { appResources } from "./src/bundle.ts";

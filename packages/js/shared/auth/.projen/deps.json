@@ -1,6 +1,21 @@
 {
   "dependencies": [
     {
+      "name": "@better-auth/passkey",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "@simplewebauthn/browser",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "better-auth",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "typescript",
       "version": "^5.9.3",
       "type": "build"
@@ -8,21 +23,21 @@
     {
       "name": "@better-auth/passkey",
       "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/shared-core",
-      "version": "workspace:*",
-      "type": "runtime"
+      "type": "peer"
     },
     {
       "name": "@simplewebauthn/browser",
       "version": "catalog:",
-      "type": "runtime"
+      "type": "peer"
     },
     {
       "name": "better-auth",
       "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/shared-core",
+      "version": "workspace:*",
       "type": "runtime"
     },
     {

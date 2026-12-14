@@ -41,7 +41,7 @@ import {
   MASTRA_THREAD_ID_KEY,
   type RequestContext,
 } from "@mastra/core/request-context";
-import { fastembed } from "@mastra/fastembed";
+import type { MastraEmbeddingModel } from "@mastra/core/vector";
 import { Memory } from "@mastra/memory";
 import { PgVector, PostgresStore } from "@mastra/pg";
 import { Pool, type PoolConfig } from "pg";
@@ -51,6 +51,17 @@ import type { MastraPluginConfig } from "./config.ts";
 import { agentStorageSchemaName } from "./storage-schema.ts";
 
 const logger = log.logger("mastra/memory");
+
+const lazyFastEmbed = {
+  specificationVersion: "v3",
+  provider: "fastembed",
+  modelId: "bge-small-en-v1.5",
+  maxEmbeddingsPerCall: 256,
+  supportsParallelCalls: true,
+  async doEmbed(options) {
+    return (await import("@mastra/fastembed")).fastembed.doEmbed(options);
+  },
+} satisfies MastraEmbeddingModel<string>;
 
 /** Resolve the trusted Mastra memory scope stamped by AppKit middleware. */
 export function requestMemoryScope(
@@ -270,7 +281,7 @@ export class MemoryBuilder {
 
     return new Memory({
       ...(storage ? { storage } : {}),
-      ...(vector ? { vector, embedder: fastembed } : {}),
+      ...(vector ? { vector, embedder: lazyFastEmbed } : {}),
       options: {
         lastMessages: 10,
         ...(vector

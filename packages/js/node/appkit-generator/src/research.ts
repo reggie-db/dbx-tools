@@ -641,11 +641,38 @@ export async function researchBrand(
   const resolvedLogo = logo ?? appLogo;
   const resolvedIcon = icon ?? appIconImage;
   const resolvedFavicon = favicon ?? appFavicon;
+  const appIconPage = appIcon
+    ? visualReferences.find((reference) => reference.images.includes(appIcon))?.pageUrl
+    : undefined;
+  const httpsSource = (value: string) => (/^https:\/\//i.test(value) ? { source: value } : {});
+  // Official markup is verified evidence. A mobile icon is a verified icon, but
+  // standing in for a missing logo it is only a placeholder. Discovery is
+  // light-only, so no dark variant is claimed.
+  const evidence = (official: boolean, purpose: "logo" | "icon", discoveredUrl: string) =>
+    official
+      ? { status: "verified" as const, ...httpsSource(discoveredUrl), page: officialPageUrl }
+      : {
+          status: purpose === "logo" ? ("placeholder" as const) : ("verified" as const),
+          ...(appIcon ? httpsSource(appIcon.url) : {}),
+          ...(appIconPage ? { page: appIconPage } : {}),
+        };
   const assets =
     resolvedLogo && resolvedIcon && resolvedFavicon
       ? {
-          logo: { light: resolvedLogo },
-          icon: { light: resolvedIcon },
+          logo: {
+            light: resolvedLogo,
+            availability: {
+              light: evidence(Boolean(logo), "logo", discovered.logo.light),
+              dark: { status: "absent" as const },
+            },
+          },
+          icon: {
+            light: resolvedIcon,
+            availability: {
+              light: evidence(Boolean(icon), "icon", discovered.icon.light),
+              dark: { status: "absent" as const },
+            },
+          },
           favicon: resolvedFavicon,
         }
       : undefined;

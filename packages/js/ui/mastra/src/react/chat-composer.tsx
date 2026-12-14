@@ -1,4 +1,5 @@
 import {
+  Badge,
   Button,
   InputGroup,
   InputGroupAddon,
@@ -217,6 +218,7 @@ type ChatComposerProps = {
   defaultModelName: ChatViewProps["defaultModelName"];
   defaultModelId: ChatViewProps["defaultModelId"];
   defaultModelLoading: ChatViewProps["defaultModelLoading"];
+  workspaceLabel: ChatViewProps["workspaceLabel"];
   reasoningEffort: ChatViewProps["reasoningEffort"];
   onReasoningEffortChange: ChatViewProps["onReasoningEffortChange"];
   composerActions: ChatViewProps["composerActions"];
@@ -245,6 +247,7 @@ export const ChatComposer = ({
   defaultModelName,
   defaultModelId,
   defaultModelLoading,
+  workspaceLabel,
   reasoningEffort,
   onReasoningEffortChange,
   composerActions,
@@ -495,6 +498,17 @@ export const ChatComposer = ({
             </div>
             <div className="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
               {composerActions}
+              {workspaceLabel ? (
+                <Badge
+                  variant="outline"
+                  data-slot="workspace-indicator"
+                  title={workspaceLabel}
+                  aria-label={`Development workspace: ${workspaceLabel}`}
+                  className="max-w-36 shrink truncate rounded-full bg-muted/40 px-2 py-0.5 text-[10px] font-normal text-muted-foreground"
+                >
+                  {workspaceLabel}
+                </Badge>
+              ) : null}
               {onModelChange &&
                 (modelChangeable ? (
                   <ModelSelector

@@ -102,7 +102,55 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests"
+          "spawn": "test:unit"
+        },
+        {
+          "spawn": "test:integration"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/ai-decide-activity.test.ts",
+            "./test/ai-decide.test.ts",
+            "./test/bindings.test.ts",
+            "./test/catalog-v3.test.ts",
+            "./test/classes.test.ts",
+            "./test/image.test.ts",
+            "./test/invoke.test.ts",
+            "./test/metadata-cache.test.ts",
+            "./test/metadata.test.ts",
+            "./test/model-client.test.ts",
+            "./test/policy.test.ts",
+            "./test/reasoning-translation.test.ts",
+            "./test/resolve.test.ts"
+          ]
         }
       ]
     },

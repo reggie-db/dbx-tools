@@ -6,17 +6,13 @@ import type { TasksManifest } from "projen";
 
 const root = resolve(import.meta.dir, "../..");
 
-it("runs source and README policy checks before the release command", () => {
+it("runs the fast README policy gate before the Projen-owned release validation", () => {
   const { tasks } = JSON.parse(
     readFileSync(resolve(root, ".projen/tasks.json"), "utf8"),
   ) as TasksManifest;
   const [preflight, command] = tasks?.release?.steps ?? [];
   assert.equal(preflight?.spawn, "release:preflight");
-  assert.deepEqual(tasks?.[preflight.spawn]?.steps, [
-    { spawn: "eslint" },
-    { spawn: "format:check" },
-    { spawn: "docs:check-readme-policy" },
-  ]);
+  assert.deepEqual(tasks?.[preflight.spawn]?.steps, [{ spawn: "docs:check-readme-policy" }]);
   assert.deepEqual(tasks?.["docs:check-readme-policy"]?.steps, [
     {
       exec: "bun test --no-orphans --isolate --timeout=0 docs/scripts/repository-docs.test.mjs",
@@ -24,6 +20,10 @@ it("runs source and README policy checks before the release command", () => {
   ]);
   assert.ok(command, "the release command must follow the preflight");
   assert.ok(command.execArgs?.some((arg) => arg.endsWith("/tasks/release.ts")));
+  const validationFlag = command.execArgs?.indexOf("--validate") ?? -1;
+  assert.ok(validationFlag >= 0);
+  assert.equal(command.execArgs?.[validationFlag + 1], "test");
+  assert.equal(command.execArgs?.filter((arg) => arg === "--validate").length, 1);
   assert.equal(command.receiveArgs, true);
 });
 

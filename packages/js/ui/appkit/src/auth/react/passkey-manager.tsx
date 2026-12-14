@@ -1,15 +1,15 @@
 import type { Passkey } from "@better-auth/passkey/client";
 import { Button, Input } from "@databricks/appkit-ui/react";
 import {
-  browser,
   passkeysAvailable,
   type PasskeyOperation,
+  passkeyDisplayName,
   listPasskeys,
   getAuthStatus,
   beginPasskeyEnrollment,
   renamePasskey,
   removePasskey,
-} from "@dbx-tools/shared-auth";
+} from "@dbx-tools/shared-auth/browser";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 /** Styling options for the authenticated passkey management surface. */
@@ -57,7 +57,7 @@ export function PasskeyManager({ className, passkeyNamePrefix }: PasskeyManagerP
   const add = useCallback(async () => {
     cancelEnrollment();
     const operation = beginPasskeyEnrollment(
-      browser.passkeyDisplayName(passkeyNamePrefix ?? configuredPasskeyNamePrefix),
+      passkeyDisplayName(passkeyNamePrefix ?? configuredPasskeyNamePrefix),
     );
     enrollment.current = operation;
     setBusy(true);

@@ -102,10 +102,92 @@
       },
       "steps": [
         {
-          "exec": "bun test --no-orphans --isolate --timeout=0 test --pass-with-no-tests --path-ignore-patterns=test/model-gateway-server.test.ts"
+          "spawn": "test:unit"
         },
         {
-          "exec": "bunx vitest run --testTimeout=0 --hookTimeout=0 test/model-gateway-server.test.ts"
+          "spawn": "test:integration"
+        }
+      ]
+    },
+    "test:integration": {
+      "name": "test:integration",
+      "description": "Run package integration tests",
+      "env": {
+        "NODE_ENV": "test"
+      }
+    },
+    "test:smoke": {
+      "name": "test:smoke",
+      "description": "Run package smoke tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/bun.smoke.test.ts",
+            "./test/lakebase-proxy-protocol.smoke.test.ts",
+            "./test/lakebase-proxy-proxy.smoke.test.ts",
+            "./test/opencode-import.smoke.test.ts",
+            "./test/tunnel-app.smoke.test.ts",
+            "./test/tunnel-jwt-routes.smoke.test.ts",
+            "./test/tunnel-proxy.smoke.test.ts",
+            "./test/tunnel-store.smoke.test.ts"
+          ]
+        },
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/model-gateway-server.smoke.test.ts"
+          ]
+        }
+      ]
+    },
+    "test:unit": {
+      "name": "test:unit",
+      "description": "Run package unit tests",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/appkit-options.test.ts",
+            "./test/auth-cli.test.ts",
+            "./test/auth-proxy-cli.test.ts",
+            "./test/brand.test.ts",
+            "./test/cli-main.test.ts",
+            "./test/dev-cli.test.ts",
+            "./test/genie-code-cli.test.ts",
+            "./test/genie-code-config.test.ts",
+            "./test/genie-code-install.test.ts",
+            "./test/genie-code-options.test.ts",
+            "./test/genie-code-runtime.test.ts",
+            "./test/graphiti-cli.test.ts",
+            "./test/lakebase-proxy-cancellation.test.ts",
+            "./test/lakebase-proxy-cli.test.ts",
+            "./test/model-gateway-cli.test.ts",
+            "./test/opencode-cli.test.ts",
+            "./test/root.test.ts",
+            "./test/runtime-commands.test.ts",
+            "./test/runtime-dependencies.test.ts",
+            "./test/service-auth.test.ts",
+            "./test/tunnel-options.test.ts"
+          ]
         }
       ]
     },

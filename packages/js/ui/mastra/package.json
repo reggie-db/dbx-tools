@@ -14,6 +14,9 @@
     "post-compile": "projen post-compile",
     "pre-compile": "projen pre-compile",
     "test": "projen test",
+    "test:integration": "projen test:integration",
+    "test:smoke": "projen test:smoke",
+    "test:unit": "projen test:unit",
     "watch": "projen watch",
     "projen": "projen"
   },
@@ -38,6 +41,7 @@
     }
   },
   "dependencies": {
+    "@better-auth/passkey": "catalog:",
     "@databricks/appkit-ui": "catalog:",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
@@ -50,9 +54,11 @@
     "@mastra/client-js": "catalog:",
     "@mastra/core": "catalog:",
     "@modelcontextprotocol/ext-apps": "catalog:",
+    "@simplewebauthn/browser": "catalog:",
     "@tailwindcss/typography": "catalog:",
     "@tanstack/react-table": "catalog:",
     "ai": "catalog:",
+    "better-auth": "catalog:",
     "echarts": "catalog:",
     "echarts-for-react": "catalog:",
     "lucide-react": "catalog:",
@@ -66,7 +72,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "0.11.61",
+  "version": "0.11.65",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [

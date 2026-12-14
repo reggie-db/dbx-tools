@@ -10,7 +10,7 @@ import { SHARED_PACKAGE_SPECS } from "./projenrc/packages/shared.ts";
 import { configurePython } from "./projenrc/python.ts";
 import { RELEASE_DOCS, RELEASE_VALIDATION_TASKS } from "./projenrc/release.ts";
 import { configureRepository } from "./projenrc/repository.ts";
-import { configureTasks } from "./projenrc/tasks.ts";
+import { configureReleasePreflight, configureTasks } from "./projenrc/tasks.ts";
 
 const PACKAGE_SPECS: readonly PackageSpec[] = [
   ...SHARED_PACKAGE_SPECS,
@@ -28,6 +28,8 @@ const root = new projectJs.DBXToolsNodeProject({
     let resolved = defaults;
     if (pkg.memberPath === "packages/js/cli/dbx-tools") {
       resolved = { ...defaults, name: `@${SCOPE}/cli` };
+    } else if (pkg.memberPath === "packages/js/cli/cli-full") {
+      resolved = { ...defaults, name: `@${SCOPE}/cli-full` };
     } else if (pkg.memberPath === "packages/js/ui/appkit") {
       resolved = { ...defaults, name: `@${SCOPE}/ui` };
     }
@@ -55,17 +57,18 @@ const root = new projectJs.DBXToolsNodeProject({
     "packages/js/cli/args/test/args.test.ts",
     "packages/js/node/email/test/transport.test.ts",
     "packages/js/node/appkit-memory/test/mastra.test.ts",
-    "packages/js/node/appkit-mastra/test/remote-skills.test.ts",
+    "packages/js/node/appkit-mastra/test/remote-skills.smoke.test.ts",
     "packages/js/node/appkit-model-gateway/test/gateway.test.ts",
     "packages/js/node/appkit-model-gateway/test/registry.test.ts",
     "packages/js/node/appkit-model-gateway/test/smart-router.test.ts",
-    "packages/js/node/core/test/exec.test.ts",
-    "packages/js/node/core/test/file-lock.test.ts",
-    "packages/js/node/lakebox/test/_ssh.test.ts",
-    "projen/test/external-project.test.ts",
+    "packages/js/node/core/test/exec.smoke.test.ts",
+    "packages/js/node/core/test/file-lock.smoke.test.ts",
+    "packages/js/node/lakebox/test/_ssh.smoke.test.ts",
+    "projen/test/external-project.smoke.test.ts",
     "projen/test/package-metadata.test.ts",
-    "projen/test/python-node-bindings-generator.test.ts",
+    "projen/test/python-node-bindings-generator.smoke.test.ts",
     "projen/test/task-cli.test.ts",
+    "test/test-tier-policy.test.ts",
   ],
   // The generator synthesizes itself, so it joins as an external workspace member.
   extraWorkspaceMembers: ["projen"],
@@ -77,6 +80,7 @@ const root = new projectJs.DBXToolsNodeProject({
     // client is bundled into the generated PythonMonkey model runtime.
     "@chanx-js/client@catalog:",
     "@dbx-tools/appkit@workspace:*",
+    "@dbx-tools/appkit-mastra@workspace:*",
     "@dbx-tools/auth@workspace:*",
     "@dbx-tools/cli-args@workspace:*",
     "@dbx-tools/cli-service@workspace:*",
@@ -96,6 +100,7 @@ const root = new projectJs.DBXToolsNodeProject({
     "commander@catalog:",
     "marked@catalog:",
     "node-stdlib-browser@^1.3.1",
+    "pg@catalog:",
     "pynect@catalog:",
     "sharp@catalog:",
     "whatwg-url@14.2.0",
@@ -116,5 +121,6 @@ configureLint(root);
 configureTasks(root);
 configureRepository(root);
 configurePython(root);
+configureReleasePreflight(root);
 
 root.synth();

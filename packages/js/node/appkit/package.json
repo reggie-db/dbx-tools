@@ -15,6 +15,9 @@
     "pre-compile": "projen pre-compile",
     "prepack": "projen prepack",
     "test": "projen test",
+    "test:integration": "projen test:integration",
+    "test:smoke": "projen test:smoke",
+    "test:unit": "projen test:unit",
     "watch": "projen watch",
     "projen": "projen"
   },
@@ -41,6 +44,7 @@
     }
   },
   "dependencies": {
+    "@databricks/sdk-postgres": "catalog:",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/cache": "workspace:*",
@@ -66,6 +70,10 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./auto-configure": {
+        "types": "./lib/index.auto-configure.d.ts",
+        "default": "./lib/index.auto-configure.js"
+      },
       "./debug": {
         "types": "./lib/index.debug.d.ts",
         "default": "./lib/index.debug.js"
@@ -73,7 +81,7 @@
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.61",
+  "version": "0.11.65",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [
@@ -83,6 +91,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./auto-configure": "./index.auto-configure.ts",
     "./debug": "./index.debug.ts",
     "./package.json": "./package.json"
   },

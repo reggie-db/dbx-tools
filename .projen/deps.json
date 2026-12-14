@@ -6,6 +6,11 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/appkit-mastra",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/appkit",
       "version": "workspace:*",
       "type": "build"
@@ -152,6 +157,11 @@
       "type": "build"
     },
     {
+      "name": "pg",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "prettier",
       "type": "build"
     },
@@ -203,6 +213,11 @@
     {
       "name": "@opentelemetry/api",
       "version": "1.9.1",
+      "type": "override"
+    },
+    {
+      "name": "@opentelemetry/semantic-conventions",
+      "version": "1.43.0",
       "type": "override"
     },
     {

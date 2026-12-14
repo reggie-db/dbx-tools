@@ -1,14 +1,14 @@
 import { Button, Input, Label } from "@databricks/appkit-ui/react";
 import {
-  browser,
   type PasskeyOperation,
   getAuthStatus,
+  passkeyDisplayName,
   passkeysAvailable,
   beginPasskeySignIn,
   requestEmailOtp,
   verifyEmailOtp,
   beginPasskeyEnrollment,
-} from "@dbx-tools/shared-auth";
+} from "@dbx-tools/shared-auth/browser";
 import { parseEmails, isEmail } from "@dbx-tools/shared-core";
 import { KeyRoundIcon } from "lucide-react";
 import {
@@ -164,7 +164,7 @@ export function AuthGate({
           let operation: PasskeyOperation | undefined;
           try {
             operation = beginPasskeyEnrollment(
-              browser.passkeyDisplayName(passkeyNamePrefix ?? configuredPasskeyNamePrefix),
+              passkeyDisplayName(passkeyNamePrefix ?? configuredPasskeyNamePrefix),
             );
             passkeyOperation.current = operation;
             await operation.result;

@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-mastra";
-export const PACKAGE_VERSION = "0.11.61";
+export const PACKAGE_VERSION = "0.11.65";
 export * as agents from "./src/agents.ts";
 export * as approvalSummary from "./src/approval-summary.ts";
 export * as chart from "./src/chart.ts";
@@ -91,7 +91,7 @@ export { buildResponsesProviderOptionsProcessor, sanitizeResponsesReasoningRepla
 export { MASTRA_ORIGIN_KEY, MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./src/request-context.ts";
 export { databricksFetch, readResponseText, readResponseJson } from "./src/rest.ts";
 export type { DatabricksFetchInit } from "./src/rest.ts";
-export { clearTrustedRequestContext, requestOrigin, stampRequestContextUser, createRequestContext, MastraServer, isMastraRequestAllowed, attachRoutePatchMiddleware, attachStaleResumeRecovery } from "./src/server.ts";
+export { clearTrustedRequestContext, requestOrigin, stampRequestContextUser, createRequestContext, isMastraRequestAllowed, attachRoutePatchMiddleware, attachStaleResumeRecovery } from "./src/server.ts";
 export type { AttributedIdentity, MastraApiGateOptions } from "./src/server.ts";
 export { MASTRA_MODEL_OVERRIDE_KEY, MASTRA_AI_DECIDE_OBJECTIVE_KEY, MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, MASTRA_RESOLVED_MODEL_KEY, MASTRA_SMART_ROUTER_INPUT_KEY, MASTRA_MODEL_ROUTE_KEY, extractModelOverride, extractAiDecideObjective, resolveServingConfig } from "./src/serving.ts";
 export type { MastraModelRoute, ModelOverrideRequest } from "./src/serving.ts";

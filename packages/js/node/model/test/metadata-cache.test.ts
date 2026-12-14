@@ -1,8 +1,9 @@
+import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { closeCache, createCache, projectCache } from "@dbx-tools/cache";
 
 import {
@@ -12,6 +13,8 @@ import {
 } from "../src/metadata-cache.ts";
 
 describe("createMetadataCache", () => {
+  beforeEach(() => setSystemTime(new Date("2026-12-12T12:00:00Z")));
+  afterEach(() => setSystemTime());
   it("memoizes through the shared metadata store", async () => {
     const store = createCache({ useClone: false });
     let loads = 0;
@@ -114,7 +117,7 @@ describe("createMetadataCache", () => {
     );
 
     assert.deepEqual(await cache.get(), ["fresh"]);
-    await Bun.sleep(5);
+    setSystemTime(Date.now() + 5);
     fail = true;
     assert.deepEqual(await cache.get(), ["fresh"]);
     assert.deepEqual(await cache.get(), ["fresh"]);
@@ -145,7 +148,7 @@ describe("createMetadataCache", () => {
       assert.deepEqual(await first.get(), ["fresh"]);
       await closeCache(firstStore);
 
-      await Bun.sleep(5);
+      setSystemTime(Date.now() + 5);
       const secondStore = projectCache("known-good", storeOptions);
       const second = createMetadataCache(
         {

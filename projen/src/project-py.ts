@@ -22,7 +22,6 @@ import {
   DOCS_BUILD_JOB,
   PYTHON_BUILD_JOB,
   RELEASE_VALIDATION_JOB,
-  refreshPublicationVerification,
   refreshReleaseDocsDependencies,
   releaseCondition,
   releaseTagPattern,
@@ -180,9 +179,16 @@ function resolvedJobSteps(job: Job): JobStep[] {
 }
 
 function missingSetupSteps(job: Job, setupSteps: readonly JobStep[]): JobStep[] {
-  const actionName = (step: JobStep): string | undefined => step.uses?.split("@", 1)[0];
-  const existing = new Set(resolvedJobSteps(job).map(actionName));
-  return setupSteps.filter((step) => !existing.has(actionName(step)));
+  const stepIdentity = (step: JobStep): string | undefined => {
+    if (step.uses) return `uses:${step.uses.split("@", 1)[0]}`;
+    if (step.name) return `name:${step.name}`;
+    return undefined;
+  };
+  const existing = new Set(resolvedJobSteps(job).map(stepIdentity).filter(Boolean));
+  return setupSteps.filter((step) => {
+    const identity = stepIdentity(step);
+    return identity === undefined || !existing.has(identity);
+  });
 }
 
 /**
@@ -553,6 +559,8 @@ export class DBXToolsPythonWorkspace extends Component {
           ini_options: {
             asyncio_mode: "auto",
             testpaths: testPaths,
+            markers: ["smoke: requires live processes, clocks, listeners, or external services"],
+            addopts: "--strict-markers",
           },
         },
         ruff: {
@@ -593,10 +601,24 @@ export class DBXToolsPythonWorkspace extends Component {
       description: "Resolve and install every Python workspace package and optional extra",
     });
     const test = project.addTask("py:test", {
-      description: "Run Python workspace tests",
+      description: "Synchronize and run deterministic Python workspace tests",
     });
     test.spawn(sync);
-    test.exec("uv run --no-sync pytest");
+    test.exec('uv run --no-sync pytest -m "not smoke"');
+    for (const [tier, expression] of [
+      ["unit", "not smoke"],
+      ["smoke", "smoke"],
+    ] as const) {
+      const task = project.addTask(`py:test:${tier}`, {
+        description: `Run Python ${tier} tests without package synchronization`,
+      });
+      task.exec(`uv run --no-sync pytest -m "${expression}"`);
+    }
+    const testAll = project.addTask("py:test:all", {
+      description: "Synchronize and run every Python test tier explicitly",
+    });
+    testAll.spawn(sync);
+    testAll.exec("uv run --no-sync pytest");
     const lint = project.addTask("py:lint", {
       exec: `uv run --no-sync ruff check ${lintPaths.join(" ")}`,
       description: "Lint Python workspace packages",
@@ -608,7 +630,7 @@ export class DBXToolsPythonWorkspace extends Component {
     lane.spawn(sync);
     lane.exec(`uv run --no-sync ruff check ${lintPaths.join(" ")}`);
     lane.exec(`uv run --no-sync ruff format --check ${lintPaths.join(" ")}`);
-    lane.exec("uv run --no-sync pytest");
+    lane.exec('uv run --no-sync pytest -m "not smoke"');
     project.addTask("py:format", {
       exec: `uv run ruff format ${lintPaths.join(" ")}`,
       description: "Format Python workspace packages",
@@ -751,7 +773,6 @@ export class DBXToolsPythonWorkspace extends Component {
         ],
       });
     }
-    refreshPublicationVerification(project);
     refreshReleaseDocsDependencies(project);
   }
 

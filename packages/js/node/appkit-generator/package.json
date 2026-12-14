@@ -15,10 +15,14 @@
     "pre-compile": "projen pre-compile",
     "prepack": "projen prepack",
     "test": "projen test",
+    "test:integration": "projen test:integration",
+    "test:smoke": "projen test:smoke",
+    "test:unit": "projen test:unit",
     "watch": "projen watch",
     "projen": "projen"
   },
   "devDependencies": {
+    "@fontsource/dm-sans": "catalog:",
     "@types/express": "catalog:",
     "@types/node": "catalog:",
     "express": "catalog:",
@@ -41,6 +45,7 @@
     "@mastra/core": "catalog:",
     "ai": "catalog:",
     "cheerio": "catalog:",
+    "fontkit": "catalog:",
     "icojs": "^1.0.2",
     "sharp": "catalog:",
     "zod": "catalog:"
@@ -59,7 +64,7 @@
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.61",
+  "version": "0.11.65",
   "types": "index.ts",
   "dbxToolsConfig": {
     "tags": [

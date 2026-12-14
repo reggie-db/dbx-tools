@@ -18,7 +18,6 @@ import { BUN_VERSION } from "./bun-workflow.ts";
 import { projectReleaseBranch, taskCommand, type DBXToolsJavaScriptProject } from "./project-js.ts";
 import {
   PUBLIC_NPM_REGISTRY_URL,
-  PUBLICATION_WAIT_TIMEOUT_SECONDS,
   RELEASE_INSTALL_ENV,
   RELEASE_WORKFLOW_FILE,
 } from "./release-context.ts";
@@ -26,8 +25,9 @@ import type { ReleaseStepSelection } from "./release-options.ts";
 
 /** Node.js version used by release build and documentation jobs. */
 export const NODE_VERSION = "24";
+/** Exact uv version installed in Python workflow jobs. */
+export const UV_VERSION = "0.11.28";
 const NPM_VERSION = "11.4.2";
-const PUBLICATION_VERIFIER_JOB = "verify-publications";
 /** Job that verifies the tagged source and runs optional release validation. */
 export const RELEASE_VALIDATION_JOB = "validate-release";
 /** Job that builds the npm publication artifacts. */
@@ -64,7 +64,10 @@ export interface DBXToolsReleaseOptions {
   readonly docs?: ReleaseDocsOptions;
   /** Python package root used by attached Python publication jobs. */
   readonly pythonRoot?: string;
-  /** Repository task names run after VERSION verification and before publication. */
+  /**
+   * Repository task names run locally on the merged candidate before remote
+   * release side effects, and optionally in tag CI after VERSION verification.
+   */
   readonly validationTasks?: readonly string[];
   /** Repository prerequisites installed before release validation and artifact builds. */
   readonly setupSteps?: readonly JobStep[];
@@ -138,11 +141,11 @@ export function nodeReleaseSetupSteps(): readonly JobStep[] {
   ];
 }
 
-/** Install uv for Python release builds. */
+/** Install uv through the Python runtime already configured for the workflow job. */
 export function uvSetupStep(): JobStep {
   return {
     name: "Setup uv",
-    uses: "astral-sh/setup-uv@v7",
+    run: `python -m pip install --disable-pip-version-check --no-deps uv==${UV_VERSION}`,
   };
 }
 
@@ -208,11 +211,7 @@ function publisherPrerequisites(registryJobs: readonly string[]): string[] {
   );
 }
 
-/**
- * Deploy docs after selected publishers succeed, then run the availability
- * verifier. Docs never consume registry availability, so the slow public
- * availability poll must not delay their deployment.
- */
+/** Deploy docs after every selected publisher succeeds. */
 function refreshReleaseOrdering(workflow: GithubWorkflow): void {
   const registryJobs = publicationRegistryJobs(workflow);
   const docs = workflow.getJob(DOCS_JOB) as Job | undefined;
@@ -226,13 +225,6 @@ function refreshReleaseOrdering(workflow: GithubWorkflow): void {
       ]),
     });
   }
-  const verifier = workflow.getJob(PUBLICATION_VERIFIER_JOB) as Job | undefined;
-  if (verifier) {
-    workflow.updateJob(PUBLICATION_VERIFIER_JOB, {
-      ...verifier,
-      needs: [...registryJobs],
-    });
-  }
 }
 
 /** Keep documentation publication behind every configured package registry. */
@@ -241,99 +233,6 @@ export function refreshReleaseDocsDependencies(project: DBXToolsJavaScriptProjec
   if (workflow) {
     refreshReleaseOrdering(workflow);
   }
-}
-
-/** Keep one public availability barrier behind every configured registry publisher. */
-export function refreshPublicationVerification(project: DBXToolsJavaScriptProject): void {
-  const workflow = releaseWorkflows.get(project);
-  if (!workflow) return;
-  const registryJobs = publicationRegistryJobs(workflow);
-  if (registryJobs.length === 0) return;
-  const hasNpm = registryJobs.includes("publish-node");
-  const pypiJobs = registryJobs.filter((name) => name.startsWith("publish-pypi-"));
-  const hasPypi = pypiJobs.length > 0;
-  const selected = registryJobs.map((name) => `needs['${name}'].result == 'success'`).join(" || ");
-  const prerequisites = publisherPrerequisites(registryJobs);
-  const releaseVersion = `\${{ ${registryJobs
-    .map((name) => `needs['${name}'].outputs.release_version`)
-    .join(" || ")} }}`;
-  const pypiSucceeded = pypiJobs.map((name) => `needs['${name}'].result == 'success'`).join(" || ");
-  const job: Job = {
-    if: releaseCondition([`(${selected})`, ...prerequisites]),
-    needs: [...registryJobs],
-    runsOn: ["ubuntu-latest"],
-    permissions: { contents: JobPermission.READ },
-    timeoutMinutes: Math.ceil(PUBLICATION_WAIT_TIMEOUT_SECONDS / 60) + 5,
-    steps: [
-      {
-        ...github.WorkflowSteps.checkout({
-          name: "Checkout release source",
-          with: { ref: "${{ github.ref_name }}", fetchDepth: 1 },
-        }),
-      },
-      bunInstallCacheStep(),
-      {
-        name: "Setup Bun",
-        uses: github.ActionRefs.OVEN_SH_SETUP_BUN,
-        with: { "bun-version": BUN_VERSION },
-      },
-      { name: "Install dependencies", run: "bun install --frozen-lockfile" },
-      ...(hasNpm
-        ? [
-            {
-              name: "Download npm archives",
-              if: "${{ needs['publish-node'].result == 'success' }}",
-              uses: github.ActionRefs.ACTIONS_DOWNLOAD_ARTIFACT,
-              with: { name: "release-npm", path: ".release/npm" },
-            },
-          ]
-        : []),
-      ...(hasPypi
-        ? [
-            {
-              name: "Download Python distributions",
-              if: `\${{ ${pypiSucceeded} }}`,
-              uses: github.ActionRefs.ACTIONS_DOWNLOAD_ARTIFACT,
-              with: {
-                pattern: "release-python-*",
-                path: ".release/python",
-                "merge-multiple": true,
-              },
-            },
-          ]
-        : []),
-      {
-        name: "Wait for public package availability",
-        shell: "bash",
-        env: {
-          RELEASE_VERSION: releaseVersion,
-          VERIFY_NPM: hasNpm ? "${{ needs['publish-node'].result == 'success' }}" : "false",
-          VERIFY_PYPI: hasPypi ? `\${{ ${pypiSucceeded} }}` : "false",
-        },
-        // prettier-ignore
-        run: dedent(
-          // ============================================================================
-          /*bash*/`
-            args=(--version "$RELEASE_VERSION")
-            if [[ "$VERIFY_NPM" == "true" ]]; then
-              args+=(--npm-directory .release/npm)
-            fi
-            if [[ "$VERIFY_PYPI" == "true" ]]; then
-              args+=(--pypi-directory .release/python)
-            fi
-            bun projen/tasks/verify-publications.ts "\${args[@]}"
-          `
-          // ============================================================================
-        ),
-      },
-    ],
-  };
-  if (workflow.getJob(PUBLICATION_VERIFIER_JOB)) {
-    workflow.updateJob(PUBLICATION_VERIFIER_JOB, job);
-  } else {
-    workflow.addJob(PUBLICATION_VERIFIER_JOB, job);
-  }
-  refreshReleaseOrdering(workflow);
 }
 
 function releaseCheckoutSteps(project: DBXToolsJavaScriptProject, name: string): JobStep[] {
@@ -586,6 +485,11 @@ export class DBXToolsRelease extends Component {
       execArgs: taskCommand("version-check.ts"),
       description: "Verify every package and generated barrel matches VERSION",
     });
+    project.addTask("release:verify-publications", {
+      execArgs: taskCommand("verify-publications.ts"),
+      receiveArgs: true,
+      description: "Verify exact release artifacts against public registries on demand",
+    });
     if (project.github) {
       project.addTask("release", {
         execArgs: taskCommand(
@@ -629,7 +533,6 @@ export class DBXToolsRelease extends Component {
       PYTHON_BUILD_JOB,
       releaseArtifactBuildJob(project, "pypi", [], { setupSteps: options.setupSteps }),
     );
-    refreshPublicationVerification(project);
     if (options.docs) {
       workflow.addJob(
         DOCS_BUILD_JOB,

@@ -5,6 +5,7 @@ import { AuthType } from "@dbx-tools/shared-auth";
 import {
   createWorkspaceClient,
   refreshWorkspaceClientAuthentication,
+  tryGetWorkspaceName,
   waitForWorkspaceAuth,
   type WorkspaceClient,
 } from "../src/workspace-client.ts";
@@ -42,6 +43,62 @@ describe("waitForWorkspaceAuth", () => {
       /stopped/,
     );
     assert.equal(calls, 1);
+  });
+});
+
+describe("workspace display name", () => {
+  it("reads the workspace name from the matching Accounts API resource", async () => {
+    let request!: Request;
+    const name = await tryGetWorkspaceName({
+      auth: {
+        profile: "RACETRAC-DEV",
+        host: "https://dbc-example.cloud.databricks.com",
+        accountId: "account-id",
+        workspaceId: "1234567890123456",
+        target: "workspace",
+        authType: "databricks-cli",
+        principal: "RACETRAC-DEV",
+        token: async () => {
+          throw new Error("not used");
+        },
+        headers: async () => ({ authorization: "Bearer account-token" }),
+        logout: async () => undefined,
+      },
+      fetch: async (input, init) => {
+        request = new Request(input, init);
+        return Response.json({ workspace_name: "RaceTrac Development", extra: true });
+      },
+    });
+
+    assert.equal(name, "RaceTrac Development");
+    assert.equal(
+      request.url,
+      "https://accounts.cloud.databricks.com/api/2.0/accounts/account-id/workspaces/1234567890123456",
+    );
+    assert.equal(request.headers.get("authorization"), "Bearer account-token");
+  });
+
+  it("silently falls back when account metadata is unavailable or inaccessible", async () => {
+    const auth = {
+      profile: "RACETRAC-DEV",
+      host: "https://dbc-example.cloud.databricks.com",
+      target: "workspace",
+      authType: "databricks-cli",
+      principal: "RACETRAC-DEV",
+      token: async () => {
+        throw new Error("not used");
+      },
+      headers: async () => ({ authorization: "Bearer workspace-token" }),
+      logout: async () => undefined,
+    } as const;
+    assert.equal(await tryGetWorkspaceName({ auth }), undefined);
+    assert.equal(
+      await tryGetWorkspaceName({
+        auth: { ...auth, accountId: "account-id", workspaceId: "123" },
+        fetch: async () => new Response(null, { status: 403 }),
+      }),
+      undefined,
+    );
   });
 });
 

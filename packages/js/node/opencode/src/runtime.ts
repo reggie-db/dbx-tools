@@ -11,7 +11,7 @@ import {
   upsertOpenCodeConfig,
   type OpenCodePluginReferences,
 } from "./config.ts";
-import type { ResolvedOpenCodeOptions } from "./options.ts";
+import type { ResolvedOpenCodeOptions } from "./options/schema.ts";
 import { OPENCODE_VERSION } from "./version.ts";
 
 /** Globally installed OpenCode CLI package. */
@@ -111,10 +111,10 @@ function resolvePackageDirectory(name: string): string {
 }
 
 function requireCorporateRegistry(value: string | undefined): string {
-  if (!value) throw new Error("dbx code requires a configured corporate npm registry.");
+  if (!value) throw new Error("dbx opencode requires a configured corporate npm registry.");
   const registry = new URL(value);
   if (registry.hostname === "registry.npmjs.org") {
-    throw new Error("dbx code requires a configured corporate npm registry.");
+    throw new Error("dbx opencode requires a configured corporate npm registry.");
   }
   return registry.toString();
 }

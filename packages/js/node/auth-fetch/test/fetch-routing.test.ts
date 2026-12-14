@@ -276,14 +276,21 @@ describe("decide", () => {
 describe("credential pool", () => {
   it("creates one client per profile under concurrency", async () => {
     let created = 0;
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const pool = createCredentialPool({
       create: async () => {
         created += 1;
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        entered.resolve();
+        await release.promise;
         return {} as never;
       },
     });
-    await Promise.all(Array.from({ length: 50 }, () => pool.client("p")));
+    const requests = Array.from({ length: 50 }, () => pool.client("p"));
+    await entered.promise;
+    assert.equal(created, 1);
+    release.resolve();
+    await Promise.all(requests);
     assert.equal(created, 1);
   });
 });

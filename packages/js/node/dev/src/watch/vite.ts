@@ -52,7 +52,7 @@ export function devLoopPlugin(): Plugin {
     name: "dbx-tools:dev-loop",
     apply: "serve",
     config() {
-      return hmrPort ? { server: { hmr: { port: hmrPort } } } : undefined;
+      return hmrPort ? { server: { strictPort: true, hmr: { port: hmrPort } } } : undefined;
     },
     configResolved(config) {
       // Serve the status client even when this package sits outside the app's

@@ -2,7 +2,7 @@
 
 [project]
 name = "dbx-tools-python-workspace"
-version = "0.11.61"
+version = "0.11.65"
 requires-python = ">=3.11,<4"
 dependencies = [ "dbx-tools-graphiti" ]
 
@@ -29,6 +29,10 @@ exclude = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = [ "packages/py" ]
+markers = [
+  "smoke: requires live processes, clocks, listeners, or external services"
+]
+addopts = "--strict-markers"
 
 [tool.uv]
 package = false

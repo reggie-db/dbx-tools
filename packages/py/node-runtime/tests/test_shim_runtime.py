@@ -109,6 +109,7 @@ def test_read_file_sync_missing_is_enoent() -> None:
     raise AssertionError("readFileSync should fail for a missing cache file")
 
 
+@pytest.mark.smoke
 def test_python_environment_is_available_at_runtime_start() -> None:
     script = (
         "import os; from pathlib import Path; "
@@ -166,6 +167,7 @@ async def test_runtime_auth_is_disabled_in_databricks_apps(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.smoke
 async def test_fetch_serializes_url_search_params() -> None:
     received: list[str] = []
 
