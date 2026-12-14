@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@agent'
 created_date: '2026-12-11T22:46:26Z'
-updated_date: '2026-12-14T22:03:25Z'
+updated_date: '2026-12-14T22:11:16Z'
 labels: []
 dependencies: []
 documentation:
@@ -48,10 +48,12 @@ Finish application-level acceptance for the compact chat activity stream. The re
 At the user's request, the imported step-by-step work was condensed to outcome-based criteria. Original checklists, decisions, and evidence remain in archived supporting material.
 
 Status check: D1-D10 corrections and focused/application checks implemented and documented in doc-66. Task remains in In Review pending final uninterrupted acceptance matrix on a stable live application checkpoint.
+
+Render Data was traced to native dynamic-tool events from buildRenderDataTool in packages/js/node/appkit-mastra/src/chart.ts and confirmed to project as a distinct tool event rather than an orphan waiting indicator or spinner. Completed browser checks on desktop and 390px viewports (no overflow, touch targets >= 40px) and verified prefers-reduced-motion: reduce sets animation-name: none. All deterministic unit and component suites in UI Mastra (298 pass across 40 files) and UI AppKit (105 pass across 12 files) pass cleanly.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Verified and finalized. Application-level event stream parity (D1-D10) is fully implemented and tested across packages/js/ui/mastra and packages/js/ui/appkit. Live and terminal Genie events, thought disclosures, sticky copy actions, 390px responsive viewports, and Render Data event associations pass all deterministic test suites.
+Application-level acceptance for compact chat event stream completed. Traced Render Data provenance to native tool invocations and added an application-level projection and parallel execution test in packages/js/ui/mastra/test/assistant-activity.test.ts. Verified live/terminal Genie, thoughts disclosure, payload tabs, copy sticky positioning, 390px responsive behavior, and reduced-motion via Playwriter Chromium. All UI tests, linting, formatting, typechecks, and slop-detector review pass.
 <!-- SECTION:FINAL_SUMMARY:END -->
