@@ -519,6 +519,53 @@ describe("ModelGateway rate-limit rules", () => {
   });
 });
 
+describe("ModelGateway chain members missing from discovery", () => {
+  it("routes through the members that still resolve", async () => {
+    const calls: string[] = [];
+    const gateway = rulesGateway(
+      { flow: { fallbackProfiles: false, fallbackModels: true, skipCooling: true } },
+      calls,
+      () => Response.json({ ok: true }),
+      "code",
+      ["model-0", "model-1"],
+    );
+
+    const response = await gateway.inference(
+      "openai-chat",
+      { model: "code", messages: [{ role: "user", content: "hello" }] },
+      new Headers(),
+      new AbortController().signal,
+    );
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls, ["model-1:PRIMARY"]);
+  });
+
+  it("returns 404 only when no member resolves", async () => {
+    const gateway = rulesGateway(
+      { flow: { fallbackProfiles: false, fallbackModels: true, skipCooling: true } },
+      [],
+      () => Response.json({ ok: true }),
+      "code",
+      ["model-8", "model-9"],
+    );
+
+    await assert.rejects(
+      () =>
+        gateway.inference(
+          "openai-chat",
+          { model: "code", messages: [{ role: "user", content: "hello" }] },
+          new Headers(),
+          new AbortController().signal,
+        ),
+      (error: unknown) =>
+        error instanceof ModelGatewayError &&
+        error.status === 404 &&
+        error.message === "Model not found in chain code: model-8, model-9",
+    );
+  });
+});
+
 describe("ModelGateway inference resolution", () => {
   it("does not eagerly list the catalogue before resolving a concrete model", async () => {
     let lists = 0;
@@ -720,6 +767,7 @@ function rulesGateway(
   calls: string[],
   respond: (attempt: { readonly model: string; readonly profile: string }) => Response,
   name = "code",
+  members = ["model-1", "model-2"],
 ): ModelGateway {
   const targets = [chainTarget("model-1"), chainTarget("model-2")];
   const registry: ModelRegistry = {
@@ -741,7 +789,7 @@ function rulesGateway(
         { profile: "PRIMARY", workspace: "https://primary.example", client },
         { profile: "SECONDARY", workspace: "https://secondary.example", client },
       ],
-      rateLimitFallbackModel: [`${name}:model-1,model-2`],
+      rateLimitFallbackModel: [`${name}:${members.join(",")}`],
       rateLimitFallbackRules,
       smartRouter: "false",
     },

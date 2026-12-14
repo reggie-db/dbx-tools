@@ -5,13 +5,21 @@ generator.
 
 ## Start with a task guide
 
-- [Use the dbx CLI and local services](cli-and-local-services.md)
-- [Connect model clients to Databricks](model-gateway.md)
+- [Build an AppKit application](get-started-appkit.md)
+- [Build agents and Genie experiences](agents-and-genie.md)
 - [Host Mastra agents with AppKit](appkit-mastra.md)
 - [Configure AppKit backends](appkit-backend.md)
-- [Use shared cross-runtime utilities](shared-core.md)
+- [Connect model clients to Databricks](model-gateway.md)
+- [Add memory, search, and approved actions](memory-search-and-actions.md)
+- [Work with Databricks files and ingestion](data-and-files.md)
 - [Add approval-gated email](email.md)
-- [Work with data and files](data-and-files.md)
+- [Run per-user Lakebox workloads](lakebox.md)
+- [Use the dbx CLI and local services](cli-and-local-services.md)
+- [Use shared cross-runtime utilities](shared-core.md)
+
+The published site orders guides by reader benefit. `GUIDE_ORDER` in
+`docs/scripts/site-config.mjs` is the single source of that order, and this list
+and the root README must match it.
 
 Package READMEs provide the shortest runnable path. The generated API pages
 provide declaration-level reference. Contributor and release procedures live

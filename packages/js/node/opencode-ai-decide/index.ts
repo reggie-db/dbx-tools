@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/opencode-ai-decide";
-export const PACKAGE_VERSION = "0.11.68";
+export const PACKAGE_VERSION = "0.11.69";
 export * as config from "./src/config.ts";
 export * as messages from "./src/messages.ts";
 export * as plugin from "./src/plugin.ts";
@@ -14,7 +14,7 @@ export { AiDecideRoutingModeSchema, OpenCodeAiDecideConfigSchema, resolveOpenCod
 export type { AiDecideRoutingMode, OpenCodeAiDecideConfig } from "./src/config.ts";
 export { openCodeRoutingMessages, openCodeSessionRoutingMessages } from "./src/messages.ts";
 export type { OpenCodeStoredMessage } from "./src/messages.ts";
-export { CodeAffinitySchema, reuseAffinity, routingTurn, selectorObjective } from "./src/routing.ts";
-export type { CodeAffinity } from "./src/routing.ts";
+export { CodeAffinitySchema, CODE_SELECTION_METADATA_KEY, CodeSelectionSchema, reuseAffinity, routingTurn, selectorObjective } from "./src/routing.ts";
+export type { CodeAffinity, CodeSelection } from "./src/routing.ts";
 export { CODE_PROVIDER_ID, CODE_SELECTORS, codeSelector } from "./src/selectors.ts";
 export type { CodeSelector } from "./src/selectors.ts";

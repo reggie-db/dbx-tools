@@ -157,7 +157,7 @@ by their owning plugin.
 ## <a id="additional-resources"></a> Additional resources
 
 - [Build agents and Genie experiences](agents-and-genie.md)
-- [Run per-user Lakebox workloads](lakebox.md)
 - [Connect model clients to Databricks](model-gateway.md)
 - [Add memory, search, and approved actions](memory-search-and-actions.md)
+- [Run per-user Lakebox workloads](lakebox.md)
 - [Use the dbx CLI and local services](cli-and-local-services.md)

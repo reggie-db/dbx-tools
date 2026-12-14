@@ -2,12 +2,13 @@
 
 import { DatabricksAuthOptionsSchema } from "@dbx-tools/auth";
 import { configUtils } from "@dbx-tools/core";
+import { AI_DECIDE_MAX_CHOICES, DEFAULT_AI_DECIDE_MAX_CANDIDATES } from "@dbx-tools/model";
 import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 export const AiDecideRoutingModeSchema = z
   .enum(["adaptive", "turn", "session", "step"])
-  .default("adaptive")
+  .default("turn")
   .meta({ env: "DATABRICKS_ROUTING_MODE" })
   .describe("How often primary OpenCode requests reconsider their model.");
 
@@ -25,6 +26,14 @@ export const OpenCodeAiDecideConfigSchema = DatabricksAuthOptionsSchema.pick({
       .meta({ env: "DATABRICKS_PROFILES" })
       .describe("Databricks CLI profiles; the first authenticates AI Decide requests."),
     routingMode: AiDecideRoutingModeSchema,
+    maxCandidates: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(AI_DECIDE_MAX_CHOICES)
+      .default(DEFAULT_AI_DECIDE_MAX_CANDIDATES)
+      .meta({ env: "DATABRICKS_ROUTING_MAX_CANDIDATES" })
+      .describe("Maximum model menu size before applying AI Decide choice and byte budgets."),
     routingTimeoutMs: z.coerce
       .number()
       .int()

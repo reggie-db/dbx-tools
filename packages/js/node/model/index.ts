@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/model";
-export const PACKAGE_VERSION = "0.11.68";
+export const PACKAGE_VERSION = "0.11.69";
 export * as aIDecideActivity from "./src/ai-decide-activity.ts";
 export * as aIDecide from "./src/ai-decide.ts";
 export * as bindings from "./src/bindings.ts";
@@ -23,7 +23,7 @@ export * as resolve from "./src/resolve.ts";
 export * as selection from "./src/selection.ts";
 export { AI_DECIDE_ACTIVITY_WINDOW_MS, AiDecideActivityTracker } from "./src/ai-decide-activity.ts";
 export type { AiDecideRecentActivity } from "./src/ai-decide-activity.ts";
-export { AI_DECIDE_PATH, AI_DECIDE_INPUT_BUDGET_BYTES, DEFAULT_AI_DECIDE_TIMEOUT_MS, AiDecideStatePartSchema, AiDecideNoulQuestionSchema, AiDecideChoiceQuestionSchema, AiDecideScoreQuestionSchema, AiDecideQuestionSchema, AiDecideRequestSchema, AiDecideChoiceAnswerSchema, AiDecideNoulAnswerSchema, AiDecideScoreAnswerSchema, AiDecideAnswerSchema, AiDecideResponseSchema, selectWithAiDecide, aiDecideInputBytes, AiDecideError, createDatabricksDecisionModel, invokeAiDecide, projectAiDecideMessages, projectAiDecideRoutingMessages } from "./src/ai-decide.ts";
+export { AI_DECIDE_PATH, AI_DECIDE_INPUT_BUDGET_BYTES, DEFAULT_AI_DECIDE_TIMEOUT_MS, DEFAULT_AI_DECIDE_MAX_CANDIDATES, AI_DECIDE_MAX_CHOICES, AiDecideStatePartSchema, AiDecideNoulQuestionSchema, AiDecideChoiceQuestionSchema, AiDecideScoreQuestionSchema, AiDecideQuestionSchema, AiDecideRequestSchema, AiDecideChoiceAnswerSchema, AiDecideNoulAnswerSchema, AiDecideScoreAnswerSchema, AiDecideAnswerSchema, AiDecideResponseSchema, selectWithAiDecide, aiDecideInputBytes, AiDecideError, createDatabricksDecisionModel, invokeAiDecide, projectAiDecideMessages, projectAiDecideRoutingMessages } from "./src/ai-decide.ts";
 export type { AiDecideStatePart, AiDecideChoiceQuestion, AiDecideQuestion, AiDecideRequest, AiDecideChoiceAnswer, AiDecideResponse, AiDecideRoutingMessage, AiDecideContext, AiDecideRouteOption, AiDecideCandidate, AiDecideRequirements, AiDecideSelectionInput, AiDecideSelection, AiDecideInvoker, AiDecideSelectorDependencies, DatabricksDecisionModelOptions } from "./src/ai-decide.ts";
 export { CHAT_CLASS_ORDER, MODEL_CLASS_ORDER, isChatClass, parseModelClass, classesAtOrBelow } from "./src/classes.ts";
 export { supportsToolsByFamily, endpointCapabilities, versionTuple, compareVersionTuples, classifyByFamily, classifyEndpoints } from "./src/classify.ts";

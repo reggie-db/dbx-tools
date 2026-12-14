@@ -4,6 +4,8 @@ import type { WorkspaceFetchClient } from "@dbx-tools/auth-fetch";
 import { experimental_decide } from "ai";
 import {
   AI_DECIDE_INPUT_BUDGET_BYTES,
+  AI_DECIDE_MAX_CHOICES,
+  DEFAULT_AI_DECIDE_MAX_CANDIDATES,
   AiDecideError,
   aiDecideInputBytes,
   createDatabricksDecisionModel,
@@ -116,12 +118,9 @@ describe("selectWithAiDecide", () => {
         invoke: (_client, request, _signal, timeoutMs) => {
           requests.push(request);
           assert.equal(timeoutMs, 10_000);
-          const criteria = request.questions.selection!.criteria;
+          const criteria = selectionCriteria(request);
           const selected = Object.entries(criteria).find(([, description]) => {
-            const choice = JSON.parse(description) as {
-              model: string;
-              reasoning_effort: string;
-            };
+            const choice = offeredChoice(request, description);
             return choice.model === "databricks-thinking" && choice.reasoning_effort === "max";
           });
           assert.ok(selected);
@@ -197,9 +196,8 @@ describe("selectWithAiDecide", () => {
       {
         invoke: (_client, request) => {
           captured = request;
-          const selected = Object.entries(request.questions.selection!.criteria).find(
-            ([, description]) =>
-              (JSON.parse(description) as { model: string }).model === "databricks-healthy",
+          const selected = Object.entries(selectionCriteria(request)).find(
+            ([, description]) => offeredChoice(request, description).model === "databricks-healthy",
           );
           assert.ok(selected);
           return Promise.resolve(responseFor(selected[0]));
@@ -211,7 +209,8 @@ describe("selectWithAiDecide", () => {
     assert.equal(state?.type, "json");
     const data = state?.type === "json" ? (state.data as Record<string, unknown>) : undefined;
     const candidates = data?.candidates as Array<Record<string, unknown>> | undefined;
-    assert.deepEqual(candidates?.[0]?.recent_activity, {
+    const busy = candidates?.find(({ id }) => id === "databricks-busy");
+    assert.deepEqual(busy?.recent_activity, {
       window_seconds: 300,
       calls: 7,
       failures: 3,
@@ -231,10 +230,13 @@ describe("selectWithAiDecide", () => {
       {
         client,
         context: {
-          messages: Array.from({ length: 20 }, (_, index) => ({
-            role: index % 2 === 0 ? "user" : "assistant",
-            content: "é界".repeat(2_000),
-          })).concat([{ role: "user", content: "実装してください".repeat(3_000) }]),
+          messages: Array.from(
+            { length: 20 },
+            (_, index): { role: "user" | "assistant"; content: string } => ({
+              role: index % 2 === 0 ? "user" : "assistant",
+              content: "é界".repeat(2_000),
+            }),
+          ).concat([{ role: "user", content: "実装してください".repeat(3_000) }]),
         },
         candidates: [candidate("databricks-balanced", "chat-balanced")],
       },
@@ -312,10 +314,10 @@ describe("selectWithAiDecide", () => {
       (state.candidates as Array<{ id: string }>).map(({ id }) => id),
       ["system.ai.gpt-12-sol"],
     );
-    assert.equal(Object.keys(captured.questions.selection!.criteria).length, 4);
+    assert.equal(Object.keys(selectionCriteria(captured)).length, 4);
   });
 
-  it("prefers a newer model over stronger older catalog statistics", async () => {
+  it("uses stronger catalog quality evidence ahead of release recency for maximum routing", async () => {
     let captured: AiDecideRequest | undefined;
     const older = candidate("system.ai.gpt-5-6-sol", "chat-thinking");
     const newer = candidate("system.ai.gpt-6-1-sol", "chat-thinking");
@@ -329,6 +331,33 @@ describe("selectWithAiDecide", () => {
         client,
         context: { messages: [{ role: "user", content: "Choose a model." }] },
         candidates: [older, newer],
+        objective: "maximum",
+        maxCandidates: 1,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+
+    assert.deepEqual(candidateIds(captured), ["system.ai.gpt-5-6-sol"]);
+  });
+
+  it("uses release recency when catalog quality evidence is tied", async () => {
+    let captured: AiDecideRequest | undefined;
+    const older = candidate("system.ai.gpt-5-6-sol", "chat-thinking");
+    const newer = candidate("system.ai.gpt-6-1-sol", "chat-thinking");
+    older.endpoint.catalog!.release_date = "2025-01-01";
+    newer.endpoint.catalog!.release_date = "2026-01-01";
+
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Choose a model." }] },
+        candidates: [older, newer],
+        objective: "maximum",
       },
       {
         invoke: (_client, request) => {
@@ -431,6 +460,292 @@ describe("selectWithAiDecide", () => {
       new Set(candidateIds(captured)),
       new Set(candidates.map((c) => c.endpoint.name)),
     );
+  });
+
+  it("covers more than eight catalog families without a family allowlist", async () => {
+    let captured: AiDecideRequest | undefined;
+    const families = [
+      "gpt",
+      "claude",
+      "grok",
+      "gemini",
+      "llama",
+      "qwen",
+      "glm",
+      "kimi",
+      "gpt-oss",
+      "future-family",
+    ];
+    const candidates = families.flatMap((family) =>
+      (["chat-thinking", "chat-fast"] as const).map((modelClass) => {
+        const value = candidate(`catalog-${family}-${modelClass}`, modelClass);
+        value.endpoint.family = family;
+        value.endpoint.catalog!.family = family;
+        return value;
+      }),
+    );
+    await selectWithAiDecide(
+      {
+        client,
+        context: { routingMessages: [{ role: "user", content: "Review this change." }] },
+        candidates,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    assert.equal(candidateIds(captured).length, candidates.length);
+    assert.ok(candidateIds(captured).length > 8);
+    assert.ok(candidateIds(captured).length <= DEFAULT_AI_DECIDE_MAX_CANDIDATES);
+    assert.deepEqual(
+      new Set(candidateIds(captured)),
+      new Set(candidates.map(({ endpoint }) => endpoint.name)),
+    );
+  });
+
+  it("keeps useful quality, speed, and cost tradeoffs inside one ladder rung", async () => {
+    let captured: AiDecideRequest | undefined;
+    const quality = candidate("quality", "chat-thinking");
+    const speed = candidate("speed", "chat-thinking");
+    const cost = candidate("cost", "chat-thinking");
+    const dominated = candidate("dominated", "chat-thinking");
+    quality.endpoint.profile = { quality: 95, speed: 50, cost: 9 };
+    speed.endpoint.profile = { quality: 80, speed: 95, cost: 5 };
+    cost.endpoint.profile = { quality: 70, speed: 60, cost: 1 };
+    dominated.endpoint.profile = { quality: 60, speed: 40, cost: 10 };
+    await selectWithAiDecide(
+      {
+        client,
+        context: { routingMessages: [{ role: "user", content: "Choose an appropriate model." }] },
+        candidates: [dominated, quality, speed, cost],
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    assert.deepEqual(new Set(candidateIds(captured)), new Set(["quality", "speed", "cost"]));
+  });
+
+  it("bounds larger configured menus by choices and UTF-8 bytes without dropping reasoning modes from a retained model", async () => {
+    let captured: AiDecideRequest | undefined;
+    const efforts = ["low", "medium", "high", "xhigh", "max"] as const;
+    const candidates = Array.from({ length: 60 }, (_, index) => {
+      const value = candidate(`model-${index}`, "chat-thinking", {
+        reasoningEfforts: [...efforts],
+      });
+      value.endpoint.catalog!.family = `family-${index}`;
+      return value;
+    });
+    await selectWithAiDecide(
+      {
+        client,
+        context: { routingMessages: [{ role: "user", content: "Plan the migration." }] },
+        candidates,
+        maxCandidates: 60,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    assert.ok(captured);
+    assert.ok(aiDecideInputBytes(captured) <= AI_DECIDE_INPUT_BUDGET_BYTES);
+    const criteria = Object.values(selectionCriteria(captured));
+    assert.ok(criteria.length <= AI_DECIDE_MAX_CHOICES);
+    assert.equal(criteria.length, candidateIds(captured).length * efforts.length);
+  });
+
+  it("does not compare unrelated benchmark scores or infer quality from model-name versions", async () => {
+    let captured: AiDecideRequest | undefined;
+    const older = candidate("gpt-1", "chat-thinking");
+    const newer = candidate("gpt-999", "chat-thinking");
+    for (const value of [older, newer]) {
+      value.endpoint.catalog!.release_date = null;
+      value.endpoint.catalog!.last_updated = null;
+      value.endpoint.catalog!.rankings = [];
+    }
+    older.endpoint.catalog!.benchmarks = [
+      { name: "Suite A", rank: 10, score: 10, task_count: 1, sources: [] },
+    ];
+    newer.endpoint.catalog!.benchmarks = [
+      { name: "Suite B", rank: 1, score: 100, task_count: 1, sources: [] },
+    ];
+    await selectWithAiDecide(
+      {
+        client,
+        context: { routingMessages: [{ role: "user", content: "Review the patch." }] },
+        candidates: [newer, older],
+        maxCandidates: 1,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    assert.deepEqual(candidateIds(captured), ["gpt-1"]);
+  });
+
+  it("builds a catalog-driven family ladder when frontier models appear after old entries", async () => {
+    let captured: AiDecideRequest | undefined;
+    const older = Array.from({ length: 8 }, (_, index) => {
+      const value = candidate(`system.ai.gpt-5-${index + 1}`, "chat-thinking");
+      value.endpoint.family = "gpt";
+      value.endpoint.catalog!.release_date = `2025-${String(index + 1).padStart(2, "0")}-01`;
+      return value;
+    });
+    const frontier = [
+      candidate("system.ai.gpt-6-1-sol", "chat-thinking"),
+      candidate("system.ai.gpt-6-1-terra", "chat-balanced"),
+      candidate("system.ai.gpt-6-1-luna", "chat-fast"),
+    ];
+    for (const value of frontier) {
+      value.endpoint.family = "gpt";
+      value.endpoint.catalog!.release_date = "2026-10-01";
+      value.endpoint.profile = {
+        quality: value.endpoint.class === "chat-thinking" ? 95 : 80,
+        speed: value.endpoint.class === "chat-fast" ? 95 : 70,
+        cost: value.endpoint.class === "chat-fast" ? 1 : 5,
+      };
+    }
+
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Choose a model." }] },
+        candidates: [...older, ...frontier],
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+
+    assert.deepEqual(
+      new Set(candidateIds(captured)),
+      new Set(frontier.map((c) => c.endpoint.name)),
+    );
+  });
+
+  it("uses selector objectives to choose catalog-backed representatives within each ladder rung", async () => {
+    const quality = candidate("system.ai.gpt-quality", "chat-thinking");
+    quality.endpoint.family = "gpt";
+    quality.endpoint.profile = { quality: 95, speed: 50, cost: 8 };
+    quality.endpoint.catalog!.benchmarks = [
+      {
+        name: "Agentic Coding",
+        rank: 1,
+        score: 80,
+        task_count: 3,
+        sources: [],
+      },
+    ];
+    const fast = candidate("system.ai.gpt-fast", "chat-thinking");
+    fast.endpoint.family = "gpt";
+    fast.endpoint.profile = { quality: 70, speed: 100, cost: 4 };
+    fast.endpoint.catalog!.latency!.measurements.time_to_first_token_ms = 10;
+    fast.endpoint.catalog!.latency!.measurements.output_tokens_per_second = 200;
+    const cheap = candidate("system.ai.gpt-cheap", "chat-thinking");
+    cheap.endpoint.family = "gpt";
+    cheap.endpoint.profile = { quality: 60, speed: 60, cost: 1 };
+    cheap.endpoint.catalog!.average_price.USD!.rates = { input: 0.1, output: 0.2 };
+    const candidates = [quality, fast, cheap];
+
+    const representative = async (
+      objective: "automatic" | "maximum" | "advanced" | "fast" | "economy",
+    ) => {
+      let captured: AiDecideRequest | undefined;
+      await selectWithAiDecide(
+        {
+          client,
+          context: { messages: [{ role: "user", content: "Choose a model." }] },
+          candidates,
+          objective,
+        },
+        {
+          invoke: (_client, request) => {
+            captured = request;
+            return Promise.resolve(responseFor("choice_1"));
+          },
+        },
+      );
+      return candidateIds(captured)[0];
+    };
+
+    assert.equal(await representative("automatic"), quality.endpoint.name);
+    assert.equal(await representative("maximum"), quality.endpoint.name);
+    assert.equal(await representative("advanced"), quality.endpoint.name);
+    assert.equal(await representative("fast"), fast.endpoint.name);
+    assert.equal(await representative("economy"), cheap.endpoint.name);
+  });
+
+  it("sends catalog profile and task benchmark scores to AI Decide", async () => {
+    let captured: AiDecideRequest | undefined;
+    const scored = candidate("system.ai.gpt-scored", "chat-thinking");
+    scored.endpoint.profile = { quality: 91, speed: 72, cost: 4 };
+    scored.endpoint.catalog!.capabilities.responses = false;
+    scored.endpoint.catalog!.capabilities.apply_patch = false;
+    scored.endpoint.catalog!.benchmarks = [
+      {
+        name: "Agentic Coding",
+        rank: 2,
+        score: 73.5,
+        task_count: 3,
+        published_at: "2026-12-01",
+        variant: { reasoning_effort: "high" },
+        sources: [],
+      },
+    ];
+
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Implement this change." }] },
+        candidates: [scored],
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+
+    assert.ok(captured);
+    const state = captured.state[0]?.type === "json" ? captured.state[0].data : undefined;
+    assert.ok(state && !Array.isArray(state));
+    const candidates = state.candidates as Array<Record<string, unknown>>;
+    assert.ok(String(candidates[0]?.key).includes(scored.endpoint.catalog!.name));
+    const capabilities = candidates[0]?.capabilities as Record<string, unknown>;
+    assert.equal(capabilities.tools, true);
+    assert.equal("responses" in capabilities, false);
+    assert.equal("apply_patch" in capabilities, false);
+    assert.deepEqual(candidates[0]?.profile_scores, {
+      quality: 91,
+      speed: 72,
+      cost: 4,
+    });
+    assert.deepEqual(candidates[0]?.benchmarks, [
+      {
+        name: "Agentic Coding",
+        rank: 2,
+        score: 73.5,
+        task_count: 3,
+        published_at: "2026-12-01",
+        variant: { reasoning_effort: "high" },
+      },
+    ]);
   });
 
   it("filters only hard incompatibilities before the shortlist", async () => {
@@ -645,6 +960,23 @@ function responseFor(choice: string) {
     },
     metadata: { version: "2.0" },
     error_message: null,
+  };
+}
+
+function selectionCriteria(request: AiDecideRequest): Record<string, string> {
+  const question = request.questions.selection;
+  assert.equal(question?.type, "choice");
+  return question.criteria;
+}
+
+function offeredChoice(request: AiDecideRequest, description: string) {
+  const choice = JSON.parse(description) as { candidate: string; reasoning_effort: string };
+  const state = request.state[0]?.type === "json" ? request.state[0].data : undefined;
+  assert.ok(state && !Array.isArray(state));
+  const candidates = state.candidates as Array<{ key: string; id: string }>;
+  return {
+    model: candidates.find(({ key }) => key === choice.candidate)?.id,
+    reasoning_effort: choice.reasoning_effort,
   };
 }
 

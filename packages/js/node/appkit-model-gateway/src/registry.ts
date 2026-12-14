@@ -42,6 +42,11 @@ export interface ModelRegistryOptions {
   readonly preferSystemModels?: boolean;
   /** Discover models with this client instead of the AppKit execution context. */
   readonly client?: WorkspaceClient;
+  /**
+   * Clients tried in order when the workspace inventory of `client` is unavailable, such as
+   * fallback profiles that serve the same models while the primary workspace is unreachable.
+   */
+  readonly fallbackClients?: readonly WorkspaceClient[];
 }
 
 interface RegistryContext {
@@ -56,6 +61,7 @@ export class DatabricksModelRegistry implements ModelRegistry {
   private readonly overrides: readonly ModelCapabilityOverride[];
   private readonly preferSystemModels: boolean;
   private readonly client: WorkspaceClient | undefined;
+  private readonly fallbackClients: readonly WorkspaceClient[];
   private readonly catalogs = new Map<string, Promise<ModelCatalogClient>>();
 
   constructor(options: ModelRegistryOptions = {}) {
@@ -63,12 +69,12 @@ export class DatabricksModelRegistry implements ModelRegistry {
     this.overrides = options.overrides ?? [];
     this.preferSystemModels = options.preferSystemModels ?? false;
     this.client = options.client;
+    this.fallbackClients = options.client ? (options.fallbackClients ?? []) : [];
   }
 
   async list(): Promise<ModelTarget[]> {
-    const context = await this.context();
+    const { context, catalog } = await this.availableCatalog();
     logger.debug("loading catalogue", { host: context.host, ttlMs: this.ttlMs });
-    const catalog = await this.catalog(context);
     const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
     const targets = endpoints.map((endpoint) => this.target(endpoint));
     logger.debug("loaded catalogue", {
@@ -175,6 +181,38 @@ export class DatabricksModelRegistry implements ModelRegistry {
     await Promise.all(catalogs.map(async (catalog) => (await catalog).close()));
   }
 
+  /**
+   * The primary catalog, or the first fallback whose workspace inventory is available when the
+   * primary reports none. Falls back to the primary when every workspace is unavailable.
+   */
+  private async availableCatalog(): Promise<{
+    context: RegistryContext;
+    catalog: ModelCatalogClient;
+  }> {
+    const primary = await this.context();
+    const primaryCatalog = await this.catalog(primary);
+    if (this.fallbackClients.length === 0) return { context: primary, catalog: primaryCatalog };
+    const primaryStatus = await primaryCatalog.workspaceStatus();
+    if (primaryStatus.status !== "unavailable") {
+      return { context: primary, catalog: primaryCatalog };
+    }
+    for (const [index, client] of this.fallbackClients.entries()) {
+      const context = await clientContext(client, `fallback:${index}`).catch(() => undefined);
+      if (!context) continue;
+      const catalog = await this.catalog(context);
+      const status = await catalog.workspaceStatus();
+      if (status.status !== "unavailable") {
+        logger.warn("primary workspace catalogue unavailable; using fallback profile", {
+          primaryHost: primary.host,
+          fallbackHost: context.host,
+          error: primaryStatus.error,
+        });
+        return { context, catalog };
+      }
+    }
+    return { context: primary, catalog: primaryCatalog };
+  }
+
   private catalog(context: RegistryContext): Promise<ModelCatalogClient> {
     let catalog = this.catalogs.get(context.catalogKey);
     if (!catalog) {
@@ -245,16 +283,17 @@ export class DatabricksModelRegistry implements ModelRegistry {
   }
 
   private async context(): Promise<RegistryContext> {
-    if (this.client) {
-      const host = await this.client.getHost();
-      return {
-        client: this.client,
-        host,
-        catalogKey: "injected",
-      };
-    }
+    if (this.client) return clientContext(this.client, "injected");
     return registryContext();
   }
+}
+
+async function clientContext(
+  client: WorkspaceClient,
+  catalogKey: string,
+): Promise<RegistryContext> {
+  const host = await client.getHost();
+  return { client, host, catalogKey };
 }
 
 async function registryContext(): Promise<RegistryContext> {

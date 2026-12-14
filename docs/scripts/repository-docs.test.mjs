@@ -18,6 +18,7 @@ import {
   withBasePath,
   yamlString,
 } from "./repository-docs.mjs";
+import { GUIDE_ORDER } from "./site-config.mjs";
 
 const fixtures = [];
 
@@ -61,6 +62,33 @@ describe("repository docs catalogue", () => {
       ),
     );
     assert.deepEqual(issues, []);
+  });
+
+  it("lists every task guide once, in the published order", () => {
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const guideSlugs = new Set(GUIDE_ORDER);
+    const guideLinks = (markdown) =>
+      [...markdown.matchAll(/\]\((?:docs\/)?([a-z0-9-]+)\.md\)/g)]
+        .map((match) => match[1])
+        .filter((slug) => guideSlugs.has(slug));
+
+    const docsIndex = readFileSync(join(root, "docs/README.md"), "utf8");
+    assert.deepEqual(
+      guideLinks(docsIndex),
+      GUIDE_ORDER,
+      "docs/README.md must list every task guide once in GUIDE_ORDER",
+    );
+
+    const rootReadme = readFileSync(join(root, "README.md"), "utf8");
+    const chooseSection = rootReadme
+      .split(/^## /m)
+      .find((section) => section.startsWith("Choose what to build"));
+    assert.ok(chooseSection, "the root README must keep a Choose what to build section");
+    assert.deepEqual(
+      guideLinks(chooseSection),
+      GUIDE_ORDER,
+      "the root README must list every task guide once in GUIDE_ORDER",
+    );
   });
 
   it("discovers one shared JavaScript and Python package set", () => {
@@ -198,6 +226,23 @@ describe("repository docs catalogue", () => {
     assert.deepEqual(packageReadmeIssues(markdown), [
       "link APIs where they are discussed instead of adding an API-map table",
     ]);
+  });
+
+  it("ignores hidden staging trees when discovering packages", () => {
+    const root = fixture();
+    mkdirSync(join(root, "packages/js/ui/widget/.tmp/native-packed/package"), { recursive: true });
+    writeFileSync(
+      join(root, "packages/js/ui/widget/.tmp/native-packed/package/package.json"),
+      JSON.stringify({ name: "@dbx-tools/ui-widget" }),
+    );
+    writeFileSync(
+      join(root, "packages/js/ui/widget/.tmp/native-packed/package/README.md"),
+      "# Widget\n\nStaged copy.\n",
+    );
+    assert.deepEqual(
+      discoverJavaScriptPackages(root).map((pkg) => pkg.relDir),
+      ["packages/js/ui/widget"],
+    );
   });
 
   it("lets callers skip generated output trees", () => {

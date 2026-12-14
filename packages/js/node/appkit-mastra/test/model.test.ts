@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, mock } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
+import { AI_DECIDE_PATH, AiDecideRequestSchema } from "@dbx-tools/model";
+import { isRecord } from "@dbx-tools/shared-core";
 import { ModelClass, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { RequestContext } from "@mastra/core/request-context";
 
@@ -354,32 +356,28 @@ describe("Mastra serving API selection", () => {
       async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
         const request =
           input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-        assert.equal(
-          request.url,
-          "https://example.cloud.databricks.com/api/2.0/ai-functions/ai-decide",
-        );
-        const body = (await request.json()) as {
-          state: Array<{
-            type: "json";
-            data: { objective?: string; candidates?: Array<{ id: string }> };
-          }>;
-          questions: {
-            selection: { criteria: Record<string, string> };
-          };
-          options: { version: string };
-        };
+        assert.equal(request.url, new URL(AI_DECIDE_PATH, await client.getHost()).href);
+        const body = AiDecideRequestSchema.parse(await request.json());
         assert.equal(body.options.version, "2.0");
-        assert.equal(body.state[0]?.data.objective, "economy");
-        selectedModel = body.state[0]!.data.candidates![0]!.id;
-        const selectedChoice = Object.entries(body.questions.selection.criteria).find(
-          ([, description]) => {
-            const choice = JSON.parse(description) as {
-              model: string;
-              reasoning_effort?: string;
-            };
-            return choice.model === selectedModel && choice.reasoning_effort === "low";
-          },
-        )?.[0];
+        const state = body.state[0];
+        assert.ok(state?.type === "json" && !Array.isArray(state.data));
+        assert.equal(state.data.objective, "economy");
+        assert.ok(Array.isArray(state.data.candidates));
+        const selectedCandidate: unknown = state.data.candidates[0];
+        assert.ok(isRecord(selectedCandidate));
+        assert.ok(typeof selectedCandidate.id === "string");
+        assert.ok(typeof selectedCandidate.key === "string");
+        selectedModel = selectedCandidate.id;
+        const selection = body.questions.selection;
+        assert.ok(selection?.type === "choice");
+        const selectedChoice = Object.entries(selection.criteria).find(([, description]) => {
+          const choice: unknown = JSON.parse(description);
+          return (
+            isRecord(choice) &&
+            choice.candidate === selectedCandidate.key &&
+            choice.reasoning_effort === "low"
+          );
+        })?.[0];
         assert.ok(selectedChoice);
         return Response.json({
           response: {

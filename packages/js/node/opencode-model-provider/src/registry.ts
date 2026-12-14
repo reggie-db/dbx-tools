@@ -16,7 +16,7 @@ export interface DatabricksProviderModel {
   readonly service: string;
 }
 
-/** Retain and order active GPT and Claude tool models with a system.ai service. */
+/** Retain and order active tool-capable text models supported by Unified Responses. */
 export function databricksProviderModels(
   providerID: string,
   endpoints: readonly ServingEndpointSummary[],
@@ -27,12 +27,30 @@ export function databricksProviderModels(
   return endpoints
     .flatMap((endpoint) => {
       const service = endpointService(endpoint);
-      if (!service || !supportedEndpoint(endpoint)) return [];
       const template = nativeTemplate(endpoint, native);
+      const context = endpoint.catalog?.limits?.context ?? template?.limit.context;
+      const output = endpoint.catalog?.limits?.output ?? template?.limit.output;
+      if (
+        !service ||
+        !supportedEndpoint(endpoint) ||
+        !context ||
+        context <= 0 ||
+        !output ||
+        output <= 0
+      ) {
+        return [];
+      }
       const base: Model.Info = template
         ? structuredClone(template)
         : Model.Info.default(Provider.ID.make(providerID), Model.ID.make(endpoint.name));
       const catalog = endpoint.catalog!;
+      const resolvedEndpoint: ServingEndpointSummary = {
+        ...endpoint,
+        catalog: {
+          ...catalog,
+          limits: { ...catalog.limits, context, output },
+        },
+      };
       const publicID = modelPrefix ? `${modelPrefix}/${endpoint.name}` : endpoint.name;
       const info: Model.Info = {
         ...base,
@@ -66,13 +84,13 @@ export function databricksProviderModels(
           settings: { reasoningEffort: effort },
         })),
         limit: {
-          context: catalog.limits!.context!,
-          output: catalog.limits!.output!,
-          ...(catalog.limits!.input ? { input: catalog.limits!.input } : {}),
+          context,
+          output,
+          ...(catalog.limits?.input ? { input: catalog.limits.input } : {}),
         },
         cost: openCodeCosts(endpoint),
       };
-      return [{ endpoint, info, service }];
+      return [{ endpoint: resolvedEndpoint, info, service }];
     })
     .sort((left, right) => {
       const family = familyRank(left) - familyRank(right);
@@ -95,10 +113,7 @@ function supportedEndpoint(endpoint: ServingEndpointSummary): boolean {
     catalog.status === "active" &&
     catalog.capabilities.tools === true &&
     catalog.modalities.input.includes("text") &&
-    catalog.modalities.output.includes("text") &&
-    catalog.limits?.context &&
-    catalog.limits.output &&
-    (catalog.publisher === "OpenAI" || catalog.publisher === "Anthropic"),
+    catalog.modalities.output.includes("text"),
   );
 }
 

@@ -1,7 +1,8 @@
 # @dbx-tools/opencode-ai-decide
 
-Native OpenCode plugin that adds Auto, Prophet, Elite, Jackal, and Grunt over
-the Databricks models already registered in OpenCode.
+Native OpenCode plugin that adds AI Decide - Auto, AI Decide - Prophet,
+AI Decide - Elite, AI Decide - Jackal, and AI Decide - Grunt over the
+Databricks models already registered in OpenCode.
 
 ## Configure AI Decide
 
@@ -12,9 +13,47 @@ the Databricks models already registered in OpenCode.
 ```
 
 The provider plugin must appear first. AI Decide reads OpenCode's active model
-registry, watches Databricks HTTP responses, and supplies recent calls, failures,
-HTTP statuses, and failure age to each adaptive decision. It resolves a selector
-to the chosen native provider/model reference before inference.
+registry and the provider's live catalog metadata. It builds one dynamic ladder
+per model family from catalog quality-score bands and the actual registered
+transport. Thinking, balanced, fast, and unclassified models remain distinct.
+The bands follow the relative distribution of published quality scores;
+unscored models remain unclassified instead of inheriting a band from their
+names. Explicit caller-supplied classes remain supported by the shared selector.
+Each rung selects its representative from current quality profiles, rankings,
+task benchmarks, release and update dates, latency, throughput, and price. There
+are no fixed model names, version floors, or publisher lists.
+
+The menu starts with one objective-ranked representative per family, class,
+and transport, then adds useful quality, speed, price, freshness, and context
+tradeoffs within those groups. Current-model affinity is retained when
+eligible. The default ceiling is 24 models; the final menu also fits the AI
+Decide limits of 255 model/effort choices and 32 KiB. Byte compaction can reduce
+the menu further. All supported reasoning efforts remain available for each
+retained model.
+
+The selector objective controls the evidence order within each rung and the
+final task-aware decision:
+
+- Auto balances quality, cost, speed, and freshness.
+- Prophet prioritizes quality evidence, benchmarks, and freshness.
+- Elite prioritizes task benchmark evidence and engineering quality.
+- Jackal prioritizes measured speed among capable models.
+- Grunt prioritizes catalog price among capable models.
+
+AI Decide receives the current request, the cross-family ladder, model
+capabilities and limits, catalog scores, and recent runtime health. It resolves
+the chosen native provider/model reference before inference. Routing defaults to
+one decision per user turn. Each new decision publishes a native durable
+OpenCode session metadata event under `dbx-tools.ai-decide.selection`. Its
+structured payload includes readable text, the requested selector, the concrete
+model, the user-turn ID, and the routing observation without affecting
+inference.
+
+These are overlapping task-aware groups, not fixed model buckets. A model
+generation number is not a quality score. Missing evidence remains unknown,
+and ranks are compared only within the same domain or benchmark and variant.
+Selection is probabilistic; bounded prompts and untrusted-content instructions
+do not guarantee immunity to routing prompt injection.
 
 This package does not import the AppKit model gateway. It uses the shared
 Databricks AI Decide transport and bounded decision primitive from
@@ -28,3 +67,20 @@ profile-scoped IDs.
 ```sh
 opencode run --model databricks/auto "Implement the current task."
 ```
+
+## Repeat the live routing smoke test
+
+From the repository, supply explicit configured profiles to run six prompt
+types through all five selectors. This makes 30 paid AI Decide calls but does
+not run the selected inference models.
+
+```sh
+DATABRICKS_PROFILES='PRIMARY,SECONDARY' \
+  NODE_ENV=test bun test --isolate --timeout=0 \
+  packages/js/node/opencode-ai-decide/test/selection.smoke.test.ts
+```
+
+The test reports concrete models, efforts, confidence, and request bytes. It
+checks protocol and catalog membership, not answer quality or an exact expected
+model name. Its catalog-only discovery omits models with missing limits;
+OpenCode itself can fill those limits from its native catalog.

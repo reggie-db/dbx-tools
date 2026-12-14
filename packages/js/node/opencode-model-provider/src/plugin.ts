@@ -2,6 +2,7 @@
 
 import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
 import { createModelClient, modelServiceName, unifiedResponsesBaseUrl } from "@dbx-tools/model";
+import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin } from "@opencode/plugin";
 
 import {
@@ -9,6 +10,7 @@ import {
   resolveDatabricksProviderConfig,
   workspaceApiUrl,
 } from "./config.ts";
+import { registerLiveDatabricksRoutingModels } from "./live-models.ts";
 import {
   DATABRICKS_PROVIDER_PREFIX,
   databricksProviderModels,
@@ -19,7 +21,9 @@ import { validateResponsesRequest } from "./transport.ts";
 interface ProviderRuntime {
   readonly auth: AuthClient;
   readonly baseUrl: string;
-  readonly models: readonly DatabricksProviderModel[];
+  readonly endpoints: readonly ServingEndpointSummary[];
+  readonly modelPrefix: string;
+  models: readonly DatabricksProviderModel[];
 }
 
 /** Native Databricks model-provider plugin. */
@@ -31,6 +35,7 @@ const databricksModelProviderPlugin = Plugin.define({
     const prefixes = profileModelPrefixes(profiles);
     const runtimes: ProviderRuntime[] = [];
     const discoveredModels = new Set<string>();
+    const liveModels = registerLiveDatabricksRoutingModels(ctx.location);
     const clients: Array<{ close(): Promise<void> }> = [];
     const registrations: Array<{ dispose(): Promise<void> }> = [];
 
@@ -60,13 +65,9 @@ const databricksModelProviderPlugin = Plugin.define({
         runtimes.push({
           auth,
           baseUrl,
-          models: databricksProviderModels(
-            DATABRICKS_PROVIDER_PREFIX,
-            endpoints,
-            [],
-            baseUrl,
-            modelPrefix,
-          ),
+          endpoints,
+          modelPrefix,
+          models: [],
         });
       }
 
@@ -85,8 +86,22 @@ const databricksModelProviderPlugin = Plugin.define({
               : model;
           });
           const reserved = new Set(existing.map(({ id }) => id));
+          for (const runtime of runtimes) {
+            runtime.models = databricksProviderModels(
+              DATABRICKS_PROVIDER_PREFIX,
+              runtime.endpoints,
+              existing,
+              runtime.baseUrl,
+              runtime.modelPrefix,
+            );
+          }
           const additions = runtimes.flatMap(({ models }) =>
             models.map(({ info }) => info).filter(({ id }) => !reserved.has(id)),
+          );
+          liveModels.replace(
+            runtimes.flatMap(({ models }) =>
+              models.map(({ endpoint, info }) => [info.id, endpoint] as const),
+            ),
           );
           discoveredModels.clear();
           for (const model of additions) discoveredModels.add(model.id);
@@ -139,11 +154,13 @@ const databricksModelProviderPlugin = Plugin.define({
     } catch (error) {
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
       await Promise.allSettled(clients.map(({ close }) => close()));
+      liveModels.dispose();
       throw error;
     }
     return async () => {
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
       await Promise.allSettled(clients.map(({ close }) => close()));
+      liveModels.dispose();
     };
   },
 });

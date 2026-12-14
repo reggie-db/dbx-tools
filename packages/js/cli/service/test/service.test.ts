@@ -315,6 +315,28 @@ describe("CLI service lifecycle", () => {
     assert.equal(updated.installation?.definition.command?.executable, undefined);
   });
 
+  it("compiles the current auth preflight entrypoint when the saved one moved", async () => {
+    const fixture = await reinstallFixture();
+    await fixture.service.install({ start: false, offline: true });
+    fixture.compiled.length = 0;
+    const movedAuth = join(fixture.dataDirectory, "..", "moved-auth.ts");
+    const current = new CliService(
+      {
+        ...fixture.service.definition,
+        authCommand: { ...fixture.service.definition.authCommand!, entrypoint: movedAuth },
+      },
+      fixture.runtime,
+    );
+    const original = await readServiceDefinition(fixture.configFile);
+
+    await current.reinstall();
+
+    const updated = await readServiceDefinition(fixture.configFile);
+    assert.ok(fixture.compiled.includes(movedAuth));
+    assert.equal(fixture.compiled.includes(fixture.authEntrypoint), false);
+    assert.deepEqual(updated.authCommand?.arguments, original.authCommand?.arguments);
+  });
+
   it("persists explicit overrides for subsequent reinstalls", async () => {
     const fixture = await reinstallFixture();
     await fixture.service.install({ start: false, offline: true });

@@ -30,6 +30,7 @@ import {
 } from "@dbx-tools/shared-model";
 
 import { classifyEndpointClasses, rankEndpoints } from "./_ranking.ts";
+import { endpointCapabilities } from "./classify.ts";
 import { modelServiceNames } from "./policy.ts";
 
 const logger = log.logger("model/serving");
@@ -149,7 +150,14 @@ export function servingEndpointSummaries(
     };
     return [summary];
   });
-  const classOf = classifyEndpointClasses(summaries);
+  // Catalog summaries expose only evidence-backed bands. Legacy picker policy
+  // may infer unscored families separately, but those guesses are not catalog data.
+  const classOf = classifyEndpointClasses(
+    summaries.filter(
+      (summary) =>
+        Number.isFinite(summary.profile?.quality) || endpointCapabilities(summary).embedding,
+    ),
+  );
   return summaries.map((summary) => {
     const cls = classOf.get(summary.name);
     return cls === undefined ? summary : { ...summary, class: cls };

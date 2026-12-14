@@ -214,6 +214,7 @@ export class ModelGateway {
       ...(this.primaryProfile
         ? {
             client: this.primaryProfile.client,
+            fallbackClients: (options.profiles ?? []).slice(1).map((profile) => profile.client),
           }
         : {}),
     };
@@ -964,10 +965,14 @@ export class ModelGateway {
   private async resolveChainMembers(chain: RateLimitFallbackModel): Promise<ModelTarget[]> {
     const members: ModelTarget[] = [];
     const ids = new Set<string>();
+    const missing: string[] = [];
     for (const query of chain.members) {
       const target = await this.registry.resolve(query);
       if (!target) {
-        throw new ModelGatewayError(404, `Model not found in chain ${chain.name}: ${query}`);
+        // A member can drop out of discovery temporarily (for example while its workspace is
+        // unreachable); route through the members that remain instead of failing the chain.
+        missing.push(query);
+        continue;
       }
       if (!target.capabilities.chat || target.capabilities.embeddings) {
         throw new ModelGatewayError(
@@ -983,6 +988,19 @@ export class ModelGateway {
       }
       ids.add(target.id);
       members.push(target);
+    }
+    if (members.length === 0) {
+      throw new ModelGatewayError(
+        404,
+        `Model not found in chain ${chain.name}: ${missing.join(", ")}`,
+      );
+    }
+    if (missing.length > 0) {
+      logger.warn("rate-limit fallback chain skipped unresolved members", {
+        chain: chain.name,
+        missing,
+        members: members.map((member) => member.id),
+      });
     }
     return members;
   }

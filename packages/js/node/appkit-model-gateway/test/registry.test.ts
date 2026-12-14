@@ -49,6 +49,39 @@ describe("DatabricksModelRegistry catalogue caching", () => {
   });
 });
 
+describe("DatabricksModelRegistry fallback profiles", () => {
+  it("discovers through a fallback client while the primary workspace is unavailable", async () => {
+    const primary = failingWorkspaceClient(`https://primary-${Date.now()}.example.com`);
+    const fallback = workspaceClient(undefined, `https://fallback-${Date.now()}.example.com`);
+    const registry = new DatabricksModelRegistry({ client: primary, fallbackClients: [fallback] });
+
+    assert.equal((await registry.resolve("databricks-gpt-5-6-sol"))?.id, "databricks-gpt-5-6-sol");
+  });
+
+  it("keeps the primary catalogue when it is available", async () => {
+    const calls = { value: 0 };
+    const primary = workspaceClient(undefined, `https://primary-ok-${Date.now()}.example.com`);
+    const fallback = workspaceClient(calls, `https://fallback-idle-${Date.now()}.example.com`);
+    const registry = new DatabricksModelRegistry({ client: primary, fallbackClients: [fallback] });
+
+    assert.equal((await registry.resolve("databricks-gpt-5-6-sol"))?.id, "databricks-gpt-5-6-sol");
+    assert.equal(calls.value, 0);
+  });
+});
+
+function failingWorkspaceClient(host: string): WorkspaceClient {
+  return {
+    async getHost() {
+      return new URL(host);
+    },
+    servingEndpoints: {
+      async *list() {
+        throw new Error("RBAC: access denied");
+      },
+    },
+  } as unknown as WorkspaceClient;
+}
+
 function workspaceClient(
   calls?: { value: number },
   host = "https://workspace.example.com",

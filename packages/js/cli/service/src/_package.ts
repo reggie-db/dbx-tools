@@ -178,8 +178,17 @@ function servicePackage(manifestPath: string, expectedName?: string): ServicePac
         ? Object.keys(manifest.dependencies)
         : [];
       const require = createRequire(manifestPath);
+      // Installed peers are runtime dependencies too: a package that slims its dependencies
+      // into optional peers must keep them external, or Bun bundles packages such as AppKit and
+      // Vite whose module initialization reads files beside them. Missing optional peers are
+      // skipped.
+      const peers = (
+        isRecord(manifest.peerDependencies) ? Object.keys(manifest.peerDependencies) : []
+      )
+        .filter((peer) => !dependencies.includes(peer))
+        .filter((peer) => packageManifest(require, peer) !== undefined);
       return Object.fromEntries(
-        dependencies.map((dependency) => {
+        [...dependencies, ...peers].map((dependency) => {
           const path = packageManifest(require, dependency);
           if (!path) throw new Error(`could not resolve dependency package: ${dependency}`);
           const resolved = readRecord(path);
