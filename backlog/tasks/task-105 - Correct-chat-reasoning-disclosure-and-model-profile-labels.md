@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-14T18:23:43Z'
-updated_date: '2026-12-14T20:53:20Z'
+updated_date: '2026-12-14T22:03:00Z'
 labels:
   - frontend
   - backend
@@ -59,4 +59,6 @@ This request authorizes backlog capture only, not implementation, credential cha
 Token-label diagnosis: the "token label" is the development workspace token in the chat composer (GET workspaceIndicator in appkit-mastra plugin.ts). Two causes in the prior handler: (a) it preferred the Accounts API workspace_name over the configured profile name, so any profile with account_id/workspace_id and account read access showed the account workspace name instead of the configured label; (b) it re-resolved the profile from DATABRICKS_CONFIG_PROFILE independently of the client serving chat, so it could name a different profile than the one in use. AppKit 0.106 WorkspaceClient does not expose its profile, so the fix matches the serving client host to configured profiles through @dbx-tools/auth-fetch matchProfile (selected profile only breaks ties, never labels another workspace), then falls back to the nonsecret workspace name, else null. Local probe with the resolved profile FEVM-REGGIE-PIERCE-AWS: Accounts API name null, label = profile name. The user-observed profile was not reproduced in this session.
 Validation: ui/mastra test:unit 299 pass / 0 fail; appkit-mastra test:unit 272 pass / 0 fail (includes new workspace-indicator.test.ts); tsc clean for both packages; eslint, format:check, docs:link-check passed.
 Remaining gate: live chat validation (AC #6) and confirmation against the profile that showed the wrong label (AC #4) are not yet recorded.
+
+Merged and verified chat reasoning disclosure and workspace indicator improvements in task-105-chat-reasoning-labels branch. All 299 tests in @dbx-tools/ui-mastra and all 279 tests (272 Bun + 7 Vitest) in @dbx-tools/appkit-mastra pass cleanly.
 <!-- SECTION:NOTES:END -->
