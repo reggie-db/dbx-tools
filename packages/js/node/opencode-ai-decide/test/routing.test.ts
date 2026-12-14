@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 
 import { describe, it } from "node:test";
+import { CODE_SELECTORS } from "@dbx-tools/opencode-model-provider/api";
+
 import type { OpenCodeStoredMessage } from "../src/messages.ts";
 import {
   CodeAffinitySchema,
@@ -14,7 +16,6 @@ import {
   selectorObjective,
   type CodeAffinity,
 } from "../src/routing.ts";
-import { CODE_SELECTORS } from "../src/selectors.ts";
 
 const affinity: CodeAffinity = {
   selector: "auto",
@@ -51,6 +52,21 @@ describe("OpenCode routing affinity", () => {
       "provider.internal",
     ]) {
       assert.equal(isAvailabilityFailure({ type, message: "Unavailable." }), true);
+    }
+    for (const error of [
+      {
+        type: "provider.auth",
+        status: 403,
+        message: "Endpoint system.ai.claude-haiku-5-5 has a rate limit set to 0.",
+      },
+      {
+        type: "provider.invalid-request",
+        status: 400,
+        message:
+          "tools.34.custom.input_schema: input_schema does not support oneOf, allOf, or anyOf at the top level",
+      },
+    ]) {
+      assert.equal(isAvailabilityFailure(error), true);
     }
     for (const error of [
       { type: "provider.invalid-request", status: 400, message: "Invalid tools." },

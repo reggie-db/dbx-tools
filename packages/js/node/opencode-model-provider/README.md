@@ -28,11 +28,39 @@ active chat models must support tools, text input and output, and expose a
 with missing limits filled from an exact native OpenCode model match. Models
 without either source of limits remain unavailable for discovery.
 
+Set `includeSelectors` when the AI Decide plugin is installed:
+
+```json
+{
+  "plugins": [
+    {
+      "package": "@dbx-tools/opencode-model-provider",
+      "options": {
+        "includeSelectors": true,
+        "profiles": ["PRIMARY", "SECONDARY"]
+      }
+    },
+    {
+      "package": "@dbx-tools/opencode-ai-decide",
+      "options": { "profiles": ["PRIMARY", "SECONDARY"] }
+    }
+  ],
+  "model": "databricks/auto"
+}
+```
+
+The provider discovers all eligible concrete models before it publishes the
+provider registry. With `includeSelectors`, that first registry update contains
+the AI Decide selectors ahead of the concrete models, so clients cannot cache a
+concrete model as the initial default while the AI Decide plugin is still
+loading. `dbx opencode` enables this option and selects `databricks/auto`
+automatically.
+
 Unified Responses supports translation across model families; the catalog's
 native `responses` and `apply_patch` flags are not eligibility requirements.
 Claude, Grok, Gemini, and open-source families can participate without those
 native features. The plugin does not keep a publisher or model allowlist. It
-does not register AI Decide selectors or import the AppKit model gateway.
+does not import the AppKit model gateway.
 
 Native catalog models retain their public IDs, request settings, and modes.
 The plugin derives service aliases from the catalog's upstream `modelID`,
@@ -40,6 +68,13 @@ not the public picker ID. A Fast entry can name a direct fast service or use
 the catalog's base-service priority setting; the plugin does not infer either
 from its name. No per-model alias list is needed; explicit OpenCode model
 overrides still take precedence.
+
+Before a Unified Responses request leaves the process, the plugin validates the
+resolved service alias and normalizes tool schemas that use top-level `oneOf`,
+`allOf`, or `anyOf` into equivalent object-root shapes Claude accepts. When a
+schema cannot be normalized, the request stays unchanged so AI Decide can still
+see the upstream model-specific `400` and fail over if its retry policy allows
+another candidate.
 
 ## Select a profile-scoped model
 

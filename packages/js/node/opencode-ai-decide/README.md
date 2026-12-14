@@ -8,7 +8,14 @@ Databricks models already registered in OpenCode.
 
 ```json
 {
-  "plugins": ["@dbx-tools/opencode-model-provider", "@dbx-tools/opencode-ai-decide"]
+  "plugins": [
+    {
+      "package": "@dbx-tools/opencode-model-provider",
+      "options": { "includeSelectors": true }
+    },
+    "@dbx-tools/opencode-ai-decide"
+  ],
+  "model": "databricks/auto"
 }
 ```
 
@@ -16,12 +23,20 @@ The provider plugin must appear first. AI Decide reads OpenCode's active model
 registry and the provider's live catalog metadata. It builds one dynamic ladder
 per model family from catalog quality-score bands and the actual registered
 transport. Thinking, balanced, fast, and unclassified models remain distinct.
+
 The bands follow the relative distribution of published quality scores;
 unscored models remain unclassified instead of inheriting a band from their
 names. Explicit caller-supplied classes remain supported by the shared selector.
 Each rung selects its representative from current quality profiles, rankings,
 task benchmarks, release and update dates, latency, throughput, and price. There
 are no fixed model names, version floors, or publisher lists.
+
+`includeSelectors` makes the provider publish the selectors and concrete models
+in one registry update after discovery completes. This avoids a client observing
+only a concrete model while the AI Decide plugin is still loading. The AI Decide
+plugin keeps an idempotent selector transform for direct installations that do
+not use `dbx opencode`; both transforms use the provider-owned selector
+definitions.
 
 The menu starts with one objective-ranked representative per family, class,
 and transport, then adds useful quality, speed, price, freshness, and context
@@ -43,11 +58,12 @@ final task-aware decision:
 AI Decide receives the current request, the cross-family ladder, model
 capabilities and limits, catalog scores, and recent runtime health. It resolves
 the chosen native provider/model reference before inference. Routing defaults to
-one decision per user turn. Each new decision publishes a native durable
-OpenCode session metadata event under `dbx-tools.ai-decide.selection`. Its
-structured payload includes readable text, the requested selector, the concrete
-model, the user-turn ID, and the routing observation without affecting
-inference.
+one decision per user turn. Each new decision publishes the structured selection
+record under `dbx-tools.ai-decide.selection` in session metadata and also adds a
+non-resuming synthetic session event with the same readable text so Paseo can
+show the concrete per-turn model choice in the timeline. The shared payload
+includes the requested selector, the concrete model, the user-turn ID, and the
+routing observation.
 
 When a model returns an availability failure, automatic routing temporarily
 excludes that exact configured model identity within the running process. Other models and profile-scoped
@@ -60,9 +76,16 @@ the model has recovered.
 Fallback stops when no eligible candidate remains. It also respects the host's
 retry budget: OpenCode 2.4.5 permits at most ten retries per step, even when the
 catalog has more candidates. This plugin does not patch that framework limit.
+
 It does not switch after the failed attempt has published assistant content
-or tool calls. Authentication, request-validation, content-policy errors, and
-user cancellation remain visible instead of triggering model substitution.
+or tool calls. Genuine authentication, request-validation, content-policy
+errors, and user cancellation remain visible instead of triggering model
+substitution. A Databricks per-endpoint `403` that says the endpoint's rate
+limit is `0` is treated as model availability, not a credential failure, so
+routing can cool down that exact model identity and retry another candidate.
+Schemas that still reach a Claude request with a top-level `oneOf`, `allOf`, or
+`anyOf` are also treated as model-specific incompatibilities so routing can fail
+over when normalization was not possible.
 
 These are overlapping task-aware groups, not fixed model buckets. A model
 generation number is not a quality score. Missing evidence remains unknown,

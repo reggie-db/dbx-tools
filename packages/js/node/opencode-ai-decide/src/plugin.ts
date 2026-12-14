@@ -6,7 +6,14 @@ import {
   selectWithAiDecide,
   type AiDecideCandidate,
 } from "@dbx-tools/model";
-import { liveDatabricksRoutingModels } from "@dbx-tools/opencode-model-provider/api";
+import {
+  CODE_PROVIDER_ID,
+  CODE_SELECTORS,
+  codeSelector,
+  liveDatabricksRoutingModels,
+  selectorModels,
+  type CodeSelector,
+} from "@dbx-tools/opencode-model-provider/api";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin, Provider } from "@opencode/plugin";
 
@@ -25,8 +32,6 @@ import {
   selectorObjective,
   type CodeAffinity,
 } from "./routing.ts";
-import { CODE_PROVIDER_ID, CODE_SELECTORS, codeSelector, type CodeSelector } from "./selectors.ts";
-
 const PROVIDER_ID = CODE_PROVIDER_ID;
 const AFFINITY_PREFIX = "affinity/";
 type RegisteredModel = Awaited<ReturnType<Plugin.Context["model"]["list"]>>["data"][number];
@@ -62,27 +67,23 @@ const openCodeAiDecidePlugin = Plugin.define({
       await ctx.provider.transform((editor) => {
         const record = editor.get(PROVIDER_ID);
         providerPackage = record?.provider.package;
-        const real = record
-          ? eligibleDatabricksModels(liveDatabricksRoutingModels(ctx.location), [
-              ...record.models.values(),
-            ])
-          : [];
+        const registered = record ? [...record.models.values()] : [];
+        const real = eligibleDatabricksModels(
+          liveDatabricksRoutingModels(ctx.location),
+          registered,
+        );
         const template = real[0];
-        if (!template) return;
+        if (
+          !template ||
+          CODE_SELECTORS.every(({ id }) => registered.some((model) => model.id === id))
+        ) {
+          return;
+        }
         const context = Math.min(...real.map(({ limit }) => limit.context));
         const output = Math.min(...real.map(({ limit }) => limit.output));
         editor.models.set(PROVIDER_ID, [
-          ...CODE_SELECTORS.map((selector): Model.Info => ({
-            ...structuredClone(template),
-            id: Model.ID.make(selector.id),
-            modelID: Model.ID.make(selector.id),
-            providerID: Provider.ID.make(PROVIDER_ID),
-            name: selector.name,
-            variants: [],
-            cost: [],
-            limit: { context, output },
-          })),
-          ...[...record!.models.values()].filter(({ id }) => !codeSelector(id)),
+          ...selectorModels(template, { context, output }),
+          ...registered.filter(({ id }) => !codeSelector(id)),
         ]);
       }),
     );
@@ -176,7 +177,7 @@ const openCodeAiDecidePlugin = Plugin.define({
           if (!resolved) {
             throw new Error("AI Decide selected a model outside the current OpenCode registry.");
           }
-          await publishSelectionMetadata(ctx, event.sessionID, selector, selected, resolved);
+          await publishSelectionArtifacts(ctx, event.sessionID, selector, selected, resolved);
         } finally {
           if (pending.get(key) === task) pending.delete(key);
         }
@@ -299,7 +300,7 @@ async function selectAffinity(
   };
 }
 
-async function publishSelectionMetadata(
+async function publishSelectionArtifacts(
   ctx: Plugin.Context,
   sessionID: string,
   selector: CodeSelector,
@@ -311,6 +312,16 @@ async function publishSelectionMetadata(
     .update({
       sessionID,
       metadata: { [CODE_SELECTION_METADATA_KEY]: metadata },
+    })
+    .catch(() => undefined);
+  await ctx.session
+    .synthetic({
+      sessionID,
+      text: metadata.text,
+      description: "AI Decide model selection.",
+      metadata: { [CODE_SELECTION_METADATA_KEY]: metadata },
+      delivery: "queue",
+      resume: false,
     })
     .catch(() => undefined);
 }

@@ -9,6 +9,7 @@ export * as liveModels from "./src/live-models.ts";
 export * as plugin from "./src/plugin.ts";
 export * from "./src/plugin.ts";
 export * as registry from "./src/registry.ts";
+export * as selectors from "./src/selectors.ts";
 export * as transport from "./src/transport.ts";
 export { DatabricksProviderConfigSchema, resolveDatabricksProviderConfig, profileSlug, profileModelPrefixes, workspaceApiUrl } from "./src/config.ts";
 export type { DatabricksProviderConfig } from "./src/config.ts";
@@ -16,5 +17,7 @@ export { registerLiveDatabricksRoutingModels, liveDatabricksRoutingModels } from
 export type { LiveDatabricksRoutingRegistration } from "./src/live-models.ts";
 export { DATABRICKS_PROVIDER_PREFIX, DATABRICKS_RESPONSES_DRIVER, databricksProviderModels } from "./src/registry.ts";
 export type { DatabricksProviderModel } from "./src/registry.ts";
+export { CODE_PROVIDER_ID, CODE_SELECTORS, codeSelector, selectorModels } from "./src/selectors.ts";
+export type { CodeSelector } from "./src/selectors.ts";
 export { validateResponsesRequest } from "./src/transport.ts";
 export type { ValidatedResponsesRequest } from "./src/transport.ts";

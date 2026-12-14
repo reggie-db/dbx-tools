@@ -47,7 +47,10 @@ describe("global OpenCode config upsert", () => {
     assert.equal(config.model, "databricks/auto");
     assert.deepEqual(config.plugins, [
       "other",
-      { package: "/plugins/provider", options: { profiles: ["PRIMARY", "SECONDARY"] } },
+      {
+        package: "/plugins/provider",
+        options: { includeSelectors: true, profiles: ["PRIMARY", "SECONDARY"] },
+      },
       { package: "/plugins/decide", options: { profiles: ["PRIMARY", "SECONDARY"] } },
     ]);
 
@@ -66,10 +69,12 @@ describe("global OpenCode config upsert", () => {
     const root = mkdtempSync(join(tmpdir(), "dbx-opencode-preserve-"));
     const path = join(root, "opencode.jsonc");
     const providerOptions = {
+      includeSelectors: false,
       profiles: ["PRIMARY", "SECONDARY"],
       configFile: "/custom/databrickscfg",
       allowedModels: ["configured-model"],
     };
+    const managedProviderOptions = { ...providerOptions, includeSelectors: true };
     const decideOptions = {
       profiles: ["ROUTER"],
       configFile: "/custom/routercfg",
@@ -89,12 +94,15 @@ describe("global OpenCode config upsert", () => {
     const references = { modelProvider: "/plugins/provider", aiDecide: "/plugins/decide" };
     upsertOpenCodeConfig({ path, references });
     assert.deepEqual((parse(readFileSync(path, "utf8")) as Record<string, unknown>).plugins, [
-      { package: references.modelProvider, options: providerOptions },
+      { package: references.modelProvider, options: managedProviderOptions },
       { package: references.aiDecide, options: decideOptions },
     ]);
     upsertOpenCodeConfig({ path, references, profiles: ["NEW"] });
     assert.deepEqual((parse(readFileSync(path, "utf8")) as Record<string, unknown>).plugins, [
-      { package: references.modelProvider, options: { ...providerOptions, profiles: ["NEW"] } },
+      {
+        package: references.modelProvider,
+        options: { ...managedProviderOptions, profiles: ["NEW"] },
+      },
       { package: references.aiDecide, options: { ...decideOptions, profiles: ["NEW"] } },
     ]);
     upsertOpenCodeConfig({ path, references, configFile: "/new/databrickscfg" });
@@ -102,7 +110,11 @@ describe("global OpenCode config upsert", () => {
     assert.deepEqual(plugins, [
       {
         package: references.modelProvider,
-        options: { ...providerOptions, profiles: ["NEW"], configFile: "/new/databrickscfg" },
+        options: {
+          ...managedProviderOptions,
+          profiles: ["NEW"],
+          configFile: "/new/databrickscfg",
+        },
       },
       {
         package: references.aiDecide,

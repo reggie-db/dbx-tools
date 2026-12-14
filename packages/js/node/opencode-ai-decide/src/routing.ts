@@ -5,13 +5,13 @@
  */
 
 import { isDeepStrictEqual } from "node:util";
+import { codeSelector } from "@dbx-tools/opencode-model-provider/api";
 import { AiDecideObservationSchema, type AiDecideObjective } from "@dbx-tools/shared-model";
 import type { SessionRetry } from "@opencode/plugin/promise/session";
 import { z } from "zod";
 
 import type { AiDecideRoutingMode } from "./config.ts";
 import type { OpenCodeStoredMessage } from "./messages.ts";
-import { codeSelector } from "./selectors.ts";
 
 /** Persisted real-model affinity for one actual OpenCode session. */
 export const CodeAffinitySchema = z
@@ -102,12 +102,14 @@ export function hasOutputSince(
 
 /** Availability failures may try another configured model; request errors must remain visible. */
 export function isAvailabilityFailure(error: SessionRetry["error"]): boolean {
-  if (
-    error.type === "provider.auth" ||
-    error.type === "provider.content-filter" ||
-    error.type === "aborted"
-  ) {
+  if (error.type === "provider.content-filter" || error.type === "aborted") {
     return false;
+  }
+  if (error.type === "provider.auth") {
+    return isZeroRateLimitFailure(error);
+  }
+  if (error.type === "provider.invalid-request") {
+    return isAvailabilityStatus(error.status) || isTopLevelToolSchemaFailure(error);
   }
   return (
     isAvailabilityStatus(error.status) ||
@@ -116,6 +118,17 @@ export function isAvailabilityFailure(error: SessionRetry["error"]): boolean {
     error.type === "provider.timeout" ||
     error.type === "provider.rate-limit" ||
     error.type === "provider.internal"
+  );
+}
+
+function isZeroRateLimitFailure(error: SessionRetry["error"]): boolean {
+  return error.status === 403 && /\bEndpoint\b.+\brate limit set to 0\b/i.test(error.message);
+}
+
+function isTopLevelToolSchemaFailure(error: SessionRetry["error"]): boolean {
+  return (
+    error.status === 400 &&
+    /\binput_schema\b.+\b(?:oneOf|allOf|anyOf)\b.+\btop level\b/i.test(error.message)
   );
 }
 
