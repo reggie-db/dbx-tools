@@ -1,0 +1,79 @@
+---
+id: TASK-110
+title: >-
+  Fail over OpenCode AI Decide on zero-rate-limit 403s and top-level tool schema
+  rejections
+status: Verified
+assignee: []
+created_date: '2026-12-14T22:09:40Z'
+updated_date: '2026-12-14T23:31:42Z'
+labels:
+  - opencode
+dependencies: []
+references:
+  - packages/js/node/opencode-ai-decide/src/routing.ts
+  - packages/js/node/opencode-ai-decide/src/plugin.ts
+  - packages/js/node/opencode-model-provider/src/plugin.ts
+modified_files:
+  - packages/js/node/opencode-ai-decide/README.md
+  - packages/js/node/opencode-ai-decide/index.ts
+  - packages/js/node/opencode-ai-decide/src/plugin.ts
+  - packages/js/node/opencode-ai-decide/src/routing.ts
+  - packages/js/node/opencode-ai-decide/test/plugin.test.ts
+  - packages/js/node/opencode-ai-decide/test/routing.test.ts
+  - packages/js/node/opencode-ai-decide/test/selection.smoke.test.ts
+  - packages/js/node/opencode-model-provider/README.md
+  - packages/js/node/opencode-model-provider/index.ts
+  - packages/js/node/opencode-model-provider/src/config.ts
+  - packages/js/node/opencode-model-provider/src/plugin.ts
+  - packages/js/node/opencode-model-provider/src/selectors.ts
+  - packages/js/node/opencode-model-provider/src/transport.ts
+  - packages/js/node/opencode-model-provider/test/config.test.ts
+  - packages/js/node/opencode-model-provider/test/plugin.test.ts
+  - packages/js/node/opencode-model-provider/test/transport.test.ts
+  - packages/js/node/opencode/src/config.ts
+  - packages/js/node/opencode/test/config.test.ts
+priority: high
+type: bug
+ordinal: 49000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Subagents spawned under `databricks/auto` failed on their first turn due to two upstream errors that `@dbx-tools/opencode-ai-decide` and `@dbx-tools/opencode-model-provider` currently treat as non-retryable terminal errors:
+
+1. **Zero rate limit returned as HTTP 403 (`provider.auth`):** On `E2-DOGFOOD-DBX-TOOLS-MODEL-GATEWAY`, `/api/2.0/serving-endpoints` lists `databricks-claude-haiku-5-5` as `READY` with `CAN_QUERY`, but the underlying `system.ai.claude-haiku-5-5` service has its rate limit configured to `0`. Databricks returns HTTP `403 PERMISSION_DENIED` with message `Endpoint system.ai.claude-haiku-5-5 has a rate limit set to 0.`. OpenCode normalizes HTTP 403 to `error.type = "provider.auth"`, which `isAvailabilityFailure` in `packages/js/node/opencode-ai-decide/src/routing.ts` unconditionally rejects (`return false`), bypassing model cooldown and failover.
+2. **Anthropic top-level `oneOf`/`allOf`/`anyOf` tool schema rejection (`provider.invalid-request` HTTP 400):** Host-injected MCP tools (such as `paseo_mail_mark_read` and `paseo_mailbox_manage`) define top-level `anyOf` parameter schemas without an outer `type: "object"` wrapper. While Gemini and OpenAI models on Databricks Unified Responses accept these tool schemas, routing a turn to a Claude model (`databricks-claude-sonnet-5` or `databricks-claude-fable-5`) fails with HTTP `400 BAD_REQUEST` (`tools.34.custom.input_schema: input_schema does not support oneOf, allOf, or anyOf at the top level`). Because `isAvailabilityFailure` treats all HTTP 400 `provider.invalid-request` errors as terminal caller errors and outbound tool schemas are not normalized, the turn fails immediately instead of either normalizing the schema or failing over to a compatible model.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [x] #1 Endpoint rate-limit 403 responses (such as `Endpoint <name> has a rate limit set to 0`) are classified as model availability failures, mark only that exact configured model/route unavailable for the cooldown window, and trigger AI Decide retry failover before any output or tool side effects.
+- [x] #2 Genuine authentication and credential failures (such as invalid tokens, missing credentials, or workspace-wide 401/403 permission errors unrelated to per-endpoint rate limits) remain non-retryable and surface directly.
+- [x] #3 Turns carrying tool parameter schemas with top-level `oneOf`, `allOf`, or `anyOf` either normalize into valid object schemas accepted by Claude on Unified Responses or fail over cleanly to a compatible candidate model without aborting the session.
+- [x] #4 Deterministic unit tests in `@dbx-tools/opencode-ai-decide` (and `@dbx-tools/opencode-model-provider` if request/schema handling changes) cover zero-rate-limit 403 failover, genuine 403 auth non-retry, and top-level `anyOf`/`oneOf`/`allOf` tool schema handling.
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
+<!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Classify only zero-rate-limit endpoint 403 responses as model availability failures while preserving genuine authentication failures as terminal.
+2. Normalize top-level tool-schema unions for Unified Responses and classify residual Claude schema rejection as candidate incompatibility.
+3. Publish AI Decide selectors atomically with provider models so Auto is available before clients cache a concrete fallback.
+4. Emit the selected concrete model through durable metadata and a non-resuming timeline event.
+5. Add deterministic coverage, compile affected packages, and validate formatting, lint, entrypoints, documentation, and release policy.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Implemented in commits 8e2ee25cb, 2916d8d65, and 2e86e8b7c on task-110-auto-profile-glm. Validation passed: 32 focused tests; compiles for @dbx-tools/opencode-ai-decide, @dbx-tools/opencode-model-provider, and @dbx-tools/opencode; production and test TypeScript checks; Prettier; ESLint; package entrypoint tests; documentation source checks; docs:check-readme-policy 12/12.
+<!-- SECTION:NOTES:END -->
