@@ -16,6 +16,10 @@ import {
   CodeAffinitySchema,
   CODE_SELECTION_METADATA_KEY,
   CodeSelectionSchema,
+  hasOutputSince,
+  isAvailabilityFailure,
+  isAvailabilityStatus,
+  outputCheckpoint,
   reuseAffinity,
   routingTurn,
   selectorObjective,
@@ -31,6 +35,12 @@ type ModelEligibility = Pick<RegisteredModel, "id" | "providerID" | "enabled" | 
   readonly capabilities: Pick<RegisteredModel["capabilities"], "tools">;
 };
 
+interface PrimaryAttempt extends Pick<CodeAffinity, "selector" | "turn"> {
+  readonly failed: Set<string>;
+  model?: string;
+  checkpoint?: ReturnType<typeof outputCheckpoint>;
+}
+
 /** Native AI Decide selector plugin. */
 const openCodeAiDecidePlugin = Plugin.define({
   id: "dbx-tools.opencode-ai-decide",
@@ -45,6 +55,7 @@ const openCodeAiDecidePlugin = Plugin.define({
     const activity = new AiDecideActivityTracker();
     const registrations: Array<{ dispose(): Promise<void> }> = [];
     const pending = new Map<string, Promise<CodeAffinity>>();
+    const attempts = new Map<string, PrimaryAttempt>();
     let providerPackage: string | undefined;
 
     registrations.push(
@@ -79,23 +90,41 @@ const openCodeAiDecidePlugin = Plugin.define({
       await ctx.session.hook("experimental.model.resolve", async (event) => {
         const selector =
           event.model.providerID === PROVIDER_ID ? codeSelector(event.model.id) : undefined;
-        if (!selector) return;
+        if (!selector) {
+          if (event.kind === "primary") attempts.delete(event.sessionID);
+          return;
+        }
         const messages = await ctx.session.context({ sessionID: event.sessionID });
         const turn = routingTurn(messages);
         const affinity = await readAffinity(ctx, event.sessionID);
         const live = liveDatabricksRoutingModels(ctx.location);
-        const real = eligibleDatabricksModels(live, (await ctx.model.list()).data);
-        const available = new Set(real.map(modelKey));
+        const eligible = eligibleDatabricksModels(live, (await ctx.model.list()).data);
         if (event.kind !== "primary") {
-          const auxiliary = real[0];
+          const auxiliary = eligible.find((model) => activity.retryAfterMs(modelKey(model)) === 0);
           if (!auxiliary) {
             throw new Error(`No eligible Databricks model is available for ${event.kind}.`);
           }
           event.model = modelRef(event.model, auxiliary.providerID, auxiliary.id);
           return;
         }
+        let attempt = attempts.get(event.sessionID);
+        if (attempt?.turn !== turn || attempt.selector !== selector.id) {
+          attempt = { selector: selector.id, turn, failed: new Set() };
+          attempts.set(event.sessionID, attempt);
+        }
+        const real = eligible.filter(
+          (model) =>
+            !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
+        );
+        if (real.length === 0) {
+          attempts.delete(event.sessionID);
+          throw new Error("AI Decide exhausted the currently available Databricks models.");
+        }
+        const available = new Set(real.map(modelKey));
+        attempt.checkpoint = outputCheckpoint(messages);
         const reusable = reuseAffinity(affinity, selector.id, turn, config.routingMode);
         if (reusable && available.has(reusable.model)) {
+          attempt.model = reusable.model;
           const target = parseModelKey(reusable.model);
           event.model = modelRef(
             event.model,
@@ -128,6 +157,7 @@ const openCodeAiDecidePlugin = Plugin.define({
           if (!available.has(selected.model)) {
             throw new Error("AI Decide selected a model outside the current OpenCode registry.");
           }
+          attempt.model = selected.model;
           await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, {
             selector: selected.selector,
             turn: selected.turn,
@@ -162,10 +192,54 @@ const openCodeAiDecidePlugin = Plugin.define({
     registrations.push(
       await ctx.session.hook("http.response", async (event) => {
         if (!isRealDatabricksRef(event.model)) return;
-        activity.record(`${event.model.providerID}/${event.model.id}`, event.response.status);
+        const key = modelKey(event.model);
+        activity.record(key, event.response.status);
+        if (isAvailabilityStatus(event.response.status)) {
+          activity.markUnavailable(key, config.failureCooldownMs);
+        }
+      }),
+    );
+    registrations.push(
+      await ctx.session.hook("retry", async (event) => {
+        const attempt = attempts.get(event.sessionID);
+        if (
+          !attempt ||
+          !isRealDatabricksRef(event.model) ||
+          attempt.model !== modelKey(event.model) ||
+          !isAvailabilityFailure(event.error)
+        ) {
+          return;
+        }
+        activity.markUnavailable(
+          attempt.model,
+          Math.max(config.failureCooldownMs, event.error.retryAfterMs ?? 0),
+        );
+        attempt.failed.add(attempt.model);
+        const messages = await ctx.session.context({ sessionID: event.sessionID });
+        if (
+          routingTurn(messages) !== attempt.turn ||
+          hasOutputSince(messages, attempt.checkpoint)
+        ) {
+          event.decision = { retry: false };
+          attempts.delete(event.sessionID);
+          return;
+        }
+        const live = liveDatabricksRoutingModels(ctx.location);
+        const remaining = eligibleDatabricksModels(live, (await ctx.model.list()).data).some(
+          (model) =>
+            !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
+        );
+        event.decision = remaining ? { retry: true, delay: 0 } : { retry: false };
+        if (!remaining) attempts.delete(event.sessionID);
+      }),
+    );
+    registrations.push(
+      await ctx.session.hook("experimental.idle", async (event) => {
+        attempts.delete(event.sessionID);
       }),
     );
     return async () => {
+      attempts.clear();
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
     };
   },

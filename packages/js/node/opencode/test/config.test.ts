@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { parse } from "jsonc-parser";
 
-import { upsertOpenCodeConfig } from "../src/config.ts";
+import { AI_DECIDE_PACKAGE, MODEL_PROVIDER_PACKAGE, upsertOpenCodeConfig } from "../src/config.ts";
 
 describe("global OpenCode config upsert", () => {
   it("does not overwrite invalid configuration or plugin lists", () => {
@@ -60,5 +60,54 @@ describe("global OpenCode config upsert", () => {
       (parse(readFileSync(path, "utf8")) as Record<string, unknown>).plugins,
       config.plugins,
     );
+  });
+
+  it("retains separate plugin options on bare launches and overrides only explicit fields", () => {
+    const root = mkdtempSync(join(tmpdir(), "dbx-opencode-preserve-"));
+    const path = join(root, "opencode.jsonc");
+    const providerOptions = {
+      profiles: ["PRIMARY", "SECONDARY"],
+      configFile: "/custom/databrickscfg",
+      allowedModels: ["configured-model"],
+    };
+    const decideOptions = {
+      profiles: ["ROUTER"],
+      configFile: "/custom/routercfg",
+      routingMode: "turn",
+      maxCandidates: 30,
+      failureCooldownMs: 90_000,
+    };
+    writeFileSync(
+      path,
+      JSON.stringify({
+        plugins: [
+          { package: `${MODEL_PROVIDER_PACKAGE}@old`, options: providerOptions },
+          { package: `${AI_DECIDE_PACKAGE}@old`, options: decideOptions },
+        ],
+      }),
+    );
+    const references = { modelProvider: "/plugins/provider", aiDecide: "/plugins/decide" };
+    upsertOpenCodeConfig({ path, references });
+    assert.deepEqual((parse(readFileSync(path, "utf8")) as Record<string, unknown>).plugins, [
+      { package: references.modelProvider, options: providerOptions },
+      { package: references.aiDecide, options: decideOptions },
+    ]);
+    upsertOpenCodeConfig({ path, references, profiles: ["NEW"] });
+    assert.deepEqual((parse(readFileSync(path, "utf8")) as Record<string, unknown>).plugins, [
+      { package: references.modelProvider, options: { ...providerOptions, profiles: ["NEW"] } },
+      { package: references.aiDecide, options: { ...decideOptions, profiles: ["NEW"] } },
+    ]);
+    upsertOpenCodeConfig({ path, references, configFile: "/new/databrickscfg" });
+    const plugins = (parse(readFileSync(path, "utf8")) as Record<string, unknown>).plugins;
+    assert.deepEqual(plugins, [
+      {
+        package: references.modelProvider,
+        options: { ...providerOptions, profiles: ["NEW"], configFile: "/new/databrickscfg" },
+      },
+      {
+        package: references.aiDecide,
+        options: { ...decideOptions, profiles: ["NEW"], configFile: "/new/databrickscfg" },
+      },
+    ]);
   });
 });

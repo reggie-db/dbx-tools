@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { isRecord } from "@dbx-tools/shared-core";
 import { applyEdits, modify, parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 
 /** Published Databricks model-provider plugin package. */
@@ -41,18 +42,28 @@ export function upsertOpenCodeConfig(options: UpsertOpenCodeConfigOptions): stri
   }
   const existing = config.plugins ?? [];
   const plugins = existing.filter((entry) => !ownedPlugin(entry, options.references));
-  const pluginOptions = {
-    ...(options.profiles?.length ? { profiles: [...options.profiles] } : {}),
-    ...(options.configFile ? { configFile: options.configFile } : {}),
-  };
-  plugins.push(
-    Object.keys(pluginOptions).length
-      ? { package: options.references.modelProvider, options: pluginOptions }
-      : options.references.modelProvider,
-    Object.keys(pluginOptions).length
-      ? { package: options.references.aiDecide, options: pluginOptions }
-      : options.references.aiDecide,
-  );
+  for (const [name, reference] of [
+    [MODEL_PROVIDER_PACKAGE, options.references.modelProvider],
+    [AI_DECIDE_PACKAGE, options.references.aiDecide],
+  ]) {
+    const previous = existing.filter((entry) => {
+      const nameOrPath = pluginPackage(entry);
+      return nameOrPath?.includes(name) || nameOrPath === reference;
+    });
+    const pluginOptions = Object.assign(
+      {},
+      ...previous.map((entry) => (isRecord(entry) && isRecord(entry.options) ? entry.options : {})),
+      {
+        ...(options.profiles !== undefined ? { profiles: [...options.profiles] } : {}),
+        ...(options.configFile !== undefined ? { configFile: options.configFile } : {}),
+      },
+    );
+    plugins.push(
+      Object.keys(pluginOptions).length
+        ? { package: reference, options: pluginOptions }
+        : reference,
+    );
+  }
   let updated = applyEdits(
     original,
     modify(original, ["plugins"], plugins, {
@@ -90,12 +101,7 @@ function parseConfig(content: string, path: string): Record<string, unknown> {
 }
 
 function ownedPlugin(value: unknown, references: OpenCodePluginReferences): boolean {
-  const packageName =
-    typeof value === "string"
-      ? value
-      : value && typeof value === "object" && !Array.isArray(value) && "package" in value
-        ? (value as { package?: unknown }).package
-        : undefined;
+  const packageName = pluginPackage(value);
   return (
     typeof packageName === "string" &&
     (packageName === references.modelProvider ||
@@ -104,4 +110,12 @@ function ownedPlugin(value: unknown, references: OpenCodePluginReferences): bool
       packageName.includes(AI_DECIDE_PACKAGE) ||
       packageName.includes("@dbx-tools/code"))
   );
+}
+
+function pluginPackage(value: unknown): string | undefined {
+  return typeof value === "string"
+    ? value
+    : isRecord(value) && typeof value.package === "string"
+      ? value.package
+      : undefined;
 }

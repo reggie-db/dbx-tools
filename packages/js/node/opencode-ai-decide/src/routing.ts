@@ -4,7 +4,9 @@
  * @module
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { AiDecideObservationSchema, type AiDecideObjective } from "@dbx-tools/shared-model";
+import type { SessionRetry } from "@opencode/plugin/promise/session";
 import { z } from "zod";
 
 import type { AiDecideRoutingMode } from "./config.ts";
@@ -76,6 +78,55 @@ export function routingTurn(messages: readonly OpenCodeStoredMessage[]): string 
   const current = users.at(-1);
   if (!current) return "no-user";
   return current.id ?? `user-${users.length}-${current.text.slice(0, 80)}`;
+}
+
+/** Last assistant content before one native model attempt starts. */
+export function outputCheckpoint(
+  messages: readonly OpenCodeStoredMessage[],
+): Pick<Extract<OpenCodeStoredMessage, { type: "assistant" }>, "id" | "content"> | undefined {
+  const assistant = messages.filter((message) => message.type === "assistant").at(-1);
+  return assistant ? structuredClone({ id: assistant.id, content: assistant.content }) : undefined;
+}
+
+/** Refuse replay after the failed attempt has published content or tool calls. */
+export function hasOutputSince(
+  messages: readonly OpenCodeStoredMessage[],
+  checkpoint: ReturnType<typeof outputCheckpoint>,
+): boolean {
+  const current = messages.filter((message) => message.type === "assistant").at(-1);
+  if (!current) return false;
+  return current.id === checkpoint?.id
+    ? !isDeepStrictEqual(current.content, checkpoint.content)
+    : current.content.length > 0;
+}
+
+/** Availability failures may try another configured model; request errors must remain visible. */
+export function isAvailabilityFailure(error: SessionRetry["error"]): boolean {
+  if (
+    error.type === "provider.auth" ||
+    error.type === "provider.content-filter" ||
+    error.type === "aborted"
+  ) {
+    return false;
+  }
+  return (
+    isAvailabilityStatus(error.status) ||
+    error.type === "provider.no-route" ||
+    error.type === "provider.transport" ||
+    error.type === "provider.timeout" ||
+    error.type === "provider.rate-limit" ||
+    error.type === "provider.internal"
+  );
+}
+
+/** HTTP failures that indicate a missing, saturated, or temporarily unavailable model. */
+export function isAvailabilityStatus(status: number | undefined): boolean {
+  return (
+    status === 404 ||
+    status === 408 ||
+    status === 429 ||
+    (status !== undefined && status >= 500 && status <= 599)
+  );
 }
 
 /** Resolve the shared selector objective for one virtual OpenCode model. */

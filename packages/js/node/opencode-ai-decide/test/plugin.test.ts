@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, mock } from "bun:test";
+import { beforeEach, describe, it, mock, spyOn } from "bun:test";
 import assert from "node:assert/strict";
 
 import * as authModule from "@dbx-tools/auth";
@@ -58,38 +58,11 @@ describe("OpenCode AI Decide plugin", () => {
           discoveredEndpoint(id, index === 0 ? "2026-09-29" : "2026-08-05"),
         ]),
     );
-    const hooks = new Map<string, (event: never) => Promise<void>>();
-    const storage = new Map<string, unknown>();
-    const updates: Array<Record<string, unknown>> = [];
     let messages = [user("u1", "Implement this.")];
-    const context = {
-      location,
-      options: { profiles: ["PRIMARY", "SECONDARY"], maxCandidates: 30 },
-      provider: {
-        transform: async (transform: (editor: unknown) => void) => {
-          transform(providerEditor(models));
-          return registration();
-        },
-      },
-      model: {
-        list: async () => ({ data: models }),
-      },
-      session: {
-        context: async () => messages,
-        hook: async (name: string, hook: (event: never) => Promise<void>) => {
-          hooks.set(name, hook);
-          return registration();
-        },
-        update: async (input: Record<string, unknown>) => {
-          updates.push(input);
-        },
-      },
-      storage: {
-        get: async (key: string) => storage.get(key),
-        set: async (key: string, value: unknown) => void storage.set(key, value),
-      },
-    } as unknown as Plugin.Context;
-    const cleanup = await plugin.setup(context);
+    const { hooks, updates, cleanup } = await setupPlugin(models, () => messages, {
+      profiles: ["PRIMARY", "SECONDARY"],
+      maxCandidates: 30,
+    });
     assert.deepEqual(
       models.slice(0, 5).map(({ id }) => id),
       ["auto", "prophet", "elite", "jackal", "grunt"],
@@ -166,7 +139,7 @@ describe("OpenCode AI Decide plugin", () => {
 
     await hooks.get("http.response")!({
       model: { providerID: "databricks", id: "primary/databricks-gpt-test" },
-      response: new Response("limited", { status: 429 }),
+      response: new Response("invalid request", { status: 400 }),
     } as never);
     messages = [
       user("u1", "Implement this."),
@@ -176,7 +149,7 @@ describe("OpenCode AI Decide plugin", () => {
     await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
     assert.equal(updates.length, 3);
     assert.equal(
-      selectWithAiDecide.mock.calls[2]?.[0].candidates[0]?.recentActivity?.httpStatusCounts["429"],
+      selectWithAiDecide.mock.calls[2]?.[0].candidates[0]?.recentActivity?.httpStatusCounts["400"],
       1,
     );
     const nativeIndex = models.findIndex(({ id }) => id === "primary/databricks-gpt-test");
@@ -194,7 +167,235 @@ describe("OpenCode AI Decide plugin", () => {
     await cleanup?.();
     live.dispose();
   });
+
+  it("skips failed models on the same turn, honors Retry-After, and stops on exhaustion", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const models = [
+      realModel("databricks", "primary/model-a"),
+      realModel("databricks", "secondary/model-a"),
+      realModel("databricks", "primary/model-b"),
+    ];
+    const { hooks, cleanup, updates } = await setupPlugin(models, () => [user("u1", "Test.")], {
+      failureCooldownMs: 100,
+    });
+    try {
+      for (const id of ["primary/model-a", "secondary/model-a", "primary/model-b"]) {
+        const event = resolveEvent();
+        await hooks.get("experimental.model.resolve")!(event as never);
+        assert.equal(event.model.id, id);
+        const retry = {
+          sessionID: event.sessionID,
+          model: event.model,
+          error: {
+            type: "provider.internal",
+            status: 500,
+            message: "Unavailable.",
+            retryAfterMs: 5000,
+          },
+          attempt: 2,
+          decision: { retry: true, delay: 3000 },
+        };
+        await hooks.get("retry")!(retry as never);
+        assert.deepEqual(
+          retry.decision,
+          id === "primary/model-b" ? { retry: false } : { retry: true, delay: 0 },
+        );
+      }
+      assert.equal(updates.length, 3);
+      assert.deepEqual(
+        selectWithAiDecide.mock.calls.map(([input]) =>
+          input.candidates.map(({ endpoint }) => endpoint.name),
+        ),
+        [
+          [
+            "databricks/primary/model-a",
+            "databricks/secondary/model-a",
+            "databricks/primary/model-b",
+          ],
+          ["databricks/secondary/model-a", "databricks/primary/model-b"],
+          ["databricks/primary/model-b"],
+        ],
+      );
+      await assert.rejects(
+        hooks.get("experimental.model.resolve")!(resolveEvent() as never),
+        /exhausted/,
+      );
+      assert.equal(selectWithAiDecide.mock.calls.length, 3);
+      // A successful explicit request restores that exact identity for a later turn.
+      await hooks.get("http.response")!({
+        model: { providerID: "databricks", id: "secondary/model-a" },
+        response: new Response("ok"),
+      } as never);
+      const recovered = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(recovered as never);
+      assert.equal(recovered.model.id, "secondary/model-a");
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("does not switch models after partial output, tool calls, or a new user turn", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    for (const content of [
+      [{ type: "text", text: "Partial" }],
+      [{ type: "reasoning", text: "Thinking" }],
+      [{ type: "tool", id: "call", name: "write", state: { status: "running" } }],
+      undefined,
+    ]) {
+      let messages: unknown[] = [user("u1", "Test.")];
+      const { hooks, cleanup } = await setupPlugin(
+        [realModel("databricks", "a"), realModel("databricks", "b")],
+        () => messages,
+      );
+      try {
+        const event = resolveEvent();
+        await hooks.get("experimental.model.resolve")!(event as never);
+        messages = content
+          ? [...messages, { type: "assistant", id: "a1", content }]
+          : [...messages, user("u2", "A new turn.")];
+        const retry = {
+          sessionID: event.sessionID,
+          model: event.model,
+          error: { type: "provider.transport", message: "Disconnected." },
+          decision: { retry: true, delay: 5000 },
+        };
+        await hooks.get("retry")!(retry as never);
+        assert.deepEqual(retry.decision, { retry: false });
+      } finally {
+        await cleanup?.();
+      }
+    }
+  });
+
+  it("leaves fixed models and nonavailability errors under native retry control", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const { hooks, cleanup } = await setupPlugin(
+      [realModel("databricks", "a"), realModel("databricks", "b")],
+      () => [user("u1", "Test.")],
+    );
+    try {
+      const event = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(event as never);
+      for (const error of [
+        { type: "provider.invalid-request", status: 400, message: "Invalid schema." },
+        { type: "provider.auth", status: 401, message: "Sign in." },
+        { type: "aborted", message: "Cancelled." },
+      ]) {
+        const decision = { retry: false };
+        const retry = { sessionID: event.sessionID, model: event.model, error, decision };
+        await hooks.get("retry")!(retry as never);
+        assert.strictEqual(retry.decision, decision);
+      }
+      const fixed = { ...resolveEvent(), model: event.model };
+      await hooks.get("experimental.model.resolve")!(fixed as never);
+      const decision = { retry: true, delay: 2000 };
+      const retry = {
+        sessionID: fixed.sessionID,
+        model: fixed.model,
+        error: { type: "provider.internal", status: 500, message: "Unavailable." },
+        decision,
+      };
+      await hooks.get("retry")!(retry as never);
+      assert.strictEqual(retry.decision, decision);
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("expires cooldowns on later turns without waiting or excluding another profile", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    let now = 10_000;
+    const clock = spyOn(Date, "now").mockImplementation(() => now);
+    let messages = [user("u1", "Test.")];
+    const { hooks, cleanup } = await setupPlugin(
+      [realModel("databricks", "primary/model"), realModel("databricks", "secondary/model")],
+      () => messages,
+      { failureCooldownMs: 100 },
+    );
+    try {
+      const event = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(event as never);
+      await hooks.get("retry")!({
+        sessionID: event.sessionID,
+        model: event.model,
+        error: {
+          type: "provider.internal",
+          status: 503,
+          message: "Unavailable.",
+          retryAfterMs: 500,
+        },
+        decision: { retry: true, delay: 2000 },
+      } as never);
+      messages = [user("u2", "New turn.")];
+      now += 499;
+      const cooling = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(cooling as never);
+      assert.equal(cooling.model.id, "secondary/model");
+      messages = [user("u3", "Next turn.")];
+      now += 1;
+      const expired = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(expired as never);
+      assert.equal(expired.model.id, "primary/model");
+    } finally {
+      await cleanup?.();
+      clock.mockRestore();
+    }
+  });
 });
+
+async function setupPlugin(
+  models: Model.Info[],
+  messages: () => unknown,
+  options: Plugin.Context["options"] = {},
+) {
+  const hooks = new Map<string, (event: never) => Promise<void>>();
+  const storage = new Map<string, unknown>();
+  const updates: Array<Record<string, unknown>> = [];
+  const context = {
+    location,
+    options,
+    provider: {
+      transform: async (transform: (editor: unknown) => void) => {
+        transform(providerEditor(models));
+        return registration();
+      },
+    },
+    model: { list: async () => ({ data: models }) },
+    session: {
+      context: async () => messages(),
+      hook: async (name: string, hook: (event: never) => Promise<void>) => {
+        hooks.set(name, hook);
+        return registration();
+      },
+      update: async (input: Record<string, unknown>) => void updates.push(input),
+    },
+    storage: {
+      get: async (key: string) => storage.get(key),
+      set: async (key: string, value: unknown) => void storage.set(key, value),
+    },
+  } as unknown as Plugin.Context;
+  const cleanup = await plugin.setup(context);
+  return { hooks, updates, cleanup };
+}
+
+function selectFirstCandidate() {
+  selectWithAiDecide.mockImplementation(async (input) => ({
+    endpoint: input.candidates[0]!.endpoint,
+    route: input.candidates[0]!.route,
+    observation: {
+      selectedModel: input.candidates[0]!.endpoint.name,
+      objective: input.objective ?? "automatic",
+      route: input.candidates[0]!.route.id,
+      preparationMs: 0,
+      routerMs: 0,
+    },
+  }));
+}
 
 function realModel(providerID: string, id: string): Model.Info {
   return {

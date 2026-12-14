@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DEFAULT_AI_DECIDE_MAX_CANDIDATES } from "@dbx-tools/model";
+import { AI_DECIDE_ACTIVITY_WINDOW_MS, DEFAULT_AI_DECIDE_MAX_CANDIDATES } from "@dbx-tools/model";
 
 import { resolveOpenCodeAiDecideConfig } from "../src/config.ts";
 
@@ -10,6 +10,12 @@ describe("OpenCode AI Decide profile configuration", () => {
     assert.equal(resolveOpenCodeAiDecideConfig({}).maxCandidates, DEFAULT_AI_DECIDE_MAX_CANDIDATES);
     assert.equal(resolveOpenCodeAiDecideConfig({ maxCandidates: 40 }).maxCandidates, 40);
     assert.throws(() => resolveOpenCodeAiDecideConfig({ maxCandidates: 0 }));
+    assert.equal(resolveOpenCodeAiDecideConfig({}).failureCooldownMs, AI_DECIDE_ACTIVITY_WINDOW_MS);
+    assert.equal(
+      resolveOpenCodeAiDecideConfig({ failureCooldownMs: 2500 }).failureCooldownMs,
+      2500,
+    );
+    assert.throws(() => resolveOpenCodeAiDecideConfig({ failureCooldownMs: 0 }));
   });
 
   it("does not promote ambient host and token to explicit profile overrides", () => {

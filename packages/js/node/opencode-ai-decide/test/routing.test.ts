@@ -6,6 +6,9 @@ import {
   CodeAffinitySchema,
   CODE_SELECTION_METADATA_KEY,
   CodeSelectionSchema,
+  hasOutputSince,
+  isAvailabilityFailure,
+  outputCheckpoint,
   reuseAffinity,
   routingTurn,
   selectorObjective,
@@ -31,6 +34,66 @@ describe("OpenCode routing affinity", () => {
         { id: "jackal", name: "AI Decide - Jackal" },
         { id: "grunt", name: "AI Decide - Grunt" },
       ],
+    );
+  });
+
+  it("recognizes availability failures without substituting for validation, auth, or cancellation", () => {
+    for (const status of [404, 408, 429, 500, 503, 599]) {
+      assert.equal(
+        isAvailabilityFailure({ type: "provider.invalid-request", status, message: "Failed." }),
+        true,
+      );
+    }
+    for (const type of [
+      "provider.no-route",
+      "provider.transport",
+      "provider.timeout",
+      "provider.internal",
+    ]) {
+      assert.equal(isAvailabilityFailure({ type, message: "Unavailable." }), true);
+    }
+    for (const error of [
+      { type: "provider.invalid-request", status: 400, message: "Invalid tools." },
+      { type: "provider.auth", status: 403, message: "Unauthorized." },
+      { type: "provider.auth", status: 503, message: "Authentication unavailable." },
+      { type: "provider.content-filter", message: "Blocked." },
+      { type: "provider.content-filter", status: 500, message: "Blocked." },
+      { type: "aborted", message: "Cancelled." },
+      { type: "aborted", status: 408, message: "Cancelled." },
+    ]) {
+      assert.equal(isAvailabilityFailure(error), false);
+    }
+  });
+
+  it("distinguishes prior-step output from content streamed by the failed attempt", () => {
+    const previous = {
+      type: "assistant",
+      id: "a1",
+      content: [{ type: "text", text: "Prior answer" }],
+    };
+    const messages = [previous] as unknown as OpenCodeStoredMessage[];
+    const checkpoint = outputCheckpoint(messages);
+    assert.equal(hasOutputSince(messages, checkpoint), false);
+    assert.equal(
+      hasOutputSince(
+        [
+          ...messages,
+          { type: "assistant", id: "a2", content: [] },
+        ] as unknown as OpenCodeStoredMessage[],
+        checkpoint,
+      ),
+      false,
+    );
+    previous.content[0]!.text += " changed";
+    assert.equal(hasOutputSince(messages, checkpoint), true);
+    assert.equal(
+      hasOutputSince(
+        [
+          { type: "assistant", id: "a2", content: [{ type: "text", text: "Partial" }] },
+        ] as unknown as OpenCodeStoredMessage[],
+        checkpoint,
+      ),
+      true,
     );
   });
 

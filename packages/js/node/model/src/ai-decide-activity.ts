@@ -32,6 +32,7 @@ interface ActivityBucket {
  */
 export class AiDecideActivityTracker {
   private readonly models = new Map<string, Map<number, ActivityBucket>>();
+  private readonly unavailable = new Map<string, number>();
 
   constructor(
     private readonly windowMs = AI_DECIDE_ACTIVITY_WINDOW_MS,
@@ -65,6 +66,23 @@ export class AiDecideActivityTracker {
     const key = String(status);
     bucket.httpStatusCounts[key] = (bucket.httpStatusCounts[key] ?? 0) + 1;
     bucket.lastSeenAt[key] = Math.max(bucket.lastSeenAt[key] ?? 0, at);
+    if (status >= 200 && status < 300) this.unavailable.delete(model);
+  }
+
+  /** Temporarily exclude an exact configured model identity from automatic routing. */
+  markUnavailable(model: string, cooldownMs: number, at = this.now()): void {
+    if (!model.trim()) throw new Error("AI Decide availability requires a model identifier.");
+    if (!Number.isFinite(cooldownMs) || cooldownMs <= 0) {
+      throw new Error("AI Decide availability cooldown must be a positive finite duration.");
+    }
+    this.prune(at);
+    this.unavailable.set(model, Math.max(this.unavailable.get(model) ?? 0, at + cooldownMs));
+  }
+
+  /** Remaining cooldown, or zero when the model may be attempted again. */
+  retryAfterMs(model: string, at = this.now()): number {
+    this.prune(at);
+    return Math.max(0, (this.unavailable.get(model) ?? at) - at);
   }
 
   /** Return current activity, omitting models with no calls in the window. */
@@ -111,6 +129,9 @@ export class AiDecideActivityTracker {
   }
 
   private prune(at: number): void {
+    for (const [model, until] of this.unavailable) {
+      if (until <= at) this.unavailable.delete(model);
+    }
     const oldestBucket = Math.floor((at - this.windowMs) / ACTIVITY_BUCKET_MS) * ACTIVITY_BUCKET_MS;
     for (const [model, buckets] of this.models) {
       for (const startedAt of buckets.keys()) {

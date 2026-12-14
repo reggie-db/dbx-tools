@@ -49,6 +49,21 @@ structured payload includes readable text, the requested selector, the concrete
 model, the user-turn ID, and the routing observation without affecting
 inference.
 
+When a model returns an availability failure, automatic routing temporarily
+excludes that exact configured model identity. Other models and profile-scoped
+copies remain eligible. Native retries rebuild the request for a remaining
+candidate without an added retry delay; an unavailable model cannot retain
+turn or session affinity. The cooldown honors a longer upstream retry hint,
+expires automatically, and clears when a successful explicit request proves
+the model has recovered.
+
+Fallback stops when no eligible candidate remains. It also respects the host's
+retry budget: OpenCode 2.4.5 permits at most ten retries per step, even when the
+catalog has more candidates. This plugin does not patch that framework limit.
+It does not switch after the failed attempt has published assistant content
+or tool calls. Authentication, request-validation, content-policy errors, and
+user cancellation remain visible instead of triggering model substitution.
+
 These are overlapping task-aware groups, not fixed model buckets. A model
 generation number is not a quality score. Missing evidence remains unknown,
 and ranks are compared only within the same domain or benchmark and variant.

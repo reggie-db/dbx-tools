@@ -14,6 +14,12 @@ Use the owning `dbx opencode` command. It installs or updates the supported glob
 OpenCode version and upserts both plugin paths without replacing unrelated
 global settings.
 
+Existing options for each plugin survive later launches, including a plain
+`dbx opencode` invocation. Explicit profile or config-file arguments replace
+only those saved fields; they do not reset routing or model-discovery settings.
+Once configured, bare `opencode` uses the same global plugins without this
+launcher.
+
 ```sh
 dbx opencode --profile MY-PROFILE -- models
 ```

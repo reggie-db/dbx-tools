@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T20:57:06Z'
+updated_date: '2026-12-14T21:16:55Z'
 labels:
   - opencode
 dependencies: []
@@ -35,12 +35,12 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 - [x] #9 All five selectors build larger candidate groups from the available catalog and native OpenCode registry, allowing Claude, Grok, Gemini, and open-source families when their configured transport and runtime capabilities are eligible, without publisher, family, model-name, or version allowlists.
 - [x] #10 Transport grouping uses registered OpenCode driver/settings and candidate limits are configurable; Unified Responses discovery uses active tool/text capabilities and service identity, fills missing limits only from exact native matches, and preserves existing configured transports without requiring native Responses or apply_patch flags.
 - [ ] #11 Observed model availability failures temporarily exclude only the failed configured model/route for a configurable cooldown and AI Decide transparently retries remaining eligible candidates until exhausted, without hard-coded model exclusions or retrying after streamed output or tool side effects.
-- [ ] #12 Plain dbx opencode preserves existing global plugin options; explicit profile and config-file flags override only their owned options.
+- [x] #12 Plain dbx opencode preserves existing global plugin options; explicit profile and config-file flags override only their owned options.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [x] #1 Acceptance criteria verified with recorded evidence.
+- [ ] #1 Acceptance criteria verified with recorded evidence.
 - [x] #2 Affected current documentation updated.
 - [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
@@ -130,6 +130,8 @@ The first full release validation stopped before versioning or publication on tw
 The changed Mastra model test also passes a focused inherited-config TypeScript check using the existing package test settings, repository-wide rootDir for its existing cross-package fixture import, explicit installed type roots, and only model.test.ts as the test entry. No runtime or schema implementation was changed by the validation repair.
 
 December 14, 2026 release 0.11.69 completed with the normal full validation suite. Native release committed/tagged 826dfc6c5fd52899865bc0a43d57a8562003916b; main and the peeled v0.11.69 tag match. Local npm publisher completed all 55 packages and local Python publication succeeded. GitHub Actions run 49389050083 completed successfully, including npm and both Python publications and documentation deployment. Configured registry read-back reports 0.11.69 for the CLI, OpenCode launcher, model-provider, and AI Decide packages, with exact lockstep plugin dependencies. The user then globally upgraded: the configured nested plugins and launcher are all 0.11.69. Read-only native session inspection of ses_d89ab089fffeEstlZc3pv2Jq1C confirms durable Auto selection metadata for GLM 5.3 Flash, native E2 Responses transport, and upstream HTTP 500 Could not route request. This is not an old plugin installation. A bare dbx opencode invocation also dropped the previously saved explicit profile options; preservation requires a regression fix. No daemon restart or global configuration write was performed by the agent during this release continuation.
+
+December 14, 2026 availability/fallback checkpoint: reused the model-owned AiDecideActivityTracker for exact configured-model cooldowns, defaulting to its existing five-minute activity window and configurable through failureCooldownMs. Native availability HTTP errors and transport/no-route failures exclude that identity, honor longer upstream retry hints, and bypass failed affinity. Native retry hooks request an immediate supported model re-resolution; fixed models, validation/auth/content-policy errors and cancellation retain native handling. A checkpoint prevents substitution after assistant output, reasoning or tool calls. Success clears the exact cooldown; expiry and per-profile isolation use deterministic fake-clock tests. Plain dbx opencode now preserves each plugin option bag and overrides only explicitly supplied profile/config-file values. Focused validation: 31 passed, one opt-in smoke skipped; selector source/test and launcher test TypeScript checks and targeted ESLint pass. Native isolated smoke injected a 503, then completed on a different model with one user and one assistant message and final durable selection metadata; all-failing smoke attempted both test candidates exactly once and terminated. Evidence: /private/tmp/dbx-opencode-failover-check/events.jsonl, success-host-api.jsonl, exhaustion-events.jsonl and exhaustion.jsonl. No global settings, installed packages, or daemon were changed. Remaining AC11 limitation: OpenCode 2.4.5 stops before the public retry hook after its native ten-retry step budget; therefore arbitrary catalog-wide exhaustion cannot be guaranteed through the supported API. No framework patch or model denylist was added, and AC11 stays open.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

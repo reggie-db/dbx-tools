@@ -2,7 +2,11 @@
 
 import { DatabricksAuthOptionsSchema } from "@dbx-tools/auth";
 import { configUtils } from "@dbx-tools/core";
-import { AI_DECIDE_MAX_CHOICES, DEFAULT_AI_DECIDE_MAX_CANDIDATES } from "@dbx-tools/model";
+import {
+  AI_DECIDE_ACTIVITY_WINDOW_MS,
+  AI_DECIDE_MAX_CHOICES,
+  DEFAULT_AI_DECIDE_MAX_CANDIDATES,
+} from "@dbx-tools/model";
 import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
@@ -41,6 +45,13 @@ export const OpenCodeAiDecideConfigSchema = DatabricksAuthOptionsSchema.pick({
       .default(10_000)
       .meta({ env: "DATABRICKS_ROUTING_TIMEOUT_MS" })
       .describe("AI Decide timeout in milliseconds."),
+    failureCooldownMs: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(AI_DECIDE_ACTIVITY_WINDOW_MS)
+      .meta({ env: "DATABRICKS_ROUTING_FAILURE_COOLDOWN_MS" })
+      .describe("Minimum time in milliseconds to skip an unavailable configured model."),
   })
   .strict()
   .describe("Native OpenCode AI Decide plugin options.");
