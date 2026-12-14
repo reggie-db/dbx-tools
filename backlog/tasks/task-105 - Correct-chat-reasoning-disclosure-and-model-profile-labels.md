@@ -1,9 +1,11 @@
 ---
 id: TASK-105
 title: Correct chat reasoning disclosure and model/profile labels
-status: Backlog
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-14T18:23:43Z'
+updated_date: '2026-12-14T20:53:20Z'
 labels:
   - frontend
   - backend
@@ -26,17 +28,35 @@ This request authorizes backlog capture only, not implementation, credential cha
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 With automatic reasoning disclosure enabled, the latest reasoning block remains expanded until a newer reasoning block begins or the assistant turn completes; reasoning-end events, tool activity and ordinary text alone do not collapse it.
-- [ ] #2 A newer reasoning block or turn completion triggers the expected automatic collapse, while explicit user disclosure choices and closed parent activity groups remain respected.
-- [ ] #3 The chat selected-model label is shown only when AI Decide or Smart Router is in use; explicitly selected direct models do not show that label.
+- [x] #1 With automatic reasoning disclosure enabled, the latest reasoning block remains expanded until a newer reasoning block begins or the assistant turn completes; reasoning-end events, tool activity and ordinary text alone do not collapse it.
+- [x] #2 A newer reasoning block or turn completion triggers the expected automatic collapse, while explicit user disclosure choices and closed parent activity groups remain respected.
+- [x] #3 The chat selected-model label is shown only when AI Decide or Smart Router is in use; explicitly selected direct models do not show that label.
 - [ ] #4 The cause of the missing configured token label is identified and recorded using the profile and credential actually serving the chat, without exposing token values or silently switching identity.
-- [ ] #5 Chat uses the configured token label for the active profile/credential when present, with an explicit nonsecret fallback when no label is configured.
+- [x] #5 Chat uses the configured token label for the active profile/credential when present, with an explicit nonsecret fallback when no label is configured.
 - [ ] #6 Deterministic regression coverage verifies reasoning transitions, direct-model versus routed-model labels, and active-profile token-label selection; live chat validation records the completed behavior.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
+- [x] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Reasoning: auto disclosure keeps the latest thought of a running turn open; newer thought or turn completion collapses it (assistant-activity, _thought-activity, Genie thoughts in tool-pill).
+2. Model label: emit the Activity "Selected <model>" event only for ai-decide / smart-router route selections.
+3. Token label: diagnose the composer workspace token; prefer the configured profile matched to the serving workspace host, fall back to the Accounts API workspace name, else hide.
+4. Deterministic tests for each; update ui/mastra AGENTS.md and README.
+5. Live chat validation of the completed batch.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Token-label diagnosis: the "token label" is the development workspace token in the chat composer (GET workspaceIndicator in appkit-mastra plugin.ts). Two causes in the prior handler: (a) it preferred the Accounts API workspace_name over the configured profile name, so any profile with account_id/workspace_id and account read access showed the account workspace name instead of the configured label; (b) it re-resolved the profile from DATABRICKS_CONFIG_PROFILE independently of the client serving chat, so it could name a different profile than the one in use. AppKit 0.106 WorkspaceClient does not expose its profile, so the fix matches the serving client host to configured profiles through @dbx-tools/auth-fetch matchProfile (selected profile only breaks ties, never labels another workspace), then falls back to the nonsecret workspace name, else null. Local probe with the resolved profile FEVM-REGGIE-PIERCE-AWS: Accounts API name null, label = profile name. The user-observed profile was not reproduced in this session.
+Validation: ui/mastra test:unit 299 pass / 0 fail; appkit-mastra test:unit 272 pass / 0 fail (includes new workspace-indicator.test.ts); tsc clean for both packages; eslint, format:check, docs:link-check passed.
+Remaining gate: live chat validation (AC #6) and confirmation against the profile that showed the wrong label (AC #4) are not yet recorded.
+<!-- SECTION:NOTES:END -->

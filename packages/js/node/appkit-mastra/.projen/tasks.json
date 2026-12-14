@@ -205,7 +205,8 @@
             "./test/tool-input.test.ts",
             "./test/tool-presentation.test.ts",
             "./test/trace-topology.test.ts",
-            "./test/workflow-registration.test.ts"
+            "./test/workflow-registration.test.ts",
+            "./test/workspace-indicator.test.ts"
           ]
         },
         {

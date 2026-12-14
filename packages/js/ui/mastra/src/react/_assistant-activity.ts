@@ -106,7 +106,15 @@ export const assistantActivityItems = (
   }
   for (const event of events) appendTool(event);
   // Older runs persisted a correlated status before the authoritative model route.
-  return items.filter(
-    (item) => item.type !== "status" || !modelItem || item.data.id !== modelItem.key,
+  // Only routed selections (AI Decide, Smart Router) add information; a directly
+  // chosen model is already known to the user, so its route stays out of Activity.
+  const routed = modelItem ? ROUTED_SELECTIONS.has(modelItem.route.selection) : false;
+  return items.filter((item) =>
+    item.type === "model"
+      ? routed
+      : item.type !== "status" || !modelItem || item.data.id !== modelItem.key,
   );
 };
+
+/** Model-route selections made by a router rather than by the caller or agent. */
+const ROUTED_SELECTIONS: ReadonlySet<string> = new Set(["ai-decide", "smart-router"]);
