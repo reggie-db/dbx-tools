@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-12T08:09:41Z'
-updated_date: '2026-12-12T08:10:13Z'
+updated_date: '2026-12-14T17:20:45Z'
 labels:
   - infrastructure
 dependencies: []
@@ -61,6 +61,14 @@ Validation: dbx code --profile FEVM-REGGIE-PIERCE-AWS -- --version returned open
 Both native config writes asserted deep equality for every setting except the intended OpenCode entry immediately after writing. Later independent changes disabled Claude, Codex and Pi; these concurrent changes were not reverted. Final validation confirms the OpenCode command remains correct and original supervisor PID 48786 and daemon PID 48792 still have their original December 12 02:59:29 EST start times. The supported reload reported no restart-required paths.
 
 Access: choose the existing Lakebrain local host and provider OpenCode; select a discovered model or AI Decide selector. Logs: /Users/reggie.pierce/.lakebrain-client/daemon.log and /Users/reggie.pierce/.local/share/opencode/log/opencode.log. This uses the native OpenCode icon; no custom icon or model list is introduced. The live provider API and archived native inference were checked; browser selection and a new Paseo chat/timeline were not exercised. This is host-local configuration, not a new source default or deployment. The private pre-change rollback snapshot is /private/tmp/paseo-dbx-code-before.json; it must not be committed or wholesale-restored over concurrent settings.
+
+December 14, 2026 follow-up after the dbx opencode rename and 0.11.66 release: configured the current desktop-managed local Paseo home /Users/reggie.pierce/.paseo, not the historical .lakebrain-client host. The native OpenCode provider command is /Users/reggie.pierce/.bun/bin/dbx opencode --profile E2-DOGFOOD-DBX-TOOLS-MODEL-GATEWAY --profile FEVM-REGGIE-PIERCE-AWS-MODEL-GATEWAY --no-standalone --. Provider env selects E2-DOGFOOD-DBX-TOOLS-MODEL-GATEWAY. Applied with native reload, without restarting the daemon; unrelated restart-required plugin settings were left alone. Existing host settings were preserved.
+
+Live provider diagnostic reports Ready, OpenCode 2.4.5, the exact renamed launcher and 155 models. Native Paseo model discovery includes 38 E2 profile-scoped models, 29 FEVM profile-scoped models and all five selectors, while retaining native/configured models. Global OpenCode loads the published @dbx-tools/opencode-model-provider and @dbx-tools/opencode-ai-decide 0.11.66 packages with both profiles, E2 first.
+
+The retained native Databricks models require their own native provider configuration in addition to profile-discovered plugin models. Configured the native Responses provider against E2 Unity Gateway, derived 75 native modelID aliases through the owning modelServiceName function, imported the selected E2 credential through native auth import stdin, and added the nonsecret x-databricks-workspace-id header supplied by the existing auth owner. Missing that workspace-routing header had redirected native requests to login despite a valid Authorization header. No tokens were printed, committed or passed in command arguments, and no temporary diagnostic plugin remains in global config.
+
+Real archived, no-tool prompts succeeded through dbx opencode with a scoped model and with databricks/auto, both returning OPENCODE_GATEWAY_OK; a separate bare global opencode databricks/auto prompt returned OPENCODE_GLOBAL_OK. Both completed with stop. Evidence is saved under /private/tmp/dbx-opencode-gateway-direct.jsonl, /private/tmp/dbx-opencode-gateway-auto-verified.jsonl, /private/tmp/dbx-opencode-global-auto-verified.jsonl, /private/tmp/dbx-opencode-paseo-final-diagnostic.json and /private/tmp/dbx-opencode-paseo-final-models.json. This verifies provider discovery and native inference; no new Paseo chat or browser/mobile interaction was exercised. Local configuration and credential stores remain outside Git.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

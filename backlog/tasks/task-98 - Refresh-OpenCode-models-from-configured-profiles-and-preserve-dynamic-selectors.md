@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-12T11:38:38Z'
+updated_date: '2026-12-14T17:20:46Z'
 labels:
   - opencode
 dependencies: []
@@ -52,4 +52,6 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 User superseded the earlier strip requirement before implementation: retain existing models and merge discovered models with discovered entries winning public-ID conflicts. No config removal was implemented. Direct per-profile probes found 38 E2 and 29 FEVM eligible models; native two-profile CLI currently lists only 29 FEVM models plus selectors.
 
 Latest correction supersedes the earlier discovered-wins request: check and preserve hard-coded/configured priority. Root cause of missing E2 is verified: plugin configUtils elevates root dotenv DATABRICKS_HOST (FEVM) to an explicit auth host for the E2 profile; E2 then discovers zero endpoints. The auth owner correctly ignores ambient credentials for explicit profiles when they are not promoted to explicit options. Native models CLI in installed 2.4.5 unconditionally sorts full provider/id strings lexicographically, ignoring registration order.
+
+December 14, 2026 release/host follow-up: 0.11.66 is released and installed globally. Final native Paseo discovery through dbx opencode with the two explicit MODEL-GATEWAY profiles lists 155 models, including 38 E2-scoped and 29 FEVM-scoped entries, retained native/configured entries and Auto, Prophet, Elite, Jackal and Grunt selectors. Evidence: /private/tmp/dbx-opencode-paseo-final-models.json. Both an E2-scoped model and Auto complete real native inference; global Auto also succeeds. The command is now dbx opencode (TASK-101). This records current operational evidence only; the remaining task criteria and historical implementation/test closeout have not been independently reconciled here, so status and acceptance checks are unchanged.
 <!-- SECTION:NOTES:END -->
