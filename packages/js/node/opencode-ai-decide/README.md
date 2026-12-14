@@ -23,6 +23,7 @@ The provider plugin must appear first. AI Decide reads OpenCode's active model
 registry and the provider's live catalog metadata. It builds one dynamic ladder
 per model family from catalog quality-score bands and the actual registered
 transport. Thinking, balanced, fast, and unclassified models remain distinct.
+
 The bands follow the relative distribution of published quality scores;
 unscored models remain unclassified instead of inheriting a band from their
 names. Explicit caller-supplied classes remain supported by the shared selector.
@@ -75,6 +76,7 @@ the model has recovered.
 Fallback stops when no eligible candidate remains. It also respects the host's
 retry budget: OpenCode 2.4.5 permits at most ten retries per step, even when the
 catalog has more candidates. This plugin does not patch that framework limit.
+
 It does not switch after the failed attempt has published assistant content
 or tool calls. Genuine authentication, request-validation, content-policy
 errors, and user cancellation remain visible instead of triggering model
