@@ -10,7 +10,7 @@ import {
   resolveDatabricksProviderConfig,
   workspaceApiUrl,
 } from "./config.ts";
-import { registerLiveDatabricksRoutingModels } from "./live-models.ts";
+import { aiDecideReady, registerLiveDatabricksRoutingModels } from "./live-models.ts";
 import {
   DATABRICKS_PROVIDER_PREFIX,
   databricksProviderModels,
@@ -41,6 +41,15 @@ const databricksModelProviderPlugin = Plugin.define({
     const registrations: Array<{ dispose(): Promise<void> }> = [];
 
     try {
+      if (config.includeSelectors) {
+        registrations.push(
+          await ctx.provider.transform((editor) => {
+            if (!aiDecideReady(ctx.location)) {
+              editor.models.set(DATABRICKS_PROVIDER_PREFIX, []);
+            }
+          }),
+        );
+      }
       for (const profile of profiles) {
         const auth = await createAuthClient({
           ...(profile ? { profile } : {}),
@@ -108,6 +117,10 @@ const databricksModelProviderPlugin = Plugin.define({
           );
           discoveredModels.clear();
           for (const model of additions) discoveredModels.add(model.id);
+          if (config.includeSelectors && !aiDecideReady(ctx.location)) {
+            editor.models.set(DATABRICKS_PROVIDER_PREFIX, []);
+            return;
+          }
           editor.update(DATABRICKS_PROVIDER_PREFIX, (provider) => {
             provider.activation = "enabled";
           });

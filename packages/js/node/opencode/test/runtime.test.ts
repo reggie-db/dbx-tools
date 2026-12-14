@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import type { ExecOptions, spawn } from "@dbx-tools/core";
 
-import { OPENCODE_PACKAGE_NAME, runOpenCode } from "../src/runtime.ts";
+import {
+  openCodeServiceFingerprintPath,
+  OPENCODE_PACKAGE_NAME,
+  runOpenCode,
+} from "../src/runtime.ts";
 import { OPENCODE_VERSION } from "../src/version.ts";
 
 describe("managed OpenCode runtime", () => {
@@ -67,6 +74,9 @@ describe("managed OpenCode runtime", () => {
 
   it("does not reinstall the matching global OpenCode version", async () => {
     const calls: Array<{ executable: string; args: readonly string[] }> = [];
+    const root = mkdtempSync(join(tmpdir(), "dbx-opencode-runtime-"));
+    const configPath = join(root, "opencode.json");
+    writeFileSync(openCodeServiceFingerprintPath(configPath), "current\n");
     const spawnMock = (async (executable: string, args: readonly string[]) => {
       calls.push({ executable, args });
       return calls.length === 1
@@ -78,16 +88,54 @@ describe("managed OpenCode runtime", () => {
       options: { standalone: false },
       dependencies: {
         bun: () => "/usr/bin/bun",
+        fingerprint: () => "current",
         registry: () => "https://registry.company.invalid/",
         references: () => ({ modelProvider: "/plugins/provider", aiDecide: "/plugins/decide" }),
-        configure: () => "/config/opencode.json",
+        configure: () => configPath,
         spawn: spawnMock,
       },
     });
     assert.deepEqual(calls, [
       { executable: "opencode", args: ["--version"] },
+      { executable: "opencode", args: ["reload"] },
       { executable: "opencode", args: ["models"] },
     ]);
+  });
+
+  it("restarts the background service once when managed plugin versions change", async () => {
+    const calls: Array<{ executable: string; args: readonly string[] }> = [];
+    const root = mkdtempSync(join(tmpdir(), "dbx-opencode-upgrade-"));
+    const configPath = join(root, "opencode.json");
+    const spawnMock = (async (executable: string, args: readonly string[]) => {
+      calls.push({ executable, args });
+      return {
+        exitCode: 0,
+        stdout: calls.length === 1 ? `opencode v${OPENCODE_VERSION}` : "",
+        stderr: "",
+      };
+    }) as unknown as typeof spawn;
+
+    await runOpenCode({
+      codeArgs: ["models"],
+      options: { standalone: false },
+      dependencies: {
+        fingerprint: () => "provider@2\ndecide@2",
+        registry: () => "https://registry.company.invalid/",
+        references: () => ({ modelProvider: "/plugins/provider", aiDecide: "/plugins/decide" }),
+        configure: () => configPath,
+        spawn: spawnMock,
+      },
+    });
+
+    assert.deepEqual(calls, [
+      { executable: "opencode", args: ["--version"] },
+      { executable: "opencode", args: ["service", "restart"] },
+      { executable: "opencode", args: ["models"] },
+    ]);
+    assert.equal(
+      readFileSync(openCodeServiceFingerprintPath(configPath), "utf8"),
+      "provider@2\ndecide@2\n",
+    );
   });
 
   it("stops before configuration and launch when installation fails", async () => {
