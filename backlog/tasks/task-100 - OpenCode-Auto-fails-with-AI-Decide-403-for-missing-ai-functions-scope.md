@@ -4,7 +4,7 @@ title: OpenCode Auto fails with AI Decide 403 for missing ai-functions scope
 status: Backlog
 assignee: []
 created_date: '2026-12-13T23:24:38Z'
-updated_date: '2026-12-14T17:20:46Z'
+updated_date: '2026-12-14T21:53:21Z'
 labels:
   - backend
   - infrastructure
@@ -61,4 +61,6 @@ December 14, 2026 operational verification: the user added ai-functions authoriz
 Archived real dbx opencode prompts using databricks/auto and an E2 profile-scoped direct model return OPENCODE_GATEWAY_OK. Bare global opencode Auto returns OPENCODE_GLOBAL_OK. Retained native model inference additionally required native Responses/Unity Gateway routing and the nonsecret workspace-routing header; see TASK-92 for the verified operational configuration and evidence paths. Credentials were supplied through native auth import stdin and were not written into repository files.
 
 The observed scope failure is no longer reproduced with either updated credential, but this operational correction does not prove the actionable missing-scope diagnostic or deterministic regression criteria. Keep this task open for those unverified software criteria; no new Paseo chat/mobile acceptance is claimed.
+
+Operational note: User resolved the token scope by adding ai-functions to both explicit gateway profiles (E2-DOGFOOD-DBX-TOOLS-MODEL-GATEWAY and FEVM-REGGIE-PIERCE-AWS-MODEL-GATEWAY). AI Decide v2 authorizes and executes with both. Software acceptance criteria (actionable redacted diagnostics on missing scope, deterministic regression coverage) remain open.
 <!-- SECTION:NOTES:END -->

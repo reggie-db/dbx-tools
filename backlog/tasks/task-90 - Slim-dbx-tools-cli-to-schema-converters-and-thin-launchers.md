@@ -4,6 +4,7 @@ title: Slim @dbx-tools/cli to schema converters and thin launchers
 status: Backlog
 assignee: []
 created_date: '2026-12-12T03:16:53Z'
+updated_date: '2026-12-14T21:53:30Z'
 labels:
   - cli
   - refactor
@@ -43,3 +44,9 @@ The CLI was meant to load each feature lazily and bind options from the owning p
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Progress update: TASK-90.5 (dbx code / opencode launcher ownership) is completed in @dbx-tools/opencode (TASK-101 renamed command to dbx opencode). Precursor lean-CLI dependencies branch (feature/lean-cli-dependencies) merged via commit af54ad87a, splitting CLI dependencies into optional peers and adding @dbx-tools/cli-full. Tasks 90.1-90.4 and 90.6-90.10 remain open on Backlog.
+<!-- SECTION:NOTES:END -->

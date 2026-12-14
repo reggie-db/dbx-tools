@@ -4,7 +4,7 @@ title: Compact chat event stream
 status: In Review
 assignee: []
 created_date: '2026-12-11T22:46:26Z'
-updated_date: '2026-12-12T08:11:06Z'
+updated_date: '2026-12-14T21:53:33Z'
 labels: []
 dependencies: []
 documentation:
@@ -36,4 +36,6 @@ Finish application-level acceptance for the compact chat activity stream. The re
 
 <!-- SECTION:NOTES:BEGIN -->
 At the user's request, the imported step-by-step work was condensed to outcome-based criteria. Original checklists, decisions, and evidence remain in archived supporting material.
+
+Status check: D1-D10 corrections and focused/application checks implemented and documented in doc-66. Task remains in In Review pending final uninterrupted acceptance matrix on a stable live application checkpoint.
 <!-- SECTION:NOTES:END -->

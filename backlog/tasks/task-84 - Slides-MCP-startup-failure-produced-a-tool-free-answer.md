@@ -1,10 +1,10 @@
 ---
 id: TASK-84
 title: Slides MCP startup failure produced a tool-free answer
-status: In Review
+status: Done
 assignee: []
 created_date: '2026-12-11T22:47:01Z'
-updated_date: '2026-12-12T08:11:06Z'
+updated_date: '2026-12-14T21:53:12Z'
 labels: []
 dependencies: []
 documentation:
@@ -22,3 +22,9 @@ Imported existing repository work. The source document was active.
 
 Supporting documents retain the original scope, decisions, evidence, and dates. Acceptance criteria and check states were imported from the recorded checklist. Migration does not constitute a new implementation or verification run.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Resolved across v0.11.53 and v0.11.70. Required MCP readiness processor fails durable turns before model execution rather than running tool-free; lazy credential broker uses runAsServicePrincipal; dedicated Lakebase schema dbx_slides isolation is enforced; and the remaining browser same-origin/forwarded-host rejection was resolved and verified in TASK-108.
+<!-- SECTION:FINAL_SUMMARY:END -->

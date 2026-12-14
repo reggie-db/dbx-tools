@@ -1,9 +1,11 @@
 ---
 id: TASK-105
 title: Correct chat reasoning disclosure and model/profile labels
-status: Backlog
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-14T18:23:43Z'
+updated_date: '2026-12-14T21:53:26Z'
 labels:
   - frontend
   - backend
@@ -40,3 +42,9 @@ This request authorizes backlog capture only, not implementation, credential cha
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Implementation landed in task-105-106-chat-reasoning-auto-turn-limit branch (commit 64f5ce861). Reasoning auto-disclosure keeps latest thought open until a newer thought begins or the turn completes; selected-model event in Activity is restricted to AI Decide / Smart Router; composer workspace token prioritizes configured Databricks profile matching the serving host. Unit tests pass (ui/mastra and appkit-mastra). Awaiting live chat validation (AC #6) and confirmation against the profile with the wrong label (AC #4) before merging to main and completing.
+<!-- SECTION:NOTES:END -->

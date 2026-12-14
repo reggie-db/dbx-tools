@@ -1,11 +1,11 @@
 ---
 id: TASK-108
 title: Trust authenticated forwarded authority for slides
-status: Verified
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-14T19:52:16Z'
-updated_date: '2026-12-14T21:20:00Z'
+updated_date: '2026-12-14T21:53:04Z'
 labels: []
 dependencies: []
 priority: high
@@ -69,9 +69,5 @@ December 14, 2026 release integration: merged diagnose-slides-not-loading-demo t
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Added a shared AppKit request-authority resolver and changed managed slides origin validation to use it. Databricks `x-forwarded-host` is accepted only with the complete forwarded OBO token and user identity; direct and tunnel traffic continue to use the trusted `Host` value, and incomplete or hostile forwarding is rejected. Added direct, forwarded, malformed, and hostile-origin regressions and documented the boundary. Affected suites and repository policy checks pass. Commit 06d25e796 is pushed. The shared demo was not redeployed because the current request did not explicitly authorize deployment or service-principal grant changes.
-
-The feature branch was merged with origin/main at 826dfc6c5 without rewriting its published commits. The post-merge diff remains scoped to the slides authority fix and its validation, all changed tests and focused package gates pass, and the synchronized branch is ready for merge review.
-
-A second documentation-only main update landed during verification and was merged as 1ab400f79. The feature branch now contains current origin/main with no missing commits and remains scoped to the slides authority fix.
+Resolved and verified in v0.11.70 via commit 06d25e796 / merge 5750ae17c. @dbx-tools/appkit requestAuthority resolves effective host from x-forwarded-host only when full platform OBO identity headers are present; slides proxy trusts authenticated forwarded authority and rejects incomplete or hostile forwarding without hard-coded hostnames. All 4 acceptance criteria and Definition of Done verified with recorded smoke tests.
 <!-- SECTION:FINAL_SUMMARY:END -->
