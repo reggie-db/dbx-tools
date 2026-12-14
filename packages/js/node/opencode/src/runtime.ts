@@ -1,8 +1,8 @@
 /** Install the supported OpenCode CLI, configure plugins, and launch it. */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { bunExecutable, npmRegistry, spawn } from "@dbx-tools/core";
 
 import {
@@ -18,10 +18,12 @@ import { OPENCODE_VERSION } from "./version.ts";
 export const OPENCODE_PACKAGE_NAME = "@opencode/cli";
 
 const OPENCODE_DISABLE_FREE_MODELS = "OPENCODE_DISABLE_FREE_MODELS";
+const SERVICE_FINGERPRINT_FILE = ".dbx-tools-opencode-service-fingerprint";
 
 /** Replaceable installation and launch boundaries. */
 export interface OpenCodeRuntimeDependencies {
   readonly bun: () => string;
+  readonly fingerprint: (references: OpenCodePluginReferences) => string;
   readonly references: () => OpenCodePluginReferences;
   readonly registry: () => string | undefined;
   readonly spawn: typeof spawn;
@@ -30,6 +32,7 @@ export interface OpenCodeRuntimeDependencies {
 
 const DEFAULT_DEPENDENCIES: OpenCodeRuntimeDependencies = {
   bun: bunExecutable,
+  fingerprint: resolveOpenCodePluginFingerprint,
   references: resolveOpenCodePluginReferences,
   registry: () => npmRegistry(null, { overrideOnly: true, envVars: true })?.toString(),
   spawn,
@@ -75,11 +78,33 @@ export async function runOpenCode(input: RunOpenCodeOptions): Promise<number> {
     );
     if (installed.exitCode !== 0) return installed.exitCode;
   }
-  dependencies.configure({
-    references: dependencies.references(),
+  const references = dependencies.references();
+  const configPath = dependencies.configure({
+    references,
     ...(input.options.profile?.length ? { profiles: input.options.profile } : {}),
     ...(input.options.configFile ? { configFile: input.options.configFile } : {}),
   });
+  if (!input.options.standalone) {
+    const fingerprint = dependencies.fingerprint(references);
+    const fingerprintPath = openCodeServiceFingerprintPath(configPath);
+    const current = existsSync(fingerprintPath)
+      ? readFileSync(fingerprintPath, "utf8").trim()
+      : undefined;
+    const changed = current !== fingerprint;
+    const synchronized = await dependencies.spawn(
+      "opencode",
+      changed ? ["service", "restart"] : ["reload"],
+      {
+        env: environment,
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "inherit",
+        forwardTerminationSignals: false,
+      },
+    );
+    if (synchronized.exitCode !== 0) return synchronized.exitCode;
+    if (changed) writeFileSync(fingerprintPath, `${fingerprint}\n`);
+  }
   const result = await dependencies.spawn(
     "opencode",
     [...(input.options.standalone ? ["--standalone"] : []), ...(input.codeArgs ?? [])],
@@ -102,12 +127,36 @@ export function resolveOpenCodePluginReferences(): OpenCodePluginReferences {
   };
 }
 
+/** Stable installed-plugin fingerprint used to synchronize OpenCode's background service. */
+export function resolveOpenCodePluginFingerprint(references: OpenCodePluginReferences): string {
+  return [
+    `opencode=${OPENCODE_VERSION}`,
+    `modelProvider=${encodeURIComponent(references.modelProvider)}@${packageVersion(references.modelProvider)}`,
+    `aiDecide=${encodeURIComponent(references.aiDecide)}@${packageVersion(references.aiDecide)}`,
+  ].join("\n");
+}
+
+/** Managed background-service fingerprint stored beside the global OpenCode config. */
+export function openCodeServiceFingerprintPath(configPath: string): string {
+  return join(dirname(configPath), SERVICE_FINGERPRINT_FILE);
+}
+
 function resolvePackageDirectory(name: string): string {
   const require = createRequire(import.meta.url);
   const manifestPath = require.resolve(`${name}/package.json`);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { version?: unknown };
   if (typeof manifest.version !== "string") throw new Error(`${name} has no package version.`);
   return dirname(manifestPath);
+}
+
+function packageVersion(directory: string): string {
+  const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as {
+    version?: unknown;
+  };
+  if (typeof manifest.version !== "string") {
+    throw new Error(`${directory}/package.json has no package version.`);
+  }
+  return manifest.version;
 }
 
 function requireCorporateRegistry(value: string | undefined): string {

@@ -11,6 +11,7 @@ import {
   CODE_SELECTORS,
   codeSelector,
   liveDatabricksRoutingModels,
+  registerAiDecideReady,
   selectorModels,
   type CodeSelector,
 } from "@dbx-tools/opencode-model-provider/api";
@@ -63,30 +64,6 @@ const openCodeAiDecidePlugin = Plugin.define({
     const attempts = new Map<string, PrimaryAttempt>();
     let providerPackage: string | undefined;
 
-    registrations.push(
-      await ctx.provider.transform((editor) => {
-        const record = editor.get(PROVIDER_ID);
-        providerPackage = record?.provider.package;
-        const registered = record ? [...record.models.values()] : [];
-        const real = eligibleDatabricksModels(
-          liveDatabricksRoutingModels(ctx.location),
-          registered,
-        );
-        const template = real[0];
-        if (
-          !template ||
-          CODE_SELECTORS.every(({ id }) => registered.some((model) => model.id === id))
-        ) {
-          return;
-        }
-        const context = Math.min(...real.map(({ limit }) => limit.context));
-        const output = Math.min(...real.map(({ limit }) => limit.output));
-        editor.models.set(PROVIDER_ID, [
-          ...selectorModels(template, { context, output }),
-          ...registered.filter(({ id }) => !codeSelector(id)),
-        ]);
-      }),
-    );
     registrations.push(
       await ctx.session.hook("experimental.model.resolve", async (event) => {
         const selector =
@@ -239,8 +216,40 @@ const openCodeAiDecidePlugin = Plugin.define({
         attempts.delete(event.sessionID);
       }),
     );
+    const readiness = registerAiDecideReady(ctx.location);
+    try {
+      registrations.push(
+        await ctx.provider.transform((editor) => {
+          const record = editor.get(PROVIDER_ID);
+          providerPackage = record?.provider.package;
+          const registered = record ? [...record.models.values()] : [];
+          const real = eligibleDatabricksModels(
+            liveDatabricksRoutingModels(ctx.location),
+            registered,
+          );
+          const template = real[0];
+          if (
+            !template ||
+            CODE_SELECTORS.every(({ id }) => registered.some((model) => model.id === id))
+          ) {
+            return;
+          }
+          const context = Math.min(...real.map(({ limit }) => limit.context));
+          const output = Math.min(...real.map(({ limit }) => limit.output));
+          editor.models.set(PROVIDER_ID, [
+            ...selectorModels(template, { context, output }),
+            ...registered.filter(({ id }) => !codeSelector(id)),
+          ]);
+        }),
+      );
+    } catch (error) {
+      readiness.dispose();
+      await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
+      throw error;
+    }
     return async () => {
       attempts.clear();
+      readiness.dispose();
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
     };
   },

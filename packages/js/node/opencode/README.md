@@ -24,6 +24,12 @@ only those saved fields; they do not reset routing or model-discovery settings.
 Once configured, bare `opencode` uses the same global plugins without this
 launcher.
 
+For background-service launches with `--no-standalone`, the launcher restarts
+OpenCode once when the managed plugin installation changes. Later launches with
+the same installation issue OpenCode's supported configuration reload before
+continuing. This prevents a long-running service from retaining an older plugin
+module graph after a dbx-tools upgrade.
+
 Repeat `--profile` to publish profile-scoped model IDs.
 
 ```sh

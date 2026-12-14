@@ -50,11 +50,12 @@ Set `includeSelectors` when the AI Decide plugin is installed:
 ```
 
 The provider discovers all eligible concrete models before it publishes the
-provider registry. With `includeSelectors`, that first registry update contains
-the AI Decide selectors ahead of the concrete models, so clients cannot cache a
-concrete model as the initial default while the AI Decide plugin is still
-loading. `dbx opencode` enables this option and selects `databricks/auto`
-automatically.
+provider registry. With `includeSelectors`, it keeps the Databricks registry
+empty until the AI Decide plugin has completed authentication and installed its
+resolution hooks. It then publishes the selectors ahead of the concrete models
+in one registry update. Clients therefore cannot cache a concrete model as the
+initial default or observe a selector that has no ready resolver. `dbx opencode`
+enables this option and selects `databricks/auto` automatically.
 
 Unified Responses supports translation across model families; the catalog's
 native `responses` and `apply_patch` flags are not eligibility requirements.

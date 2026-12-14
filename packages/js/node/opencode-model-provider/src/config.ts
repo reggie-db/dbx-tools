@@ -23,7 +23,7 @@ export const DatabricksProviderConfigSchema = DatabricksAuthOptionsSchema.pick({
       .boolean()
       .default(false)
       .describe(
-        "Expose AI Decide selector models ahead of concrete Databricks models. Enable this only when the AI Decide plugin is installed alongside the provider.",
+        "Hold Databricks models until the AI Decide plugin is ready, then expose selector models ahead of concrete models. Enable this only when the AI Decide plugin is installed alongside the provider.",
       ),
     responsesBaseUrl: z
       .string()

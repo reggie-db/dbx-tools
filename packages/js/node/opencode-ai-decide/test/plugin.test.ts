@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import * as authModule from "@dbx-tools/auth";
 import * as modelModule from "@dbx-tools/model";
 import {
+  aiDecideReady,
   CODE_SELECTORS,
   DATABRICKS_RESPONSES_DRIVER,
   registerLiveDatabricksRoutingModels,
@@ -184,12 +185,34 @@ describe("OpenCode AI Decide plugin", () => {
     const { cleanup, modelUpdates } = await setupPlugin(models, () => [
       user("u1", "Implement this."),
     ]);
+    assert.equal(aiDecideReady(location), true);
     assert.equal(modelUpdates, 0);
     assert.deepEqual(
       models.slice(0, CODE_SELECTORS.length).map(({ id }) => id),
       CODE_SELECTORS.map(({ id }) => id),
     );
     await cleanup?.();
+    assert.equal(aiDecideReady(location), false);
+  });
+
+  it("does not mark AI Decide ready when hook setup fails", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    await assert.rejects(
+      plugin.setup({
+        location,
+        options: {},
+        provider: {
+          transform: async () => assert.fail("must not publish models before hooks are ready"),
+        },
+        session: {
+          hook: async () => {
+            throw new Error("hook setup failed");
+          },
+        },
+      } as unknown as Plugin.Context),
+      /hook setup failed/,
+    );
+    assert.equal(aiDecideReady(location), false);
   });
 
   it("fails over when Databricks reports a model-specific zero-rate-limit 403", async () => {

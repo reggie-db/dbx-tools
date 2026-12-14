@@ -14,7 +14,8 @@ const createModelClient = mock<typeof modelModule.createModelClient>();
 mock.module("@dbx-tools/auth", () => ({ ...authModule, createAuthClient }));
 mock.module("@dbx-tools/model", () => ({ ...modelModule, createModelClient }));
 const { default: plugin } = await import("../src/plugin.ts");
-const { liveDatabricksRoutingModels } = await import("../src/live-models.ts");
+const { liveDatabricksRoutingModels, registerAiDecideReady } =
+  await import("../src/live-models.ts");
 const location = {
   directory: "/workspace",
   project: { id: "project", directory: "/workspace", canonical: "/workspace" },
@@ -100,7 +101,7 @@ describe("Databricks OpenCode provider plugin", () => {
     assert.equal(liveDatabricksRoutingModels(location), undefined);
   });
 
-  it("publishes AI Decide selectors and concrete models in one update after discovery", async () => {
+  it("hides models until AI Decide is ready, then publishes selectors and concrete models together", async () => {
     const primary = auth("PRIMARY", "https://primary.invalid", "Bearer primary");
     let discoveryStarted!: () => void;
     let finishDiscovery!: (models: readonly ServingEndpointSummary[]) => void;
@@ -121,12 +122,14 @@ describe("Databricks OpenCode provider plugin", () => {
 
     const models: Model.Info[] = [];
     let updates = 0;
+    const transforms: Array<Parameters<Plugin.Context["provider"]["transform"]>[0]> = [];
     const setup = plugin.setup({
       location,
       options: { includeSelectors: true, profiles: ["PRIMARY"] },
       provider: {
         transform: async (transform: (editor: unknown) => void) => {
           updates += 1;
+          transforms.push(transform as Parameters<Plugin.Context["provider"]["transform"]>[0]);
           transform(providerEditor(models));
           return registration();
         },
@@ -135,17 +138,22 @@ describe("Databricks OpenCode provider plugin", () => {
     } as unknown as Plugin.Context);
 
     await started;
-    assert.equal(updates, 0);
+    assert.equal(updates, 1);
     assert.equal(models.length, 0);
 
     finishDiscovery([endpoint("primary")]);
     const cleanup = await setup;
-    assert.equal(updates, 1);
+    assert.equal(updates, 2);
+    assert.equal(models.length, 0);
+
+    const readiness = registerAiDecideReady(location);
+    for (const transform of transforms) transform(providerEditor(models));
     assert.deepEqual(
       models.map(({ id }) => id),
       ["auto", "prophet", "elite", "jackal", "grunt", "databricks-gpt-primary"],
     );
     assert.equal(models[0]?.name, "AI Decide - Auto");
+    readiness.dispose();
     await cleanup?.();
   });
 
