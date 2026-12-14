@@ -304,6 +304,8 @@ describe("release task contracts", () => {
     assert.match(driver, /import \{ delimiter,/);
     assert.doesNotMatch(driver, /split\(":"\)/);
     assert.match(driver, /publishNpmArchives\(/);
+    assert.match(driver, /runTaskCommand\(root, "bun", \["run", "compile"\]/);
+    assert.doesNotMatch(driver, /compiled\.flatMap\(\(pkg\) => \["--filter", pkg\.name\]\)/);
     assert.doesNotMatch(driver, /runAsync\(dir, "bun", \["publish", \.\.\.publishArgs\]/);
     assert.doesNotMatch(driver, /restoreManifestMode|chmodSync|lstatSync/);
     const publisher = readFileSync(

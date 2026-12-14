@@ -452,7 +452,7 @@ function defaultProjectOptions(options: DBXToolsJavaScriptProjectOptions) {
     // The root build validates the whole workspace and must not also pack every
     // member into unused `dist/js` tarballs. Child projects keep projen's package
     // task so `bun run build` in ONE package remains a complete compile/test/pack
-    // operation. Release publication compiles once with filtered root tasks and packs via
+    // operation. Release publication compiles once through the root task and packs via
     // `bun publish --ignore-scripts` (see {@link applyCompiledPublish}).
     ...(isRoot ? { package: false } : {}),
     jest: false,

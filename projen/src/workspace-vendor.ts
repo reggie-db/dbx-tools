@@ -15,6 +15,7 @@ import { isRecord } from "@dbx-tools/shared-core";
 import { runTaskCommand } from "./_task-command.ts";
 import { applyPublishConfig, packNpmPackage } from "./npm-packaging.ts";
 import { readPackageManifest, workspaceDependencyDirectories } from "./packages.ts";
+import { WORKSPACE_PREPACK_COMPILED_ENV } from "./workspace-prepack.ts";
 
 const RUNTIME_DEPENDENCY_FIELDS = [
   "dependencies",
@@ -95,14 +96,25 @@ export function vendorWorkspaceDependencies(
     ({ manifest }) => isRecord(manifest.scripts) && typeof manifest.scripts.prepack === "string",
   );
   if (prepack.length > 0) {
-    // Keep source entrypoints until all package-owned compilation has succeeded.
-    // Bun owns script execution and dependency ordering; packing skips hooks only
-    // after this pass, including when deployment validation was skipped.
-    runTaskCommand(sourceRoot, "bun", [
-      "run",
-      ...prepack.flatMap(({ name }) => ["--filter", name]),
-      "prepack",
-    ]);
+    // Compile the recorded workspace once through its root owner, then run every
+    // selected package's native prepack hook. Generated Projen hooks reuse that
+    // result; custom hooks still execute their package-owned behavior.
+    const rootManifest = readPackageManifest(sourceRoot);
+    const rootScripts = isRecord(rootManifest?.scripts) ? rootManifest.scripts : undefined;
+    const rootCompile = rootScripts?.compile;
+    const env =
+      typeof rootCompile === "string"
+        ? { ...process.env, [WORKSPACE_PREPACK_COMPILED_ENV]: "1" }
+        : process.env;
+    if (typeof rootCompile === "string") {
+      runTaskCommand(sourceRoot, "bun", ["run", "compile"]);
+    }
+    runTaskCommand(
+      sourceRoot,
+      "bun",
+      ["run", ...prepack.flatMap(({ name }) => ["--filter", name]), "prepack"],
+      { env },
+    );
   }
 
   const stagedApplication = resolve(stageRoot, applicationPath);

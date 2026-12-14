@@ -25,8 +25,8 @@
  *     its `#!/usr/bin/env node` shebang, node chokes on the `.ts`
  *     (ERR_UNKNOWN_FILE_EXTENSION). We merge `publishConfig` onto the temporary
  *     top-level manifest so Bun emits the compiled `lib/` entry points directly;
- *   - **compiled output** is emitted once, before packing, by one root-level
- *     filtered `bun run` that fans out to every publishable member in parallel.
+ *   - **compiled output** is emitted once, before packing, by the generated root
+ *     compile task.
  *     Existing `lib/` trees are removed first so deleted or renamed outputs
  *     cannot survive into a local release built from a long-lived checkout.
  *     Every package is then packed once with lifecycle scripts disabled. The
@@ -108,9 +108,8 @@ export function clearCompiledPublishOutput(directories: readonly string[]): void
 }
 
 /**
- * PATH with the workspace-root `node_modules/.bin` prepended. The root-level
- * compile reaches each package's projen/dax task, which resolves `tsc` off PATH;
- * under the hoisted linker `tsc` lives only in the root `.bin`.
+ * PATH with the workspace-root `node_modules/.bin` prepended. The generated
+ * root compile resolves `tsc` from that workspace-owned binary directory.
  */
 function enrichedPath(root: string): string {
   const binDir = join(root, "node_modules", ".bin");
@@ -221,12 +220,9 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     } else {
       clearCompiledPublishOutput(compiled.map((pkg) => pkg.dir));
       logger.info(`compiling ${compiled.length} publishable packages from the workspace root`);
-      runTaskCommand(
-        root,
-        "bun",
-        ["run", ...compiled.flatMap((pkg) => ["--filter", pkg.name]), "compile"],
-        { env: { ...process.env, PATH: path } },
-      );
+      runTaskCommand(root, "bun", ["run", "compile"], {
+        env: { ...process.env, PATH: path },
+      });
     }
   }
 

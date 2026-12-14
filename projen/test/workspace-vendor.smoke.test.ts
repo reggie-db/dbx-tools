@@ -15,6 +15,7 @@ import { basename, join } from "node:path";
 import { afterEach, it } from "node:test";
 
 import { withMaterializedWorkspaceManifests } from "../src/workspace-manifest.ts";
+import { workspacePrepackCompileCommand } from "../src/workspace-prepack.ts";
 import { vendorWorkspaceDependencies } from "../src/workspace-vendor.ts";
 
 const fixtures: string[] = [];
@@ -106,6 +107,7 @@ it("vendors the transitive runtime closure when the application uses workspace p
       {
         cwd: join(stage, "packages/app"),
         encoding: "utf8",
+        env: { ...process.env, npm_config_cache: join(stage, ".npm-cache") },
       },
     );
     assert.equal(installed.status, 0, installed.stderr);
@@ -159,9 +161,24 @@ it("changes the archive identity when unpublished package content changes", asyn
   assert.notEqual(basename(firstShared), basename(secondShared));
 });
 
-it("runs native prepack scripts in dependency order before archiving compiled runtime dependencies", () => {
+it("runs one root compile and every native prepack before archiving runtime dependencies", () => {
   const { root, stage } = fixture();
   const names = { core: "@fixture/z-core", shared: "@fixture/a-shared" };
+  writeFileSync(
+    join(root, "compile.mjs"),
+    [
+      'import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";',
+      'const countFile = "root-compile-count.txt";',
+      'const count = existsSync(countFile) ? Number(readFileSync(countFile, "utf8")) : 0;',
+      "writeFileSync(countFile, String(count + 1));",
+      'for (const member of ["core", "shared"]) {',
+      "  const directory = `packages/${member}`;",
+      "  mkdirSync(`${directory}/lib`, { recursive: true });",
+      '  writeFileSync(`${directory}/lib/index.js`, readFileSync(`${directory}/index.ts`, "utf8"));',
+      "}",
+      "",
+    ].join("\n"),
+  );
   for (const member of ["core", "shared"] as const) {
     const directory = join(root, "packages", member);
     const manifestPath = join(directory, "package.json");
@@ -179,11 +196,12 @@ it("runs native prepack scripts in dependency order before archiving compiled ru
         main: "./index.ts",
         publishConfig: { main: "./lib/index.js" },
         scripts: {
-          compile: "bun build ./index.ts --target=node --outdir=./lib",
+          compile: 'bun -e "process.exit(9)"',
           prepack: [
             assertSourceEntrypoint,
             ...(member === "shared" ? [assertDependencyCompiled] : []),
-            "bun run compile",
+            workspacePrepackCompileCommand(),
+            `bun -e 'await Bun.write("../../prepack-${member}.txt", "ran")'`,
           ].join(" && "),
         },
       }),
@@ -208,11 +226,20 @@ it("runs native prepack scripts in dependency order before archiving compiled ru
   const manifest = JSON.parse(readFileSync(rootManifest, "utf8"));
   writeFileSync(
     rootManifest,
-    JSON.stringify({ ...manifest, scripts: { prepack: 'bun -e "process.exit(1)"' } }),
+    JSON.stringify({
+      ...manifest,
+      scripts: {
+        compile: "bun compile.mjs",
+        prepack: 'bun -e "process.exit(1)"',
+      },
+    }),
   );
 
   const result = vendorWorkspaceDependencies(root, stage, "packages/app");
 
+  assert.equal(readFileSync(join(root, "root-compile-count.txt"), "utf8"), "1");
+  assert.equal(readFileSync(join(root, "prepack-core.txt"), "utf8"), "ran");
+  assert.equal(readFileSync(join(root, "prepack-shared.txt"), "utf8"), "ran");
   for (const member of ["core", "shared"] as const) {
     const archiveName = names[member].replace(/^@/, "").replace("/", "-");
     const reference = result.archives.find((path) => path.includes(`${archiveName}-`));

@@ -497,6 +497,17 @@ export function prepareReleaseBranch(options: {
   } else {
     runTaskCommand(root, "git", ["branch", branch, `${remote}/${branch}`]);
   }
+  const releaseWorktree = synchronizeBranchWorktree(root, branch, candidateHead);
+  if (releaseWorktree) {
+    logger.info("synchronized release branch in its existing worktree", {
+      branch,
+      releaseWorktree,
+      sourceBranch,
+    });
+  } else {
+    runTaskCommand(root, "git", ["switch", branch]);
+    runTaskCommand(root, "git", ["merge", "--ff-only", sourceBranch]);
+  }
   runTaskCommand(root, "git", [
     "push",
     "--atomic",
@@ -504,23 +515,10 @@ export function prepareReleaseBranch(options: {
     `${candidateHead}:refs/heads/${sourceBranch}`,
     `${candidateHead}:refs/heads/${branch}`,
   ]);
-  if (branchCheckedOutElsewhere(root, branch)) {
-    // Git refuses to switch to a branch another worktree has checked out. The
-    // ancestry checks above prove HEAD fast-forwards it, and later release
-    // steps push HEAD explicitly, so continue on the source branch. The other
-    // worktree's local branch catches up on its next pull.
-    logger.info("release branch is checked out in another worktree; releasing from HEAD", {
-      branch,
-      sourceBranch,
-    });
-    return;
-  }
-  runTaskCommand(root, "git", ["switch", branch]);
-  runTaskCommand(root, "git", ["merge", "--ff-only", sourceBranch]);
 }
 
-/** Whether `branch` is checked out by a worktree other than the one at `root`. */
-function branchCheckedOutElsewhere(root: string, branch: string): boolean {
+/** Path of the worktree that has `branch` checked out, excluding `root`. */
+function branchWorktreeElsewhere(root: string, branch: string): string | undefined {
   const current = captureTaskCommand(root, "git", ["rev-parse", "--show-toplevel"], {
     check: true,
   });
@@ -535,10 +533,48 @@ function branchCheckedOutElsewhere(root: string, branch: string): boolean {
       worktree &&
       realpathSync(worktree) !== realpathSync(current)
     ) {
-      return true;
+      return worktree;
     }
   }
-  return false;
+  return undefined;
+}
+
+/** Fast-forward a branch checked out in another clean worktree to `targetHead`. */
+function synchronizeBranchWorktree(
+  root: string,
+  branch: string,
+  targetHead: string,
+): string | undefined {
+  const worktree = branchWorktreeElsewhere(root, branch);
+  if (!worktree) return undefined;
+  const status = captureTaskCommand(
+    worktree,
+    "git",
+    ["status", "--porcelain=v1", "--untracked-files=all"],
+    { check: true },
+  );
+  if (status) {
+    throw new Error(
+      `cannot synchronize local ${branch} worktree at ${worktree}; working tree is not clean`,
+    );
+  }
+  const currentHead = captureTaskCommand(worktree, "git", ["rev-parse", "HEAD"], { check: true });
+  assertAncestor(
+    worktree,
+    currentHead,
+    targetHead,
+    `cannot safely fast-forward local ${branch} worktree to release HEAD`,
+  );
+  runTaskCommand(worktree, "git", ["merge", "--ff-only", targetHead]);
+  const synchronizedHead = captureTaskCommand(worktree, "git", ["rev-parse", "HEAD"], {
+    check: true,
+  });
+  if (synchronizedHead !== targetHead) {
+    throw new Error(
+      `local ${branch} worktree resolved to ${synchronizedHead}, expected ${targetHead}`,
+    );
+  }
+  return worktree;
 }
 
 export async function runRelease(
@@ -711,6 +747,13 @@ export async function runRelease(
     );
   }
 
+  const releaseWorktree = synchronizeBranchWorktree(root, branch, head);
+  if (releaseWorktree) {
+    logger.info("synchronized final release commit in the existing release worktree", {
+      branch,
+      releaseWorktree,
+    });
+  }
   runTaskCommand(root, "git", ["push", remote, `HEAD:${branch}`]);
   try {
     pushAnnotatedReleaseTag({

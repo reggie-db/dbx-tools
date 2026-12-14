@@ -783,8 +783,10 @@ validation lanes run concurrently unless
 Run `bun run release` from any branch. When a non-`main` source branch and
 `origin/main` have diverged, the command creates a local merge candidate with
 `origin/main` as the first parent. A conflict-free candidate is validated, then
-the source and release branches advance together; a merge conflict aborts,
-restores the source branch, and leaves both remote refs unchanged. From the
+the source branch, a clean local `main` worktree, and both remote branches
+advance together. A dirty, conflicted, or diverged local `main` worktree stops
+the transaction before remote refs move. A merge conflict restores the source
+branch and also leaves both remote refs unchanged. From the
 validated candidate, the command calls the existing `bump` task, commits the
 generated version changes, pushes `main`, and pushes the matching annotated
 `vX.Y.Z` tag.
@@ -880,6 +882,9 @@ second place for a contributor to run the same operation:
 - `prepack` - standalone-publish safety that compiles one package before packing
   when that package has a compiled publication surface. The workspace release
   driver compiles from the root and publishes with lifecycle scripts disabled.
+  AppKit workspace vendoring also compiles once through the root, then runs every
+  selected native prepack hook before packing; generated hooks reuse the root
+  compile while custom hooks retain their package-owned behavior.
 - `watch` - a single-package `tsc --build -w`, for narrowing a long
   edit/compile loop to one package.
 - `build` / `package` - a complete compile/test/pack lifecycle when invoked in

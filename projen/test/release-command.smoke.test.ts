@@ -71,8 +71,53 @@ describe("direct release tags", () => {
     prepareReleaseBranch({ branch: "main", remote: "origin", root: feature });
 
     assert.equal(git(remote, "rev-parse", "refs/heads/main"), head);
+    assert.equal(git(root, "rev-parse", "HEAD"), head);
     assert.equal(git(feature, "branch", "--show-current"), "feature");
     assert.equal(git(root, "branch", "--show-current"), "main");
+  });
+
+  it("refuses a dirty release worktree before moving remote refs", () => {
+    const { remote, root } = fixture();
+    const feature = join(root, "..", "feature");
+    git(root, "worktree", "add", "-b", "feature", feature);
+    writeFileSync(join(feature, "change.txt"), "change\n");
+    git(feature, "add", ".");
+    git(feature, "commit", "-m", "feature change");
+    const mainHead = git(root, "rev-parse", "HEAD");
+    writeFileSync(join(root, "pending.txt"), "pending\n");
+
+    assert.throws(
+      () => prepareReleaseBranch({ branch: "main", remote: "origin", root: feature }),
+      /cannot synchronize local main worktree .* working tree is not clean/,
+    );
+
+    assert.equal(git(remote, "rev-parse", "refs/heads/main"), mainHead);
+    assert.equal(git(root, "rev-parse", "HEAD"), mainHead);
+    assert.equal(git(root, "ls-remote", "--heads", "origin", "feature"), "");
+    assert.match(git(root, "status", "--short"), /\?\? pending\.txt/);
+  });
+
+  it("refuses a diverged local release branch before moving remote refs", () => {
+    const { remote, root } = fixture();
+    const feature = join(root, "..", "feature");
+    git(root, "worktree", "add", "-b", "feature", feature);
+    writeFileSync(join(feature, "feature.txt"), "feature\n");
+    git(feature, "add", ".");
+    git(feature, "commit", "-m", "feature change");
+    writeFileSync(join(root, "main-only.txt"), "main\n");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "local main change");
+    const mainHead = git(root, "rev-parse", "HEAD");
+    const remoteHead = git(remote, "rev-parse", "refs/heads/main");
+
+    assert.throws(
+      () => prepareReleaseBranch({ branch: "main", remote: "origin", root: feature }),
+      /cannot safely fast-forward local main to feature/,
+    );
+
+    assert.equal(git(root, "rev-parse", "HEAD"), mainHead);
+    assert.equal(git(remote, "rev-parse", "refs/heads/main"), remoteHead);
+    assert.equal(git(root, "ls-remote", "--heads", "origin", "feature"), "");
   });
 
   it("fast-forwards an already-merged source branch to the release branch", () => {
@@ -101,6 +146,7 @@ describe("direct release tags", () => {
       assert.equal(git(remote, "rev-parse", "refs/heads/main"), releaseHead);
       assert.equal(git(feature, "branch", "--show-current"), "feature");
       assert.equal(git(root, "branch", "--show-current"), "main");
+      assert.equal(git(root, "rev-parse", "HEAD"), releaseHead);
     } finally {
       rmSync(join(root, ".."), { recursive: true, force: true });
     }
@@ -683,6 +729,33 @@ describe("direct release tags", () => {
         git(root, "rev-parse", "feature"),
       );
       assert.equal(git(remote, "rev-parse", "refs/heads/main"), git(root, "rev-parse", "HEAD"));
+    } finally {
+      rmSync(join(root, ".."), { recursive: true, force: true });
+    }
+  });
+
+  it("synchronizes a separate main worktree to the final release commit", async () => {
+    const { remote, root } = fixture();
+    const feature = join(root, "..", "feature");
+    try {
+      git(root, "worktree", "add", "-b", "feature", feature);
+      writeFileSync(join(feature, "feature.txt"), "feature\n");
+      assert.equal(
+        await runRelease({
+          root: feature,
+          branch: "main",
+          prefix: "v",
+          remote: "origin",
+          localPublish: false,
+          releaseNotes: false,
+        }),
+        "v1.0.1",
+      );
+      const releaseHead = git(feature, "rev-parse", "HEAD");
+      assert.equal(git(root, "branch", "--show-current"), "main");
+      assert.equal(git(root, "rev-parse", "HEAD"), releaseHead);
+      assert.equal(git(remote, "rev-parse", "refs/heads/main"), releaseHead);
+      assert.equal(git(feature, "branch", "--show-current"), "feature");
     } finally {
       rmSync(join(root, ".."), { recursive: true, force: true });
     }

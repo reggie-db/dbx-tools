@@ -98,7 +98,11 @@
       "description": "Compile before packing the published tarball",
       "steps": [
         {
-          "spawn": "compile"
+          "exec": "[ \"${DBX_TOOLS_WORKSPACE_PREPACK_COMPILED:-0}\" = \"1\" ] || bun run compile",
+          "shell": [
+            "sh",
+            "-c"
+          ]
         }
       ]
     },

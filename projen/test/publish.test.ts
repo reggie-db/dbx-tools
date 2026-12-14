@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { applyExports, DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-js.ts";
+import { WORKSPACE_PREPACK_COMPILED_ENV } from "../src/workspace-prepack.ts";
 
 let outdir: string;
 
@@ -33,6 +34,10 @@ const tsconfig = (dir: string): Record<string, any> =>
 /** A package's `compile` task steps. */
 const compiled = (dir: string): { exec?: string }[] =>
   JSON.parse(readFileSync(join(outdir, dir, ".projen/tasks.json"), "utf8")).tasks.compile.steps;
+
+/** A package's synthesized task definition. */
+const task = (dir: string, name: string): { steps: { exec?: string; spawn?: string }[] } =>
+  JSON.parse(readFileSync(join(outdir, dir, ".projen/tasks.json"), "utf8")).tasks[name];
 
 before(() => {
   process.env.PROJEN_DISABLE_POST = "1"; // no install/barrels during synth
@@ -161,6 +166,16 @@ describe("compiled publish surface", () => {
     // export in publishConfig points at a file that was never written.
     assert.equal(tsconfig("packages/node/thing").compilerOptions.rootDir, ".");
     assert.ok(tsconfig("packages/node/thing").include.includes("index*.ts"));
+  });
+
+  it("reuses a completed root compile from generated prepack tasks", () => {
+    const prepack = task("packages/node/thing", "prepack");
+    assert.equal(prepack.steps.length, 1);
+    assert.equal(
+      prepack.steps[0]?.exec,
+      `[ "\${${WORKSPACE_PREPACK_COMPILED_ENV}:-0}" = "1" ] || bun run compile`,
+    );
+    assert.equal(prepack.steps[0]?.spawn, undefined);
   });
 
   it("lets tsc rewrite the emitted specifiers, with no post-processing step", () => {

@@ -27,9 +27,10 @@
  * UI packages are deliberately excluded (see {@link publishesCompiled}).
  */
 import type { javascript } from "projen";
-import { typescript } from "projen";
+import { TaskShell, typescript } from "projen";
 import { addPackageFiles, applyCompilerOptions, applyIncludes } from "./project-js.ts";
 import { isDBXToolsJavaScriptProject } from "./project-predicate.ts";
+import { workspacePrepackCompileCommand } from "./workspace-prepack.ts";
 
 /** Directory `tsc` emits into, and the root of every published entry point. */
 export const COMPILED_DIR = "lib";
@@ -158,5 +159,7 @@ export function applyCompiledPublish(pkg: javascript.NodeProject): void {
     pkg.addTask("prepack", { description: "Compile before packing the published tarball" });
   }
   const prepack = pkg.tasks.tryFind("prepack")!;
-  if (prepack.steps.length === 0) prepack.spawn(pkg.compileTask);
+  if (prepack.steps.length === 0) {
+    prepack.exec(workspacePrepackCompileCommand(), { shell: TaskShell.sh() });
+  }
 }
