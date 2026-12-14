@@ -15,6 +15,7 @@ import {
   captureServicePrincipalPool,
   lakebaseCredentials,
   prepareLakebaseSchema,
+  requestAuthority,
   requestUserId,
   requestUserEmail,
 } from "@dbx-tools/appkit";
@@ -358,7 +359,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
         origin !== undefined &&
         (typeof origin !== "string" ||
           !URL.canParse(origin) ||
-          new URL(origin).host !== request.headers.host)
+          new URL(origin).host.toLowerCase() !== requestAuthority(request))
       ) {
         response.statusCode = 403;
         response.setHeader("Cache-Control", "no-store");
