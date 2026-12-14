@@ -78,6 +78,70 @@ describe("Databricks OpenCode provider plugin", () => {
     assert.equal(request.headers.get("authorization"), "Bearer secondary");
     await cleanup?.();
   });
+
+  it("keeps configured models and their transport when a discovered model has the same ID", async () => {
+    const original = {
+      ...Model.Info.default(
+        Provider.ID.make("databricks"),
+        Model.ID.make("primary/databricks-gpt-primary"),
+      ),
+      name: "Configured primary",
+      modelID: Model.ID.make("custom-primary"),
+      package: "configured-driver",
+    };
+    const other = {
+      ...Model.Info.default(Provider.ID.make("databricks"), Model.ID.make("configured-only")),
+      name: "Configured only",
+    };
+    const current: Model.Info[] = [original, other];
+    const provider = Provider.Info.empty(Provider.ID.make("databricks"));
+    const hooks = new Map<string, (event: never) => Promise<void>>();
+    createAuthClient.mockImplementation(async ({ profile } = {}) =>
+      auth(profile ?? "", `https://${profile?.toLowerCase()}.invalid`, `Bearer ${profile}`),
+    );
+    createModelClient.mockImplementation(async ({ authClient } = {}) =>
+      modelClient((authClient as AuthClient).profile ?? "default"),
+    );
+    const context = {
+      options: { profiles: ["PRIMARY", "SECONDARY"] },
+      provider: {
+        transform: async (transform: (editor: unknown) => void) => {
+          transform({
+            get: () => ({ provider, models: new Map(current.map((model) => [model.id, model])) }),
+            update: (_: string, mutate: (value: typeof provider) => void) => mutate(provider),
+            models: {
+              set: (_: string, next: Model.Info[]) => current.splice(0, current.length, ...next),
+            },
+          });
+          return registration();
+        },
+      },
+      session: {
+        hook: async (name: string, hook: (event: never) => Promise<void>) => {
+          hooks.set(name, hook);
+          return registration();
+        },
+      },
+    } as unknown as Plugin.Context;
+    const cleanup = await plugin.setup(context);
+    assert.equal(provider.activation, "enabled");
+    assert.equal(current[0], original);
+    assert.equal(current[1], other);
+    assert.deepEqual(current.map(({ id }) => id), [
+      "primary/databricks-gpt-primary",
+      "configured-only",
+      "secondary/databricks-gpt-secondary",
+    ]);
+    const event = {
+      model: { providerID: Provider.ID.make("databricks"), id: original.id },
+      headers: { authorization: "configured" },
+      baseURL: "https://configured.invalid",
+    };
+    await hooks.get("model.request")!(event as never);
+    assert.equal(event.headers.authorization, "configured");
+    assert.equal(event.baseURL, "https://configured.invalid");
+    await cleanup?.();
+  });
 });
 
 function auth(profile: string, host: string, authorization: string): AuthClient {

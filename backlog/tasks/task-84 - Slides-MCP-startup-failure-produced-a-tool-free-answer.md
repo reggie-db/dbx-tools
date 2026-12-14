@@ -1,9 +1,10 @@
 ---
 id: TASK-84
 title: Slides MCP startup failure produced a tool-free answer
-status: In Progress
+status: In Review
 assignee: []
 created_date: '2026-12-11T22:47:01Z'
+updated_date: '2026-12-12T08:11:06Z'
 labels: []
 dependencies: []
 documentation:

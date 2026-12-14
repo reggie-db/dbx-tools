@@ -44,8 +44,15 @@ export function resolveOpenCodeAiDecideConfig(options: unknown): OpenCodeAiDecid
     options && typeof options === "object" && !Array.isArray(options)
       ? (options as z.input<typeof OpenCodeAiDecideConfigSchema>)
       : undefined;
-  return configUtils.resolveOpts(OpenCodeAiDecideConfigSchema, explicit, {
+  const config = configUtils.resolveOpts(OpenCodeAiDecideConfigSchema, explicit, {
     scope: [],
     prefix: undefined,
   });
+  if (!config.profiles?.length) return config;
+  const auth = configUtils.resolveOpts(
+    OpenCodeAiDecideConfigSchema.pick({ host: true, accessToken: true }),
+    explicit,
+    { sources: [] },
+  );
+  return { ...config, host: auth.host, accessToken: auth.accessToken };
 }

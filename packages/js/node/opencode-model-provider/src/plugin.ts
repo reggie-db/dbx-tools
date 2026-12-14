@@ -2,7 +2,7 @@
 
 import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
 import { createModelClient, unifiedResponsesBaseUrl } from "@dbx-tools/model";
-import { Plugin, Provider } from "@opencode/plugin";
+import { Plugin } from "@opencode/plugin";
 
 import {
   profileModelPrefixes,
@@ -11,7 +11,6 @@ import {
 } from "./config.ts";
 import {
   DATABRICKS_PROVIDER_PREFIX,
-  DATABRICKS_RESPONSES_DRIVER,
   databricksProviderModels,
   type DatabricksProviderModel,
 } from "./registry.ts";
@@ -31,6 +30,7 @@ const databricksModelProviderPlugin = Plugin.define({
     const profiles = config.profiles?.length ? [...new Set(config.profiles)] : [""];
     const prefixes = profileModelPrefixes(profiles);
     const runtimes: ProviderRuntime[] = [];
+    const discoveredModels = new Set<string>();
     const clients: Array<{ close(): Promise<void> }> = [];
     const registrations: Array<{ dispose(): Promise<void> }> = [];
 
@@ -76,37 +76,25 @@ const databricksModelProviderPlugin = Plugin.define({
           if (!native) {
             throw new Error("OpenCode did not provide its Databricks provider template.");
           }
-          const providerBase = {
-            ...structuredClone(native.provider),
-            activation: "enabled" as const,
-            package: DATABRICKS_RESPONSES_DRIVER,
-            compatibility: { supportsPromptCacheKey: false },
-            body: undefined,
-            headers: undefined,
-          };
-          const primary = runtimes[0];
-          if (!primary) throw new Error("No Databricks profile runtime is available.");
-          editor.update(DATABRICKS_PROVIDER_PREFIX, (provider) =>
-            Object.assign(provider, providerBase, {
-              id: Provider.ID.make(DATABRICKS_PROVIDER_PREFIX),
-              name: "Databricks",
-              settings: {
-                apiKey: "databricks-authenticated-by-request-hook",
-                baseURL: primary.baseUrl,
-                compaction: { type: "summary" as const },
-                transport: "http" as const,
-              },
-            }),
+          const existing = [...native.models.values()];
+          const reserved = new Set(existing.map(({ id }) => id));
+          const additions = runtimes.flatMap(({ models }) =>
+            models.map(({ info }) => info).filter(({ id }) => !reserved.has(id)),
           );
-          editor.models.set(
-            DATABRICKS_PROVIDER_PREFIX,
-            runtimes.flatMap(({ models }) => models.map(({ info }) => info)),
-          );
+          discoveredModels.clear();
+          for (const model of additions) discoveredModels.add(model.id);
+          editor.update(DATABRICKS_PROVIDER_PREFIX, (provider) => {
+            provider.activation = "enabled";
+          });
+          editor.models.set(DATABRICKS_PROVIDER_PREFIX, [...existing, ...additions]);
         }),
       );
       registrations.push(
         await ctx.session.hook("model.request", async (event) => {
-          if (event.model.providerID !== DATABRICKS_PROVIDER_PREFIX) return;
+          if (
+            event.model.providerID !== DATABRICKS_PROVIDER_PREFIX ||
+            !discoveredModels.has(event.model.id)
+          ) return;
           const runtime = runtimes.find(({ models }) =>
             models.some(({ info }) => info.id === event.model.id),
           );
@@ -121,7 +109,10 @@ const databricksModelProviderPlugin = Plugin.define({
       );
       registrations.push(
         await ctx.session.hook("http.request", async (event) => {
-          if (event.model.providerID !== DATABRICKS_PROVIDER_PREFIX) return;
+          if (
+            event.model.providerID !== DATABRICKS_PROVIDER_PREFIX ||
+            !discoveredModels.has(event.model.id)
+          ) return;
           const runtime = runtimes.find(({ models }) =>
             models.some(({ info }) => info.id === event.model.id),
           );

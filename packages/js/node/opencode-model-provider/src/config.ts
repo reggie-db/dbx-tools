@@ -42,10 +42,19 @@ export function resolveDatabricksProviderConfig(options: unknown): DatabricksPro
     options && typeof options === "object" && !Array.isArray(options)
       ? (options as z.input<typeof DatabricksProviderConfigSchema>)
       : undefined;
-  return configUtils.resolveOpts(DatabricksProviderConfigSchema, explicit, {
+  const config = configUtils.resolveOpts(DatabricksProviderConfigSchema, explicit, {
     scope: [],
     prefix: undefined,
   });
+  if (!config.profiles?.length) return config;
+  // A selected profile supplies its own host and credentials. Ambient values
+  // must not become explicit overrides of a different profile.
+  const auth = configUtils.resolveOpts(
+    DatabricksProviderConfigSchema.pick({ host: true, accessToken: true }),
+    explicit,
+    { sources: [] },
+  );
+  return { ...config, host: auth.host, accessToken: auth.accessToken };
 }
 
 /** Convert a profile name to its public provider suffix. */

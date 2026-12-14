@@ -86,15 +86,30 @@ describe("OpenCode AI Decide plugin", () => {
         ],
       ],
     );
+    models.push(realModel("databricks", "primary/databricks-gpt-added"));
+    models[6] = { ...models[6]!, enabled: false };
+    messages = [user("u1", "Implement this."), user("u2", "Use the new model.")];
+    await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+    assert.deepEqual(
+      selectWithAiDecide.mock.calls[1]?.[0].candidates.map(({ endpoint }) => endpoint.name),
+      [
+        "databricks/primary/databricks-gpt-test",
+        "databricks/primary/databricks-gpt-added",
+      ],
+    );
 
     await hooks.get("http.response")!({
       model: { providerID: "databricks", id: "primary/databricks-gpt-test" },
       response: new Response("limited", { status: 429 }),
     } as never);
-    messages = [user("u1", "Implement this."), user("u2", "Try again.")];
+    messages = [
+      user("u1", "Implement this."),
+      user("u2", "Use the new model."),
+      user("u3", "Try again."),
+    ];
     await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
     assert.equal(
-      selectWithAiDecide.mock.calls[1]?.[0].candidates[0]?.recentActivity?.httpStatusCounts["429"],
+      selectWithAiDecide.mock.calls[2]?.[0].candidates[0]?.recentActivity?.httpStatusCounts["429"],
       1,
     );
     await cleanup?.();

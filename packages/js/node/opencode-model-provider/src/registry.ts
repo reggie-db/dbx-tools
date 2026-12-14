@@ -48,8 +48,10 @@ export function databricksProviderModels(
         compatibility: { supportsPromptCacheKey: false },
         settings: {
           ...(base.settings?.cache ? { cache: base.settings.cache } : {}),
+          apiKey: "databricks-authenticated-by-request-hook",
           baseURL: baseUrl,
           compaction: { type: "summary" },
+          transport: "http",
         },
         body: undefined,
         headers: undefined,

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { profileModelPrefixes, profileSlug } from "../src/config.ts";
+import {
+  profileModelPrefixes,
+  profileSlug,
+  resolveDatabricksProviderConfig,
+} from "../src/config.ts";
 
 describe("Databricks OpenCode provider identities", () => {
   it("uses no prefix for one profile and dash-cased model prefixes for several", () => {
@@ -21,5 +25,23 @@ describe("Databricks OpenCode provider identities", () => {
       () => profileModelPrefixes(["Team Primary", "team-primary"]),
       /both normalize to team-primary/,
     );
+  });
+
+  it("keeps ambient workspace identity out of explicitly selected profiles", () => {
+    const previous = process.env.DATABRICKS_HOST;
+    process.env.DATABRICKS_HOST = "https://unrelated.invalid";
+    try {
+      assert.equal(resolveDatabricksProviderConfig({ profiles: ["E2", "FEVM"] }).host, undefined);
+      assert.equal(
+        resolveDatabricksProviderConfig({
+          profiles: ["E2"],
+          host: "https://explicit.invalid",
+        }).host,
+        "https://explicit.invalid",
+      );
+    } finally {
+      if (previous === undefined) delete process.env.DATABRICKS_HOST;
+      else process.env.DATABRICKS_HOST = previous;
+    }
   });
 });
