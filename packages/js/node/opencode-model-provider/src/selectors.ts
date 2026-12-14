@@ -1,13 +1,12 @@
-/**
- * Public OpenCode selector metadata and shared AI Decide objectives.
- *
- * @module
- */
+/** Shared Databricks AI Decide selector metadata and virtual model helpers. */
 
 import type { AiDecideObjective } from "@dbx-tools/shared-model";
+import { Model, Provider } from "@opencode/plugin";
+
+import { DATABRICKS_PROVIDER_PREFIX } from "./registry.ts";
 
 /** Databricks provider identifier registered with OpenCode. */
-export const CODE_PROVIDER_ID = "databricks";
+export const CODE_PROVIDER_ID = DATABRICKS_PROVIDER_PREFIX;
 
 /** One public virtual selector exposed under the Databricks provider. */
 export interface CodeSelector {
@@ -61,4 +60,21 @@ export const CODE_SELECTORS = [
 /** Resolve a virtual selector by its OpenCode model identifier. */
 export function codeSelector(id: string): CodeSelector | undefined {
   return CODE_SELECTORS.find((selector) => selector.id === id);
+}
+
+/** Shared selector stubs prepended ahead of concrete Databricks models. */
+export function selectorModels(
+  template: Model.Info,
+  limits: Readonly<{ context: number; output: number }>,
+): Model.Info[] {
+  return CODE_SELECTORS.map((selector): Model.Info => ({
+    ...structuredClone(template),
+    id: Model.ID.make(selector.id),
+    modelID: Model.ID.make(selector.id),
+    providerID: Provider.ID.make(CODE_PROVIDER_ID),
+    name: selector.name,
+    variants: [],
+    cost: [],
+    limit: { context: limits.context, output: limits.output },
+  }));
 }

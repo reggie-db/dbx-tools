@@ -11,13 +11,14 @@ import {
   type AiDecideRequest,
 } from "@dbx-tools/model";
 import {
+  CODE_PROVIDER_ID,
+  CODE_SELECTORS,
   databricksProviderModels,
   profileModelPrefixes,
 } from "@dbx-tools/opencode-model-provider/api";
 
 import { resolveOpenCodeAiDecideConfig } from "../src/config.ts";
 import { selectorObjective } from "../src/routing.ts";
-import { CODE_PROVIDER_ID, CODE_SELECTORS } from "../src/selectors.ts";
 
 const cases = [
   { id: "trivial", prompt: "Reply exactly OK. Do not use tools." },

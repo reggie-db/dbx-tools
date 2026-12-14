@@ -100,6 +100,55 @@ describe("Databricks OpenCode provider plugin", () => {
     assert.equal(liveDatabricksRoutingModels(location), undefined);
   });
 
+  it("publishes AI Decide selectors and concrete models in one update after discovery", async () => {
+    const primary = auth("PRIMARY", "https://primary.invalid", "Bearer primary");
+    let discoveryStarted!: () => void;
+    let finishDiscovery!: (models: readonly ServingEndpointSummary[]) => void;
+    const started = new Promise<void>((resolve) => {
+      discoveryStarted = resolve;
+    });
+    const discovered = new Promise<readonly ServingEndpointSummary[]>((resolve) => {
+      finishDiscovery = resolve;
+    });
+    createAuthClient.mockResolvedValue(primary);
+    createModelClient.mockResolvedValue({
+      listModels: () => {
+        discoveryStarted();
+        return discovered;
+      },
+      close: async () => {},
+    } as unknown as ModelClient);
+
+    const models: Model.Info[] = [];
+    let updates = 0;
+    const setup = plugin.setup({
+      location,
+      options: { includeSelectors: true, profiles: ["PRIMARY"] },
+      provider: {
+        transform: async (transform: (editor: unknown) => void) => {
+          updates += 1;
+          transform(providerEditor(models));
+          return registration();
+        },
+      },
+      session: { hook: async () => registration() },
+    } as unknown as Plugin.Context);
+
+    await started;
+    assert.equal(updates, 0);
+    assert.equal(models.length, 0);
+
+    finishDiscovery([endpoint("primary")]);
+    const cleanup = await setup;
+    assert.equal(updates, 1);
+    assert.deepEqual(
+      models.map(({ id }) => id),
+      ["auto", "prophet", "elite", "jackal", "grunt", "databricks-gpt-primary"],
+    );
+    assert.equal(models[0]?.name, "AI Decide - Auto");
+    await cleanup?.();
+  });
+
   it("keeps configured models and their transport when a discovered model has the same ID", async () => {
     const original = {
       ...Model.Info.default(

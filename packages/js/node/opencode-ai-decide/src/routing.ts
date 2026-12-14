@@ -5,13 +5,13 @@
  */
 
 import { isDeepStrictEqual } from "node:util";
+import { codeSelector } from "@dbx-tools/opencode-model-provider/api";
 import { AiDecideObservationSchema, type AiDecideObjective } from "@dbx-tools/shared-model";
 import type { SessionRetry } from "@opencode/plugin/promise/session";
 import { z } from "zod";
 
 import type { AiDecideRoutingMode } from "./config.ts";
 import type { OpenCodeStoredMessage } from "./messages.ts";
-import { codeSelector } from "./selectors.ts";
 
 /** Persisted real-model affinity for one actual OpenCode session. */
 export const CodeAffinitySchema = z

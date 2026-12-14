@@ -16,6 +16,7 @@ import {
   databricksProviderModels,
   type DatabricksProviderModel,
 } from "./registry.ts";
+import { codeSelector, selectorModels } from "./selectors.ts";
 import { validateResponsesRequest } from "./transport.ts";
 
 interface ProviderRuntime {
@@ -77,14 +78,16 @@ const databricksModelProviderPlugin = Plugin.define({
           if (!native) {
             throw new Error("OpenCode did not provide its Databricks provider template.");
           }
-          const existing = [...native.models.values()].map((model) => {
-            // The native catalog owns both modelID and optional mode body fields.
-            // Derive its upstream service from modelID, not the public picker ID.
-            const service = modelServiceName(model.modelID ?? model.id);
-            return service?.startsWith("system.ai.") && service !== model.modelID
-              ? { ...model, modelID: Model.ID.make(service) }
-              : model;
-          });
+          const existing = [...native.models.values()]
+            .filter(({ id }) => !codeSelector(id))
+            .map((model) => {
+              // The native catalog owns both modelID and optional mode body fields.
+              // Derive its upstream service from modelID, not the public picker ID.
+              const service = modelServiceName(model.modelID ?? model.id);
+              return service?.startsWith("system.ai.") && service !== model.modelID
+                ? { ...model, modelID: Model.ID.make(service) }
+                : model;
+            });
           const reserved = new Set(existing.map(({ id }) => id));
           for (const runtime of runtimes) {
             runtime.models = databricksProviderModels(
@@ -108,7 +111,18 @@ const databricksModelProviderPlugin = Plugin.define({
           editor.update(DATABRICKS_PROVIDER_PREFIX, (provider) => {
             provider.activation = "enabled";
           });
-          editor.models.set(DATABRICKS_PROVIDER_PREFIX, [...existing, ...additions]);
+          const combined = [...existing, ...additions];
+          const real = combined.filter(
+            (model) => model.enabled && model.status === "active" && model.capabilities.tools,
+          );
+          const selectors =
+            config.includeSelectors && real.length > 0
+              ? selectorModels(real[0]!, {
+                  context: Math.min(...real.map(({ limit }) => limit.context)),
+                  output: Math.min(...real.map(({ limit }) => limit.output)),
+                })
+              : [];
+          editor.models.set(DATABRICKS_PROVIDER_PREFIX, [...selectors, ...combined]);
         }),
       );
       registrations.push(

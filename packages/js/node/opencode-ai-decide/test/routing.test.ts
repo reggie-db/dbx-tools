@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 
 import { describe, it } from "node:test";
+import { CODE_SELECTORS } from "@dbx-tools/opencode-model-provider/api";
+
 import type { OpenCodeStoredMessage } from "../src/messages.ts";
 import {
   CodeAffinitySchema,
@@ -14,7 +16,6 @@ import {
   selectorObjective,
   type CodeAffinity,
 } from "../src/routing.ts";
-import { CODE_SELECTORS } from "../src/selectors.ts";
 
 const affinity: CodeAffinity = {
   selector: "auto",

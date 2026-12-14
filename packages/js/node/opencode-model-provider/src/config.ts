@@ -19,6 +19,12 @@ export const DatabricksProviderConfigSchema = DatabricksAuthOptionsSchema.pick({
       .optional()
       .meta({ env: "DATABRICKS_PROFILES" })
       .describe("Databricks CLI profiles exposed as profile-scoped Databricks models."),
+    includeSelectors: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Expose AI Decide selector models ahead of concrete Databricks models. Enable this only when the AI Decide plugin is installed alongside the provider.",
+      ),
     responsesBaseUrl: z
       .string()
       .trim()

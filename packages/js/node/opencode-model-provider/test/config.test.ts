@@ -8,6 +8,14 @@ import {
 } from "../src/config.ts";
 
 describe("Databricks OpenCode provider identities", () => {
+  it("does not expose AI Decide selectors unless explicitly enabled", () => {
+    assert.equal(resolveDatabricksProviderConfig({}).includeSelectors, false);
+    assert.equal(
+      resolveDatabricksProviderConfig({ includeSelectors: true }).includeSelectors,
+      true,
+    );
+  });
+
   it("uses no prefix for one profile and dash-cased model prefixes for several", () => {
     assert.equal(profileModelPrefixes(["E2-DOGFOOD"]).get("E2-DOGFOOD"), "");
     assert.deepEqual(

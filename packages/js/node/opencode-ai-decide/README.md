@@ -8,7 +8,14 @@ Databricks models already registered in OpenCode.
 
 ```json
 {
-  "plugins": ["@dbx-tools/opencode-model-provider", "@dbx-tools/opencode-ai-decide"]
+  "plugins": [
+    {
+      "package": "@dbx-tools/opencode-model-provider",
+      "options": { "includeSelectors": true }
+    },
+    "@dbx-tools/opencode-ai-decide"
+  ],
+  "model": "databricks/auto"
 }
 ```
 
@@ -22,6 +29,13 @@ names. Explicit caller-supplied classes remain supported by the shared selector.
 Each rung selects its representative from current quality profiles, rankings,
 task benchmarks, release and update dates, latency, throughput, and price. There
 are no fixed model names, version floors, or publisher lists.
+
+`includeSelectors` makes the provider publish the selectors and concrete models
+in one registry update after discovery completes. This avoids a client observing
+only a concrete model while the AI Decide plugin is still loading. The AI Decide
+plugin keeps an idempotent selector transform for direct installations that do
+not use `dbx opencode`; both transforms use the provider-owned selector
+definitions.
 
 The menu starts with one objective-ranked representative per family, class,
 and transport, then adds useful quality, speed, price, freshness, and context

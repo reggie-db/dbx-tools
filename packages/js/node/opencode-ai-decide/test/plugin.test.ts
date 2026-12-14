@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import * as authModule from "@dbx-tools/auth";
 import * as modelModule from "@dbx-tools/model";
 import {
+  CODE_SELECTORS,
   DATABRICKS_RESPONSES_DRIVER,
   registerLiveDatabricksRoutingModels,
+  selectorModels,
 } from "@dbx-tools/opencode-model-provider/api";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Provider } from "@opencode/plugin";
@@ -173,6 +175,21 @@ describe("OpenCode AI Decide plugin", () => {
     );
     await cleanup?.();
     live.dispose();
+  });
+
+  it("keeps the provider's ready selector registry without publishing it again", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    const concrete = realModel("databricks", "databricks-gpt-test");
+    const models = [...selectorModels(concrete, { context: 128_000, output: 16_000 }), concrete];
+    const { cleanup, modelUpdates } = await setupPlugin(models, () => [
+      user("u1", "Implement this."),
+    ]);
+    assert.equal(modelUpdates, 0);
+    assert.deepEqual(
+      models.slice(0, CODE_SELECTORS.length).map(({ id }) => id),
+      CODE_SELECTORS.map(({ id }) => id),
+    );
+    await cleanup?.();
   });
 
   it("fails over when Databricks reports a model-specific zero-rate-limit 403", async () => {
@@ -397,12 +414,17 @@ async function setupPlugin(
   const storage = new Map<string, unknown>();
   const updates: Array<Record<string, unknown>> = [];
   const synthetic: Array<Record<string, unknown>> = [];
+  let modelUpdates = 0;
   const context = {
     location,
     options,
     provider: {
       transform: async (transform: (editor: unknown) => void) => {
-        transform(providerEditor(models));
+        transform(
+          providerEditor(models, () => {
+            modelUpdates += 1;
+          }),
+        );
         return registration();
       },
     },
@@ -425,7 +447,7 @@ async function setupPlugin(
     },
   } as unknown as Plugin.Context;
   const cleanup = await plugin.setup(context);
-  return { hooks, updates, synthetic, cleanup };
+  return { hooks, updates, synthetic, cleanup, modelUpdates };
 }
 
 function selectFirstCandidate() {
@@ -498,7 +520,7 @@ function discoveredEndpoint(id: string, releaseDate: string): ServingEndpointSum
   };
 }
 
-function providerEditor(models: Model.Info[]) {
+function providerEditor(models: Model.Info[], onSet: () => void) {
   return {
     get: (id: string) =>
       id === "databricks"
@@ -511,7 +533,10 @@ function providerEditor(models: Model.Info[]) {
           }
         : undefined,
     models: {
-      set: (_providerID: string, next: Model.Info[]) => models.splice(0, models.length, ...next),
+      set: (_providerID: string, next: Model.Info[]) => {
+        onSet();
+        models.splice(0, models.length, ...next);
+      },
     },
   };
 }
