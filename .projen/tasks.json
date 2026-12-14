@@ -1778,6 +1778,19 @@
         }
       ]
     },
+    "release:verify-publications": {
+      "name": "release:verify-publications",
+      "description": "Verify exact release artifacts against public registries on demand",
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "node_modules/@dbx-tools/projen/tasks/verify-publications.ts"
+          ],
+          "receiveArgs": true
+        }
+      ]
+    },
     "shared-core:usage": {
       "name": "shared-core:usage",
       "description": "Report shared-core runtime export usage by caller kind",

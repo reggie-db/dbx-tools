@@ -1,11 +1,11 @@
 ---
 id: TASK-99
 title: Restore deployed Mastra chat routes
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-13T22:08:35Z'
-updated_date: '2026-12-13T23:13:45Z'
+updated_date: '2026-12-13T23:49:40Z'
 labels:
   - appkit
   - mastra
@@ -24,28 +24,28 @@ The deployed demo starts and registers Mastra agents, but its setup:complete lif
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Published and vendored @dbx-tools/appkit-mastra installations include the server adapter required to mount chat and memory routes
-- [ ] #2 Package policy tests distinguish the required Express adapter from optional feature runtimes
+- [x] #1 Published and vendored @dbx-tools/appkit-mastra installations include the server adapter required to mount chat and memory routes
+- [x] #2 Package policy tests distinguish the required Express adapter from optional feature runtimes
 - [x] #3 The deployed demo accepts a support chat request without returning Cannot POST or a route-level 404
 - [x] #4 Live deployment logs show Mastra setup completes without a missing @mastra/express error
+- [x] #5 Generated GitHub release workflows do not wait for public registry propagation after successful publication
+- [x] #6 An explicit local task can verify exact npm and PyPI release artifacts against public registries
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. Move @mastra/express from optional peer ownership to the appkit-mastra runtime dependency list in Projen.
-2. Update package policy coverage and add an isolated-package regression that verifies the runtime adapter is installed.
-3. Synthesize once, refresh and verify the Bun lockfile, then run focused AppKit-Mastra and demo deploy checks.
-4. Commit and push main, redeploy the demo, verify chat and memory routes live, and record deployment evidence.
-
-5. Replace the hanging setup-uv action with an exact uv installation through the already-owned setup-python runtime, synthesize and test the generated workflows, then retry as the next release without repeating full validation.
+1. Remove the public-registry propagation verifier job and all dependency wiring from generated GitHub release workflows.
+2. Expose the existing exact-artifact verifier as a local release:verify-publications task that accepts explicit version and artifact directories.
+3. Update release tests and Projen guidance to make registry verification opt-in and local.
+4. Synthesize once, run focused workflow and verifier tests, then finalize, commit, and push main.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -66,4 +66,16 @@ Live deployment evidence (2026-12-13): deployment 01f1f748791b1864becc8126a6619e
 Public release workflow attempts 1 and 2 both stalled in the setup-uv action before workspace validation. GitHub Actions reported operational, and the second fresh hosted runner reproduced the same stall. This release-mechanics blocker is being fixed in the Projen workflow owner before a no-validation retry, as allowed after the full local validation already passed.
 
 Release workflow recovery fix: replaced the floating `astral-sh/setup-uv@v7` action with an exact `uv==0.11.28` installation through the setup-python interpreter already owned by each job. Updated setup-step deduplication so named command steps are preserved, regenerated workflows and exports once, and validated the exact pip command against the configured corporate registry. Focused verification passed: project-py smoke 6/6, release tests 13/13, Projen TypeScript compile, format:check, synthesis freshness, and git diff --check.
+
+Final release and deployment evidence (2026-12-13): v0.11.64 was committed as 14dd49ee472638decf5984e3b330188925eef44e and GitHub Actions run 49177659463 completed the validation, npm publication, PyPI publication, documentation, and demo deployment stages. npm accepted all artifacts with provenance; @dbx-tools/fs, @dbx-tools/opencode-model-provider, and @dbx-tools/path exceeded the former 20-minute public-registry visibility deadline. The shared registry-propagation wait is now 30 minutes and the generated verification job deadline is 35 minutes. Deployment 01f1f74b690310458fd5294c8230547d reached RUNNING/ACTIVE on v0.11.64. Fresh authenticated verification returned HTTP 200 for memory routes and POST /api/mastra/chat/support, which rendered the exact response release-route-v0.11.64-ok with no page errors. Focused timeout validation passed: release and publication verification tests 16/16, format:check, synthesis freshness, and git diff --check.
+
+Scope correction from the user: public-registry propagation must not consume GitHub Actions runtime. The exact-artifact verifier remains useful only as an explicit local command.
+
+Final release-workflow correction (2026-12-13): removed the verify-publications job from generated GitHub Actions workflows, including checkout, dependency installation, artifact downloads, and registry polling. Added the generated local release:verify-publications task, which forwards explicit version and npm/PyPI artifact directories to the existing exact-artifact verifier. Updated Projen release guidance to state that GitHub stops after successful publication and that public propagation verification is opt-in locally. Validation passed: 22 focused release, Python-workspace, and publication-verifier tests; @dbx-tools/projen TypeScript compile; generated task help; format:check; docs:link-check across 263 generated Markdown pages; and git diff --check.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Restored deployed Mastra chat and memory routes by making @mastra/express a required runtime dependency of @dbx-tools/appkit-mastra and covering isolated packaged installs. Replaced the stalled uv setup action, released and deployed v0.11.64, and verified authenticated memory and support-chat routes live. GitHub Actions now stops after successful publication instead of waiting for registry propagation; exact npm and PyPI artifact verification remains available through the explicit local release:verify-publications task.
+<!-- SECTION:FINAL_SUMMARY:END -->
