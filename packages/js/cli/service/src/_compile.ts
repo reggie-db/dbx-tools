@@ -7,6 +7,13 @@ import { log } from "@dbx-tools/shared-core";
 
 const logger = log.logger("cli:service");
 
+/**
+ * Optional native addons that dependencies load behind a guarded dynamic import. Bun cannot
+ * bundle an addon whose `.node` binary was never built, and each importer falls back when the
+ * package is absent, so these stay out of the compiled executable.
+ */
+export const OPTIONAL_NATIVE_PACKAGES: readonly string[] = ["fs-ext"];
+
 /** Compile an entrypoint while containing Bun's intermediate executables. */
 export async function compileWithBun(
   bunExecutable: string,
@@ -35,7 +42,10 @@ export async function compileWithBun(
         "--compile-autoload-package-json",
         "--outfile",
         absoluteOutput,
-        ...external.flatMap((dependency) => ["--external", dependency]),
+        ...[...new Set([...external, ...OPTIONAL_NATIVE_PACKAGES])].flatMap((dependency) => [
+          "--external",
+          dependency,
+        ]),
         ...Object.entries(define).flatMap(([key, value]) => ["--define", `${key}=${value}`]),
       ],
       {

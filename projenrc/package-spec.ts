@@ -21,7 +21,7 @@ export interface PackageSpec {
   readonly deps?: readonly string[];
   /** Workspace development dependencies by logical identifier. */
   readonly devWorkspaceDeps?: readonly string[];
-  /** Catalog development dependencies by package name. */
+  /** Catalog development dependencies by package name, overriding optional-peer defaults. */
   readonly devCatalogDeps?: readonly string[];
   /** Explicit development dependency specifications. */
   readonly devDeps?: readonly string[];
@@ -105,11 +105,6 @@ export function applyPackageSpecs(
           ...(spec.catalogDeps ?? []).map(catalogDependency),
           ...(spec.deps ?? []),
         );
-        member.addDevDeps(
-          ...(spec.devWorkspaceDeps ?? []).map(workspaceDependency),
-          ...(spec.devCatalogDeps ?? []).map(catalogDependency),
-          ...(spec.devDeps ?? []),
-        );
         for (const peer of spec.optionalCatalogPeers ?? []) {
           projectJs.addOptionalPeer(member, catalogDependency(peer));
         }
@@ -117,6 +112,11 @@ export function applyPackageSpecs(
           projectJs.addOptionalPeer(member, workspaceDependency(peer));
         }
         for (const peer of spec.optionalPeers ?? []) projectJs.addOptionalPeer(member, peer);
+        member.addDevDeps(
+          ...(spec.devWorkspaceDeps ?? []).map(workspaceDependency),
+          ...(spec.devCatalogDeps ?? []).map(catalogDependency),
+          ...(spec.devDeps ?? []),
+        );
         for (const include of spec.includes ?? []) projectJs.applyIncludes(member, include);
         for (const directory of spec.packageFiles ?? []) {
           projectJs.addPackageFiles(member, directory);

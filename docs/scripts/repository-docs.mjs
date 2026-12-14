@@ -18,6 +18,9 @@ export function walk(dir, files = [], skip = []) {
   const skipped = new Set(["node_modules", ".git", ...skip]);
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (skipped.has(entry.name)) continue;
+    // Hidden trees (`.tmp`, `.cache`) hold staged build copies, never authored
+    // package sources, so discovery must not treat them as workspace packages.
+    if (entry.isDirectory() && entry.name.startsWith(".")) continue;
     const target = path.join(dir, entry.name);
     if (entry.isDirectory()) walk(target, files, skip);
     else files.push(target);

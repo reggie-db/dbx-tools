@@ -156,16 +156,16 @@ Lakebase-backed storage is required to persist and resume a suspended run.
 
 ## Choose the next capability
 
-- Add [per-user Lakebox workloads](lakebox.md) when commands need a persistent
-  Linux home, installed software, or long-running services.
-- Add [memory, search, and approved actions](memory-search-and-actions.md) when
-  the agent needs durable recall, governed discovery, or approval-gated
-  communication.
-- Add the [model gateway](model-gateway.md) when OpenAI-compatible, Anthropic,
-  embedding, or Codex clients must use Databricks-hosted models.
 - Use the full
   [AppKit-Mastra guide](appkit-mastra.md) for workflows, MCP exposure, remote
   skills, workspace sandboxes, observability, and route-level configuration.
+- Add the [model gateway](model-gateway.md) when OpenAI-compatible, Anthropic,
+  embedding, or Codex clients must use Databricks-hosted models.
+- Add [memory, search, and approved actions](memory-search-and-actions.md) when
+  the agent needs durable recall, governed discovery, or approval-gated
+  communication.
+- Add [per-user Lakebox workloads](lakebox.md) when commands need a persistent
+  Linux home, installed software, or long-running services.
 
 ## <a id="additional-resources"></a> Additional resources
 

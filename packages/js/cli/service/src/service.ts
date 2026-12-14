@@ -208,7 +208,18 @@ export class CliService {
         throw new Error("Saved install receipt does not belong to this service");
       }
       const owner = resolveServicePackage(this.definition.packageName);
-      const definition = rebaseServiceDefinition(installation, owner);
+      const rebased = rebaseServiceDefinition(installation, owner);
+      // The auth preflight entrypoint belongs to this library, not the owning package, so a
+      // saved path goes stale when the library moves it. Keep the saved arguments and take the
+      // entrypoint from the current definition.
+      const currentAuth = this.definition.authCommand;
+      const definition =
+        rebased.authCommand && currentAuth?.entrypoint
+          ? {
+              ...rebased,
+              authCommand: { ...rebased.authCommand, entrypoint: currentAuth.entrypoint },
+            }
+          : rebased;
       await this.installLocked(paths, { ...installation.options, ...overrides }, definition);
     });
   }

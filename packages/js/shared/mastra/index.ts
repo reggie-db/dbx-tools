@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-mastra";
-export const PACKAGE_VERSION = "0.11.67";
+export const PACKAGE_VERSION = "0.11.68";
 export * as approval from "./src/approval.ts";
 export * as feedback from "./src/feedback.ts";
 export * as genieVisualization from "./src/genie-visualization.ts";

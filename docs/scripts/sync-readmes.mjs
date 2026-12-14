@@ -14,7 +14,7 @@ import {
   withBasePath,
   yamlString,
 } from "./repository-docs.mjs";
-import { docsSiteConfig } from "./site-config.mjs";
+import { docsSiteConfig, GUIDE_ORDER } from "./site-config.mjs";
 
 const root = process.cwd();
 const sourceRoot = path.join(root, ".docs-build", "site");
@@ -51,16 +51,6 @@ const write = (p, text) => {
   mkdir(path.dirname(p));
   fs.writeFileSync(p, text);
 };
-
-const GUIDE_ORDER = [
-  "get-started-appkit",
-  "agents-and-genie",
-  "lakebox",
-  "model-gateway",
-  "memory-search-and-actions",
-  "data-and-files",
-  "cli-and-local-services",
-];
 
 /**
  * Hand-written task guides that live in `docs/*.md` (not package
