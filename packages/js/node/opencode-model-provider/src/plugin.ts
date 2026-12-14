@@ -94,8 +94,9 @@ const databricksModelProviderPlugin = Plugin.define({
           if (
             event.model.providerID !== DATABRICKS_PROVIDER_PREFIX ||
             !discoveredModels.has(event.model.id)
-          )
+          ) {
             return;
+          }
           const runtime = runtimes.find(({ models }) =>
             models.some(({ info }) => info.id === event.model.id),
           );
@@ -113,8 +114,9 @@ const databricksModelProviderPlugin = Plugin.define({
           if (
             event.model.providerID !== DATABRICKS_PROVIDER_PREFIX ||
             !discoveredModels.has(event.model.id)
-          )
+          ) {
             return;
+          }
           const runtime = runtimes.find(({ models }) =>
             models.some(({ info }) => info.id === event.model.id),
           );
