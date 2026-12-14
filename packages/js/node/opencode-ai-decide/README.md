@@ -43,11 +43,12 @@ final task-aware decision:
 AI Decide receives the current request, the cross-family ladder, model
 capabilities and limits, catalog scores, and recent runtime health. It resolves
 the chosen native provider/model reference before inference. Routing defaults to
-one decision per user turn. Each new decision publishes a native durable
-OpenCode session metadata event under `dbx-tools.ai-decide.selection`. Its
-structured payload includes readable text, the requested selector, the concrete
-model, the user-turn ID, and the routing observation without affecting
-inference.
+one decision per user turn. Each new decision publishes the structured selection
+record under `dbx-tools.ai-decide.selection` in session metadata and also adds a
+non-resuming synthetic session event with the same readable text so Paseo can
+show the concrete per-turn model choice in the timeline. The shared payload
+includes the requested selector, the concrete model, the user-turn ID, and the
+routing observation.
 
 When a model returns an availability failure, automatic routing temporarily
 excludes that exact configured model identity within the running process. Other models and profile-scoped
@@ -61,8 +62,14 @@ Fallback stops when no eligible candidate remains. It also respects the host's
 retry budget: OpenCode 2.4.5 permits at most ten retries per step, even when the
 catalog has more candidates. This plugin does not patch that framework limit.
 It does not switch after the failed attempt has published assistant content
-or tool calls. Authentication, request-validation, content-policy errors, and
-user cancellation remain visible instead of triggering model substitution.
+or tool calls. Genuine authentication, request-validation, content-policy
+errors, and user cancellation remain visible instead of triggering model
+substitution. A Databricks per-endpoint `403` that says the endpoint's rate
+limit is `0` is treated as model availability, not a credential failure, so
+routing can cool down that exact model identity and retry another candidate.
+Schemas that still reach a Claude request with a top-level `oneOf`, `allOf`, or
+`anyOf` are also treated as model-specific incompatibilities so routing can fail
+over when normalization was not possible.
 
 These are overlapping task-aware groups, not fixed model buckets. A model
 generation number is not a quality score. Missing evidence remains unknown,

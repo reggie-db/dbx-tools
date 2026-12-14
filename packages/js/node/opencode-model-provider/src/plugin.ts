@@ -147,8 +147,16 @@ const databricksModelProviderPlugin = Plugin.define({
           if (!model) {
             throw new Error("Databricks outbound model is outside the provider registry.");
           }
-          await validateResponsesRequest(event.request, runtime.baseUrl, model.service);
-          replaceRequestAuth(event.request.headers, await runtime.auth.headers({ login: false }));
+          const validated = await validateResponsesRequest(
+            event.request,
+            runtime.baseUrl,
+            model.service,
+          );
+          if (validated.request !== event.request) event.request = validated.request;
+          replaceRequestAuth(
+            validated.request.headers,
+            await runtime.auth.headers({ login: false }),
+          );
         }),
       );
     } catch (error) {

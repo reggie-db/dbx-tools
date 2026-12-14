@@ -59,7 +59,7 @@ describe("OpenCode AI Decide plugin", () => {
         ]),
     );
     let messages = [user("u1", "Implement this.")];
-    const { hooks, updates, cleanup } = await setupPlugin(models, () => messages, {
+    const { hooks, updates, synthetic, cleanup } = await setupPlugin(models, () => messages, {
       profiles: ["PRIMARY", "SECONDARY"],
       maxCandidates: 30,
     });
@@ -72,32 +72,39 @@ describe("OpenCode AI Decide plugin", () => {
     await hooks.get("experimental.model.resolve")!(first as never);
     assert.equal(first.model.providerID, "databricks");
     assert.equal(first.model.id, "primary/databricks-gpt-test");
+    const selectionRecord = {
+      kind: "ai-decide.model-selected",
+      text: "AI Decide - Auto selected primary/databricks-gpt-test.",
+      selector: {
+        id: "auto",
+        name: "AI Decide - Auto",
+        objective: "automatic",
+      },
+      turn: "u1",
+      model: {
+        providerID: "databricks",
+        id: "primary/databricks-gpt-test",
+        name: "primary/databricks-gpt-test",
+      },
+      observation: {
+        selectedModel: "databricks/primary/databricks-gpt-test",
+        objective: "automatic",
+        route: DATABRICKS_RESPONSES_DRIVER,
+        preparationMs: 1,
+        routerMs: 1,
+      },
+    };
     assert.deepEqual(updates[0], {
       sessionID: "session",
-      metadata: {
-        [CODE_SELECTION_METADATA_KEY]: {
-          kind: "ai-decide.model-selected",
-          text: "AI Decide - Auto selected primary/databricks-gpt-test.",
-          selector: {
-            id: "auto",
-            name: "AI Decide - Auto",
-            objective: "automatic",
-          },
-          turn: "u1",
-          model: {
-            providerID: "databricks",
-            id: "primary/databricks-gpt-test",
-            name: "primary/databricks-gpt-test",
-          },
-          observation: {
-            selectedModel: "databricks/primary/databricks-gpt-test",
-            objective: "automatic",
-            route: DATABRICKS_RESPONSES_DRIVER,
-            preparationMs: 1,
-            routerMs: 1,
-          },
-        },
-      },
+      metadata: { [CODE_SELECTION_METADATA_KEY]: selectionRecord },
+    });
+    assert.deepEqual(synthetic[0], {
+      sessionID: "session",
+      text: selectionRecord.text,
+      description: "AI Decide model selection.",
+      metadata: { [CODE_SELECTION_METADATA_KEY]: selectionRecord },
+      delivery: "queue",
+      resume: false,
     });
     assert.deepEqual(
       selectWithAiDecide.mock.calls[0]?.[0].candidates.map(({ endpoint, route }) => [
@@ -166,6 +173,38 @@ describe("OpenCode AI Decide plugin", () => {
     );
     await cleanup?.();
     live.dispose();
+  });
+
+  it("fails over when Databricks reports a model-specific zero-rate-limit 403", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const { hooks, cleanup } = await setupPlugin(
+      [realModel("databricks", "primary/model-a"), realModel("databricks", "secondary/model-b")],
+      () => [user("u1", "Test.")],
+      { failureCooldownMs: 100 },
+    );
+    try {
+      const first = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(first as never);
+      assert.equal(first.model.id, "primary/model-a");
+      const retry = {
+        sessionID: first.sessionID,
+        model: first.model,
+        error: {
+          type: "provider.auth",
+          status: 403,
+          message: "Endpoint system.ai.claude-haiku-5-5 has a rate limit set to 0.",
+        },
+        decision: { retry: false },
+      };
+      await hooks.get("retry")!(retry as never);
+      assert.deepEqual(retry.decision, { retry: true, delay: 0 });
+      const second = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(second as never);
+      assert.equal(second.model.id, "secondary/model-b");
+    } finally {
+      await cleanup?.();
+    }
   });
 
   it("skips failed models on the same turn, honors Retry-After, and stops on exhaustion", async () => {
@@ -282,6 +321,7 @@ describe("OpenCode AI Decide plugin", () => {
       for (const error of [
         { type: "provider.invalid-request", status: 400, message: "Invalid schema." },
         { type: "provider.auth", status: 401, message: "Sign in." },
+        { type: "provider.auth", status: 403, message: "Unauthorized." },
         { type: "aborted", message: "Cancelled." },
       ]) {
         const decision = { retry: false };
@@ -356,6 +396,7 @@ async function setupPlugin(
   const hooks = new Map<string, (event: never) => Promise<void>>();
   const storage = new Map<string, unknown>();
   const updates: Array<Record<string, unknown>> = [];
+  const synthetic: Array<Record<string, unknown>> = [];
   const context = {
     location,
     options,
@@ -373,6 +414,10 @@ async function setupPlugin(
         return registration();
       },
       update: async (input: Record<string, unknown>) => void updates.push(input),
+      synthetic: async (input: Record<string, unknown>) => {
+        synthetic.push(input);
+        return {} as never;
+      },
     },
     storage: {
       get: async (key: string) => storage.get(key),
@@ -380,7 +425,7 @@ async function setupPlugin(
     },
   } as unknown as Plugin.Context;
   const cleanup = await plugin.setup(context);
-  return { hooks, updates, cleanup };
+  return { hooks, updates, synthetic, cleanup };
 }
 
 function selectFirstCandidate() {

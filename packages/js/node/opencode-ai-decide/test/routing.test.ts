@@ -53,6 +53,21 @@ describe("OpenCode routing affinity", () => {
       assert.equal(isAvailabilityFailure({ type, message: "Unavailable." }), true);
     }
     for (const error of [
+      {
+        type: "provider.auth",
+        status: 403,
+        message: "Endpoint system.ai.claude-haiku-5-5 has a rate limit set to 0.",
+      },
+      {
+        type: "provider.invalid-request",
+        status: 400,
+        message:
+          "tools.34.custom.input_schema: input_schema does not support oneOf, allOf, or anyOf at the top level",
+      },
+    ]) {
+      assert.equal(isAvailabilityFailure(error), true);
+    }
+    for (const error of [
       { type: "provider.invalid-request", status: 400, message: "Invalid tools." },
       { type: "provider.auth", status: 403, message: "Unauthorized." },
       { type: "provider.auth", status: 503, message: "Authentication unavailable." },
