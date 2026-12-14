@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T20:43:49Z'
+updated_date: '2026-12-14T20:57:06Z'
 labels:
   - opencode
 dependencies: []
@@ -34,6 +34,8 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 - [x] #8 Prophet is not limited to the first eight OpenCode registry entries and its live decision menu includes current frontier representatives such as GPT-5.6 or GPT-6 when the catalog reports them eligible.
 - [x] #9 All five selectors build larger candidate groups from the available catalog and native OpenCode registry, allowing Claude, Grok, Gemini, and open-source families when their configured transport and runtime capabilities are eligible, without publisher, family, model-name, or version allowlists.
 - [x] #10 Transport grouping uses registered OpenCode driver/settings and candidate limits are configurable; Unified Responses discovery uses active tool/text capabilities and service identity, fills missing limits only from exact native matches, and preserves existing configured transports without requiring native Responses or apply_patch flags.
+- [ ] #11 Observed model availability failures temporarily exclude only the failed configured model/route for a configurable cooldown and AI Decide transparently retries remaining eligible candidates until exhausted, without hard-coded model exclusions or retrying after streamed output or tool side effects.
+- [ ] #12 Plain dbx opencode preserves existing global plugin options; explicit profile and config-file flags override only their owned options.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -66,6 +68,8 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 12. Add deterministic multi-family regressions and repeat live two-profile validation for all five selectors, including Claude, Grok, Gemini, and open-source models when the active registry exposes compatible transports.
 
 13. Integrate the completed OpenCode implementation with current main and the user-authorized dirty main-checkout documentation changes; audit completed Backlog branches, run the native full-validation release transaction with authored notes, and verify tag, main, publication, and workflow status. Keep the separately reproduced E2 GLM serving limitation open.
+
+15. Preserve each installed global plugin option bag when a plain dbx opencode launch omits profile/config-file flags; explicit options override only their owned fields. 16. Reuse existing model health/fallback owners and native OpenCode retry hooks to mark observed availability failures with a configurable cooldown, exclude those exact route/model identities from subsequent selection, and silently retry remaining eligible configured models until exhausted. Bound replay to failures before visible output or tool side effects, preserve fixed-model behavior and cancellation, and test expiry, success recovery, scope isolation, and exhaustion deterministically.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -124,6 +128,8 @@ Release integration checkpoint: the first native release attempt stopped before 
 The first full release validation stopped before versioning or publication on two integration omissions: the Mastra economy-objective test decoded the previous choice.model wire description instead of the shared candidate key, and the generated reuse package catalog had the old selector description. Updated only that consumer test to parse AiDecideRequestSchema, derive AI_DECIDE_PATH from its owner, and resolve the candidate key; regenerated the package catalog through its native generator. All 18 Mastra model tests, focused ESLint, formatting, and the complete documentation/267-page link gate pass. Saved and pushed these fixes as 740536116. A direct package-wide Mastra test tsconfig invocation also exposes pre-existing cross-package fixture rootDir and ES2023 findLast configuration errors in unchanged tests; no unrelated configuration repair is included. Full default release validation will be rerun; --no-validation is not appropriate because the preceding full suite did not pass.
 
 The changed Mastra model test also passes a focused inherited-config TypeScript check using the existing package test settings, repository-wide rootDir for its existing cross-package fixture import, explicit installed type roots, and only model.test.ts as the test entry. No runtime or schema implementation was changed by the validation repair.
+
+December 14, 2026 release 0.11.69 completed with the normal full validation suite. Native release committed/tagged 826dfc6c5fd52899865bc0a43d57a8562003916b; main and the peeled v0.11.69 tag match. Local npm publisher completed all 55 packages and local Python publication succeeded. GitHub Actions run 49389050083 completed successfully, including npm and both Python publications and documentation deployment. Configured registry read-back reports 0.11.69 for the CLI, OpenCode launcher, model-provider, and AI Decide packages, with exact lockstep plugin dependencies. The user then globally upgraded: the configured nested plugins and launcher are all 0.11.69. Read-only native session inspection of ses_d89ab089fffeEstlZc3pv2Jq1C confirms durable Auto selection metadata for GLM 5.3 Flash, native E2 Responses transport, and upstream HTTP 500 Could not route request. This is not an old plugin installation. A bare dbx opencode invocation also dropped the previously saved explicit profile options; preservation requires a regression fix. No daemon restart or global configuration write was performed by the agent during this release continuation.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
