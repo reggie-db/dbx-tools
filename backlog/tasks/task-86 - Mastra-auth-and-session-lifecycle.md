@@ -4,7 +4,7 @@ title: Mastra auth and session lifecycle
 status: In Progress
 assignee: []
 created_date: '2026-12-11T22:47:02Z'
-updated_date: '2026-12-14T21:53:57Z'
+updated_date: '2026-12-14T22:05:26Z'
 labels: []
 dependencies: []
 documentation:
@@ -25,4 +25,6 @@ Supporting documents retain the original scope, decisions, evidence, and dates. 
 
 <!-- SECTION:NOTES:BEGIN -->
 Progress note: Phase 0 and deployed demo thread-loading issues resolved; targeted fixes identified in doc-71 (single RequestContext user source, resolver memoization, per-tool auth policies) remain active. Task remains In Progress.
+
+Progress note: Identity and server context tests pass (18/18). Phase 1 correctness (model SP fallback rules, Genie auth check, token payload logging) and Phase 2 memoization remain tracked in doc-71.
 <!-- SECTION:NOTES:END -->
