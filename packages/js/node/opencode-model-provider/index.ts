@@ -12,7 +12,7 @@ export * as registry from "./src/registry.ts";
 export * as transport from "./src/transport.ts";
 export { DatabricksProviderConfigSchema, resolveDatabricksProviderConfig, profileSlug, profileModelPrefixes, workspaceApiUrl } from "./src/config.ts";
 export type { DatabricksProviderConfig } from "./src/config.ts";
-export { registerLiveDatabricksRoutingModels, liveDatabricksRoutingModelIDs } from "./src/live-models.ts";
+export { registerLiveDatabricksRoutingModels, liveDatabricksRoutingModels } from "./src/live-models.ts";
 export type { LiveDatabricksRoutingRegistration } from "./src/live-models.ts";
 export { DATABRICKS_PROVIDER_PREFIX, DATABRICKS_RESPONSES_DRIVER, databricksProviderModels } from "./src/registry.ts";
 export type { DatabricksProviderModel } from "./src/registry.ts";

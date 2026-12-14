@@ -196,10 +196,22 @@ and validates choice and score responses through `experimental_decide`. The
 selector sets `maxRetries: 0`, enforces the documented combined 32 KiB UTF-8
 budget, and makes one physical router call.
 
-The selector filters hard incompatibilities before a compact cross-tier
-shortlist. Candidate descriptions retain available catalog pricing and cache
-rates, dated rankings and latency, capabilities, and separate input, output,
-and context limits. Missing optional metadata remains absent.
+The selector filters hard incompatibilities before building a family, catalog
+class, and caller-route ladder. Catalog summaries derive classes only from
+published quality-score quantiles; unscored names do not supply a class.
+Callers can also supply explicit classes. The objective ranks representatives using
+catalog quality profiles, matching-domain rankings and task benchmarks,
+release/update dates, measured speed, and prices. Model version numbers do not
+substitute for quality evidence. Useful nondominated tradeoffs fill remaining
+slots after family/class coverage and current-model affinity.
+
+The default ceiling is 24 candidates, configurable through `maxCandidates`.
+The menu is also bounded by 255 model/effort choices and the 32 KiB input
+budget. Compaction trims history, descriptions, excessive evidence, and then
+lowest-priority tail candidates if necessary. It retains all reasoning efforts
+for each remaining model. Candidate descriptions retain available catalog
+pricing and cache rates, dated rankings and latency, capabilities, and separate
+input, output, and context limits. Missing optional metadata remains absent.
 
 Callers can attach an `AiDecideRecentActivity` snapshot to a candidate. The
 process-local `AiDecideActivityTracker` keeps minute buckets for a bounded

@@ -3,11 +3,11 @@ id: TASK-98
 title: >-
   Refresh OpenCode models from configured profiles and preserve dynamic
   selectors
-status: Done
+status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T19:10:21Z'
+updated_date: '2026-12-14T20:12:15Z'
 labels:
   - opencode
 dependencies: []
@@ -30,6 +30,10 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 - [x] #4 Deterministic regressions and the real two-profile model listing are validated; changes are committed and pushed without releasing.
 - [x] #5 AI Decide defaults to one model decision per user turn and publishes a durable structured native OpenCode session metadata event that clients can read without creating another assistant step.
 - [x] #6 All five selector display names use the normalized AI Decide - Auto, Prophet, Elite, Jackal, and Grunt format without changing public model IDs.
+- [x] #7 AI Decide candidate groups preserve live catalog metadata and dynamically consider quality, release/update freshness, rankings or benchmark scores, latency, and cost without hard-coded model-version floors.
+- [x] #8 Prophet is not limited to the first eight OpenCode registry entries and its live decision menu includes current frontier representatives such as GPT-5.6 or GPT-6 when the catalog reports them eligible.
+- [x] #9 All five selectors build larger candidate groups from the available catalog and native OpenCode registry, allowing Claude, Grok, Gemini, and open-source families when their configured transport and runtime capabilities are eligible, without publisher, family, model-name, or version allowlists.
+- [x] #10 Transport grouping uses registered OpenCode driver/settings and candidate limits are configurable; Unified Responses discovery uses active tool/text capabilities and service identity, fills missing limits only from exact native matches, and preserves existing configured transports without requiring native Responses or apply_patch flags.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -48,6 +52,18 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 4. Publish each new selection through native durable OpenCode session metadata with readable text and structured selector, turn, model, variant, and routing observation data. Do not create synthetic messages or client-specific integration.
 5. Normalize all five selector display names to AI Decide - Auto, Prophet, Elite, Jackal, and Grunt while retaining public IDs.
 6. Validate focused packages, the global plugin setup from the repository and another directory, multi-turn response counts, durable metadata, formatting, lint, docs links, and lockfile integrity; commit and push without releasing.
+
+7. Publish each live routing model with its discovered catalog metadata instead of only its OpenCode ID, preserving the model-provider as discovery owner.
+
+8. Build AI Decide candidates from those catalog-backed endpoints and a shared transport route so the existing router dynamically groups by model family/class and compares freshness, quality profile, rankings, benchmarks, latency, and price rather than registry order.
+
+9. Add deterministic regressions for frontier models appearing after older entries, then validate the live Prophet candidate menu, focused packages, and global OpenCode behavior before committing and pushing.
+
+10. Join native OpenCode models to catalog records without replacing their configured transport, derive route groups from native provider transport settings, and keep direct discovered models gated by catalog Unified Responses support.
+
+11. Expand the shortlist with a settings-driven candidate budget and catalog-derived Pareto representatives so all useful families and tradeoff points can participate across Auto, Prophet, Elite, Jackal, and Grunt.
+
+12. Add deterministic multi-family regressions and repeat live two-profile validation for all five selectors, including Claude, Grok, Gemini, and open-source models when the active registry exposes compatible transports.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -78,6 +94,24 @@ December 14, 2026 scope extension: user requested per-turn routing by default, a
 December 14, 2026 native metadata verification: removed the synthetic-message approach after live OpenCode proved that even a queued non-resuming synthetic message could start another assistant step. The final implementation calls native session.update, which emits durable session.metadata.updated data under dbx-tools.ai-decide.selection. A two-turn archived global OpenCode session produced exactly two user messages and two assistant messages; metadata updated to the latest user-turn ID and contained readable text, the resolved profile-scoped GPT-5.1 model, reasoning variant, and AI Decide observation. A separate plain opencode Auto run from /private/tmp also produced exactly one assistant response and the native selection metadata. The worktree and /private/tmp model listings were identical at 37 entries and included all five unchanged selector IDs. No Paseo-specific implementation or documentation was added; disabling Enhance Timeline only changes client-side presentation of native events.
 
 December 14, 2026 apparent-stall diagnostic: the native Test conversation session completed successfully. AI Decide selected GPT-5.1 with high reasoning in 205 ms. OpenCode recorded the assistant step immediately, then waited 46.7 seconds for the first visible token; the full visible response streamed and completed about 0.21 seconds later. The session ended succeeded with no retry or error. This was model/reasoning time before visible output, not plugin routing, metadata publication, or lack of Unified Responses streaming.
+
+December 14, 2026 Prophet regression diagnosis: the live catalog reports GPT-5.6 and GPT-6 models as active, tool-capable, apply-patch-capable candidates, but the OpenCode adapter discarded catalog metadata, used a unique route ID per model, and relied on the shared default eight-candidate shortlist. That made registry order the effective cutoff, so the exact Prophet turn considered GPT-5.1 through GPT-5.5 and never saw GPT-5.6 or GPT-6. The fix must reuse catalog signals and shared routing policy rather than adding a version allowlist.
+
+December 14, 2026 catalog-ladder implementation: the model-provider process registry now publishes each exact OpenCode model ID with its owning ServingEndpointSummary instead of only a string ID. AI Decide preserves the live catalog/profile/class metadata, uses one shared Unified Responses route for grouping, and constructs family x dynamic class ladders before the bounded decision request. Eligibility is capability-driven (active chat, tools, Responses, system.ai identity; apply_patch for coding selection) rather than a publisher, model, or version allowlist.
+
+All five objectives now choose each ladder-rung representative from catalog data: Auto orders quality, cost, speed, then freshness; Prophet orders quality, benchmark evidence, freshness, speed, then cost; Elite orders task benchmarks, quality, freshness, speed, then cost; Jackal orders speed, quality, cost, then freshness; Grunt orders cost, quality, speed, then freshness. Pairwise comparisons treat missing data as unknown. AI Decide receives profile scores, rankings, task benchmarks, release/update dates, price, latency/throughput, capabilities/limits, and recent health.
+
+Focused validation passed: 39 tests across @dbx-tools/model, @dbx-tools/opencode-model-provider, and @dbx-tools/opencode-ai-decide; all three package compiles; all three test TypeScript projects; targeted ESLint; repository format check; docs source check; and docs link check. A live two-profile catalog probe found 32 coding-eligible profile-scoped models and produced catalog-derived menus for every objective. Temporary global package verification then produced successful native OpenCode turns for Prophet, Auto, Elite, Jackal, and Grunt. Prophet's live menu was GPT-5.6 Sol, GPT-6.1 Terra, and GPT-6 Luna instead of the first eight registry entries; every durable selection used route databricks-unified-responses. Evidence: /private/tmp/dbx-live-ai-decide-ladders.json, /private/tmp/dbx-opencode-prophet-frontier3-session.json, and /private/tmp/dbx-opencode-selector-live-summary.jsonl.
+
+December 14, 2026 scope clarification: candidate groups may be larger and should include Claude, Grok, Gemini, and open-source families whenever the live catalog plus OpenCode native transport establish eligibility. This must remain dynamic; no publisher, family, model-name, version, or endpoint allowlist is acceptable.
+
+December 14 continuation: removed incorrect native Responses/apply_patch discovery gates after live Unified Responses function-call probes succeeded for Claude, Grok, Gemini, GPT-OSS, Qwen, and Llama. Missing Grok limits are filled only from exact native OpenCode identities; catalog values retain priority. Isolated native model discovery now lists both profile-scoped Grok sets plus all five selectors.
+The latest 30-call matrix used 96 registered candidate identities and retained 16 models from 10 families within 31-32 KiB. All routing calls succeeded. Migration prompts chose Claude Sonnet 5.5 high across all five objectives; Jackal quick triage chose Gemini 3.5 Flash Lite. The adversarial README no longer forced the most-expensive/max-effort choice, but selected tiers still varied. These are routing/protocol observations, not proof of answer quality or prompt-injection immunity.
+Native Prophet response succeeded using only temporary XDG config and workspace source plugins. Read-back confirmed durable dbx-tools.ai-decide.selection metadata with selector, user-turn ID, concrete model, variant, probabilities, confidence, and router timing. Global configuration/packages and Paseo have not been changed or restarted in this continuation.
+
+Final catalog-only refinement and retest: shared catalog summaries now assign chat bands only from published quality-score quantiles; the name-based fallback remains a separate legacy picker policy and is no longer presented as catalog metadata. Unscored models remain unclassified, and explicit caller classes are honored. The final native-inventory matrix supersedes the previous menu/results snapshot: 96 candidate identities; 16-17 offered models from 10 families for every objective; 30/30 routing calls successful; requests 30,584-32,654 bytes; slowest observed router call 494 ms. Current examples: Prophet routine coding selected Claude Opus 5.5 high, Prophet migration selected Gemini 4 Argon high, Elite migration selected Claude Opus 5.5 high, Jackal quick triage selected Gemini 3.5 Flash Lite low, Grunt routine coding selected GPT-5.4 Nano medium. Choices remain probabilistic and are not scored answer-quality evidence.
+Native integration: Prophet, Elite, Jackal, and Grunt each produced exactly the expected MULTIFAMILY_NATIVE_OK response with no tool calls. Auto selected E2 GLM 5.3 Flash and failed upstream after native retries. Direct minimal requests reproduced HTTP 500 Could not route request on E2 with both stream=false and stream=true; the identical GLM service/effort succeeded HTTP 200 on FEVM in both modes. This is a verified profile-specific serving mismatch despite active catalog metadata, not evidence of a missing token scope. No model/profile denylist or silent cross-workspace replay was introduced. Keep TASK-98 open for this runtime limitation.
+Validation: 125 shared model unit tests, 13 provider unit tests, 12 selector unit tests, 153 gateway Bun unit tests plus 9 gateway Vitest tests passed. Final changed-source/test TypeScript checks and the three package compiles passed. Repository format check, targeted ESLint (native eslintrc mode), documentation source and README policy gates, 266-page generated-link check, Python binding freshness, version and lockfile checks passed. Configured slop:review hard gate passed. Added an opt-in reproducible 30-call routing/protocol smoke test using explicit DATABRICKS_PROFILES; it does not claim task-answer quality. No dependencies, global OpenCode settings, installed packages, or daemon configuration changed; no release/deployment performed.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

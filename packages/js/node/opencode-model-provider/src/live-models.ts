@@ -1,12 +1,13 @@
 /** Process-local live routing eligibility shared with OpenCode selector plugins. */
 
+import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type { Location } from "@opencode/plugin";
 
-const REGISTRY_SYMBOL = Symbol.for("@dbx-tools/opencode-model-provider/live-models");
+const REGISTRY_SYMBOL = Symbol.for("@dbx-tools/opencode-model-provider/live-models-v2");
 
 interface LiveModelEntry {
   readonly owner: object;
-  readonly ids: Set<string>;
+  readonly models: Map<string, ServingEndpointSummary>;
 }
 
 interface LiveModelRegistry {
@@ -15,8 +16,8 @@ interface LiveModelRegistry {
 
 /** Mutable registration owned by one model-provider plugin instance. */
 export interface LiveDatabricksRoutingRegistration {
-  /** Replace the live model IDs eligible for OpenCode coding-agent routing. */
-  replace(ids: Iterable<string>): void;
+  /** Replace the live catalog-backed models eligible for coding-agent routing. */
+  replace(models: Iterable<readonly [string, ServingEndpointSummary]>): void;
   /** Remove this registration without clearing a newer replacement. */
   dispose(): void;
 }
@@ -28,13 +29,13 @@ export function registerLiveDatabricksRoutingModels(
   const registry = liveModelRegistry();
   const key = locationKey(location);
   const owner = {};
-  const entry: LiveModelEntry = { owner, ids: new Set() };
+  const entry: LiveModelEntry = { owner, models: new Map() };
   registry.locations.set(key, entry);
   return {
-    replace(ids) {
+    replace(models) {
       if (registry.locations.get(key)?.owner !== owner) return;
-      entry.ids.clear();
-      for (const id of ids) entry.ids.add(id);
+      entry.models.clear();
+      for (const [id, endpoint] of models) entry.models.set(id, endpoint);
     },
     dispose() {
       if (registry.locations.get(key)?.owner === owner) registry.locations.delete(key);
@@ -43,17 +44,17 @@ export function registerLiveDatabricksRoutingModels(
 }
 
 /**
- * Read live model IDs eligible for coding-agent routing in this location.
+ * Read live catalog-backed models eligible for coding-agent routing.
  *
  * `undefined` means no provider plugin published discovery state, so a
  * separately installed AI Decide plugin can retain its native-registry
- * behavior. An empty set means live discovery completed with no eligible
+ * behavior. An empty map means live discovery completed with no eligible
  * models.
  */
-export function liveDatabricksRoutingModelIDs(
+export function liveDatabricksRoutingModels(
   location: Pick<Location.Info, "directory" | "workspaceID">,
-): ReadonlySet<string> | undefined {
-  return liveModelRegistry().locations.get(locationKey(location))?.ids;
+): ReadonlyMap<string, ServingEndpointSummary> | undefined {
+  return liveModelRegistry().locations.get(locationKey(location))?.models;
 }
 
 function locationKey(location: Pick<Location.Info, "directory" | "workspaceID">): string {

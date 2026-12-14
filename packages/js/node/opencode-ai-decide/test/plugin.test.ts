@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 
 import * as authModule from "@dbx-tools/auth";
 import * as modelModule from "@dbx-tools/model";
-import { registerLiveDatabricksRoutingModels } from "@dbx-tools/opencode-model-provider/api";
+import {
+  DATABRICKS_RESPONSES_DRIVER,
+  registerLiveDatabricksRoutingModels,
+} from "@dbx-tools/opencode-model-provider/api";
+import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Provider } from "@opencode/plugin";
 import type { Plugin } from "@opencode/plugin";
 
@@ -46,14 +50,21 @@ describe("OpenCode AI Decide plugin", () => {
       realModel("databricks", "system.ai.gpt-6-2-sol"),
     ];
     const live = registerLiveDatabricksRoutingModels(location);
-    live.replace(models.slice(0, 2).map(({ id }) => id));
+    live.replace(
+      models
+        .slice(0, 2)
+        .map(({ id }, index) => [
+          id,
+          discoveredEndpoint(id, index === 0 ? "2026-09-29" : "2026-08-05"),
+        ]),
+    );
     const hooks = new Map<string, (event: never) => Promise<void>>();
     const storage = new Map<string, unknown>();
     const updates: Array<Record<string, unknown>> = [];
     let messages = [user("u1", "Implement this.")];
     const context = {
       location,
-      options: { profiles: ["PRIMARY", "SECONDARY"] },
+      options: { profiles: ["PRIMARY", "SECONDARY"], maxCandidates: 30 },
       provider: {
         transform: async (transform: (editor: unknown) => void) => {
           transform(providerEditor(models));
@@ -108,7 +119,7 @@ describe("OpenCode AI Decide plugin", () => {
           observation: {
             selectedModel: "databricks/primary/databricks-gpt-test",
             objective: "automatic",
-            route: "databricks/primary/databricks-gpt-test",
+            route: DATABRICKS_RESPONSES_DRIVER,
             preparationMs: 1,
             routerMs: 1,
           },
@@ -121,19 +132,29 @@ describe("OpenCode AI Decide plugin", () => {
         route.id,
       ]),
       [
-        ["databricks/primary/databricks-gpt-test", "databricks/primary/databricks-gpt-test"],
-        [
-          "databricks/secondary/databricks-claude-test",
-          "databricks/secondary/databricks-claude-test",
-        ],
+        ["databricks/primary/databricks-gpt-test", DATABRICKS_RESPONSES_DRIVER],
+        ["databricks/secondary/databricks-claude-test", DATABRICKS_RESPONSES_DRIVER],
       ],
     );
+    assert.equal(selectWithAiDecide.mock.calls[0]?.[0].maxCandidates, 30);
+    assert.ok(models.some(({ id }) => id === "system.ai.gpt-6-2-sol"));
+    assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].candidates[0]?.endpoint.profile, {
+      quality: 90,
+      speed: 70,
+      cost: 5,
+    });
+    assert.equal(
+      selectWithAiDecide.mock.calls[0]?.[0].candidates[0]?.endpoint.catalog?.release_date,
+      "2026-09-29",
+    );
     models.push(realModel("databricks", "primary/databricks-gpt-added"));
-    live.replace([
-      "primary/databricks-gpt-test",
-      "secondary/databricks-claude-test",
-      "primary/databricks-gpt-added",
-    ]);
+    live.replace(
+      [
+        "primary/databricks-gpt-test",
+        "secondary/databricks-claude-test",
+        "primary/databricks-gpt-added",
+      ].map((id) => [id, discoveredEndpoint(id, "2026-10-01")]),
+    );
     models[6] = { ...models[6]!, enabled: false };
     messages = [user("u1", "Implement this."), user("u2", "Use the new model.")];
     await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
@@ -158,6 +179,18 @@ describe("OpenCode AI Decide plugin", () => {
       selectWithAiDecide.mock.calls[2]?.[0].candidates[0]?.recentActivity?.httpStatusCounts["429"],
       1,
     );
+    const nativeIndex = models.findIndex(({ id }) => id === "primary/databricks-gpt-test");
+    models[nativeIndex] = {
+      ...models[nativeIndex]!,
+      package: "configured/native-driver",
+      settings: { transport: "websocket" },
+    };
+    messages = [user("u4", "Use the configured native transport.")];
+    await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+    assert.equal(
+      selectWithAiDecide.mock.calls[3]?.[0].candidates[0]?.route.id,
+      "configured/native-driver:websocket",
+    );
     await cleanup?.();
     live.dispose();
   });
@@ -178,11 +211,58 @@ function realModel(providerID: string, id: string): Model.Info {
   };
 }
 
+function discoveredEndpoint(id: string, releaseDate: string): ServingEndpointSummary {
+  const family = id.includes("claude") ? "claude" : "gpt";
+  return {
+    name: id.split("/").at(-1)!,
+    displayName: id,
+    family,
+    task: "llm/v1/chat",
+    state: "READY",
+    class: "chat-thinking",
+    modelSource: "foundation",
+    supportsTools: true,
+    supportsStructuredOutput: true,
+    reasoningEfforts: [],
+    profile: { quality: 90, speed: 70, cost: 5 },
+    catalog: {
+      id: id.split("/").at(-1)!,
+      name: id,
+      publisher: family === "claude" ? "Anthropic" : "OpenAI",
+      provider: "Databricks",
+      description: id,
+      type: "chat",
+      status: "active",
+      release_date: releaseDate,
+      last_updated: releaseDate,
+      aliases: [],
+      modalities: { input: ["text"], output: ["text"] },
+      capabilities: {
+        tools: true,
+        responses: true,
+        streaming: true,
+        structured_output: true,
+        apply_patch: true,
+      },
+      limits: { context: 128_000, output: 16_000 },
+      price: {},
+      rankings: [],
+      benchmarks: [],
+    } as unknown as NonNullable<ServingEndpointSummary["catalog"]>,
+  };
+}
+
 function providerEditor(models: Model.Info[]) {
   return {
     get: (id: string) =>
       id === "databricks"
-        ? { models: new Map(models.map((model) => [model.id, model])) }
+        ? {
+            provider: {
+              ...Provider.Info.empty(Provider.ID.make("databricks")),
+              package: DATABRICKS_RESPONSES_DRIVER,
+            },
+            models: new Map(models.map((model) => [model.id, model])),
+          }
         : undefined,
     models: {
       set: (_providerID: string, next: Model.Info[]) => models.splice(0, models.length, ...next),

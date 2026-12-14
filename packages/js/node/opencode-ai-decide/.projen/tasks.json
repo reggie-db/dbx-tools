@@ -125,7 +125,19 @@
       "description": "Run package smoke tests",
       "env": {
         "NODE_ENV": "test"
-      }
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/selection.smoke.test.ts"
+          ]
+        }
+      ]
     },
     "test:unit": {
       "name": "test:unit",

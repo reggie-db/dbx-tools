@@ -14,7 +14,7 @@ const createModelClient = mock<typeof modelModule.createModelClient>();
 mock.module("@dbx-tools/auth", () => ({ ...authModule, createAuthClient }));
 mock.module("@dbx-tools/model", () => ({ ...modelModule, createModelClient }));
 const { default: plugin } = await import("../src/plugin.ts");
-const { liveDatabricksRoutingModelIDs } = await import("../src/live-models.ts");
+const { liveDatabricksRoutingModels } = await import("../src/live-models.ts");
 const location = {
   directory: "/workspace",
   project: { id: "project", directory: "/workspace", canonical: "/workspace" },
@@ -65,10 +65,17 @@ describe("Databricks OpenCode provider plugin", () => {
         "databricks/secondary/databricks-gpt-secondary-no-patch",
       ],
     );
+    const live = liveDatabricksRoutingModels(location)!;
     assert.deepEqual(
-      [...liveDatabricksRoutingModelIDs(location)!],
-      ["primary/databricks-gpt-primary", "secondary/databricks-gpt-secondary"],
+      [...live.keys()],
+      [
+        "primary/databricks-gpt-primary",
+        "primary/databricks-gpt-primary-no-patch",
+        "secondary/databricks-gpt-secondary",
+        "secondary/databricks-gpt-secondary-no-patch",
+      ],
     );
+    assert.equal(live.get("primary/databricks-gpt-primary")?.catalog?.id, "databricks-gpt-primary");
     const ref = {
       providerID: Provider.ID.make("databricks"),
       id: Model.ID.make("secondary/databricks-gpt-secondary"),
@@ -90,7 +97,7 @@ describe("Databricks OpenCode provider plugin", () => {
     await hooks.get("http.request")!({ model: ref, request } as never);
     assert.equal(request.headers.get("authorization"), "Bearer secondary");
     await cleanup?.();
-    assert.equal(liveDatabricksRoutingModelIDs(location), undefined);
+    assert.equal(liveDatabricksRoutingModels(location), undefined);
   });
 
   it("keeps configured models and their transport when a discovered model has the same ID", async () => {
@@ -258,6 +265,7 @@ function endpoint(name: string, applyPatch = true): ServingEndpointSummary {
       modalities: { input: ["text"], output: ["text"] },
       capabilities: {
         tools: true,
+        responses: true,
         streaming: true,
         structured_output: true,
         apply_patch: applyPatch,
