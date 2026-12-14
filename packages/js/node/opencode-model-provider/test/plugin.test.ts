@@ -141,6 +141,68 @@ describe("Databricks OpenCode provider plugin", () => {
     assert.equal(event.baseURL, "https://configured.invalid");
     await cleanup?.();
   });
+
+  it("derives native service aliases from catalog modelID on every registry refresh", async () => {
+    createAuthClient.mockResolvedValue(
+      auth("PRIMARY", "https://primary.invalid", "Bearer primary"),
+    );
+    createModelClient.mockResolvedValue(modelClient("primary"));
+    const regular = {
+      ...Model.Info.default(Provider.ID.make("databricks"), Model.ID.make("catalog-standard")),
+      modelID: Model.ID.make("databricks-catalog-base"),
+    };
+    const quick = {
+      ...regular,
+      id: Model.ID.make("catalog-quick"),
+      body: { service_tier: "priority", catalog_setting: true },
+      variants: [{ id: "low" as Model.VariantID, settings: { reasoningEffort: "low" } }],
+    };
+    const direct = {
+      ...regular,
+      id: Model.ID.make("catalog-direct"),
+      modelID: Model.ID.make("system.ai.catalog-direct-fast"),
+    };
+    const custom = {
+      ...regular,
+      id: Model.ID.make("custom"),
+      modelID: Model.ID.make("custom-upstream"),
+      package: "configured-driver",
+    };
+    const inventory: Model.Info[] = [regular, quick, direct, custom];
+    const models: Model.Info[] = [];
+    let refresh!: Parameters<Plugin.Context["provider"]["transform"]>[0];
+    const transform: Plugin.Context["provider"]["transform"] = async (callback) => {
+      refresh = callback;
+      callback(providerEditor(models, inventory));
+      return registration();
+    };
+    const cleanup = await plugin.setup({
+      options: { profiles: ["PRIMARY"] },
+      provider: { transform },
+      session: { hook: async () => registration() },
+    } as unknown as Plugin.Context);
+
+    assert.deepEqual(models[0], { ...regular, modelID: "system.ai.catalog-base" });
+    assert.deepEqual(models[1], { ...quick, modelID: "system.ai.catalog-base" });
+    assert.equal(models[1]!.body, quick.body);
+    assert.equal(models[1]!.variants, quick.variants);
+    assert.equal(models[2], direct);
+    assert.equal(models[3], custom);
+    assert.equal(quick.modelID, "databricks-catalog-base");
+
+    inventory.splice(0, inventory.length, {
+      ...regular,
+      id: Model.ID.make("new-catalog-mode"),
+      modelID: Model.ID.make("databricks-new-upstream"),
+      body: { service_tier: "priority" },
+    });
+    refresh(providerEditor(models, inventory));
+    assert.equal(models[0]!.id, "new-catalog-mode");
+    assert.equal(models[0]!.modelID, "system.ai.new-upstream");
+    assert.deepEqual(models[0]!.body, { service_tier: "priority" });
+    assert.ok(!models.some(({ id }) => id === quick.id));
+    await cleanup?.();
+  });
 });
 
 function auth(profile: string, host: string, authorization: string): AuthClient {
@@ -183,14 +245,26 @@ function endpoint(name: string): ServingEndpointSummary {
   };
 }
 
-function providerEditor(models: Model.Info[]) {
+function providerEditor(
+  models: Model.Info[],
+  source: readonly Model.Info[] = [],
+): Parameters<Parameters<Plugin.Context["provider"]["transform"]>[0]>[0] {
   const provider = Provider.Info.empty(Provider.ID.make("databricks"));
   return {
+    list: () => [{ provider, models: new Map(source.map((model) => [model.id, model])) }],
+    add: () => assert.fail("Unexpected provider addition"),
+    remove: () => assert.fail("Unexpected provider removal"),
     get: (id: string) =>
-      id === "databricks" ? { provider, models: new Map<string, Model.Info>() } : undefined,
-    update: (_id: string, update: (value: typeof provider) => void) => update(provider),
+      id === "databricks"
+        ? { provider, models: new Map(source.map((model) => [model.id, model])) }
+        : undefined,
+    update: (_id, update) => update(provider as Parameters<typeof update>[0]),
     models: {
-      set: (_id: string, next: Model.Info[]) => models.splice(0, models.length, ...next),
+      set: (_id, next) => {
+        models.splice(0, models.length, ...next);
+      },
+      update: () => assert.fail("Unexpected model update"),
+      remove: () => assert.fail("Unexpected model removal"),
     },
   };
 }

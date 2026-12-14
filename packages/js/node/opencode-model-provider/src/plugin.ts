@@ -1,8 +1,8 @@
 /** Native OpenCode providers backed directly by Databricks workspace models. */
 
 import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
-import { createModelClient, unifiedResponsesBaseUrl } from "@dbx-tools/model";
-import { Plugin } from "@opencode/plugin";
+import { createModelClient, modelServiceName, unifiedResponsesBaseUrl } from "@dbx-tools/model";
+import { Model, Plugin } from "@opencode/plugin";
 
 import {
   profileModelPrefixes,
@@ -76,7 +76,14 @@ const databricksModelProviderPlugin = Plugin.define({
           if (!native) {
             throw new Error("OpenCode did not provide its Databricks provider template.");
           }
-          const existing = [...native.models.values()];
+          const existing = [...native.models.values()].map((model) => {
+            // The native catalog owns both modelID and optional mode body fields.
+            // Derive its upstream service from modelID, not the public picker ID.
+            const service = modelServiceName(model.modelID ?? model.id);
+            return service?.startsWith("system.ai.") && service !== model.modelID
+              ? { ...model, modelID: Model.ID.make(service) }
+              : model;
+          });
           const reserved = new Set(existing.map(({ id }) => id));
           const additions = runtimes.flatMap(({ models }) =>
             models.map(({ info }) => info).filter(({ id }) => !reserved.has(id)),

@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T17:20:46Z'
+updated_date: '2026-12-14T17:51:03Z'
 labels:
   - opencode
 dependencies: []
@@ -44,6 +44,7 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 2. Add profile-discovered definitions without overwriting existing native public IDs; preserve native config overlays and transport for retained models.
 3. Keep selector candidate lookup dynamic and add deterministic tests for registry changes, disabled models, profile-scoped duplicates, and precedence.
 4. Verify native configuration precedence and real two-profile listing; document native lexical CLI ordering rather than patching it. Validate focused source/test compiles and docs, then commit/push without release.
+5. Normalize catalog-supplied upstream modelID values with the existing modelServiceName policy in the provider transform, before native explicit overrides. Preserve catalog bodies, modes and variants. Remove the generated alias list; do not infer Fast from public ID suffixes or keep endpoint-specific rules. Verify refreshed entries and the native registration path.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -54,4 +55,10 @@ User superseded the earlier strip requirement before implementation: retain exis
 Latest correction supersedes the earlier discovered-wins request: check and preserve hard-coded/configured priority. Root cause of missing E2 is verified: plugin configUtils elevates root dotenv DATABRICKS_HOST (FEVM) to an explicit auth host for the E2 profile; E2 then discovers zero endpoints. The auth owner correctly ignores ambient credentials for explicit profiles when they are not promoted to explicit options. Native models CLI in installed 2.4.5 unconditionally sorts full provider/id strings lexicographically, ignoring registration order.
 
 December 14, 2026 release/host follow-up: 0.11.66 is released and installed globally. Final native Paseo discovery through dbx opencode with the two explicit MODEL-GATEWAY profiles lists 155 models, including 38 E2-scoped and 29 FEVM-scoped entries, retained native/configured entries and Auto, Prophet, Elite, Jackal and Grunt selectors. Evidence: /private/tmp/dbx-opencode-paseo-final-models.json. Both an E2-scoped model and Auto complete real native inference; global Auto also succeeds. The command is now dbx opencode (TASK-101). This records current operational evidence only; the remaining task criteria and historical implementation/test closeout have not been independently reconciled here, so status and acceptance checks are unchanged.
+
+December 14, 2026 live Paseo regression: Auto selected `databricks/databricks-deepseek-v4-1-flash-1017-fast#low`; Databricks rejected the request because that direct fast service alias also carried `service_tier: priority`. A direct matrix confirmed `system.ai.deepseek-v4-1-flash-1017-fast` succeeds without `service_tier`, while the same alias fails with it; the base alias accepts priority. This is a retained configured/native-model normalization issue, not discovered-profile auth.
+
+December 14, 2026 catalog-driven Fast correction (unreleased): the native OpenCode catalog supplies the upstream `modelID` and optional request body. The provider transform now normalizes that upstream identity through the existing `@dbx-tools/model` `modelServiceName` policy before explicit OpenCode overrides; it does not infer a Fast alias from the public ID or keep an endpoint allowlist. It retains catalog body and reasoning variants. In a native registration probe, 83 active catalog entries retained their request bodies; six non-chat/disabled entries were not registered; explicit custom overrides still won. Focused OpenCode tests: 28 passed; provider source/test typecheck, package compile, targeted ESLint/Prettier, and docs link check passed. The affected DeepSeek Fast model completed a real archived prompt using the bare global `opencode` and the Paseo-configured `dbx opencode` launcher after a local package archive was installed globally as a temporary dependency override (no release). Evidence: /private/tmp/opencode-catalog-verify/global-fast-turn.jsonl and dbx-fast-final.jsonl. A separate Auto prompt selected Kimi Fast and returned gateway `INTERNAL_ERROR: Could not route request` repeatedly; it was interrupted. An earlier Auto probe selected `system.ai.gpt-6-2-sol` and received 404. These are distinct from the original priority-tier 400 and are not represented as a successful Auto or live Paseo chat verification. Existing Paseo-owned OpenCode server processes predate the local package install; no daemon restart or live session replacement was performed.
+
+December 14, 2026 follow-up: user asked whether native model selection can eventually appear in Paseo. Installed OpenCode 2.4.5 publishes `session.model.selected` for session preference and durable `session.step.started` carrying `data.model` (providerID, id, variant) and assistantMessageID. Assistant messages retain the resolved model, as confirmed in the failed Auto probes. A future Paseo consumer should keep requested Auto separate from the actual per-step target; no custom event, model-name lookup table, or Paseo UI integration was added here. Repository `slop:review` also passed (1313 files analyzed).
 <!-- SECTION:NOTES:END -->

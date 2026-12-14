@@ -25,6 +25,13 @@ The plugin owns model discovery, catalog-family ordering, authentication, and
 direct transport validation. It does not register AI Decide selectors or import
 the AppKit model gateway.
 
+Native catalog models retain their public IDs, request settings, and modes.
+The plugin derives service aliases from the catalog's upstream `modelID`,
+not the public picker ID. A Fast entry can name a direct fast service or use
+the catalog's base-service priority setting; the plugin does not infer either
+from its name. No per-model alias list is needed; explicit OpenCode model
+overrides still take precedence.
+
 ## Select a profile-scoped model
 
 With the example configuration, select one profile explicitly.
