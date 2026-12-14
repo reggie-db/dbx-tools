@@ -176,6 +176,52 @@ describe("native managed slides", () => {
         })
       ).status,
     ).toBe(403);
+    expect(
+      (
+        await app.post(`${SLIDES_HOST_PATH}/api/actions/deck.list`, {
+          headers: { origin: new URL(app.baseUrl).origin },
+          body: {},
+        })
+      ).status,
+    ).toBe(200);
+    const forwardedOrigin = new URL("https://slides.invalid");
+    const forwardedHeaders = {
+      host: "internal.invalid",
+      origin: forwardedOrigin.origin,
+      "x-forwarded-host": forwardedOrigin.host,
+      "x-forwarded-access-token": "private",
+      "x-forwarded-user": "alice",
+    };
+    expect(
+      (
+        await app.post(`${SLIDES_HOST_PATH}/api/actions/deck.list`, {
+          headers: forwardedHeaders,
+          body: {},
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await app.post(`${SLIDES_HOST_PATH}/api/actions/deck.list`, {
+          headers: {
+            ...forwardedHeaders,
+            "x-forwarded-access-token": "",
+          },
+          body: {},
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.post(`${SLIDES_HOST_PATH}/api/actions/deck.list`, {
+          headers: {
+            ...forwardedHeaders,
+            origin: new URL("https://attacker.invalid").origin,
+          },
+          body: {},
+        })
+      ).status,
+    ).toBe(403);
     expect(JSON.stringify(plugin.clientConfig())).not.toContain(native.handle.url.origin);
     await plugin.shutdown();
     await plugin.shutdown();

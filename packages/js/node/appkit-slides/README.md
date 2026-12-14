@@ -69,8 +69,11 @@ Lakebase provider and app service identity; callers cannot select another
 database or identity. Shutdown revokes access before closing the runtime.
 
 Managed browser traffic uses `/api/slides/host/`, including assets and native
-actions. The plugin enforces same-origin requests, removes host OAuth, cookies
-and forwarded credentials, then supplies the trusted AppKit user identity.
+actions. The plugin validates the browser origin against the direct authority or
+the Databricks ingress authority when the request carries the complete forwarded
+OBO identity. It does not trust unauthenticated forwarding metadata. The proxy
+then removes host OAuth, cookies and forwarded credentials and supplies the
+trusted AppKit user identity.
 Loopback addresses and broker tokens are not published to browsers. Native
 slides owns deck storage and revision semantics.
 
