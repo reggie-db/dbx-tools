@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T20:22:59Z'
+updated_date: '2026-12-14T20:34:40Z'
 labels:
   - opencode
 dependencies: []
@@ -64,6 +64,8 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 11. Expand the shortlist with a settings-driven candidate budget and catalog-derived Pareto representatives so all useful families and tradeoff points can participate across Auto, Prophet, Elite, Jackal, and Grunt.
 
 12. Add deterministic multi-family regressions and repeat live two-profile validation for all five selectors, including Claude, Grok, Gemini, and open-source models when the active registry exposes compatible transports.
+
+13. Integrate the completed OpenCode implementation with current main and the user-authorized dirty main-checkout documentation changes; audit completed Backlog branches, run the native full-validation release transaction with authored notes, and verify tag, main, publication, and workflow status. Keep the separately reproduced E2 GLM serving limitation open.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -114,6 +116,8 @@ Native integration: Prophet, Elite, Jackal, and Grunt each produced exactly the 
 Validation: 125 shared model unit tests, 13 provider unit tests, 12 selector unit tests, 153 gateway Bun unit tests plus 9 gateway Vitest tests passed. Final changed-source/test TypeScript checks and the three package compiles passed. Repository format check, targeted ESLint (native eslintrc mode), documentation source and README policy gates, 266-page generated-link check, Python binding freshness, version and lockfile checks passed. Configured slop:review hard gate passed. Added an opt-in reproducible 30-call routing/protocol smoke test using explicit DATABRICKS_PROFILES; it does not claim task-answer quality. No dependencies, global OpenCode settings, installed packages, or daemon configuration changed; no release/deployment performed.
 
 December 14, 2026 lifecycle follow-up: checked GLM 5.3 Flash against a fresh download of the authoritative published catalog, not only the earlier effective summary. The published index still identifies schema 16 as latest, updated 2026-12-13T21:44:52.730095Z; @dbx-tools/dbx-model-catalog 0.3.2 reads that schema. databricks-glm-5-3-flash is active with no retirement entry or notices, and its AWS/Azure/GCP availability statuses are active. GLM 5.2 is the deprecated model; the catalog records February 4, 2027 retirement. The current native OpenCode models cache also marks GLM 5.2 deprecated and does not mark GLM 5.3 Flash deprecated. Created new catalog clients for both explicit MODEL-GATEWAY profiles with persistent caching disabled and read effective catalogs before and after refreshWorkspace(): both return current workspace data, exact public identity matches, GLM 5.3 Flash active and GLM 5.2 deprecated even though both endpoint states are READY. Catalog overlay rules do not overwrite matched public status. Evidence: /private/tmp/dbx-glm-catalog-index.json, /private/tmp/dbx-glm-public-catalog-installed-schema.json, /private/tmp/dbx-glm-lifecycle-check.mts, and /private/tmp/dbx-glm-lifecycle-check.json. Existing provider eligibility requires catalog.status === active; six focused provider registry and model overlay tests passed. No hard-coded exclusion or product change is warranted by this deprecation check. The previously reproduced E2-only HTTP 500 remains an unresolved serving/catalog availability mismatch, not a demonstrated lifecycle-filter, stale-cache, or permission failure. No release, installation, global configuration change, or daemon restart performed.
+
+December 14, 2026 release authorization: user requested merging with main and running bun run release, including dirty changes and any completed Backlog feature branches. Audited local and remote refs after fetch. The recent completed test-audit, Vite peer, slide-tool, lean-CLI, and portable-brand branches are already ancestors of main; older patch-equivalent, superseded, or unfinished experimental branches and dirty unrelated feature worktrees are not release inputs. The main checkout had ten dirty documentation/tooling files; preserved a preintegration patch, ran 12 documentation-policy tests, validated 267 generated Markdown pages, and passed focused Prettier checks. Committed and pushed that exact dirty-main change set as a1b7e7ea7. The release will use its native merged-candidate transaction and default full validation; no demo deployment or daemon restart requested.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
