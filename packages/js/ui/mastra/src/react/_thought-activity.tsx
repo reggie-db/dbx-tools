@@ -24,6 +24,7 @@ export function thoughtActivityItem(
   status: ActivityStatus,
   expand: boolean | "auto" = "auto",
   durationMs?: number,
+  latest = false,
 ): ActivityItem {
   const active = status === "running" && source.streaming === true && !source.answerStarted;
   const past = source.variant === "thinking" ? "Thought" : "Reasoned";
@@ -49,7 +50,10 @@ export function thoughtActivityItem(
       ) : (
         <ListTreeIcon aria-hidden="true" />
       ),
-    defaultOpen: expand === true || (expand === "auto" && active),
+    // Auto disclosure follows the latest thought of a running turn, so reasoning-end
+    // events, tool activity, and answer text do not collapse it. A newer thought or
+    // turn completion does.
+    defaultOpen: expand === true || (expand === "auto" && status === "running" && latest),
     ...(source.text
       ? { renderDetails: () => <ToolMarkdown animate={active}>{source.text}</ToolMarkdown> }
       : {}),

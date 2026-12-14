@@ -274,15 +274,19 @@ Configure the client with these options:
 - `genieSpace` selects a configured Genie alias and bypasses the agent.
 - `showModelPicker` fetches `/models` and sends `X-Mastra-Model` overrides.
 - `showWorkspaceIndicator={false}` hides the compact workspace token that is
-  enabled by default in development. The token uses the Accounts API workspace
-  name when accessible, then the active Databricks profile name, and remains
-  independent of `showModelPicker`.
+  enabled by default in development. The token shows the configured Databricks
+  profile name of the client serving chat. Without a profile, it falls back to
+  the Accounts API workspace name when accessible, and is hidden otherwise. It
+  remains independent of `showModelPicker`.
 - `showSelectedModel` adds the friendly model name to the assistant footer as
   soon as routing completes, with the concrete serving endpoint on hover or
   keyboard focus. It is off by default.
 - `expandReasoning` controls inline native Reasoning and explicitly typed Thinking
-  rows. It defaults to `"auto"`: active content opens within an already-open parent and
-  collapses at native completion or answer start. `false` starts closed and `true`
+  rows. It defaults to `"auto"`: the latest thought of a running turn opens within an
+  already-open parent and stays open through reasoning end, tool activity, and answer
+  text until a newer thought begins or the turn completes. Activity lists a
+  `Selected <model>` event only when AI Decide or Smart Router chose the endpoint.
+  `false` starts closed and `true`
   starts open. Manual row and root choices win over streaming updates, including
   completion. Ordinary pre-tool prose remains progress, never inferred reasoning.
 - `metrics` adds one or more right-aligned per-turn footer counters: `tokens`,

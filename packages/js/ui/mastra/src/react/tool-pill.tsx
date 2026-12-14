@@ -572,6 +572,7 @@ export function genieActivityItems(
     source ??
     ended.get(message) ??
     (event.status === "running" ? "running" : event.status === "done" ? "complete" : event.status);
+  const latestThought = [...thoughts.keys()].at(-1);
   for (const [id, source] of thoughts) {
     const status = source.status ?? (source.closed ? "complete" : finalStatus(source.message));
     rows.set(
@@ -584,8 +585,10 @@ export function genieActivityItems(
           streaming: status === "running",
           terminalStatus: status === "error" || status === "cancelled" ? status : undefined,
         },
-        status,
+        event.status === "running" ? "running" : status,
         expandReasoning,
+        undefined,
+        id === latestThought,
       ),
     );
   }

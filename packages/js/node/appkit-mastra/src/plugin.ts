@@ -65,8 +65,6 @@ import {
   responseAbortSignal,
   useServicePrincipal,
 } from "@dbx-tools/appkit";
-import { resolveProfile } from "@dbx-tools/auth";
-import { workspaceClient } from "@dbx-tools/databricks";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { downloadGenieVisualization, sendGenieMessageFeedback } from "@dbx-tools/genie";
 import { modelCatalog } from "@dbx-tools/model";
@@ -118,6 +116,7 @@ import express from "express";
 import { provisionRemoteSkills } from "./_remote-skills.ts";
 import type { MastraServer } from "./_server-adapter.ts";
 import { attachChatTurnTelemetry, registerAppMlflowTraceInfoProcessor } from "./_telemetry.ts";
+import { workspaceIndicatorLabel } from "./_workspace-indicator.ts";
 import { inlineSkillsFromLocalMounts } from "./_workspaces.ts";
 import {
   backgroundTurnsAvailable,
@@ -530,17 +529,8 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
           res.status(404).json({ error: "Workspace indicator is available only in development" });
           return;
         }
-        const configuredProfile = process.env.DATABRICKS_CONFIG_PROFILE?.trim();
-        const resolvedProfile =
-          resolveProfile(configuredProfile ? { profile: configuredProfile } : {})?.name ??
-          configuredProfile;
-        const workspaceName = await workspaceClient.tryGetWorkspaceName(
-          resolvedProfile ? { profile: resolvedProfile } : {},
-        );
         res.json(
-          WorkspaceIndicatorResponseSchema.parse({
-            label: workspaceName ?? resolvedProfile ?? null,
-          }),
+          WorkspaceIndicatorResponseSchema.parse({ label: await workspaceIndicatorLabel() }),
         );
       },
     });

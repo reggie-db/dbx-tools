@@ -57,6 +57,7 @@ export function AssistantActivity({
   );
   const timing = useActivityTiming(observations, status === "running", timestamps);
   if (!items.length) return null;
+  const latestThought = status === "running" ? latestThoughtKey(items) : undefined;
   const activity = items.map((item): ActivityItem => {
     const duration = timing.duration(item.key);
     const timer = timing.elapsed(item.key);
@@ -70,7 +71,14 @@ export function AssistantActivity({
       };
     }
     if (item.type === "thought") {
-      const thought = thoughtActivityItem(item.key, item, status, expandReasoning, duration);
+      const thought = thoughtActivityItem(
+        item.key,
+        item,
+        status,
+        expandReasoning,
+        duration,
+        item.key === latestThought,
+      );
       return { ...thought, elapsed: thought.status === "running" ? timer : undefined };
     }
     if (item.type === "tool") {
@@ -104,6 +112,7 @@ export function AssistantActivity({
           status === "running" ? item.data.status : status,
           expandReasoning,
           duration,
+          item.key === latestThought,
         );
         return { ...thought, elapsed: thought.status === "running" ? timer : undefined };
       }
@@ -148,4 +157,14 @@ export function AssistantActivity({
       elapsed={timing.elapsed()}
     />
   );
+}
+
+/** The newest native or explicitly typed thought; only it stays open automatically. */
+function latestThoughtKey(items: AssistantActivityItem[]): string | undefined {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index]!;
+    const kind = item.type === "status" ? item.data.presentation?.kind : undefined;
+    if (item.type === "thought" || kind === "thinking" || kind === "reasoning") return item.key;
+  }
+  return undefined;
 }
