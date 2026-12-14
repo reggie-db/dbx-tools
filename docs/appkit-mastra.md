@@ -205,6 +205,22 @@ context, including durable background turns. Grant that principal access to
 `ai_decide`; enabling checks does not change the identity of agent tools or
 model inference.
 
+Use `agentMaxStepsCheckInstructions` to describe work that legitimately takes
+many steps, such as tools that poll a long-running job. The text is trimmed and
+appended after the built-in policy (up to 4,000 characters). It informs the
+decision but cannot replace the continue and stop criteria or force another
+batch. Empty or omitted values keep the default policy, and the option has no
+effect when `agentMaxStepsCheck` is `false`.
+
+```ts
+mastra({
+  agentMaxStepsCheckInstructions:
+    "export_report starts a warehouse export and polls it with check_export. " +
+    "Repeated check_export calls are progress while the reported percent " +
+    "complete increases; stop if it stays unchanged across several polls.",
+});
+```
+
 These checks use Mastra's native `stopWhen` and `prepareStep` options. Explicit
 per-call `maxSteps` limits still take precedence. Durable Mastra also requires
 a numeric wrapper ceiling; the wrapper uses JavaScript's maximum safe integer

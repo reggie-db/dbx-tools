@@ -81,6 +81,20 @@ export const AgentMaxStepsCheckIntervalSchema = z
 /** Resolved number of additional steps between progress checks. */
 export type AgentMaxStepsCheckInterval = z.infer<typeof AgentMaxStepsCheckIntervalSchema>;
 
+/** Deployment-specific context appended to every ai_decide progress check. */
+export const AgentMaxStepsCheckInstructionsSchema = z
+  .string()
+  .trim()
+  .max(4_000)
+  .optional()
+  .transform((value) => value || undefined)
+  .describe(
+    "Deployment-specific context appended to the ai_decide progress-check policy, such as which tools legitimately run for many steps. It supplements the built-in continue/stop criteria and cannot replace them or force continuation. Empty or omitted values keep the default policy.",
+  );
+
+/** Resolved progress-check context; undefined when not configured. */
+export type AgentMaxStepsCheckInstructions = z.output<typeof AgentMaxStepsCheckInstructionsSchema>;
+
 /** MLflow experiment resolved through the shared configuration sources. */
 export function configuredMlflowExperiment(options?: ConfigOptions): {
   id?: string;
@@ -597,6 +611,12 @@ export interface MastraPluginConfig extends BasePluginConfig {
   /** Additional steps between progress checks. Defaults to 5. */
   agentMaxStepsCheckInterval?: z.input<typeof AgentMaxStepsCheckIntervalSchema>;
   /**
+   * Context appended to each progress check, for example describing tools
+   * whose long-running work is expected. It supplements, and cannot replace,
+   * the built-in progress criteria.
+   */
+  agentMaxStepsCheckInstructions?: z.input<typeof AgentMaxStepsCheckInstructionsSchema>;
+  /**
    * Optional post-turn follow-up questions. `true` selects sources
    * automatically; `"generated"` or `"genie"` pins one source; `false` or
    * omission disables follow-ups.
@@ -919,6 +939,7 @@ export const MastraPluginOptionsSchema = z
       ),
     agentMaxStepsCheck: AgentMaxStepsCheckSchema,
     agentMaxStepsCheckInterval: AgentMaxStepsCheckIntervalSchema,
+    agentMaxStepsCheckInstructions: AgentMaxStepsCheckInstructionsSchema,
     followUpSuggestions: z
       .union([z.boolean(), z.string(), jsonObject])
       .optional()

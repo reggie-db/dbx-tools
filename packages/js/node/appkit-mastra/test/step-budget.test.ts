@@ -228,6 +228,69 @@ describe("agent progress checkpoints", () => {
     assert.match(progressState(requests[0]!).recent_history, /inspect: Found 3 records/);
   });
 
+  it("appends configured long-running-tool context without replacing the core policy", async () => {
+    serviceClient();
+    const requests: ProgressRequest[] = [];
+    decide(async (request) => {
+      requests.push(ProgressRequestSchema.parse(await request.json()));
+      return answer(requests.length === 1 ? "continue" : "stop");
+    });
+    const context =
+      "export_report polls a warehouse job and may need 20 steps; repeated status polls with changing job progress are expected.";
+    const options = await stepBudgetOptions(
+      { agentMaxStepsCheck: true, agentMaxStepsCheckInstructions: `  ${context}\n` },
+      1,
+    );
+    const baseline = await stepBudgetOptions({ agentMaxStepsCheck: true }, 1);
+    await prepare(options);
+    await prepare(baseline);
+    assert.equal(await stopped(options, 1), false);
+    assert.equal(await stopped(baseline, 1), true);
+    const [custom, plain] = requests.map((request) => request.questions.progress);
+    assert.ok(custom && plain);
+    assert.ok(custom.instructions.startsWith(plain.instructions), "Core policy stays first");
+    assert.ok(custom.instructions.endsWith(context), "Context is appended, trimmed");
+    assert.match(custom.instructions, /does not override the rules above/);
+    assert.deepEqual(custom.criteria, plain.criteria);
+    assert.doesNotMatch(plain.instructions, /Deployment context/);
+    // The custom context informs but never forces the decision.
+    assert.equal(await stopped(options, 6), true);
+    assert.equal(requests.length, 3);
+  });
+
+  it("treats empty instructions as the default policy and rejects oversized context", async () => {
+    serviceClient();
+    const requests: ProgressRequest[] = [];
+    decide(async (request) => {
+      requests.push(ProgressRequestSchema.parse(await request.json()));
+      return answer("continue");
+    });
+    for (const value of [undefined, "", "   \n"]) {
+      const options = await stepBudgetOptions(
+        { agentMaxStepsCheck: true, agentMaxStepsCheckInstructions: value },
+        1,
+      );
+      await prepare(options);
+      await stopped(options, 1);
+    }
+    const unique = new Set(requests.map((request) => request.questions.progress.instructions));
+    assert.equal(unique.size, 1);
+    assert.doesNotMatch([...unique][0] ?? "", /Deployment context/);
+    await assert.rejects(
+      stepBudgetOptions(
+        { agentMaxStepsCheck: true, agentMaxStepsCheckInstructions: "x".repeat(4_001) },
+        1,
+      ),
+    );
+    assert.deepEqual(
+      await stepBudgetOptions(
+        { agentMaxStepsCheck: false, agentMaxStepsCheckInstructions: "Long tools are fine." },
+        7,
+      ),
+      { maxSteps: 7 },
+    );
+  });
+
   it("emits one lifecycle status per decision with stable run-scoped identity", async () => {
     serviceClient();
     decide(() => answer("continue"));
