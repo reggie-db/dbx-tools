@@ -3,11 +3,11 @@ id: TASK-98
 title: >-
   Refresh OpenCode models from configured profiles and preserve dynamic
   selectors
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T19:07:48Z'
+updated_date: '2026-12-14T19:10:21Z'
 labels:
   - opencode
 dependencies: []
@@ -76,6 +76,8 @@ December 14, 2026 regression after closeout: a new Paseo databricks/auto session
 December 14, 2026 scope extension: user requested per-turn routing by default, a native durable selection record readable by Paseo, and consistent `AI Decide - <Selector>` display names. Public IDs remain unchanged.
 
 December 14, 2026 native metadata verification: removed the synthetic-message approach after live OpenCode proved that even a queued non-resuming synthetic message could start another assistant step. The final implementation calls native session.update, which emits durable session.metadata.updated data under dbx-tools.ai-decide.selection. A two-turn archived global OpenCode session produced exactly two user messages and two assistant messages; metadata updated to the latest user-turn ID and contained readable text, the resolved profile-scoped GPT-5.1 model, reasoning variant, and AI Decide observation. A separate plain opencode Auto run from /private/tmp also produced exactly one assistant response and the native selection metadata. The worktree and /private/tmp model listings were identical at 37 entries and included all five unchanged selector IDs. No Paseo-specific implementation or documentation was added; disabling Enhance Timeline only changes client-side presentation of native events.
+
+December 14, 2026 apparent-stall diagnostic: the native Test conversation session completed successfully. AI Decide selected GPT-5.1 with high reasoning in 205 ms. OpenCode recorded the assistant step immediately, then waited 46.7 seconds for the first visible token; the full visible response streamed and completed about 0.21 seconds later. The session ended succeeded with no retry or error. This was model/reasoning time before visible output, not plugin routing, metadata publication, or lack of Unified Responses streaming.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
@@ -86,4 +88,6 @@ OpenCode now preserves configured/native Databricks models while adding profile-
 AI Decide routes once per user turn by default and publishes each new resolution through native durable OpenCode session metadata under `dbx-tools.ai-decide.selection`. The payload includes readable text, selector, user-turn ID, resolved provider/model/display name/variant, and the routing observation. It does not create a synthetic message or another assistant step. Selector display names are normalized to `AI Decide - Auto`, `Prophet`, `Elite`, `Jackal`, and `Grunt`; public IDs are unchanged.
 
 Focused validation passed: 22 unit tests across the provider and selector packages, both package compiles, both test TypeScript projects, targeted ESLint and Prettier, docs link validation, lockfile validation, and a frozen Bun install. Plain global `opencode models` returned identical 37-model catalogs from the worktree and `/private/tmp`. A two-turn Auto session produced exactly two assistant responses and updated durable selection metadata to the second user turn; a separate Auto run from `/private/tmp` produced one response and the same metadata. The global OpenCode service was restarted for verification only. No release was run.
+
+A final live TUI check confirmed that a turn which appeared stalled had already routed in 205 ms and was waiting on GPT-5.1 high reasoning. It produced its first visible token after 46.7 seconds and then completed normally. No additional code or runtime restart was required.
 <!-- SECTION:FINAL_SUMMARY:END -->
