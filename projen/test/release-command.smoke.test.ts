@@ -75,6 +75,37 @@ describe("direct release tags", () => {
     assert.equal(git(root, "branch", "--show-current"), "main");
   });
 
+  it("fast-forwards an already-merged source branch to the release branch", () => {
+    const { remote, root } = fixture();
+    const initial = git(root, "rev-parse", "HEAD");
+    const feature = join(root, "..", "feature");
+    try {
+      git(root, "worktree", "add", "-b", "feature", feature);
+      writeFileSync(join(feature, "feature.txt"), "feature\n");
+      git(feature, "add", ".");
+      git(feature, "commit", "-m", "feature change");
+      git(feature, "push", "--set-upstream", "origin", "feature");
+
+      git(root, "merge", "--ff-only", "feature");
+      writeFileSync(join(root, "main.txt"), "main\n");
+      git(root, "add", ".");
+      git(root, "commit", "-m", "main advance");
+      git(root, "push", "origin", "main");
+      const releaseHead = git(root, "rev-parse", "HEAD");
+      git(root, "reset", "--hard", initial);
+
+      prepareReleaseBranch({ branch: "main", remote: "origin", root: feature });
+
+      assert.equal(git(feature, "rev-parse", "HEAD"), releaseHead);
+      assert.equal(git(remote, "rev-parse", "refs/heads/feature"), releaseHead);
+      assert.equal(git(remote, "rev-parse", "refs/heads/main"), releaseHead);
+      assert.equal(git(feature, "branch", "--show-current"), "feature");
+      assert.equal(git(root, "branch", "--show-current"), "main");
+    } finally {
+      rmSync(join(root, ".."), { recursive: true, force: true });
+    }
+  });
+
   it("recognizes GitHub HTTPS, SSH, and configured SSH aliases", () => {
     assert.equal(
       parseProjectGhRemote("https://github.example.com/example/dbx-tools.git")?.repository,

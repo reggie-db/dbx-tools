@@ -253,8 +253,12 @@ function gitHead(root: string, ref: string): string | undefined {
   return captureTaskCommand(root, "git", ["rev-parse", ref], { check: true });
 }
 
+function isAncestor(root: string, ancestor: string, descendant: string): boolean {
+  return taskCommandSucceeds(root, "git", ["merge-base", "--is-ancestor", ancestor, descendant]);
+}
+
 function assertAncestor(root: string, ancestor: string, descendant: string, message: string): void {
-  if (!taskCommandSucceeds(root, "git", ["merge-base", "--is-ancestor", ancestor, descendant])) {
+  if (!isAncestor(root, ancestor, descendant)) {
     throw new Error(message);
   }
 }
@@ -394,7 +398,7 @@ export function prepareReleaseBranch(options: {
   }
 
   runTaskCommand(root, "git", ["fetch", "--prune", remote, "--tags"]);
-  const sourceHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
+  let sourceHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
   const remoteSourceHead = gitHead(root, `refs/remotes/${remote}/${sourceBranch}`);
   if (remoteSourceHead) {
     assertAncestor(
@@ -410,6 +414,15 @@ export function prepareReleaseBranch(options: {
 
   const remoteMain = gitHead(root, `refs/remotes/${remote}/${branch}`);
   if (!remoteMain) throw new Error(`release branch ${remote}/${branch} does not exist`);
+  if (!isAncestor(root, remoteMain, sourceHead) && isAncestor(root, sourceHead, remoteMain)) {
+    logger.info("source branch is already contained in the release branch; fast-forwarding it", {
+      branch,
+      sourceBranch,
+    });
+    runTaskCommand(root, "git", ["merge", "--ff-only", `${remote}/${branch}`]);
+    sourceHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
+    runTaskCommand(root, "git", ["push", remote, `HEAD:${sourceBranch}`]);
+  }
   assertAncestor(
     root,
     remoteMain,
