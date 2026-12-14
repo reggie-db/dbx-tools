@@ -769,14 +769,25 @@ or separate interpretation of the report is required.
 In this repository, `bun run docs:check-readme-policy` checks published package
 READMEs against the same policy used by documentation generation, without
 generating pages, installing documentation dependencies, or building the site.
-The root release task runs these tests first, before commits, version bumps,
-tags, publication, or deployment, even when `--no-validation` skips the full suite.
+The root release task runs this fast policy gate first, before dependency
+installation, local preparation commits, version bumps, tags, publication, or
+deployment, even when `--no-validation` skips the full suite. The release
+command then aligns the source branch with its remote, commits pending source
+changes locally, and builds the exact candidate that will advance `main`. It
+runs the configured `releaseValidationTasks` once on that candidate before any
+remote push, version bump, release commit, tag, publication, or deployment. In
+this repository that task is the root `test` task, whose deterministic
+validation lanes run concurrently unless
+`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set.
 
-Run `bun run release` from any branch. Pending changes are committed and
-the current branch is pushed first. A non-`main` branch then fast-forwards
-`main`. The command fails without creating a merge commit if either branch has
-diverged. From `main`, it calls the existing `bump` task, commits the generated
-version changes, pushes `main`, and pushes the matching annotated `vX.Y.Z` tag.
+Run `bun run release` from any branch. When a non-`main` source branch and
+`origin/main` have diverged, the command creates a local merge candidate with
+`origin/main` as the first parent. A conflict-free candidate is validated, then
+the source and release branches advance together; a merge conflict aborts,
+restores the source branch, and leaves both remote refs unchanged. From the
+validated candidate, the command calls the existing `bump` task, commits the
+generated version changes, pushes `main`, and pushes the matching annotated
+`vX.Y.Z` tag.
 Pass `--no-bump` only to release an existing synchronized local bump. The tag
 workflow verifies that the tag points at the exact `origin/main` commit. A newer
 tag cancels the previous release run, including leftover publish and docs jobs.
@@ -837,10 +848,9 @@ fallback, and deploys it. When auth selects a profile, the deploy passes that
 resolved profile explicitly to every bundle command. The deployment selection
 and profile are not recorded in the annotated tag.
 
-After bump, release starts generating
-`docs/releases/vX.Y.Z.md` with `dbx genie exec -C "$PWD" --sandbox read-only
---ephemeral -o` concurrently with configured validation. It first finds the
-newest tag whose GitHub Actions release
+After validation and bump, release generates `docs/releases/vX.Y.Z.md` with
+`dbx genie exec -C "$PWD" --sandbox read-only --ephemeral -o`. It first finds
+the newest tag whose GitHub Actions release
 workflow succeeded, then asks Genie for cumulative notes from that deployed
 baseline through HEAD. Newer failed-release tags and their notes remain source
 material instead of shortening the delta to a retry-only workflow fix. The
@@ -851,10 +861,13 @@ and are omitted for an existing committed bump. Supplied notes skip generation.
 
 Automatic installation retains Projen's manifest-based install trigger; the
 other install modes force installation or reuse the current dependency tree.
-Local release validation runs by default and executes each selected fail-closed
-task once without a mutation pass. The tag-triggered workflow does not repeat
-those tasks unless `--ci-validation` is passed. CI rebuilds selected release
-artifacts instead of checking generated-source fingerprints.
+Local release validation runs by default after local source preparation and
+merge-candidate construction, but before remote pushes, release commits, and
+version mutation. It executes each selected fail-closed task once without a
+mutation pass and preserves the validation tasks' normal caches. The
+tag-triggered workflow does not repeat those tasks unless `--ci-validation` is
+passed. CI rebuilds selected release artifacts instead of checking
+generated-source fingerprints.
 
 Scopes select artifacts, not the normal commit and tag-push transaction.
 The annotated tag records CI step selections, so publishing a selected scope does
@@ -1001,7 +1014,7 @@ release [options]
 | `--prefix <value>`                     | Release tag prefix (default: "v", env: PROJEN_RELEASE_PREFIX)                                                                                                     |
 | `--remote <value>`                     | Git remote (default: "origin", env: PROJEN_RELEASE_REMOTE)                                                                                                        |
 | `--python-root <value>`                | Python package root for local publish (default: "packages/py", env: PROJEN_RELEASE_PYTHON_ROOT)                                                                   |
-| `--validate <value>`                   | Repeatable task to run before pushing (default: [], env: PROJEN_RELEASE_VALIDATE)                                                                                 |
+| `--validate <value>`                   | Repeatable task to run on the merged candidate before remote release side effects (default: [], env: PROJEN_RELEASE_VALIDATE)                                     |
 | `--bump`                               | Create and synchronize a patch bump; disable only for an existing committed bump (default: true, env: PROJEN_RELEASE_BUMP)                                        |
 | `--no-bump`                            | Disable create and synchronize a patch bump; disable only for an existing committed bump                                                                          |
 | `--publish <value>`                    | Publication scope (choices: "auto", "npm", "pypi", "local", "none", default: "auto", env: PROJEN_RELEASE_PUBLISH)                                                 |
@@ -1012,8 +1025,8 @@ release [options]
 | `--no-pypi`                            | Disable build and publish python packages                                                                                                                         |
 | `--docs`                               | Build and deploy documentation (env: PROJEN_RELEASE_DOCS)                                                                                                         |
 | `--no-docs`                            | Disable build and deploy documentation                                                                                                                            |
-| `--validation`                         | Run release validation tasks locally before publishing (default: true, env: PROJEN_RELEASE_VALIDATION)                                                            |
-| `--no-validation`                      | Disable run release validation tasks locally before publishing                                                                                                    |
+| `--validation`                         | Run release validation tasks locally before remote release side effects (default: true, env: PROJEN_RELEASE_VALIDATION)                                           |
+| `--no-validation`                      | Disable run release validation tasks locally before remote release side effects                                                                                   |
 | `-c, --ci-validation`                  | Repeat release validation tasks in the tag-triggered GitHub Actions workflow (default: false, env: PROJEN_RELEASE_CI_VALIDATION)                                  |
 | `--no-ci-validation`                   | Disable repeat release validation tasks in the tag-triggered github actions workflow                                                                              |
 | `-w, --watch-github-actions`           | Wait for the tag-triggered GitHub Actions release to complete (default: false, env: PROJEN_RELEASE_WATCH_GITHUB_ACTIONS)                                          |

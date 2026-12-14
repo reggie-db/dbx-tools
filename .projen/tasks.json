@@ -1777,35 +1777,8 @@
     },
     "release:preflight": {
       "name": "release:preflight",
-      "description": "Run source quality checks before release preparation changes generated versions",
+      "description": "Run the fast release policy gate before release preparation",
       "steps": [
-        {
-          "spawn": "eslint"
-        },
-        {
-          "spawn": "format:check"
-        },
-        {
-          "spawn": "python-node-runtime:check"
-        },
-        {
-          "spawn": "python-node-bindings:check"
-        },
-        {
-          "spawn": "graphiti:python-sync:check"
-        },
-        {
-          "spawn": "py:sync"
-        },
-        {
-          "spawn": "py:lint"
-        },
-        {
-          "spawn": "docs:check-source"
-        },
-        {
-          "spawn": "docs:check-readmes"
-        },
         {
           "spawn": "docs:check-readme-policy"
         }

@@ -501,7 +501,7 @@ describe("direct release tags", () => {
     }
   });
 
-  it("runs each validation task once without invoking the ESLint fixer", async () => {
+  it("runs each validation task once before bump without invoking the ESLint fixer", async () => {
     const { root } = fixture();
     try {
       writeFileSync(
@@ -515,15 +515,13 @@ describe("direct release tags", () => {
               "version:check": "true",
               "eslint:fix": "touch lint-fixed",
               eslint:
-                'test -f notes-started && test ! -d .tmp/eslint && printf "eslint\\n" >> validation-runs',
+                'test ! -f generated.txt && test ! -f notes-started && printf "eslint\\n" >> ../validation-runs',
             },
           },
           null,
           2,
         )}\n`,
       );
-      mkdirSync(join(root, ".tmp", "eslint"), { recursive: true });
-      writeFileSync(join(root, ".tmp", "eslint", "cache"), "stale\n");
       await runRelease({
         root,
         branch: "main",
@@ -540,7 +538,55 @@ describe("direct release tags", () => {
         },
       });
       assert.equal(existsSync(join(root, "lint-fixed")), false);
-      assert.equal(readFileSync(join(root, "validation-runs"), "utf8"), "eslint\n");
+      assert.equal(readFileSync(join(root, "..", "validation-runs"), "utf8"), "eslint\n");
+    } finally {
+      rmSync(join(root, ".."), { recursive: true, force: true });
+    }
+  });
+
+  it("fails validation after local preparation but before remote push or bump", async () => {
+    const { remote, root } = fixture();
+    try {
+      const head = git(root, "rev-parse", "HEAD");
+      writeFileSync(
+        join(root, "package.json"),
+        `${JSON.stringify(
+          {
+            name: "fixture",
+            private: true,
+            scripts: {
+              bump: "node bump.mjs",
+              "version:check": "true",
+              validate: "false",
+            },
+          },
+          null,
+          2,
+        )}\n`,
+      );
+      writeFileSync(join(root, "pending.txt"), "pending\n");
+
+      await assert.rejects(
+        () =>
+          runRelease({
+            root,
+            branch: "main",
+            prefix: "v",
+            remote: "origin",
+            localPublish: false,
+            releaseNotes: false,
+            validationTasks: ["validate"],
+          }),
+        /bun failed \(exit 1\)/,
+      );
+
+      assert.equal(git(root, "rev-parse", "HEAD^"), head);
+      assert.equal(git(root, "log", "-1", "--pretty=%s"), "chore: prepare release");
+      assert.equal(git(remote, "rev-parse", "refs/heads/main"), head);
+      assert.equal(readFileSync(join(root, "VERSION"), "utf8"), "1.0.0\n");
+      assert.equal(existsSync(join(root, "generated.txt")), false);
+      assert.equal(readFileSync(join(root, "pending.txt"), "utf8"), "pending\n");
+      assert.equal(git(root, "status", "--short"), "");
     } finally {
       rmSync(join(root, ".."), { recursive: true, force: true });
     }
@@ -642,47 +688,97 @@ describe("direct release tags", () => {
     }
   });
 
-  it("rejects a feature branch that cannot safely fast-forward main", async () => {
-    const { root } = fixture();
+  it("merges a conflict-free divergent feature into main before pushing either branch", () => {
+    const { remote, root } = fixture();
     try {
       git(root, "switch", "-c", "feature");
       writeFileSync(join(root, "feature.txt"), "feature\n");
       git(root, "add", ".");
       git(root, "commit", "-m", "feature");
+      const featureHead = git(root, "rev-parse", "HEAD");
       git(root, "switch", "main");
       writeFileSync(join(root, "main.txt"), "main\n");
       git(root, "add", ".");
       git(root, "commit", "-m", "main advance");
       git(root, "push", "origin", "main");
+      const mainHead = git(root, "rev-parse", "HEAD");
       git(root, "switch", "feature");
-      await assert.rejects(
-        () =>
-          runRelease({
-            root,
-            branch: "main",
-            prefix: "v",
-            remote: "origin",
-            localPublish: false,
-            releaseNotes: false,
-          }),
-        /cannot safely merge feature into main/,
-      );
-      assert.equal(git(root, "branch", "--show-current"), "feature");
-      assert.equal(git(root, "rev-parse", "feature"), git(root, "rev-parse", "origin/feature"));
+
+      let validatedHead = "";
+      prepareReleaseBranch({
+        branch: "main",
+        remote: "origin",
+        root,
+        beforePush: () => {
+          validatedHead = git(root, "rev-parse", "HEAD");
+          assert.deepEqual(git(root, "rev-list", "--parents", "-n", "1", "HEAD").split(" "), [
+            validatedHead,
+            mainHead,
+            featureHead,
+          ]);
+          assert.equal(readFileSync(join(root, "feature.txt"), "utf8"), "feature\n");
+          assert.equal(readFileSync(join(root, "main.txt"), "utf8"), "main\n");
+          assert.equal(git(remote, "rev-parse", "refs/heads/main"), mainHead);
+          assert.equal(git(root, "ls-remote", "--heads", "origin", "feature"), "");
+        },
+      });
+
+      assert.equal(git(remote, "rev-parse", "refs/heads/feature"), validatedHead);
+      assert.equal(git(remote, "rev-parse", "refs/heads/main"), validatedHead);
+      assert.equal(git(root, "rev-parse", "main"), validatedHead);
+      assert.equal(git(root, "branch", "--show-current"), "main");
     } finally {
       rmSync(join(root, ".."), { recursive: true, force: true });
     }
   });
 
-  it("fails when the branch cannot fast-forward main", async () => {
+  it("aborts a conflicting divergent merge without moving remote refs", () => {
+    const { remote, root } = fixture();
+    try {
+      writeFileSync(join(root, "shared.txt"), "base\n");
+      git(root, "add", ".");
+      git(root, "commit", "-m", "shared base");
+      git(root, "push", "origin", "main");
+      git(root, "switch", "-c", "feature");
+      writeFileSync(join(root, "shared.txt"), "feature\n");
+      git(root, "add", ".");
+      git(root, "commit", "-m", "feature");
+      const featureHead = git(root, "rev-parse", "HEAD");
+      git(root, "switch", "main");
+      writeFileSync(join(root, "shared.txt"), "main\n");
+      git(root, "add", ".");
+      git(root, "commit", "-m", "main");
+      git(root, "push", "origin", "main");
+      const mainHead = git(root, "rev-parse", "HEAD");
+      git(root, "switch", "feature");
+
+      assert.throws(
+        () => prepareReleaseBranch({ branch: "main", remote: "origin", root }),
+        /cannot merge feature into main without conflicts/,
+      );
+
+      assert.equal(git(root, "branch", "--show-current"), "feature");
+      assert.equal(git(root, "rev-parse", "HEAD"), featureHead);
+      assert.equal(git(remote, "rev-parse", "refs/heads/main"), mainHead);
+      assert.equal(git(root, "ls-remote", "--heads", "origin", "feature"), "");
+      assert.equal(git(root, "status", "--short"), "");
+    } finally {
+      rmSync(join(root, ".."), { recursive: true, force: true });
+    }
+  });
+
+  it("fails when a dirty source branch is behind its remote", async () => {
     const { root } = fixture();
     try {
-      // Advance origin/main past the local tip so a fast-forward is impossible.
+      // Advance origin/main past a dirty local tip so automatic alignment is unsafe.
       writeFileSync(join(root, "ahead.txt"), "remote\n");
       git(root, "add", ".");
       git(root, "commit", "-m", "remote advance");
       git(root, "push", "origin", "main");
+      const remoteHead = git(root, "rev-parse", "origin/main");
       git(root, "reset", "--hard", "HEAD~1");
+      const localHead = git(root, "rev-parse", "HEAD");
+      writeFileSync(join(root, "pending.txt"), "pending\n");
       await assert.rejects(
         () =>
           runRelease({
@@ -695,6 +791,10 @@ describe("direct release tags", () => {
           }),
         /fast-forward/,
       );
+      assert.equal(git(root, "rev-parse", "HEAD"), localHead);
+      assert.equal(git(root, "rev-parse", "origin/main"), remoteHead);
+      assert.equal(readFileSync(join(root, "VERSION"), "utf8"), "1.0.0\n");
+      assert.match(git(root, "status", "--short"), /pending\.txt/);
     } finally {
       rmSync(join(root, ".."), { recursive: true, force: true });
     }

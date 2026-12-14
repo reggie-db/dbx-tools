@@ -1,7 +1,6 @@
 #!/usr/bin/env -S bun
 /** Run the configured release transaction. */
-import { rmSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { serializeArgs } from "@dbx-tools/cli-args";
 import { projectUtils, type ProjectGhAccount, resolveProjectGhAccount } from "@dbx-tools/core";
@@ -377,14 +376,36 @@ function pushAnnotatedReleaseTag(options: {
 
 export function prepareReleaseBranch(options: {
   readonly branch: string;
+  readonly beforePush?: () => void;
   readonly remote: string;
   readonly root: string;
 }): void {
-  const { branch, remote, root } = options;
+  const { beforePush, branch, remote, root } = options;
   const sourceBranch = captureTaskCommand(root, "git", ["branch", "--show-current"], {
     check: true,
   });
   if (!sourceBranch) throw new Error("release cannot run from a detached HEAD");
+
+  const initialStatus = captureTaskCommand(
+    root,
+    "git",
+    ["status", "--porcelain=v1", "--untracked-files=all"],
+    { check: true },
+  );
+  runTaskCommand(root, "git", ["fetch", "--prune", remote, "--tags"]);
+  let sourceHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
+  const remoteSourceHead = gitHead(root, `refs/remotes/${remote}/${sourceBranch}`);
+  if (remoteSourceHead && !isAncestor(root, remoteSourceHead, sourceHead)) {
+    if (!initialStatus && isAncestor(root, sourceHead, remoteSourceHead)) {
+      logger.info("source branch is behind its remote; fast-forwarding it", {
+        sourceBranch,
+      });
+      runTaskCommand(root, "git", ["merge", "--ff-only", `${remote}/${sourceBranch}`]);
+      sourceHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
+    } else {
+      throw new Error(`cannot fast-forward ${remote}/${sourceBranch} to ${sourceBranch}`);
+    }
+  }
 
   const status = captureTaskCommand(
     root,
@@ -396,51 +417,93 @@ export function prepareReleaseBranch(options: {
     runTaskCommand(root, "git", ["add", "--all"]);
     runTaskCommand(root, "git", ["commit", "-m", "chore: prepare release"]);
   }
+  sourceHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
 
-  runTaskCommand(root, "git", ["fetch", "--prune", remote, "--tags"]);
-  let sourceHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
-  const remoteSourceHead = gitHead(root, `refs/remotes/${remote}/${sourceBranch}`);
-  if (remoteSourceHead) {
-    assertAncestor(
+  let candidateHead = sourceHead;
+  let detachedCandidate = false;
+  if (sourceBranch !== branch) {
+    const remoteMain = gitHead(root, `refs/remotes/${remote}/${branch}`);
+    if (!remoteMain) throw new Error(`release branch ${remote}/${branch} does not exist`);
+    if (!isAncestor(root, remoteMain, sourceHead) && isAncestor(root, sourceHead, remoteMain)) {
+      logger.info("source branch is already contained in the release branch; fast-forwarding it", {
+        branch,
+        sourceBranch,
+      });
+      runTaskCommand(root, "git", ["merge", "--ff-only", `${remote}/${branch}`]);
+      candidateHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
+    } else if (!isAncestor(root, remoteMain, sourceHead)) {
+      logger.info("source and release branches diverged; preparing a merge candidate", {
+        branch,
+        sourceBranch,
+      });
+      runTaskCommand(root, "git", ["switch", "--detach", remoteMain]);
+      try {
+        runTaskCommand(root, "git", [
+          "merge",
+          "--no-ff",
+          "--no-edit",
+          "-m",
+          `Merge ${sourceBranch} into ${branch}`,
+          sourceHead,
+        ]);
+      } catch (error) {
+        if (taskCommandSucceeds(root, "git", ["rev-parse", "--verify", "MERGE_HEAD"])) {
+          tryTaskCommand(root, "git", ["merge", "--abort"]);
+        }
+        runTaskCommand(root, "git", ["switch", sourceBranch]);
+        throw new Error(`cannot merge ${sourceBranch} into ${branch} without conflicts`, {
+          cause: error,
+        });
+      }
+      candidateHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
+      detachedCandidate = true;
+    }
+  }
+
+  try {
+    beforePush?.();
+    const validationStatus = captureTaskCommand(
       root,
-      remoteSourceHead,
-      sourceHead,
-      `cannot fast-forward ${remote}/${sourceBranch} to ${sourceBranch}`,
+      "git",
+      ["status", "--porcelain=v1", "--untracked-files=all"],
+      { check: true },
     );
+    if (validationStatus) {
+      throw new Error("release validation modified the working tree");
+    }
+  } catch (error) {
+    if (detachedCandidate) runTaskCommand(root, "git", ["switch", sourceBranch]);
+    throw error;
   }
-  runTaskCommand(root, "git", ["push", remote, `HEAD:${sourceBranch}`]);
 
-  if (sourceBranch === branch) return;
-
-  const remoteMain = gitHead(root, `refs/remotes/${remote}/${branch}`);
-  if (!remoteMain) throw new Error(`release branch ${remote}/${branch} does not exist`);
-  if (!isAncestor(root, remoteMain, sourceHead) && isAncestor(root, sourceHead, remoteMain)) {
-    logger.info("source branch is already contained in the release branch; fast-forwarding it", {
-      branch,
-      sourceBranch,
-    });
-    runTaskCommand(root, "git", ["merge", "--ff-only", `${remote}/${branch}`]);
-    sourceHead = captureTaskCommand(root, "git", ["rev-parse", "HEAD"], { check: true });
-    runTaskCommand(root, "git", ["push", remote, `HEAD:${sourceBranch}`]);
+  if (detachedCandidate) {
+    runTaskCommand(root, "git", ["branch", "--force", sourceBranch, candidateHead]);
+    runTaskCommand(root, "git", ["switch", sourceBranch]);
   }
-  assertAncestor(
-    root,
-    remoteMain,
-    sourceHead,
-    `cannot safely merge ${sourceBranch} into ${branch}; ${branch} is not an ancestor`,
-  );
+
+  if (sourceBranch === branch) {
+    runTaskCommand(root, "git", ["push", "--atomic", remote, `HEAD:${branch}`]);
+    return;
+  }
 
   const localMain = gitHead(root, `refs/heads/${branch}`);
   if (localMain) {
     assertAncestor(
       root,
       localMain,
-      sourceHead,
+      candidateHead,
       `cannot safely fast-forward local ${branch} to ${sourceBranch}`,
     );
   } else {
     runTaskCommand(root, "git", ["branch", branch, `${remote}/${branch}`]);
   }
+  runTaskCommand(root, "git", [
+    "push",
+    "--atomic",
+    remote,
+    `${candidateHead}:refs/heads/${sourceBranch}`,
+    `${candidateHead}:refs/heads/${branch}`,
+  ]);
   if (branchCheckedOutElsewhere(root, branch)) {
     // Git refuses to switch to a branch another worktree has checked out. The
     // ancestry checks above prove HEAD fast-forwards it, and later release
@@ -450,12 +513,10 @@ export function prepareReleaseBranch(options: {
       branch,
       sourceBranch,
     });
-    runTaskCommand(root, "git", ["push", remote, `HEAD:${branch}`]);
     return;
   }
   runTaskCommand(root, "git", ["switch", branch]);
   runTaskCommand(root, "git", ["merge", "--ff-only", sourceBranch]);
-  runTaskCommand(root, "git", ["push", remote, `HEAD:${branch}`]);
 }
 
 /** Whether `branch` is checked out by a worktree other than the one at `root`. */
@@ -549,7 +610,16 @@ export async function runRelease(
       env: { ...process.env, ...RELEASE_INSTALL_ENV },
     });
   }
-  prepareReleaseBranch({ branch, remote, root });
+  prepareReleaseBranch({
+    branch,
+    remote,
+    root,
+    beforePush: () => {
+      for (const task of localValidation ? (options.validationTasks ?? []) : []) {
+        runTaskCommand(root, "bun", ["run", task]);
+      }
+    },
+  });
 
   runTaskCommand(root, "git", ["fetch", remote, branch, "--tags"]);
   if (options.bump ?? true) {
@@ -606,12 +676,6 @@ export async function runRelease(
         ? Promise.resolve(options.writeReleaseNotes(releaseNotesOptions))
         : startReleaseNotesProcess(releaseNotesOptions);
     }
-  }
-  if (localValidation && (options.validationTasks?.length ?? 0) > 0) {
-    rmSync(join(root, ".tmp", "eslint"), { recursive: true, force: true });
-  }
-  for (const task of localValidation ? (options.validationTasks ?? []) : []) {
-    runTaskCommand(root, "bun", ["run", task]);
   }
   if (releaseNotesOptions) {
     if (suppliedReleaseNotes) {
@@ -730,7 +794,7 @@ export const ReleaseOptionsSchema = z.object({
   validate: z
     .array(z.string().trim().min(1))
     .default([])
-    .describe("Repeatable task to run before pushing"),
+    .describe("Repeatable task to run on the merged candidate before remote release side effects"),
   bump: z
     .boolean()
     .default(true)
@@ -745,7 +809,7 @@ export const ReleaseOptionsSchema = z.object({
   docs: releaseStepFields.docs.optional().describe("Build and deploy documentation"),
   validation: releaseStepFields.validation
     .default(true)
-    .describe("Run release validation tasks locally before publishing"),
+    .describe("Run release validation tasks locally before remote release side effects"),
   ciValidation: releaseStepFields.validation
     .default(false)
     .describe("Repeat release validation tasks in the tag-triggered GitHub Actions workflow"),

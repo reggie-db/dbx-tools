@@ -64,7 +64,10 @@ export interface DBXToolsReleaseOptions {
   readonly docs?: ReleaseDocsOptions;
   /** Python package root used by attached Python publication jobs. */
   readonly pythonRoot?: string;
-  /** Repository task names run after VERSION verification and before publication. */
+  /**
+   * Repository task names run locally on the merged candidate before remote
+   * release side effects, and optionally in tag CI after VERSION verification.
+   */
   readonly validationTasks?: readonly string[];
   /** Repository prerequisites installed before release validation and artifact builds. */
   readonly setupSteps?: readonly JobStep[];

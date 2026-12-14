@@ -65,24 +65,11 @@ export function configureTasks(root: projectJs.DBXToolsNodeProject): void {
   root.setScript("slop:review", slopCommand);
 }
 
-/** Configure release checks after repository and Python tasks exist. */
+/** Configure the release-only policy gate after documentation tasks exist. */
 export function configureReleasePreflight(root: projectJs.DBXToolsNodeProject): void {
   const releasePreflight = root.addTask("release:preflight", {
-    description: "Run source quality checks before release preparation changes generated versions",
+    description: "Run the fast release policy gate before release preparation",
   });
-  for (const taskName of [
-    "eslint",
-    "format:check",
-    "python-node-runtime:check",
-    "python-node-bindings:check",
-    "graphiti:python-sync:check",
-    "py:sync",
-    "py:lint",
-    "docs:check-source",
-    "docs:check-readmes",
-    "docs:check-readme-policy",
-  ]) {
-    releasePreflight.spawn(root.tasks.tryFind(taskName)!);
-  }
+  releasePreflight.spawn(root.tasks.tryFind("docs:check-readme-policy")!);
   root.tasks.tryFind("release")!.prependSpawn(releasePreflight);
 }
