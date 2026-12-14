@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T20:36:58Z'
+updated_date: '2026-12-14T20:43:49Z'
 labels:
   - opencode
 dependencies: []
@@ -120,6 +120,10 @@ December 14, 2026 lifecycle follow-up: checked GLM 5.3 Flash against a fresh dow
 December 14, 2026 release authorization: user requested merging with main and running bun run release, including dirty changes and any completed Backlog feature branches. Audited local and remote refs after fetch. The recent completed test-audit, Vite peer, slide-tool, lean-CLI, and portable-brand branches are already ancestors of main; older patch-equivalent, superseded, or unfinished experimental branches and dirty unrelated feature worktrees are not release inputs. The main checkout had ten dirty documentation/tooling files; preserved a preintegration patch, ran 12 documentation-policy tests, validated 267 generated Markdown pages, and passed focused Prettier checks. Committed and pushed that exact dirty-main change set as a1b7e7ea7. The release will use its native merged-candidate transaction and default full validation; no demo deployment or daemon restart requested.
 
 Release integration checkpoint: the first native release attempt stopped before full validation, versioning, or publication because both main 0.11.68 and this branch changed generated Graphiti Python binding fingerprints. Merged main into the source branch, ran one owner-driven Projen synthesis and the native Python binding generator; no authored-source conflicts occurred and no generated file was hand-edited. Corporate-registry install, frozen-lockfile install, lockfile policy, version check, and 39 focused merged model/provider/selector tests passed. Retrying the normal full-validation release is required because the first attempt did not reach validation.
+
+The first full release validation stopped before versioning or publication on two integration omissions: the Mastra economy-objective test decoded the previous choice.model wire description instead of the shared candidate key, and the generated reuse package catalog had the old selector description. Updated only that consumer test to parse AiDecideRequestSchema, derive AI_DECIDE_PATH from its owner, and resolve the candidate key; regenerated the package catalog through its native generator. All 18 Mastra model tests, focused ESLint, formatting, and the complete documentation/267-page link gate pass. Saved and pushed these fixes as 740536116. A direct package-wide Mastra test tsconfig invocation also exposes pre-existing cross-package fixture rootDir and ES2023 findLast configuration errors in unchanged tests; no unrelated configuration repair is included. Full default release validation will be rerun; --no-validation is not appropriate because the preceding full suite did not pass.
+
+The changed Mastra model test also passes a focused inherited-config TypeScript check using the existing package test settings, repository-wide rootDir for its existing cross-package fixture import, explicit installed type roots, and only model.test.ts as the test entry. No runtime or schema implementation was changed by the validation repair.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
