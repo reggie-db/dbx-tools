@@ -3,10 +3,10 @@ id: TASK-110
 title: >-
   Fail over OpenCode AI Decide on zero-rate-limit 403s and top-level tool schema
   rejections
-status: Verified
+status: Done
 assignee: []
 created_date: '2026-12-14T22:09:40Z'
-updated_date: '2026-12-14T23:31:42Z'
+updated_date: '2026-12-14T23:40:23Z'
 labels:
   - opencode
 dependencies: []
@@ -76,4 +76,12 @@ Subagents spawned under `databricks/auto` failed on their first turn due to two 
 
 <!-- SECTION:NOTES:BEGIN -->
 Implemented in commits 8e2ee25cb, 2916d8d65, and 2e86e8b7c on task-110-auto-profile-glm. Validation passed: 32 focused tests; compiles for @dbx-tools/opencode-ai-decide, @dbx-tools/opencode-model-provider, and @dbx-tools/opencode; production and test TypeScript checks; Prettier; ESLint; package entrypoint tests; documentation source checks; docs:check-readme-policy 12/12.
+
+Released in v0.11.72 at commit 18effcff94bd24286e49d2bb1fc3449707935c3c. GitHub Actions release run 49420572721 completed successfully, including npm and PyPI publication and documentation deployment. The configured registry reports @dbx-tools/cli latest and exact version 0.11.72. Global Bun installation completed and bun pm ls -g reports @dbx-tools/cli@0.11.72; /Users/reggie.pierce/.bun/bin/dbx, dbx --help, and dbx opencode --help were verified.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Fixed OpenCode AI Decide failover for Databricks endpoints with a zero rate limit, preserved terminal handling for genuine authentication failures, normalized top-level union tool schemas for Claude-compatible Unified Responses, and made Auto selectors available atomically with provider model discovery so clients do not cache a concrete fallback first. Added deterministic routing, transport, plugin, config, and entrypoint coverage and updated package documentation. Full release validation passed, v0.11.72 published successfully, and @dbx-tools/cli@0.11.72 was installed and verified globally.
+<!-- SECTION:FINAL_SUMMARY:END -->
