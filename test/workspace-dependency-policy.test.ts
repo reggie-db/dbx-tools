@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { projectJs } from "@dbx-tools/projen";
+import { applyPackageSpecs } from "../projenrc/package-spec.ts";
+import { NODE_PACKAGE_SPECS } from "../projenrc/packages/node.ts";
 import { configureLint } from "../projenrc/lint.ts";
 import { configureTasks } from "../projenrc/tasks.ts";
 
@@ -192,4 +194,49 @@ it("uses exact workspace versions for every internal dependency", () => {
     [...INTERNAL_DEPENDENCY_EXCEPTIONS.keys()].sort(),
     "internal dependency exception entries must match a generated manifest dependency",
   );
+});
+
+it("keeps supported Vite peers separate from catalog-backed development aliases", () => {
+  const specs = NODE_PACKAGE_SPECS.filter((spec) =>
+    ["dev", "appkit", "appkit-tunnel"].includes(spec.identifier),
+  );
+  assert.equal(specs.length, 3);
+  process.env.PROJEN_DISABLE_POST = "1";
+  const outdir = mkdtempSync(join(tmpdir(), "vite-peer-"));
+  try {
+    const root = new projectJs.DBXToolsNodeProject({
+      name: "@fixture/root",
+      scope: "fixture",
+      outdir,
+      defaultTagMixins: false,
+    });
+    for (const spec of specs) {
+      new projectJs.DBXToolsTypeScriptProject({
+        parent: root,
+        outdir: `packages/${spec.identifier}`,
+        name: `@fixture/${spec.identifier}`,
+        tags: ["node"],
+      });
+    }
+    applyPackageSpecs(
+      root,
+      specs.map((spec) => ({
+        identifier: spec.identifier,
+        optionalPeers: spec.optionalPeers,
+        devCatalogDeps: spec.devCatalogDeps?.filter((name) => name === "vite"),
+      })),
+    );
+    root.synth();
+    for (const spec of specs) {
+      const manifest = JSON.parse(
+        readFileSync(join(outdir, "packages", spec.identifier, "package.json"), "utf8"),
+      );
+      assert.equal(manifest.peerDependencies.vite, "^7.0.0 || ^8.0.0");
+      assert.equal(manifest.peerDependenciesMeta.vite.optional, true);
+      assert.equal(manifest.devDependencies.vite, "catalog:");
+      assert.equal(manifest.dependencies?.vite, undefined);
+    }
+  } finally {
+    rmSync(outdir, { recursive: true, force: true });
+  }
 });
