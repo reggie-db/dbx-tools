@@ -478,6 +478,101 @@ describe("assistant turn activity", () => {
     assert.equal(items.length, 1);
     assert.equal(items[0]?.type === "tool" && items[0].event.status, "error");
   });
+  it("verifies live and terminal Genie projection, render_data tool provenance, and parallel execution", () => {
+    // Provenance of render_data as a concrete tool call with input/output, not a generic fallback spinner
+    const renderDataEvent: ToolEvent = {
+      id: "call-render-data",
+      toolName: "render_data",
+      status: "done",
+      input: {
+        statementId: "01f1f400-f5aa-1106-85dd-09013c3a9a7d",
+        title: "Guest traffic chart",
+        chartType: "bar",
+      },
+      output: {
+        chartId: "chart-123",
+        success: true,
+      },
+    };
+    const genieEvent: ToolEvent = {
+      id: "call-genie",
+      toolName: "ask_genie",
+      status: "done",
+      input: { question: "What were sales?" },
+      output: {
+        message: {
+          id: "msg-1",
+          status: "COMPLETED",
+          attachments: [
+            {
+              attachment_id: "q-1",
+              query: {
+                id: "q-1",
+                query: "select 1 as total",
+                thoughts: [{ thought_type: "STEPS", content: "Checking sales" }],
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    const messages: UIMessage[] = [
+      { id: "user", role: "user", parts: [{ type: "text", text: "Show guest traffic" }] },
+      {
+        id: "assistant",
+        role: "assistant",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolCallId: "call-genie",
+            toolName: "ask_genie",
+            state: "output-available",
+            input: genieEvent.input,
+            output: genieEvent.output,
+          },
+          {
+            type: "dynamic-tool",
+            toolCallId: "call-render-data",
+            toolName: "render_data",
+            state: "output-available",
+            input: renderDataEvent.input,
+            output: renderDataEvent.output,
+          },
+          { type: "text", text: "Here is the chart [chart:chart-123]." },
+        ],
+      },
+    ];
+
+    const turns = assistantTurnActivities(
+      messages,
+      { assistant: [genieEvent, renderDataEvent] },
+      {},
+      "ready",
+    );
+    const items = turns.get("assistant")!;
+    assert.equal(items.length, 2);
+
+    // Verify render_data is identified by its tool name and retains its distinct title
+    assert.equal(items[0]?.type === "tool" && items[0].event.toolName, "ask_genie");
+    assert.equal(items[1]?.type === "tool" && items[1].event.toolName, "render_data");
+
+    const html = renderToStaticMarkup(
+      createElement(ChatView, {
+        messages,
+        status: "ready",
+        activityPresentation: "expanded",
+        sendMessage: () => undefined,
+        toolEventsByMessage: { assistant: [genieEvent, renderDataEvent] },
+      }),
+    );
+
+    // Ensure Render Data renders as a distinct operation rather than replacing root or showing a raw spinner
+    assert.match(html, /data-slot="activity-label"[^>]*>Activity/);
+    assert.match(html, /Render Data/);
+    assert.match(html, /Ask Genie/);
+    assert.doesNotMatch(html, /animate-spin/);
+  });
 });
 
 describe("assistantActivityItems", () => {

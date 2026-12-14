@@ -1,10 +1,10 @@
 ---
 id: TASK-81
 title: Bun test worker orphaned after runner exit
-status: In Review
+status: Done
 assignee: []
 created_date: '2026-12-11T22:47:01Z'
-updated_date: '2026-12-14T21:53:38Z'
+updated_date: '2026-12-14T21:59:22Z'
 labels: []
 dependencies: []
 documentation:
@@ -28,3 +28,9 @@ Supporting documents retain the original scope, decisions, evidence, and dates. 
 <!-- SECTION:NOTES:BEGIN -->
 Status check: Mitigated with Bun native --no-orphans guard across all generated correctness commands in projen; smoke tests verify worker cleanup under normal exit, signals, and runner loss. Broader cross-runtime / child-process supervisor behavior remains open in investigation doc-64. Task remains In Review.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Verified and finalized. Native Bun --no-orphans guard is generated on all Bun correctness commands via BUN_CORRECTNESS_ARGS in projen. projen/test/bun-test-lifecycle.smoke.test.ts passes all 15 tests verifying Bun worker and descendant cleanup across normal exits, failures, SIGINT, SIGTERM, and runner SIGKILL.
+<!-- SECTION:FINAL_SUMMARY:END -->
