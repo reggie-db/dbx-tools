@@ -6,6 +6,9 @@ import { javascript, TextFile } from "projen";
 import { OPENCODE_VERSION } from "../catalog.ts";
 import type { PackageSpec } from "../package-spec.ts";
 
+// Plugin hooks support both Vite generations independently of the workspace's build-tool alias.
+const VITE_PEER = "vite@^7.0.0 || ^8.0.0";
+
 /** Node package dependency, metadata, and unique lifecycle specifications. */
 export const NODE_PACKAGE_SPECS = [
   {
@@ -16,9 +19,9 @@ export const NODE_PACKAGE_SPECS = [
     workspaceDeps: ["cli-args", "core", "path", "shared-core"],
     catalogDeps: ["commander", "zod"],
     deps: ["loqkit@1.0.0"],
-    devCatalogDeps: ["vitest"],
+    devCatalogDeps: ["vite", "vitest"],
     devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
-    optionalCatalogPeers: ["vite"],
+    optionalPeers: [VITE_PEER],
     includes: ["bin/**/*.ts"],
     bins: {
       "dbx-dev": "./bin/dev.ts",
@@ -101,8 +104,9 @@ export const NODE_PACKAGE_SPECS = [
       "zod",
     ],
     devWorkspaceDeps: ["projen", "shared-auth"],
-    devCatalogDeps: ["@types/json-schema", "vitest"],
-    optionalCatalogPeers: ["@databricks/appkit", "vite"],
+    devCatalogDeps: ["@types/json-schema", "vite", "vitest"],
+    optionalCatalogPeers: ["@databricks/appkit"],
+    optionalPeers: [VITE_PEER],
     vitestFiles: [
       "test/native-lifecycle.test.ts",
       "test/plugin-registry.test.ts",
@@ -520,8 +524,8 @@ export const NODE_PACKAGE_SPECS = [
     description: "AppKit plugin, request tracing, and lifecycle integration for public tunnels",
     workspaceDeps: ["appkit", "auth-gate", "core", "shared-core", "shared-auth", "tunnel"],
     catalogDeps: ["@databricks/appkit", "@types/express", "pg", "zod"],
-    devCatalogDeps: ["@types/pg", "jose", "vitest"],
-    optionalCatalogPeers: ["vite"],
+    devCatalogDeps: ["@types/pg", "jose", "vite", "vitest"],
+    optionalPeers: [VITE_PEER],
     vitestFiles: ["test/plugin.smoke.test.ts"],
   },
   {

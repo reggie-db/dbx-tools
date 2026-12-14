@@ -367,6 +367,12 @@ Use `projectJs.addOptionalPeer(pkg, specifier)` for an optional peer that must
 also resolve during local development. It writes the peer metadata and matching
 development dependency without turning the peer into a runtime dependency.
 
+In repository package specs, use `optionalPeers` for supported semantic version
+ranges and `devCatalogDeps` for a different development resolution. Explicit
+development dependencies override the optional peer's development default.
+Vite plugins support Vite 7 and 8 while the workspace develops against its
+catalog-selected `rolldown-vite` alias; the alias is not a published peer range.
+
 `applyToProjects` combines its globs with AND logic. Prefix a glob with `!` to
 negate it. The resulting predicate selects DBXTools child packages and applies
 the callback as a `constructs` mixin across the subtree. Filter on the folder

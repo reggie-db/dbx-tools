@@ -33,7 +33,7 @@
   },
   "peerDependencies": {
     "@databricks/appkit": "catalog:",
-    "vite": "catalog:"
+    "vite": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
     "@databricks/appkit": {

@@ -324,7 +324,7 @@
       },
       "peerDependencies": {
         "@databricks/appkit": "catalog:",
-        "vite": "catalog:",
+        "vite": "^7.0.0 || ^8.0.0",
       },
       "optionalPeers": [
         "@databricks/appkit",
@@ -572,7 +572,7 @@
         "vitest": "catalog:",
       },
       "peerDependencies": {
-        "vite": "catalog:",
+        "vite": "^7.0.0 || ^8.0.0",
       },
       "optionalPeers": [
         "vite",
@@ -760,7 +760,7 @@
         "vitest": "catalog:",
       },
       "peerDependencies": {
-        "vite": "catalog:",
+        "vite": "^7.0.0 || ^8.0.0",
       },
       "optionalPeers": [
         "vite",
