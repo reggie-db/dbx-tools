@@ -601,10 +601,10 @@ export class DBXToolsPythonWorkspace extends Component {
       description: "Resolve and install every Python workspace package and optional extra",
     });
     const test = project.addTask("py:test", {
-      description: "Run Python workspace tests",
+      description: "Synchronize and run deterministic Python workspace tests",
     });
     test.spawn(sync);
-    test.exec("uv run --no-sync pytest");
+    test.exec('uv run --no-sync pytest -m "not smoke"');
     for (const [tier, expression] of [
       ["unit", "not smoke"],
       ["smoke", "smoke"],
@@ -614,6 +614,11 @@ export class DBXToolsPythonWorkspace extends Component {
       });
       task.exec(`uv run --no-sync pytest -m "${expression}"`);
     }
+    const testAll = project.addTask("py:test:all", {
+      description: "Synchronize and run every Python test tier explicitly",
+    });
+    testAll.spawn(sync);
+    testAll.exec("uv run --no-sync pytest");
     const lint = project.addTask("py:lint", {
       exec: `uv run --no-sync ruff check ${lintPaths.join(" ")}`,
       description: "Lint Python workspace packages",
@@ -625,7 +630,7 @@ export class DBXToolsPythonWorkspace extends Component {
     lane.spawn(sync);
     lane.exec(`uv run --no-sync ruff check ${lintPaths.join(" ")}`);
     lane.exec(`uv run --no-sync ruff format --check ${lintPaths.join(" ")}`);
-    lane.exec("uv run --no-sync pytest");
+    lane.exec('uv run --no-sync pytest -m "not smoke"');
     project.addTask("py:format", {
       exec: `uv run ruff format ${lintPaths.join(" ")}`,
       description: "Format Python workspace packages",

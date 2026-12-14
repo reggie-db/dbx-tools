@@ -7,10 +7,10 @@ import express from "express";
 import { afterEach, describe, it } from "vitest";
 import { z } from "zod";
 
+import { MastraServer } from "../src/_server-adapter.ts";
 import type { MastraPluginConfig } from "../src/config.ts";
 import { MASTRA_USER_KEY } from "../src/config.ts";
 import { mcpServerOptions } from "../src/mcp.ts";
-import { MastraServer } from "../src/_server-adapter.ts";
 
 describe("built-in MCP configuration", () => {
   it("exposes read tools and keeps writes and approval-gated tools out by default", () => {

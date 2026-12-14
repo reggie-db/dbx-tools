@@ -377,8 +377,20 @@ describe("DBXToolsPythonWorkspace", () => {
     );
     assert.deepEqual(project.tasks.tryFind("py:test")?.steps, [
       { spawn: "py:sync" },
+      { exec: 'uv run --no-sync pytest -m "not smoke"' },
+    ]);
+    assert.deepEqual(project.tasks.tryFind("py:test:all")?.steps, [
+      { spawn: "py:sync" },
       { exec: "uv run --no-sync pytest" },
     ]);
+    assert.equal(
+      project.tasks.tryFind("py")?.steps?.at(-1)?.exec,
+      'uv run --no-sync pytest -m "not smoke"',
+    );
+    assert.equal(
+      project.tasks.tryFind("py:test:smoke")?.steps?.[0]?.exec,
+      'uv run --no-sync pytest -m "smoke"',
+    );
     assert.ok(project.tasks.tryFind("py:build"));
   });
 

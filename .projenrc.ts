@@ -10,7 +10,7 @@ import { SHARED_PACKAGE_SPECS } from "./projenrc/packages/shared.ts";
 import { configurePython } from "./projenrc/python.ts";
 import { RELEASE_DOCS, RELEASE_VALIDATION_TASKS } from "./projenrc/release.ts";
 import { configureRepository } from "./projenrc/repository.ts";
-import { configureTasks } from "./projenrc/tasks.ts";
+import { configureReleasePreflight, configureTasks } from "./projenrc/tasks.ts";
 
 const PACKAGE_SPECS: readonly PackageSpec[] = [
   ...SHARED_PACKAGE_SPECS,
@@ -121,5 +121,6 @@ configureLint(root);
 configureTasks(root);
 configureRepository(root);
 configurePython(root);
+configureReleasePreflight(root);
 
 root.synth();

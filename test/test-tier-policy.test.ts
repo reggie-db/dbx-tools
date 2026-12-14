@@ -54,6 +54,32 @@ it("assigns every maintained workspace test to exactly one generated native runn
   );
 });
 
+it("keeps smoke suites out of routine validation while preserving explicit all-tier tasks", () => {
+  const manifest = JSON.parse(
+    readFileSync(resolve(root, ".projen/tasks.json"), "utf8"),
+  ) as TasksManifest;
+  for (const name of ["test", "build"]) {
+    const command = manifest.tasks?.[name]?.steps?.find((step) => step.exec)?.exec ?? "";
+    assert.doesNotMatch(command, /\btest:smoke\b/, name);
+  }
+  assert.deepEqual(
+    manifest.tasks?.["test:all"]?.steps?.map((step) => step.spawn),
+    ["test:unit", "test:integration", "test:smoke", "py:test:all"],
+  );
+  assert.equal(
+    manifest.tasks?.["py:test"]?.steps?.at(-1)?.exec,
+    'uv run --no-sync pytest -m "not smoke"',
+  );
+  assert.equal(
+    manifest.tasks?.py?.steps?.at(-1)?.exec,
+    'uv run --no-sync pytest -m "not smoke"',
+  );
+  assert.equal(
+    manifest.tasks?.["py:test:smoke"]?.steps?.[0]?.exec,
+    'uv run --no-sync pytest -m "smoke"',
+  );
+});
+
 it("selects exact files and colocated demo tests while requiring an explicit smoke tier", () => {
   const graph = workspaceGraph(root);
   const core = "packages/js/node/core";

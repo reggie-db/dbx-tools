@@ -30,8 +30,8 @@ import {
   MASTRA_MLFLOW_TRACE_ID_KEY,
   stripUntrustedTraceParts,
 } from "../index.ts";
-import { attachChatTurnTelemetry } from "../src/_telemetry.ts";
 import { MastraServer } from "../src/_server-adapter.ts";
+import { attachChatTurnTelemetry } from "../src/_telemetry.ts";
 import { clearTrustedRequestContext } from "../src/server.ts";
 
 const traceId = `tr-${"a".repeat(32)}`;

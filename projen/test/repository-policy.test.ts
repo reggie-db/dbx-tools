@@ -6,7 +6,7 @@ import type { TasksManifest } from "projen";
 
 const root = resolve(import.meta.dir, "../..");
 
-it("runs source and README policy checks before the release command", () => {
+it("runs deterministic source quality checks before the release command", () => {
   const { tasks } = JSON.parse(
     readFileSync(resolve(root, ".projen/tasks.json"), "utf8"),
   ) as TasksManifest;
@@ -15,6 +15,13 @@ it("runs source and README policy checks before the release command", () => {
   assert.deepEqual(tasks?.[preflight.spawn]?.steps, [
     { spawn: "eslint" },
     { spawn: "format:check" },
+    { spawn: "python-node-runtime:check" },
+    { spawn: "python-node-bindings:check" },
+    { spawn: "graphiti:python-sync:check" },
+    { spawn: "py:sync" },
+    { spawn: "py:lint" },
+    { spawn: "docs:check-source" },
+    { spawn: "docs:check-readmes" },
     { spawn: "docs:check-readme-policy" },
   ]);
   assert.deepEqual(tasks?.["docs:check-readme-policy"]?.steps, [

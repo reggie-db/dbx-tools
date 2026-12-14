@@ -157,7 +157,7 @@ Local Phoenix is the preferred way to understand Mastra chat events, span timing
 
 - For resumed audits, preserve the original dirty/untracked baseline separately from regenerated coverage. Keep snapshot identities and review depths explicit; do not overwrite the original fingerprints or count inventory assignment as semantic review.
 - Start with focused tests for changed packages, then broaden to relevant workspace tests and builds.
-- `bun run test` runs ESLint, `format:check`, generated-artifact freshness, Python, unit, integration, and documentation lanes concurrently and reports every failing lane. `bun run build` adds the incremental TypeScript compile lane to the same group. Set `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` to run the identical lanes sequentially when local memory or CPU contention requires it.
+- `bun run test` runs deterministic lint, format, generated-source, Ruff, Python, unit, integration, and documentation lanes concurrently; `bun run build` adds TypeScript compile. Both exclude smoke. Run the affected smoke task or `test:all` only as an explicit one-off, non-blocking schedule, or post-deploy probe. `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` changes ordering only.
 - Use `bun run format:check` for the non-mutating formatter gate. ESLint owns TypeScript rules but does not run Prettier rules; `bun run format` is the explicit mutating task.
 - Generated package tsconfigs keep incremental state under `.tmp/tsbuildinfo/`. Remove that directory, workspace `lib/`, and workspace `dist/` only when a deliberately cold compile measurement is required.
 - Use controlled events or fake clocks in correctness tests. Real processes, listeners, installers, services, and wall-clock waits belong only in `*.smoke.test.*` (Python: `smoke`).

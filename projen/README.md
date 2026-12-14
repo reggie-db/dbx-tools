@@ -697,13 +697,14 @@ bootstrap a folder that has no `.projenrc.ts` or toolchain yet.
 
 Every repo-wide task lives on the root. `compile` runs package pre-compile
 lifecycles, one incremental `tsc --build`, and package post-compile lifecycles.
-`test` runs lint, formatting, generated-artifact freshness, Python, unit,
-integration, and documentation checks concurrently with complete failure
-reporting. `build` adds `compile` to that parallel group. Set
-`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` to keep the same lanes and failure
-aggregation while running them sequentially. VS Code starts the continuous sync
-task on folder open. Outside VS Code, run `bun run sync -- --watch` for the same
-behavior or `bun run sync` for one synthesis. Work from the root:
+`test` runs lint, formatting, generated-artifact freshness, Ruff, deterministic
+Python tests, JavaScript/TypeScript unit and integration tests, and documentation
+checks concurrently with complete failure reporting. `build` adds `compile` to
+that parallel group. Both exclude smoke tests. `test:all` is the explicit
+all-tier command. Set `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` to change lane ordering
+without changing the selected tiers. VS Code starts the continuous sync task on
+folder open. Outside VS Code, run `bun run sync -- --watch` for the same behavior
+or `bun run sync` for one synthesis. Work from the root:
 
 Bun correctness suites enable the native `--no-orphans` guard, isolate each
 file's globals, and disable per-test elapsed deadlines. The guard propagates to
@@ -728,10 +729,11 @@ Focused and changed selection defaults to unit tests. Add `--tier smoke`,
 file selects only that file; a package name or directory selects its tier's tests,
 including colocated tests. These modes read Vitest ownership from the generated
 task manifest rather than sending those files through Bun's test runner.
-Package `test` remains a full package check; generated package `test:unit`,
-`test:integration`, and `test:smoke` tasks offer the same separation.
-Root `test`, `test:all`, and `build` retain smoke coverage, so using the fast unit
-lane does not silently weaken full validation or release checks.
+Package `test`, root `test`, and root `build` run deterministic unit and
+integration coverage only. Generated `test:smoke` and `py:test:smoke` tasks keep
+live coverage explicit. Use `test:all` only for an intentional one-off run of
+every deterministic and smoke tier, or run the affected smoke task after
+deployment or through a non-blocking schedule.
 Generated test tasks set `NODE_ENV=test`, even when the calling shell uses
 production mode. Development and production build/deploy environments remain
 unchanged.
@@ -740,26 +742,28 @@ unchanged.
 report. A failing quality verdict returns a nonzero exit code; no local wrapper
 or separate interpretation of the report is required.
 
-| Task                       | What it does                                          |
-| -------------------------- | ----------------------------------------------------- |
-| `bun run build`            | synth, compile, and all validation lanes concurrently |
-| `bun run compile`          | one incremental workspace `tsc --build`               |
-| `bun run test`             | run all non-compile validation lanes concurrently     |
-| `bun run test:unit`        | run Bun and Vitest unit groups with serial quarantine |
-| `bun run test:integration` | run deterministic integration tests                   |
-| `bun run test:smoke`       | run live process, clock, listener, and service checks |
-| `bun run test:all`         | run every test tier, including Python                 |
-| `bun run py:test:unit`     | run Python tests excluding the smoke marker           |
-| `bun run py:test:smoke`    | run Python smoke tests                                |
-| `bun run format:check`     | check maintained files without rewriting them         |
-| `bun run sync`             | run one complete Projen synthesis                     |
-| `bun run sync -- --watch`  | focused generation; synthesize when required          |
-| `bun run barrels`          | regenerate the read-only `index.ts` barrels           |
-| `bun run workspace:graph`  | write package dependency and reverse-dependency data  |
-| `bun run ui:bundle-sizes`  | report focused auth, email, and search bundle sizes   |
-| `bun run bump`             | increment `VERSION` and regenerate version surfaces   |
-| `bun run version:check`    | verify every generated version against `VERSION`      |
-| `bun run release`          | run the configured release transaction                |
+| Task                                            | What it does                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------ |
+| `bun run build`                                 | synth, compile, and deterministic validation lanes                 |
+| `bun run compile`                               | one incremental workspace `tsc --build`                            |
+| `bun run test`                                  | run deterministic non-compile validation lanes                     |
+| `bun run test:unit`                             | run Bun and Vitest unit groups with serial quarantine              |
+| `bun run test:integration`                      | run deterministic integration tests                                |
+| `bun run test:smoke`                            | run live process, clock, listener, and service checks              |
+| `bun run test:all`                              | explicitly run every deterministic and smoke tier                  |
+| `bun run py:test`                               | synchronize and run deterministic Python tests                     |
+| `bun run py:test:all`                           | explicitly run every Python test tier                              |
+| `bun run py:test:unit`                          | run Python tests excluding the smoke marker                        |
+| `bun run py:test:smoke`                         | run Python smoke tests                                             |
+| `bun run format:check`                          | check maintained files without rewriting them                      |
+| `bun run sync`                                  | run one complete Projen synthesis                                  |
+| `bun run sync -- --watch`                       | focused generation; synthesize when required                       |
+| `bun run barrels`                               | regenerate the read-only `index.ts` barrels                        |
+| `bun run workspace:graph`                       | write package dependency and reverse-dependency data               |
+| `bun run ui:bundle-sizes`                       | report focused auth, email, and search bundle sizes                |
+| `bun run bump`                                  | increment `VERSION` and regenerate version surfaces                |
+| `bun run version:check`                         | verify every generated version against `VERSION`                   |
+| `bun run release`                               | run the configured release transaction                             |
 | `bun run release:verify-publications -- <args>` | verify exact release artifacts against public registries on demand |
 
 In this repository, `bun run docs:check-readme-policy` checks published package

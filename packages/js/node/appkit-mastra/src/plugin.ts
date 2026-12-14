@@ -116,6 +116,7 @@ import { pipeUIMessageStreamToResponse } from "ai";
 import express from "express";
 
 import { provisionRemoteSkills } from "./_remote-skills.ts";
+import type { MastraServer } from "./_server-adapter.ts";
 import { attachChatTurnTelemetry, registerAppMlflowTraceInfoProcessor } from "./_telemetry.ts";
 import { inlineSkillsFromLocalMounts } from "./_workspaces.ts";
 import {
@@ -168,7 +169,6 @@ import {
 } from "./mlflow.ts";
 import { closeModelCatalogs, resolveDefaultModelId, withModelRouterEndpoints } from "./model.ts";
 import { buildObservability, configureOtelPropagation } from "./observability.ts";
-import type { MastraServer } from "./_server-adapter.ts";
 import {
   attachRoutePatchMiddleware,
   attachStaleResumeRecovery,

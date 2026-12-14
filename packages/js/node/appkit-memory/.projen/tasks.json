@@ -106,9 +106,6 @@
         },
         {
           "spawn": "test:integration"
-        },
-        {
-          "spawn": "test:smoke"
         }
       ]
     },

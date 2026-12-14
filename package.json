@@ -46,6 +46,7 @@
     "py:lint": "projen py:lint",
     "py:sync": "projen py:sync",
     "py:test": "projen py:test",
+    "py:test:all": "projen py:test:all",
     "py:test:smoke": "projen py:test:smoke",
     "py:test:unit": "projen py:test:unit",
     "pypiTrustedPublisherInstructions": "projen pypiTrustedPublisherInstructions",

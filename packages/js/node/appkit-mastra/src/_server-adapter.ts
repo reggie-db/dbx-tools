@@ -26,12 +26,12 @@ import { MastraServer as ExpressMastraServer } from "@mastra/express";
 import { trace } from "@opentelemetry/api";
 import type express from "express";
 
+import { AGENT_CHAT, AGENT_INFERENCE } from "./_server-routes.ts";
 import {
   activeChatTracingOptions,
   recordActiveTraceAuth,
   recordActiveTraceUser,
 } from "./_telemetry.ts";
-import { AGENT_CHAT, AGENT_INFERENCE } from "./_server-routes.ts";
 import {
   DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_REQUEST_ID_KEY,
@@ -42,6 +42,7 @@ import {
   type User,
 } from "./config.ts";
 import { MASTRA_ORIGIN_KEY } from "./request-context.ts";
+import { clearTrustedRequestContext, requestOrigin, stampRequestContextUser } from "./server.ts";
 import {
   extractAiDecideObjective,
   extractModelOverride,
@@ -50,7 +51,6 @@ import {
   MASTRA_SMART_ROUTER_INPUT_KEY,
   resolveServingConfig,
 } from "./serving.ts";
-import { clearTrustedRequestContext, requestOrigin, stampRequestContextUser } from "./server.ts";
 import { MASTRA_MLFLOW_TRACE_ID_KEY, stripUntrustedTraceParts } from "./trace-message.ts";
 
 const INVALID_TRACE_ID = "0".repeat(32);

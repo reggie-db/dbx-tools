@@ -3,11 +3,11 @@ id: TASK-97
 title: >-
   Separate live process, timing, and external smoke tests from deterministic
   tests
-status: Done
+status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:27:03Z'
-updated_date: '2026-12-13T21:29:23Z'
+updated_date: '2026-12-14T15:06:14Z'
 labels:
   - test
   - performance
@@ -30,6 +30,9 @@ The test audit measured an 86.77-second Bun unit lane, including process-tree su
 - [x] #2 Generated root, focused, package, and Vitest runners preserve smoke ownership without duplicate or missing test assignments.
 - [x] #3 Regression checks enforce the live-test boundary and validation records distinguish pre-existing failures from task changes.
 - [x] #4 Audit findings, measured hotspots, and recommended duplicate or obsolete coverage reductions are recorded with source evidence.
+- [ ] #5 Routine root, package, Python, build, and release validation exclude smoke suites by default
+- [ ] #6 Explicit smoke and all-tier commands remain available for one-off or scheduled operational checks
+- [ ] #7 Release preflight catches TypeScript lint, formatting, Ruff, generated-source, and documentation drift before versioning and publication
 <!-- AC:END -->
 
 ## Definition of Done
@@ -42,10 +45,10 @@ The test audit measured an 86.77-second Bun unit lane, including process-tree su
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-1. Review live-process, real-clock, local-network and external test candidates; record retained deterministic exceptions.
-2. Update repository policy, classify live fixtures as smoke coverage, and update their owning configuration and callers.
-3. Add deterministic boundary and discovery regression checks, synthesize once, and validate affected runners and docs.
-4. Record measured audit findings and remaining pre-existing failures; commit and push the scoped branch.
+1. Remove JavaScript and Python smoke tiers from routine package, root test, build, and release validation while preserving explicit test:smoke, py:test:smoke, and test:all entrypoints.
+2. Expand the pre-release source preflight to run ESLint, format checks, Ruff, generated Python/runtime checks, and documentation freshness before bumping or tagging.
+3. Update generated-task tests, repository policy tests, AGENTS.md, and Projen guidance to enforce the new boundary.
+4. Synthesize once, run focused tests plus deterministic validation, record evidence, commit, and push main.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -64,6 +67,8 @@ Audit findings and implementation evidence (2026-12-13):
 Integration follow-up (2026-12-13): the lean CLI merge exposed undeclared root imports used by scripts/demo-deploy.ts. Declared @dbx-tools/appkit-mastra and pg as direct Projen-owned root devDependencies, regenerated manifests, and verified scripts/demo-deploy.test.ts (6 passed) plus the complete unit lane (2613 passed across Bun and Vitest groups, 1 skipped, 0 failed). The prior unit import failure is resolved.
 
 Release and deployment follow-up (2026-12-13): release v0.11.62 was published from commit 770f9f20c. The deterministic validation lanes passed before publication; the explicit live smoke lane completed with 13 process/timing smoke failures, which remained classified outside correctness gates. The initial demo deployment exposed three packaging dependency gaps and then a strict auth-options boundary error. Commits bd6ba5e58, db6aa07b7, 94481a976, and 4569a3229 declared the required demo runtime graph and kept AppKit clientOptions out of the strict @dbx-tools/auth schema while preserving them for the native AppKit client. Focused demo-deploy tests (7), AppKit tests (116 across Bun and Vitest), AppKit compile, format:check, lockfile/version/dependency policy checks, and frozen install validation passed. Deployment 01f1f73c13471e12ae9af25014c0e261 succeeded; dbx-tools-demo is RUNNING with ACTIVE compute at https://dbx-tools-demo-7474652124440999.aws.databricksapps.com.
+
+User correction (2026-12-14): smoke suites are explicit one-off or scheduled operational checks, not part of routine test, build, or release gates. Also move Ruff, lint, generated-source, and documentation failures into the fast release preflight so they fail before versioning and publication.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

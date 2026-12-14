@@ -1006,7 +1006,9 @@ export class DBXToolsTypeScriptProject
         }
       }
       this.testTask.reset();
-      for (const tier of TEST_TIERS) this.testTask.spawn(this.tasks.tryFind(`test:${tier}`)!);
+      for (const tier of ["unit", "integration"] as const) {
+        this.testTask.spawn(this.tasks.tryFind(`test:${tier}`)!);
+      }
     }
     super.preSynthesize();
     resolveRootWorkspace(this, this.extraWorkspaceMembers);
@@ -1097,7 +1099,7 @@ class WorkspaceValidationTasks extends Component {
     if (project.parent) return;
     project.tasks.removeTask("build");
     this.buildAll = project.addTask("build", {
-      description: "Full release build with concurrent validation lanes",
+      description: "Deterministic release build with concurrent validation lanes",
     });
     project.addTask("workspace:graph", {
       description: "Write the workspace dependency and reverse-dependency graph",
@@ -1128,7 +1130,7 @@ class WorkspaceValidationTasks extends Component {
       env: TEST_ENV,
     });
     this.testAll = project.addTask("test:all", {
-      description: "Run all JavaScript, TypeScript, and Python tests",
+      description: "Run every deterministic and smoke test tier explicitly",
       env: TEST_ENV,
     });
   }
@@ -1257,7 +1259,7 @@ class WorkspaceValidationTasks extends Component {
     this.testAll.spawn(this.testUnit);
     this.testAll.spawn(this.testIntegration);
     this.testAll.spawn(this.testSmoke);
-    const pythonTests = project.tasks.tryFind("py:test");
+    const pythonTests = project.tasks.tryFind("py:test:all") ?? project.tasks.tryFind("py:test");
     if (pythonTests) this.testAll.spawn(pythonTests);
     const lanes = [
       "eslint",
@@ -1268,7 +1270,6 @@ class WorkspaceValidationTasks extends Component {
       "py",
       "test:unit",
       "test:integration",
-      "test:smoke",
       "docs:check-source",
       "docs:check-readmes",
     ].filter((task) => project.tasks.tryFind(task));

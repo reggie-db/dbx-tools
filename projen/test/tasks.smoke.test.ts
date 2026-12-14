@@ -37,6 +37,7 @@ function synthTasks(vitestFiles: readonly string[] = []): {
     writeFileSync(join(outdir, "packages/member", file), "export {};\n");
   }
   root.addTask("py:test", { exec: "uv run pytest" });
+  root.addTask("py:test:all", { exec: "uv run pytest" });
   mkdirSync(join(outdir, "test"), { recursive: true });
   writeFileSync(join(outdir, "test/serial.test.ts"), "export {};\n");
   writeFileSync(join(outdir, "test/root.test.ts"), "export {};\n");
@@ -145,7 +146,7 @@ describe("workspace validation tasks", () => {
     assert.equal(tasks.root.tasks["test:changed"]?.steps?.[0]?.receiveArgs, true);
     assert.deepEqual(
       tasks.root.tasks["test:all"]?.steps?.map((step) => step.spawn),
-      ["test:unit", "test:integration", "test:smoke", "py:test"],
+      ["test:unit", "test:integration", "test:smoke", "py:test:all"],
     );
     const unitCommand = tasks.root.tasks["test:unit"]?.steps?.[0]?.exec ?? "";
     assert.deepEqual(tasks.root.tasks["test:unit"]?.steps?.[0]?.shell, ["sh", "-c"]);
@@ -167,7 +168,7 @@ describe("workspace validation tasks", () => {
     }
   });
 
-  it("partitions native Vitest and package runners without dropping smoke coverage", () => {
+  it("partitions native Vitest and package runners while keeping smoke explicit", () => {
     const manifest = synthTasks(["test/browser.test.ts", "test/server.smoke.test.ts"]);
     assert.deepEqual(manifest.root.tasks["test:unit:vitest:1"].steps?.[0]?.execArgs?.slice(-1), [
       "test/browser.test.ts",
@@ -182,11 +183,15 @@ describe("workspace validation tasks", () => {
       "test/server.smoke.test.ts",
     ]);
     for (const name of ["test", "build"]) {
-      assert.match(
+      assert.doesNotMatch(
         manifest.root.tasks[name].steps?.find((step) => step.exec)?.exec ?? "",
         /test:smoke/,
       );
     }
+    assert.deepEqual(
+      manifest.root.tasks["test:all"].steps?.map((step) => step.spawn),
+      ["test:unit", "test:integration", "test:smoke", "py:test:all"],
+    );
   });
 
   it("protects every generated Bun correctness invocation from orphaned descendants", () => {
@@ -229,7 +234,7 @@ describe("workspace validation tasks", () => {
     ]);
   });
 
-  // The root test delegates to test:all exactly once and must not re-enter itself.
+  // Routine root tasks compose deterministic lanes directly and must not re-enter themselves.
   it("cannot recurse into the root task that delegates", () => {
     for (const task of [tasks.root.tasks.compile, tasks.root.tasks.test]) {
       for (const step of task.steps ?? []) {
@@ -288,7 +293,6 @@ describe("workspace validation tasks", () => {
     assert.deepEqual(tasks.child.tasks.test.steps, [
       { spawn: "test:unit" },
       { spawn: "test:integration" },
-      { spawn: "test:smoke" },
     ]);
   });
 

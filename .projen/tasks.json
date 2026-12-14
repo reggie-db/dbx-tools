@@ -52,7 +52,7 @@
     },
     "build": {
       "name": "build",
-      "description": "Full release build with concurrent validation lanes",
+      "description": "Deterministic release build with concurrent validation lanes",
       "steps": [
         {
           "spawn": "default"
@@ -61,7 +61,7 @@
           "spawn": "pre-compile"
         },
         {
-          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error compile eslint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration test:smoke docs:check-source docs:check-readmes; else bun run --parallel --no-exit-on-error compile eslint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration test:smoke docs:check-source docs:check-readmes; fi",
+          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error compile eslint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; else bun run --parallel --no-exit-on-error compile eslint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; fi",
           "shell": [
             "sh",
             "-c"
@@ -1606,7 +1606,7 @@
           "exec": "uv run --no-sync ruff format --check packages/py"
         },
         {
-          "exec": "uv run --no-sync pytest"
+          "exec": "uv run --no-sync pytest -m \"not smoke\""
         }
       ]
     },
@@ -1651,7 +1651,19 @@
     },
     "py:test": {
       "name": "py:test",
-      "description": "Run Python workspace tests",
+      "description": "Synchronize and run deterministic Python workspace tests",
+      "steps": [
+        {
+          "spawn": "py:sync"
+        },
+        {
+          "exec": "uv run --no-sync pytest -m \"not smoke\""
+        }
+      ]
+    },
+    "py:test:all": {
+      "name": "py:test:all",
+      "description": "Synchronize and run every Python test tier explicitly",
       "steps": [
         {
           "spawn": "py:sync"
@@ -1765,13 +1777,34 @@
     },
     "release:preflight": {
       "name": "release:preflight",
-      "description": "Run fast source checks before release preparation changes generated versions",
+      "description": "Run source quality checks before release preparation changes generated versions",
       "steps": [
         {
           "spawn": "eslint"
         },
         {
           "spawn": "format:check"
+        },
+        {
+          "spawn": "python-node-runtime:check"
+        },
+        {
+          "spawn": "python-node-bindings:check"
+        },
+        {
+          "spawn": "graphiti:python-sync:check"
+        },
+        {
+          "spawn": "py:sync"
+        },
+        {
+          "spawn": "py:lint"
+        },
+        {
+          "spawn": "docs:check-source"
+        },
+        {
+          "spawn": "docs:check-readmes"
         },
         {
           "spawn": "docs:check-readme-policy"
@@ -1835,7 +1868,7 @@
       },
       "steps": [
         {
-          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error eslint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration test:smoke docs:check-source docs:check-readmes; else bun run --parallel --no-exit-on-error eslint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration test:smoke docs:check-source docs:check-readmes; fi",
+          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error eslint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; else bun run --parallel --no-exit-on-error eslint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; fi",
           "shell": [
             "sh",
             "-c"
@@ -1845,7 +1878,7 @@
     },
     "test:all": {
       "name": "test:all",
-      "description": "Run all JavaScript, TypeScript, and Python tests",
+      "description": "Run every deterministic and smoke test tier explicitly",
       "env": {
         "NODE_ENV": "test"
       },
@@ -1860,7 +1893,7 @@
           "spawn": "test:smoke"
         },
         {
-          "spawn": "py:test"
+          "spawn": "py:test:all"
         }
       ]
     },
