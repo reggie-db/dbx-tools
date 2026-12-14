@@ -3,11 +3,11 @@ id: TASK-98
 title: >-
   Refresh OpenCode models from configured profiles and preserve dynamic
   selectors
-status: In Progress
+status: Blocked
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T21:36:14Z'
+updated_date: '2026-12-14T21:46:40Z'
 labels:
   - opencode
 dependencies: []
@@ -70,6 +70,8 @@ The two-profile dbx code listing contains only FEVM-prefixed concrete models and
 13. Integrate the completed OpenCode implementation with current main and the user-authorized dirty main-checkout documentation changes; audit completed Backlog branches, run the native full-validation release transaction with authored notes, and verify tag, main, publication, and workflow status. Keep the separately reproduced E2 GLM serving limitation open.
 
 15. Preserve each installed global plugin option bag when a plain dbx opencode launch omits profile/config-file flags; explicit options override only their owned fields. 16. Reuse existing model health/fallback owners and native OpenCode retry hooks to mark observed availability failures with a configurable cooldown, exclude those exact route/model identities from subsequent selection, and silently retry remaining eligible configured models until exhausted. Bound replay to failures before visible output or tool side effects, preserve fixed-model behavior and cancellation, and test expiry, success recovery, scope isolation, and exhaustion deterministically.
+
+17. User requested removing the remaining native retry ceiling and releasing. Verify the installed and latest official OpenCode public retry contract before implementation. User then rejected an OpenCode fork; retain supported native integration and block arbitrary catalog-wide exhaustion/release on the upstream extension point rather than patching framework code or publishing an unchanged bump. Separately restore AI Decide discovery in both plain OpenCode and the existing dbx opencode provider launcher without adding Paseo product code.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -138,6 +140,10 @@ Combined release readiness: merged current main including 0039bd05f and the veri
 December 14, 2026 combined release 0.11.70 verification: normal full release validation passed; main and peeled v0.11.70 point to 97a0eae015c2d3ab781a4ce08c3e2489f33982e2. Includes 0039bd05f, verified slides authority work, completed TASK-106, cooldown/native fallback, and saved plugin-option preservation; unfinished TASK-105 was excluded. Local npm publication completed all 55 packages and both Python packages. GitHub Actions run 49396233310 initially failed npm provenance transparency-log creation (TLOG_CREATE_ENTRY_ERROR 409); one failed-job rerun recovered the same immutable release, retaining provenance. Attempt 2 completed all eight jobs, including npm, both Python publications and docs deployment. No new version, moved tag, source/workflow patch, or provenance bypass was needed.
 
 Installed-runtime follow-up: user globally upgraded; readback now reports 0.11.70 for CLI, launcher and both configured nested OpenCode plugins. The matching GLM-5.3 Flash HTTP 500 in local session history is timestamped 20:54:58 UTC (3:54 PM EST), before the installed compiled plugin files at about 4:28 PM. A fresh archived standalone smoke using the installed 0.11.70 packages injected that exact INTERNAL_ERROR: Could not route request. HTTP 500 into its first test-only request, observed native resolution switch from FEVM GPT-5.4 Nano to FEVM GPT-6 Luna, and returned OPENCODE_PUBLISHED_500_FAILOVER_OK. Native DB readback confirms exactly one user and one assistant message and final Luna selection metadata in ses_d8984fe5affec3JFg17RzGi7DY. Evidence: /private/tmp/dbx-opencode-0.11.70-native-check/events.jsonl and output.jsonl; successful GitHub logs: /private/tmp/dbx-release-0.11.70/github-retry.log. The earlier separate temporary consumer install was blocked by corporate registry availability for an AWS SDK transitive version; it is not the basis of this installed-runtime proof. No global configuration write, daemon/service restart or demo deployment was performed. AC11 remains open for the native ten-retry host limit; no arbitrary full-catalog exhaustion claim is made.
+
+December 14, 2026 retry-ceiling owner verification: inspected official OpenCode v2.4.5 model-retry.ts and session/runner/retry.ts, latest official release v2.5.1 (published December 9) and current dev. ModelRetry.policy is bounded by Schedule.recurs(10); SessionRunnerRetry.policy returns before input.hook when the schedule ends. Installed public SessionRetryDecision exposes only retry/delay; no retry-budget config is exported. Existing upstream issue https://github.com/anomalyco/opencode/issues/54862 remains open and describes this exact missing extension point. User explicitly chose no fork. Therefore AC11 and DoD1 remain unchecked, task is Blocked on upstream support, and no new release was run or claimed. No patched dependency, synthetic recovery prompt, transport bypass, or new model denylist was introduced.
+
+December 14, 2026 missing selector runtime correction: configured local Paseo provider already launched /Users/reggie.pierce/.bun/bin/dbx opencode with both explicit MODEL-GATEWAY profiles. Plain opencode and Paseo each returned 150 models without the selectors, while a fresh standalone native process loaded all five. The old default service logged a stale-module SyntaxError for CODE_SELECTION_METADATA_KEY after the package upgrade. Restarted only the native default OpenCode service using opencode service restart, then gracefully stopped the live-verified stale Paseo-owned dbx opencode backend so native recovery could launch a fresh instance. The first reconnect raced shutdown and returned Transport; the next diagnostic recovered to Ready. Final plain opencode and Paseo provider catalogs both report 186 models, all five correctly named AI Decide selectors, and 98 profile-scoped entries. Saved profile options are now present globally for both plugins through the supported launcher, not a Paseo-only setup. Evidence: /private/tmp/dbx-opencode-default-models-final.txt, /private/tmp/dbx-opencode-paseo-models-final.json, /private/tmp/dbx-opencode-paseo-diagnostic-reconnected2.json. No Paseo daemon restart, provider-command change, source modification, new release, or live UI assertion was made.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
