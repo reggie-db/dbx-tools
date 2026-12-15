@@ -3,6 +3,13 @@ id: doc-70
 title: Core-first duplication cleanup
 type: other
 created_date: '2026-12-11T22:43:54Z'
+updated_date: '2026-12-15T02:01:20Z'
+---
+---
+id: doc-70
+title: Core-first duplication cleanup
+type: other
+created_date: '2026-12-11T22:43:54Z'
 updated_date: '2026-12-11T22:47:52Z'
 ---
 > Imported supporting material for [TASK-85](../../../tasks/task-85%20-%20Core-first-duplication-cleanup.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
@@ -56,3 +63,16 @@ Remove replaced implementations rather than retaining compatibility aliases.
 - AI-SLOP Detector duplicate sweeps of shared core and Node core each reported
   zero issues. Semantic review remains necessary because these checks are
   scattered and syntactically different.
+
+## Priority 2 and 3 audit dispositions (2026-12-14)
+
+| Candidate | Disposition | Evidence / reason |
+| --- | --- | --- |
+| Node core JSON file readers vs shared-core `json.parse` / `parseRecord` | Rejected | File readers intentionally throw on malformed on-disk JSON; shared-core helpers intentionally convert malformed external text to a fallback. Different error contracts. |
+| Auth Databricks CLI token parsing vs shared-core JSON helpers | Rejected | Auth preserves parse failure as an `AuthError` cause and then applies token-specific field normalization; shared-core non-throwing parsing would lose that diagnostic contract. |
+| Node fs `os-path` memoization vs core `cachedRecord` / shared-core `memoize` | Rejected | `os-path` cache is keyed by resolved cwd, supports explicit cache bypass semantics, and exposes test invalidation; `cachedRecord` is record-only with no invalidation and `memoize` is zero-argument. |
+| Node cache tiered persistence vs core/shared-core cache helpers | Rejected | This package owns Cacheable/Keyv memory-plus-persistence lifecycle, promotion, flush, disconnect, and stale-refresh behavior; lower-level helpers do not provide those semantics. |
+| Projen task subprocess wrappers vs core `spawn` / `spawnSync` | Rejected | Projen wrapper adds task-specific stdout/stderr/check defaults and Bun executable substitution; it already delegates process execution to core. |
+| Projen/Python binding generators and bundle/config discovery | Rejected | Generation, sync, and bundle/config loaders have distinct lifecycle, cache, logging, and error contracts; no single installed owner API provides a behaviorally equivalent replacement. |
+
+No additional Priority 2 or 3 consolidation met the single-owner threshold in this audit. Priority 1 containment remains complete.
