@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ModelClass } from "@dbx-tools/shared-model";
 import type { ModelCapabilities, ModelTarget } from "@dbx-tools/shared-model-gateway";
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
@@ -285,7 +284,6 @@ describe("model gateway catalogue", () => {
       ...target("gpt"),
       endpoint: {
         name: catalog.id,
-        class: ModelClass.ChatBalanced,
         catalog,
       },
     } satisfies ModelTarget;
@@ -307,7 +305,7 @@ function target(family: string, capabilities: Partial<ModelCapabilities> = {}): 
     endpoint: {
       name: `databricks-${family}-test`,
       family,
-      class: ModelClass.ChatBalanced,
+      task: "llm/v1/chat",
     },
     capabilities: {
       ...CAPABILITIES,
@@ -327,7 +325,7 @@ function named(displayName: string, family: string): ModelTarget {
     endpoint: {
       name: displayName.toLowerCase(),
       family,
-      class: ModelClass.ChatBalanced,
+      task: "llm/v1/chat",
     },
   };
 }
@@ -375,7 +373,6 @@ function catalogTarget(id: string): ModelTarget {
     endpoint: {
       name: id,
       ...(catalog.family ? { family: catalog.family } : {}),
-      class: ModelClass.ChatBalanced,
       catalog,
     },
   };

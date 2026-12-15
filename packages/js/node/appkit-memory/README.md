@@ -15,7 +15,7 @@ await createApp({
     server(),
     memory({
       databricks: { memoryStore: "support-memory" },
-      graphiti: { modelClass: "chat-fast" },
+      graphiti: { modelGroup: "fast" },
     }),
   ],
 });

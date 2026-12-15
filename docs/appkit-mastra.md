@@ -456,8 +456,8 @@ Model priority is:
 
 The unconfigured default is live-only and fails clearly when the workspace has
 no usable endpoint. Static fallback ids remain available for explicitly
-configured classes or fallback policy, but are never advertised as an available
-automatic default without a catalogue match.
+configured fallback policy, but are never advertised as an available automatic
+default without a catalogue match.
 
 ```ts
 mastra({

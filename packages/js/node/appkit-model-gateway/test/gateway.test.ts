@@ -603,14 +603,14 @@ describe("ModelGateway inference resolution", () => {
 });
 
 describe("ModelGateway request sanitization", () => {
-  it("selects by explicit model, class header, configured default, or empty best-chat input", () => {
+  it("selects by explicit model, group header, configured default, or empty best-chat input", () => {
     assert.deepEqual(gatewayModelSelection({}, new Headers()), {});
     assert.deepEqual(
-      gatewayModelSelection({}, new Headers({ "x-dbx-tools-model-class": "chat-fast" })),
-      { modelClass: "chat-fast" },
+      gatewayModelSelection({}, new Headers({ "x-dbx-tools-model-group": "fast" })),
+      { modelGroup: "fast" },
     );
-    assert.deepEqual(gatewayModelSelection({}, new Headers(), { modelClass: "chat-balanced" }), {
-      modelClass: "chat-balanced",
+    assert.deepEqual(gatewayModelSelection({}, new Headers(), { modelGroup: "advanced" }), {
+      modelGroup: "advanced",
     });
     assert.deepEqual(gatewayModelSelection({ model: "gpt" }, new Headers()), {
       model: "gpt",
@@ -623,10 +623,7 @@ describe("ModelGateway request sanitization", () => {
     });
     assert.throws(
       () =>
-        gatewayModelSelection(
-          { model: "gpt" },
-          new Headers({ "x-dbx-tools-model-class": "chat-fast" }),
-        ),
+        gatewayModelSelection({ model: "gpt" }, new Headers({ "x-dbx-tools-model-group": "fast" })),
       /mutually exclusive/,
     );
   });
@@ -704,7 +701,6 @@ function embeddingTarget(): ModelTarget {
     endpoint: {
       name: "databricks-gte-large-en",
       task: "llm/v1/embeddings",
-      class: "embedding",
       modelSource: "foundation",
     },
     capabilities: {
@@ -736,7 +732,6 @@ function chatTarget(): ModelTarget {
     endpoint: {
       name: "databricks-gpt-oss-120b",
       task: "llm/v1/chat",
-      class: "chat-balanced",
       modelSource: "foundation",
     },
     capabilities: {

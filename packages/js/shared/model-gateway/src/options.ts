@@ -8,7 +8,7 @@
  */
 
 import { listenAddressSchema, DatabricksOptionsSchema } from "@dbx-tools/shared-core";
-import { ModelClassSchema } from "@dbx-tools/shared-model";
+import { ModelGroupSchema } from "@dbx-tools/dbx-model-catalog/browser";
 import { z } from "zod";
 
 const SMART_ROUTER_TIMEOUT_MS_DEFAULT = 10_000;
@@ -59,28 +59,28 @@ export const ModelOptionSchema = z
   .optional()
   .describe("Optional fuzzy or exact model name.");
 
-export const ModelClassOptionSchema = ModelClassSchema.optional().describe(
-  "Optional model capability class used when selecting a default model.",
+export const ModelGroupOptionSchema = ModelGroupSchema.optional().describe(
+  "Optional catalog-owned model group used when selecting a default model.",
 );
 
-export const ChatModelClassOptionSchema = ModelClassSchema.exclude(["embedding"])
-  .optional()
-  .describe("Optional chat capability class used when selecting a default model.");
+export const ChatModelGroupOptionSchema = ModelGroupSchema.optional().describe(
+  "Optional catalog-owned chat model group used when selecting a default model.",
+);
 
 export const ModelSelectionOptionsSchema = z
   .object({
     model: ModelOptionSchema,
-    modelClass: ModelClassOptionSchema,
+    modelGroup: ModelGroupOptionSchema,
   })
-  .refine((options) => !(options.model && options.modelClass), {
-    message: "Model and model class are mutually exclusive.",
-    path: ["modelClass"],
+  .refine((options) => !(options.model && options.modelGroup), {
+    message: "Model and model group are mutually exclusive.",
+    path: ["modelGroup"],
   })
-  .describe("Model selection by name or capability class.");
+  .describe("Model selection by name or catalog group.");
 
 export const ChatModelSelectionOptionsSchema = ModelSelectionOptionsSchema.safeExtend({
-  modelClass: ChatModelClassOptionSchema,
-}).describe("Chat-model selection by name or capability class.");
+  modelGroup: ChatModelGroupOptionSchema,
+}).describe("Chat-model selection by name or catalog group.");
 
 export const SmartRouterModeSchema = z
   .enum(["auto", "true", "false"])

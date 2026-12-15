@@ -30,16 +30,13 @@ describe("Genie Code options", () => {
     );
   });
 
-  it("selects by model name or shared chat class, but not both", () => {
-    assert.equal(
-      resolveGenieCodeOptions({ modelClass: "chat-thinking" }).modelClass,
-      "chat-thinking",
-    );
+  it("selects by model name or catalog model group, but not both", () => {
+    assert.equal(resolveGenieCodeOptions({ modelGroup: "frontier" }).modelGroup, "frontier");
     assert.throws(
-      () => resolveGenieCodeOptions({ model: "gpt", modelClass: "chat-balanced" }),
+      () => resolveGenieCodeOptions({ model: "gpt", modelGroup: "advanced" }),
       /mutually exclusive/,
     );
-    assert.throws(() => resolveGenieCodeOptions({ modelClass: "embedding" as never }));
+    assert.throws(() => resolveGenieCodeOptions({ modelGroup: "embedding" as never }));
   });
 
   it("derives readable profile homes without losing exact-input identity", () => {

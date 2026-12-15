@@ -35,7 +35,6 @@ from graphiti_core.utils.bulk_utils import missing_ingestion_interface_operation
 
 def _resolved_options():
     return {
-        "modelClass": "chat-fast",
         "temperature": 1,
         "structuredOutputMode": "json_object",
         "listen": {"scheme": "tcp", "host": "127.0.0.1", "port": 8100.0},
@@ -171,7 +170,7 @@ def test_load_graphiti_options_uses_generated_environment_parser(monkeypatch) ->
 
     def parse(environment):
         calls.append(environment)
-        return {"modelClass": "chat-thinking"}
+        return {"modelGroup": "frontier"}
 
     def resolve(options):
         calls.append(options)
@@ -180,16 +179,14 @@ def test_load_graphiti_options_uses_generated_environment_parser(monkeypatch) ->
     monkeypatch.setattr(main, "graphiti_options_from_environment", parse)
     monkeypatch.setattr(main, "normalize_graphiti_options", resolve)
 
-    assert main.load_graphiti_options({"MODEL_CLASS": "chat-thinking"}) is resolved
-    assert calls == [{"MODEL_CLASS": "chat-thinking"}, {"modelClass": "chat-thinking"}]
+    assert main.load_graphiti_options({"MODEL_GROUP": "frontier"}) is resolved
+    assert calls == [{"MODEL_GROUP": "frontier"}, {"modelGroup": "frontier"}]
 
 
 def test_normalize_graphiti_options_accepts_input_and_resolved_values() -> None:
-    resolved = normalize_graphiti_options(
-        GraphitiOptions(model_class="chat-thinking", bearer="secret")
-    )
+    resolved = normalize_graphiti_options(GraphitiOptions(model_group="frontier", bearer="secret"))
 
-    assert resolved["modelClass"] == "chat-thinking"
+    assert resolved["modelGroup"] == "frontier"
     assert resolved["bearer"] == "secret"
     assert "databaseUrl" not in resolved
     assert normalize_graphiti_options(resolved) == resolved
@@ -544,7 +541,7 @@ async def test_runtime_clients_resolve_ranked_embedding_route(monkeypatch, accou
     runtime = await graphiti_runtime.create_runtime_clients(
         _resolved_options(), request_tracker=tracker
     )
-    class_runtime = None
+    group_runtime = None
     try:
         assert runtime.auth is auth
         assert runtime.model is model
@@ -560,34 +557,35 @@ async def test_runtime_clients_resolve_ranked_embedding_route(monkeypatch, accou
             )
         assert model.searches == [
             {
-                "modelClass": "embedding",
+                "task": "llm/v1/embeddings",
                 "limit": 1,
             }
         ]
         assert model.routes == [
             {
-                "modelClass": "chat-fast",
+                "optimizeFor": "speed",
                 "protocol": "chat",
             },
             {
                 "explicit": "embedding-best",
                 "fuzzy": False,
-                "modelClass": "embedding",
+                "task": "llm/v1/embeddings",
                 "protocol": "embeddings",
             },
         ]
         model.routes.clear()
-        class_runtime = await graphiti_runtime.create_runtime_clients(
-            {**_resolved_options(), "modelClass": "chat-thinking"}
+        group_runtime = await graphiti_runtime.create_runtime_clients(
+            {**_resolved_options(), "modelGroup": "frontier"}
         )
         assert model.routes[0] == {
-            "modelClass": "chat-thinking",
+            "modelGroup": "frontier",
+            "optimizeFor": "speed",
             "protocol": "chat",
         }
     finally:
         await runtime.http.aclose()
-        if class_runtime is not None:
-            await class_runtime.http.aclose()
+        if group_runtime is not None:
+            await group_runtime.http.aclose()
 
 
 @pytest.mark.asyncio

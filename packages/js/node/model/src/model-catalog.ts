@@ -4,8 +4,8 @@
  * `@dbx-tools/dbx-model-catalog` owns endpoint listing, normalization, exact
  * public matching, provenance, refresh, persistence, stale fallback, and
  * eviction. This module converts its effective records into dbx-tools wire
- * summaries, adds local class and routing policy, and optionally probes
- * embedding dimensions.
+ * summaries, applies workspace-recomputed catalog group membership, and
+ * optionally probes embedding dimensions.
  *
  * @module
  */
@@ -17,6 +17,7 @@ import {
   type ModelCatalogClient,
   type ModelServingClientOption,
   type ModelServingSdkClientLike,
+  type SelectionFeed,
   type WorkspaceClientLike as CatalogWorkspaceClient,
 } from "@dbx-tools/dbx-model-catalog";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
@@ -26,10 +27,9 @@ import {
   type ResolveModelOptions,
   type ScoredEndpoint,
   type ServingEndpointSummary,
-  ModelClass,
 } from "@dbx-tools/shared-model";
 
-import { classifyEndpointClasses, rankEndpoints } from "./_ranking.ts";
+import { rankEndpoints } from "./_ranking.ts";
 import { endpointCapabilities } from "./classify.ts";
 import { modelServiceNames } from "./policy.ts";
 
@@ -87,7 +87,11 @@ export async function loadServingEndpointSummaries(
   options: LoadServingEndpointSummariesOptions = {},
 ): Promise<ServingEndpointSummary[]> {
   if (options.refresh) await catalog.refreshWorkspace();
-  const summaries = servingEndpointSummaries(await catalog.effectiveCatalog());
+  const [effective, selection] = await Promise.all([
+    catalog.effectiveCatalog(),
+    catalog.selection(),
+  ]);
+  const summaries = servingEndpointSummaries(effective, selection);
   return options.measureEmbeddingDimensions && workspaceClient
     ? enrichEmbeddingDimensions(workspaceClient, summaries)
     : summaries;
@@ -96,11 +100,18 @@ export async function loadServingEndpointSummaries(
 /** Convert catalog-owned effective endpoints into dbx-tools selection summaries. */
 export function servingEndpointSummaries(
   effective: EffectiveModelCatalog,
+  selection?: SelectionFeed,
 ): ServingEndpointSummary[] {
   const summaries = Object.values(effective.endpoints).flatMap((endpoint) => {
     const model = effective.catalog.models[endpoint.name];
     if (!model) return [];
-    const catalog: CatalogModelRecord = { ...model, id: endpoint.name };
+    const selected = selection?.models[endpoint.name];
+    const catalog: CatalogModelRecord = {
+      ...model,
+      id: endpoint.name,
+      ...(selected?.tiers ? { tiers: structuredClone(selected.tiers) } : {}),
+      ...(selected?.evidence ? { evidence: structuredClone(selected.evidence) } : {}),
+    };
     const identities = endpoint.identities.map(({ value }) => value);
     const modelServiceName =
       endpoint.identities.find(({ kind }) => kind === "model_service")?.value ??
@@ -150,22 +161,11 @@ export function servingEndpointSummaries(
     };
     return [summary];
   });
-  // Catalog summaries expose only evidence-backed bands. Legacy picker policy
-  // may infer unscored families separately, but those guesses are not catalog data.
-  const classOf = classifyEndpointClasses(
-    summaries.filter(
-      (summary) =>
-        Number.isFinite(summary.profile?.quality) || endpointCapabilities(summary).embedding,
-    ),
-  );
-  return summaries.map((summary) => {
-    const cls = classOf.get(summary.name);
-    return cls === undefined ? summary : { ...summary, class: cls };
-  });
+  return summaries;
 }
 
 /**
- * Measure the embedding vector dimension of every {@link ModelClass.Embedding}
+ * Measure the embedding vector dimension of every catalog-identified embedding
  * endpoint by pinging it once, all in parallel. Per-endpoint failures are
  * swallowed (logged at warn) so one
  * unreachable embedding model never fails the listing.
@@ -176,7 +176,7 @@ export async function enrichEmbeddingDimensions(
 ): Promise<ServingEndpointSummary[]> {
   return Promise.all(
     summaries.map(async (summary) => {
-      if (summary.class !== ModelClass.Embedding) return summary;
+      if (!endpointCapabilities(summary).embedding) return summary;
       const dimension = await pingEmbeddingDimension(client, summary.name);
       return dimension === undefined ? summary : { ...summary, dimension };
     }),

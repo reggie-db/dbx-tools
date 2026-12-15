@@ -95,6 +95,10 @@ const INTERNAL_DEPENDENCY_EXCEPTIONS = new Map<string, string>([
     "The native slides runtime is released from the separate dbx-slides repository.",
   ],
   [
+    "@dbx-tools/appkit-generator:dependencies:@dbx-tools/dbx-model-catalog",
+    "The public model catalog is released from the separate dbx-model-catalog repository.",
+  ],
+  [
     "@dbx-tools/appkit-mastra:dependencies:@dbx-tools/dbx-model-catalog",
     "The public model catalog is released from the separate dbx-model-catalog repository.",
   ],
@@ -108,6 +112,10 @@ const INTERNAL_DEPENDENCY_EXCEPTIONS = new Map<string, string>([
   ],
   [
     "@dbx-tools/model:dependencies:@dbx-tools/dbx-model-catalog",
+    "The public model catalog is released from the separate dbx-model-catalog repository.",
+  ],
+  [
+    "@dbx-tools/opencode-model-provider:dependencies:@dbx-tools/dbx-model-catalog",
     "The public model catalog is released from the separate dbx-model-catalog repository.",
   ],
   [

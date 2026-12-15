@@ -4,11 +4,14 @@
  * @module
  */
 
+import { ModelGroupSchema } from "@dbx-tools/dbx-model-catalog/browser";
 import { z } from "zod";
 
 export const AiDecideObjectiveSchema = z
-  .enum(["automatic", "maximum", "advanced", "fast", "economy"])
-  .describe("Caller objective used to compare eligible model, effort, and route combinations.");
+  .union([z.literal("automatic"), ModelGroupSchema])
+  .describe(
+    "Automatic cross-group routing or one catalog-owned model group used to restrict eligible choices.",
+  );
 
 export type AiDecideObjective = z.infer<typeof AiDecideObjectiveSchema>;
 

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 
 import { describe, it } from "node:test";
-import { CODE_SELECTORS } from "@dbx-tools/opencode-model-provider/api";
+import { codeSelector, codeSelectors } from "@dbx-tools/opencode-model-provider/api";
+import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 
 import type { OpenCodeStoredMessage } from "../src/messages.ts";
 import {
@@ -13,9 +14,23 @@ import {
   outputCheckpoint,
   reuseAffinity,
   routingTurn,
-  selectorObjective,
   type CodeAffinity,
 } from "../src/routing.ts";
+
+const definitions: TierDefinition[] = [
+  {
+    id: "frontier",
+    kind: "objective",
+    description: "Highest capability.",
+    rule: "Top quality cohort.",
+  },
+  {
+    id: "fast",
+    kind: "objective",
+    description: "Quick responses.",
+    rule: "Fast latency cohort.",
+  },
+];
 
 const affinity: CodeAffinity = {
   selector: "auto",
@@ -25,15 +40,13 @@ const affinity: CodeAffinity = {
 };
 
 describe("OpenCode routing affinity", () => {
-  it("uses normalized display names without changing public selector IDs", () => {
+  it("derives selector names from catalog group identifiers", () => {
     assert.deepEqual(
-      CODE_SELECTORS.map(({ id, name }) => ({ id, name })),
+      codeSelectors(definitions).map(({ id, name }) => ({ id, name })),
       [
         { id: "auto", name: "AI Decide - Auto" },
-        { id: "prophet", name: "AI Decide - Prophet" },
-        { id: "elite", name: "AI Decide - Elite" },
-        { id: "jackal", name: "AI Decide - Jackal" },
-        { id: "grunt", name: "AI Decide - Grunt" },
+        { id: "frontier", name: "AI Decide - Frontier" },
+        { id: "fast", name: "AI Decide - Fast" },
       ],
     );
   });
@@ -184,7 +197,7 @@ describe("OpenCode routing affinity", () => {
     assert.equal(reuseAffinity(affinity, "auto", "user-2", "turn"), undefined);
     assert.equal(reuseAffinity(affinity, "auto", "user-2", "adaptive"), undefined);
     assert.equal(reuseAffinity(affinity, "auto", "user-1", "step"), undefined);
-    assert.equal(reuseAffinity(affinity, "elite", "user-1", "session"), undefined);
+    assert.equal(reuseAffinity(affinity, "advanced", "user-1", "session"), undefined);
   });
 
   it("uses the latest persisted user message as the clean turn boundary", () => {
@@ -196,13 +209,11 @@ describe("OpenCode routing affinity", () => {
     assert.equal(routingTurn([]), "no-user");
   });
 
-  it("maps every public selector to the shared objective", () => {
-    assert.equal(selectorObjective("auto"), "automatic");
-    assert.equal(selectorObjective("prophet"), "maximum");
-    assert.equal(selectorObjective("elite"), "advanced");
-    assert.equal(selectorObjective("jackal"), "fast");
-    assert.equal(selectorObjective("grunt"), "economy");
-    assert.equal(selectorObjective("unknown"), undefined);
+  it("maps dynamic selectors to catalog-owned objectives", () => {
+    assert.equal(codeSelector("auto", definitions)?.objective, "automatic");
+    assert.equal(codeSelector("frontier", definitions)?.objective, "frontier");
+    assert.equal(codeSelector("fast", definitions)?.objective, "fast");
+    assert.equal(codeSelector("unknown", definitions), undefined);
   });
 });
 

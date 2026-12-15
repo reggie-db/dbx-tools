@@ -247,9 +247,9 @@ chains keep their virtual alias as `requestedModel` while each attempt reports
 its concrete `actualModel`. Recognized public identifiers preserve the spelling
 actually supplied by the client, including a namespace such as
 `databricks/gpt-sol`; matching may normalize that identifier internally, but
-the event does not rewrite it to `gpt-sol`. Requests selected only by model
-class or automatic selection omit `requestedModel` and report
-`selectionSource` plus `requestedModelClass` when applicable. Custom or
+the event does not rewrite it to `gpt-sol`. Requests selected only by catalog
+group or automatic selection omit `requestedModel` and report
+`selectionSource` plus `requestedModelGroup` when applicable. Custom or
 unresolved raw identifiers are replaced by a process-local opaque label.
 
 `rate-limit.activated` records an observed HTTP 429 with the effective cooldown
@@ -411,7 +411,7 @@ models. There is no local tier classifier or fallback selector.
 
 The same `smart-router` id works with Responses, Chat Completions, Anthropic
 Messages, and Codex-compatible Responses traffic. Embeddings require an
-explicit model. Explicit concrete models and model-class headers continue to
+explicit model. Explicit concrete models and model-group headers continue to
 win.
 
 Smart Router selections are pinned for the logical user turn. The default store
@@ -519,7 +519,7 @@ Use `wire_api = "responses"` and `supports_websockets = false`.
 
 ## Configure model policy
 
-`model` and `modelClass` set the default selection. `preferSystemModels` selects
+`model` and `modelGroup` set the default selection. `preferSystemModels` selects
 `system.ai.*` AI Gateway services for non-exact eligible requests. An exact
 serving endpoint or `system.ai.*` name still wins.
 

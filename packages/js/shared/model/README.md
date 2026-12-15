@@ -4,7 +4,7 @@ Validate model lookups and ranked model responses in UIs, routes, tools, and
 tests without importing Databricks clients. Use the browser-safe model
 selection, capability, reasoning, and OpenAI Chat Completions contracts across
 client and server boundaries.
-Server-side normalization, classification, ranking, and fuzzy resolution live in
+Server-side normalization, capability filtering, ranking, and fuzzy resolution live in
 [@dbx-tools/model](../../node/model).
 
 ## Format model display names
@@ -22,9 +22,10 @@ picker. `name` stays the invocation ID. A Databricks-provided name wins. Otherwi
 the pure helper strips leading vendor prefixes and title-cases through
 `@dbx-tools/shared-core`'s tokenizer.
 
-The package also includes generated `ModelClass`, endpoint, query, status,
-profile, ranking, and reasoning-effort contracts, plus browser-safe OpenAI Chat
-Completions message and tool-call contracts.
+The package also includes endpoint, query, status, profile, ranking, and
+reasoning-effort contracts, plus browser-safe OpenAI Chat Completions message
+and tool-call contracts. Catalog group identity is imported directly from
+`@dbx-tools/dbx-model-catalog`.
 
 ## Validate a model lookup request
 
@@ -33,7 +34,7 @@ import { model } from "@dbx-tools/shared-model";
 
 const query = model.ModelQuerySchema.parse({
   search: "claude sonnet",
-  modelClass: "chat-balanced",
+  modelGroup: "advanced",
   requiresTools: true,
   limit: 5,
 });
@@ -43,16 +44,17 @@ Use `model.ModelQuerySchema` for route query/body validation and agent tool
 inputs. It keeps client model pickers and backend resolution endpoints on the
 same request shape.
 
-## Use classified endpoint catalogs
+## Use endpoint capabilities
 
 ```ts
 import { model } from "@dbx-tools/shared-model";
 
-const fast = endpoints.filter((endpoint) => endpoint.class === model.ModelClass.ChatFast);
-const agentModels = endpoints.filter((endpoint) => endpoint.supportsTools);
+const chatModels = endpoints.filter((endpoint) => endpoint.task === "llm/v1/chat");
+const agentModels = endpoints.filter((endpoint) => endpoint.supportsTools === true);
 ```
 
-The server stamps class and capability fields before returning `/models`.
+The server publishes task and capability fields before returning `/models`.
+Catalog-backed group membership remains on each endpoint's catalog record.
 Browser clients consume those fields directly. Model-family policy does not run
 in the browser.
 
@@ -78,7 +80,7 @@ gateway responses and discovery clients.
 
 ## Package exports
 
-- `model`: model classes, reasoning-effort schema, endpoint summaries, lookup
+- `model`: model groups, reasoning-effort schema, endpoint summaries, lookup
   requests, and ranked results.
 - `display`: human-readable endpoint labels.
 - `openaiChat`: Chat Completions message and tool-call types, content helpers,

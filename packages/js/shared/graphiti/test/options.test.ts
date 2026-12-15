@@ -10,7 +10,7 @@ describe("Graphiti options", () => {
   it("applies the shared model defaults", () => {
     const options = resolveGraphitiOptions();
 
-    assert.equal(options.modelClass, "chat-fast");
+    assert.equal(options.modelGroup, undefined);
     assert.equal(options.temperature, 1);
     assert.equal(options.startupTimeoutMs, 180_000);
     assert.equal(options.databaseSchema, "dbx_tools_graphiti");
@@ -21,12 +21,9 @@ describe("Graphiti options", () => {
     });
   });
 
-  it("uses the shared chat-class contract", () => {
-    assert.equal(
-      resolveGraphitiOptions({ modelClass: "chat-thinking" }).modelClass,
-      "chat-thinking",
-    );
-    assert.throws(() => resolveGraphitiOptions({ modelClass: "embedding" as never }));
+  it("uses the catalog-owned model-group contract", () => {
+    assert.equal(resolveGraphitiOptions({ modelGroup: "frontier" }).modelGroup, "frontier");
+    assert.throws(() => resolveGraphitiOptions({ modelGroup: "embedding" as never }));
   });
 
   it("parses environment names without reading process state", () => {
@@ -40,7 +37,7 @@ describe("Graphiti options", () => {
         GRAPHITI_DATABASE_SCHEMA: "graphiti_memory",
         GRAPHITI_HOME: "/graphiti",
         GRAPHITI_LISTEN: "tcp://localhost:8100",
-        MODEL_CLASS: "chat-balanced",
+        MODEL_GROUP: "advanced",
       }),
       {
         profile: "PROFILE",
@@ -51,7 +48,7 @@ describe("Graphiti options", () => {
         databaseSchema: "graphiti_memory",
         graphitiHome: "/graphiti",
         listen: { scheme: "tcp", host: "localhost", port: 8100 },
-        modelClass: "chat-balanced",
+        modelGroup: "advanced",
       },
     );
   });
@@ -81,7 +78,7 @@ describe("Graphiti options", () => {
 
     assert.equal(environment.DATABRICKS_CONFIG_PROFILE, "PROFILE");
     assert.equal(environment.GRAPHITI_TOKEN, "secret");
-    assert.equal(environment.MODEL_CLASS, "chat-fast");
+    assert.equal(environment.MODEL_GROUP, undefined);
     assert.equal(environment.DBX_TOOLS_GRAPHITI_STARTUP_TIMEOUT_MS, "180000");
     assert.equal(environment.DBX_TOOLS_POSTGRES_ROLE, undefined);
     assert.equal(environment.GRAPHITI_DATABASE_SCHEMA, "dbx_tools_graphiti");

@@ -26,7 +26,7 @@ describe("model gateway CLI", () => {
     assert.match(help, /--profile <value>/);
     assert.match(help, /PROFILE/);
     assert.match(help, /--model <value>/);
-    assert.match(help, /--model-class <value>/);
+    assert.match(help, /--model-group <value>/);
     assert.match(help, /--smart-router <value>/);
     assert.match(help, /choices: "auto", "true", "false"/);
     assert.match(help, /--prefer-system-models/);

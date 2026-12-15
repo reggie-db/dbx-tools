@@ -46,7 +46,7 @@ describe("browser-safe model schemas", () => {
       assert.equal(ResolveModelOptionsSchema.shape[field], ModelQuerySchema.shape[field]);
       assert.equal(ResolveModelInputSchema.shape[field], ModelQuerySchema.shape[field]);
     }
-    for (const field of ["requiresStructuredOutput", "optimizeFor", "modelClass"] as const) {
+    for (const field of ["requiresStructuredOutput", "optimizeFor", "modelGroup"] as const) {
       assert.equal(ResolveModelInputSchema.shape[field], ModelQuerySchema.shape[field]);
     }
     assert.deepEqual(ResolveModelOptionsSchema.parse({ search: "chat", limit: 5 }), {});
@@ -61,7 +61,7 @@ describe("browser-safe model schemas", () => {
       }).fallbacks,
       ["databricks-grok-4-7"],
     );
-    for (const source of ["explicit", "fuzzy-match", "unmatched", "class", "fallback"]) {
+    for (const source of ["explicit", "fuzzy-match", "unmatched", "group", "fallback"]) {
       assert.doesNotThrow(() => ResolvedModelSelectionSchema.parse({ modelId: "model", source }));
     }
   });

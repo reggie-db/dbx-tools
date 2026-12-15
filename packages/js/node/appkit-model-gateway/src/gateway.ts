@@ -10,17 +10,15 @@ import {
   type AiDecideCandidate,
   type AiDecideSelection,
 } from "@dbx-tools/model";
+import { ModelGroupSchema, type ModelGroup } from "@dbx-tools/dbx-model-catalog/browser";
 import { gatewayDecode } from "@dbx-tools/model-protocol";
 import { isRecord, log } from "@dbx-tools/shared-core";
 import {
   AiDecideObjectiveSchema,
   type AiDecideObservation,
-  ModelClass,
-  ModelClassSchema,
   toModelDisplayName,
   type ModelSource,
   type ServingEndpointSummary,
-  type ModelClass as ModelClassType,
 } from "@dbx-tools/shared-model";
 import type {
   ClientProtocol,
@@ -117,8 +115,8 @@ interface GatewayRequestStats {
 interface GatewayEventRequest {
   readonly requestId: string;
   readonly startedAt: number;
-  readonly selectionSource: "explicit" | "configured-default" | "model-class" | "automatic";
-  readonly requestedModelClass?: string;
+  readonly selectionSource: "explicit" | "configured-default" | "model-group" | "automatic";
+  readonly requestedModelGroup?: string;
   readonly rawRequestedModel?: string;
   requestedModel?: string;
   actualModel?: string;
@@ -139,13 +137,13 @@ export interface ModelGatewayOptions extends Readonly<
     | "smartRouterRouteTtlSeconds"
     | "smartRouterTimeoutMs"
     | "model"
-    | "modelClass"
     | "preferSystemModels"
     | "rateLimitFallbackModel"
     | "rateLimitFallbackRules"
     | "events"
   >
 > {
+  readonly modelGroup?: ModelGroup;
   readonly cacheTtlMs?: number;
   readonly smartRouterService?: SmartRouterService;
   readonly smartRouterStore?: SmartRouterStore;
@@ -174,7 +172,7 @@ export class ModelGateway {
   private readonly aiDecide: AiDecideRouterService;
   private readonly smartRouterMode: SmartRouterMode;
   private readonly model?: string;
-  private readonly modelClass?: ModelClassType;
+  private readonly modelGroup?: ModelGroup;
   private readonly preferSystemModels: boolean;
   private readonly profileFallback?: ProfileFallback;
   private readonly primaryProfile?: ModelGatewayProfile;
@@ -237,7 +235,7 @@ export class ModelGateway {
       );
     }
     this.model = options.model;
-    this.modelClass = options.modelClass;
+    this.modelGroup = options.modelGroup;
     this.preferSystemModels = settings.preferSystemModels;
   }
 
@@ -359,8 +357,8 @@ export class ModelGateway {
           requestId: eventRequest.requestId,
           selectionSource: eventRequest.selectionSource,
           ...(eventRequest.requestedModel ? { requestedModel: eventRequest.requestedModel } : {}),
-          ...(eventRequest.requestedModelClass
-            ? { requestedModelClass: eventRequest.requestedModelClass }
+          ...(eventRequest.requestedModelGroup
+            ? { requestedModelGroup: eventRequest.requestedModelGroup }
             : {}),
           ...(eventRequest.actualModel ? { actualModel: eventRequest.actualModel } : {}),
           ...terminal,
@@ -379,7 +377,7 @@ export class ModelGateway {
         headers,
         {
           model: this.model,
-          modelClass: this.modelClass,
+          modelGroup: this.modelGroup,
         },
         protocol,
       );
@@ -388,7 +386,7 @@ export class ModelGateway {
         aiDecide: selection.aiDecide === true,
         clientProtocol: protocol,
         model: selection.model,
-        modelClass: selection.modelClass,
+        modelGroup: selection.modelGroup,
         originator: headers.get("originator") ?? undefined,
         stream: requestBody.stream === true,
       });
@@ -461,6 +459,15 @@ export class ModelGateway {
               features,
               this.preferSystemModels,
             );
+      const objective = selection.aiDecide ? aiDecideObjective(headers) : "automatic";
+      const selectionFeed =
+        objective !== "automatic" && this.registry.selection
+          ? await this.registry.selection()
+          : undefined;
+      const modelGroupDefinition =
+        objective !== "automatic"
+          ? selectionFeed?.selection?.definitions?.find((definition) => definition.id === objective)
+          : undefined;
       const aiDecide = selection.aiDecide
         ? await this.aiDecide.select(
             {
@@ -473,7 +480,8 @@ export class ModelGateway {
             aiDecideCandidatesForRequest,
             this.primaryProfile?.client,
             {
-              objective: aiDecideObjective(headers),
+              objective,
+              ...(modelGroupDefinition ? { modelGroupDefinition } : {}),
               requirements: {
                 ...(features.tools ? { requiresTools: true } : {}),
                 ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),
@@ -485,6 +493,7 @@ export class ModelGateway {
                   protocol as Exclude<ClientProtocol, "openai-embeddings">,
                   headers,
                   features,
+                  objective,
                 ),
             },
           )
@@ -498,8 +507,8 @@ export class ModelGateway {
             })
           : undefined) ??
         (await this.registry.resolve(selection.model, {
-          ...(protocol === "openai-embeddings" ? { modelClass: ModelClass.Embedding } : {}),
-          ...(selection.modelClass ? { modelClass: selection.modelClass } : {}),
+          ...(protocol === "openai-embeddings" ? { task: "llm/v1/embeddings" } : {}),
+          ...(selection.modelGroup ? { modelGroup: selection.modelGroup } : {}),
           ...(features.tools ? { requiresTools: true } : {}),
         }));
       if (!target) {
@@ -507,7 +516,7 @@ export class ModelGateway {
           404,
           selection.model
             ? `Model not found: ${selection.model}`
-            : "No model matches the requested class",
+            : "No model matches the requested group",
         );
       }
       if (eventRequest) {
@@ -633,8 +642,10 @@ export class ModelGateway {
     protocol: Exclude<ClientProtocol, "openai-embeddings">,
     headers: Headers,
     features: RequestedFeatures,
+    objective: ReturnType<typeof aiDecideObjective>,
   ): Promise<boolean> {
     const target = await this.registry.resolve(selection.endpoint.name, {
+      ...(objective !== "automatic" ? { modelGroup: objective } : {}),
       ...(features.tools ? { requiresTools: true } : {}),
       ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),
     });
@@ -714,22 +725,22 @@ export class ModelGateway {
   ): GatewayEventRequest {
     const explicitRequestedModel =
       typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
-    const headerModelClass = headers.get("x-dbx-tools-model-class")?.trim() || undefined;
+    const headerModelGroup = headers.get("x-dbx-tools-model-group")?.trim() || undefined;
     const rawRequestedModel = explicitRequestedModel ?? this.model;
     return {
       requestId: crypto.randomUUID(),
       startedAt: performance.now(),
       selectionSource: explicitRequestedModel
         ? "explicit"
-        : headerModelClass
-          ? "model-class"
+        : headerModelGroup
+          ? "model-group"
           : this.model
             ? "configured-default"
-            : this.modelClass
-              ? "model-class"
+            : this.modelGroup
+              ? "model-group"
               : "automatic",
-      ...((headerModelClass || this.modelClass) && !explicitRequestedModel && !this.model
-        ? { requestedModelClass: headerModelClass ?? this.modelClass }
+      ...((headerModelGroup || this.modelGroup) && !explicitRequestedModel && !this.model
+        ? { requestedModelGroup: headerModelGroup ?? this.modelGroup }
         : {}),
       ...(rawRequestedModel ? { rawRequestedModel } : {}),
       attempt: 0,
@@ -766,8 +777,8 @@ export class ModelGateway {
           requestId: request.requestId,
           selectionSource: request.selectionSource,
           ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
-          ...(request.requestedModelClass
-            ? { requestedModelClass: request.requestedModelClass }
+          ...(request.requestedModelGroup
+            ? { requestedModelGroup: request.requestedModelGroup }
             : {}),
           ...(request.actualModel ? { actualModel: request.actualModel } : {}),
           ...report,
@@ -783,8 +794,8 @@ export class ModelGateway {
           requestId: request.requestId,
           selectionSource: request.selectionSource,
           ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
-          ...(request.requestedModelClass
-            ? { requestedModelClass: request.requestedModelClass }
+          ...(request.requestedModelGroup
+            ? { requestedModelGroup: request.requestedModelGroup }
             : {}),
           ...(request.actualModel ? { actualModel: request.actualModel } : {}),
           durationMs: Math.max(0, performance.now() - request.startedAt),
@@ -801,7 +812,7 @@ export class ModelGateway {
       requestId: request.requestId,
       selectionSource: request.selectionSource,
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
-      ...(request.requestedModelClass ? { requestedModelClass: request.requestedModelClass } : {}),
+      ...(request.requestedModelGroup ? { requestedModelGroup: request.requestedModelGroup } : {}),
     });
   }
 
@@ -820,7 +831,7 @@ export class ModelGateway {
       requestId: request.requestId,
       selectionSource: request.selectionSource,
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
-      ...(request.requestedModelClass ? { requestedModelClass: request.requestedModelClass } : {}),
+      ...(request.requestedModelGroup ? { requestedModelGroup: request.requestedModelGroup } : {}),
       ...(request.actualModel ? { actualModel: request.actualModel } : {}),
       status,
       outcome,
@@ -1316,36 +1327,35 @@ export function adaptInferenceTemperature(
 export function gatewayModelSelection(
   body: Readonly<Record<string, unknown>>,
   headers: Headers,
-  defaults: { readonly model?: string; readonly modelClass?: ModelClassType } = {},
-  protocol?: ClientProtocol,
+  defaults: { readonly model?: string; readonly modelGroup?: ModelGroup } = {},
+  _protocol?: ClientProtocol,
 ): {
   readonly smartRouter?: boolean;
   readonly aiDecide?: boolean;
   readonly model?: string;
-  readonly modelClass?: ModelClassType;
+  readonly modelGroup?: ModelGroup;
 } {
   const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
-  const header = headers.get("x-dbx-tools-model-class")?.trim();
-  const parsedClass = header ? ModelClassSchema.safeParse(header) : undefined;
-  if (parsedClass && !parsedClass.success) {
-    throw new ModelGatewayError(400, `Invalid model class: ${header}`);
+  const header = headers.get("x-dbx-tools-model-group")?.trim();
+  const parsedGroup = header ? ModelGroupSchema.safeParse(header) : undefined;
+  if (parsedGroup && !parsedGroup.success) {
+    throw new ModelGatewayError(400, `Invalid model group: ${header}`);
   }
-  if (model && parsedClass?.data) {
-    throw new ModelGatewayError(400, "Model and model class are mutually exclusive");
+  if (model && parsedGroup?.data) {
+    throw new ModelGatewayError(400, "Model and model group are mutually exclusive");
   }
   if (model) {
     if (isSmartRouterModelId(model)) return { smartRouter: true };
     if (isAiDecideModelId(model)) return { aiDecide: true };
     return { model };
   }
-  if (parsedClass?.data) return { modelClass: parsedClass.data };
+  if (parsedGroup?.data) return { modelGroup: parsedGroup.data };
   if (defaults.model) {
     if (isSmartRouterModelId(defaults.model)) return { smartRouter: true };
     if (isAiDecideModelId(defaults.model)) return { aiDecide: true };
     return { model: defaults.model };
   }
-  if (defaults.modelClass) return { modelClass: defaults.modelClass };
-  if (protocol === "openai-embeddings") return { modelClass: ModelClass.Embedding };
+  if (defaults.modelGroup) return { modelGroup: defaults.modelGroup };
   return {};
 }
 

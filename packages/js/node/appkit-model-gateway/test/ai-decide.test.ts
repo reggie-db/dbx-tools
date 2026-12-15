@@ -32,7 +32,7 @@ describe("AiDecideRouterService", () => {
         },
       },
       aiDecideCandidates(
-        [endpoint("fast", "chat-fast"), endpoint("thinking", "chat-thinking")],
+        [endpoint("fast", "advanced"), endpoint("thinking", "advanced")],
         "gateway",
         "Gateway transport.",
       ),
@@ -122,7 +122,7 @@ describe("AiDecideRouterService", () => {
       const before = structuredClone(value.body);
       await service.select(
         { source: "gateway", protocol: value.protocol, body: value.body },
-        aiDecideCandidates([endpoint("fast", "chat-fast")], "gateway", "Gateway transport."),
+        aiDecideCandidates([endpoint("fast", "fast")], "gateway", "Gateway transport."),
         {} as WorkspaceClient,
       );
       assert.deepEqual(value.body, before);
@@ -143,7 +143,7 @@ describe("AiDecideRouterService", () => {
         source: "messages",
         messages: [{ role: "user", content: "OpenCode request" }],
       },
-      aiDecideCandidates([endpoint("fast", "chat-fast")], "opencode", "Native OpenCode route."),
+      aiDecideCandidates([endpoint("fast", "fast")], "opencode", "Native OpenCode route."),
       {} as WorkspaceClient,
     );
     assert.equal(currentRequest, "OpenCode request");
@@ -164,7 +164,7 @@ describe("AiDecideRouterService", () => {
       return Promise.resolve(responseFor("choice_1"));
     };
     const candidates = aiDecideCandidates(
-      [endpoint("fast", "chat-fast"), endpoint("thinking", "chat-thinking")],
+      [endpoint("fast", "fast"), endpoint("thinking", "frontier")],
       "gateway",
       "Gateway transport.",
     );
@@ -182,17 +182,43 @@ describe("AiDecideRouterService", () => {
 
 function endpoint(
   name: string,
-  modelClass: ServingEndpointSummary["class"],
+  modelGroup: "frontier" | "advanced" | "fast" | "economy",
 ): ServingEndpointSummary {
   return {
     name,
     displayName: name,
     task: "llm/v1/chat",
     state: "READY",
-    class: modelClass,
     modelSource: "foundation",
     supportsTools: true,
     supportsStructuredOutput: true,
+    catalog: {
+      id: name,
+      name,
+      publisher: "Test",
+      provider: "Databricks",
+      description: name,
+      type: "chat",
+      status: "active",
+      aliases: [],
+      tasks: ["llm/v1/chat"],
+      modalities: { input: ["text"], output: ["text"] },
+      capabilities: { tools: true, structured_output: true },
+      availability: {},
+      price: {},
+      average_price: {},
+      rankings: [],
+      benchmarks: [],
+      sources: {},
+      tiers: [
+        {
+          tier: modelGroup,
+          basis: "measured",
+          reason: `${name} belongs to ${modelGroup}.`,
+          evidence: [],
+        },
+      ],
+    },
   };
 }
 

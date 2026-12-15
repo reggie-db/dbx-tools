@@ -94,12 +94,12 @@ describe("managed Genie Code runtime", () => {
     );
   });
 
-  it("passes the shared model class without inventing a fuzzy model", async () => {
+  it("passes the catalog model group without inventing a fuzzy model", async () => {
     const selections: unknown[] = [];
     await prepareGenieCodeRuntime({
       options: {
         profile: "PROFILE",
-        modelClass: "chat-fast",
+        modelGroup: "fast",
       },
       dependencies: {
         createAuthClient: async () => fakeAuth("PROFILE"),
@@ -120,7 +120,7 @@ describe("managed Genie Code runtime", () => {
       },
     });
 
-    assert.deepEqual(selections, [[undefined, "PROFILE", "chat-fast"]]);
+    assert.deepEqual(selections, [[undefined, "PROFILE", "fast"]]);
   });
 
   it("rejects an occupied explicit gateway port", async () => {

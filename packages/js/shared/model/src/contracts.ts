@@ -10,26 +10,13 @@
 
 import {
   CatalogModelRecordSchema,
+  ModelGroupSchema,
   type CatalogModelRecord,
 } from "@dbx-tools/dbx-model-catalog/browser";
 import { z } from "zod";
 
 const CatalogModelRecordWireSchema =
   CatalogModelRecordSchema as unknown as z.ZodType<CatalogModelRecord>;
-
-export const ModelClassSchema = z
-  .enum(["chat-thinking", "chat-balanced", "chat-fast", "embedding"])
-  .describe("Intent-oriented Databricks Model Serving endpoint class.");
-
-export type ModelClass = z.infer<typeof ModelClassSchema>;
-
-/** Named runtime values for the model class contract. */
-export const ModelClass = {
-  ChatThinking: "chat-thinking",
-  ChatBalanced: "chat-balanced",
-  ChatFast: "chat-fast",
-  Embedding: "embedding",
-} as const satisfies Record<string, ModelClass>;
 
 export const ModelOptimizationSchema = z
   .enum(["quality", "speed", "cost"])
@@ -98,7 +85,6 @@ export const ServingEndpointSummarySchema = z
     modelSource: ModelSourceSchema.optional().describe(
       "API-derived model source; foundation requires served_entities.foundation_model metadata.",
     ),
-    class: ModelClassSchema.optional().describe("Intent-oriented class assigned to this endpoint."),
     serviceNames: z
       .record(z.string(), z.string())
       .optional()
@@ -133,8 +119,8 @@ export const ModelQuerySchema = z
       .string()
       .optional()
       .describe("Free-text query matched against endpoint names and labels."),
-    modelClass: ModelClassSchema.optional().describe(
-      "Restrict results to this intent-oriented class.",
+    modelGroup: ModelGroupSchema.optional().describe(
+      "Restrict results to one catalog-owned model group.",
     ),
     requiresTools: z
       .boolean()
@@ -145,7 +131,7 @@ export const ModelQuerySchema = z
       .optional()
       .describe("When true, only endpoints documented for structured output are returned."),
     optimizeFor: ModelOptimizationSchema.optional().describe(
-      "Prefer endpoint quality, speed, or cost within the eligible model classes.",
+      "Prefer endpoint quality, speed, or cost within the eligible models.",
     ),
     modelSource: ModelSourceSchema.optional().describe(
       "Restrict results to Databricks foundation models or custom deployments.",
@@ -197,7 +183,6 @@ export type ModelQuery = z.infer<typeof ModelQuerySchema>;
 export const RankedModelSchema = z
   .object({
     endpoint: ServingEndpointSummarySchema.describe("Normalized endpoint chosen for this result."),
-    modelClass: ModelClassSchema.describe("Class used to rank this result."),
     score: z.number().min(0).max(1).optional().describe("Fuzzy-match score in the range 0 to 1."),
   })
   .describe("One ranked model-search result.");
@@ -213,15 +198,6 @@ export const EndpointCapabilitiesSchema = z
   .describe("Capabilities derived from one normalized serving endpoint.");
 
 export type EndpointCapabilities = z.infer<typeof EndpointCapabilitiesSchema>;
-
-export const FamilyClassSchema = z
-  .object({
-    class: ModelClassSchema.describe("Fallback class for an unscored recognized family."),
-    rank: z.number().min(0).describe("Relative rank among family fallbacks, starting at 0."),
-  })
-  .describe("Fallback class and rank for an unscored recognized model family.");
-
-export type FamilyClass = z.infer<typeof FamilyClassSchema>;
 
 export const ResolvedModelSchema = z
   .object({
@@ -256,7 +232,8 @@ export const ResolveModelInputSchema = ModelQuerySchema.pick({
   requiresStructuredOutput: true,
   optimizeFor: true,
   modelSource: true,
-  modelClass: true,
+  modelGroup: true,
+  task: true,
 })
   .extend({
     explicit: z
@@ -267,7 +244,7 @@ export const ResolveModelInputSchema = ModelQuerySchema.pick({
     fallbacks: z
       .array(z.string())
       .optional()
-      .describe("Ordered model ids tried after class selection fails."),
+      .describe("Ordered model ids tried when no catalog model group is requested."),
     liveOnly: z
       .boolean()
       .optional()
@@ -281,7 +258,7 @@ export const ResolvedModelSelectionSchema = z
   .object({
     modelId: z.string().describe("Selected serving endpoint identifier."),
     source: z
-      .enum(["explicit", "fuzzy-match", "unmatched", "class", "fallback"])
+      .enum(["explicit", "fuzzy-match", "unmatched", "group", "fallback"])
       .describe("Policy branch that selected this model."),
   })
   .describe("Selected model identifier and the policy branch that selected it.");

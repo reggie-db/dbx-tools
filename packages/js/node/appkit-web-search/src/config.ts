@@ -8,7 +8,7 @@
  * `web_search` runs on the Databricks Model Serving native web-search tool
  * (see `provider.ts` / `search.ts`), so the key knob is which web-search-
  * capable model to use. It resolves independently of the calling agent's chat
- * model: `model` (a name, loose name, or capability class) is fuzzy-matched
+ * model: `model` (a name, loose name, or catalog group) is fuzzy-matched
  * against the workspace catalogue, and when nothing is pinned the
  * {@link WebSearchPluginConfig.modelFallbacks} order (Gemini, then GPT, then a
  * repo floor) picks the first web-search-capable endpoint that exists.

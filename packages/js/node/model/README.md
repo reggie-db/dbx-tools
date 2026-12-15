@@ -1,10 +1,12 @@
 # @dbx-tools/model
 
-Resolve a loose model request such as `"claude sonnet"` or `"chat-fast"` to a
-concrete Databricks Model Serving endpoint in the active workspace.
+Resolve a loose model request such as `"claude sonnet"` or select from a
+catalog-owned group such as `"fast"` to get a concrete Databricks Model Serving
+endpoint in the active workspace.
 `@dbx-tools/dbx-model-catalog` owns public catalog loading, workspace endpoint
 listing, exact matching, provenance, and principal-scoped caching. This package
-adds model classes, fuzzy ranking, routing policy, and optional embedding probes.
+adds fuzzy ranking, routing policy, catalog-group filtering, and optional
+embedding probes.
 
 ## Quick start
 
@@ -29,19 +31,18 @@ const route = await models.route({ explicit: "gpt-5-6-sol", protocol: "responses
 An exact endpoint id or exact `system.ai.*` name always wins, regardless of this
 preference.
 
-Browser-safe request/result schemas and endpoint classification types live in
+Browser-safe request/result schemas and endpoint capability types live in
 [@dbx-tools/shared-model](../../shared/model).
 
 The package:
 
 - Projects catalog-owned effective endpoints into a stable dbx-tools summary
   augmented with the matching direct catalog record.
-- Classifies endpoints into chat-thinking, chat-balanced, chat-fast, and
-  embedding classes using Foundation Model API scores and family heuristics.
+- Separates chat and embedding endpoints through catalog type and serving-task
+  metadata, and consumes catalog-owned group membership without recreating it.
 - Resolves loose user input such as `"sonnet"` or `"chat fast"` to a concrete
   endpoint id.
-- Supports class ceilings so callers can ask for a capability band without
-  accidentally escalating to a larger model.
+- Restricts selection to an exact catalog group when callers request one.
 - Supports `requiresTools` filtering so callers select only
   endpoints verified for a complete function-call and result-replay round-trip.
 - Supports structured-output filtering and quality, speed, or cost optimization;
@@ -70,10 +71,9 @@ endpoint:
 
 - Resolve loose human input such as `"sonnet"` or `"fast"` against the live
   workspace catalogue.
-- Group endpoints into capability classes like `chat-thinking`, `chat-balanced`,
-  `chat-fast`, and `embedding`.
-- Enforce class ceilings so a caller can degrade to smaller models without
-  escalating to a larger one.
+- Select from catalog-owned objective groups without copying their names,
+  ordering, guidance, or membership into dbx-tools.
+- Select embedding endpoints through catalog type or exact serving-task metadata.
 - Build model pickers and debug routes from a cached, enriched endpoint list.
 - Keep local agents and CLIs working with a static fallback when catalogue
   access is unavailable.
@@ -134,11 +134,11 @@ returns a single `modelId` plus a source label explaining why that endpoint won.
 Set `liveOnly: true` for an unpinned production default that must select the
 highest-ranked available endpoint and must not fall through to an
 offline static id when the catalogue has no match.
-With no explicit id or class, automatic selection prefers the highest-ranked
-live GPT family member, then falls back to the highest-ranked live chat model.
+With no explicit id or group, automatic selection prefers the highest-ranked
+compatible live chat model.
 
 The `source` label is useful for logs and debug UIs. It distinguishes explicit
-matches from class-based selection, environment defaults, and fallback results,
+matches from catalog-group selection, environment defaults, and fallback results,
 so operators can tell whether a request used the intended model policy.
 
 ## Select with AI Decide
@@ -196,14 +196,13 @@ and validates choice and score responses through `experimental_decide`. The
 selector sets `maxRetries: 0`, enforces the documented combined 32 KiB UTF-8
 budget, and makes one physical router call.
 
-The selector filters hard incompatibilities before building a family, catalog
-class, and caller-route ladder. Catalog summaries derive classes only from
-published quality-score quantiles; unscored names do not supply a class.
-Callers can also supply explicit classes. The objective ranks representatives using
-catalog quality profiles, matching-domain rankings and task benchmarks,
-release/update dates, measured speed, and prices. Model version numbers do not
-substitute for quality evidence. Useful nondominated tradeoffs fill remaining
-slots after family/class coverage and current-model affinity.
+The selector filters hard incompatibilities before building a family,
+catalog-group, and caller-route ladder. The catalog owns group definitions and
+membership. The objective ranks representatives using catalog quality profiles,
+matching-domain rankings and task benchmarks, release/update dates, measured
+speed, and prices. Model version numbers do not substitute for quality evidence.
+Useful nondominated tradeoffs fill remaining slots after family/group coverage
+and current-model affinity.
 
 The default ceiling is 24 candidates, configurable through `maxCandidates`.
 The menu is also bounded by 255 model/effort choices and the 32 KiB input
@@ -221,12 +220,14 @@ choices and avoid recently rate-limited or failing candidates. It does not
 replace capability or correctness requirements and is not durable model
 quality metadata.
 
-Objectives are `automatic`, `maximum`, `advanced`, `fast`, and `economy`. Each
-choice represents a concrete model, a supported reasoning effort when one is
-available, and a caller-owned route. The result includes the validated
-combination, service-reported confidence, an optional service explanation, and
-separate preparation and router timings. Confidence describes support for the
-service assessment and does not measure task success.
+The objective is `automatic` or a current catalog `ModelGroup`. Automatic
+routing considers all eligible groups; a group objective restricts candidates
+to exact members and includes the catalog definition as guidance. Each choice
+represents a concrete model, a supported reasoning effort when one is available,
+and a caller-owned route. The result includes the validated combination,
+service-reported confidence, an optional service explanation, and separate
+preparation and router timings. Confidence describes support for the service
+assessment and does not measure task success.
 
 Pass the active request signal to propagate cancellation. The selector also
 applies a bounded timeout to the AI Decide request. Use `validateSelection` when
@@ -240,7 +241,7 @@ import { resolve } from "@dbx-tools/model";
 
 const ranked = await resolve.searchModels(catalog, {
   search: "opus",
-  modelClass: "chat-thinking",
+  modelGroup: "frontier",
   requiresTools: true,
   limit: 5,
 });
@@ -248,26 +249,26 @@ const ranked = await resolve.searchModels(catalog, {
 
 Use `searchModels()` for UI pickers and debug routes. It returns ranked models
 with match scores and endpoint summaries, using the same fuzzy threshold and
-class ceiling logic as `selectModel()`. Classification, fuzzy scoring,
-family-version order, and variant preference are implemented directly in this
-package and require no native binding.
+catalog-group membership as `selectModel()`. Capability filtering, fuzzy
+scoring, family-version order, and variant preference are implemented directly
+in this package and require no native binding.
 
 Filter before ranking when a caller needs a specific runtime shape. For example,
 select the best 1,024-dimensional embedding endpoint:
 
 ```ts
 const [embedding] = await resolve.searchModels(catalog, {
-  modelClass: "embedding",
+  task: "llm/v1/embeddings",
   dimension: 1024,
   limit: 1,
 });
 ```
 
 Search filters compose: use `name` for an exact endpoint, `search` for fuzzy
-name and label matching, `modelClass` for class-aware ranking, `task` for an
-exact serving task, `dimension` or `minDimension`/`maxDimension` for embedding
-shape, `reasoningEffort` for supported reasoning levels, and `requiresTools`
-for complete tool-call support.
+name and label matching, `modelGroup` for exact catalog membership, `task` for
+an exact serving task, `dimension` or `minDimension`/`maxDimension` for
+embedding shape, `reasoningEffort` for supported reasoning levels, and
+`requiresTools` for complete tool-call support.
 
 ## Work with a held catalogue
 
@@ -285,14 +286,15 @@ const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
 const ranked = selection.lookupModels(endpoints, { search: "sonnet", limit: 3 });
 const picked = selection.resolveModel(endpoints, {
   explicit: "claude sonnet",
-  modelClass: "chat-balanced",
+  modelGroup: "advanced",
   requiresTools: true,
 });
 ```
 
-The class acts as a ceiling. `chat-balanced` may fall back to `chat-fast`, but
-does not escalate to `chat-thinking`. Embedding endpoints are considered only
-when the requested class is `embedding`.
+Group membership is exact. A group request does not fall through to a different
+group, and unavailable membership fails instead of reconstructing catalog
+policy locally. Embedding endpoints are selected through catalog type or
+serving-task metadata rather than a chat group.
 
 ## Own the catalog lifecycle
 
@@ -413,16 +415,15 @@ capability documented by the catalog.
 ## Use static fallbacks
 
 ```ts
-import { classes, fallback } from "@dbx-tools/model";
-import { model } from "@dbx-tools/shared-model";
+import { fallback } from "@dbx-tools/model";
 
-const cls = classes.parseModelClass("chat-fast") ?? model.ModelClass.ChatFast;
-const modelId = fallback.modelsForClass(cls)[0];
+const modelId = fallback.FALLBACK_MODEL_IDS[0];
 ```
 
 The fallback floor gives agents and local scripts a stable answer when a
 workspace cannot list endpoints. Prefer live catalogue resolution for production
-policy decisions. Use fallbacks only when live resolution is unavailable.
+policy decisions. It deliberately contains no catalog-group membership or
+ordering. Use fallbacks only when live resolution is unavailable.
 
 ## Modules
 
@@ -436,9 +437,9 @@ policy decisions. Use fallbacks only when live resolution is unavailable.
   estimation, and locally learned reasoning ladders.
 - `modelClient` - portable authentication-aware discovery, selection, routing,
   profile, and catalog facade.
-- `classes` - model-class parsing, ordering, and class-ceiling helpers.
 - `policy` - family, serving-protocol, tool, and reasoning-effort policy.
-- `fallback` - static fallback model ids per class.
+- `fallback` - generic static fallback model ids for non-grouped degraded
+  resolution.
 
 The AppKit-Mastra integration uses this package through
 [@dbx-tools/appkit-mastra](../appkit-mastra).

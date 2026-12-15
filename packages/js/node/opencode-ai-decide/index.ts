@@ -13,5 +13,5 @@ export { AiDecideRoutingModeSchema, OpenCodeAiDecideConfigSchema, resolveOpenCod
 export type { AiDecideRoutingMode, OpenCodeAiDecideConfig } from "./src/config.ts";
 export { openCodeRoutingMessages, openCodeSessionRoutingMessages } from "./src/messages.ts";
 export type { OpenCodeStoredMessage } from "./src/messages.ts";
-export { CodeAffinitySchema, CODE_SELECTION_METADATA_KEY, CodeSelectionSchema, reuseAffinity, routingTurn, outputCheckpoint, hasOutputSince, isAvailabilityFailure, isAvailabilityStatus, selectorObjective } from "./src/routing.ts";
+export { CodeAffinitySchema, CODE_SELECTION_METADATA_KEY, CodeSelectionSchema, reuseAffinity, routingTurn, outputCheckpoint, hasOutputSince, isAvailabilityFailure, isAvailabilityStatus } from "./src/routing.ts";
 export type { CodeAffinity, CodeSelection } from "./src/routing.ts";

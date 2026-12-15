@@ -1,12 +1,13 @@
 /** TypeScript-owned model-family and serving capability policy. */
 
-import {
-  ModelClass,
-  type ReasoningEffort,
-  type ServingEndpointSummary,
-} from "@dbx-tools/shared-model";
+import type { ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
 
-import { compareVersionTuples, supportsToolsByFamily, versionTuple } from "./classify.ts";
+import {
+  compareVersionTuples,
+  endpointCapabilities,
+  supportsToolsByFamily,
+  versionTuple,
+} from "./classify.ts";
 
 /** Recognized model families used by routing and provider policy. */
 export const ModelFamily = {
@@ -189,10 +190,8 @@ export function modelSupportsTools(name: string): boolean {
 
 /** Return whether a discovered endpoint can be used for a tool-calling chat. */
 export function endpointSupportsTools(endpoint: ServingEndpointSummary): boolean {
-  const embedding =
-    endpoint.task === "llm/v1/embeddings" || endpoint.class === ModelClass.Embedding;
-  const chat = !embedding && (endpoint.task === "llm/v1/chat" || endpoint.class !== undefined);
-  return chat && (endpoint.supportsTools ?? modelSupportsTools(endpoint.name));
+  const capabilities = endpointCapabilities(endpoint);
+  return capabilities.chat && (endpoint.supportsTools ?? modelSupportsTools(endpoint.name));
 }
 
 /** Return whether a model requires Databricks' native Responses endpoint. */

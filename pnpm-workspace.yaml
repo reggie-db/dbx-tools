@@ -78,7 +78,7 @@ catalog:
   "@databricks/appkit-ui": 0.106.0
   "@databricks/sdk-experimental": 0.18.1
   "@chanx-js/client": 2.3.2
-  "@dbx-tools/dbx-model-catalog": ^0.3.6
+  "@dbx-tools/dbx-model-catalog": ^0.4.0
   "@dbx-tools/slides": 0.1.1
   "@fontsource/dm-sans": 5.3.0
   "@databricks/sdk-modelserving": 0.53.0

@@ -91,7 +91,7 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
     smartRouterRouteTtlSeconds: resolved.smartRouterRouteTtlSeconds,
     smartRouterTimeoutMs: resolved.smartRouterTimeoutMs,
     ...(resolved.model ? { model: resolved.model } : {}),
-    ...(resolved.modelClass ? { modelClass: resolved.modelClass } : {}),
+    ...(resolved.modelGroup ? { modelGroup: resolved.modelGroup } : {}),
     preferSystemModels: resolved.preferSystemModels,
     profiles,
   });

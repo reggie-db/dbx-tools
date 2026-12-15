@@ -11,7 +11,6 @@ import {
   type FollowUpSuggestionsPartData,
   FollowUpSuggestionsPartDataSchema,
 } from "@dbx-tools/shared-mastra";
-import { ModelClass } from "@dbx-tools/shared-model";
 import type { MessageList } from "@mastra/core/agent/message-list";
 import type { OutputProcessor } from "@mastra/core/processors";
 import type { RequestContext } from "@mastra/core/request-context";
@@ -25,7 +24,6 @@ import { buildModel } from "./model.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 
 const logger = log.logger("mastra/follow-up-suggestions");
-const FOLLOW_UP_MODEL_CLASS = ModelClass.ChatFast;
 const DEFAULT_QUESTION_LIMIT = 3;
 const MAX_QUESTION_LIMIT = 10;
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -239,7 +237,6 @@ export async function suggestQuestions(
   });
   try {
     const model = await buildModel(config, options.requestContext, {
-      modelClass: FOLLOW_UP_MODEL_CLASS,
       optimizeFor: "speed",
       requiresStructuredOutput: true,
     });

@@ -6,14 +6,16 @@
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
-import type { ModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
-import { modelCatalogPolicyRecordFor, modelCatalog, policy, selection } from "@dbx-tools/model";
-import { log } from "@dbx-tools/shared-core";
+import type { ModelCatalogClient, SelectionFeed } from "@dbx-tools/dbx-model-catalog";
 import {
-  ModelClass,
-  type ResolveModelInput,
-  type ServingEndpointSummary,
-} from "@dbx-tools/shared-model";
+  endpointCapabilities,
+  modelCatalogPolicyRecordFor,
+  modelCatalog,
+  policy,
+  selection,
+} from "@dbx-tools/model";
+import { log } from "@dbx-tools/shared-core";
+import type { ResolveModelInput, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type {
   ModelCapabilities,
   ModelCapabilityOverride,
@@ -24,11 +26,15 @@ const DEFAULT_CACHE_TTL_MS = 60_000;
 const logger = log.logger("appkit/model-gateway/registry");
 
 /** Resolution controls passed through to the model policy owner. */
-export type ModelRegistryResolveOptions = Pick<ResolveModelInput, "modelClass" | "requiresTools">;
+export type ModelRegistryResolveOptions = Pick<
+  ResolveModelInput,
+  "modelGroup" | "requiresTools" | "task"
+>;
 
 /** Dynamic model catalogue used by request routing and model-list responses. */
 export interface ModelRegistry {
   list(): Promise<ModelTarget[]>;
+  selection?(): Promise<SelectionFeed>;
   search(query: string): Promise<ModelTarget[]>;
   resolve(model?: string, options?: ModelRegistryResolveOptions): Promise<ModelTarget | undefined>;
   refresh(): Promise<void>;
@@ -83,6 +89,11 @@ export class DatabricksModelRegistry implements ModelRegistry {
       targetCount: targets.length,
     });
     return targets;
+  }
+
+  async selection(): Promise<SelectionFeed> {
+    const { catalog } = await this.availableCatalog();
+    return structuredClone(await catalog.selection());
   }
 
   async resolve(
@@ -152,7 +163,7 @@ export class DatabricksModelRegistry implements ModelRegistry {
         endpoints,
         {
           search: query,
-          modelClass: ModelClass.Embedding,
+          task: "llm/v1/embeddings",
         },
         {
           preferSystemModels: this.preferSystemModels,
@@ -231,8 +242,8 @@ export class DatabricksModelRegistry implements ModelRegistry {
     const family = endpoint.family?.toLowerCase();
     const openAiFamily = family === "gpt" || family === "openai" || endpoint.name.includes("codex");
     const modelServiceName = policy.modelServiceName(endpoint.modelServiceName);
-    const embeddings =
-      endpoint.class === ModelClass.Embedding || endpoint.task === "llm/v1/embeddings";
+    const endpointCapability = endpointCapabilities(endpoint);
+    const embeddings = endpointCapability.embedding;
     const capabilities: ModelCapabilities = {
       responses: !embeddings && (openAiFamily || catalogCapabilities?.responses === true),
       openResponses: !embeddings && !openAiFamily,
@@ -319,7 +330,12 @@ function positiveTtl(value = DEFAULT_CACHE_TTL_MS): number {
 
 function matchesResolveOptions(target: ModelTarget, options: ModelRegistryResolveOptions): boolean {
   if (options.requiresTools && !target.capabilities.tools) return false;
-  if (options.modelClass === ModelClass.Embedding) return target.capabilities.embeddings;
-  if (options.modelClass !== undefined) return target.capabilities.chat;
+  if (options.task !== undefined && target.endpoint?.task !== options.task) return false;
+  if (
+    options.modelGroup !== undefined &&
+    !target.endpoint?.catalog?.tiers?.some(({ tier }) => tier === options.modelGroup)
+  ) {
+    return false;
+  }
   return true;
 }

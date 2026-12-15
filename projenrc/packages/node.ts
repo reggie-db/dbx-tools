@@ -205,7 +205,7 @@ export const NODE_PACKAGE_SPECS = [
     tag: "node",
     description: "Native OpenCode provider for Databricks workspace models",
     workspaceDeps: ["auth", "core", "model", "shared-core", "shared-model"],
-    catalogDeps: ["@opencode/plugin", "zod"],
+    catalogDeps: ["@dbx-tools/dbx-model-catalog", "@opencode/plugin", "zod"],
     devCatalogDeps: ["vitest"],
     exports: {
       "./api": "./index.ts",
@@ -349,6 +349,7 @@ export const NODE_PACKAGE_SPECS = [
     catalogDeps: [
       "@databricks/appkit",
       "@databricks/sdk-experimental",
+      "@dbx-tools/dbx-model-catalog",
       "@mastra/core",
       "ai",
       "cheerio",

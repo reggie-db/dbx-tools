@@ -12,7 +12,6 @@ import {
   type BrandGenerationRequest,
   type BrandPackage,
 } from "@dbx-tools/shared-generator";
-import { ModelClass } from "@dbx-tools/shared-model";
 import type { ModelMessage } from "ai";
 import sharp from "sharp";
 import { z } from "zod";
@@ -581,7 +580,6 @@ async function selectBrandIcon(
       },
     ],
     schema: BrandIconDecisionSchema,
-    modelClass: ModelClass.ChatThinking,
     optimizeFor: "quality",
     requiresImageInput: true,
     ...(input.workspaceClient ? { workspaceClient: input.workspaceClient } : {}),

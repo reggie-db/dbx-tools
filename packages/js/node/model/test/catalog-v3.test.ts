@@ -75,7 +75,11 @@ describe("model catalog 0.3 workspace overlay", () => {
     assert.equal(matched.catalog?.publisher, "OpenAI");
     assert.equal(matched.supportsTools, true);
     assert.deepEqual(matched.reasoningEfforts, ["low", "medium", "high"]);
-    assert.equal(matched.class, undefined, "Unscored model names must not become catalog classes.");
+    assert.equal(
+      matched.catalog?.tiers?.length ?? 0,
+      0,
+      "Workspace scoring must not fabricate catalog group membership.",
+    );
     const scored = servingEndpointSummaries({
       ...effective,
       endpoints: {
@@ -86,7 +90,7 @@ describe("model catalog 0.3 workspace overlay", () => {
         },
       },
     }).find(({ name }) => name === matched.name)!;
-    assert.equal(scored.class, "chat-thinking");
+    assert.equal(scored.catalog?.tiers?.length ?? 0, 0);
     const sparse = summaries.find(({ name }) => name === "private-chat")!;
     assert.equal(sparse.catalog?.publisher, undefined);
     assert.equal(sparse.supportsTools, undefined);

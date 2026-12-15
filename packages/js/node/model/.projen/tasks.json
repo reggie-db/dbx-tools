@@ -145,7 +145,6 @@
             "./test/ai-decide.test.ts",
             "./test/bindings.test.ts",
             "./test/catalog-v3.test.ts",
-            "./test/classes.test.ts",
             "./test/image.test.ts",
             "./test/invoke.test.ts",
             "./test/metadata-cache.test.ts",

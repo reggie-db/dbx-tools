@@ -191,13 +191,13 @@ const RequestSelectionSchema = z
       .min(1)
       .optional()
       .describe("Privacy-safe client-requested model, configured default, or virtual alias."),
-    requestedModelClass: z
+    requestedModelGroup: z
       .string()
       .min(1)
       .optional()
-      .describe("Requested model class when no model identifier was selected."),
+      .describe("Requested catalog model group when no model identifier was selected."),
     selectionSource: z
-      .enum(["explicit", "configured-default", "model-class", "automatic"])
+      .enum(["explicit", "configured-default", "model-group", "automatic"])
       .describe("How the gateway received or selected the requested model intent."),
   })
   .strict();

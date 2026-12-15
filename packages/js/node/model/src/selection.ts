@@ -15,7 +15,7 @@ import type {
 } from "@dbx-tools/shared-model";
 
 import { rankEndpoints } from "./_ranking.ts";
-import { FALLBACK_MODEL_IDS, modelsForClass } from "./fallback.ts";
+import { FALLBACK_MODEL_IDS } from "./fallback.ts";
 import { endpointSupportsTools } from "./policy.ts";
 
 /** In-process model-ranking policy controls. */
@@ -75,7 +75,7 @@ export function resolveModel(
       : { modelId: input.explicit, source: "unmatched" };
   }
 
-  if (input.modelClass === undefined && input.fallbacks && input.fallbacks.length > 0) {
+  if (input.modelGroup === undefined && input.fallbacks && input.fallbacks.length > 0) {
     const present = new Set(
       endpoints
         .filter((endpoint) => !input.requiresTools || endpointSupportsTools(endpoint))
@@ -85,17 +85,21 @@ export function resolveModel(
     if (pinned) return { modelId: pinned, source: "fallback" };
   }
 
-  const source = input.modelClass !== undefined ? "class" : "fallback";
+  const source = input.modelGroup !== undefined ? "group" : "fallback";
   const [top] = lookupModels(endpoints, buildQuery(input, undefined), policy);
   if (top) return { modelId: top.endpoint.name, source };
 
+  if (input.modelGroup !== undefined) {
+    throw new Error(`No model in catalog group "${input.modelGroup}" is available`);
+  }
   if (input.liveOnly) {
     throw new Error("No matching live Model Serving endpoint is available");
   }
 
-  const floorSource =
-    input.modelClass !== undefined ? modelsForClass(input.modelClass) : (input.fallbacks ?? []);
-  const floor = sequence(floorSource).concat(FALLBACK_MODEL_IDS).distinct().toArray();
+  const floor = sequence(input.fallbacks ?? [])
+    .concat(FALLBACK_MODEL_IDS)
+    .distinct()
+    .toArray();
   if (input.requiresTools) {
     const available = new Set(
       endpoints.filter(endpointSupportsTools).map((endpoint) => endpoint.name),
@@ -110,13 +114,14 @@ export function resolveModel(
 function buildQuery(input: ResolveModelInput, search: string | undefined): ModelQuery {
   return {
     ...(search !== undefined ? { search } : {}),
-    ...(input.modelClass !== undefined ? { modelClass: input.modelClass } : {}),
+    ...(input.modelGroup !== undefined ? { modelGroup: input.modelGroup } : {}),
     ...(input.requiresTools !== undefined ? { requiresTools: input.requiresTools } : {}),
     ...(input.requiresStructuredOutput !== undefined
       ? { requiresStructuredOutput: input.requiresStructuredOutput }
       : {}),
     ...(input.optimizeFor !== undefined ? { optimizeFor: input.optimizeFor } : {}),
     ...(input.modelSource !== undefined ? { modelSource: input.modelSource } : {}),
+    ...(input.task !== undefined ? { task: input.task } : {}),
     ...(input.threshold !== undefined ? { threshold: input.threshold } : {}),
     limit: 1,
   };

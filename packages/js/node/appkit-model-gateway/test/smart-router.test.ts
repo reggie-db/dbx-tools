@@ -2,7 +2,6 @@ import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
-import { ModelClass } from "@dbx-tools/shared-model";
 import type {
   ModelCapabilities,
   ModelTarget,
@@ -386,13 +385,13 @@ function body(messages: readonly Record<string, unknown>[]) {
 
 function targets(): ModelTarget[] {
   return [
-    target("fast", ModelClass.ChatFast, "system.ai.gpt-fast"),
-    target("balanced", ModelClass.ChatBalanced, "system.ai.claude-balanced"),
-    target("thinking", ModelClass.ChatThinking, "system.ai.gpt-thinking"),
+    target("fast", "system.ai.gpt-fast"),
+    target("balanced", "system.ai.claude-balanced"),
+    target("thinking", "system.ai.gpt-thinking"),
   ];
 }
 
-function target(id: string, modelClass: ModelClass, modelServiceName: string): ModelTarget {
+function target(id: string, modelServiceName: string): ModelTarget {
   return {
     id,
     aliases: [id],
@@ -401,7 +400,6 @@ function target(id: string, modelClass: ModelClass, modelServiceName: string): M
     endpoint: {
       name: id,
       task: "llm/v1/chat",
-      class: modelClass,
       supportsTools: true,
       reasoningEfforts: ["low", "high"],
       modelServiceName,

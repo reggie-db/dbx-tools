@@ -6,7 +6,7 @@ import { after, before, describe, it, mock } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { AI_DECIDE_PATH, AiDecideRequestSchema } from "@dbx-tools/model";
 import { isRecord } from "@dbx-tools/shared-core";
-import { ModelClass, type ServingEndpointSummary } from "@dbx-tools/shared-model";
+import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { RequestContext } from "@mastra/core/request-context";
 
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
@@ -260,7 +260,7 @@ describe("Mastra serving API selection", () => {
       },
     ];
     try {
-      assert.equal(resolveDefaultModelId({}, endpoints), "databricks-gpt-6-1-sol");
+      assert.equal(resolveDefaultModelId({}, endpoints), "databricks-gpt-5-4");
     } finally {
       if (previous === undefined) delete process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
       else process.env.DATABRICKS_SERVING_ENDPOINT_NAME = previous;
@@ -417,7 +417,7 @@ describe("Mastra serving API selection", () => {
     }
   });
 
-  it("keeps internal model classes independent from the request model override", async () => {
+  it("keeps internal model groups independent from the request model override", async () => {
     const previousEndpoint = process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
     process.env.DATABRICKS_SERVING_ENDPOINT_NAME = "smart-router";
     const client = {
@@ -441,13 +441,13 @@ describe("Mastra serving API selection", () => {
             },
           };
           yield {
-            name: "test-gpt-99-nano",
+            name: "databricks-gpt-test",
             task: "llm/v1/chat",
             config: {
               served_entities: [
                 {
-                  entity_name: "system.ai.test-gpt-99-nano",
-                  foundation_model: { name: "system.ai.test-gpt-99-nano" },
+                  entity_name: "system.ai.gpt-test",
+                  foundation_model: { name: "system.ai.gpt-test" },
                 },
               ],
             },
@@ -463,11 +463,11 @@ describe("Mastra serving API selection", () => {
 
     try {
       const model = await buildModel({}, requestContext, {
-        modelClass: ModelClass.ChatFast,
+        modelGroup: "fast",
         workspaceClient: client,
       });
 
-      assert.equal(model.modelId, "test-gpt-99-nano");
+      assert.equal(model.modelId, "databricks-gpt-test");
     } finally {
       if (previousEndpoint === undefined) delete process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
       else process.env.DATABRICKS_SERVING_ENDPOINT_NAME = previousEndpoint;
@@ -497,7 +497,7 @@ describe("Mastra serving API selection", () => {
     try {
       await assert.rejects(
         buildModel({}, undefined, {
-          modelClass: ModelClass.ChatThinking,
+          modelGroup: "frontier",
           optimizeFor: "quality",
           requiresImageInput: true,
           workspaceClient: workspaceClient(["databricks-gpt-test"]),
@@ -523,13 +523,13 @@ describe("Mastra serving API selection", () => {
           async *list() {
             onList();
             yield {
-              name: "test-gpt-99-nano",
+              name: "databricks-gpt-test",
               task: "llm/v1/chat",
               config: {
                 served_entities: [
                   {
-                    entity_name: "system.ai.test-gpt-99-nano",
-                    foundation_model: { name: "system.ai.test-gpt-99-nano" },
+                    entity_name: "system.ai.gpt-test",
+                    foundation_model: { name: "system.ai.gpt-test" },
                   },
                 ],
               },
@@ -556,14 +556,14 @@ describe("Mastra serving API selection", () => {
     });
 
     await buildModel({ modelWorkspaceClient: configured }, requestContext, {
-      modelClass: ModelClass.ChatFast,
+      modelGroup: "fast",
     });
 
     assert.equal(configuredCalls, 1);
     assert.equal(customerCalls, 0);
   });
 
-  it("reuses the credential-scoped catalogue for internal model classes", async () => {
+  it("reuses the credential-scoped catalogue for internal model groups", async () => {
     let catalogueCalls = 0;
     const identity = `user-${crypto.randomUUID()}`;
     const host = new URL(`https://${crypto.randomUUID()}.cloud.databricks.com`);
@@ -577,13 +577,13 @@ describe("Mastra serving API selection", () => {
         async *list() {
           catalogueCalls += 1;
           yield {
-            name: "test-gpt-99-nano",
+            name: "databricks-gpt-test",
             task: "llm/v1/chat",
             config: {
               served_entities: [
                 {
-                  entity_name: "system.ai.test-gpt-99-nano",
-                  foundation_model: { name: "system.ai.test-gpt-99-nano" },
+                  entity_name: "system.ai.gpt-test",
+                  foundation_model: { name: "system.ai.gpt-test" },
                 },
               ],
             },
@@ -601,8 +601,8 @@ describe("Mastra serving API selection", () => {
       },
     });
 
-    await buildModel({}, requestContext, { modelClass: ModelClass.ChatFast });
-    await buildModel({}, requestContext, { modelClass: ModelClass.ChatFast });
+    await buildModel({}, requestContext, { modelGroup: "fast" });
+    await buildModel({}, requestContext, { modelGroup: "fast" });
 
     assert.equal(catalogueCalls, 1);
   });

@@ -5,8 +5,7 @@
  */
 
 import { isDeepStrictEqual } from "node:util";
-import { codeSelector } from "@dbx-tools/opencode-model-provider/api";
-import { AiDecideObservationSchema, type AiDecideObjective } from "@dbx-tools/shared-model";
+import { AiDecideObservationSchema } from "@dbx-tools/shared-model";
 import type { SessionRetry } from "@opencode/plugin/promise/session";
 import { z } from "zod";
 
@@ -71,7 +70,6 @@ export function reuseAffinity(
   if (mode === "session" || affinity.turn === turn) return affinity;
   return undefined;
 }
-
 /** Stable user-turn identity from OpenCode's canonical messages. */
 export function routingTurn(messages: readonly OpenCodeStoredMessage[]): string {
   const users = messages.filter((message) => message.type === "user");
@@ -140,9 +138,4 @@ export function isAvailabilityStatus(status: number | undefined): boolean {
     status === 429 ||
     (status !== undefined && status >= 500 && status <= 599)
   );
-}
-
-/** Resolve the shared selector objective for one virtual OpenCode model. */
-export function selectorObjective(selector: string): AiDecideObjective | undefined {
-  return codeSelector(selector)?.objective;
 }

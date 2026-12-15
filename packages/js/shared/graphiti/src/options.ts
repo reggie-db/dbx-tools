@@ -16,7 +16,7 @@ import {
   serializeOptsEnvironment,
   trimmedTextSchema,
 } from "@dbx-tools/shared-core";
-import { ChatModelClassOptionSchema } from "@dbx-tools/shared-model-gateway";
+import { ChatModelGroupOptionSchema } from "@dbx-tools/shared-model-gateway";
 import { z } from "zod";
 
 export const GraphitiOptionsSchema = z
@@ -32,7 +32,7 @@ export const GraphitiOptionsSchema = z
       .describe("Application-owned Graphiti runtime directory.")
       .optional()
       .meta({ env: "GRAPHITI_HOME" }),
-    modelClass: ChatModelClassOptionSchema.default("chat-fast").meta({ env: "MODEL_CLASS" }),
+    modelGroup: ChatModelGroupOptionSchema.meta({ env: "MODEL_GROUP" }),
     temperature: z.coerce
       .number<number>()
       .min(0)

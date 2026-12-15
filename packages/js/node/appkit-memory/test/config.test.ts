@@ -32,9 +32,9 @@ describe("resolveMemoryPluginConfig", () => {
     expect(
       resolveMemoryPluginConfig({
         databricks: false,
-        graphiti: { modelClass: "chat-thinking" },
+        graphiti: { modelGroup: "frontier" },
       }).graphiti,
-    ).toEqual({ modelClass: "chat-thinking" });
+    ).toEqual({ modelGroup: "frontier" });
   });
 
   test("requires at least one backend", () => {

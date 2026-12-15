@@ -10,8 +10,6 @@ import type {
   ResolvedModelSelection,
   ResolveModelInput,
 } from "@dbx-tools/shared-model";
-import { ModelClass } from "@dbx-tools/shared-model";
-
 import { loadServingEndpointSummaries, type WorkspaceClientLike } from "./model-catalog.ts";
 import { lookupModels, resolveModel } from "./selection.ts";
 
@@ -43,13 +41,13 @@ export async function selectModel(
 }
 
 function needsEmbeddingDimensions(input: {
-  readonly modelClass?: ResolveModelInput["modelClass"];
+  readonly task?: ModelQuery["task"];
   readonly dimension?: ModelQuery["dimension"];
   readonly minDimension?: ModelQuery["minDimension"];
   readonly maxDimension?: ModelQuery["maxDimension"];
 }): boolean {
   return (
-    input.modelClass === ModelClass.Embedding ||
+    input.task === "llm/v1/embeddings" ||
     input.dimension !== undefined ||
     input.minDimension !== undefined ||
     input.maxDimension !== undefined

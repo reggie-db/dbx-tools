@@ -8,12 +8,14 @@ import {
 } from "@dbx-tools/model";
 import {
   CODE_PROVIDER_ID,
-  CODE_SELECTORS,
   codeSelector,
-  liveDatabricksRoutingModels,
+  codeSelectors,
+  isCodeSelectorModel,
+  liveDatabricksRoutingCatalog,
   registerAiDecideReady,
   selectorModels,
   type CodeSelector,
+  type LiveDatabricksRoutingCatalog,
 } from "@dbx-tools/opencode-model-provider/api";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin, Provider } from "@opencode/plugin";
@@ -30,7 +32,6 @@ import {
   outputCheckpoint,
   reuseAffinity,
   routingTurn,
-  selectorObjective,
   type CodeAffinity,
 } from "./routing.ts";
 const PROVIDER_ID = CODE_PROVIDER_ID;
@@ -66,8 +67,11 @@ const openCodeAiDecidePlugin = Plugin.define({
 
     registrations.push(
       await ctx.session.hook("experimental.model.resolve", async (event) => {
+        const live = liveDatabricksRoutingCatalog(ctx.location);
         const selector =
-          event.model.providerID === PROVIDER_ID ? codeSelector(event.model.id) : undefined;
+          event.model.providerID === PROVIDER_ID
+            ? codeSelector(event.model.id, live?.definitions)
+            : undefined;
         if (!selector) {
           if (event.kind === "primary") attempts.delete(event.sessionID);
           return;
@@ -75,8 +79,11 @@ const openCodeAiDecidePlugin = Plugin.define({
         const messages = await ctx.session.context({ sessionID: event.sessionID });
         const turn = routingTurn(messages);
         const affinity = await readAffinity(ctx, event.sessionID);
-        const live = liveDatabricksRoutingModels(ctx.location);
-        const eligible = eligibleDatabricksModels(live, (await ctx.model.list()).data);
+        const eligible = eligibleDatabricksModels(
+          live,
+          (await ctx.model.list()).data,
+          selector.objective,
+        );
         if (event.kind !== "primary") {
           const auxiliary = eligible.find((model) => activity.retryAfterMs(modelKey(model)) === 0);
           if (!auxiliary) {
@@ -117,12 +124,12 @@ const openCodeAiDecidePlugin = Plugin.define({
         if (!task) {
           task = selectAffinity(
             auth,
-            selector.id,
+            selector,
             turn,
             messages,
             affinity,
             real,
-            live ? new Map(live) : undefined,
+            live?.models,
             activity,
             config.routingTimeoutMs,
             config.maxCandidates,
@@ -162,14 +169,19 @@ const openCodeAiDecidePlugin = Plugin.define({
     );
     registrations.push(
       await ctx.session.hook("model.request", async (event) => {
-        if (event.model.providerID === PROVIDER_ID && codeSelector(event.model.id)) {
+        const live = liveDatabricksRoutingCatalog(ctx.location);
+        if (
+          event.model.providerID === PROVIDER_ID &&
+          codeSelector(event.model.id, live?.definitions)
+        ) {
           throw new Error("Virtual Databricks selector reached inference unresolved.");
         }
       }),
     );
     registrations.push(
       await ctx.session.hook("http.response", async (event) => {
-        if (!isRealDatabricksRef(event.model)) return;
+        const live = liveDatabricksRoutingCatalog(ctx.location);
+        if (!isRealDatabricksRef(event.model, live?.definitions)) return;
         const key = modelKey(event.model);
         activity.record(key, event.response.status);
         if (isAvailabilityStatus(event.response.status)) {
@@ -180,9 +192,10 @@ const openCodeAiDecidePlugin = Plugin.define({
     registrations.push(
       await ctx.session.hook("retry", async (event) => {
         const attempt = attempts.get(event.sessionID);
+        const live = liveDatabricksRoutingCatalog(ctx.location);
         if (
           !attempt ||
-          !isRealDatabricksRef(event.model) ||
+          !isRealDatabricksRef(event.model, live?.definitions) ||
           attempt.model !== modelKey(event.model) ||
           !isAvailabilityFailure(event.error)
         ) {
@@ -202,11 +215,13 @@ const openCodeAiDecidePlugin = Plugin.define({
           attempts.delete(event.sessionID);
           return;
         }
-        const live = liveDatabricksRoutingModels(ctx.location);
-        const remaining = eligibleDatabricksModels(live, (await ctx.model.list()).data).some(
-          (model) =>
-            !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
-        );
+        const selector = codeSelector(attempt.selector, live?.definitions);
+        const remaining =
+          selector !== undefined &&
+          eligibleDatabricksModels(live, (await ctx.model.list()).data, selector.objective).some(
+            (model) =>
+              !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
+          );
         event.decision = remaining ? { retry: true, delay: 0 } : { retry: false };
         if (!remaining) attempts.delete(event.sessionID);
       }),
@@ -223,22 +238,21 @@ const openCodeAiDecidePlugin = Plugin.define({
           const record = editor.get(PROVIDER_ID);
           providerPackage = record?.provider.package;
           const registered = record ? [...record.models.values()] : [];
-          const real = eligibleDatabricksModels(
-            liveDatabricksRoutingModels(ctx.location),
-            registered,
-          );
+          const live = liveDatabricksRoutingCatalog(ctx.location);
+          const selectors = codeSelectors(live?.definitions ?? []);
+          const real = eligibleDatabricksModels(live, registered);
           const template = real[0];
           if (
             !template ||
-            CODE_SELECTORS.every(({ id }) => registered.some((model) => model.id === id))
+            selectors.every(({ id }) => registered.some((model) => model.id === id))
           ) {
             return;
           }
           const context = Math.min(...real.map(({ limit }) => limit.context));
           const output = Math.min(...real.map(({ limit }) => limit.output));
           editor.models.set(PROVIDER_ID, [
-            ...selectorModels(template, { context, output }),
-            ...registered.filter(({ id }) => !codeSelector(id)),
+            ...selectorModels(selectors, template, { context, output }),
+            ...registered.filter((model) => !isCodeSelectorModel(model, live?.definitions)),
           ]);
         }),
       );
@@ -259,7 +273,7 @@ export default openCodeAiDecidePlugin;
 
 async function selectAffinity(
   auth: Awaited<ReturnType<typeof createAuthClient>>,
-  selector: string,
+  selector: CodeSelector,
   turn: string,
   messages: Parameters<typeof openCodeSessionRoutingMessages>[0],
   affinity: CodeAffinity | undefined,
@@ -270,8 +284,6 @@ async function selectAffinity(
   maxCandidates: number,
   providerPackage: string | undefined,
 ): Promise<CodeAffinity> {
-  const objective = selectorObjective(selector);
-  if (!objective) throw new Error(`Unknown Databricks selector ${selector}.`);
   const candidates = models.map((model): AiDecideCandidate => {
     const key = modelKey(model);
     const endpoint = routingEndpoint(model, live?.get(model.id));
@@ -294,14 +306,15 @@ async function selectAffinity(
       ...(affinity ? { currentModel: affinity.model } : {}),
     },
     candidates,
-    objective,
+    objective: selector.objective,
+    ...(selector.definition ? { modelGroupDefinition: selector.definition } : {}),
     requirements: { requiresTools: true },
     timeoutMs,
     maxCandidates,
     validateSelection: ({ endpoint }) => models.some((model) => modelKey(model) === endpoint.name),
   });
   return {
-    selector,
+    selector: selector.id,
     turn,
     model: result.endpoint.name,
     ...(result.reasoningEffort ? { reasoningEffort: result.reasoningEffort } : {}),
@@ -350,9 +363,12 @@ function selectionMetadata(
   });
 }
 
-function isRealDatabricksModel(model: ModelEligibility): boolean {
+function isRealDatabricksModel(
+  model: ModelEligibility,
+  definitions: LiveDatabricksRoutingCatalog["definitions"] = [],
+): boolean {
   return (
-    isRealDatabricksRef(model) &&
+    isRealDatabricksRef(model, definitions) &&
     model.enabled &&
     model.status === "active" &&
     model.capabilities.tools
@@ -360,11 +376,17 @@ function isRealDatabricksModel(model: ModelEligibility): boolean {
 }
 
 function eligibleDatabricksModels<T extends ModelEligibility>(
-  live: ReadonlyMap<string, ServingEndpointSummary> | undefined,
+  live: LiveDatabricksRoutingCatalog | undefined,
   models: readonly T[],
+  objective: CodeSelector["objective"] = "automatic",
 ): T[] {
   return models.filter(
-    (model) => isRealDatabricksModel(model) && (live === undefined || live.has(model.id)),
+    (model) =>
+      isRealDatabricksModel(model, live?.definitions) &&
+      (live === undefined ||
+        (live.models.has(model.id) &&
+          (objective === "automatic" ||
+            live.models.get(model.id)?.catalog?.tiers?.some(({ tier }) => tier === objective)))),
   );
 }
 
@@ -393,8 +415,11 @@ function routingEndpoint(
   };
 }
 
-function isRealDatabricksRef(model: { providerID: string; id: string }): boolean {
-  return model.providerID === PROVIDER_ID && !codeSelector(model.id);
+function isRealDatabricksRef(
+  model: { providerID: string; id: string; name?: string },
+  definitions: LiveDatabricksRoutingCatalog["definitions"] = [],
+): boolean {
+  return model.providerID === PROVIDER_ID && !isCodeSelectorModel(model, definitions);
 }
 
 function modelKey(model: { providerID: string; id: string }): string {

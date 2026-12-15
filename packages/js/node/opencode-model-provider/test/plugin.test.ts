@@ -5,6 +5,7 @@ import * as authModule from "@dbx-tools/auth";
 import type { AuthClient } from "@dbx-tools/auth";
 import * as modelModule from "@dbx-tools/model";
 import type { ModelClient } from "@dbx-tools/model";
+import type { SelectionFeed } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Provider } from "@opencode/plugin";
 import type { Plugin } from "@opencode/plugin";
@@ -14,7 +15,7 @@ const createModelClient = mock<typeof modelModule.createModelClient>();
 mock.module("@dbx-tools/auth", () => ({ ...authModule, createAuthClient }));
 mock.module("@dbx-tools/model", () => ({ ...modelModule, createModelClient }));
 const { default: plugin } = await import("../src/plugin.ts");
-const { liveDatabricksRoutingModels, registerAiDecideReady } =
+const { liveDatabricksRoutingCatalog, registerAiDecideReady } =
   await import("../src/live-models.ts");
 const location = {
   directory: "/workspace",
@@ -66,9 +67,9 @@ describe("Databricks OpenCode provider plugin", () => {
         "databricks/secondary/databricks-gpt-secondary-no-patch",
       ],
     );
-    const live = liveDatabricksRoutingModels(location)!;
+    const live = liveDatabricksRoutingCatalog(location)!;
     assert.deepEqual(
-      [...live.keys()],
+      [...live.models.keys()],
       [
         "primary/databricks-gpt-primary",
         "primary/databricks-gpt-primary-no-patch",
@@ -76,7 +77,10 @@ describe("Databricks OpenCode provider plugin", () => {
         "secondary/databricks-gpt-secondary-no-patch",
       ],
     );
-    assert.equal(live.get("primary/databricks-gpt-primary")?.catalog?.id, "databricks-gpt-primary");
+    assert.equal(
+      live.models.get("primary/databricks-gpt-primary")?.catalog?.id,
+      "databricks-gpt-primary",
+    );
     const ref = {
       providerID: Provider.ID.make("databricks"),
       id: Model.ID.make("secondary/databricks-gpt-secondary"),
@@ -98,7 +102,7 @@ describe("Databricks OpenCode provider plugin", () => {
     await hooks.get("http.request")!({ model: ref, request } as never);
     assert.equal(request.headers.get("authorization"), "Bearer secondary");
     await cleanup?.();
-    assert.equal(liveDatabricksRoutingModels(location), undefined);
+    assert.equal(liveDatabricksRoutingCatalog(location), undefined);
   });
 
   it("hides models until AI Decide is ready, then publishes selectors and concrete models together", async () => {
@@ -117,6 +121,7 @@ describe("Databricks OpenCode provider plugin", () => {
         discoveryStarted();
         return discovered;
       },
+      selection: async () => selectionFeed(),
       close: async () => {},
     } as unknown as ModelClient);
 
@@ -150,9 +155,11 @@ describe("Databricks OpenCode provider plugin", () => {
     for (const transform of transforms) transform(providerEditor(models));
     assert.deepEqual(
       models.map(({ id }) => id),
-      ["auto", "prophet", "elite", "jackal", "grunt", "databricks-gpt-primary"],
+      ["auto", "frontier", "advanced", "databricks-gpt-primary"],
     );
     assert.equal(models[0]?.name, "AI Decide - Auto");
+    assert.equal(models[1]?.name, "AI Decide - Frontier");
+    assert.equal(models[2]?.name, "AI Decide - Advanced");
     readiness.dispose();
     await cleanup?.();
   });
@@ -299,6 +306,7 @@ function modelClient(
 ): ModelClient {
   return {
     listModels: async () => endpoints,
+    selection: async () => selectionFeed(),
     close: async () => {},
   } as unknown as ModelClient;
 }
@@ -330,8 +338,60 @@ function endpoint(name: string, applyPatch = true): ServingEndpointSummary {
       limits: { context: 128_000, output: 16_000 },
       price: {},
       rankings: [],
+      tiers: [
+        {
+          tier: "frontier",
+          basis: "measured",
+          reason: "Frontier fixture.",
+          evidence: [],
+        },
+        {
+          tier: "advanced",
+          basis: "measured",
+          reason: "Advanced fixture.",
+          evidence: [],
+        },
+      ],
     } as unknown as NonNullable<ServingEndpointSummary["catalog"]>,
   };
+}
+
+function selectionFeed(): SelectionFeed {
+  return {
+    schema_version: "1",
+    updated_at: "2026-12-15T00:00:00Z",
+    selection: {
+      policy_version: 2,
+      evaluated_at: "2026-12-15T00:00:00Z",
+      maximum_speed_age_days: 90,
+      reference_input_tokens: 1_000,
+      reference_output_tokens: 1_000,
+      price_aggregation: "mean",
+      cost_comparison_relative_tolerance: 0.01,
+      definitions: [
+        {
+          id: "frontier",
+          kind: "objective",
+          description: "Highest capability.",
+          rule: "Top quality cohort.",
+        },
+        {
+          id: "advanced",
+          kind: "objective",
+          description: "Strong general capability.",
+          rule: "General quality cohort.",
+        },
+        {
+          id: "fast",
+          kind: "objective",
+          description: "Quick responses.",
+          rule: "Fast latency cohort.",
+        },
+      ],
+      thresholds: [],
+    },
+    models: {},
+  } as SelectionFeed;
 }
 
 function providerEditor(

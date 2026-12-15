@@ -5,11 +5,12 @@ import * as authModule from "@dbx-tools/auth";
 import * as modelModule from "@dbx-tools/model";
 import {
   aiDecideReady,
-  CODE_SELECTORS,
+  codeSelectors,
   DATABRICKS_RESPONSES_DRIVER,
-  registerLiveDatabricksRoutingModels,
+  registerLiveDatabricksRoutingCatalog,
   selectorModels,
 } from "@dbx-tools/opencode-model-provider/api";
+import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Provider } from "@opencode/plugin";
 import type { Plugin } from "@opencode/plugin";
@@ -27,6 +28,26 @@ const location = {
   directory: "/workspace",
   project: { id: "project", directory: "/workspace", canonical: "/workspace" },
 } as unknown as Plugin.Context["location"];
+const DEFINITIONS: TierDefinition[] = [
+  {
+    id: "frontier",
+    kind: "objective",
+    description: "Highest capability.",
+    rule: "Top quality cohort.",
+  },
+  {
+    id: "advanced",
+    kind: "objective",
+    description: "Strong general capability.",
+    rule: "General quality cohort.",
+  },
+  {
+    id: "fast",
+    kind: "objective",
+    description: "Quick responses.",
+    rule: "Fast latency cohort.",
+  },
+];
 
 describe("OpenCode AI Decide plugin", () => {
   beforeEach(() => {
@@ -52,23 +73,26 @@ describe("OpenCode AI Decide plugin", () => {
       realModel("databricks", "secondary/databricks-claude-test"),
       realModel("databricks", "system.ai.gpt-6-2-sol"),
     ];
-    const live = registerLiveDatabricksRoutingModels(location);
-    live.replace(
-      models
-        .slice(0, 2)
-        .map(({ id }, index) => [
-          id,
-          discoveredEndpoint(id, index === 0 ? "2026-09-29" : "2026-08-05"),
-        ]),
-    );
+    const live = registerLiveDatabricksRoutingCatalog(location);
+    live.replace({
+      models: new Map(
+        models
+          .slice(0, 2)
+          .map(({ id }, index) => [
+            id,
+            discoveredEndpoint(id, index === 0 ? "2026-09-29" : "2026-08-05"),
+          ]),
+      ),
+      definitions: DEFINITIONS,
+    });
     let messages = [user("u1", "Implement this.")];
     const { hooks, updates, synthetic, cleanup } = await setupPlugin(models, () => messages, {
       profiles: ["PRIMARY", "SECONDARY"],
       maxCandidates: 30,
     });
     assert.deepEqual(
-      models.slice(0, 5).map(({ id }) => id),
-      ["auto", "prophet", "elite", "jackal", "grunt"],
+      models.slice(0, 3).map(({ id }) => id),
+      ["auto", "frontier", "advanced"],
     );
 
     const first = resolveEvent();
@@ -124,14 +148,18 @@ describe("OpenCode AI Decide plugin", () => {
       "2026-09-29",
     );
     models.push(realModel("databricks", "primary/databricks-gpt-added"));
-    live.replace(
-      [
-        "primary/databricks-gpt-test",
-        "secondary/databricks-claude-test",
-        "primary/databricks-gpt-added",
-      ].map((id) => [id, discoveredEndpoint(id, "2026-10-01")]),
-    );
-    models[6] = { ...models[6]!, enabled: false };
+    live.replace({
+      models: new Map(
+        [
+          "primary/databricks-gpt-test",
+          "secondary/databricks-claude-test",
+          "primary/databricks-gpt-added",
+        ].map((id) => [id, discoveredEndpoint(id, "2026-10-01")]),
+      ),
+      definitions: DEFINITIONS,
+    });
+    const secondaryIndex = models.findIndex(({ id }) => id === "secondary/databricks-claude-test");
+    models[secondaryIndex] = { ...models[secondaryIndex]!, enabled: false };
     messages = [user("u1", "Implement this."), user("u2", "Use the new model.")];
     await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
     assert.equal(updates.length, 2);
@@ -174,18 +202,57 @@ describe("OpenCode AI Decide plugin", () => {
   it("keeps the provider's ready selector registry without publishing it again", async () => {
     createAuthClient.mockResolvedValue({} as never);
     const concrete = realModel("databricks", "databricks-gpt-test");
-    const models = [...selectorModels(concrete, { context: 128_000, output: 16_000 }), concrete];
+    const selectors = codeSelectors(DEFINITIONS);
+    const models = [
+      ...selectorModels(selectors, concrete, { context: 128_000, output: 16_000 }),
+      concrete,
+    ];
     const { cleanup, modelUpdates } = await setupPlugin(models, () => [
       user("u1", "Implement this."),
     ]);
     assert.equal(aiDecideReady(location), true);
     assert.equal(modelUpdates, 0);
     assert.deepEqual(
-      models.slice(0, CODE_SELECTORS.length).map(({ id }) => id),
-      CODE_SELECTORS.map(({ id }) => id),
+      models.slice(0, selectors.length).map(({ id }) => id),
+      selectors.map(({ id }) => id),
     );
     await cleanup?.();
     assert.equal(aiDecideReady(location), false);
+  });
+
+  it("restricts a dynamic group selector to live members of that catalog group", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const models = [
+      realModel("databricks", "databricks-gpt-frontier"),
+      realModel("databricks", "databricks-gpt-fast"),
+    ];
+    const live = registerLiveDatabricksRoutingCatalog(location);
+    live.replace({
+      models: new Map([
+        [
+          "databricks-gpt-frontier",
+          discoveredEndpoint("databricks-gpt-frontier", "2026-10-01", ["frontier", "advanced"]),
+        ],
+        ["databricks-gpt-fast", discoveredEndpoint("databricks-gpt-fast", "2026-10-01", ["fast"])],
+      ]),
+      definitions: DEFINITIONS,
+    });
+    const { hooks, cleanup } = await setupPlugin(models, () => [user("u1", "Quick answer.")]);
+    try {
+      const event = resolveEvent("fast");
+      await hooks.get("experimental.model.resolve")!(event as never);
+      assert.equal(event.model.id, "databricks-gpt-fast");
+      assert.deepEqual(
+        selectWithAiDecide.mock.calls[0]?.[0].candidates.map(({ endpoint }) => endpoint.name),
+        ["databricks/databricks-gpt-fast"],
+      );
+      assert.equal(selectWithAiDecide.mock.calls[0]?.[0].objective, "fast");
+      assert.equal(selectWithAiDecide.mock.calls[0]?.[0].modelGroupDefinition?.id, "fast");
+    } finally {
+      await cleanup?.();
+      live.dispose();
+    }
   });
 
   it("does not mark AI Decide ready when hook setup fails", async () => {
@@ -495,7 +562,11 @@ function realModel(providerID: string, id: string): Model.Info {
   };
 }
 
-function discoveredEndpoint(id: string, releaseDate: string): ServingEndpointSummary {
+function discoveredEndpoint(
+  id: string,
+  releaseDate: string,
+  groups: readonly ("frontier" | "advanced" | "fast" | "economy")[] = ["frontier", "advanced"],
+): ServingEndpointSummary {
   const family = id.includes("claude") ? "claude" : "gpt";
   return {
     name: id.split("/").at(-1)!,
@@ -503,7 +574,6 @@ function discoveredEndpoint(id: string, releaseDate: string): ServingEndpointSum
     family,
     task: "llm/v1/chat",
     state: "READY",
-    class: "chat-thinking",
     modelSource: "foundation",
     supportsTools: true,
     supportsStructuredOutput: true,
@@ -532,6 +602,12 @@ function discoveredEndpoint(id: string, releaseDate: string): ServingEndpointSum
       price: {},
       rankings: [],
       benchmarks: [],
+      tiers: groups.map((tier) => ({
+        tier,
+        basis: "measured",
+        reason: `${id} belongs to ${tier}.`,
+        evidence: [],
+      })),
     } as unknown as NonNullable<ServingEndpointSummary["catalog"]>,
   };
 }
@@ -565,13 +641,13 @@ function user(id: string, text: string) {
   return { id, type: "user" as const, time: { created: 1 }, text };
 }
 
-function resolveEvent() {
+function resolveEvent(id = "auto") {
   return {
     sessionID: "session",
     kind: "primary" as const,
     model: {
       providerID: Provider.ID.make("databricks"),
-      id: Model.ID.make("auto"),
+      id: Model.ID.make(id),
       variant: undefined as Model.VariantID | undefined,
     },
   };

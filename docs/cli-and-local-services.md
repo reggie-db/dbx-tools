@@ -42,16 +42,14 @@ native OpenCode arguments when an existing background service is intentional.
 
 The provider plugin exposes compatible real models. One profile uses
 `databricks/<model>`; multiple profiles use explicit dash-cased model prefixes.
-The separate AI Decide plugin adds AI Decide - Auto, AI Decide - Prophet,
-AI Decide - Elite, AI Decide - Jackal, and AI Decide - Grunt and routes once
-per user turn by default. It builds dynamic family and catalog-class ladders
-from active tool-capable text models with a Unified Responses service identity
-and catalog or native OpenCode limits, then uses the
-selector objective, catalog quality profiles, rankings, task benchmarks,
-release and update dates, latency, price, and recent outcome evidence. No model
-name, version floor, or publisher list defines a selector tier. Each decision
-publishes a native durable OpenCode session metadata event with readable
-selection text and the structured routing result. See the
+The separate AI Decide plugin adds AI Decide - Auto plus one selector for every
+eligible catalog-owned objective group and routes once per user turn by default.
+Auto considers all eligible groups. A group selector considers only accessible
+members of that group and uses the catalog's definition as routing guidance.
+The catalog owns group IDs, membership, and descriptions; dbx-tools does not
+derive them from model names, versions, or publishers. Each decision publishes
+a native durable OpenCode session metadata event with readable selection text
+and the structured routing result. See the
 [@dbx-tools/opencode guide](../packages/js/node/opencode/README.md),
 [@dbx-tools/opencode-model-provider guide](../packages/js/node/opencode-model-provider/README.md),
 and [@dbx-tools/opencode-ai-decide guide](../packages/js/node/opencode-ai-decide/README.md).

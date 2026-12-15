@@ -1,8 +1,8 @@
 /**
- * Small-tier summarization for the Mastra plugin.
+ * Speed-optimized summarization for the Mastra plugin.
  *
- * A dedicated `summarize` tool backed by the fast / small chat tier
- * ({@link model.ModelClass.ChatFast}) resolved through the same
+ * A dedicated `summarize` tool backed by the catalog-ranked fastest suitable
+ * chat model resolved through the same
  * `/serving-endpoints` pipeline as the main agents.
  *
  * Mirrors the chart-planner wiring in `chart.ts`: a per-config cached
@@ -13,7 +13,6 @@
  */
 
 import { toDescription } from "@dbx-tools/shared-core";
-import { ModelClass } from "@dbx-tools/shared-model";
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import type { RequestContext } from "@mastra/core/request-context";
@@ -25,8 +24,6 @@ import type { MastraPluginConfig } from "./config.ts";
 import { buildModel } from "./model.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 
-/** Fast / small chat tier used for both titling and summaries. */
-const SUMMARY_MODEL_CLASS = ModelClass.ChatFast;
 const TITLE_INPUT_CHAR_LIMIT = 4_000;
 const TITLE_OUTPUT_TOKEN_LIMIT = 32;
 
@@ -64,8 +61,7 @@ export const TITLE_INSTRUCTIONS = [
 export function summaryModel(
   config: MastraPluginConfig,
 ): (args: { requestContext: RequestContext }) => Promise<MastraModelConfig> {
-  return ({ requestContext }) =>
-    buildModel(config, requestContext, { modelClass: SUMMARY_MODEL_CLASS });
+  return ({ requestContext }) => buildModel(config, requestContext, { optimizeFor: "speed" });
 }
 
 const titleModelLimits: LanguageModelMiddleware = {
@@ -98,7 +94,6 @@ export function titleModel(
   return async ({ requestContext }) =>
     wrapLanguageModel({
       model: await buildModel(config, requestContext, {
-        modelClass: SUMMARY_MODEL_CLASS,
         optimizeFor: "speed",
       }),
       middleware: titleModelLimits,

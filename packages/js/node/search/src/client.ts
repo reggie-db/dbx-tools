@@ -30,7 +30,6 @@ import {
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { invoke, selection, modelCatalog } from "@dbx-tools/model";
 import { log, parseRecord, poll, trimToEmpty, trimToNull } from "@dbx-tools/shared-core";
-import { ModelClass } from "@dbx-tools/shared-model";
 import type {
   IndexInfo,
   SearchDocument,
@@ -447,7 +446,7 @@ export class SearchClient {
     const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
     signal?.throwIfAborted();
     const { modelId } = selection.resolveModel(endpoints, {
-      ...(explicit ? { explicit } : { modelClass: ModelClass.Embedding }),
+      ...(explicit ? { explicit } : { task: "llm/v1/embeddings" }),
     });
     return trimToNull(modelId);
   }

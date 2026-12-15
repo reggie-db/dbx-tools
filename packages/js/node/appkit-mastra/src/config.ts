@@ -473,17 +473,15 @@ export interface MastraPluginConfig extends BasePluginConfig {
   /**
    * Priority-ordered list of endpoint names tried *first* when no
    * agent / plugin / env / request-override model id is set, ahead of
-   * the dynamic score-classified catalogue. The resolver picks the
+   * the catalog-ranked live endpoints. The resolver picks the
    * first id that is actually present in the workspace's
    * `/serving-endpoints` listing.
    *
-   * When unset, resolution is driven by the live Foundation Model API
-   * `quality` / `speed` scores and blended `cost` rate: endpoints are classified into
-   * chat classes (`classifyEndpoints`) and walked best-first
-   * (ChatThinking -> ChatBalanced -> ChatFast). The automatic default is
-   * live-only and fails when no matching endpoint is currently available.
-   * Set this to pin a regulated workspace to an approved subset, or to put
-   * custom endpoints in front of the auto-classified catalogue.
+   * When unset, the catalog-owned metadata and live Foundation Model API
+   * `quality`, `speed`, and blended `cost` values rank eligible chat endpoints.
+   * The automatic default is live-only and fails when no matching endpoint is
+   * currently available. Set this to pin a regulated workspace to an approved
+   * subset, or to put custom endpoints ahead of catalog-ranked models.
    */
   defaultModelFallbacks?: readonly string[];
   /**
@@ -889,7 +887,7 @@ export const MastraPluginOptionsSchema = z
       .array(z.string())
       .optional()
       .describe(
-        "Priority-ordered endpoint names tried before the score-classified catalogue when nothing else pins a model.",
+        "Priority-ordered endpoint names tried before catalog-ranked live models when nothing else pins a model.",
       ),
     modelFuzzyMatch: z
       .boolean()

@@ -1,6 +1,7 @@
-/** Shared Databricks AI Decide selector metadata and virtual model helpers. */
+/** Catalog-backed Databricks AI Decide selector metadata and virtual model helpers. */
 
-import type { AiDecideObjective } from "@dbx-tools/shared-model";
+import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
+import type { AiDecideObjective, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Provider } from "@opencode/plugin";
 
 import { DATABRICKS_PROVIDER_PREFIX } from "./registry.ts";
@@ -15,59 +16,72 @@ export interface CodeSelector {
   readonly setting: string;
   readonly description: string;
   readonly objective: AiDecideObjective;
+  readonly definition?: TierDefinition;
 }
 
-/** Canonical OpenCode selectors. */
-export const CODE_SELECTORS = [
-  {
-    id: "auto",
-    name: "AI Decide - Auto",
-    setting: "AI Decide",
-    description: "Chooses the right model, reasoning effort, and route for each expedition.",
-    objective: "automatic",
-  },
-  {
-    id: "prophet",
-    name: "AI Decide - Prophet",
-    setting: "Maximum",
-    description:
-      "High-council reasoning for the hardest missions, prioritizing quality over speed and cost.",
-    objective: "maximum",
-  },
-  {
-    id: "elite",
-    name: "AI Decide - Elite",
-    setting: "Advanced",
-    description: "Battle-proven coding for complex implementation, architecture, and review.",
-    objective: "advanced",
-  },
-  {
-    id: "jackal",
-    name: "AI Decide - Jackal",
-    setting: "Fast",
-    description: "A quick, sharp scout for focused questions, searches, and small changes.",
-    objective: "fast",
-  },
-  {
-    id: "grunt",
-    name: "AI Decide - Grunt",
-    setting: "Economy",
-    description: "Low-cost frontline support for simple, repetitive, and routine tasks.",
-    objective: "economy",
-  },
-] as const satisfies readonly CodeSelector[];
+const AUTO_SELECTOR: CodeSelector = {
+  id: "auto",
+  name: "AI Decide - Auto",
+  setting: "AI Decide",
+  description: "Chooses a model, reasoning effort, and route from every eligible catalog group.",
+  objective: "automatic",
+};
+
+/** Generate Auto and the currently eligible catalog-owned group selectors. */
+export function codeSelectors(definitions: readonly TierDefinition[]): CodeSelector[] {
+  return [
+    AUTO_SELECTOR,
+    ...definitions.map((definition) => ({
+      id: definition.id,
+      name: `AI Decide - ${displayGroupName(definition.id)}`,
+      setting: displayGroupName(definition.id),
+      description: definition.description,
+      objective: definition.id,
+      definition,
+    })),
+  ];
+}
+
+/** Keep catalog definitions that contain at least one eligible concrete model. */
+export function eligibleModelGroupDefinitions(
+  definitions: readonly TierDefinition[],
+  endpoints: Iterable<ServingEndpointSummary>,
+): TierDefinition[] {
+  const memberships = new Set(
+    [...endpoints].flatMap((endpoint) => endpoint.catalog?.tiers?.map(({ tier }) => tier) ?? []),
+  );
+  return definitions.filter(
+    (definition) => definition.kind === "objective" && memberships.has(definition.id),
+  );
+}
 
 /** Resolve a virtual selector by its OpenCode model identifier. */
-export function codeSelector(id: string): CodeSelector | undefined {
-  return CODE_SELECTORS.find((selector) => selector.id === id);
+export function codeSelector(
+  id: string,
+  definitions: readonly TierDefinition[] = [],
+): CodeSelector | undefined {
+  return codeSelectors(definitions).find((selector) => selector.id === id);
+}
+
+/** Whether an OpenCode model record is an AI Decide virtual selector stub. */
+export function isCodeSelectorModel(
+  model: Readonly<{ id: string; name?: string }>,
+  definitions: readonly TierDefinition[] = [],
+): boolean {
+  return (
+    codeSelector(model.id, definitions) !== undefined ||
+    model.name === AUTO_SELECTOR.name ||
+    model.name?.startsWith("AI Decide - ") === true
+  );
 }
 
 /** Shared selector stubs prepended ahead of concrete Databricks models. */
 export function selectorModels(
+  selectors: readonly CodeSelector[],
   template: Model.Info,
   limits: Readonly<{ context: number; output: number }>,
 ): Model.Info[] {
-  return CODE_SELECTORS.map((selector): Model.Info => ({
+  return selectors.map((selector): Model.Info => ({
     ...structuredClone(template),
     id: Model.ID.make(selector.id),
     modelID: Model.ID.make(selector.id),
@@ -77,4 +91,12 @@ export function selectorModels(
     cost: [],
     limit: { context: limits.context, output: limits.output },
   }));
+}
+
+function displayGroupName(id: string): string {
+  return id
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => `${part[0]?.toUpperCase() ?? ""}${part.slice(1)}`)
+    .join(" ");
 }

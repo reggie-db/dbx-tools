@@ -5,9 +5,8 @@
  */
 
 import {
-  CHAT_CLASS_ORDER,
   compareVersionTuples,
-  isChatClass,
+  endpointCapabilities,
   isOpenWeightsGpt,
   ModelFamily,
   modelFamily,
@@ -15,7 +14,7 @@ import {
   modelCatalogRecordFor,
   versionTuple,
 } from "@dbx-tools/model";
-import { ModelClass, ReasoningEffort } from "@dbx-tools/shared-model";
+import { ReasoningEffort } from "@dbx-tools/shared-model";
 import { AI_DECIDE_MODEL_ID, SMART_ROUTER_MODEL_ID } from "@dbx-tools/shared-model-gateway";
 import type {
   CodexModel,
@@ -61,7 +60,6 @@ export interface GatewayModelTokenLimits {
   readonly input?: number;
   readonly output?: number;
 }
-
 /**
  * Return documented catalog token limits. For a fallback chain, use the minimum
  * per field only when every member documents that field. Unknown limits are
@@ -146,7 +144,12 @@ export function listModelsPayload(
         target.endpoint?.catalog?.status !== "deprecated" &&
         target.endpoint?.catalog?.status !== "retired",
     )
-    .filter((target) => !includeCodex || hasChatClass(target));
+    .filter(
+      (target) =>
+        !includeCodex ||
+        (target.capabilities.chat &&
+          (target.endpoint === undefined || endpointCapabilities(target.endpoint).chat)),
+    );
   if (!preserveOrder) {
     available.sort(
       includeCodex
@@ -253,7 +256,6 @@ function aiDecideModelTarget(candidates: readonly ModelTarget[]): ModelTarget {
       displayName: "AI Decide",
       description: "Uses Databricks ai_decide to choose a sufficient foundation model.",
       task: "llm/v1/chat",
-      class: ModelClass.ChatBalanced,
       modelSource: "foundation",
     },
     capabilities: {
@@ -293,7 +295,6 @@ function smartRouterModelTarget(candidates: readonly ModelTarget[]): ModelTarget
       description:
         "Uses Databricks task_v3 Smart Router to select a compatible system model for each turn.",
       task: "llm/v1/chat",
-      class: ModelClass.ChatBalanced,
       modelSource: "foundation",
     },
     capabilities: {
@@ -417,8 +418,6 @@ function compareCodexCatalogueTargets(left: ModelTarget, right: ModelTarget): nu
   if (modelKindOrder !== 0) return modelKindOrder;
   const versionOrder = compareVersionTuples(codexVersion(right), codexVersion(left));
   if (versionOrder !== 0) return versionOrder;
-  const classOrder = codexClassRank(left) - codexClassRank(right);
-  if (classOrder !== 0) return classOrder;
   return compareCatalogueLabel(left.displayName, right.displayName);
 }
 
@@ -438,12 +437,6 @@ function codexFamilyRank(target: ModelTarget): number {
 
 function codexVersion(target: ModelTarget): readonly number[] {
   return versionTuple(target.displayName);
-}
-
-function codexClassRank(target: ModelTarget): number {
-  const modelClass = target.endpoint?.class;
-  const index = modelClass ? CHAT_CLASS_ORDER.indexOf(modelClass) : -1;
-  return index >= 0 ? index : CHAT_CLASS_ORDER.length;
 }
 
 /**
@@ -509,12 +502,4 @@ function isEmbeddingTarget(target: ModelTarget): boolean {
 
 function compareCatalogueLabel(left: string, right: string): number {
   return left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
-}
-
-function hasChatClass(target: ModelTarget): boolean {
-  const modelClass = target.endpoint?.class;
-  return (
-    target.capabilities.chat &&
-    (modelClass !== undefined ? isChatClass(modelClass) : target.endpoint === undefined)
-  );
 }

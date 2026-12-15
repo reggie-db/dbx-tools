@@ -73,7 +73,7 @@ describe("parser-owned CLI references", () => {
     }
     for (const option of [
       "--profile <value>",
-      "--model-class <value>",
+      "--model-group <value>",
       "--listen <value>",
       "--database-url <value>",
     ]) {

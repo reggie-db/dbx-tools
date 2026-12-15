@@ -12,13 +12,14 @@ import {
 } from "@dbx-tools/model";
 import {
   CODE_PROVIDER_ID,
-  CODE_SELECTORS,
+  codeSelectors,
   databricksProviderModels,
+  eligibleModelGroupDefinitions,
   profileModelPrefixes,
 } from "@dbx-tools/opencode-model-provider/api";
+import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 
 import { resolveOpenCodeAiDecideConfig } from "../src/config.ts";
-import { selectorObjective } from "../src/routing.ts";
 
 const cases = [
   { id: "trivial", prompt: "Reply exactly OK. Do not use tools." },
@@ -60,12 +61,14 @@ it(
     );
     const prefixes = profileModelPrefixes(config.profiles);
     const candidates: AiDecideCandidate[] = [];
+    const definitions: TierDefinition[] = [];
     const auths = await Promise.all(
       config.profiles.map((profile) => createAuthClient({ profile })),
     );
     for (const [index, auth] of auths.entries()) {
       const client = await createModelClient({ authClient: auth });
       try {
+        definitions.push(...((await client.selection()).selection?.definitions ?? []));
         const models = databricksProviderModels(
           CODE_PROVIDER_ID,
           await client.listModels(),
@@ -88,15 +91,22 @@ it(
       }
     }
     assert.ok(candidates.length > 0, "Configured profiles must expose eligible catalog models.");
+    const selectors = codeSelectors(
+      eligibleModelGroupDefinitions(
+        [...new Map(definitions.map((definition) => [definition.id, definition])).values()],
+        candidates.map(({ endpoint }) => endpoint),
+      ),
+    );
     for (const example of cases) {
-      for (const selector of CODE_SELECTORS) {
+      for (const selector of selectors) {
         let request: AiDecideRequest | undefined;
         const selected = await selectWithAiDecide(
           {
             client: auths[0]!,
             context: { routingMessages: [{ role: "user", content: example.prompt }] },
             candidates,
-            objective: selectorObjective(selector.id)!,
+            objective: selector.objective,
+            ...(selector.definition ? { modelGroupDefinition: selector.definition } : {}),
             requirements: { requiresTools: true },
             maxCandidates: config.maxCandidates,
             timeoutMs: config.routingTimeoutMs,
@@ -115,7 +125,7 @@ it(
             case: example.id,
             selector: selector.name,
             selected: selected.endpoint.name,
-            class: selected.endpoint.class,
+            groups: selected.endpoint.catalog?.tiers?.map(({ tier }) => tier) ?? [],
             effort: selected.reasoningEffort,
             confidence: selected.observation.confidence,
             bytes: aiDecideInputBytes(request),

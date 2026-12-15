@@ -89,7 +89,7 @@ resources:
   # Without them the SDK calls made on the user's behalf fail with
   # "Provided OAuth token does not have required scopes":
   #   - serving.serving-endpoints -> `@dbx-tools/model` lists serving
-  #     endpoints to resolve an intent (e.g. `chat-balanced`) to a real
+  #     endpoints to resolve an explicit name or catalog group to a real
   #     endpoint id, so the agent stream 500s without it.
   #   - genie                     -> Genie Agent Mode responses.
   #   - dashboards.genie          -> Conversation API polling and space metadata.

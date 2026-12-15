@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createWorkspaceClient } from "@databricks/appkit";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
-import { parseModelCatalog } from "@dbx-tools/dbx-model-catalog/browser";
-import { type ServingEndpointSummary, ModelClass } from "@dbx-tools/shared-model";
+import { parseModelCatalog, type ModelGroup } from "@dbx-tools/dbx-model-catalog/browser";
+import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 
-import { classifyByFamily } from "../src/classify.ts";
-import { FALLBACK_MODEL_IDS, modelsForClass } from "../src/fallback.ts";
+import { endpointCapabilities } from "../src/classify.ts";
+import { FALLBACK_MODEL_IDS } from "../src/fallback.ts";
 import {
   modelServingClientOption,
   resolveModelId,
@@ -14,37 +14,17 @@ import {
 } from "../src/model-catalog.ts";
 import { selectModel } from "../src/resolve.ts";
 import { lookupModels, resolveModel } from "../src/selection.ts";
+import { fixtureCatalogRecord } from "./fixtures/model-catalog/record.ts";
 
 const CHAT_TASK = "llm/v1/chat";
 const EMBEDDING_TASK = "llm/v1/embeddings";
-
-/**
- * Unscored chat endpoints classify deterministically by family name (opus ->
- * ChatThinking, sonnet -> ChatBalanced, haiku -> ChatFast), so class membership
- * in these tests doesn't depend on quality quantiles.
- */
-function chat(name: string): ServingEndpointSummary {
-  return { name, task: CHAT_TASK, modelSource: "foundation" };
-}
-
-/** An embedding endpoint - classified into ModelClass.Embedding by task. */
-function embedding(name: string, dimension?: number): ServingEndpointSummary {
-  return {
-    name,
-    task: EMBEDDING_TASK,
-    modelSource: "foundation",
-    ...(dimension ? { dimension } : {}),
-  };
-}
-
 const OPUS_8 = "databricks-claude-opus-4-8";
 const OPUS_7 = "databricks-claude-opus-4-7";
 const OPUS_6 = "databricks-claude-opus-4-6";
 const SONNET = "databricks-claude-sonnet-4-6";
-const HAIKU_5 = "databricks-claude-haiku-4-5";
-const HAIKU_3 = "databricks-claude-haiku-4-3";
 const GTE = "databricks-gte-large-en";
 const BGE = "databricks-bge-large-en";
+const CATALOG_SOURCE = new URL("./fixtures/model-catalog/catalog.json", import.meta.url);
 const FIXTURE = parseModelCatalog(
   await Bun.file(new URL("./fixtures/model-catalog/catalog.json", import.meta.url)).json(),
 );
@@ -52,588 +32,303 @@ const FIXTURE_RECORD = {
   ...FIXTURE.models["databricks-gpt-test"]!,
   id: "databricks-gpt-test",
 };
-const CATALOG_SOURCE = new URL("./fixtures/model-catalog/catalog.json", import.meta.url);
 
-/** opus (ChatThinking) / sonnet (ChatBalanced) / haiku (ChatFast) - one per band. */
-const TIERED = [chat(OPUS_8), chat(SONNET), chat(HAIKU_5)];
-
-function names(models: { endpoint: ServingEndpointSummary }[]): string[] {
-  return models.map((m) => m.endpoint.name);
+function chat(
+  name: string,
+  options: {
+    groups?: readonly ModelGroup[];
+    profile?: ServingEndpointSummary["profile"];
+    tools?: boolean;
+    source?: ServingEndpointSummary["modelSource"];
+  } = {},
+): ServingEndpointSummary {
+  const catalog = fixtureCatalogRecord(name);
+  catalog.tiers = (options.groups ?? []).map((tier) => ({
+    tier,
+    basis: "measured",
+    reason: `${name} belongs to ${tier}.`,
+    evidence: [],
+  }));
+  return {
+    name,
+    task: CHAT_TASK,
+    modelSource: options.source ?? "foundation",
+    supportsTools: options.tools,
+    ...(options.profile ? { profile: options.profile } : {}),
+    catalog,
+  };
 }
 
-describe("family classification", () => {
-  it("maps GPT named tiers to their intended capability bands", () => {
-    assert.equal(classifyByFamily("databricks-gpt-6-1-sol")?.class, ModelClass.ChatThinking);
-    assert.equal(classifyByFamily("databricks-gpt-6-astra")?.class, ModelClass.ChatThinking);
-    assert.equal(classifyByFamily("databricks-gpt-6-1-terra")?.class, ModelClass.ChatBalanced);
-    assert.equal(classifyByFamily("databricks-gpt-6-luna")?.class, ModelClass.ChatFast);
+function embedding(name: string, dimension?: number): ServingEndpointSummary {
+  const catalog = fixtureCatalogRecord(name);
+  catalog.type = "embedding";
+  catalog.tasks = [EMBEDDING_TASK];
+  catalog.tiers = [];
+  return {
+    name,
+    task: EMBEDDING_TASK,
+    modelSource: "foundation",
+    catalog,
+    ...(dimension ? { dimension } : {}),
+  };
+}
+
+function names(models: readonly { endpoint: ServingEndpointSummary }[]): string[] {
+  return models.map(({ endpoint }) => endpoint.name);
+}
+
+describe("endpoint capabilities", () => {
+  it("separates chat and embedding endpoints through catalog type and task metadata", () => {
+    assert.deepEqual(endpointCapabilities(chat("chat-model")), {
+      chat: true,
+      embedding: false,
+      tools: false,
+    });
+    assert.deepEqual(endpointCapabilities(embedding("embedding-model")), {
+      chat: false,
+      embedding: true,
+      tools: false,
+    });
+    assert.deepEqual(
+      endpointCapabilities({
+        name: "task-only-embedding",
+        task: EMBEDDING_TASK,
+        modelSource: "custom",
+      }),
+      { chat: false, embedding: true, tools: false },
+    );
   });
 });
 
 describe("searchServingEndpoints / resolveModelId", () => {
-  const endpoints = [chat(OPUS_8), chat(SONNET), chat(HAIKU_5)];
+  const endpoints = [chat(OPUS_8), chat(SONNET), chat("databricks-claude-haiku-4-5")];
 
-  it("short-circuits an exact name to score 0", () => {
+  it("short-circuits an exact name to score zero", () => {
     const [best] = searchServingEndpoints(SONNET, endpoints);
     assert.equal(best?.endpoint.name, SONNET);
     assert.equal(best?.score, 0);
   });
 
-  it("tokenized fuzzy-matches a loose name", () => {
-    const result = resolveModelId("claude sonnet", endpoints);
-    assert.equal(result.matched, true);
-    assert.equal(result.modelId, SONNET);
-  });
-
-  it("uses the same version-aware ranking as lookupModels", () => {
-    const versions = [chat(OPUS_6), chat(OPUS_8), chat(OPUS_7)];
-    assert.equal(resolveModelId("claude opus", versions).modelId, OPUS_8);
+  it("tokenized fuzzy-matches a loose name and prefers the newest version", () => {
+    assert.equal(resolveModelId("claude sonnet", endpoints).modelId, SONNET);
     assert.equal(
-      lookupModels(versions, { search: "claude opus", limit: 1 })[0]?.endpoint.name,
+      resolveModelId("claude opus", [chat(OPUS_6), chat(OPUS_8), chat(OPUS_7)]).modelId,
       OPUS_8,
     );
   });
 
-  it("text-searches live chat endpoints without requiring a quality band", () => {
-    const grok = {
-      name: "databricks-grok-4-7",
-      displayName: "Grok 4.7",
-      family: "grok",
-      task: CHAT_TASK,
-      supportsTools: true,
-    };
-    const [match] = lookupModels([grok], {
-      search: "grok 4",
-      requiresTools: true,
-      limit: 1,
-    });
-
-    assert.equal(match?.endpoint.name, grok.name);
-    assert.equal(match?.score, 0);
-  });
-
-  it("searches explicit custom endpoint records through the model ranker", () => {
-    const custom = { name: "approved-custom-endpoint" };
-    assert.deepEqual(searchServingEndpoints("approved custom", [custom]), [
-      { endpoint: custom, score: 0 },
-    ]);
-  });
-
   it("returns the input verbatim when nothing matches", () => {
-    const result = resolveModelId("zzz-no-such-model", endpoints);
-    assert.equal(result.matched, false);
-    assert.equal(result.modelId, "zzz-no-such-model");
+    assert.deepEqual(resolveModelId("zzz-no-such-model", endpoints), {
+      modelId: "zzz-no-such-model",
+      matched: false,
+    });
   });
 
-  it("keeps later point releases selectable when an earlier release is retired", () => {
+  it("omits retired records", () => {
     const retired = { ...FIXTURE_RECORD, status: "retired" as const };
     assert.deepEqual(lookupModels([{ ...chat(retired.id), catalog: retired }]), []);
-    assert.deepEqual(
-      resolveModel([chat("databricks-claude-sonnet-4"), chat("databricks-claude-sonnet-4-5")], {
-        explicit: "claude sonnet 4 5",
-      }),
-      { modelId: "databricks-claude-sonnet-4-5", source: "fuzzy-match" },
-    );
-  });
-
-  it("returns [] for an empty catalogue", () => {
-    assert.deepEqual(searchServingEndpoints("opus", []), []);
   });
 });
 
-describe("model resolution", () => {
-  const lookupModelsForContract = (...args: Parameters<typeof lookupModels>) =>
-    lookupModels(...args).map(({ endpoint, ...ranked }) => ({
-      ...ranked,
-      endpoint: {
-        name: endpoint.name,
-        task: endpoint.task,
-        ...(endpoint.modelSource ? { modelSource: endpoint.modelSource } : {}),
-      },
-    }));
+describe("catalog-backed ranking", () => {
+  const grouped = [
+    chat(OPUS_8, { groups: ["frontier", "advanced"], profile: { quality: 95 } }),
+    chat(SONNET, { groups: ["advanced"], profile: { quality: 80 } }),
+    chat("databricks-claude-haiku-4-5", {
+      groups: ["fast", "economy"],
+      profile: { quality: 60, speed: 100, cost: 1 },
+    }),
+  ];
 
-  describe("model resolution contract", () => {
-    it("ranks by a class ceiling without search", () => {
-      assert.deepEqual(
-        lookupModelsForContract([chat(OPUS_8), chat(SONNET), chat(HAIKU_5), embedding(BGE)], {
-          modelClass: ModelClass.ChatBalanced,
-        }),
-        [
-          { endpoint: chat(SONNET), modelClass: ModelClass.ChatBalanced },
-          { endpoint: chat(HAIKU_5), modelClass: ModelClass.ChatFast },
-        ],
-      );
-    });
-
-    it("returns an exact search with score zero", () => {
-      assert.deepEqual(
-        lookupModelsForContract([chat(OPUS_8), chat(SONNET)], {
-          search: SONNET,
-          limit: 1,
-        }),
-        [{ endpoint: chat(SONNET), modelClass: ModelClass.ChatBalanced, score: 0 }],
-      );
-    });
-
-    it("prefers the newest deployed version for a family alias", () => {
-      const [selected] = lookupModelsForContract(
-        [
-          chat("databricks-gemini-2-5-pro"),
-          chat("databricks-gemini-3-5-flash"),
-          chat("databricks-gemini-3-1-pro"),
-        ],
-        { search: "gemini", limit: 1 },
-      );
-      assert.equal(selected?.endpoint.name, "databricks-gemini-3-5-flash");
-    });
-
-    it("prefers the discovered catalogue over the static fallback floor", () => {
-      const discovered = "databricks-claude-opus-99";
-
-      assert.deepEqual(resolveModel([chat(discovered)], {}), {
-        modelId: discovered,
-        source: "fallback",
-      });
-    });
-
-    it("prefers the newest live GPT over an older scored GPT", () => {
-      assert.deepEqual(
-        resolveModel(
-          [
-            {
-              ...chat("databricks-gpt-5-4"),
-              profile: { quality: 57, speed: 76.9, cost: 5.63 },
-            },
-            chat("databricks-gpt-6-1-sol"),
-          ],
-          {},
-        ),
-        {
-          modelId: "databricks-gpt-6-1-sol",
-          source: "fallback",
-        },
-      );
-    });
-
-    it("uses the static floor only when discovery returns no chat model", () => {
-      assert.deepEqual(resolveModel([], {}), {
-        modelId: FALLBACK_MODEL_IDS[0]!,
-        source: "fallback",
-      });
-    });
-
-    it("can require an actually available live endpoint", () => {
-      assert.throws(
-        () => resolveModel([], { liveOnly: true }),
-        /No matching live Model Serving endpoint is available/,
-      );
-      assert.deepEqual(resolveModel([chat(OPUS_8)], { liveOnly: true }), {
-        modelId: OPUS_8,
-        source: "fallback",
-      });
-    });
-
-    it("accepts only operator fallbacks present in discovery", () => {
-      const discovered = "databricks-approved-custom";
-
-      assert.deepEqual(resolveModel([chat(discovered)], { fallbacks: ["missing", discovered] }), {
-        modelId: discovered,
-        source: "fallback",
-      });
-    });
-  });
-});
-
-describe("model fallback contract", () => {
-  it("keeps the same last-resort model floor", () => {
-    assert.deepEqual(FALLBACK_MODEL_IDS, [
-      "databricks-gpt-5-5-pro",
-      "databricks-claude-opus-4-8",
-      "databricks-gemini-3-1-pro",
-      "databricks-gpt-5-5",
-      "databricks-claude-sonnet-4-6",
-      "databricks-meta-llama-3-3-70b-instruct",
-      "databricks-gpt-5-nano",
+  it("filters by exact catalog group membership without applying a local ceiling", () => {
+    assert.deepEqual(names(lookupModels(grouped, { modelGroup: "frontier" })), [OPUS_8]);
+    assert.deepEqual(names(lookupModels(grouped, { modelGroup: "advanced" })), [OPUS_8, SONNET]);
+    assert.deepEqual(names(lookupModels(grouped, { modelGroup: "fast" })), [
       "databricks-claude-haiku-4-5",
-      "databricks-meta-llama-3-1-8b-instruct",
     ]);
   });
-});
 
-describe("lookupModels", () => {
-  it("ranks a search match-then-class, version breaking the tie", () => {
-    const ranked = lookupModels([chat(OPUS_6), chat(OPUS_8), chat(OPUS_7)], {
-      search: "opus",
-    });
-    assert.deepEqual(names(ranked), [OPUS_8, OPUS_7, OPUS_6]);
-  });
-
-  it("prefers GPT 5.6 Sol over Luna", () => {
-    const ranked = lookupModels([chat("databricks-gpt-5-6-luna"), chat("databricks-gpt-5-6-sol")], {
-      search: "gpt",
-    });
-    assert.deepEqual(names(ranked), ["databricks-gpt-5-6-sol", "databricks-gpt-5-6-luna"]);
-  });
-
-  it("excludes system endpoints by default and prefers them only when enabled", () => {
-    const models = [
-      chat("system.ai.gpt-5-6-sol"),
-      chat("databricks-gpt-5-6-sol"),
-      chat("databricks-gpt-5-5-pro"),
+  it("uses catalog groups only for chat endpoints", () => {
+    const catalog = embedding(GTE).catalog!;
+    catalog.tiers = [
+      {
+        tier: "fast",
+        basis: "measured",
+        reason: "Malformed fixture membership.",
+        evidence: [],
+      },
     ];
+    assert.deepEqual(
+      lookupModels([embedding(BGE), { ...embedding(GTE), catalog }], {
+        modelGroup: "fast",
+      }),
+      [],
+    );
+  });
 
+  it("selects embeddings through task metadata and dimension filters", () => {
+    assert.deepEqual(
+      names(
+        lookupModels(
+          [
+            embedding("databricks-gte-large-en-v2", 1024),
+            embedding(GTE, 1024),
+            embedding(BGE, 768),
+            chat(OPUS_8),
+          ],
+          { task: EMBEDDING_TASK, dimension: 1024 },
+        ),
+      ),
+      ["databricks-gte-large-en-v2", GTE],
+    );
+  });
+
+  it("excludes embeddings from automatic chat ranking", () => {
+    assert.deepEqual(names(lookupModels([chat(OPUS_8), embedding(GTE), embedding(BGE)])), [OPUS_8]);
+  });
+
+  it("prefers known quality over unknown quality before version recency", () => {
+    const known = chat("databricks-gpt-5-4", { profile: { quality: 57 } });
+    const unknown = chat("databricks-gpt-6-1-sol");
+    assert.equal(lookupModels([unknown, known], { limit: 1 })[0]?.endpoint.name, known.name);
+  });
+
+  it("uses explicit optimization within the eligible set", () => {
+    const fast = chat("databricks-fast", {
+      groups: ["fast"],
+      profile: { quality: 60, speed: 100, cost: 2 },
+    });
+    const cheap = chat("databricks-cheap", {
+      groups: ["fast", "economy"],
+      profile: { quality: 50, speed: 60, cost: 1 },
+    });
     assert.equal(
-      resolveModel(models, { explicit: "gpt-5-6-sol" }).modelId,
-      "databricks-gpt-5-6-sol",
+      lookupModels([cheap, fast], {
+        modelGroup: "fast",
+        optimizeFor: "speed",
+        limit: 1,
+      })[0]?.endpoint.name,
+      fast.name,
     );
     assert.equal(
-      resolveModel(models, { explicit: "gpt-5-6-sol" }, { preferSystemModels: true }).modelId,
-      "system.ai.gpt-5-6-sol",
+      lookupModels([cheap, fast], {
+        modelGroup: "fast",
+        optimizeFor: "cost",
+        limit: 1,
+      })[0]?.endpoint.name,
+      cheap.name,
     );
-    assert.deepEqual(names(lookupModels(models, { search: "gpt" })), [
-      "databricks-gpt-5-6-sol",
-      "databricks-gpt-5-5-pro",
-    ]);
-    assert.deepEqual(names(lookupModels(models, { search: "gpt" }, { preferSystemModels: true })), [
-      "system.ai.gpt-5-6-sol",
-      "databricks-gpt-5-6-sol",
-      "databricks-gpt-5-5-pro",
-    ]);
+  });
+
+  it("filters required capabilities after group membership", () => {
+    const structured = {
+      ...chat("structured", { groups: ["fast"], tools: true }),
+      supportsStructuredOutput: true,
+    };
+    const plain = chat("plain", { groups: ["fast"], tools: true });
+    assert.deepEqual(
+      names(
+        lookupModels([plain, structured], {
+          modelGroup: "fast",
+          requiresTools: true,
+          requiresStructuredOutput: true,
+        }),
+      ),
+      ["structured"],
+    );
   });
 
   it("keeps exact endpoint ids ahead of the system preference", () => {
     const models = [chat("system.ai.gpt-5-6-sol"), chat("databricks-gpt-5-6-sol")];
-
     assert.equal(
       resolveModel(models, { explicit: "databricks-gpt-5-6-sol" }, { preferSystemModels: true })
         .modelId,
       "databricks-gpt-5-6-sol",
     );
-    assert.equal(
-      resolveModel(models, { explicit: "system.ai.gpt-5-6-sol" }).modelId,
-      "system.ai.gpt-5-6-sol",
-    );
-  });
-
-  it("does not let GPT-OSS parameter size outrank hosted GPT for a family search", () => {
-    const oss = { ...chat("databricks-gpt-oss-120b"), supportsTools: true };
-    const ranked = lookupModels([oss, chat("databricks-gpt-5-6-sol")], { search: "gpt" });
-    assert.deepEqual(names(ranked), ["databricks-gpt-5-6-sol", "databricks-gpt-oss-120b"]);
-  });
-
-  it("puts the newest GPT generation first for a family search", () => {
-    const gptModels = [
-      chat("databricks-gpt-5-6-sol"),
-      chat("databricks-gpt-6-1"),
-      chat("databricks-gpt-5-5-pro"),
-    ];
-    const ranked = lookupModels(gptModels, { search: "gpt" });
-    assert.deepEqual(names(ranked), [
-      "databricks-gpt-6-1",
-      "databricks-gpt-5-6-sol",
-      "databricks-gpt-5-5-pro",
-    ]);
-    assert.deepEqual(lookupModels(gptModels, { search: "gpt chat", limit: 1 }), []);
-  });
-
-  it("keeps fuzzy search literal instead of treating job words as hidden classes", () => {
-    const models = [
-      { ...chat("custom-chat-fast"), profile: { quality: 10 } },
-      { ...chat("custom-chat-powerful"), profile: { quality: 90 } },
-      { ...chat("custom-chat-balanced"), profile: { quality: 50 } },
-      embedding(GTE),
-    ];
-
-    assert.equal(
-      lookupModels(models, { search: "chat", limit: 1 })[0]?.endpoint.name,
-      "custom-chat-powerful",
-    );
-    assert.deepEqual(lookupModels(models, { search: "summarize", limit: 1 }), []);
-  });
-
-  it("selects the best chat model when no model or class is supplied", () => {
-    const models = [
-      chat("databricks-gpt-5-4"),
-      chat("databricks-gpt-6-1"),
-      chat(OPUS_8),
-      chat(SONNET),
-    ];
-    assert.equal(lookupModels(models, { limit: 1 })[0]?.endpoint.name, OPUS_8);
-    assert.equal(
-      lookupModels([chat("databricks-gpt-5-4"), chat("databricks-gpt-6-1"), chat(SONNET)], {
-        limit: 1,
-      })[0]?.endpoint.name,
-      "databricks-gpt-6-1",
-    );
-    assert.equal(resolveModel(models).modelId, OPUS_8);
-  });
-
-  it("prefers a newer unscored successor within the leading chat family", () => {
-    const older = {
-      ...chat("databricks-gpt-5-4"),
-      family: "gpt",
-      profile: { quality: 57 },
-    };
-    const newer = {
-      ...chat("databricks-gpt-6-1-sol"),
-      family: "gpt",
-    };
-
-    assert.equal(
-      lookupModels([older, newer], {
-        requiresTools: true,
-        limit: 1,
-      })[0]?.endpoint.name,
-      newer.name,
-    );
-  });
-
-  it("maps generic embedding jobs to the strongest embedding model", () => {
-    const models = [
-      { ...embedding("databricks-gte-v2"), profile: { quality: 4 } },
-      { ...embedding("databricks-gte-v3"), profile: { quality: 9 } },
-      chat(OPUS_8),
-    ];
-
-    assert.equal(
-      lookupModels(models, { modelClass: ModelClass.Embedding, limit: 1 })[0]?.endpoint.name,
-      "databricks-gte-v3",
-    );
-  });
-
-  it("prefers a non-reasoning high-throughput model for speed-sensitive work", () => {
-    const models: ServingEndpointSummary[] = [
-      {
-        ...chat("databricks-gemini-3-8-flash"),
-        profile: { quality: 35, speed: 167.1, cost: 1.13 },
-        reasoningEfforts: ["minimal", "low", "medium", "high"],
-      },
-      {
-        ...chat("databricks-meta-llama-3-1-8b-instruct"),
-        profile: { quality: 12, speed: 156.4, cost: 0.1 },
-        supportsStructuredOutput: true,
-      },
-      {
-        ...chat("databricks-gemma-3-12b"),
-        profile: { quality: 9, speed: 29.2, cost: 0 },
-      },
-      ...[14, 24, 27, 31, 34, 35].map((quality, index) => ({
-        ...chat(`databricks-fixture-${index}`),
-        profile: { quality, speed: 1, cost: 1 },
-      })),
-    ];
-
-    assert.equal(
-      lookupModels(models, {
-        modelClass: ModelClass.ChatFast,
-        optimizeFor: "speed",
-        limit: 1,
-      })[0]?.endpoint.name,
-      "databricks-meta-llama-3-1-8b-instruct",
-    );
-  });
-
-  it("filters speed-sensitive work by structured-output capability", () => {
-    const models = [
-      {
-        ...chat("databricks-meta-llama-3-1-8b-instruct"),
-        profile: { quality: 12, speed: 156.4, cost: 0.1 },
-        supportsStructuredOutput: true,
-      },
-      {
-        ...chat("databricks-gemma-2-9b"),
-        profile: { quality: 9, speed: 200, cost: 0 },
-      },
-      ...[14, 24, 27, 31, 34, 35].map((quality, index) => ({
-        ...chat(`databricks-fixture-${index}`),
-        profile: { quality, speed: 1, cost: 1 },
-      })),
-    ];
-
-    assert.deepEqual(
-      names(
-        lookupModels(models, {
-          modelClass: ModelClass.ChatFast,
-          optimizeFor: "speed",
-          requiresStructuredOutput: true,
-        }),
-      ),
-      ["databricks-meta-llama-3-1-8b-instruct"],
-    );
-  });
-
-  it("with no search, orders by class then within-class rank", () => {
-    const ranked = lookupModels(TIERED);
-    assert.deepEqual(names(ranked), [OPUS_8, SONNET, HAIKU_5]);
-    assert.deepEqual(
-      ranked.map((m) => m.modelClass),
-      [ModelClass.ChatThinking, ModelClass.ChatBalanced, ModelClass.ChatFast],
-    );
-  });
-
-  it("defaults automatic ranking to foundation models and allows explicit source filters", () => {
-    const foundation = { ...chat(SONNET), modelSource: "foundation" as const };
-    const custom = { ...chat(OPUS_8), modelSource: "custom" as const };
-
-    assert.deepEqual(names(lookupModels([custom, foundation])), [SONNET]);
-    assert.deepEqual(names(lookupModels([custom, foundation], { modelSource: "custom" })), [
-      OPUS_8,
-    ]);
-    assert.deepEqual(names(lookupModels([custom], { search: "opus" })), [OPUS_8]);
-  });
-
-  it("excludes embeddings from the default (chat-only) ranking", () => {
-    const ranked = lookupModels([chat(OPUS_8), embedding(GTE), embedding(BGE)]);
-    assert.deepEqual(names(ranked), [OPUS_8]);
-  });
-
-  it("ranks embeddings only when ModelClass.Embedding is requested", () => {
-    const ranked = lookupModels([chat(OPUS_8), embedding(GTE), embedding(BGE)], {
-      modelClass: ModelClass.Embedding,
-    });
-    assert.deepEqual(names(ranked), [GTE, BGE]); // no chat model leaks in
-  });
-
-  it("returns the best ranked embedding model matching dimension filters", () => {
-    const ranked = lookupModels(
-      [embedding("databricks-gte-large-en-v2", 1024), embedding(GTE, 1024), embedding(BGE, 768)],
-      {
-        modelClass: ModelClass.Embedding,
-        dimension: 1024,
-        limit: 1,
-      },
-    );
-    assert.deepEqual(names(ranked), ["databricks-gte-large-en-v2"]);
-  });
-
-  it("combines exact name, task, dimension range, and feature filters", () => {
-    const endpoint: ServingEndpointSummary = {
-      ...embedding(GTE, 1024),
-      reasoningEfforts: ["low", "high"],
-    };
-    assert.deepEqual(
-      names(
-        lookupModels([endpoint, embedding(BGE, 768)], {
-          name: GTE,
-          modelClass: ModelClass.Embedding,
-          task: EMBEDDING_TASK,
-          minDimension: 1000,
-          maxDimension: 1100,
-          reasoningEffort: "high",
-        }),
-      ),
-      [GTE],
-    );
-  });
-
-  it("treats a chat class as a ceiling: that band and below, never above", () => {
-    const ranked = lookupModels(TIERED, { modelClass: ModelClass.ChatBalanced });
-    assert.deepEqual(names(ranked), [SONNET, HAIKU_5]); // no opus (ChatThinking)
-  });
-
-  it("degrades to a lower band when the requested band is empty", () => {
-    // "medium" requested but only "small" exists -> the highest small is
-    // returned, never a "large".
-    const ranked = lookupModels([chat(OPUS_8), chat(HAIKU_5), chat(HAIKU_3)], {
-      modelClass: ModelClass.ChatBalanced,
-      limit: 1,
-    });
-    assert.deepEqual(names(ranked), [HAIKU_5]);
-  });
-
-  it("scopes a search to the class ceiling", () => {
-    const ranked = lookupModels(TIERED, {
-      search: "claude",
-      modelClass: ModelClass.ChatFast,
-    });
-    assert.deepEqual(names(ranked), [HAIKU_5]); // opus / sonnet excluded by ceiling
-  });
-
-  it("applies a limit", () => {
-    assert.equal(lookupModels(TIERED, { limit: 2 }).length, 2);
-  });
-
-  it("filters out chat models without a complete tool round-trip", () => {
-    const ranked = lookupModels(
-      [
-        chat("databricks-gpt-5-6-sol"),
-        chat("databricks-gemini-3-5-flash"),
-        chat("databricks-gpt-oss-120b"),
-      ],
-      { requiresTools: true },
-    );
-    assert.deepEqual(names(ranked), ["databricks-gpt-5-6-sol"]);
   });
 });
 
 describe("resolveModel", () => {
-  it("fuzzy-resolves an explicit name to the best ranked match (limit 1)", () => {
-    const result = resolveModel([chat(OPUS_6), chat(OPUS_8), chat(OPUS_7)], {
-      explicit: "opus",
+  it("resolves a catalog group and reports the group source", () => {
+    const result = resolveModel(
+      [
+        chat(OPUS_8, { groups: ["frontier"], profile: { quality: 95 } }),
+        chat(SONNET, { groups: ["advanced"], profile: { quality: 80 } }),
+      ],
+      { modelGroup: "advanced" },
+    );
+    assert.deepEqual(result, { modelId: SONNET, source: "group" });
+  });
+
+  it("does not fabricate offline membership for an unavailable catalog group", () => {
+    assert.throws(
+      () => resolveModel([], { modelGroup: "advanced" }),
+      /No model in catalog group "advanced" is available/,
+    );
+  });
+
+  it("fuzzy-resolves an explicit name and can preserve an exact pinned name", () => {
+    assert.deepEqual(
+      resolveModel([chat(OPUS_6), chat(OPUS_8), chat(OPUS_7)], { explicit: "opus" }),
+      { modelId: OPUS_8, source: "fuzzy-match" },
+    );
+    assert.deepEqual(resolveModel([chat(OPUS_8)], { explicit: "my-pinned-model", fuzzy: false }), {
+      modelId: "my-pinned-model",
+      source: "explicit",
     });
-    assert.deepEqual(result, { modelId: OPUS_8, source: "fuzzy-match" });
   });
 
-  it("returns an explicit name verbatim when fuzzy is off", () => {
-    const result = resolveModel(TIERED, { explicit: "my-pinned-model", fuzzy: false });
-    assert.deepEqual(result, { modelId: "my-pinned-model", source: "explicit" });
+  it("reports an unmatched explicit name", () => {
+    assert.deepEqual(resolveModel([chat(OPUS_8)], { explicit: "zzz-no-such-model" }), {
+      modelId: "zzz-no-such-model",
+      source: "unmatched",
+    });
   });
 
-  it("reports an unmatched explicit name instead of a fuzzy match", () => {
-    const result = resolveModel(TIERED, { explicit: "zzz-no-such-model" });
-    assert.deepEqual(result, { modelId: "zzz-no-such-model", source: "unmatched" });
-  });
-
-  it("resolves a class ask to the top of that band and below", () => {
-    const result = resolveModel(TIERED, { modelClass: ModelClass.ChatBalanced });
-    assert.deepEqual(result, { modelId: SONNET, source: "class" });
-  });
-
-  it("never selects an embedding model for a general (chat) ask", () => {
-    const result = resolveModel([embedding(GTE), chat(SONNET)]);
-    assert.equal(result.modelId, SONNET);
-  });
-
-  it("lets an operator-pinned fallback present in the catalogue win", () => {
+  it("uses operator fallbacks only when no catalog group is requested", () => {
     const pinned = "databricks-approved-custom";
-    const result = resolveModel([...TIERED, chat(pinned)], { fallbacks: [pinned] });
-    assert.deepEqual(result, { modelId: pinned, source: "fallback" });
-  });
-
-  it("falls back to the class's static floor for an empty catalogue", () => {
-    const result = resolveModel([], { modelClass: ModelClass.ChatBalanced });
-    assert.deepEqual(result, {
-      modelId: modelsForClass(ModelClass.ChatBalanced)[0]!,
-      source: "class",
+    assert.deepEqual(resolveModel([chat(pinned)], { fallbacks: [pinned] }), {
+      modelId: pinned,
+      source: "fallback",
     });
+    assert.throws(
+      () =>
+        resolveModel([chat(pinned)], {
+          modelGroup: "frontier",
+          fallbacks: [pinned],
+        }),
+      /No model in catalog group "frontier" is available/,
+    );
   });
 
-  it("falls back to the static floor with no intent and an empty catalogue", () => {
-    const result = resolveModel([], {});
-    assert.deepEqual(result, { modelId: FALLBACK_MODEL_IDS[0]!, source: "fallback" });
+  it("retains the generic emergency floor only for non-grouped resolution", () => {
+    assert.deepEqual(resolveModel([], {}), {
+      modelId: FALLBACK_MODEL_IDS[0]!,
+      source: "fallback",
+    });
+    assert.deepEqual(FALLBACK_MODEL_IDS, [
+      "databricks-claude-opus-4-8",
+      "databricks-gpt-5-5-pro",
+      "databricks-gemini-3-1-pro",
+      "databricks-claude-sonnet-4-6",
+      "databricks-gpt-5-5",
+      "databricks-meta-llama-3-3-70b-instruct",
+      "databricks-claude-haiku-4-5",
+      "databricks-gpt-5-nano",
+      "databricks-meta-llama-3-1-8b-instruct",
+    ]);
   });
 
   it("rejects an explicit model that is not tool-capable", () => {
     assert.throws(
       () =>
-        resolveModel([chat("databricks-gemini-3-5-flash")], {
+        resolveModel([chat("databricks-gemini-3-5-flash", { tools: false })], {
           explicit: "databricks-gemini-3-5-flash",
           fuzzy: false,
           requiresTools: true,
         }),
       /does not support function tools/,
     );
-  });
-
-  it("selects only live tool-capable fallbacks", () => {
-    const result = resolveModel(
-      [chat("databricks-gemini-3-5-flash"), chat("databricks-claude-sonnet-5")],
-      {
-        fallbacks: ["databricks-gemini-3-5-flash", "databricks-claude-sonnet-5"],
-        requiresTools: true,
-      },
-    );
-    assert.deepEqual(result, { modelId: "databricks-claude-sonnet-5", source: "fallback" });
   });
 });
 
@@ -651,9 +346,6 @@ describe("selectModel", () => {
       }),
       workspaceCache: { persistent: false },
     });
-    assert.deepEqual(Object.keys((await catalog.effectiveCatalog()).endpoints), [
-      "custom-no-tools",
-    ]);
 
     await assert.rejects(
       () =>

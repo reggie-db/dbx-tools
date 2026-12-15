@@ -14,10 +14,10 @@ import {
   createModelCatalogClient,
   type CatalogModelRecord,
   type ModelCatalogClient,
+  type SelectionFeed,
 } from "@dbx-tools/dbx-model-catalog";
 import { urlBuilder } from "@dbx-tools/shared-core";
 import {
-  ModelClass,
   type ModelQuery,
   type RankedModel,
   type ResolvedModelSelection,
@@ -97,6 +97,7 @@ export interface ModelRoute {
 /** Stable model facade shared by Node and generated language bindings. */
 export interface ModelClient extends AsyncDisposable {
   listModels(refresh?: boolean): Promise<ServingEndpointSummary[]>;
+  selection(refresh?: boolean): Promise<SelectionFeed>;
   searchModels(query?: ModelQuery, refresh?: boolean): Promise<RankedModel[]>;
   route(input?: ModelRouteInput): Promise<ModelRoute>;
   catalog(model: string | ServingEndpointSummary): Promise<CatalogModelRecord | undefined>;
@@ -174,6 +175,12 @@ class DefaultModelClient implements ModelClient {
     return cloneEndpoints(await this.catalogue(refresh));
   }
 
+  async selection(refresh = false): Promise<SelectionFeed> {
+    const catalog = await this.catalogClient;
+    if (refresh) await catalog.refreshWorkspace();
+    return structuredClone(await catalog.selection());
+  }
+
   async searchModels(query: ModelQuery = {}, refresh = false): Promise<RankedModel[]> {
     return lookupModels(await this.catalogue(refresh), query, {
       preferSystemModels: this.preferSystemModels,
@@ -186,8 +193,8 @@ class DefaultModelClient implements ModelClient {
   async route(input: ModelRouteInput = {}): Promise<ModelRoute> {
     const { refresh = false, protocol: requestedProtocol, login, ...selection } = input;
     const effectiveSelection =
-      requestedProtocol === "embeddings" && selection.modelClass === undefined
-        ? { ...selection, modelClass: ModelClass.Embedding }
+      requestedProtocol === "embeddings" && selection.task === undefined
+        ? { ...selection, task: "llm/v1/embeddings" }
         : selection;
     const catalogue = await this.catalogue(refresh);
     let resolved = resolveModel(catalogue, effectiveSelection, {

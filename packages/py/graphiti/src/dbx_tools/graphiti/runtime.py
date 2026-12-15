@@ -229,11 +229,12 @@ async def create_runtime_clients(
     )
     chat_route = await model.route(
         {
-            "modelClass": options["modelClass"],
+            **({"modelGroup": options["modelGroup"]} if options.get("modelGroup") else {}),
+            "optimizeFor": "speed",
             "protocol": "chat",
         }
     )
-    matches = await model.search_models({"modelClass": "embedding", "limit": 1})
+    matches = await model.search_models({"task": "llm/v1/embeddings", "limit": 1})
     if not matches:
         raise RuntimeError("No embedding model is available")
     endpoint = matches[0]["endpoint"]
@@ -241,7 +242,7 @@ async def create_runtime_clients(
         {
             "explicit": endpoint["name"],
             "fuzzy": False,
-            "modelClass": "embedding",
+            "task": "llm/v1/embeddings",
             "protocol": "embeddings",
         }
     )

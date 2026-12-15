@@ -1,8 +1,8 @@
 # @dbx-tools/opencode-ai-decide
 
-Native OpenCode plugin that adds AI Decide - Auto, AI Decide - Prophet,
-AI Decide - Elite, AI Decide - Jackal, and AI Decide - Grunt over the
-Databricks models already registered in OpenCode.
+Native OpenCode plugin that adds AI Decide - Auto plus one selector for each
+eligible catalog-owned objective group over the Databricks models already
+registered in OpenCode.
 
 ## Configure AI Decide
 
@@ -20,16 +20,11 @@ Databricks models already registered in OpenCode.
 ```
 
 The provider plugin must appear first. AI Decide reads OpenCode's active model
-registry and the provider's live catalog metadata. It builds one dynamic ladder
-per model family from catalog quality-score bands and the actual registered
-transport. Thinking, balanced, fast, and unclassified models remain distinct.
-
-The bands follow the relative distribution of published quality scores;
-unscored models remain unclassified instead of inheriting a band from their
-names. Explicit caller-supplied classes remain supported by the shared selector.
-Each rung selects its representative from current quality profiles, rankings,
-task benchmarks, release and update dates, latency, throughput, and price. There
-are no fixed model names, version floors, or publisher lists.
+registry and the provider's live catalog metadata. It publishes Auto plus one
+selector for every objective definition that has an accessible member. Stable
+selector IDs, membership, descriptions, additions, and removals come directly
+from the catalog. There are no fixed model names, version floors, publisher
+lists, or dbx-tools-owned group mappings.
 
 `includeSelectors` makes the provider keep its model registry empty until AI
 Decide has completed authentication and installed every resolution hook. The
@@ -40,7 +35,7 @@ its resolver is ready. The AI Decide plugin keeps an idempotent selector
 transform for direct installations that do not use `dbx opencode`; both
 transforms use the provider-owned selector definitions.
 
-The menu starts with one objective-ranked representative per family, class,
+The menu starts with one objective-ranked representative per family, group,
 and transport, then adds useful quality, speed, price, freshness, and context
 tradeoffs within those groups. Current-model affinity is retained when
 eligible. The default ceiling is 24 models; the final menu also fits the AI
@@ -48,14 +43,9 @@ Decide limits of 255 model/effort choices and 32 KiB. Byte compaction can reduce
 the menu further. All supported reasoning efforts remain available for each
 retained model.
 
-The selector objective controls the evidence order within each rung and the
-final task-aware decision:
-
-- Auto balances quality, cost, speed, and freshness.
-- Prophet prioritizes quality evidence, benchmarks, and freshness.
-- Elite prioritizes task benchmark evidence and engineering quality.
-- Jackal prioritizes measured speed among capable models.
-- Grunt prioritizes catalog price among capable models.
+Auto considers every eligible catalog group. A group-specific selector restricts
+selection and retries to accessible members of that exact group, and supplies
+the catalog definition as routing guidance.
 
 AI Decide receives the current request, the cross-family ladder, model
 capabilities and limits, catalog scores, and recent runtime health. It resolves

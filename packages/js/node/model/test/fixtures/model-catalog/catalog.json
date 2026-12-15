@@ -33,7 +33,13 @@
       },
       "tasks": ["chat"],
       "use_cases": ["chat"],
-      "availability": {},
+      "availability": {
+        "aws": {
+          "status": "active",
+          "serving_modes": ["pay_per_token"],
+          "service_name": "system.ai.gpt-test"
+        }
+      },
       "price": {},
       "average_price": {
         "DBU": {
@@ -46,7 +52,14 @@
           }
         }
       },
-      "sources": {},
+      "sources": {
+        "availability": [
+          {
+            "label": "Supported foundation models",
+            "url": "https://docs.databricks.com/aws/en/machine-learning/foundation-model-apis/supported-models"
+          }
+        ]
+      },
       "notices": [],
       "rankings": [],
       "benchmarks": []

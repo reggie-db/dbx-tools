@@ -1,18 +1,26 @@
-/** Process-local live routing eligibility shared with OpenCode selector plugins. */
+/** Process-local live routing catalog shared with OpenCode selector plugins. */
 
+import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type { Location } from "@opencode/plugin";
 
-const REGISTRY_SYMBOL = Symbol.for("@dbx-tools/opencode-model-provider/live-models-v2");
+const REGISTRY_SYMBOL = Symbol.for("@dbx-tools/opencode-model-provider/live-routing-catalog-v1");
 const AI_DECIDE_READY_SYMBOL = Symbol.for("@dbx-tools/opencode-model-provider/ai-decide-ready-v1");
 
-interface LiveModelEntry {
-  readonly owner: object;
-  readonly models: Map<string, ServingEndpointSummary>;
+/** Workspace-effective models and catalog-owned group definitions used for routing. */
+export interface LiveDatabricksRoutingCatalog {
+  readonly models: ReadonlyMap<string, ServingEndpointSummary>;
+  readonly definitions: readonly TierDefinition[];
 }
 
-interface LiveModelRegistry {
-  readonly locations: Map<string, LiveModelEntry>;
+interface LiveCatalogEntry {
+  readonly owner: object;
+  models: Map<string, ServingEndpointSummary>;
+  definitions: TierDefinition[];
+}
+
+interface LiveCatalogRegistry {
+  readonly locations: Map<string, LiveCatalogEntry>;
 }
 
 interface AiDecideReadyEntry {
@@ -25,8 +33,8 @@ interface AiDecideReadyRegistry {
 
 /** Mutable registration owned by one model-provider plugin instance. */
 export interface LiveDatabricksRoutingRegistration {
-  /** Replace the live catalog-backed models eligible for coding-agent routing. */
-  replace(models: Iterable<readonly [string, ServingEndpointSummary]>): void;
+  /** Replace the workspace-effective models and eligible catalog group definitions. */
+  replace(catalog: LiveDatabricksRoutingCatalog): void;
   /** Remove this registration without clearing a newer replacement. */
   dispose(): void;
 }
@@ -37,20 +45,20 @@ export interface AiDecideReadyRegistration {
   dispose(): void;
 }
 
-/** Register the live Databricks model set for one OpenCode location. */
-export function registerLiveDatabricksRoutingModels(
+/** Register the live Databricks routing catalog for one OpenCode location. */
+export function registerLiveDatabricksRoutingCatalog(
   location: Pick<Location.Info, "directory" | "workspaceID">,
 ): LiveDatabricksRoutingRegistration {
-  const registry = liveModelRegistry();
+  const registry = liveCatalogRegistry();
   const key = locationKey(location);
   const owner = {};
-  const entry: LiveModelEntry = { owner, models: new Map() };
+  const entry: LiveCatalogEntry = { owner, models: new Map(), definitions: [] };
   registry.locations.set(key, entry);
   return {
-    replace(models) {
+    replace(catalog) {
       if (registry.locations.get(key)?.owner !== owner) return;
-      entry.models.clear();
-      for (const [id, endpoint] of models) entry.models.set(id, endpoint);
+      entry.models = new Map(catalog.models);
+      entry.definitions = structuredClone([...catalog.definitions]);
     },
     dispose() {
       if (registry.locations.get(key)?.owner === owner) registry.locations.delete(key);
@@ -59,17 +67,21 @@ export function registerLiveDatabricksRoutingModels(
 }
 
 /**
- * Read live catalog-backed models eligible for coding-agent routing.
+ * Read the live catalog used by routing.
  *
- * `undefined` means no provider plugin published discovery state, so a
- * separately installed AI Decide plugin can retain its native-registry
- * behavior. An empty map means live discovery completed with no eligible
- * models.
+ * `undefined` means no provider plugin published discovery state. An empty
+ * model map means discovery completed with no eligible models.
  */
-export function liveDatabricksRoutingModels(
+export function liveDatabricksRoutingCatalog(
   location: Pick<Location.Info, "directory" | "workspaceID">,
-): ReadonlyMap<string, ServingEndpointSummary> | undefined {
-  return liveModelRegistry().locations.get(locationKey(location))?.models;
+): LiveDatabricksRoutingCatalog | undefined {
+  const entry = liveCatalogRegistry().locations.get(locationKey(location));
+  return entry
+    ? {
+        models: entry.models,
+        definitions: entry.definitions,
+      }
+    : undefined;
 }
 
 /** Mark AI Decide ready to resolve virtual selectors for one OpenCode location. */
@@ -96,9 +108,9 @@ function locationKey(location: Pick<Location.Info, "directory" | "workspaceID">)
   return `${location.workspaceID ?? ""}\0${location.directory}`;
 }
 
-function liveModelRegistry(): LiveModelRegistry {
+function liveCatalogRegistry(): LiveCatalogRegistry {
   const root = globalThis as typeof globalThis & {
-    [REGISTRY_SYMBOL]?: LiveModelRegistry;
+    [REGISTRY_SYMBOL]?: LiveCatalogRegistry;
   };
   return (root[REGISTRY_SYMBOL] ??= { locations: new Map() });
 }

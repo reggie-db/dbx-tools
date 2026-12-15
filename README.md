@@ -277,8 +277,10 @@ dbx opencode --profile MY-PROFILE -- run --model databricks/auto "Review this re
 ```
 
 The model-provider plugin exposes compatible real workspace models. The
-separate AI Decide plugin adds Auto, Prophet, Elite, Jackal, and Grunt. OpenCode
-retains its native tools, MCPs, permissions, history, subagents, and compaction.
+separate AI Decide plugin adds Auto plus one selector for each eligible
+catalog-owned objective group. Selector IDs, names, guidance, and membership
+follow the live model catalog. OpenCode retains its native tools, MCPs,
+permissions, history, subagents, and compaction.
 See [@dbx-tools/opencode](packages/js/node/opencode),
 [@dbx-tools/opencode-model-provider](packages/js/node/opencode-model-provider),
 and [@dbx-tools/opencode-ai-decide](packages/js/node/opencode-ai-decide).

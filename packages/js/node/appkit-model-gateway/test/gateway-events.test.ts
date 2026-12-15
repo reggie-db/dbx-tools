@@ -311,28 +311,28 @@ describe("ModelGateway gateway-wide events", () => {
     }
   });
 
-  it("represents configured, class, and automatic selection without fabricating a model", async () => {
+  it("represents configured, catalog-group, and automatic selection without fabricating a model", async () => {
     const target = chatTarget("databricks-gpt-selected");
     const cases = [
       {
         options: { model: target.id, smartRouter: "false" as const },
         source: "configured-default",
         requestedModel: target.id,
-        requestedModelClass: undefined,
+        requestedModelGroup: undefined,
         headers: new Headers(),
       },
       {
         options: { smartRouter: "false" as const },
-        source: "model-class",
+        source: "model-group",
         requestedModel: undefined,
-        requestedModelClass: "chat-balanced",
-        headers: new Headers({ "x-dbx-tools-model-class": "chat-balanced" }),
+        requestedModelGroup: "advanced",
+        headers: new Headers({ "x-dbx-tools-model-group": "advanced" }),
       },
       {
         options: { smartRouter: "false" as const },
         source: "automatic",
         requestedModel: undefined,
-        requestedModelClass: undefined,
+        requestedModelGroup: undefined,
         headers: new Headers(),
       },
     ] as const;
@@ -349,7 +349,7 @@ describe("ModelGateway gateway-wide events", () => {
 
       assert.equal(started?.selectionSource, expected.source);
       assert.equal(started?.requestedModel, expected.requestedModel);
-      assert.equal(started?.requestedModelClass, expected.requestedModelClass);
+      assert.equal(started?.requestedModelGroup, expected.requestedModelGroup);
       assert.equal(completed?.actualModel, target.id);
       observed.unsubscribe();
       await gateway.close();
@@ -915,7 +915,6 @@ function chatTarget(id: string): ModelTarget {
     endpoint: {
       name: id,
       task: "llm/v1/chat",
-      class: "chat-balanced",
       modelSource: "foundation",
     },
     capabilities: {
@@ -945,7 +944,6 @@ function embeddingTarget(): ModelTarget {
     endpoint: {
       name: "databricks-gte-large-en",
       task: "llm/v1/embeddings",
-      class: "embedding",
       modelSource: "foundation",
     },
     capabilities: {

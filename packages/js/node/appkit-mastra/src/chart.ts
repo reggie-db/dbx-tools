@@ -47,7 +47,6 @@ import {
   ChartSchema,
   ChartResultSchema,
 } from "@dbx-tools/shared-mastra";
-import { ModelClass } from "@dbx-tools/shared-model";
 import { Agent } from "@mastra/core/agent";
 import type { RequestContext } from "@mastra/core/request-context";
 import { createTool } from "@mastra/core/tools";
@@ -467,8 +466,7 @@ function getPlannerAgent(config: MastraPluginConfig): Agent {
       name: "Chart Planner",
       description: "Picks chart type and axis encodings for a dataset.",
       instructions: CHART_PLANNER_INSTRUCTIONS,
-      model: ({ requestContext }) =>
-        buildModel(config, requestContext, { modelClass: ModelClass.ChatFast }),
+      model: ({ requestContext }) => buildModel(config, requestContext, { optimizeFor: "speed" }),
     });
     plannerAgents.set(config, agent);
   }

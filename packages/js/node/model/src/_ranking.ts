@@ -1,28 +1,18 @@
-import {
-  ModelClass as ModelClassValues,
-  type ModelClass as ModelClassType,
-  type ModelQuery,
-  type RankedModel,
-  type ServingEndpointSummary,
-} from "@dbx-tools/shared-model";
+import type { ModelQuery, RankedModel, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import Fuse from "fuse.js";
-import { classesAtOrBelow, CHAT_CLASS_ORDER, MODEL_CLASS_ORDER } from "./classes.ts";
-import { classifyEndpoints, endpointCapabilities, versionTuple } from "./classify.ts";
-import { isOpenWeightsGpt, modelFamily } from "./policy.ts";
 
-type ModelClass = ModelClassType;
-const ModelClass = ModelClassValues;
+import { endpointCapabilities, versionTuple } from "./classify.ts";
+import { isOpenWeightsGpt, modelFamily } from "./policy.ts";
 
 const DEFAULT_FUZZY_THRESHOLD = 0.4;
 
 interface NativeRankingOptions {
   readonly includeDeprecated?: boolean;
-  readonly modelClass?: ModelClass;
   readonly preferSystemModels?: boolean;
   readonly task?: string;
 }
 
-/** Rank endpoint records through the TypeScript-owned model policy. */
+/** Rank endpoint records without creating a second model-group policy. */
 export function rankEndpoints(
   endpoints: readonly ServingEndpointSummary[],
   query: ModelQuery = {},
@@ -31,54 +21,38 @@ export function rankEndpoints(
   const defaultModelSource =
     query.modelSource ??
     (query.name === undefined && query.search === undefined ? "foundation" : undefined);
-  const filtered = endpoints.filter(
-    (endpoint) =>
-      (defaultModelSource === undefined || endpoint.modelSource === defaultModelSource) &&
-      matchesModelQuery(endpoint, query),
-  );
-  const originalByName = new Map(filtered.map((endpoint) => [endpoint.name, endpoint]));
-  const normalized = filtered.map((endpoint) => ({
-    ...endpoint,
-    ...(options.modelClass ? { class: options.modelClass } : {}),
-    ...(options.task ? { task: options.task } : {}),
-  }));
-  const classified = options.modelClass
-    ? {
-        [ModelClass.ChatThinking]: [],
-        [ModelClass.ChatBalanced]: [],
-        [ModelClass.ChatFast]: [],
-        [ModelClass.Embedding]: [],
-        [options.modelClass]: normalized,
-      }
-    : classifyEndpoints(normalized);
+  const normalized = endpoints
+    .map((endpoint) => ({
+      ...endpoint,
+      ...(options.task ? { task: options.task } : {}),
+    }))
+    .filter(
+      (endpoint) =>
+        (defaultModelSource === undefined || endpoint.modelSource === defaultModelSource) &&
+        matchesModelQuery(endpoint, query),
+    );
   const search = query.search?.trim();
-  const requestedClass = options.modelClass ?? query.modelClass;
   const includeDeprecated = query.includeDeprecated ?? options.includeDeprecated ?? false;
   const preferSystemModels = options.preferSystemModels ?? false;
-  const eligible = requestedClass ? classesAtOrBelow(requestedClass) : CHAT_CLASS_ORDER;
-  const candidates: RankedModel[] = [];
-  if (search && requestedClass === undefined) {
-    const classByName = classifyEndpointClasses(normalized);
-    for (const endpoint of normalized) {
-      if (!includeDeprecated && isDeprecated(endpoint)) continue;
+  const candidates = normalized
+    .filter((endpoint) => includeDeprecated || !isDeprecated(endpoint))
+    .filter((endpoint) => {
       const capabilities = endpointCapabilities(endpoint);
-      if (!capabilities.chat || (query.requiresTools && !capabilities.tools)) continue;
-      if (query.requiresStructuredOutput && !endpoint.supportsStructuredOutput) continue;
-      candidates.push({
-        endpoint,
-        modelClass: classByName.get(endpoint.name) ?? ModelClass.ChatBalanced,
-      });
-    }
-  } else {
-    for (const modelClass of eligible) {
-      for (const endpoint of classified[modelClass]) {
-        if (!includeDeprecated && isDeprecated(endpoint)) continue;
-        if (query.requiresTools && !endpointCapabilities(endpoint).tools) continue;
-        if (query.requiresStructuredOutput && !endpoint.supportsStructuredOutput) continue;
-        candidates.push({ endpoint, modelClass });
+      if (query.requiresTools && !capabilities.tools) return false;
+      if (query.requiresStructuredOutput && !endpoint.supportsStructuredOutput) return false;
+      if (query.modelGroup !== undefined && !capabilities.chat) return false;
+      if (
+        search === undefined &&
+        query.task === undefined &&
+        query.dimension === undefined &&
+        query.minDimension === undefined &&
+        query.maxDimension === undefined
+      ) {
+        return capabilities.chat;
       }
-    }
-  }
+      return capabilities.chat || capabilities.embedding;
+    })
+    .map((endpoint): RankedModel => ({ endpoint }));
 
   const exact = search
     ? candidates.find((candidate) => candidate.endpoint.name === search)
@@ -90,12 +64,12 @@ export function rankEndpoints(
     const selectable = preferSystemModels
       ? preferSystemCandidates(candidates)
       : candidates.filter((candidate) => !isSystemModel(candidate.endpoint));
-    ranked =
-      !search && requestedClass === undefined
-        ? preferLatestWithinLeadingFamily(selectable, preferSystemModels)
-        : selectable;
+    ranked = [...selectable].sort((left, right) => compareRanked(left, right, preferSystemModels));
     if (!search && query.optimizeFor !== undefined) {
-      ranked = [...ranked].sort((left, right) => compareOptimized(left, right, query.optimizeFor!));
+      ranked.sort((left, right) => compareOptimized(left, right, query.optimizeFor!));
+    }
+    if (!search && query.optimizeFor === undefined) {
+      ranked = preferLatestWithinLeadingFamily(ranked, preferSystemModels);
     }
     if (search) {
       const threshold = query.threshold ?? DEFAULT_FUZZY_THRESHOLD;
@@ -136,34 +110,18 @@ export function rankEndpoints(
       }
     }
   }
-  const restored = ranked.map((result) => ({
-    ...result,
-    endpoint: originalByName.get(result.endpoint.name) ?? result.endpoint,
-  }));
-  return query.limit === undefined ? restored : restored.slice(0, Math.max(0, query.limit));
-}
-
-function preferLatestWithinLeadingFamily(
-  candidates: readonly RankedModel[],
-  preferSystemModels: boolean,
-): RankedModel[] {
-  const leading = candidates[0];
-  if (!leading) return [];
-  const family = modelFamily(leading.endpoint.name);
-  if (!family) return [...candidates];
-  const sameFamily = candidates
-    .filter((candidate) => modelFamily(candidate.endpoint.name) === family)
-    .sort((left, right) => compareRanked(left, right, preferSystemModels));
-  const selected = new Set(sameFamily.map((candidate) => candidate.endpoint.name));
-  return [
-    ...sameFamily,
-    ...candidates.filter((candidate) => !selected.has(candidate.endpoint.name)),
-  ];
+  return query.limit === undefined ? ranked : ranked.slice(0, Math.max(0, query.limit));
 }
 
 function matchesModelQuery(endpoint: ServingEndpointSummary, query: ModelQuery): boolean {
   if (query.name !== undefined && endpoint.name !== query.name) return false;
   if (query.task !== undefined && endpoint.task !== query.task) return false;
+  if (
+    query.modelGroup !== undefined &&
+    !endpoint.catalog?.tiers?.some(({ tier }) => tier === query.modelGroup)
+  ) {
+    return false;
+  }
   if (
     query.reasoningEffort !== undefined &&
     !endpoint.reasoningEfforts?.includes(query.reasoningEffort)
@@ -204,22 +162,6 @@ function compareOptimized(
   return compareRanked(left, right, false);
 }
 
-/** Classify chat and embedding endpoints through the TypeScript-owned policy. */
-export function classifyEndpointClasses(
-  endpoints: readonly ServingEndpointSummary[],
-): ReadonlyMap<string, ModelClass> {
-  const classified = classifyEndpoints(endpoints);
-  const result = new Map<string, ModelClass>();
-  for (const modelClass of MODEL_CLASS_ORDER) {
-    for (const endpoint of classified[modelClass]) result.set(endpoint.name, modelClass);
-  }
-  return result;
-}
-
-function isDeprecated(endpoint: ServingEndpointSummary): boolean {
-  return endpoint.catalog?.status === "deprecated" || endpoint.catalog?.status === "retired";
-}
-
 function compareRanked(left: RankedModel, right: RankedModel, preferSystemModels: boolean): number {
   const score = Math.round((left.score ?? 0) * 1000) - Math.round((right.score ?? 0) * 1000);
   if (score !== 0) return score;
@@ -227,6 +169,14 @@ function compareRanked(left: RankedModel, right: RankedModel, preferSystemModels
     const leftSystem = isSystemModel(left.endpoint);
     const rightSystem = isSystemModel(right.endpoint);
     if (leftSystem !== rightSystem) return leftSystem ? -1 : 1;
+  }
+  const leftQuality = left.endpoint.profile?.quality;
+  const rightQuality = right.endpoint.profile?.quality;
+  if (leftQuality !== undefined || rightQuality !== undefined) {
+    if (leftQuality === undefined) return 1;
+    if (rightQuality === undefined) return -1;
+    const profileQuality = rightQuality - leftQuality;
+    if (profileQuality !== 0) return profileQuality;
   }
   const leftOss = isOpenWeightsGpt(left.endpoint.name);
   const rightOss = isOpenWeightsGpt(right.endpoint.name);
@@ -239,7 +189,25 @@ function compareRanked(left: RankedModel, right: RankedModel, preferSystemModels
   }
   const variant = modelVariantRank(left.endpoint.name) - modelVariantRank(right.endpoint.name);
   if (variant !== 0) return variant;
-  return MODEL_CLASS_ORDER.indexOf(left.modelClass) - MODEL_CLASS_ORDER.indexOf(right.modelClass);
+  return left.endpoint.name.localeCompare(right.endpoint.name);
+}
+
+function preferLatestWithinLeadingFamily(
+  candidates: readonly RankedModel[],
+  preferSystemModels: boolean,
+): RankedModel[] {
+  const leading = candidates[0];
+  if (!leading) return [];
+  const family = modelFamily(leading.endpoint.name);
+  if (!family) return [...candidates];
+  const sameFamily = candidates
+    .filter((candidate) => modelFamily(candidate.endpoint.name) === family)
+    .sort((left, right) => compareRanked(left, right, preferSystemModels));
+  const selected = new Set(sameFamily.map((candidate) => candidate.endpoint.name));
+  return [
+    ...sameFamily,
+    ...candidates.filter((candidate) => !selected.has(candidate.endpoint.name)),
+  ];
 }
 
 function preferSystemCandidates(candidates: readonly RankedModel[]): RankedModel[] {
@@ -247,6 +215,10 @@ function preferSystemCandidates(candidates: readonly RankedModel[]): RankedModel
     ...candidates.filter((candidate) => isSystemModel(candidate.endpoint)),
     ...candidates.filter((candidate) => !isSystemModel(candidate.endpoint)),
   ];
+}
+
+function isDeprecated(endpoint: ServingEndpointSummary): boolean {
+  return endpoint.catalog?.status === "deprecated" || endpoint.catalog?.status === "retired";
 }
 
 function isSystemModel(endpoint: ServingEndpointSummary): boolean {

@@ -13,7 +13,7 @@ import * as auth from "@dbx-tools/auth";
 import { resolveServicePackageBin } from "@dbx-tools/cli-service";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { formatListenAddress, log } from "@dbx-tools/shared-core";
-import type { ModelClass } from "@dbx-tools/shared-model";
+import type { ResolveModelInput } from "@dbx-tools/shared-model";
 import concurrently from "concurrently";
 import getPort from "get-port";
 
@@ -38,7 +38,7 @@ export interface GenieCodeRuntimeDependencies {
   resolveCodexModel(
     model: string | undefined,
     profile: string,
-    modelClass?: ModelClass,
+    modelGroup?: ResolveModelInput["modelGroup"],
   ): Promise<string>;
   supervise: typeof concurrently;
   token(): string;
@@ -60,12 +60,12 @@ const DEFAULT_DEPENDENCIES: GenieCodeRuntimeDependencies = {
 async function resolveCodexModel(
   model: string | undefined,
   profile: string,
-  modelClass?: ModelClass,
+  modelGroup?: ResolveModelInput["modelGroup"],
 ): Promise<string> {
   const client = await createWorkspaceClient({ profile });
   const target = await new DatabricksModelRegistry({ client }).resolve(model, {
     requiresTools: true,
-    ...(modelClass ? { modelClass } : {}),
+    ...(modelGroup ? { modelGroup } : {}),
   });
   if (!target) {
     throw new Error(
@@ -116,7 +116,7 @@ export async function prepareGenieCodeRuntime(
   logger.info("preparing Genie Code runtime", {
     profile,
     model: options.model,
-    modelClass: options.modelClass,
+    modelGroup: options.modelGroup,
   });
   const installation = await dependencies.install();
   const host = options.gatewayListen.host;
@@ -128,10 +128,10 @@ export async function prepareGenieCodeRuntime(
   if (requestedPort > 0 && gatewayPort !== requestedPort) {
     throw new Error(`Genie Code gateway port ${requestedPort} is already in use`);
   }
-  const model = await dependencies.resolveCodexModel(options.model, profile, options.modelClass);
+  const model = await dependencies.resolveCodexModel(options.model, profile, options.modelGroup);
   logger.info("resolved Genie Code model", {
     requested: options.model,
-    modelClass: options.modelClass,
+    modelGroup: options.modelGroup,
     model,
   });
   const gateway = { scheme: "tcp", host, port: gatewayPort } as const;

@@ -60,12 +60,14 @@ profile-scoped IDs such as `databricks/primary/<model>` and
 `databricks/second/<model>`. AI Decide can route among those explicit choices
 using recent calls, failures, status codes, and failure timestamps.
 
-The provider plugin includes compatible real GPT and Claude models. The AI
-Decide plugin adds Auto, Prophet, Elite, Jackal, and Grunt under `databricks`.
-Explicit real models bypass AI Decide. The virtual selectors choose among workspace-accessible models while
-OpenCode retains its native tools, MCPs, instructions, permissions, history,
-subagents, and compaction. The launcher enables OpenCode's native free-model
-filter so bundled free models do not appear beside the Databricks catalog.
+The provider plugin includes compatible real workspace models. The AI Decide
+plugin adds Auto plus one selector for each eligible catalog-owned objective
+group under `databricks`. Explicit real models bypass AI Decide. Auto considers
+all eligible groups, while a group selector stays within accessible members of
+that group. OpenCode retains its native tools, MCPs, instructions, permissions,
+history, subagents, and compaction. The launcher enables OpenCode's native
+free-model filter so bundled free models do not appear beside the Databricks
+catalog.
 
 The interactive command defaults to `databricks/auto` and keeps OpenCode's
 native model picker. Arguments after `--` pass unchanged to OpenCode, including
@@ -130,7 +132,8 @@ Point an OpenAI-compatible client at
 command reference includes all gateway and desktop-service options.
 
 Requests may omit `model` to select the best available chat endpoint. Clients
-can select a class per request with the `x-dbx-tools-model-class` header.
+can select a catalog group per request with the `x-dbx-tools-model-group`
+header.
 
 Run the gateway in the foreground for one terminal session. Install its
 current-user service when local tools need the endpoint after the terminal
@@ -160,11 +163,11 @@ before the first non-interactive Genie command:
   serving endpoints.
 
 With no model selection, dbx-tools chooses the best available tool-capable chat
-model. Selection accepts a fuzzy or exact endpoint name or a capability band:
+model. Selection accepts a fuzzy or exact endpoint name or a catalog group:
 
 ```sh
 dbx genie
-dbx genie --model-class chat-fast
+dbx genie --model-group fast
 dbx genie --profile MY-PROFILE --model databricks-gpt-5-6-sol
 ```
 
@@ -1324,7 +1327,7 @@ dbx model-gateway [options] [command]
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-v, --version`                                    | output the version number                                                                                                                                                                          |
 | `--model <value>`                                  | Optional fuzzy or exact model name. (env: MODEL)                                                                                                                                                   |
-| `--model-class <value>`                            | Optional model capability class used when selecting a default model. (choices: "chat-thinking", "chat-balanced", "chat-fast", "embedding", env: MODEL_CLASS)                                       |
+| `--model-group <value>`                            | Optional catalog-owned model group used when selecting a default model. (choices: "frontier", "advanced", "fast", "economy", env: MODEL_GROUP)                                                     |
 | `--smart-router <value>`                           | Smart Router mode: auto advertises it only when available, true requires it, and false disables it. (choices: "auto", "true", "false", default: "auto", env: SMART_ROUTER)                         |
 | `--smart-router-timeout-ms <value>`                | Maximum milliseconds allowed for one Databricks Smart Router request. (default: 10000, env: SMART_ROUTER_TIMEOUT_MS)                                                                               |
 | `--smart-router-context-token-budget <value>`      | o200k_base token budget used to build Smart Router task context. (default: 4096, env: SMART_ROUTER_CONTEXT_TOKEN_BUDGET)                                                                           |
@@ -1489,12 +1492,12 @@ dbx genie [options] [genieArgs...]
 
 #### Options
 
-| Option                         | Description                                                                                                                                    |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--model <value>`              | Optional fuzzy or exact model name. (env: MODEL)                                                                                               |
-| `--model-class <value>`        | Optional chat capability class used when selecting a default model. (choices: "chat-thinking", "chat-balanced", "chat-fast", env: MODEL_CLASS) |
-| `-p, --profile <value>`        | Databricks profile used by the model-gateway sidecar. (env: DATABRICKS_CONFIG_PROFILE)                                                         |
-| `-g, --gateway-listen <value>` | Loopback listener allocated for the model-gateway sidecar. (default: tcp://127.0.0.1:0, env: GATEWAY_LISTEN)                                   |
+| Option                         | Description                                                                                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--model <value>`              | Optional fuzzy or exact model name. (env: MODEL)                                                                                                    |
+| `--model-group <value>`        | Optional catalog-owned chat model group used when selecting a default model. (choices: "frontier", "advanced", "fast", "economy", env: MODEL_GROUP) |
+| `-p, --profile <value>`        | Databricks profile used by the model-gateway sidecar. (env: DATABRICKS_CONFIG_PROFILE)                                                              |
+| `-g, --gateway-listen <value>` | Loopback listener allocated for the model-gateway sidecar. (default: tcp://127.0.0.1:0, env: GATEWAY_LISTEN)                                        |
 
 ### `dbx graphiti`
 
@@ -1506,20 +1509,20 @@ dbx graphiti [options] [command]
 
 #### Options
 
-| Option                             | Description                                                                                                                                                          |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-v, --version`                    | output the version number                                                                                                                                            |
-| `--profile <value>`                | Databricks profile used for model discovery and authentication. (env: DATABRICKS_CONFIG_PROFILE)                                                                     |
-| `-b, --bearer <value>`             | Optional bearer token required by every Graphiti HTTP endpoint. (env: GRAPHITI_TOKEN)                                                                                |
-| `-g, --graphiti-home <value>`      | Application-owned Graphiti runtime directory. (env: GRAPHITI_HOME)                                                                                                   |
-| `-m, --model-class <value>`        | Optional chat capability class used when selecting a default model. (choices: "chat-thinking", "chat-balanced", "chat-fast", default: "chat-fast", env: MODEL_CLASS) |
-| `-t, --temperature <value>`        | Sampling temperature forwarded to the Graphiti LLM client. (default: 1, env: TEMPERATURE)                                                                            |
-| `--structured-output-mode <value>` | Structured-output mode forwarded to Graphiti's OpenAI provider. (default: "json_object", env: LLM_STRUCTURED_OUTPUT_MODE)                                            |
-| `--startup-timeout-ms <value>`     | Maximum milliseconds allowed for the Graphiti runtime to become ready. (default: 180000, env: GRAPHITI_STARTUP_TIMEOUT_MS)                                           |
-| `-l, --listen <value>`             | Graphiti HTTP listener. (default: tcp://127.0.0.1:7272, env: GRAPHITI_LISTEN)                                                                                        |
-| `--database-url <value>`           | PostgreSQL URL or Lakebase target. Omit it to use persistent embedded PostgreSQL. (env: LAKEBASE_ENDPOINT)                                                           |
-| `--database-schema <value>`        | PostgreSQL schema used for Lakebase graph tables. (default: "dbx_tools_graphiti", env: GRAPHITI_DATABASE_SCHEMA)                                                     |
-| `--postgres-role <value>`          | PostgreSQL role assumed after authentication. (env: POSTGRES_ROLE)                                                                                                   |
+| Option                             | Description                                                                                                                                         |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-v, --version`                    | output the version number                                                                                                                           |
+| `--profile <value>`                | Databricks profile used for model discovery and authentication. (env: DATABRICKS_CONFIG_PROFILE)                                                    |
+| `-b, --bearer <value>`             | Optional bearer token required by every Graphiti HTTP endpoint. (env: GRAPHITI_TOKEN)                                                               |
+| `-g, --graphiti-home <value>`      | Application-owned Graphiti runtime directory. (env: GRAPHITI_HOME)                                                                                  |
+| `-m, --model-group <value>`        | Optional catalog-owned chat model group used when selecting a default model. (choices: "frontier", "advanced", "fast", "economy", env: MODEL_GROUP) |
+| `-t, --temperature <value>`        | Sampling temperature forwarded to the Graphiti LLM client. (default: 1, env: TEMPERATURE)                                                           |
+| `--structured-output-mode <value>` | Structured-output mode forwarded to Graphiti's OpenAI provider. (default: "json_object", env: LLM_STRUCTURED_OUTPUT_MODE)                           |
+| `--startup-timeout-ms <value>`     | Maximum milliseconds allowed for the Graphiti runtime to become ready. (default: 180000, env: GRAPHITI_STARTUP_TIMEOUT_MS)                          |
+| `-l, --listen <value>`             | Graphiti HTTP listener. (default: tcp://127.0.0.1:7272, env: GRAPHITI_LISTEN)                                                                       |
+| `--database-url <value>`           | PostgreSQL URL or Lakebase target. Omit it to use persistent embedded PostgreSQL. (env: LAKEBASE_ENDPOINT)                                          |
+| `--database-schema <value>`        | PostgreSQL schema used for Lakebase graph tables. (default: "dbx_tools_graphiti", env: GRAPHITI_DATABASE_SCHEMA)                                    |
+| `--postgres-role <value>`          | PostgreSQL role assumed after authentication. (env: POSTGRES_ROLE)                                                                                  |
 
 #### Commands
 
@@ -1569,7 +1572,7 @@ dbx graphiti service install [options]
 | `--profile <value>`                | Databricks profile used for model discovery and authentication. (env: DATABRICKS_CONFIG_PROFILE)                                                                                            |
 | `-b, --bearer <value>`             | Optional bearer token required by every Graphiti HTTP endpoint. (env: GRAPHITI_TOKEN)                                                                                                       |
 | `-g, --graphiti-home <value>`      | Application-owned Graphiti runtime directory. (env: GRAPHITI_HOME)                                                                                                                          |
-| `-m, --model-class <value>`        | Optional chat capability class used when selecting a default model. (choices: "chat-thinking", "chat-balanced", "chat-fast", default: "chat-fast", env: MODEL_CLASS)                        |
+| `-m, --model-group <value>`        | Optional catalog-owned chat model group used when selecting a default model. (choices: "frontier", "advanced", "fast", "economy", env: MODEL_GROUP)                                         |
 | `-t, --temperature <value>`        | Sampling temperature forwarded to the Graphiti LLM client. (default: 1, env: TEMPERATURE)                                                                                                   |
 | `--structured-output-mode <value>` | Structured-output mode forwarded to Graphiti's OpenAI provider. (default: "json_object", env: LLM_STRUCTURED_OUTPUT_MODE)                                                                   |
 | `--startup-timeout-ms <value>`     | Maximum milliseconds allowed for the Graphiti runtime to become ready. (default: 180000, env: GRAPHITI_STARTUP_TIMEOUT_MS)                                                                  |

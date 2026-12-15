@@ -166,7 +166,7 @@ export class MastraPluginClient extends MastraClient {
    * runs on different threads / models can't clobber each other's headers.
    * `threadId` is a conversation id (omit to fall back to the per-session
    * cookie thread); `model` is a concrete endpoint name (fuzzy-matched
-   * server-side) or a model-class slug (`"chat-fast"` / `"chat-thinking"`).
+   * server-side) or a catalog model-group identifier.
    */
   #routingHeaders(routing: {
     threadId?: string;

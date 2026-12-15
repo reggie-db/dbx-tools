@@ -61,6 +61,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/dbx-model-catalog",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/genie",
       "version": "workspace:*",
       "type": "runtime"

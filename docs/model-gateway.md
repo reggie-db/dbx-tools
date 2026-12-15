@@ -30,7 +30,8 @@ authentication, and profile options.
 
 Clients can send an exact Databricks endpoint or model service name. A chat
 request can also omit `model` and let the gateway select a compatible default,
-or send `x-dbx-tools-model-class` to select by capability. The virtual
+or send `x-dbx-tools-model-group` to restrict selection to a catalog-owned
+objective group. The virtual
 `smart-router` model delegates supported chat selection to Databricks Smart
 Router when that capability is available. Embedding requests require an
 explicit model.

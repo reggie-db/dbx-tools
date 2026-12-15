@@ -415,7 +415,6 @@ function chatTarget(id: string): ModelTarget {
     endpoint: {
       name: id,
       task: "llm/v1/chat",
-      class: "chat-balanced",
       modelSource: "foundation",
     },
     capabilities: {

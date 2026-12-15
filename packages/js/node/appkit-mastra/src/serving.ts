@@ -1,8 +1,8 @@
 /**
  * Mastra-specific glue over the generic `@dbx-tools/model` toolkit.
  *
- * The live `/serving-endpoints` catalogue access, fuzzy name
- * resolution, and class/fallback selection all live in
+ * The live `/serving-endpoints` catalog access, fuzzy name
+ * resolution, and group/fallback selection all live in
  * `@dbx-tools/model`; this module only adds what is specific to the
  * Mastra plugin: pulling a per-request model override off an HTTP
  * request (header / query / body) and projecting the plugin config

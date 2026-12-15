@@ -2,6 +2,7 @@
 
 import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
 import { createModelClient, modelServiceName, unifiedResponsesBaseUrl } from "@dbx-tools/model";
+import type { SelectionFeed } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin } from "@opencode/plugin";
 
@@ -10,13 +11,18 @@ import {
   resolveDatabricksProviderConfig,
   workspaceApiUrl,
 } from "./config.ts";
-import { aiDecideReady, registerLiveDatabricksRoutingModels } from "./live-models.ts";
+import { aiDecideReady, registerLiveDatabricksRoutingCatalog } from "./live-models.ts";
 import {
   DATABRICKS_PROVIDER_PREFIX,
   databricksProviderModels,
   type DatabricksProviderModel,
 } from "./registry.ts";
-import { codeSelector, selectorModels } from "./selectors.ts";
+import {
+  codeSelectors,
+  eligibleModelGroupDefinitions,
+  isCodeSelectorModel,
+  selectorModels,
+} from "./selectors.ts";
 import { validateResponsesRequest } from "./transport.ts";
 
 interface ProviderRuntime {
@@ -24,6 +30,7 @@ interface ProviderRuntime {
   readonly baseUrl: string;
   readonly endpoints: readonly ServingEndpointSummary[];
   readonly modelPrefix: string;
+  readonly selection: SelectionFeed;
   models: readonly DatabricksProviderModel[];
 }
 
@@ -36,7 +43,7 @@ const databricksModelProviderPlugin = Plugin.define({
     const prefixes = profileModelPrefixes(profiles);
     const runtimes: ProviderRuntime[] = [];
     const discoveredModels = new Set<string>();
-    const liveModels = registerLiveDatabricksRoutingModels(ctx.location);
+    const liveCatalog = registerLiveDatabricksRoutingCatalog(ctx.location);
     const clients: Array<{ close(): Promise<void> }> = [];
     const registrations: Array<{ dispose(): Promise<void> }> = [];
 
@@ -59,7 +66,8 @@ const databricksModelProviderPlugin = Plugin.define({
         });
         const client = await createModelClient({ authClient: auth });
         clients.push(client);
-        const endpoints = (await client.listModels()).filter((endpoint) =>
+        const [listed, selection] = await Promise.all([client.listModels(), client.selection()]);
+        const endpoints = listed.filter((endpoint) =>
           config.allowedModels
             ? config.allowedModels.includes(endpoint.name) ||
               Boolean(
@@ -77,6 +85,7 @@ const databricksModelProviderPlugin = Plugin.define({
           baseUrl,
           endpoints,
           modelPrefix,
+          selection,
           models: [],
         });
       }
@@ -87,8 +96,15 @@ const databricksModelProviderPlugin = Plugin.define({
           if (!native) {
             throw new Error("OpenCode did not provide its Databricks provider template.");
           }
+          const allDefinitions = [
+            ...new Map(
+              runtimes
+                .flatMap(({ selection }) => selection.selection?.definitions ?? [])
+                .map((definition) => [definition.id, definition]),
+            ).values(),
+          ];
           const existing = [...native.models.values()]
-            .filter(({ id }) => !codeSelector(id))
+            .filter((model) => !isCodeSelectorModel(model, allDefinitions))
             .map((model) => {
               // The native catalog owns both modelID and optional mode body fields.
               // Derive its upstream service from modelID, not the public picker ID.
@@ -110,11 +126,18 @@ const databricksModelProviderPlugin = Plugin.define({
           const additions = runtimes.flatMap(({ models }) =>
             models.map(({ info }) => info).filter(({ id }) => !reserved.has(id)),
           );
-          liveModels.replace(
-            runtimes.flatMap(({ models }) =>
-              models.map(({ endpoint, info }) => [info.id, endpoint] as const),
-            ),
+          const modelEntries = runtimes.flatMap(({ models }) =>
+            models.map(({ endpoint, info }) => [info.id, endpoint] as const),
           );
+          const definitions = eligibleModelGroupDefinitions(
+            allDefinitions,
+            modelEntries.map(([, endpoint]) => endpoint),
+          );
+          const selectors = codeSelectors(definitions);
+          liveCatalog.replace({
+            models: new Map(modelEntries),
+            definitions,
+          });
           discoveredModels.clear();
           for (const model of additions) discoveredModels.add(model.id);
           if (config.includeSelectors && !aiDecideReady(ctx.location)) {
@@ -128,14 +151,14 @@ const databricksModelProviderPlugin = Plugin.define({
           const real = combined.filter(
             (model) => model.enabled && model.status === "active" && model.capabilities.tools,
           );
-          const selectors =
+          const selectorStubs =
             config.includeSelectors && real.length > 0
-              ? selectorModels(real[0]!, {
+              ? selectorModels(selectors, real[0]!, {
                   context: Math.min(...real.map(({ limit }) => limit.context)),
                   output: Math.min(...real.map(({ limit }) => limit.output)),
                 })
               : [];
-          editor.models.set(DATABRICKS_PROVIDER_PREFIX, [...selectors, ...combined]);
+          editor.models.set(DATABRICKS_PROVIDER_PREFIX, [...selectorStubs, ...combined]);
         }),
       );
       registrations.push(
@@ -189,13 +212,13 @@ const databricksModelProviderPlugin = Plugin.define({
     } catch (error) {
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
       await Promise.allSettled(clients.map(({ close }) => close()));
-      liveModels.dispose();
+      liveCatalog.dispose();
       throw error;
     }
     return async () => {
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
       await Promise.allSettled(clients.map(({ close }) => close()));
-      liveModels.dispose();
+      liveCatalog.dispose();
     };
   },
 });
