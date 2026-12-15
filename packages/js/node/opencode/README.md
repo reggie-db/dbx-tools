@@ -28,10 +28,12 @@ For background-service launches with `--no-standalone`, the launcher restarts
 OpenCode once when the managed plugin installation changes. Later launches with
 the same installation issue OpenCode's supported configuration reload before
 continuing. Installed plugins are referenced through their immutable,
-version-specific Bun cache directories rather than mutable global
-`node_modules` paths. This also lets an externally managed, long-running
-OpenCode server load one consistent provider and AI Decide module graph after a
-dbx-tools upgrade without requiring that server process to restart.
+content-addressed plugin capsule rather than mutable global `node_modules`
+paths. The capsule reconstructs the installed runtime dependency graph from
+immutable Bun cache packages and exact local snapshots when the cache differs.
+This lets an externally managed, long-running OpenCode server load one
+consistent provider and AI Decide module graph after a dbx-tools upgrade
+without requiring that server process to restart.
 
 Repeat `--profile` to publish profile-scoped model IDs.
 

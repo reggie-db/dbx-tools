@@ -134,7 +134,8 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
-            "./test/cache-upgrade.smoke.test.ts"
+            "./test/cache-upgrade.smoke.test.ts",
+            "./test/capsule.smoke.test.ts"
           ]
         }
       ]
