@@ -3,10 +3,10 @@ id: TASK-110
 title: >-
   Fail over OpenCode AI Decide on zero-rate-limit 403s and top-level tool schema
   rejections
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T22:09:40Z'
-updated_date: '2026-12-15T01:25:03Z'
+updated_date: '2026-12-15T01:38:16Z'
 labels:
   - opencode
 dependencies: []
@@ -41,17 +41,17 @@ Subagents spawned under `databricks/auto` failed on their first turn due to two 
 - [x] #2 Genuine authentication and credential failures (such as invalid tokens, missing credentials, or workspace-wide 401/403 permission errors unrelated to per-endpoint rate limits) remain non-retryable and surface directly.
 - [x] #3 Turns carrying tool parameter schemas with top-level `oneOf`, `allOf`, or `anyOf` either normalize into valid object schemas accepted by Claude on Unified Responses or fail over cleanly to a compatible candidate model without aborting the session.
 - [x] #4 Deterministic unit tests in `@dbx-tools/opencode-ai-decide` (and `@dbx-tools/opencode-model-provider` if request/schema handling changes) cover zero-rate-limit 403 failover, genuine 403 auth non-retry, and top-level `anyOf`/`oneOf`/`allOf` tool schema handling.
-- [ ] #5 Managed Databricks selectors and concrete models remain hidden until the AI Decide plugin is ready, then publish together with Auto first.
-- [ ] #6 Managed non-standalone launches restart the supported OpenCode background service after plugin-version changes and explicitly reload unchanged installations before launching.
-- [ ] #7 The exact released and globally installed `dbx opencode --no-standalone -- run --model databricks/auto` path succeeds after upgrading from the previous release.
+- [x] #5 Managed Databricks selectors and concrete models remain hidden until the AI Decide plugin is ready, then publish together with Auto first.
+- [x] #6 Managed non-standalone launches restart the supported OpenCode background service after plugin-version changes and explicitly reload unchanged installations before launching.
+- [x] #7 The exact released and globally installed `dbx opencode --no-standalone -- run --model databricks/auto` path succeeds after upgrading from the previous release.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
+- [x] #1 Acceptance criteria verified with recorded evidence.
 - [x] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
-- [ ] #4 The live v0.11.72 regression is fixed in a new release, installed globally, and re-verified through Paseo/OpenCode.
+- [x] #3 Validation results and remaining acceptance gates recorded.
+- [x] #4 The live v0.11.72 regression is fixed in a new release, installed globally, and re-verified through Paseo/OpenCode.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -90,4 +90,12 @@ Live v0.11.74 evidence: both released plugins fail to load from raw Bun cache pa
 Correction implementation now builds a content-addressed plugin capsule with a complete runtime dependency graph. Matching Bun cache packages are linked into immutable wrappers; same-version cache mismatches are copied exactly from the installed graph. Required peer dependencies are included and optional peers are excluded. A new real-process smoke test imports both current built plugins through the generated capsule. Focused evidence: 7 tests passed across runtime and capsule smoke suites; @dbx-tools/opencode compile and Prettier passed. A temporary capsule built from the actual globally installed v0.11.74 provider and AI Decide graphs imported both plugin entrypoints successfully; the first build completed in about 20 seconds and a cached resolution in about 1.1 seconds.
 
 v0.11.75 root cause: the capsule package directories contained symlinked package.json and lib entries. OpenCode canonicalized those entrypoints back to Bun's cache, bypassing the capsule dependency links, so the plugins were either ignored or loaded without their dependency graph. Capsule format 2 now materializes every package's contents as real files while retaining only relative dependency links inside the complete graph. Added a real OpenCode smoke that loads a generated capsule and verifies databricks/auto is published; focused evidence: 12 unit tests, 3 smoke tests, and @dbx-tools/opencode compile passed. A capsule generated from the globally installed v0.11.75 graph now logs both real plugin entrypoints loading from the capsule with no plugin-load failure.
+
+Final v0.11.76 evidence: the full root validation completed successfully with 2,589 Bun tests passed, 1 skipped, 0 failed; the serial Bun lane passed 82/82; formatting, ESLint, documentation source, README policy, and link checks passed. Release v0.11.76 was created at d3744ab645b32fab6728c2a6c0053db0c9a21d90, pushed to main/tag v0.11.76, published to the configured local npm/Python registries, and GitHub Actions run 49439019817 was started without waiting as requested. `bun add -g @dbx-tools/cli@0.11.76` installed the exact release globally. The managed OpenCode configuration was regenerated for E2-DOGFOOD-DBX-TOOLS-MODEL-GATEWAY and FEVM-REGGIE-PIERCE-AWS-MODEL-GATEWAY. The supported desktop-managed Paseo restart retained supervisor PID 76703 and replaced the worker with PID 96323. `paseo provider models opencode --json` then published `AI Decide - Auto` as `databricks/auto`. The exact global command `dbx opencode --no-standalone ... -- run --model databricks/auto` returned `AUTO_0_11_76_OK` after an availability retry. New real Paseo agent 7a6c5524-fcd8-4b35-bb29-4c59e5e0217c completed on model `databricks/auto`; its timeline contains the exact response `PASEO_AUTO_0_11_76_OK`.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Fixed AI Decide failover for endpoint-specific zero-rate-limit 403s while preserving genuine authentication failures, normalized top-level union tool schemas for Claude-compatible Unified Responses, gated managed model publication on AI Decide readiness, and made managed OpenCode plugins load from materialized immutable capsules so long-lived Paseo servers do not escape into Bun cache paths. Released and globally installed v0.11.76. The exact global OpenCode Auto command and a brand-new Paseo `opencode/databricks/auto` agent both completed successfully after the supported desktop-managed daemon restart.
+<!-- SECTION:FINAL_SUMMARY:END -->
