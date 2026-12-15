@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-14T22:09:40Z'
-updated_date: '2026-12-15T00:28:18Z'
+updated_date: '2026-12-15T01:02:50Z'
 labels:
   - opencode
 dependencies: []
@@ -62,6 +62,8 @@ Subagents spawned under `databricks/auto` failed on their first turn due to two 
 3. Add a real-process smoke test that keeps OpenCode serve alive across a managed plugin path upgrade and verifies `databricks/auto` becomes available without restarting the process.
 4. Validate focused tests and compiles, then reproduce with a brand-new real Paseo Auto agent.
 5. Merge all TASK-110 work into main, run the root release, install the released CLI globally with Bun, and re-verify through Paseo before finalizing the task.
+
+6. Replace raw Bun package-cache references with version-specific self-contained plugin capsules whose dependency trees are resolvable, and add a real OpenCode smoke test that loads the actual packaged plugins rather than a synthetic fixture.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -82,4 +84,8 @@ Installed @dbx-tools/cli@0.11.73 globally with Bun. The managed OpenCode package
 Post-v0.11.73 correction: real Paseo agents `af2781ae-8999-4ed2-81b3-a9dad72be416` and `fdcd8b7e-ab12-4f4d-927e-094e37b7412a` failed immediately with `Model unavailable: databricks/auto`. Paseo owns a long-lived `opencode serve --hostname 127.0.0.1 --port 0` process that predates the global update; the supported background-service restart does not restart it. Its logs showed mixed stale/new Bun modules (`aiDecideReady` and `CODE_PROVIDER_ID` exports missing) after package files changed in place. CLI-only verification used a separately restarted process and was not sufficient. TASK-110 is reopened until a long-lived Paseo-owned server survives plugin upgrades and a newly created Paseo Auto agent succeeds.
 
 Implemented immutable managed plugin references in `@dbx-tools/opencode`. Global installations now resolve the exact installed provider and AI Decide versions through Bun's package cache, verify the cached package contents match the installed packages, and write those version-specific paths to OpenCode config. Workspace development continues to use source paths so OpenCode can watch local files. Added deterministic cache-path/content tests and a real-process smoke test that keeps one `opencode serve` process alive, switches from a v1 plugin path to a v2 path, reloads configuration, and verifies `databricks/auto` appears without a process restart. Focused evidence: 16 targeted tests passed including both smoke suites; @dbx-tools/opencode and @dbx-tools/cli compiles passed; @dbx-tools/opencode 12/12 unit tests and @dbx-tools/cli 125/125 unit tests passed; Prettier, generated ESLint, docs source/readme policy, and 272-page Markdown link validation passed.
+
+Live v0.11.74 evidence: both released plugins fail to load from raw Bun cache paths because @dbx-tools/auth cannot be resolved. The restarted Paseo daemon therefore exposes 83 concrete models but no databricks/auto selector. A new real Paseo Auto agent c9c2fc99-d5b2-4210-848a-0cc98b6d0b6e failed with Model unavailable: databricks/auto.
+
+Correction implementation now builds a content-addressed plugin capsule with a complete runtime dependency graph. Matching Bun cache packages are linked into immutable wrappers; same-version cache mismatches are copied exactly from the installed graph. Required peer dependencies are included and optional peers are excluded. A new real-process smoke test imports both current built plugins through the generated capsule. Focused evidence: 7 tests passed across runtime and capsule smoke suites; @dbx-tools/opencode compile and Prettier passed. A temporary capsule built from the actual globally installed v0.11.74 provider and AI Decide graphs imported both plugin entrypoints successfully; the first build completed in about 20 seconds and a cached resolution in about 1.1 seconds.
 <!-- SECTION:NOTES:END -->

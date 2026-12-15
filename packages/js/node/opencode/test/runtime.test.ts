@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import type { ExecOptions, spawn } from "@dbx-tools/core";
 
@@ -16,69 +17,87 @@ import {
 import { OPENCODE_VERSION } from "../src/version.ts";
 
 describe("managed OpenCode runtime", () => {
-  it("resolves matching version-specific Bun cache paths for installed plugins", async () => {
-    const root = mkdtempSync(join(tmpdir(), "dbx-opencode-cache-"));
+  it("builds a version-specific plugin capsule with resolvable dependencies", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dbx-opencode-capsule-"));
     const installedRoot = join(root, "node_modules", "@dbx-tools");
-    const cacheRoot = join(root, "cache");
+    const cacheDirectory = join(root, "cache");
+    const bunCache = join(root, "bun-cache");
     const installed = {
       [MODEL_PROVIDER_PACKAGE]: join(installedRoot, "opencode-model-provider"),
       [AI_DECIDE_PACKAGE]: join(installedRoot, "opencode-ai-decide"),
     };
-    const cached = {
-      [MODEL_PROVIDER_PACKAGE]: join(cacheRoot, "provider@1"),
-      [AI_DECIDE_PACKAGE]: join(cacheRoot, "decide@1"),
-    };
+    const auth = join(installedRoot, "auth");
+    writePluginPackage(auth, "@dbx-tools/auth", "export const marker = 'dependency';\n");
     for (const name of [MODEL_PROVIDER_PACKAGE, AI_DECIDE_PACKAGE]) {
-      writePluginPackage(installed[name]!, name, "export const source = 'matching';\n");
-      writePluginPackage(cached[name]!, name, "export const source = 'matching';\n");
+      writePluginPackage(
+        installed[name]!,
+        name,
+        "import { marker } from '@dbx-tools/auth'; export const source = marker;\n",
+        { peerDependencies: { "@dbx-tools/auth": "1.0.0" } },
+      );
     }
-    const calls: Array<{ executable: string; args: readonly string[] }> = [];
-    const execute = (async (executable: string, args: readonly string[]) => {
-      calls.push({ executable, args });
-      return calls.length === 1
-        ? { exitCode: 0, stdout: `${cacheRoot}\n`, stderr: "" }
-        : {
-            exitCode: 0,
-            stdout: JSON.stringify(
-              Object.fromEntries(
-                Object.entries(cached).map(([name, path]) => [name, join(path, "package.json")]),
-              ),
-            ),
-            stderr: "",
-          };
+    for (const name of [MODEL_PROVIDER_PACKAGE, AI_DECIDE_PACKAGE]) {
+      writePluginPackage(
+        cachedPackage(bunCache, name),
+        name,
+        "import { marker } from '@dbx-tools/auth'; export const source = marker;\n",
+        { peerDependencies: { "@dbx-tools/auth": "1.0.0" } },
+      );
+    }
+    writePluginPackage(
+      cachedPackage(bunCache, "@dbx-tools/auth"),
+      "@dbx-tools/auth",
+      "export const marker = 'stale-cache';\n",
+    );
+    const calls: string[][] = [];
+    const execute = (async (_executable: string, args: readonly string[]) => {
+      calls.push([...args]);
+      return { exitCode: 0, stdout: `${bunCache}\n`, stderr: "" };
     }) as unknown as typeof spawn;
 
+    const references = await resolveOpenCodePluginReferences({
+      bun: "/usr/bin/bun",
+      cacheDirectory,
+      execute,
+      installedPackage: (name) => installed[name]!,
+    });
+    assert.ok(references.modelProvider.startsWith(cacheDirectory));
+    assert.ok(references.aiDecide.startsWith(cacheDirectory));
+    assert.notEqual(references.modelProvider, installed[MODEL_PROVIDER_PACKAGE]);
+    assert.notEqual(references.aiDecide, installed[AI_DECIDE_PACKAGE]);
+    const providerModule = await import(
+      pathToFileURL(join(references.modelProvider, "lib", "src", "plugin.js")).href
+    );
+    const decideModule = await import(
+      pathToFileURL(join(references.aiDecide, "lib", "src", "plugin.js")).href
+    );
+    assert.equal(providerModule.source, "dependency");
+    assert.equal(decideModule.source, "dependency");
     assert.deepEqual(
       await resolveOpenCodePluginReferences({
         bun: "/usr/bin/bun",
+        cacheDirectory,
         execute,
         installedPackage: (name) => installed[name]!,
       }),
-      {
-        modelProvider: realpathSync(cached[MODEL_PROVIDER_PACKAGE]),
-        aiDecide: realpathSync(cached[AI_DECIDE_PACKAGE]),
-      },
+      references,
     );
-    assert.deepEqual(calls[0], {
-      executable: "/usr/bin/bun",
-      args: ["pm", "cache"],
-    });
-    assert.equal(calls[1]?.executable, "/usr/bin/bun");
-    assert.equal(calls[1]?.args[0], "-e");
-    assert.match(calls[1]?.args[1] ?? "", /Bun\.resolveSync/);
-    assert.equal(calls[1]?.args[2], cacheRoot);
+    assert.deepEqual(calls, [["pm", "cache"]]);
 
+    rmSync(join(references.aiDecide, "lib"));
+    mkdirSync(join(references.aiDecide, "lib", "src"), { recursive: true });
     writeFileSync(
-      join(cached[AI_DECIDE_PACKAGE], "lib", "src", "plugin.js"),
+      join(references.aiDecide, "lib", "src", "plugin.js"),
       "export const source = 'different';\n",
     );
     await assert.rejects(
       resolveOpenCodePluginReferences({
         bun: "/usr/bin/bun",
+        cacheDirectory,
         execute,
         installedPackage: (name) => installed[name]!,
       }),
-      /does not match the installed package contents/,
+      /does not match the installed package/,
     );
   });
 
@@ -244,9 +263,37 @@ describe("managed OpenCode runtime", () => {
   });
 });
 
-function writePluginPackage(directory: string, name: string, pluginSource: string): void {
+function cachedPackage(cacheDirectory: string, name: string): string {
+  const [scope, packageName] = name.startsWith("@") ? name.split("/") : ["", name];
+  return join(
+    scope ? join(cacheDirectory, scope) : cacheDirectory,
+    `${packageName}@1.0.0@@test@@@1`,
+  );
+}
+
+function writePluginPackage(
+  directory: string,
+  name: string,
+  pluginSource: string,
+  manifest?: {
+    readonly dependencies?: Readonly<Record<string, string>>;
+    readonly peerDependencies?: Readonly<Record<string, string>>;
+  },
+): void {
   mkdirSync(join(directory, "lib", "src"), { recursive: true });
-  writeFileSync(join(directory, "package.json"), JSON.stringify({ name, version: "1.0.0" }));
+  writeFileSync(
+    join(directory, "package.json"),
+    JSON.stringify({
+      name,
+      version: "1.0.0",
+      type: "module",
+      main: "./lib/src/plugin.js",
+      exports: {
+        ".": "./lib/src/plugin.js",
+      },
+      ...manifest,
+    }),
+  );
   writeFileSync(join(directory, "lib", "index.js"), "export const api = true;\n");
   writeFileSync(join(directory, "lib", "src", "plugin.js"), pluginSource);
 }
