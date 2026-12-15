@@ -88,7 +88,7 @@ export { isOtlpTracingConfigured, configureOtelPropagation, buildObservability }
 export type { BuildObservabilityOptions } from "./src/observability.ts";
 export { MastraPlugin, mastra } from "./src/plugin.ts";
 export { buildResponsesProviderOptionsProcessor, sanitizeResponsesReasoningReplay, stripForeignResponsesState, providerHistoryCompatProcessor, stripStaleChartsProcessor } from "./src/processors.ts";
-export { MASTRA_ORIGIN_KEY, MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./src/request-context.ts";
+export { MASTRA_ORIGIN_KEY, MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY, MASTRA_MCP_RESOLVED_TOOLS_KEY, MASTRA_RESOLVED_CODE_MODE_KEY } from "./src/request-context.ts";
 export { databricksFetch, readResponseText, readResponseJson } from "./src/rest.ts";
 export type { DatabricksFetchInit } from "./src/rest.ts";
 export { clearTrustedRequestContext, requestOrigin, stampRequestContextUser, createRequestContext, isMastraRequestAllowed, attachRoutePatchMiddleware, attachStaleResumeRecovery } from "./src/server.ts";

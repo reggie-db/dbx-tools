@@ -795,7 +795,7 @@ it("updates the actual selected route in place without inventing a requested-mod
       { type: "reasoning", text: "Native **Markdown**\n\n- Preserved", state: "streaming" },
       {
         type: "data-model-route",
-        data: { model: "resolved", selection: "fallback", runId: "run" },
+        data: { model: "resolved", selection: "ai-decide", runId: "run" },
       },
     ],
     [],
@@ -808,10 +808,48 @@ it("updates the actual selected route in place without inventing a requested-mod
   assert.equal(items[1]?.type === "thought" && items[1].text, "Native **Markdown**\n\n- Preserved");
 });
 
+it("shows the selected-model event only for AI Decide and Smart Router routes", () => {
+  const route = (selection: string) =>
+    assistantActivityItems(
+      [
+        { type: "data-model-route", data: { model: "endpoint", selection, runId: "run" } },
+        { type: "reasoning", text: "Plan", state: "done" },
+      ] as UIMessage["parts"],
+      [],
+    ).map((item) => item.type);
+  for (const selection of ["ai-decide", "smart-router"]) {
+    assert.deepEqual(route(selection), ["model", "thought"], selection);
+  }
+  for (const selection of ["explicit", "fuzzy-match", "unmatched", "class", "fallback"]) {
+    assert.deepEqual(route(selection), ["thought"], selection);
+  }
+});
+
+it("renders routed-model labels but omits them for directly selected models", () => {
+  const render = (selection: string) =>
+    renderToStaticMarkup(
+      createElement(AssistantActivity, {
+        items: assistantActivityItems(
+          [
+            { type: "data-model-route", data: { model: "databricks-gpt-5-4", selection } },
+            { type: "reasoning", text: "Plan", state: "done" },
+          ] as UIMessage["parts"],
+          [],
+        ),
+        status: "ready",
+        presentation: "expanded",
+      }),
+    );
+
+  assert.match(render("ai-decide"), /Selected GPT 5\.4/);
+  assert.match(render("smart-router"), /Selected GPT 5\.4/);
+  assert.doesNotMatch(render("explicit"), /Selected GPT 5\.4/);
+});
+
 it("reconciles persisted model-selection status and native route into one event without hiding unrelated setup", () => {
   const route = {
     type: "data-model-route",
-    data: { model: "selected-model", selection: "explicit", runId: "run" },
+    data: { model: "selected-model", selection: "smart-router", runId: "run" },
   };
   const selected = {
     type: AGENT_STATUS_PART_TYPE,
@@ -836,11 +874,19 @@ it("reconciles persisted model-selection status and native route into one event 
       ["model", "status"],
     );
     assert.equal(items[1]?.type === "status" && items[1].data.id, "workspace");
+    // A direct model drops both the route event and its correlated legacy status.
+    const direct = { ...route, data: { ...route.data, selection: "explicit" } };
+    assert.deepEqual(
+      assistantActivityItems([selected, direct, setup] as UIMessage["parts"], []).map(
+        (item) => item.type === "status" && item.data.id,
+      ),
+      ["workspace"],
+    );
   }
   assert.equal(assistantActivityItems([selected] as UIMessage["parts"], [])[0]?.type, "status");
 });
 
-it("ends automatic explicit thinking disclosure when answer text begins", () => {
+it("keeps the latest explicit thinking open after answer text begins until the turn completes", () => {
   const items = assistantActivityItems(
     [
       {
@@ -857,7 +903,49 @@ it("ends automatic explicit thinking disclosure when answer text begins", () => 
     ],
     [],
   );
-  const html = renderToStaticMarkup(createElement(AssistantActivity, { items, status: "running" }));
-  assert.doesNotMatch(html, /Check the source/);
   assert.ok(items[0]?.type === "status" && items[0].answerStarted);
+  const render = (status: "running" | "complete", presentation?: "expanded") =>
+    renderToStaticMarkup(createElement(AssistantActivity, { items, status, presentation }));
+  assert.match(render("running", "expanded"), /Check the source/);
+  assert.doesNotMatch(render("complete", "expanded"), /Check the source/);
+  // A closed parent group is never opened by a child thought.
+  assert.doesNotMatch(render("running"), /Check the source/);
+});
+
+it("keeps the latest reasoning open through reasoning end, tools, and text until a newer block", () => {
+  const first = { type: "reasoning", text: "First block evidence", state: "done" } as const;
+  const tool = {
+    type: AGENT_STATUS_PART_TYPE,
+    data: { id: "lookup", label: "Looking up records", status: "complete" },
+  };
+  const text = { type: "text", text: "Interim note." } as const;
+  const render = (
+    parts: UIMessage["parts"],
+    status: "running" | "complete",
+    expandReasoning?: boolean | "auto",
+  ) =>
+    renderToStaticMarkup(
+      createElement(AssistantActivity, {
+        items: assistantActivityItems(parts, []),
+        status,
+        expandReasoning,
+        presentation: "expanded",
+      }),
+    ).replace(/<[^>]*>/g, "");
+  const live = render([first, tool, text] as UIMessage["parts"], "running");
+  assert.match(live, /First block evidence/);
+  const newer = render(
+    [
+      first,
+      tool,
+      { type: "reasoning", text: "Second block evidence", state: "streaming" },
+    ] as UIMessage["parts"],
+    "running",
+  );
+  assert.doesNotMatch(newer, /First block evidence/);
+  assert.match(newer, /Second block evidence/);
+  assert.doesNotMatch(render([first, tool] as UIMessage["parts"], "complete"), /First block/);
+  // Explicit choices still override automatic disclosure.
+  assert.match(render([first] as UIMessage["parts"], "complete", true), /First block evidence/);
+  assert.doesNotMatch(render([first] as UIMessage["parts"], "running", false), /First block/);
 });
