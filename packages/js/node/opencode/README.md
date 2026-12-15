@@ -21,6 +21,8 @@ dbx opencode --profile MY-PROFILE -- models
 Existing options for each plugin survive later launches, including a plain
 `dbx opencode` invocation. Explicit profile or config-file arguments replace
 only those saved fields; they do not reset routing or model-discovery settings.
+Each upsert replaces prior dbx-tools capsule generations instead of loading
+multiple provider and AI Decide versions together.
 Once configured, bare `opencode` uses the same global plugins without this
 launcher.
 

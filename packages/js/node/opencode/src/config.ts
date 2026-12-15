@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { isRecord } from "@dbx-tools/shared-core";
 import { applyEdits, modify, parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 
@@ -46,10 +46,7 @@ export function upsertOpenCodeConfig(options: UpsertOpenCodeConfigOptions): stri
     [MODEL_PROVIDER_PACKAGE, options.references.modelProvider],
     [AI_DECIDE_PACKAGE, options.references.aiDecide],
   ]) {
-    const previous = existing.filter((entry) => {
-      const nameOrPath = pluginPackage(entry);
-      return nameOrPath?.includes(name) || nameOrPath === reference;
-    });
+    const previous = existing.filter((entry) => pluginUsesPackage(entry, name, reference));
     const pluginOptions = Object.assign(
       {},
       ...previous.map((entry) => (isRecord(entry) && isRecord(entry.options) ? entry.options : {})),
@@ -109,8 +106,33 @@ function ownedPlugin(value: unknown, references: OpenCodePluginReferences): bool
       packageName === references.aiDecide ||
       packageName.includes(MODEL_PROVIDER_PACKAGE) ||
       packageName.includes(AI_DECIDE_PACKAGE) ||
-      packageName.includes("@dbx-tools/code"))
+      packageName.includes("@dbx-tools/code") ||
+      [MODEL_PROVIDER_PACKAGE, AI_DECIDE_PACKAGE, "@dbx-tools/code"].includes(
+        pluginPackageIdentity(packageName) ?? "",
+      ))
   );
+}
+
+function pluginUsesPackage(value: unknown, name: string, reference: string): boolean {
+  const nameOrPath = pluginPackage(value);
+  return (
+    typeof nameOrPath === "string" &&
+    (nameOrPath === reference ||
+      nameOrPath.includes(name) ||
+      pluginPackageIdentity(nameOrPath) === name)
+  );
+}
+
+function pluginPackageIdentity(reference: string): string | undefined {
+  if (!isAbsolute(reference)) return undefined;
+  try {
+    const manifest = JSON.parse(readFileSync(join(reference, "package.json"), "utf8")) as {
+      name?: unknown;
+    };
+    return typeof manifest.name === "string" ? manifest.name : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function pluginPackage(value: unknown): string | undefined {

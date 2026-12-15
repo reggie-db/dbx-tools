@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -119,6 +119,54 @@ describe("global OpenCode config upsert", () => {
       {
         package: references.aiDecide,
         options: { ...decideOptions, profiles: ["NEW"], configFile: "/new/databrickscfg" },
+      },
+    ]);
+  });
+
+  it("replaces stale content-addressed capsule paths and preserves their options", () => {
+    const root = mkdtempSync(join(tmpdir(), "dbx-opencode-stale-capsules-"));
+    const path = join(root, "opencode.json");
+    const oldProvider = join(root, "old", "packages", "provider-hash");
+    const oldDecide = join(root, "old", "packages", "decide-hash");
+    const unrelated = join(root, "other-plugin");
+    for (const [directory, name] of [
+      [oldProvider, MODEL_PROVIDER_PACKAGE],
+      [oldDecide, AI_DECIDE_PACKAGE],
+      [unrelated, "@example/unrelated"],
+    ] as const) {
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ name, version: "1.0.0" }));
+    }
+    writeFileSync(
+      path,
+      JSON.stringify({
+        plugins: [
+          { package: oldProvider, options: { allowedModels: ["configured-model"] } },
+          { package: oldDecide, options: { maxCandidates: 17 } },
+          { package: unrelated, options: { keep: true } },
+        ],
+      }),
+    );
+
+    const references = {
+      modelProvider: join(root, "new", "packages", "provider-hash"),
+      aiDecide: join(root, "new", "packages", "decide-hash"),
+    };
+    upsertOpenCodeConfig({ path, references, profiles: ["PRIMARY"] });
+
+    assert.deepEqual((parse(readFileSync(path, "utf8")) as Record<string, unknown>).plugins, [
+      { package: unrelated, options: { keep: true } },
+      {
+        package: references.modelProvider,
+        options: {
+          allowedModels: ["configured-model"],
+          includeSelectors: true,
+          profiles: ["PRIMARY"],
+        },
+      },
+      {
+        package: references.aiDecide,
+        options: { maxCandidates: 17, profiles: ["PRIMARY"] },
       },
     ]);
   });
