@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-15T17:49:14Z'
-updated_date: '2026-12-15T18:10:27Z'
+updated_date: '2026-12-15T18:20:45Z'
 labels:
   - ai-decide
   - opencode
@@ -49,6 +49,10 @@ A Paseo chat on 0.11.81 sent "take a crack at TASK-2 in backlog" through Auto. A
 
 <!-- SECTION:NOTES:BEGIN -->
 All five subtasks are Done. Projen catalog owner, generated manifests and lockfile use ^0.5.1 / resolved 0.5.1. TASK-2 48/31 replay deterministically selects Advanced/Frontier Opus. Validation: model 112 tests, shared-model 26 tests, opencode-ai-decide 50 tests, downstream gateway 6 tests; source and test TypeScript checks for all three owners; focused ESLint/Prettier, version check, frozen install, lockfile URL policy, Python binding freshness, source-doc check and 280-page generated Markdown link check. Native Host-loaded plugin tool/command registration/execution is covered by deterministic tests; installed-service rollout and paid live inference were not performed. Generated exports and PythonMonkey bundle were refreshed from their owners.
+
+Release validation found a missing explicit external dependency exception for the new opencode-ai-decide catalog test dependency and binding fingerprints stale after the final lockfile refresh. Correcting both. It also exposed unchanged main failures: eight formatting files, duplicate imports in appkit-mastra/genie.ts, error-logging assertions in appkit/lakebase-readiness.ts, and an ambient-profile-dependent opencode-cli assertion. Release stopped before version/tag/publication; no validation waiver applied.
+
+Release-readiness corrections verified: workspace dependency policy suite 6/6 passes; regenerated PythonMonkey fingerprints now pass python-node-bindings:check. Implementation remains Done; publication is blocked separately on the unchanged full-validation failures listed above, pending user direction.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

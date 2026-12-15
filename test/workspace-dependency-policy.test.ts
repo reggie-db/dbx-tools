@@ -115,6 +115,10 @@ const INTERNAL_DEPENDENCY_EXCEPTIONS = new Map<string, string>([
     "The public model catalog is released from the separate dbx-model-catalog repository.",
   ],
   [
+    "@dbx-tools/opencode-ai-decide:devDependencies:@dbx-tools/dbx-model-catalog",
+    "Routing tests consume the public model catalog released from the separate dbx-model-catalog repository.",
+  ],
+  [
     "@dbx-tools/opencode-model-provider:dependencies:@dbx-tools/dbx-model-catalog",
     "The public model catalog is released from the separate dbx-model-catalog repository.",
   ],
