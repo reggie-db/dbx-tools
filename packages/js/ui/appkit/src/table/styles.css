@@ -69,6 +69,7 @@
   height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .dbx-data-table__table,
