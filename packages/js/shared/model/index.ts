@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-model";
-export const PACKAGE_VERSION = "0.11.72";
+export const PACKAGE_VERSION = "0.11.73";
 export * as aIDecide from "./src/ai-decide.ts";
 export * as contracts from "./src/contracts.ts";
 export * as display from "./src/display.ts";
