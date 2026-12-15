@@ -3,10 +3,10 @@ id: TASK-110
 title: >-
   Fail over OpenCode AI Decide on zero-rate-limit 403s and top-level tool schema
   rejections
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T22:09:40Z'
-updated_date: '2026-12-15T01:51:36Z'
+updated_date: '2026-12-15T02:10:38Z'
 labels:
   - opencode
 dependencies: []
@@ -98,10 +98,12 @@ Final v0.11.76 evidence: the full root validation completed successfully with 2,
 Live v0.11.76 follow-up: the new Paseo Auto agent succeeded, but its timeline then showed extra assistant turns responding to the AI Decide selection text. OpenCode 2.4.5 documents session synthetic input as model-readable user input; `resume: false` only delays delivery until the next execution. The existing selection synthetic therefore contaminated later turns despite being intended as a display-only event. Reopened TASK-110 to remove the queued synthetic input while retaining durable selection metadata, then re-release and re-verify a clean single-response Paseo Auto agent.
 
 Post-v0.11.77 live diagnosis found six managed plugin entries in the global OpenCode config: three provider/AI Decide capsule generations. Content-addressed package paths do not contain package names, so the upsert failed to recognize prior capsules and OpenCode loaded v0.11.76 synthetic-input behavior alongside v0.11.77. Updated config ownership detection to read absolute plugin package manifests, prune all prior dbx-tools generations, and preserve their options. Regression tests pass, and applying the new upsert to a temporary copy of the live config reduced six managed entries to the intended current pair.
+
+Corrective v0.11.78 evidence: clean root validation passed with the ignored root .env moved aside and restored by trap, preserving the suite's temporary dotenv coverage. Bun unit lanes passed 2,590 tests with 1 platform skip and 0 failures plus 82/82 serial tests; Python, integration, ESLint, formatting, generated-source, README policy, and documentation checks passed. Release commit e561f58ff created and published v0.11.78; GitHub Actions run 49443673504 was started without waiting. Global Bun installation reports @dbx-tools/cli@0.11.78. The effective OpenCode config now contains exactly two managed capsules: @dbx-tools/opencode-model-provider@0.11.78 and @dbx-tools/opencode-ai-decide@0.11.78. Paseo restarted successfully and publishes AI Decide - Auto as databricks/auto. The exact global Auto probe returned AUTO_0_11_78_OK after availability failover. New Paseo agent dd077e49-bf0d-4837-9324-0b89bdfbdf21 completed idle on databricks/auto with exactly one assistant message, PASEO_AUTO_0_11_78_OK, and no assistant response to selection text. AI Decide records the selection through ctx.session.update metadata, which emits OpenCode's native durable session.metadata.updated event; it does not use synthetic/model-readable input.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Fixed AI Decide failover for endpoint-specific zero-rate-limit 403s while preserving genuine authentication failures, normalized top-level union tool schemas for Claude-compatible Unified Responses, gated managed model publication on AI Decide readiness, and made managed OpenCode plugins load from materialized immutable capsules so long-lived Paseo servers do not escape into Bun cache paths. Released and globally installed v0.11.76. The exact global OpenCode Auto command and a brand-new Paseo `opencode/databricks/auto` agent both completed successfully after the supported desktop-managed daemon restart.
+Fixed AI Decide failover for endpoint-specific zero-rate-limit 403s, preserved genuine authentication failures, normalized Claude-incompatible top-level tool unions, gated managed model publication until AI Decide readiness, and made long-lived OpenCode/Paseo upgrades use complete immutable plugin capsules. The final corrective upgrade removes stale capsule generations by package identity while preserving options, so old synthetic selection behavior cannot load beside the current plugin. Released and globally installed v0.11.78. The effective config contains one provider and one AI Decide plugin, the restarted Paseo catalog exposes databricks/auto, the direct Auto command succeeds, and a new Paseo Auto agent produces exactly one intended response. Model selection is published only as session metadata through OpenCode's native durable session.metadata.updated event, never as model input.
 <!-- SECTION:FINAL_SUMMARY:END -->
