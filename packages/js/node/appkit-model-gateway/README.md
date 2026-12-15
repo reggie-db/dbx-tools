@@ -96,7 +96,7 @@ against a fresh registry read, and applies the selected effort before inference.
 For OpenAI Chat, Anthropic Messages, and OpenAI Responses requests, the gateway
 uses `decodeGatewayRequest()` once to build canonical AI SDK `ModelMessage[]`.
 AI Decide receives a bounded disposable projection of those messages. The
-projection is discarded after selection and never becomes inference input. A
+projection is discarded after selection and never becomes inference input.
 
 A direct selected route continues from the request body. An AI SDK translation
 route reuses the already-decoded messages and translates only when the selected
@@ -107,10 +107,16 @@ AI SDK-native consumers can pass already-decoded messages through the router's
 preferred path for native OpenCode integration.
 
 The optional `x-dbx-tools-ai-decide-objective` request header accepts
-`automatic`, `maximum`, `advanced`, `fast`, or `economy`. The default is
-`automatic`. Responses identify the concrete model through
-`x-dbx-tools-ai-decide-model`, repeat the objective through
-`x-dbx-tools-ai-decide-objective`, and include
+`automatic` or a catalog model group, such as `frontier`, `advanced`, `fast`, or
+`economy`. The default is `automatic`. Auto and group selectors receive all
+available catalog group definitions, including task descriptions and
+`use_cases`. The shared selector restricts group objectives to matching models
+and keeps eligible task guidance within the AI Decide request budget. Custom
+registries may omit the selection feed or its metadata; routing still works
+without that guidance. Only AI Decide inference loads the selection feed.
+
+Responses identify the concrete model through `x-dbx-tools-ai-decide-model`,
+repeat the objective through `x-dbx-tools-ai-decide-objective`, and include
 `x-dbx-tools-ai-decide-confidence` when the service returns confidence.
 
 AI Decide availability is scoped to the active workspace identity and requires

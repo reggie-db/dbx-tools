@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createAuthClient } from "@dbx-tools/auth";
+import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import {
   aiDecideInputBytes,
   createModelClient,
   invokeAiDecide,
   selectWithAiDecide,
   unifiedResponsesBaseUrl,
-  type AiDecideCandidate,
   type AiDecideRequest,
 } from "@dbx-tools/model";
 import {
@@ -17,11 +17,18 @@ import {
   eligibleModelGroupDefinitions,
   profileModelPrefixes,
 } from "@dbx-tools/opencode-model-provider/api";
-import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 
 import { resolveOpenCodeAiDecideConfig } from "../src/config.ts";
 
 const cases = [
+  {
+    id: "cleanup-backlog",
+    prompt: "Clean up the backlog for this repository",
+  },
+  {
+    id: "archive-specified-tasks",
+    prompt: "Archive TASK-1, TASK-2 and TASK-3, which are Done, and verify the board counts",
+  },
   { id: "trivial", prompt: "Reply exactly OK. Do not use tools." },
   {
     id: "routine",
@@ -60,7 +67,7 @@ it(
       "Supply explicit DATABRICKS_PROFILES for this paid smoke test.",
     );
     const prefixes = profileModelPrefixes(config.profiles);
-    const candidates: AiDecideCandidate[] = [];
+    const candidates: Parameters<typeof selectWithAiDecide>[0]["candidates"][number][] = [];
     const definitions: TierDefinition[] = [];
     const auths = await Promise.all(
       config.profiles.map((profile) => createAuthClient({ profile })),
@@ -76,27 +83,28 @@ it(
           unifiedResponsesBaseUrl(auth.host),
           prefixes.get(config.profiles[index]!),
         );
-        candidates.push(
-          ...models.map(({ endpoint, info }): AiDecideCandidate => ({
+        for (const { endpoint, info } of models) {
+          const service = info.modelID ?? endpoint.modelServiceName ?? endpoint.name;
+          if (candidates.some((candidate) => candidate.endpoint.name === service)) continue;
+          candidates.push({
             endpoint: {
               ...endpoint,
-              name: `${info.providerID}/${info.id}`,
-              displayName: info.name,
+              name: service,
+              displayName: endpoint.catalog?.name ?? info.name,
             },
             route: { id: info.package!, description: "Direct Unified Responses transport." },
-          })),
-        );
+          });
+        }
       } finally {
         await client.close();
       }
     }
     assert.ok(candidates.length > 0, "Configured profiles must expose eligible catalog models.");
-    const selectors = codeSelectors(
-      eligibleModelGroupDefinitions(
-        [...new Map(definitions.map((definition) => [definition.id, definition])).values()],
-        candidates.map(({ endpoint }) => endpoint),
-      ),
+    const eligibleDefinitions = eligibleModelGroupDefinitions(
+      [...new Map(definitions.map((definition) => [definition.id, definition])).values()],
+      candidates.map(({ endpoint }) => endpoint),
     );
+    const selectors = codeSelectors(eligibleDefinitions);
     for (const example of cases) {
       for (const selector of selectors) {
         let request: AiDecideRequest | undefined;
@@ -106,7 +114,7 @@ it(
             context: { routingMessages: [{ role: "user", content: example.prompt }] },
             candidates,
             objective: selector.objective,
-            ...(selector.definition ? { modelGroupDefinition: selector.definition } : {}),
+            modelGroupDefinitions: eligibleDefinitions,
             requirements: { requiresTools: true },
             maxCandidates: config.maxCandidates,
             timeoutMs: config.routingTimeoutMs,

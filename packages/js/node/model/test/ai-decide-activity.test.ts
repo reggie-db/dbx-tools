@@ -35,6 +35,25 @@ describe("AiDecideActivityTracker", () => {
     assert.equal(tracker.snapshot("model-b"), undefined);
   });
 
+  it("combines profile copies once while preserving the newest failure timestamps", () => {
+    const tracker = new AiDecideActivityTracker(60_000, () => 10_000);
+    tracker.record("primary/a", 429, 1_000);
+    tracker.record("secondary/a", 503, 3_000);
+    tracker.record("secondary/a", 200, 4_000);
+    const snapshot = tracker.snapshot(["primary/a", "secondary/a", "primary/a", "unknown"]);
+    assert.deepEqual(snapshot, {
+      windowSeconds: 60,
+      calls: 3,
+      failures: 2,
+      httpStatusCounts: { "200": 1, "429": 1, "503": 1 },
+      lastFailureAt: new Date(3_000).toISOString(),
+      lastFailureSecondsAgo: 7,
+      lastRateLimitAt: new Date(1_000).toISOString(),
+      lastRateLimitSecondsAgo: 9,
+    });
+    assert.equal(tracker.snapshot([]), undefined);
+  });
+
   it("rejects malformed model and status observations", () => {
     const tracker = new AiDecideActivityTracker();
     assert.throws(() => tracker.record("", 200), /model identifier/);

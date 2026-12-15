@@ -2,6 +2,7 @@ import { beforeEach, describe, it, mock, spyOn } from "bun:test";
 import assert from "node:assert/strict";
 
 import * as authModule from "@dbx-tools/auth";
+import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import * as modelModule from "@dbx-tools/model";
 import {
   aiDecideReady,
@@ -10,7 +11,6 @@ import {
   registerLiveDatabricksRoutingCatalog,
   selectorModels,
 } from "@dbx-tools/opencode-model-provider/api";
-import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Provider } from "@opencode/plugin";
 import type { Plugin } from "@opencode/plugin";
@@ -99,6 +99,7 @@ describe("OpenCode AI Decide plugin", () => {
     await hooks.get("experimental.model.resolve")!(first as never);
     assert.equal(first.model.providerID, "databricks");
     assert.equal(first.model.id, "primary/databricks-gpt-test");
+    const firstCandidate = selectWithAiDecide.mock.calls[0]![0].candidates[0]!;
     const selectionRecord = {
       kind: "ai-decide.model-selected",
       text: "AI Decide - Auto selected primary/databricks-gpt-test.",
@@ -114,9 +115,9 @@ describe("OpenCode AI Decide plugin", () => {
         name: "primary/databricks-gpt-test",
       },
       observation: {
-        selectedModel: "databricks/primary/databricks-gpt-test",
+        selectedModel: "system.ai.gpt-test",
         objective: "automatic",
-        route: DATABRICKS_RESPONSES_DRIVER,
+        route: firstCandidate.route.id,
         preparationMs: 1,
         routerMs: 1,
       },
@@ -127,15 +128,11 @@ describe("OpenCode AI Decide plugin", () => {
     });
     assert.deepEqual(synthetic, []);
     assert.deepEqual(
-      selectWithAiDecide.mock.calls[0]?.[0].candidates.map(({ endpoint, route }) => [
-        endpoint.name,
-        route.id,
-      ]),
-      [
-        ["databricks/primary/databricks-gpt-test", DATABRICKS_RESPONSES_DRIVER],
-        ["databricks/secondary/databricks-claude-test", DATABRICKS_RESPONSES_DRIVER],
-      ],
+      selectWithAiDecide.mock.calls[0]?.[0].candidates.map(({ endpoint }) => endpoint.name),
+      ["system.ai.gpt-test", "system.ai.claude-test"],
     );
+    assert.ok(firstCandidate.route.id.startsWith(DATABRICKS_RESPONSES_DRIVER));
+    assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].modelGroupDefinitions, DEFINITIONS);
     assert.equal(selectWithAiDecide.mock.calls[0]?.[0].maxCandidates, 30);
     assert.ok(models.some(({ id }) => id === "system.ai.gpt-6-2-sol"));
     assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].candidates[0]?.endpoint.profile, {
@@ -165,7 +162,7 @@ describe("OpenCode AI Decide plugin", () => {
     assert.equal(updates.length, 2);
     assert.deepEqual(
       selectWithAiDecide.mock.calls[1]?.[0].candidates.map(({ endpoint }) => endpoint.name),
-      ["databricks/primary/databricks-gpt-test", "databricks/primary/databricks-gpt-added"],
+      ["system.ai.gpt-test", "system.ai.gpt-added"],
     );
 
     await hooks.get("http.response")!({
@@ -191,9 +188,10 @@ describe("OpenCode AI Decide plugin", () => {
     };
     messages = [user("u4", "Use the configured native transport.")];
     await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
-    assert.equal(
-      selectWithAiDecide.mock.calls[3]?.[0].candidates[0]?.route.id,
-      "configured/native-driver:websocket",
+    assert.ok(
+      selectWithAiDecide.mock.calls[3]?.[0].candidates[0]?.route.id.startsWith(
+        "configured/native-driver:websocket#",
+      ),
     );
     await cleanup?.();
     live.dispose();
@@ -245,31 +243,46 @@ describe("OpenCode AI Decide plugin", () => {
       assert.equal(event.model.id, "databricks-gpt-fast");
       assert.deepEqual(
         selectWithAiDecide.mock.calls[0]?.[0].candidates.map(({ endpoint }) => endpoint.name),
-        ["databricks/databricks-gpt-fast"],
+        ["system.ai.gpt-fast"],
       );
       assert.equal(selectWithAiDecide.mock.calls[0]?.[0].objective, "fast");
-      assert.equal(selectWithAiDecide.mock.calls[0]?.[0].modelGroupDefinition?.id, "fast");
+      assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].modelGroupDefinitions, DEFINITIONS);
     } finally {
       await cleanup?.();
       live.dispose();
     }
   });
 
+  it("distinguishes an empty compatible inventory from temporary cooldown exhaustion", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    const { hooks, cleanup } = await setupPlugin([], () => [user("u1", "Test.")]);
+    try {
+      await assert.rejects(
+        hooks.get("experimental.model.resolve")!(resolveEvent() as never),
+        /No compatible Databricks models are available/,
+      );
+    } finally {
+      await cleanup?.();
+    }
+  });
+
   it("does not mark AI Decide ready when hook setup fails", async () => {
     createAuthClient.mockResolvedValue({} as never);
     await assert.rejects(
-      plugin.setup({
-        location,
-        options: {},
-        provider: {
-          transform: async () => assert.fail("must not publish models before hooks are ready"),
-        },
-        session: {
-          hook: async () => {
-            throw new Error("hook setup failed");
+      Promise.resolve(
+        plugin.setup({
+          location,
+          options: {},
+          provider: {
+            transform: async () => assert.fail("must not publish models before hooks are ready"),
           },
-        },
-      } as unknown as Plugin.Context),
+          session: {
+            hook: async () => {
+              throw new Error("hook setup failed");
+            },
+          },
+        } as unknown as Plugin.Context),
+      ),
       /hook setup failed/,
     );
     assert.equal(aiDecideReady(location), false);
@@ -309,12 +322,27 @@ describe("OpenCode AI Decide plugin", () => {
 
   it("skips failed models on the same turn, honors Retry-After, and stops on exhaustion", async () => {
     createAuthClient.mockResolvedValue({} as never);
-    selectFirstCandidate();
+    selectWithAiDecide.mockImplementation(async (input) => ({
+      endpoint: input.candidates[0]!.endpoint,
+      route: input.candidates[0]!.route,
+      alternatives: input.candidates
+        .slice(1)
+        .map((candidate) => ({ ...candidate, probability: 0.3 })),
+      observation: {
+        selectedModel: input.candidates[0]!.endpoint.name,
+        objective: input.objective ?? "automatic",
+        route: input.candidates[0]!.route.id,
+        preparationMs: 0,
+        routerMs: 0,
+      },
+    }));
     const models = [
       realModel("databricks", "primary/model-a"),
       realModel("databricks", "secondary/model-a"),
       realModel("databricks", "primary/model-b"),
     ];
+    let now = 10_000;
+    const clock = spyOn(Date, "now").mockImplementation(() => now);
     const { hooks, cleanup, updates } = await setupPlugin(models, () => [user("u1", "Test.")], {
       failureCooldownMs: 100,
     });
@@ -330,7 +358,7 @@ describe("OpenCode AI Decide plugin", () => {
             type: "provider.internal",
             status: 500,
             message: "Unavailable.",
-            retryAfterMs: 5000,
+            retryAfterMs: id === "primary/model-a" ? 500 : 5000,
           },
           attempt: 2,
           decision: { retry: true, delay: 3000 },
@@ -338,7 +366,7 @@ describe("OpenCode AI Decide plugin", () => {
         await hooks.get("retry")!(retry as never);
         assert.deepEqual(
           retry.decision,
-          id === "primary/model-b" ? { retry: false } : { retry: true, delay: 0 },
+          id === "primary/model-b" ? { retry: true, delay: 500 } : { retry: true, delay: 0 },
         );
       }
       assert.equal(updates.length, 3);
@@ -346,21 +374,63 @@ describe("OpenCode AI Decide plugin", () => {
         selectWithAiDecide.mock.calls.map(([input]) =>
           input.candidates.map(({ endpoint }) => endpoint.name),
         ),
-        [
-          [
-            "databricks/primary/model-a",
-            "databricks/secondary/model-a",
-            "databricks/primary/model-b",
-          ],
-          ["databricks/secondary/model-a", "databricks/primary/model-b"],
-          ["databricks/primary/model-b"],
-        ],
+        [["system.ai.model-a", "system.ai.model-b"]],
       );
-      await assert.rejects(
-        hooks.get("experimental.model.resolve")!(resolveEvent() as never),
-        /exhausted/,
+      now += 500;
+      const afterWait = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(afterWait as never);
+      assert.equal(afterWait.model.id, "primary/model-a");
+      const exhausted = {
+        sessionID: afterWait.sessionID,
+        model: afterWait.model,
+        error: {
+          type: "provider.internal",
+          status: 500,
+          message: "Unavailable.",
+          retryAfterMs: 5000,
+        },
+        attempt: 5,
+        decision: { retry: true, delay: 3000 },
+      };
+      await hooks.get("retry")!(exhausted as never);
+      assert.deepEqual(exhausted.decision, { retry: false });
+      const nextAttempt = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(nextAttempt as never);
+      const httpRequest = {
+        sessionID: nextAttempt.sessionID,
+        agent: "build",
+        kind: "primary",
+        model: nextAttempt.model,
+        request: new Request("https://workspace.example/api/2.0/serving-endpoints/responses", {
+          method: "POST",
+        }),
+        response: undefined as Response | undefined,
+      };
+      await hooks.get("http.request")!(httpRequest as never);
+      assert.equal(httpRequest.response?.status, 429);
+      assert.equal(httpRequest.response?.headers.get("retry-after"), "5");
+      assert.match(
+        await httpRequest.response!.clone().text(),
+        /All 3 compatible Databricks routes/,
       );
-      assert.equal(selectWithAiDecide.mock.calls.length, 3);
+      await hooks.get("http.response")!({
+        ...httpRequest,
+        response: httpRequest.response!,
+      } as never);
+      const waitRetry = {
+        sessionID: nextAttempt.sessionID,
+        model: nextAttempt.model,
+        error: {
+          type: "provider.rate-limit",
+          status: 429,
+          message: "Databricks model routes are cooling down.",
+        },
+        attempt: 1,
+        decision: { retry: false },
+      };
+      await hooks.get("retry")!(waitRetry as never);
+      assert.deepEqual(waitRetry.decision, { retry: true, delay: 4500 });
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
       // A successful explicit request restores that exact identity for a later turn.
       await hooks.get("http.response")!({
         model: { providerID: "databricks", id: "secondary/model-a" },
@@ -371,6 +441,7 @@ describe("OpenCode AI Decide plugin", () => {
       assert.equal(recovered.model.id, "secondary/model-a");
     } finally {
       await cleanup?.();
+      clock.mockRestore();
     }
   });
 
@@ -446,6 +517,161 @@ describe("OpenCode AI Decide plugin", () => {
     }
   });
 
+  it("falls back to the next highest choice probability when a model's profiles are exhausted, and re-selects when probabilities are missing", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectWithAiDecide.mockImplementation(async (input) => ({
+      endpoint: input.candidates[0]!.endpoint,
+      ...(input.candidates[0]!.endpoint.reasoningEfforts?.includes("high")
+        ? { reasoningEffort: "high" as const }
+        : {}),
+      route: input.candidates[0]!.route,
+      ...(selectWithAiDecide.mock.calls.length === 1
+        ? {
+            alternatives: [
+              { ...input.candidates[2]!, probability: 0.7 },
+              { ...input.candidates[1]!, probability: 0.2 },
+            ],
+          }
+        : {}),
+      observation: {
+        selectedModel: input.candidates[0]!.endpoint.name,
+        objective: "automatic",
+        ...(input.candidates[0]!.endpoint.reasoningEfforts?.includes("high")
+          ? { reasoningEffort: "high" as const }
+          : {}),
+        route: input.candidates[0]!.route.id,
+        confidence: 0.9,
+        preparationMs: 0,
+        routerMs: 0,
+      },
+    }));
+    const models = [
+      {
+        ...realModel("databricks", "primary/model-a"),
+        variants: [{ id: Model.VariantID.make("high"), settings: {} }],
+      },
+      {
+        ...realModel("databricks", "secondary/model-a"),
+        variants: [{ id: Model.VariantID.make("high"), settings: {} }],
+      },
+      realModel("databricks", "primary/model-b"),
+      realModel("databricks", "primary/model-c"),
+    ];
+    let messages = [user("u1", "Test.")];
+    const { hooks, updates, cleanup } = await setupPlugin(models, () => messages, {
+      failureCooldownMs: 100,
+    });
+    try {
+      for (const expected of ["primary/model-a", "secondary/model-a", "primary/model-c"]) {
+        const event = resolveEvent();
+        await hooks.get("experimental.model.resolve")!(event as never);
+        assert.equal(event.model.id, expected);
+        assert.equal(event.model.variant, expected.endsWith("model-a") ? "high" : undefined);
+        if (expected !== "primary/model-c") {
+          await hooks.get("retry")!({
+            sessionID: event.sessionID,
+            model: event.model,
+            error: { type: "provider.rate-limit", status: 429, message: "Rate limited." },
+            decision: { retry: false },
+          } as never);
+        }
+      }
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+      assert.equal(
+        (updates[0]?.metadata as Record<string, { observation: { confidence?: number } }>)[
+          CODE_SELECTION_METADATA_KEY
+        ]?.observation.confidence,
+        0.9,
+      );
+      assert.equal(
+        (updates[2]?.metadata as Record<string, { observation: { confidence?: number } }>)[
+          CODE_SELECTION_METADATA_KEY
+        ]?.observation.confidence,
+        undefined,
+      );
+
+      messages = [user("u2", "No probabilities.")];
+      const next = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(next as never);
+      assert.equal(next.model.id, "primary/model-b");
+      assert.equal(selectWithAiDecide.mock.calls[1]?.[0].context.currentModel, "system.ai.model-c");
+      assert.equal(selectWithAiDecide.mock.calls[1]?.[0].context.currentReasoningEffort, undefined);
+      await hooks.get("retry")!({
+        sessionID: next.sessionID,
+        model: next.model,
+        error: { type: "provider.rate-limit", status: 429, message: "Rate limited." },
+        decision: { retry: false },
+      } as never);
+      const rerun = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(rerun as never);
+      assert.equal(rerun.model.id, "primary/model-c");
+      assert.equal(selectWithAiDecide.mock.calls.length, 3);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("supplies current canonical model and effort and retains the healthy profile across turns", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectWithAiDecide.mockImplementation(async (input) => ({
+      endpoint: input.candidates[0]!.endpoint,
+      route: input.candidates[0]!.route,
+      reasoningEffort: "high",
+      observation: {
+        selectedModel: input.candidates[0]!.endpoint.name,
+        objective: "automatic",
+        reasoningEffort: "high",
+        route: input.candidates[0]!.route.id,
+        preparationMs: 0,
+        routerMs: 0,
+      },
+    }));
+    const models = ["primary/a", "secondary/a"].map((id) => ({
+      ...realModel("databricks", id),
+      variants: [{ id: Model.VariantID.make("high"), settings: {} }],
+    }));
+    let messages = [user("u1", "Start.")];
+    const { hooks, cleanup } = await setupPlugin(models, () => messages);
+    try {
+      const first = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(first as never);
+      await hooks.get("http.response")!({
+        model: first.model,
+        response: new Response("ok"),
+      } as never);
+      messages = [user("u2", "Continue.")];
+      const second = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(second as never);
+      assert.equal(second.model.id, "primary/a");
+      assert.equal(second.model.variant, "high");
+      assert.equal(selectWithAiDecide.mock.calls[1]?.[0].context.currentModel, "system.ai.a");
+      assert.equal(selectWithAiDecide.mock.calls[1]?.[0].context.currentReasoningEffort, "high");
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("keeps profile copies separate when their capabilities or reasoning variants differ", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const { hooks, cleanup } = await setupPlugin(
+      [
+        realModel("databricks", "primary/model-a"),
+        {
+          ...realModel("databricks", "secondary/model-a"),
+          variants: [{ id: Model.VariantID.make("high"), settings: {} }],
+        },
+      ],
+      () => [user("u1", "Test.")],
+    );
+    try {
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      assert.equal(selectWithAiDecide.mock.calls[0]?.[0].candidates.length, 2);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
   it("expires cooldowns on later turns without waiting or excluding another profile", async () => {
     createAuthClient.mockResolvedValue({} as never);
     selectFirstCandidate();
@@ -480,7 +706,11 @@ describe("OpenCode AI Decide plugin", () => {
       now += 1;
       const expired = resolveEvent();
       await hooks.get("experimental.model.resolve")!(expired as never);
-      assert.equal(expired.model.id, "primary/model");
+      assert.equal(expired.model.id, "secondary/model");
+      assert.equal(
+        selectWithAiDecide.mock.calls.at(-1)?.[0].context.currentModel,
+        "system.ai.model",
+      );
     } finally {
       await cleanup?.();
       clock.mockRestore();
@@ -552,7 +782,7 @@ function realModel(providerID: string, id: string): Model.Info {
     ...Model.Info.default(Provider.ID.make(providerID), Model.ID.make(id)),
     providerID: Provider.ID.make(providerID),
     id: Model.ID.make(id),
-    modelID: Model.ID.make(`system.ai.${id.replace("databricks-", "")}`),
+    modelID: Model.ID.make(`system.ai.${id.split("/").at(-1)!.replace("databricks-", "")}`),
     name: id,
     family: (id.includes("gpt") ? "gpt" : "claude") as Model.Family,
     enabled: true,

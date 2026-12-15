@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
+import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import type { AiDecideRequest } from "@dbx-tools/model";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 
@@ -54,6 +55,59 @@ describe("AiDecideRouterService", () => {
     assert.equal(result.endpoint.name, "fast");
     assert.equal(result.observation.objective, "advanced");
   });
+
+  for (const objective of ["automatic", "fast"] as const) {
+    it(`forwards catalog task guidance and use cases for ${objective} selection`, async () => {
+      const definitions: readonly TierDefinition[] = [
+        {
+          id: "fast",
+          kind: "objective",
+          description: "Low-latency tasks with straightforward requirements.",
+          use_cases: ["Answer a short factual question."],
+          rule: "Published speed evidence qualifies this group.",
+        },
+        {
+          id: "frontier",
+          kind: "objective",
+          description: "Tasks requiring the strongest applicable reasoning evidence.",
+          use_cases: ["Review a cross-package security migration."],
+          rule: "Published capability evidence qualifies this group.",
+        },
+      ];
+      const requests: AiDecideRequest[] = [];
+      const service = new AiDecideRouterService((_client, request) => {
+        requests.push(request);
+        return Promise.resolve(responseFor("choice_1"));
+      });
+      try {
+        await service.select(
+          {
+            source: "messages",
+            messages: [{ role: "user", content: "Explain this function." }],
+          },
+          aiDecideCandidates(
+            [endpoint("fast", "fast"), endpoint("thinking", "frontier")],
+            "gateway",
+            "Gateway transport.",
+          ),
+          {} as WorkspaceClient,
+          { objective, modelGroupDefinitions: definitions },
+        );
+
+        assert.equal(requests.length, 1);
+        const request = JSON.stringify(requests[0]);
+        const expected = definitions.filter(
+          (definition) => objective === "automatic" || definition.id === objective,
+        );
+        for (const definition of expected) {
+          assert.ok(request.includes(definition.description));
+          for (const useCase of definition.use_cases ?? []) assert.ok(request.includes(useCase));
+        }
+      } finally {
+        service.dispose();
+      }
+    });
+  }
 
   it("uses protocol decoders only for the disposable projection and preserves source bodies", async () => {
     const observed: string[] = [];
@@ -196,14 +250,21 @@ function endpoint(
       id: name,
       name,
       publisher: "Test",
-      provider: "Databricks",
       description: name,
       type: "chat",
       status: "active",
       aliases: [],
       tasks: ["llm/v1/chat"],
+      use_cases: [],
+      notices: [],
       modalities: { input: ["text"], output: ["text"] },
-      capabilities: { tools: true, structured_output: true },
+      capabilities: {
+        tools: true,
+        structured_output: true,
+        responses: false,
+        apply_patch: false,
+        web_search: false,
+      },
       availability: {},
       price: {},
       average_price: {},

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { WorkspaceClient } from "@databricks/appkit";
+import type { SelectionFeed, TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import {
   CodexModelListResponseSchema,
   OpenAIModelListResponseSchema,
@@ -11,6 +12,7 @@ import {
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
+import { AiDecideRouterService } from "../src/ai-decide.ts";
 import {
   adaptInferenceTemperature,
   gatewayModelSelection,
@@ -566,14 +568,157 @@ describe("ModelGateway chain members missing from discovery", () => {
   });
 });
 
+describe("ModelGateway AI Decide catalog guidance", () => {
+  const definitions: TierDefinition[] = [
+    {
+      id: "fast",
+      kind: "objective",
+      description: "Low-latency tasks with straightforward requirements.",
+      use_cases: ["Answer a short factual question."],
+      rule: "Published speed evidence qualifies this group.",
+    },
+    {
+      id: "frontier",
+      kind: "objective",
+      description: "Tasks requiring the strongest applicable reasoning evidence.",
+      use_cases: ["Review a cross-package security migration."],
+      rule: "Published capability evidence qualifies this group.",
+    },
+  ];
+  const metadata: NonNullable<SelectionFeed["selection"]> = {
+    policy_version: 2,
+    price_aggregation: "arithmetic_mean",
+    cost_comparison_relative_tolerance: 1e-12,
+    reference_input_tokens: 3000,
+    reference_output_tokens: 1000,
+    maximum_speed_age_days: 90,
+  };
+  const cases = [
+    { name: "loads and forwards all definitions for Auto", objective: "automatic", feed: "full" },
+    { name: "forwards all definitions for a group", objective: "fast", feed: "full" },
+    { name: "routes without a selection method", objective: "automatic", feed: "absent" },
+    { name: "routes without selection metadata", objective: "fast", feed: "missing" },
+    { name: "routes with null selection metadata", objective: "automatic", feed: "null" },
+    { name: "routes without group definitions", objective: "fast", feed: "no-definitions" },
+  ] as const;
+
+  for (const { name, objective, feed } of cases) {
+    it(name, async () => {
+      const target = chatTarget();
+      let feedCalls = 0;
+      const registry: ModelRegistry = {
+        async list() {
+          return [target];
+        },
+        async search() {
+          return [target];
+        },
+        async resolve() {
+          return target;
+        },
+        async refresh() {},
+        ...(feed === "absent"
+          ? {}
+          : {
+              async selection(): Promise<SelectionFeed> {
+                feedCalls += 1;
+                return {
+                  schema_version: 18,
+                  updated_at: "2026-12-15T00:00:00Z",
+                  models: {},
+                  ...(feed === "missing"
+                    ? {}
+                    : {
+                        selection:
+                          feed === "null"
+                            ? null
+                            : {
+                                ...metadata,
+                                ...(feed === "full" ? { definitions } : {}),
+                              },
+                      }),
+                };
+              },
+            }),
+      };
+      const selectionOptions: Parameters<AiDecideRouterService["select"]>[3][] = [];
+      const service = new AiDecideRouterService();
+      service.select = async (_input, candidates, _client, options) => {
+        selectionOptions.push(options);
+        assert.equal(candidates.length, 1);
+        const candidate = candidates[0]!;
+        return {
+          ...candidate,
+          observation: {
+            selectedModel: candidate.endpoint.name,
+            objective,
+            route: candidate.route.id,
+            preparationMs: 0,
+            routerMs: 0,
+          },
+        };
+      };
+      const workspace = "https://gateway-guidance.example";
+      const client = {
+        async getHost() {
+          return workspace;
+        },
+        async authenticate() {},
+      } as unknown as WorkspaceClient;
+      const gateway = new ModelGateway(
+        {
+          aiDecideService: service,
+          smartRouter: "false",
+          profiles: [{ client, workspace }],
+        },
+        registry,
+      );
+      const originalFetch = globalThis.fetch;
+      let inferenceCalls = 0;
+      globalThis.fetch = Object.assign(async () => {
+        inferenceCalls += 1;
+        return Response.json({ choices: [] });
+      }, originalFetch);
+      try {
+        const response = await gateway.inference(
+          "openai-chat",
+          { model: "ai-decide", messages: [{ role: "user", content: "Explain this function." }] },
+          new Headers({ "x-dbx-tools-ai-decide-objective": objective }),
+          new AbortController().signal,
+        );
+
+        assert.equal(response.status, 200);
+        assert.equal(inferenceCalls, 1);
+        assert.equal(feedCalls, feed === "absent" ? 0 : 1);
+        assert.equal(selectionOptions.length, 1);
+        assert.equal(selectionOptions[0]?.objective, objective);
+        assert.equal(
+          selectionOptions[0]?.modelGroupDefinitions,
+          feed === "full" ? definitions : undefined,
+        );
+        await response.body?.cancel();
+      } finally {
+        globalThis.fetch = originalFetch;
+        await gateway.close();
+        service.dispose();
+      }
+    });
+  }
+});
+
 describe("ModelGateway inference resolution", () => {
-  it("does not eagerly list the catalogue before resolving a concrete model", async () => {
+  it("does not load the catalog or selection feed before resolving non-AI requests", async () => {
     let lists = 0;
+    let feeds = 0;
     let resolutions = 0;
     const registry: ModelRegistry = {
       async list() {
         lists += 1;
         return [];
+      },
+      async selection() {
+        feeds += 1;
+        throw new Error("non-AI requests must not load selection metadata");
       },
       async search() {
         return [];
@@ -586,19 +731,28 @@ describe("ModelGateway inference resolution", () => {
     };
     const gateway = new ModelGateway({ smartRouter: "false" }, registry);
 
-    await assert.rejects(
-      () =>
-        gateway.inference(
-          "openai-responses",
-          { model: "databricks-gpt-5-6-sol", input: "hello" },
-          new Headers(),
-          new AbortController().signal,
-        ),
-      /stop after resolution/,
-    );
+    for (const request of [
+      { body: { model: "databricks-gpt-5-6-sol", input: "hello" }, headers: new Headers() },
+      { body: { input: "hello" }, headers: new Headers({ "x-dbx-tools-model-group": "fast" }) },
+      { body: { input: "hello" }, headers: new Headers() },
+    ]) {
+      request.headers.set("x-dbx-tools-ai-decide-objective", "fast");
+      await assert.rejects(
+        () =>
+          gateway.inference(
+            "openai-responses",
+            request.body,
+            request.headers,
+            new AbortController().signal,
+          ),
+        /stop after resolution/,
+      );
+    }
 
     assert.equal(lists, 0);
-    assert.equal(resolutions, 1);
+    assert.equal(feeds, 0);
+    assert.equal(resolutions, 3);
+    await gateway.close();
   });
 });
 

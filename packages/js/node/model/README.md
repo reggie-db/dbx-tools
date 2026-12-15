@@ -162,6 +162,7 @@ const selected = await selectWithAiDecide({
       },
     ],
     currentModel: "databricks-gpt-6-1-sol",
+    currentReasoningEffort: "high",
     inputUpperBoundTokens: 12_000,
     expectedOutputTokens: 4_000,
   },
@@ -173,6 +174,7 @@ const selected = await selectWithAiDecide({
     },
   })),
   objective: "advanced",
+  modelGroupDefinitions: selectionFeed.selection?.definitions,
   requirements: { requiresTools: true },
   signal,
 });
@@ -206,28 +208,37 @@ and current-model affinity.
 
 The default ceiling is 24 candidates, configurable through `maxCandidates`.
 The menu is also bounded by 255 model/effort choices and the 32 KiB input
-budget. Compaction trims history, descriptions, excessive evidence, and then
-lowest-priority tail candidates if necessary. It retains all reasoning efforts
-for each remaining model. Candidate descriptions retain available catalog
-pricing and cache rates, dated rankings and latency, capabilities, and separate
-input, output, and context limits. Missing optional metadata remains absent.
+budget. Compaction trims history, descriptions, excessive evidence, group use
+cases and descriptions, and then lowest-priority tail candidates if necessary.
+It retains all reasoning efforts for each remaining model. Candidate
+descriptions retain available catalog pricing and cache rates, dated rankings
+and latency, capabilities, and separate input, output, and context limits.
+Missing optional metadata remains absent.
 
 Callers can attach an `AiDecideRecentActivity` snapshot to a candidate. The
 process-local `AiDecideActivityTracker` keeps minute buckets for a bounded
 five-minute window and reports completed calls, failures, and counts by HTTP
-status. AI Decide uses this temporary evidence to distribute otherwise close
+status. Its snapshot accepts one model identity or a list of profile-scoped
+identities for one canonical model. AI Decide uses this temporary evidence to distribute otherwise close
 choices and avoid recently rate-limited or failing candidates. It does not
 replace capability or correctness requirements and is not durable model
 quality metadata.
 
 The objective is `automatic` or a current catalog `ModelGroup`. Automatic
-routing considers all eligible groups; a group objective restricts candidates
-to exact members and includes the catalog definition as guidance. Each choice
-represents a concrete model, a supported reasoning effort when one is available,
-and a caller-owned route. The result includes the validated combination,
+routing considers all eligible groups and supplies their catalog descriptions
+and `use_cases`; a group objective restricts candidates to exact members and
+includes that group's description, use cases, rule, and fallback rule as
+guidance. Each choice represents a concrete model, a supported reasoning effort
+when one is available, and a caller-owned route. The result includes the
+validated combination, probability-ranked alternative combinations,
 service-reported confidence, an optional service explanation, and separate
 preparation and router timings. Confidence describes support for the service
 assessment and does not measure task success.
+
+Pass the current model and optional `currentReasoningEffort` in the routing
+context when available. The selector prompts AI Decide to retain a sufficient
+current combination for cache reuse and behavioral continuity; task difficulty
+and availability can still justify a switch.
 
 Pass the active request signal to propagate cancellation. The selector also
 applies a bounded timeout to the AI Decide request. Use `validateSelection` when

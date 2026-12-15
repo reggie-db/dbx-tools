@@ -1,10 +1,13 @@
 /** Native OpenCode AI Decide selectors over registered Databricks providers. */
 
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { createAuthClient } from "@dbx-tools/auth";
 import {
   AiDecideActivityTracker,
   selectWithAiDecide,
   type AiDecideCandidate,
+  type AiDecideSelection,
 } from "@dbx-tools/model";
 import {
   CODE_PROVIDER_ID,
@@ -36,16 +39,29 @@ import {
 } from "./routing.ts";
 const PROVIDER_ID = CODE_PROVIDER_ID;
 const AFFINITY_PREFIX = "affinity/";
+const MAX_COOLDOWN_WAITS = 1;
 type RegisteredModel = Awaited<ReturnType<Plugin.Context["model"]["list"]>>["data"][number];
 
 type ModelEligibility = Pick<RegisteredModel, "id" | "providerID" | "enabled" | "status"> & {
   readonly capabilities: Pick<RegisteredModel["capabilities"], "tools">;
 };
 
+interface RoutingCandidate extends AiDecideCandidate {
+  readonly models: readonly RegisteredModel[];
+}
+
+interface RoutingDecision {
+  readonly selection: AiDecideSelection;
+  readonly candidates: readonly RoutingCandidate[];
+}
+
 interface PrimaryAttempt extends Pick<CodeAffinity, "selector" | "turn"> {
   readonly failed: Set<string>;
+  decision?: RoutingDecision;
   model?: string;
   checkpoint?: ReturnType<typeof outputCheckpoint>;
+  waitingForCooldown?: boolean;
+  cooldownWaits: number;
 }
 
 /** Native AI Decide selector plugin. */
@@ -61,8 +77,9 @@ const openCodeAiDecidePlugin = Plugin.define({
     });
     const activity = new AiDecideActivityTracker();
     const registrations: Array<{ dispose(): Promise<void> }> = [];
-    const pending = new Map<string, Promise<CodeAffinity>>();
+    const pending = new Map<string, Promise<RoutingDecision>>();
     const attempts = new Map<string, PrimaryAttempt>();
+    const recoveryRequests = new WeakSet<Response>();
     let providerPackage: string | undefined;
 
     registrations.push(
@@ -94,16 +111,44 @@ const openCodeAiDecidePlugin = Plugin.define({
         }
         let attempt = attempts.get(event.sessionID);
         if (attempt?.turn !== turn || attempt.selector !== selector.id) {
-          attempt = { selector: selector.id, turn, failed: new Set() };
+          attempt = { selector: selector.id, turn, failed: new Set(), cooldownWaits: 0 };
           attempts.set(event.sessionID, attempt);
+        }
+        if (attempt.waitingForCooldown) {
+          attempt.waitingForCooldown = false;
+          for (const model of eligible) {
+            if (activity.retryAfterMs(modelKey(model)) === 0) {
+              attempt.failed.delete(modelKey(model));
+            }
+          }
         }
         const real = eligible.filter(
           (model) =>
             !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
         );
         if (real.length === 0) {
-          attempts.delete(event.sessionID);
-          throw new Error("AI Decide exhausted the currently available Databricks models.");
+          if (eligible.length === 0) {
+            attempts.delete(event.sessionID);
+            throw new Error(
+              `No compatible Databricks models are available for the ${selector.name} selector. Check workspace model access and selector requirements.`,
+            );
+          }
+          const httpModels = eligible.filter((model) => model.settings?.transport !== "websocket");
+          const recovering =
+            httpModels.find((model) => modelKey(model) === affinity?.model) ?? httpModels[0];
+          if (!recovering) {
+            const retrySeconds = Math.ceil(
+              Math.min(...eligible.map((model) => activity.retryAfterMs(modelKey(model)))) / 1000,
+            );
+            throw new Error(
+              `All compatible Databricks WebSocket routes are cooling down. Retry in ${Math.max(1, retrySeconds)} seconds.`,
+            );
+          }
+          attempt.model = modelKey(recovering);
+          attempt.checkpoint = outputCheckpoint(messages);
+          attempt.waitingForCooldown = true;
+          event.model = modelRef(event.model, recovering.providerID, recovering.id);
+          return;
         }
         const available = new Set(real.map(modelKey));
         attempt.checkpoint = outputCheckpoint(messages);
@@ -120,27 +165,54 @@ const openCodeAiDecidePlugin = Plugin.define({
           return;
         }
         const key = `${event.sessionID}/${selector.id}/${config.routingMode === "session" ? "session" : turn}`;
+        const candidates = routingCandidates(real, live?.models, activity, providerPackage);
         let task = pending.get(key);
-        if (!task) {
-          task = selectAffinity(
-            auth,
-            selector,
-            turn,
-            messages,
-            affinity,
-            real,
-            live?.models,
-            activity,
-            config.routingTimeoutMs,
-            config.maxCandidates,
-            providerPackage,
-          );
-          pending.set(key, task);
-        }
         try {
-          const selected = await task;
-          if (!available.has(selected.model)) {
-            throw new Error("AI Decide selected a model outside the current OpenCode registry.");
+          let selected =
+            attempt.decision && attempt.failed.size > 0
+              ? resolveDecision(attempt.decision, candidates, selector, turn, affinity, activity)
+              : undefined;
+          if (!selected) {
+            if (!task) {
+              task = selectDecision(
+                auth,
+                selector,
+                messages,
+                affinity,
+                candidates,
+                live,
+                config.routingTimeoutMs,
+                config.maxCandidates,
+              );
+              pending.set(key, task);
+            }
+            attempt.decision = await task;
+            // Discovery and cooldowns can change while the router is running.
+            const fresh = eligibleDatabricksModels(
+              liveDatabricksRoutingCatalog(ctx.location),
+              (await ctx.model.list()).data,
+              selector.objective,
+            ).filter(
+              (model) =>
+                !attempt.failed.has(modelKey(model)) &&
+                activity.retryAfterMs(modelKey(model)) === 0,
+            );
+            selected = resolveDecision(
+              attempt.decision,
+              routingCandidates(
+                fresh,
+                liveDatabricksRoutingCatalog(ctx.location)?.models,
+                activity,
+                providerPackage,
+              ),
+              selector,
+              turn,
+              affinity,
+              activity,
+            );
+          }
+          if (!selected) {
+            throw new Error("AI Decide selected a stale or unavailable model.");
           }
           attempt.model = selected.model;
           await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, {
@@ -179,9 +251,53 @@ const openCodeAiDecidePlugin = Plugin.define({
       }),
     );
     registrations.push(
+      await ctx.session.hook("http.request", async (event) => {
+        const attempt = attempts.get(event.sessionID);
+        if (
+          event.kind !== "primary" ||
+          !attempt?.waitingForCooldown ||
+          attempt.model !== modelKey(event.model)
+        ) {
+          return;
+        }
+        const live = liveDatabricksRoutingCatalog(ctx.location);
+        const selector = codeSelector(attempt.selector, live?.definitions);
+        const eligible = selector
+          ? eligibleDatabricksModels(live, (await ctx.model.list()).data, selector.objective)
+          : [];
+        const cooldowns = eligible
+          .map((model) => activity.retryAfterMs(modelKey(model)))
+          .filter((ms) => ms > 0);
+        const seconds = Math.max(1, Math.ceil(Math.min(...cooldowns) / 1000));
+        // Never send a cooling route. The retry hook schedules the earliest recovery.
+        const response = new Response(
+          JSON.stringify({
+            error: {
+              message: `All ${eligible.length} compatible Databricks routes are temporarily unavailable.${Number.isFinite(seconds) ? ` Earliest retry is in ${seconds} seconds.` : ""}`,
+              type: "rate_limit_error",
+            },
+          }),
+          {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              ...(Number.isFinite(seconds) ? { "retry-after": String(seconds) } : {}),
+            },
+          },
+        );
+        recoveryRequests.add(response);
+        event.response = response;
+      }),
+    );
+    registrations.push(
       await ctx.session.hook("http.response", async (event) => {
         const live = liveDatabricksRoutingCatalog(ctx.location);
-        if (!isRealDatabricksRef(event.model, live?.definitions)) return;
+        if (
+          !isRealDatabricksRef(event.model, live?.definitions) ||
+          recoveryRequests.has(event.response)
+        ) {
+          return;
+        }
         const key = modelKey(event.model);
         activity.record(key, event.response.status);
         if (isAvailabilityStatus(event.response.status)) {
@@ -201,11 +317,13 @@ const openCodeAiDecidePlugin = Plugin.define({
         ) {
           return;
         }
-        activity.markUnavailable(
-          attempt.model,
-          Math.max(config.failureCooldownMs, event.error.retryAfterMs ?? 0),
-        );
-        attempt.failed.add(attempt.model);
+        if (!attempt.waitingForCooldown) {
+          activity.markUnavailable(
+            attempt.model,
+            Math.max(config.failureCooldownMs, event.error.retryAfterMs ?? 0),
+          );
+          attempt.failed.add(attempt.model);
+        }
         const messages = await ctx.session.context({ sessionID: event.sessionID });
         if (
           routingTurn(messages) !== attempt.turn ||
@@ -216,14 +334,41 @@ const openCodeAiDecidePlugin = Plugin.define({
           return;
         }
         const selector = codeSelector(attempt.selector, live?.definitions);
-        const remaining =
-          selector !== undefined &&
-          eligibleDatabricksModels(live, (await ctx.model.list()).data, selector.objective).some(
-            (model) =>
-              !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
-          );
-        event.decision = remaining ? { retry: true, delay: 0 } : { retry: false };
-        if (!remaining) attempts.delete(event.sessionID);
+        const eligible = selector
+          ? eligibleDatabricksModels(live, (await ctx.model.list()).data, selector.objective)
+          : [];
+        if (attempt.waitingForCooldown) {
+          for (const model of eligible) {
+            if (activity.retryAfterMs(modelKey(model)) === 0) {
+              attempt.failed.delete(modelKey(model));
+            }
+          }
+        }
+        const remaining = eligible.some(
+          (model) =>
+            !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
+        );
+        if (remaining) {
+          for (const model of eligible) {
+            if (activity.retryAfterMs(modelKey(model)) === 0) {
+              attempt.failed.delete(modelKey(model));
+            }
+          }
+          attempt.waitingForCooldown = false;
+          event.decision = { retry: true, delay: 0 };
+          return;
+        }
+        const cooldowns = eligible
+          .map((model) => activity.retryAfterMs(modelKey(model)))
+          .filter((ms) => ms > 0);
+        if (cooldowns.length > 0 && attempt.cooldownWaits < MAX_COOLDOWN_WAITS) {
+          attempt.waitingForCooldown = true;
+          attempt.cooldownWaits += 1;
+          event.decision = { retry: true, delay: Math.min(...cooldowns) };
+          return;
+        }
+        event.decision = { retry: false };
+        attempts.delete(event.sessionID);
       }),
     );
     registrations.push(
@@ -271,55 +416,168 @@ const openCodeAiDecidePlugin = Plugin.define({
 
 export default openCodeAiDecidePlugin;
 
-async function selectAffinity(
+async function selectDecision(
   auth: Awaited<ReturnType<typeof createAuthClient>>,
   selector: CodeSelector,
-  turn: string,
   messages: Parameters<typeof openCodeSessionRoutingMessages>[0],
   affinity: CodeAffinity | undefined,
-  models: readonly RegisteredModel[],
-  live: ReadonlyMap<string, ServingEndpointSummary> | undefined,
-  activity: AiDecideActivityTracker,
+  candidates: readonly RoutingCandidate[],
+  live: LiveDatabricksRoutingCatalog | undefined,
   timeoutMs: number,
   maxCandidates: number,
-  providerPackage: string | undefined,
-): Promise<CodeAffinity> {
-  const candidates = models.map((model): AiDecideCandidate => {
-    const key = modelKey(model);
-    const endpoint = routingEndpoint(model, live?.get(model.id));
-    const recentActivity = activity.snapshot(key);
-    const driver = model.package ?? providerPackage ?? model.providerID;
-    const transport = model.settings?.transport;
-    return {
-      endpoint,
-      route: {
-        id: typeof transport === "string" ? `${driver}:${transport}` : driver,
-        description: `Configured OpenCode transport ${driver}`,
-      },
-      ...(recentActivity ? { recentActivity } : {}),
-    };
-  });
-  const result = await selectWithAiDecide({
+): Promise<RoutingDecision> {
+  const currentModel = candidates.find(
+    ({ endpoint, models }) =>
+      endpoint.name === affinity?.observation?.selectedModel ||
+      models.some((model) => modelKey(model) === affinity?.model),
+  )?.endpoint.name;
+  const selection = await selectWithAiDecide({
     client: auth,
     context: {
       routingMessages: openCodeSessionRoutingMessages(messages),
-      ...(affinity ? { currentModel: affinity.model } : {}),
+      ...(currentModel
+        ? {
+            currentModel,
+            ...(affinity?.reasoningEffort
+              ? { currentReasoningEffort: affinity.reasoningEffort }
+              : {}),
+          }
+        : {}),
     },
-    candidates,
+    candidates: candidates.map(({ models: _models, ...candidate }) => candidate),
     objective: selector.objective,
-    ...(selector.definition ? { modelGroupDefinition: selector.definition } : {}),
+    ...(live ? { modelGroupDefinitions: live.definitions } : {}),
     requirements: { requiresTools: true },
     timeoutMs,
     maxCandidates,
-    validateSelection: ({ endpoint }) => models.some((model) => modelKey(model) === endpoint.name),
+    validateSelection: ({ endpoint, route }) =>
+      candidates.some(
+        (candidate) => candidate.endpoint.name === endpoint.name && candidate.route.id === route.id,
+      ),
   });
+  return { selection, candidates };
+}
+
+/** Collapse equivalent profile copies before the shared shortlist consumes its model budget. */
+function routingCandidates(
+  models: readonly RegisteredModel[],
+  live: ReadonlyMap<string, ServingEndpointSummary> | undefined,
+  activity: AiDecideActivityTracker,
+  providerPackage: string | undefined,
+): RoutingCandidate[] {
+  const candidates: RoutingCandidate[] = [];
+  for (const model of models) {
+    const endpoint = routingEndpoint(model, live?.get(model.id));
+    const driver = model.package ?? providerPackage ?? model.providerID;
+    const transport = model.settings?.transport;
+    const configurationId = createHash("sha256")
+      .update(JSON.stringify({ endpoint, configuration: routingConfiguration(model) }))
+      .digest("hex");
+    const routeTransport = typeof transport === "string" ? `${driver}:${transport}` : driver;
+    const route = {
+      id: `${routeTransport}#${configurationId}`,
+      transport: routeTransport,
+      description: `Configured OpenCode transport ${driver}${typeof transport === "string" ? ` (${transport})` : ""}`,
+    };
+    const existing = candidates.find(
+      (candidate) =>
+        candidate.endpoint.name === endpoint.name &&
+        candidate.route.id === route.id &&
+        equivalentConfiguration(candidate.models[0]!, model) &&
+        isDeepStrictEqual(candidate.endpoint, endpoint),
+    );
+    if (existing) {
+      candidates[candidates.indexOf(existing)] = {
+        ...existing,
+        models: [...existing.models, model],
+      };
+      continue;
+    }
+    candidates.push({ endpoint, route, models: [model] });
+  }
+  return candidates.map((candidate) => {
+    const recentActivity = activity.snapshot(candidate.models.map(modelKey));
+    return {
+      ...candidate,
+      ...(recentActivity ? { recentActivity } : {}),
+    };
+  });
+}
+
+function routingConfiguration(model: RegisteredModel) {
+  const { apiKey: _apiKey, baseURL: _baseURL, ...settings } = model.settings ?? {};
   return {
-    selector: selector.id,
-    turn,
-    model: result.endpoint.name,
-    ...(result.reasoningEffort ? { reasoningEffort: result.reasoningEffort } : {}),
-    observation: result.observation,
+    capabilities: model.capabilities,
+    limit: model.limit,
+    variants: model.variants,
+    body: model.body,
+    headers: model.headers,
+    settings,
   };
+}
+
+function equivalentConfiguration(left: RegisteredModel, right: RegisteredModel): boolean {
+  return isDeepStrictEqual(routingConfiguration(left), routingConfiguration(right));
+}
+
+function resolveDecision(
+  decision: RoutingDecision,
+  candidates: readonly RoutingCandidate[],
+  selector: CodeSelector,
+  turn: string,
+  affinity: CodeAffinity | undefined,
+  activity: AiDecideActivityTracker,
+): CodeAffinity | undefined {
+  for (const choice of [decision.selection, ...(decision.selection.alternatives ?? [])]) {
+    const original = decision.candidates.find(
+      (candidate) =>
+        candidate.endpoint.name === choice.endpoint.name && candidate.route.id === choice.route.id,
+    );
+    const candidate = candidates.find(
+      (candidate) =>
+        candidate.endpoint.name === choice.endpoint.name && candidate.route.id === choice.route.id,
+    );
+    if (!original || !candidate || !isDeepStrictEqual(original.endpoint, candidate.endpoint)) {
+      continue;
+    }
+    const profiles = candidate.models.filter(
+      (model) =>
+        equivalentConfiguration(original.models[0]!, model) &&
+        activity.retryAfterMs(modelKey(model)) === 0 &&
+        (!choice.reasoningEffort || model.variants.some(({ id }) => id === choice.reasoningEffort)),
+    );
+    profiles.sort(
+      (left, right) =>
+        Number(modelKey(right) === affinity?.model) - Number(modelKey(left) === affinity?.model) ||
+        (activity.snapshot(modelKey(left))?.failures ?? 0) -
+          (activity.snapshot(modelKey(right))?.failures ?? 0) ||
+        (activity.snapshot(modelKey(left))?.calls ?? 0) -
+          (activity.snapshot(modelKey(right))?.calls ?? 0),
+    );
+    const model = profiles[0];
+    if (!model) continue;
+    const {
+      confidence,
+      explanation,
+      reasoningEffort: _effort,
+      ...observation
+    } = decision.selection.observation;
+    return {
+      selector: selector.id,
+      turn,
+      model: modelKey(model),
+      ...(choice.reasoningEffort ? { reasoningEffort: choice.reasoningEffort } : {}),
+      observation: {
+        ...observation,
+        selectedModel: choice.endpoint.name,
+        route: choice.route.id,
+        ...(choice.reasoningEffort ? { reasoningEffort: choice.reasoningEffort } : {}),
+        ...(choice === decision.selection && confidence !== undefined ? { confidence } : {}),
+        ...(choice === decision.selection && explanation ? { explanation } : {}),
+      },
+    };
+  }
+  return undefined;
 }
 
 async function publishSelectionMetadata(
@@ -403,8 +661,8 @@ function routingEndpoint(
     undefined;
   return {
     ...(discovered ? structuredClone(discovered) : {}),
-    name: modelKey(model),
-    displayName: model.name,
+    name: model.modelID ?? discovered?.modelServiceName ?? discovered?.name ?? modelKey(model),
+    displayName: discovered?.catalog?.name ?? model.modelID ?? discovered?.name ?? model.name,
     family: model.family ?? discovered?.family,
     task: discovered?.task ?? "llm/v1/chat",
     state: discovered?.state ?? "READY",

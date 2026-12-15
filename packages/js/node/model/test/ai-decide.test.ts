@@ -111,6 +111,7 @@ describe("selectWithAiDecide", () => {
             },
           ],
           currentModel: "databricks-balanced",
+          currentReasoningEffort: "high",
           estimatedInputTokens: 800,
           inputUpperBoundTokens: 1_200,
           expectedOutputTokens: 2_000,
@@ -161,6 +162,16 @@ describe("selectWithAiDecide", () => {
       { role: "user", content: "We need to change the storage layer." },
       { role: "assistant", content: "I will inspect the current owner first." },
     ]);
+    assert.equal(state.current_model, "databricks-balanced");
+    assert.equal(state.current_reasoning_effort, "high");
+    assert.match(
+      request?.questions.selection?.instructions ?? "",
+      /Default to retaining this model and its current supported reasoning effort/,
+    );
+    assert.match(
+      request?.questions.selection?.instructions ?? "",
+      /greater capability or verification/,
+    );
     const offered = state.candidates as Array<{ id: string }>;
     assert.ok(offered.some(({ id }) => id === "databricks-fast"));
     assert.ok(offered.some(({ id }) => id === "databricks-thinking"));
@@ -171,6 +182,61 @@ describe("selectWithAiDecide", () => {
     assert.equal(result.observation.explanation, undefined);
     assert.equal(result.observation.preparationMs, 4);
     assert.equal(result.observation.routerMs, 11);
+  });
+
+  it("retains the service's ranked model and effort choices without conflating confidence", async () => {
+    const candidates = [
+      candidate("first", "advanced", { publisher: "OpenAI", reasoningEfforts: ["low", "high"] }),
+      candidate("second", "fast", { publisher: "Anthropic" }),
+    ];
+    candidates[0]!.endpoint.family = "gpt";
+    candidates[0]!.endpoint.catalog!.family = "gpt";
+    candidates[1]!.endpoint.family = "claude";
+    candidates[1]!.endpoint.catalog!.family = "claude";
+    const selection = await selectWithAiDecide(
+      { client, context: { messages: [{ role: "user", content: "Test" }] }, candidates },
+      {
+        invoke: (_client, request) => {
+          const labels = Object.entries(selectionCriteria(request)).map(
+            ([label, description]) => [label, offeredChoice(request, description)] as const,
+          );
+          const firstHigh = labels.find(
+            ([, choice]) => choice.model === "first" && choice.reasoning_effort === "high",
+          )!;
+          const firstLow = labels.find(
+            ([, choice]) => choice.model === "first" && choice.reasoning_effort === "low",
+          )!;
+          const second = labels.find(([, choice]) => choice.model === "second")!;
+          return Promise.resolve({
+            response: {
+              answers: {
+                selection: {
+                  type: "choice",
+                  choice: firstHigh[0],
+                  confidence: 0.7,
+                  probabilities: { [firstHigh[0]]: 0.5, [firstLow[0]]: 0.1, [second[0]]: 0.4 },
+                },
+              },
+            },
+            metadata: { version: "2.0" },
+          });
+        },
+      },
+    );
+    assert.deepEqual(
+      selection.alternatives?.map(({ endpoint, reasoningEffort, probability }) => [
+        endpoint.name,
+        reasoningEffort,
+        probability,
+      ]),
+      [
+        ["second", undefined, 0.4],
+        ["first", "low", 0.1],
+      ],
+    );
+    assert.equal(selection.observation.confidence, 0.7);
+    selection.alternatives![0]!.endpoint.name = "changed";
+    assert.equal(candidates[1]!.endpoint.name, "second");
   });
 
   it("supplies bounded recent model activity as temporary routing evidence", async () => {
@@ -263,6 +329,43 @@ describe("selectWithAiDecide", () => {
     const state = captured.state[0]?.type === "json" ? captured.state[0].data : undefined;
     assert.ok(state && !Array.isArray(state));
     assert.equal(state.excerpts_truncated, true);
+  });
+
+  it("groups configured route identities by transport when selecting family representatives", async () => {
+    let captured: AiDecideRequest | undefined;
+    const lower = candidate("gpt-low", "advanced");
+    const higher = candidate("gpt-high", "advanced");
+    for (const model of [lower, higher]) {
+      model.endpoint.family = "gpt";
+      model.endpoint.catalog!.family = "gpt";
+      model.endpoint.catalog!.rankings = [];
+      model.endpoint.catalog!.benchmarks = [];
+    }
+    lower.endpoint.profile = { quality: 10, speed: 10, cost: 5 };
+    higher.endpoint.profile = { quality: 90, speed: 90, cost: 1 };
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Check." }] },
+        candidates: [
+          {
+            ...lower,
+            route: { id: "responses#low", description: "Responses", transport: "responses" },
+          },
+          {
+            ...higher,
+            route: { id: "responses#high", description: "Responses", transport: "responses" },
+          },
+        ],
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    assert.deepEqual(candidateIds(captured), ["gpt-high"]);
   });
 
   it("collapses a large family and class before compacting catalog metadata", async () => {
@@ -650,12 +753,162 @@ describe("selectWithAiDecide", () => {
     );
   });
 
+  it("includes only eligible catalog group use cases for Auto without mutating definitions", async () => {
+    let captured: AiDecideRequest | undefined;
+    const definitions: TierDefinition[] = [
+      {
+        id: "advanced",
+        kind: "objective",
+        description: "Discover and verify scope.",
+        rule: "Measured",
+        use_cases: ["Open-ended repository cleanup"],
+      },
+      {
+        id: "fast",
+        kind: "objective",
+        description: "Focused work.",
+        rule: "Latency",
+        use_cases: [],
+      },
+      {
+        id: "economy",
+        kind: "objective",
+        description: "Unrepresented group.",
+        rule: "Cost",
+        use_cases: ["Explicit targets"],
+      },
+    ];
+    const original = structuredClone(definitions);
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Clean up the backlog." }] },
+        candidates: [candidate("advanced-model", "advanced"), candidate("fast-model", "fast")],
+        modelGroupDefinitions: definitions,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    const state = captured?.state[0]?.type === "json" ? captured.state[0].data : undefined;
+    assert.ok(state && !Array.isArray(state));
+    assert.deepEqual(state.model_group_definitions, [
+      {
+        id: "advanced",
+        description: "Discover and verify scope.",
+        use_cases: ["Open-ended repository cleanup"],
+      },
+      { id: "fast", description: "Focused work." },
+    ]);
+    assert.match(captured?.questions.selection?.instructions ?? "", /whole user turn/);
+    (state.model_group_definitions as Array<{ description: string }>)[0]!.description = "changed";
+    assert.deepEqual(definitions, original);
+  });
+
+  it("rejects a supplied list without the requested group", async () => {
+    await assert.rejects(
+      selectWithAiDecide({
+        client,
+        context: { messages: [{ role: "user", content: "Test" }] },
+        candidates: [candidate("fast-model", "fast")],
+        objective: "fast",
+        modelGroupDefinitions: [
+          { id: "advanced", kind: "objective", description: "Advanced", rule: "Quality" },
+        ],
+      }),
+      (error: unknown) => error instanceof AiDecideError && error.status === 400,
+    );
+  });
+
+  it("keeps group definitions while compacting oversized history", async () => {
+    let captured: AiDecideRequest | undefined;
+    const definitions: TierDefinition[] = [
+      {
+        id: "advanced",
+        kind: "objective",
+        description: "Discover scope.",
+        rule: "Quality",
+        use_cases: ["Verify records"],
+      },
+    ];
+    await selectWithAiDecide(
+      {
+        client,
+        context: {
+          messages: Array.from({ length: 20 }, () => ({
+            role: "user" as const,
+            content: "界".repeat(4000),
+          })),
+        },
+        candidates: [candidate("advanced-model", "advanced")],
+        modelGroupDefinitions: definitions,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    assert.ok(captured && aiDecideInputBytes(captured) <= AI_DECIDE_INPUT_BUDGET_BYTES);
+    const state = captured.state[0]?.type === "json" ? captured.state[0].data : undefined;
+    assert.ok(state && !Array.isArray(state));
+    assert.deepEqual(state.model_group_definitions, [
+      { id: "advanced", description: "Discover scope.", use_cases: ["Verify records"] },
+    ]);
+    for (const description of Object.values(selectionCriteria(captured))) {
+      assert.ok(offeredChoice(captured, description).model);
+    }
+  });
+
+  it("drops use cases then descriptions before removing offered models", async () => {
+    const definitions: TierDefinition[] = [
+      {
+        id: "advanced",
+        kind: "objective",
+        description: "D".repeat(16_000),
+        rule: "Quality",
+        use_cases: ["U".repeat(40_000)],
+      },
+    ];
+    const original = structuredClone(definitions);
+    let captured: AiDecideRequest | undefined;
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Check the records." }] },
+        candidates: [candidate("advanced-model", "advanced")],
+        objective: "advanced",
+        modelGroupDefinitions: definitions,
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    assert.ok(captured && aiDecideInputBytes(captured) <= AI_DECIDE_INPUT_BUDGET_BYTES);
+    const state = captured.state[0]?.type === "json" ? captured.state[0].data : undefined;
+    assert.ok(state && !Array.isArray(state));
+    assert.equal(state.catalog_metadata_truncated, true);
+    assert.deepEqual(state.model_group_definitions, [{ id: "advanced" }]);
+    assert.deepEqual(candidateIds(captured), ["advanced-model"]);
+    assert.equal(captured.questions.selection?.instructions.includes("U".repeat(40_000)), false);
+    assert.equal(captured.questions.selection?.instructions.includes("D".repeat(16_000)), false);
+    assert.deepEqual(definitions, original);
+  });
+
   it("restricts a catalog-group objective and includes catalog-owned guidance", async () => {
     let captured: AiDecideRequest | undefined;
     const definition: TierDefinition = {
       id: "fast",
       kind: "objective",
       description: "Quick responses for focused work.",
+      use_cases: ["Precisely specified edits with direct verification."],
       rule: "Use measured catalog latency.",
       fallback_rule: "Use the catalog fallback membership.",
     };
@@ -668,7 +921,16 @@ describe("selectWithAiDecide", () => {
           candidate("system.ai.gpt-fast", "fast"),
         ],
         objective: "fast",
-        modelGroupDefinition: definition,
+        modelGroupDefinitions: [
+          definition,
+          {
+            id: "frontier",
+            kind: "objective",
+            description: "Deep verification.",
+            rule: "Quality",
+            use_cases: ["Critical review"],
+          },
+        ],
       },
       {
         invoke: (_client, request) => {
@@ -679,9 +941,19 @@ describe("selectWithAiDecide", () => {
     );
 
     assert.deepEqual(candidateIds(captured), ["system.ai.gpt-fast"]);
+    const state = captured?.state[0]?.type === "json" ? captured.state[0].data : undefined;
+    assert.ok(state && !Array.isArray(state));
+    assert.deepEqual(
+      (state.model_group_definitions as Array<{ id: string }>).map(({ id }) => id),
+      ["fast", "frontier"],
+    );
     const question = captured?.questions.selection;
     assert.equal(question?.type, "choice");
     assert.match(question?.instructions ?? "", /Quick responses for focused work/);
+    assert.match(
+      question?.instructions ?? "",
+      /Precisely specified edits with direct verification/,
+    );
     assert.match(question?.instructions ?? "", /Use measured catalog latency/);
     assert.match(question?.instructions ?? "", /Use the catalog fallback membership/);
   });

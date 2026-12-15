@@ -43,31 +43,49 @@ Decide limits of 255 model/effort choices and 32 KiB. Byte compaction can reduce
 the menu further. All supported reasoning efforts remain available for each
 retained model.
 
-Auto considers every eligible catalog group. A group-specific selector restricts
+Auto considers every eligible catalog group and includes each group's catalog
+description and non-exhaustive `use_cases`. A group-specific selector restricts
 selection and retries to accessible members of that exact group, and supplies
-the catalog definition as routing guidance.
+that group's description, use cases, rule, and fallback rule as routing
+guidance.
 
-AI Decide receives the current request, the cross-family ladder, model
-capabilities and limits, catalog scores, and recent runtime health. It resolves
-the chosen native provider/model reference before inference. Routing defaults to
-one decision per user turn. Each new decision publishes the structured selection
-record under `dbx-tools.ai-decide.selection` in session metadata. The shared
-payload includes the requested selector, the concrete model, the user-turn ID,
-and the routing observation. Selection records are not published as synthetic
-session input because OpenCode delivers synthetic messages to the model as
-user input, including messages queued with `resume: false`.
+AI Decide receives the current request, canonical Databricks model identities,
+the cross-family ladder, model capabilities and limits, catalog scores, and
+recent runtime health. Equivalent profile-scoped copies share one routing
+candidate so duplicate profiles do not crowd the model menu; copies whose
+capabilities, limits, variants, or transport differ remain distinct. It resolves
+the chosen native provider/model reference before inference.
+
+Routing defaults to one decision per user turn. The decision prompt prefers the
+current model and reasoning effort when they remain sufficient, and the same
+healthy profile is retained to preserve prompt caches. Greater capability needs,
+selector restrictions, or unavailable routes can override that preference.
+
+Each new decision publishes the
+structured selection record under `dbx-tools.ai-decide.selection` in session
+metadata. The shared payload includes the requested selector, the concrete
+model, the user-turn ID, and the routing observation. Selection records are not
+published as synthetic session input because OpenCode delivers synthetic
+messages to the model as user input, including messages queued with
+`resume: false`.
 
 When a model returns an availability failure, automatic routing temporarily
-excludes that exact configured model identity within the running process. Other models and profile-scoped
-copies remain eligible. Native retries rebuild the request for a remaining
-candidate without an added retry delay; an unavailable model cannot retain
-turn or session affinity. The cooldown honors a longer upstream retry hint,
-expires automatically, and clears when a successful explicit request proves
-the model has recovered.
+excludes that exact configured model identity within the running process. Other
+profile-scoped copies of the same model are tried first, followed by the next
+highest-probability choice from the current AI Decide response, without making
+another router call when those ranked alternatives remain eligible. If returned
+probabilities are absent or the choices become stale, the plugin makes a fresh
+decision over currently available candidates. Native retries rebuild the request
+for the remaining candidate without an added retry
+delay; an unavailable model cannot retain turn or session affinity. The
+cooldown honors a longer upstream retry hint, expires automatically, and clears
+when a successful explicit request proves the model has recovered.
 
-Fallback stops when no eligible candidate remains. It also respects the host's
-retry budget: OpenCode 2.4.5 permits at most ten retries per step, even when the
-catalog has more candidates. This plugin does not patch that framework limit.
+When every eligible route is cooling, the plugin lets OpenCode wait once until
+the earliest cooldown expires, then retries without sending requests during the
+cooldown. It still respects OpenCode's hard retry limit; repeated exhaustion
+remains visible as an availability error. When no compatible models are
+registered, the error distinguishes that condition from temporary cooldowns.
 
 It does not switch after the failed attempt has published assistant content
 or tool calls. Genuine authentication, request-validation, content-policy
@@ -100,9 +118,9 @@ opencode run --model databricks/auto "Implement the current task."
 
 ## Repeat the live routing smoke test
 
-From the repository, supply explicit configured profiles to run six prompt
-types through all five selectors. This makes 30 paid AI Decide calls but does
-not run the selected inference models.
+From the repository, supply explicit configured profiles to run eight prompt
+types through every eligible selector. With five selectors this makes 40 paid
+AI Decide calls but does not run the selected inference models.
 
 ```sh
 DATABRICKS_PROFILES='PRIMARY,SECONDARY' \

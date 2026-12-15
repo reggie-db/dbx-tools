@@ -85,11 +85,14 @@ export class AiDecideActivityTracker {
     return Math.max(0, (this.unavailable.get(model) ?? at) - at);
   }
 
-  /** Return current activity, omitting models with no calls in the window. */
-  snapshot(model: string, at = this.now()): AiDecideRecentActivity | undefined {
+  /** Return combined activity for distinct model identities, omitting empty windows. */
+  snapshot(model: string | readonly string[], at = this.now()): AiDecideRecentActivity | undefined {
     this.prune(at);
-    const buckets = this.models.get(model);
-    if (!buckets) return undefined;
+    const identities = new Set(typeof model === "string" ? [model] : model);
+    const buckets = [...identities].flatMap((identity) => [
+      ...(this.models.get(identity)?.values() ?? []),
+    ]);
+    if (buckets.length === 0) return undefined;
     const activity = {
       windowSeconds: Math.ceil(this.windowMs / 1_000),
       calls: 0,
@@ -98,7 +101,7 @@ export class AiDecideActivityTracker {
     };
     let lastFailureAt: number | undefined;
     let lastRateLimitAt: number | undefined;
-    for (const bucket of buckets.values()) {
+    for (const bucket of buckets) {
       activity.calls += bucket.calls;
       activity.failures += bucket.failures;
       for (const [status, count] of Object.entries(bucket.httpStatusCounts)) {

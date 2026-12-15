@@ -4,13 +4,13 @@
  * @module
  */
 
+import { ModelGroupSchema, type ModelGroup } from "@dbx-tools/dbx-model-catalog/browser";
 import {
   AiDecideError,
   modelTemperatureSupportFor,
   type AiDecideCandidate,
   type AiDecideSelection,
 } from "@dbx-tools/model";
-import { ModelGroupSchema, type ModelGroup } from "@dbx-tools/dbx-model-catalog/browser";
 import { gatewayDecode } from "@dbx-tools/model-protocol";
 import { isRecord, log } from "@dbx-tools/shared-core";
 import {
@@ -460,14 +460,8 @@ export class ModelGateway {
               this.preferSystemModels,
             );
       const objective = selection.aiDecide ? aiDecideObjective(headers) : "automatic";
-      const selectionFeed =
-        objective !== "automatic" && this.registry.selection
-          ? await this.registry.selection()
-          : undefined;
-      const modelGroupDefinition =
-        objective !== "automatic"
-          ? selectionFeed?.selection?.definitions?.find((definition) => definition.id === objective)
-          : undefined;
+      const selectionFeed = selection.aiDecide ? await this.registry.selection?.() : undefined;
+      const modelGroupDefinitions = selectionFeed?.selection?.definitions;
       const aiDecide = selection.aiDecide
         ? await this.aiDecide.select(
             {
@@ -481,7 +475,7 @@ export class ModelGateway {
             this.primaryProfile?.client,
             {
               objective,
-              ...(modelGroupDefinition ? { modelGroupDefinition } : {}),
+              ...(modelGroupDefinitions ? { modelGroupDefinitions } : {}),
               requirements: {
                 ...(features.tools ? { requiresTools: true } : {}),
                 ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),

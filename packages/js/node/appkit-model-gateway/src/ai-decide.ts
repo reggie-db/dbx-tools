@@ -5,6 +5,7 @@
  */
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
+import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import {
   DEFAULT_AI_DECIDE_TIMEOUT_MS,
   selectWithAiDecide,
@@ -13,7 +14,6 @@ import {
   type AiDecideRequirements,
   type AiDecideSelection,
 } from "@dbx-tools/model";
-import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import { decodeGatewayRequest } from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";
 import type { AiDecideObjective } from "@dbx-tools/shared-model";
@@ -30,7 +30,7 @@ const logger = log.logger("appkit/model-gateway/ai-decide");
 /** Selection controls accepted by the AppKit AI Decide adapter. */
 export interface AiDecideSelectionOptions {
   readonly objective?: AiDecideObjective;
-  readonly modelGroupDefinition?: TierDefinition;
+  readonly modelGroupDefinitions?: readonly TierDefinition[];
   readonly requirements?: AiDecideRequirements;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
@@ -102,8 +102,8 @@ export class AiDecideRouterService {
           },
           candidates,
           ...(options.objective ? { objective: options.objective } : {}),
-          ...(options.modelGroupDefinition
-            ? { modelGroupDefinition: options.modelGroupDefinition }
+          ...(options.modelGroupDefinitions
+            ? { modelGroupDefinitions: options.modelGroupDefinitions }
             : {}),
           ...(options.requirements ? { requirements: options.requirements } : {}),
           ...(options.signal ? { signal: options.signal } : {}),
