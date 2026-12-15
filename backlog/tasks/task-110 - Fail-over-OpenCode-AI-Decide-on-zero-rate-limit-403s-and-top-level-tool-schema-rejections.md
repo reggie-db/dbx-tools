@@ -3,10 +3,10 @@ id: TASK-110
 title: >-
   Fail over OpenCode AI Decide on zero-rate-limit 403s and top-level tool schema
   rejections
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T22:09:40Z'
-updated_date: '2026-12-14T23:51:14Z'
+updated_date: '2026-12-15T00:07:37Z'
 labels:
   - opencode
 dependencies: []
@@ -53,9 +53,9 @@ Subagents spawned under `databricks/auto` failed on their first turn due to two 
 - [x] #2 Genuine authentication and credential failures (such as invalid tokens, missing credentials, or workspace-wide 401/403 permission errors unrelated to per-endpoint rate limits) remain non-retryable and surface directly.
 - [x] #3 Turns carrying tool parameter schemas with top-level `oneOf`, `allOf`, or `anyOf` either normalize into valid object schemas accepted by Claude on Unified Responses or fail over cleanly to a compatible candidate model without aborting the session.
 - [x] #4 Deterministic unit tests in `@dbx-tools/opencode-ai-decide` (and `@dbx-tools/opencode-model-provider` if request/schema handling changes) cover zero-rate-limit 403 failover, genuine 403 auth non-retry, and top-level `anyOf`/`oneOf`/`allOf` tool schema handling.
-- [ ] #5 Managed Databricks selectors and concrete models remain hidden until the AI Decide plugin is ready, then publish together with Auto first.
-- [ ] #6 Managed non-standalone launches restart the supported OpenCode background service after plugin-version changes and explicitly reload unchanged installations before launching.
-- [ ] #7 The exact released and globally installed `dbx opencode --no-standalone -- run --model databricks/auto` path succeeds after upgrading from the previous release.
+- [x] #5 Managed Databricks selectors and concrete models remain hidden until the AI Decide plugin is ready, then publish together with Auto first.
+- [x] #6 Managed non-standalone launches restart the supported OpenCode background service after plugin-version changes and explicitly reload unchanged installations before launching.
+- [x] #7 The exact released and globally installed `dbx opencode --no-standalone -- run --model databricks/auto` path succeeds after upgrading from the previous release.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -63,7 +63,7 @@ Subagents spawned under `databricks/auto` failed on their first turn due to two 
 - [x] #1 Acceptance criteria verified with recorded evidence.
 - [x] #2 Affected current documentation updated.
 - [x] #3 Validation results and remaining acceptance gates recorded.
-- [ ] #4 The live v0.11.72 regression is fixed in a new release, installed globally, and re-verified through Paseo/OpenCode.
+- [x] #4 The live v0.11.72 regression is fixed in a new release, installed globally, and re-verified through Paseo/OpenCode.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -85,10 +85,16 @@ Released in v0.11.72 at commit 18effcff94bd24286e49d2bb1fc3449707935c3c. GitHub 
 Live regression after v0.11.72: the OpenCode background service retained the pre-release @dbx-tools/opencode-model-provider API module. @dbx-tools/opencode-ai-decide failed to load with `Export named CODE_PROVIDER_ID not found`, and `databricks/auto` was unavailable. `opencode service restart` immediately restored the exact global Auto launch, proving stale background-service module state.
 
 Implemented readiness gating and managed background-service synchronization. The provider now publishes no Databricks models while `includeSelectors` is enabled until AI Decide has installed its routing hooks; it then publishes Auto-first selectors and concrete models together. Non-standalone launches now restart OpenCode once when the managed plugin fingerprint changes and call `opencode reload` on unchanged installs. Validation so far: 48 package tests passed across the three affected packages, 20 focused tests passed after formatting, all three affected TypeScript compiles passed, Prettier passed, generated root ESLint passed before formatting-only changes, and documentation source/readme policy checks passed.
+
+Release and live verification completed for v0.11.73. Commit 2ea583b2f was merged to main in ef859e42f and released from 97ce6fb9d84d7c0e5b8ed7e5fc1868c4bce096b8. GitHub Actions release run 49424866969 succeeded: validation, npm and PyPI publication, docs build, and Pages deployment all passed.
+
+Installed @dbx-tools/cli@0.11.73 globally with Bun. The managed OpenCode package paths and service fingerprint all resolve @dbx-tools/opencode, @dbx-tools/opencode-model-provider, and @dbx-tools/opencode-ai-decide at 0.11.73. The first exact non-standalone Auto launch automatically restarted the stale OpenCode service and returned AUTO_OK after failover. A second unchanged-install launch invoked `opencode reload`, logged `location services reloaded`, loaded both plugins without errors, and returned AUTO_RELOAD_OK. Native `opencode models` lists databricks/auto first. Paseo provider discovery includes `AI Decide - Auto` as databricks/auto alongside the concrete models.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Fixed OpenCode AI Decide failover for Databricks endpoints with a zero rate limit, preserved terminal handling for genuine authentication failures, normalized top-level union tool schemas for Claude-compatible Unified Responses, and made Auto selectors available atomically with provider model discovery so clients do not cache a concrete fallback first. Added deterministic routing, transport, plugin, config, and entrypoint coverage and updated package documentation. Full release validation passed, v0.11.72 published successfully, and @dbx-tools/cli@0.11.72 was installed and verified globally.
+Fixed AI Decide failover for endpoint-specific zero-rate-limit 403s while preserving terminal handling for genuine authentication failures. Normalized top-level union tool schemas for Claude-compatible Unified Responses. Added readiness-gated model publication so Auto and concrete Databricks models become visible together with Auto first, and synchronized managed non-standalone launches with OpenCode service restart/reload behavior.
+
+Validation passed across focused package tests, affected compiles, full repository tests, generated ESLint, formatting, documentation policy, and the v0.11.73 release workflow. @dbx-tools/cli@0.11.73 is installed globally. Both the upgrade/restart path and unchanged/reload path succeeded through the exact `dbx opencode --no-standalone -- run --model databricks/auto` command, and Paseo now discovers databricks/auto.
 <!-- SECTION:FINAL_SUMMARY:END -->
