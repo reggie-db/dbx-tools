@@ -45,8 +45,12 @@ import {
   ValidationError,
 } from "@databricks/appkit";
 import type { WorkspaceClient } from "@databricks/appkit";
-import { STREAMING_TOOL_META_KEY } from "@dbx-tools/appkit";
-import { type PluginContextLike, instance } from "@dbx-tools/appkit";
+import {
+  STREAMING_TOOL_META_KEY,
+  type PluginContextLike,
+  type IdentityMode,
+  instance,
+} from "@dbx-tools/appkit";
 import { createCache } from "@dbx-tools/cache";
 import { genieEventChat, getGenieSpace, genieSampleQuestions } from "@dbx-tools/genie";
 import { log, toError, errorContext, toDescription, toIdentifier } from "@dbx-tools/shared-core";
@@ -60,11 +64,9 @@ import { z } from "zod";
 import { recordActiveTraceAuth, stampGenieToolSpan } from "./_telemetry.ts";
 import type { MastraTools } from "./agents.ts";
 import { chartPlannerRequestSchema, chartToolOutputSchema, prepareChart } from "./chart.ts";
-import { MASTRA_USER_KEY, resolveUserKey } from "./config.ts";
-import { resolveIdentityMode } from "./identity.ts";
-import type { IdentityMode } from "@dbx-tools/appkit";
-import type { MastraPluginConfig, User } from "./config.ts";
+import { MASTRA_USER_KEY, resolveUserKey, type MastraPluginConfig, type User } from "./config.ts";
 import { FOLLOW_UP_NATIVE_QUESTIONS_KEY } from "./follow-up-suggestions.ts";
+import { resolveIdentityMode } from "./identity.ts";
 import { fetchStatementData } from "./statement.ts";
 import { safeWriteProgress } from "./writer.ts";
 
@@ -140,7 +142,9 @@ function requireClient(
     throw AuthenticationError.missingToken("user workspace identity");
   }
   if (identityMode === "service-principal" && auth !== "service-principal") {
-    throw new AuthenticationError("A service-principal workspace identity is required for this Genie tool");
+    throw new AuthenticationError(
+      "A service-principal workspace identity is required for this Genie tool",
+    );
   }
   recordActiveTraceAuth(auth);
   return { client: user.executionContext.client, requestContext };
@@ -745,10 +749,7 @@ function buildGetStatementTool(identityMode: IdentityMode) {
  * signal aborts the second the tool returns. The 1h cache TTL
  * caps abandoned entries.
  */
-function buildPrepareChartTool(opts: {
-  config: MastraPluginConfig;
-  identityMode: IdentityMode;
-}) {
+function buildPrepareChartTool(opts: { config: MastraPluginConfig; identityMode: IdentityMode }) {
   const { config, identityMode } = opts;
   const toolId = "prepare_chart";
   return createTool({

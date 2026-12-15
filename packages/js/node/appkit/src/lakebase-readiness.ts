@@ -30,7 +30,7 @@ import { PostgresClient } from "@databricks/sdk-postgres/v1";
 import { configUtils } from "@dbx-tools/core";
 import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { postgresConnectionOptions } from "@dbx-tools/postgres";
-import { log, toNumber } from "@dbx-tools/shared-core";
+import { log, toError, toNumber } from "@dbx-tools/shared-core";
 
 import { pollDelay, type LakebaseConnection } from "./lakebase-resolver.ts";
 
@@ -226,7 +226,7 @@ export async function waitUntilLakebaseConnectable(
       attempts,
       currentState: lastState?.currentState,
       pendingState: lastState?.pendingState,
-      error: lastError instanceof Error ? lastError.message : String(lastError),
+      error: toError(lastError),
     });
     const delayRemainingMs = deadline - now();
     if (delayRemainingMs <= 0) continue;
@@ -410,7 +410,7 @@ async function refreshState(
     return state ?? previous;
   } catch (error) {
     logger.debug("Lakebase endpoint state lookup failed", {
-      error: error instanceof Error ? error.message : String(error),
+      error: toError(error),
     });
     return previous;
   }

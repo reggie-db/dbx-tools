@@ -42,7 +42,10 @@ describe("Genie Mastra tools", () => {
       spaces: { default: SPACE_ID },
       config: { genieIdentity: "user" },
     }).get_statement as unknown as {
-      execute(input: { statement_id: string }, ctx: { requestContext: RequestContext }): Promise<unknown>;
+      execute(
+        input: { statement_id: string },
+        ctx: { requestContext: RequestContext },
+      ): Promise<unknown>;
     };
     await assert.rejects(
       tool.execute({ statement_id: "statement-1" }, { requestContext: context }),

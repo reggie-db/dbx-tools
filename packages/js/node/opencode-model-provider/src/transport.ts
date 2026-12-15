@@ -110,7 +110,8 @@ function normalizeObjectSchemaComposition(
       .filter((branch) => name in branch.properties)
       .map((branch) => branch.properties[name]);
     const distinct = [...new Map(values.map((value) => [JSON.stringify(value), value])).values()];
-    const value = distinct.length === 1 ? distinct[0] : { [key === "allOf" ? "allOf" : "anyOf"]: distinct };
+    const value =
+      distinct.length === 1 ? distinct[0] : { [key === "allOf" ? "allOf" : "anyOf"]: distinct };
     mergedProperties[name] =
       name in mergedProperties ? { allOf: [mergedProperties[name], value] } : value;
   }

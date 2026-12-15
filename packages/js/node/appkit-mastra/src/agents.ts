@@ -1019,8 +1019,7 @@ function codeModeResolver<TRequestContext extends Record<string, unknown> | unkn
       set: (key: string, value: unknown) => void;
     };
     let pending = requestContext.get(MASTRA_RESOLVED_CODE_MODE_KEY) as
-      | Promise<Awaited<ReturnType<typeof buildCodeMode>>>
-      | undefined;
+      Promise<Awaited<ReturnType<typeof buildCodeMode>>> | undefined;
     if (!pending) {
       pending = withMastraSpan(
         "mastra.agent.resolve_code_mode",

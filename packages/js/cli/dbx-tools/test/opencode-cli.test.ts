@@ -131,16 +131,30 @@ describe("dbx opencode CLI", () => {
     }
   });
 
-  it("preserves cli-args normalization of blank profiles to an absent option", async () => {
+  it("treats blank profiles like absent options, including configured defaults", async () => {
+    const { profile } = databricksEnvironmentNames;
+    const previous = process.env[profile];
     const calls: Array<{ options: unknown }> = [];
-    await buildProgram("dbx opencode", {
-      async run(input) {
-        calls.push(input);
-        return 0;
-      },
-      setExitCode() {},
-    }).parseAsync(["--profile", " ", "--", "models"], { from: "user" });
-    assert.deepEqual(calls[0]?.options, { standalone: true });
+    try {
+      process.env[profile] = "CONFIGURED";
+      for (const args of [
+        ["--profile", " ", "--", "models"],
+        ["--", "models"],
+      ]) {
+        await buildProgram("dbx opencode", {
+          async run(input) {
+            calls.push(input);
+            return 0;
+          },
+          setExitCode() {},
+        }).parseAsync(args, { from: "user" });
+      }
+      assert.deepEqual(calls[0]?.options, calls[1]?.options);
+      assert.deepEqual((calls[0]?.options as { profile?: string[] }).profile, ["CONFIGURED"]);
+    } finally {
+      if (previous === undefined) delete process.env[profile];
+      else process.env[profile] = previous;
+    }
   });
 
   it("forwards unknown native flags and preserves a nonzero exit status", async () => {

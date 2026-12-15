@@ -25,10 +25,7 @@ describe("getAccessTokenPayload", () => {
 
     assert.deepEqual(
       getAccessTokenPayload({
-        "x-forwarded-access-token": [
-          `Bearer header.${first}.sig`,
-          `Bearer header.${second}.sig`,
-        ],
+        "x-forwarded-access-token": [`Bearer header.${first}.sig`, `Bearer header.${second}.sig`],
       }),
       {
         sub: "alice",

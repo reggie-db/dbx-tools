@@ -67,16 +67,11 @@ export class CapabilityProbeCache {
 
   async get(key: string, client: WorkspaceClient, load: () => Promise<boolean>): Promise<boolean> {
     const processKey = await processCacheKey(key, client);
-    const probe = await getOrSet(
-      this.process,
-      processKey,
-      () => this.load(key, client, load),
-      {
-        ttl: this.options.cacheTtlMs,
-        refreshAfterWrite: (value) =>
-          Math.min(this.options.refreshIntervalMs, this.probeTtl(value.enabled)),
-      },
-    );
+    const probe = await getOrSet(this.process, processKey, () => this.load(key, client, load), {
+      ttl: this.options.cacheTtlMs,
+      refreshAfterWrite: (value) =>
+        Math.min(this.options.refreshIntervalMs, this.probeTtl(value.enabled)),
+    });
     return probe?.enabled ?? false;
   }
 
@@ -157,7 +152,6 @@ export class CapabilityProbeCache {
       logger.debug("capability probe cache write failed", { key, error: toError(error) });
     }
   }
-
 }
 
 function appKitCacheManager(): CacheManager | undefined {

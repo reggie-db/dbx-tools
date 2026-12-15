@@ -196,8 +196,7 @@ export function registerMCP(context: PluginContextLike | undefined) {
 
   const resolve = (requestContext: RequestContext): Promise<MastraTools> => {
     let pending = requestContext.get(MASTRA_MCP_RESOLVED_TOOLS_KEY) as
-      | Promise<MastraTools>
-      | undefined;
+      Promise<MastraTools> | undefined;
     if (!pending) {
       pending = resolveUnmemoized(requestContext);
       requestContext.set(MASTRA_MCP_RESOLVED_TOOLS_KEY, pending);
