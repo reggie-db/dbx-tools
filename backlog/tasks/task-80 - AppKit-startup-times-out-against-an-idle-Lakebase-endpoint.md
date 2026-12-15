@@ -4,6 +4,7 @@ title: AppKit startup times out against an idle Lakebase endpoint
 status: In Progress
 assignee: []
 created_date: '2026-12-11T22:47:00Z'
+updated_date: '2026-12-15T02:12:55Z'
 labels: []
 dependencies: []
 documentation:
@@ -21,3 +22,27 @@ Imported existing repository work. The source document was active.
 
 Supporting documents retain the original scope, decisions, evidence, and dates. Acceptance criteria and check states were imported from the recorded checklist. Migration does not constitute a new implementation or verification run.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Add src/lakebase-readiness.ts to @dbx-tools/appkit: a bounded, cancellable readiness wait that probes a real PostgreSQL connection (the only signal that an IDLE endpoint has woken) with per-attempt connect timeout, backoff reusing pollDelay, terminal-state fast-fail, and a hard budget (default 120s, DBX_TOOLS_APPKIT_LAKEBASE_READY_TIMEOUT_MS, 0 disables). Injected deps keep it deterministic for tests.
+
+2. Wire the readiness wait into autoConfigure (after applyLakebaseEnv, before grant provisioning), only when a Lakebase connection with a host was resolved; lazy-import so auto-configure still loads without native AppKit.
+
+3. On budget exhaustion throw an actionable error carrying endpoint resource path, host, last observed current_state/pending_state, the failed phase (PostgreSQL connection after successful TCP/TLS), and guidance; also fast-fail on terminal states (DELETING/DELETED/ARCHIVED/DISABLED).
+
+4. Deterministic node:test coverage with fake probe/state/delay/clock: success-after-failures, budget exhaustion message content, terminal-state fast fail, cancellation, disabled budget.
+
+5. Run focused tests for @dbx-tools/appkit and @dbx-tools/lakebase; append progress notes; commit scoped to appkit.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Investigation confirmed the owning boundary: @dbx-tools/appkit auto-configures process.env before delegating to native @databricks/appkit createApp; native lakebase() setup creates its service-principal pool with @databricks/lakebase default connectionTimeoutMillis=10000 and awaits setup before HTTP listen. @dbx-tools/lakebase owns discovery and credential caching, but does not own native pool lifecycle or retain endpoint state for pool failures. The narrow fix therefore belongs in appkit, not an application-specific retry or lakebase discovery change.
+
+Implemented bounded startup readiness in packages/js/node/appkit/src/lakebase-readiness.ts and invoked it after applyLakebaseEnv, before provisioning/native plugin setup. It probes a one-shot PostgreSQL connection with a 15s per-attempt bound, retries with shared cancellable backoff, enforces a 120s hard budget configurable by DBX_TOOLS_APPKIT_LAKEBASE_READY_TIMEOUT_MS (0 disables), refreshes endpoint state, fails terminal states quickly, and includes endpoint/host/current_state/pending_state/failed phase/actionable guidance. Partial probe pools are closed on cancellation. No application-specific retry was added.
+
+Added deterministic fake-clock/fake-probe tests for recovery, budget diagnostics, terminal state, cancellation, and disable config. Focused appkit tests: 17 pass; appkit package unit: 104 pass plus Vitest 20 pass; appkit compile passes; lakebase client tests: 9 pass. Full repo compile remains blocked by unrelated concurrent appkit-mastra identityMode/genie errors. No live idle Lakebase endpoint was available, so wake-up timing and deployed native lifecycle remain for user verification.
+<!-- SECTION:NOTES:END -->
