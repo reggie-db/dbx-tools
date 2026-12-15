@@ -150,7 +150,7 @@
     "protobufjs",
     "unrs-resolver"
   ],
-  "version": "0.11.78",
+  "version": "0.11.79",
   "private": true,
   "dbxToolsConfig": {
     "packageRoots": [
