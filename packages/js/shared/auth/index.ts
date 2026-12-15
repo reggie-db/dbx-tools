@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-auth";
-export const PACKAGE_VERSION = "0.11.76";
+export const PACKAGE_VERSION = "0.11.77";
 export * as auth from "./src/auth.ts";
 export * as client from "./src/client.ts";
 export * as configSchema from "./src/config-schema.ts";
