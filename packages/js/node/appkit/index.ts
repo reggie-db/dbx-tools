@@ -12,6 +12,7 @@ export * as http from "./src/http.ts";
 export * as identity from "./src/identity.ts";
 export * as interceptor from "./src/interceptor.ts";
 export * as lakebaseCredentials from "./src/lakebase-credentials.ts";
+export * as lakebaseReadiness from "./src/lakebase-readiness.ts";
 export * as lakebaseResolver from "./src/lakebase-resolver.ts";
 export * as migration from "./src/migration.ts";
 export * as openapiTool from "./src/openapi-tool.ts";
@@ -40,6 +41,8 @@ export { createInterceptorContext, LifecycleBridgePlugin, lifecycleBridge } from
 export type { LifecycleEvent, LifecycleHandler, ResolvedAppEnv, InterceptorContext, Interceptor, InterceptorRuntime } from "./src/interceptor.ts";
 export { prepareConnectionEndpoint, createConnectionEndpoint, registerLakebaseCredentials, registerLakebaseCredentialToken } from "./src/lakebase-credentials.ts";
 export type { LakebaseConnectionEndpointOptions, LakebaseConnectionEndpoint } from "./src/lakebase-credentials.ts";
+export { LakebaseReadinessError, lakebaseReadyBudgetMs, waitUntilLakebaseConnectable, defaultLakebaseReadinessDependencies, ensureLakebaseConnectable } from "./src/lakebase-readiness.ts";
+export type { LakebaseEndpointState, LakebaseReadinessDependencies, LakebaseReadinessOptions } from "./src/lakebase-readiness.ts";
 export { captureServicePrincipalPool, parsePort, parseSslMode, nextPollDelay, pollDelay, readLakebaseInputs, resolveLakebaseConnection, applyLakebaseToEnv, applyLakebaseEnv } from "./src/lakebase-resolver.ts";
 export type { LakebaseResolverInputs, LakebaseConnection } from "./src/lakebase-resolver.ts";
 export { isOwnershipMigrationError, handleOwnershipMigrationError } from "./src/migration.ts";

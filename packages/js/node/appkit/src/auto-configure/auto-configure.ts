@@ -112,6 +112,16 @@ async function autoConfigureLakebase(
     },
   });
   logger.info("env updated", { ...redactLakebaseConnection(resolved), user });
+  if (resolved.host) {
+    // Lazy import: the readiness module pulls native AppKit and the Postgres
+    // SDK, which the native-free ./auto-configure entry point must not load.
+    const { ensureLakebaseConnectable } = await import("../lakebase-readiness.ts");
+    await ensureLakebaseConnectable(resolved, user, bundleProfile, signal);
+  } else {
+    logger.debug("autoConfigureLakebase: skip readiness wait (no resolved host)", {
+      ...redactLakebaseConnection(resolved),
+    });
+  }
   if (provisionTargets.length === 0) {
     logger.debug("autoConfigureLakebase: skip provision (mode=env)");
     return resolved;

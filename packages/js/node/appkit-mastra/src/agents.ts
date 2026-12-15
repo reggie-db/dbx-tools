@@ -96,7 +96,11 @@ import {
   providerHistoryCompatProcessor,
   stripStaleChartsProcessor,
 } from "./processors.ts";
-import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "./request-context.ts";
+import {
+  MASTRA_APPLICATION_USER_KEY,
+  MASTRA_ORIGIN_KEY,
+  MASTRA_RESOLVED_CODE_MODE_KEY,
+} from "./request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "./serving.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 import { buildSummarizeTool } from "./summarize.ts";
@@ -1009,19 +1013,33 @@ function codeModeResolver<TRequestContext extends Record<string, unknown> | unkn
   workspace: Workspace | undefined,
 ): CodeModeResolver<TRequestContext> | undefined {
   if (!config) return undefined;
-  return (args, resolvedTools) =>
-    withMastraSpan(
-      "mastra.agent.resolve_code_mode",
-      { "appkit.mastra.agent.id": agentId },
-      async () =>
-        buildCodeMode(
-          agentId,
-          config,
-          resolvedTools ?? (await resolveMastraTools(tools, args)),
-          workspace,
-          args.requestContext,
-        ),
-    );
+  return (args, resolvedTools) => {
+    const requestContext = args.requestContext;
+    let pending = requestContext.get(MASTRA_RESOLVED_CODE_MODE_KEY) as
+      | Promise<Awaited<ReturnType<typeof buildCodeMode>>>
+      | undefined;
+    if (!pending) {
+      pending = withMastraSpan(
+        "mastra.agent.resolve_code_mode",
+        { "appkit.mastra.agent.id": agentId },
+        async () =>
+          buildCodeMode(
+            agentId,
+            config,
+            resolvedTools ?? (await resolveMastraTools(tools, args)),
+            workspace,
+            requestContext,
+          ),
+      );
+      requestContext.set(MASTRA_RESOLVED_CODE_MODE_KEY, pending);
+      void pending.catch(() => {
+        if (requestContext.get(MASTRA_RESOLVED_CODE_MODE_KEY) === pending) {
+          requestContext.set(MASTRA_RESOLVED_CODE_MODE_KEY, undefined);
+        }
+      });
+    }
+    return pending;
+  };
 }
 
 /**

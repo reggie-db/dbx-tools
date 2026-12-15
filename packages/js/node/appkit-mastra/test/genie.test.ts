@@ -32,6 +32,24 @@ describe("Genie Mastra tools", () => {
     assert.match(GENIE_INSTRUCTIONS, /Only that real statement id\s+belongs in `prepare_chart`/);
   });
 
+  it("rejects a stamped service-principal context in user identity mode", async () => {
+    const context = new RequestContext();
+    context.set(MASTRA_USER_KEY, {
+      id: "service",
+      executionContext: { client: {}, serviceUserId: "service" },
+    });
+    const tool = buildGenieTools({
+      spaces: { default: SPACE_ID },
+      config: { genieIdentity: "user" },
+    }).get_statement as unknown as {
+      execute(input: { statement_id: string }, ctx: { requestContext: RequestContext }): Promise<unknown>;
+    };
+    await assert.rejects(
+      tool.execute({ statement_id: "statement-1" }, { requestContext: context }),
+      /Missing user workspace identity/,
+    );
+  });
+
   it("isolates parallel calls while preserving sequential conversation reuse", async () => {
     let releaseReusableCall!: () => void;
     let reusableCallStarted!: () => void;
@@ -80,7 +98,7 @@ describe("Genie Mastra tools", () => {
     const requestContext = new RequestContext();
     requestContext.set(MASTRA_USER_KEY, {
       id: "user-1",
-      executionContext: { client },
+      executionContext: { client, isUserContext: true },
     });
     requestContext.set(CONTEXT_KEY, "reusable-conversation");
 

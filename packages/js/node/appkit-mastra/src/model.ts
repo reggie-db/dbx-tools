@@ -23,6 +23,7 @@
  */
 
 import {
+  AuthenticationError,
   createWorkspaceClient as createNativeWorkspaceClient,
   ServiceContext,
   type WorkspaceClient,
@@ -67,6 +68,7 @@ import { RequestContext } from "@mastra/core/request-context";
 import { z } from "zod";
 
 import { recordActiveTraceAuth, recordActiveTraceModel, withMastraSpan } from "./_telemetry.ts";
+import { resolveIdentityMode } from "./identity.ts";
 import {
   executionContextUserId,
   MASTRA_USER_KEY,
@@ -244,10 +246,12 @@ function hasUsableWorkspaceClient(value: unknown): value is ExecutionContextLike
   );
 }
 
-/** Resolve an OBO workspace client when present, else a service-principal client. */
+/** Resolve the request client, allowing SP only when the configured mode permits it. */
 function resolveModelWorkspaceContext(
   requestContext?: RequestContext,
+  config?: MastraPluginConfig,
 ): ResolvedModelWorkspaceClient {
+  const mode = config ? resolveIdentityMode(config.genieIdentity) : undefined;
   const user = requestContext?.get(MASTRA_USER_KEY) as User | undefined;
   const requestExecutionContext = user?.executionContext;
   const ambientExecutionContext = tryGetExecutionContext();
@@ -257,12 +261,17 @@ function resolveModelWorkspaceContext(
       ? ambientExecutionContext
       : undefined;
   if (executionContext) {
+    const auth = "isUserContext" in executionContext ? "obo" : "service-principal";
+    if (mode === "user" && auth === "service-principal") {
+      throw AuthenticationError.missingToken("user workspace identity");
+    }
     return {
       client: executionContext.client,
-      auth: "isUserContext" in executionContext ? "obo" : "service-principal",
+      auth,
       catalogIdentity: executionContextUserId(executionContext),
     };
   }
+  if (mode === "user") throw AuthenticationError.missingToken("user workspace identity");
   return {
     client: serviceModelWorkspaceClient(),
     auth: "service-principal",
@@ -347,8 +356,11 @@ export async function closeModelCatalogs(): Promise<void> {
 }
 
 /** Resolve the workspace client used for model discovery and inference. */
-export function resolveModelWorkspaceClient(requestContext?: RequestContext): WorkspaceClient {
-  return resolveModelWorkspaceContext(requestContext).client;
+export function resolveModelWorkspaceClient(
+  requestContext?: RequestContext,
+  config?: MastraPluginConfig,
+): WorkspaceClient {
+  return resolveModelWorkspaceContext(requestContext, config).client;
 }
 
 /** Stable app-owned client for internal decisions, independent of caller/OBO context. */
@@ -455,7 +467,7 @@ export async function buildModel(
         auth: "service-principal" as const,
         catalogIdentity: workspaceClientIdentity(workspaceClient),
       }
-    : resolveModelWorkspaceContext(context);
+    : resolveModelWorkspaceContext(context, config);
   const { client, auth, catalogIdentity } = resolved;
   recordActiveTraceAuth(auth);
   const host = await withMastraSpan("mastra.model.workspace_host", {}, () => client.getHost());
@@ -682,7 +694,7 @@ export async function buildImageModels(
         auth: "service-principal" as const,
         catalogIdentity: workspaceClientIdentity(workspaceClient),
       }
-    : resolveModelWorkspaceContext(context);
+    : resolveModelWorkspaceContext(context, config);
   const { client, auth, catalogIdentity } = resolved;
   recordActiveTraceAuth(auth);
   const host = await withMastraSpan("mastra.image_model.workspace_host", {}, () =>

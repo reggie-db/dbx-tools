@@ -56,18 +56,20 @@ export class AppKitProbeStore implements ProbeStore {
 }
 
 export class CapabilityProbeCache {
-  private readonly caches = new Set<ProcessProbeCache>();
-  private readonly probes = new WeakMap<object, ProcessProbeCache>();
+  private readonly process: ProcessProbeCache;
 
   constructor(
     private readonly options: ProbeCacheOptions,
     private readonly store: ProbeStore = new AppKitProbeStore(),
-  ) {}
+  ) {
+    this.process = createCache({ maxEntries: options.maxEntries, useClone: false });
+  }
 
   async get(key: string, client: WorkspaceClient, load: () => Promise<boolean>): Promise<boolean> {
+    const processKey = await processCacheKey(key, client);
     const probe = await getOrSet(
-      this.processCache(client),
-      key,
+      this.process,
+      processKey,
       () => this.load(key, client, load),
       {
         ttl: this.options.cacheTtlMs,
@@ -85,8 +87,7 @@ export class CapabilityProbeCache {
   }
 
   dispose(): void {
-    for (const cache of this.caches) void closeCache(cache);
-    this.caches.clear();
+    void closeCache(this.process);
   }
 
   private async load(
@@ -129,7 +130,9 @@ export class CapabilityProbeCache {
     client: WorkspaceClient,
   ): Promise<void> {
     try {
-      await this.processCache(client).set(key, probe, { ttl: this.options.cacheTtlMs });
+      await this.process.set(await processCacheKey(key, client), probe, {
+        ttl: this.options.cacheTtlMs,
+      });
     } catch (error) {
       logger.debug("capability process probe cache write failed", {
         key,
@@ -155,16 +158,6 @@ export class CapabilityProbeCache {
     }
   }
 
-  private processCache(client: WorkspaceClient): ProcessProbeCache {
-    const owner = client;
-    let cache = this.probes.get(owner);
-    if (!cache) {
-      cache = createCache({ maxEntries: this.options.maxEntries, useClone: false });
-      this.probes.set(owner, cache);
-      this.caches.add(cache);
-    }
-    return cache;
-  }
 }
 
 function appKitCacheManager(): CacheManager | undefined {
@@ -175,9 +168,23 @@ function appKitCacheManager(): CacheManager | undefined {
   }
 }
 
+async function processCacheKey(key: string, client: WorkspaceClient): Promise<string> {
+  return `${await capabilityIdentity(client)}:${key}`;
+}
+
+async function capabilityIdentity(client: WorkspaceClient): Promise<string> {
+  try {
+    return (await storedKey("", client)).slice(0, -1);
+  } catch {
+    // Deterministic test doubles and non-AppKit clients may not expose auth
+    // methods. They remain isolated under one explicit fallback identity.
+    return "unresolved-client-identity";
+  }
+}
+
 async function storedKey(key: string, client: WorkspaceClient): Promise<string> {
   const headers = new Headers();
-  const host = await client.getHost();
+  const host = String(await client.getHost());
   await client.authenticate(headers);
   const identity = createHash("sha256")
     .update(host)

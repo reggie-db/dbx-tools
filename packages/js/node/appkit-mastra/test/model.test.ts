@@ -101,6 +101,13 @@ describe("Mastra serving API selection", () => {
     assert.equal(typeof resolveModelWorkspaceClient(new RequestContext()).getHost, "function");
   });
 
+  it("refuses the service-principal model fallback in user identity mode", async () => {
+    assert.throws(
+      () => resolveModelWorkspaceClient(new RequestContext(), { genieIdentity: "user" }),
+      { code: "AUTHENTICATION_ERROR" },
+    );
+  });
+
   it("builds image models only from accessible Unity Gateway services", async () => {
     const directory = await mkdtemp(join(tmpdir(), "dbx-image-catalog-"));
     const catalogPath = join(directory, "catalog.json");

@@ -17,7 +17,11 @@ import {
 import { createMcpSkillTools } from "./_mcp-skills.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpProvider } from "./mcp.ts";
-import { MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./request-context.ts";
+import {
+  MASTRA_APPLICATION_USER_KEY,
+  MASTRA_MCP_APPROVAL_RUN_KEY,
+  MASTRA_MCP_RESOLVED_TOOLS_KEY,
+} from "./request-context.ts";
 
 /** Avoid a waiting indicator for discovery that completes within one UI frame batch. */
 export const MCP_READINESS_PROGRESS_DELAY_MS = 150;
@@ -124,7 +128,10 @@ export function registerMCP(context: PluginContextLike | undefined) {
       if (transform) tool.transform = transform;
     }
   };
-  const active = new Set<MCPClient>();
+  // Keep one live entry per stable Mastra client id. Mastra may replace a
+  // client when its server configuration changes; remove the superseded
+  // instance so this set cannot grow across repeated request resolution.
+  const active = new Map<string, MCPClient>();
   let closed = false;
 
   const connection = async (requestContext: RequestContext) => {
@@ -157,11 +164,13 @@ export function registerMCP(context: PluginContextLike | undefined) {
     // to this app and trusted user, never a durable resource or client turn.
     const id = JSON.stringify([scope, identity]);
     const client = new MCPClient({ id, servers, registerProcessHooks: false });
-    active.add(client);
+    const previous = active.get(id);
+    if (previous && previous !== client) active.delete(id);
+    active.set(id, client);
     return { client, servers: new Set(Object.keys(servers)), id };
   };
   const skillTools = createMcpSkillTools(connection);
-  const resolve = async (requestContext: RequestContext): Promise<MastraTools> => {
+  const resolveUnmemoized = async (requestContext: RequestContext): Promise<MastraTools> => {
     const connected = await connection(requestContext);
     if (!connected) return {};
     const { client, id } = connected;
@@ -183,6 +192,22 @@ export function registerMCP(context: PluginContextLike | undefined) {
     const tools = await client.toolsFromDefinitions({ definitions });
     attachProviderTransforms(tools, definitions);
     return { ...tools, ...skillTools };
+  };
+
+  const resolve = (requestContext: RequestContext): Promise<MastraTools> => {
+    let pending = requestContext.get(MASTRA_MCP_RESOLVED_TOOLS_KEY) as
+      | Promise<MastraTools>
+      | undefined;
+    if (!pending) {
+      pending = resolveUnmemoized(requestContext);
+      requestContext.set(MASTRA_MCP_RESOLVED_TOOLS_KEY, pending);
+      void pending.catch(() => {
+        if (requestContext.get(MASTRA_MCP_RESOLVED_TOOLS_KEY) === pending) {
+          requestContext.set(MASTRA_MCP_RESOLVED_TOOLS_KEY, undefined);
+        }
+      });
+    }
+    return pending;
   };
 
   return {
@@ -285,7 +310,7 @@ export function registerMCP(context: PluginContextLike | undefined) {
       await Promise.all([
         closeCache(catalogs),
         closeCache(approvals),
-        ...[...active].map((client) => client.disconnect()),
+        ...[...active.values()].map((client) => client.disconnect()),
       ]);
       active.clear();
     },
