@@ -35,7 +35,7 @@ describe("OpenCode import boundaries", () => {
         `${forbidPlugins}
         const { runOpenCode, resolveOpenCodePluginReferences } = await import("@dbx-tools/opencode");
         if (typeof runOpenCode !== "function") throw new Error("Missing launcher");
-        console.log(JSON.stringify(resolveOpenCodePluginReferences()));
+        console.log(JSON.stringify(await resolveOpenCodePluginReferences()));
         `,
       ],
       { cwd: import.meta.dirname, encoding: "utf8" },

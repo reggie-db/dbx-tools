@@ -1,19 +1,87 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import type { ExecOptions, spawn } from "@dbx-tools/core";
 
+import { AI_DECIDE_PACKAGE, MODEL_PROVIDER_PACKAGE } from "../src/config.ts";
 import {
   openCodeServiceFingerprintPath,
   OPENCODE_PACKAGE_NAME,
+  resolveOpenCodePluginReferences,
   runOpenCode,
 } from "../src/runtime.ts";
 import { OPENCODE_VERSION } from "../src/version.ts";
 
 describe("managed OpenCode runtime", () => {
+  it("resolves matching version-specific Bun cache paths for installed plugins", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dbx-opencode-cache-"));
+    const installedRoot = join(root, "node_modules", "@dbx-tools");
+    const cacheRoot = join(root, "cache");
+    const installed = {
+      [MODEL_PROVIDER_PACKAGE]: join(installedRoot, "opencode-model-provider"),
+      [AI_DECIDE_PACKAGE]: join(installedRoot, "opencode-ai-decide"),
+    };
+    const cached = {
+      [MODEL_PROVIDER_PACKAGE]: join(cacheRoot, "provider@1"),
+      [AI_DECIDE_PACKAGE]: join(cacheRoot, "decide@1"),
+    };
+    for (const name of [MODEL_PROVIDER_PACKAGE, AI_DECIDE_PACKAGE]) {
+      writePluginPackage(installed[name]!, name, "export const source = 'matching';\n");
+      writePluginPackage(cached[name]!, name, "export const source = 'matching';\n");
+    }
+    const calls: Array<{ executable: string; args: readonly string[] }> = [];
+    const execute = (async (executable: string, args: readonly string[]) => {
+      calls.push({ executable, args });
+      return calls.length === 1
+        ? { exitCode: 0, stdout: `${cacheRoot}\n`, stderr: "" }
+        : {
+            exitCode: 0,
+            stdout: JSON.stringify(
+              Object.fromEntries(
+                Object.entries(cached).map(([name, path]) => [name, join(path, "package.json")]),
+              ),
+            ),
+            stderr: "",
+          };
+    }) as unknown as typeof spawn;
+
+    assert.deepEqual(
+      await resolveOpenCodePluginReferences({
+        bun: "/usr/bin/bun",
+        execute,
+        installedPackage: (name) => installed[name]!,
+      }),
+      {
+        modelProvider: realpathSync(cached[MODEL_PROVIDER_PACKAGE]),
+        aiDecide: realpathSync(cached[AI_DECIDE_PACKAGE]),
+      },
+    );
+    assert.deepEqual(calls[0], {
+      executable: "/usr/bin/bun",
+      args: ["pm", "cache"],
+    });
+    assert.equal(calls[1]?.executable, "/usr/bin/bun");
+    assert.equal(calls[1]?.args[0], "-e");
+    assert.match(calls[1]?.args[1] ?? "", /Bun\.resolveSync/);
+    assert.equal(calls[1]?.args[2], cacheRoot);
+
+    writeFileSync(
+      join(cached[AI_DECIDE_PACKAGE], "lib", "src", "plugin.js"),
+      "export const source = 'different';\n",
+    );
+    await assert.rejects(
+      resolveOpenCodePluginReferences({
+        bun: "/usr/bin/bun",
+        execute,
+        installedPackage: (name) => installed[name]!,
+      }),
+      /does not match the installed package contents/,
+    );
+  });
+
   it("installs globally, configures both plugins, and launches the supported CLI", async () => {
     const calls: Array<{ executable: string; args: readonly string[] }> = [];
     const configured: unknown[] = [];
@@ -175,3 +243,10 @@ describe("managed OpenCode runtime", () => {
     }
   });
 });
+
+function writePluginPackage(directory: string, name: string, pluginSource: string): void {
+  mkdirSync(join(directory, "lib", "src"), { recursive: true });
+  writeFileSync(join(directory, "package.json"), JSON.stringify({ name, version: "1.0.0" }));
+  writeFileSync(join(directory, "lib", "index.js"), "export const api = true;\n");
+  writeFileSync(join(directory, "lib", "src", "plugin.js"), pluginSource);
+}

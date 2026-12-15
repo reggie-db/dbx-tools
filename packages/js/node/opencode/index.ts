@@ -10,5 +10,5 @@ export * as version from "./src/version.ts";
 export { MODEL_PROVIDER_PACKAGE, AI_DECIDE_PACKAGE, globalOpenCodeConfigPath, upsertOpenCodeConfig } from "./src/config.ts";
 export type { OpenCodePluginReferences, UpsertOpenCodeConfigOptions } from "./src/config.ts";
 export { OPENCODE_PACKAGE_NAME, runOpenCode, resolveOpenCodePluginReferences, resolveOpenCodePluginFingerprint, openCodeServiceFingerprintPath } from "./src/runtime.ts";
-export type { OpenCodeRuntimeDependencies, RunOpenCodeOptions } from "./src/runtime.ts";
+export type { OpenCodeRuntimeDependencies, RunOpenCodeOptions, ResolveOpenCodePluginReferencesOptions } from "./src/runtime.ts";
 export { OPENCODE_VERSION } from "./src/version.ts";
