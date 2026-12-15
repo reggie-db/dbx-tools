@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/opencode-model-provider";
-export const PACKAGE_VERSION = "0.11.82";
+export const PACKAGE_VERSION = "0.11.83";
 export * as config from "./src/config.ts";
 export * as liveModels from "./src/live-models.ts";
 export * as plugin from "./src/plugin.ts";

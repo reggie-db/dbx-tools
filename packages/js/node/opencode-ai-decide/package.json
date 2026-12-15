@@ -63,7 +63,7 @@
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.82",
+  "version": "0.11.83",
   "types": "src/plugin.ts",
   "dbxToolsConfig": {
     "tags": [
