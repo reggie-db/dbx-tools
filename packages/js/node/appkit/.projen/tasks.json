@@ -172,6 +172,7 @@
             "./test/http.test.ts",
             "./test/identity.test.ts",
             "./test/interceptor.test.ts",
+            "./test/lakebase-readiness.test.ts",
             "./test/lakebase-resolver.test.ts",
             "./test/openapi-tool.test.ts",
             "./test/provision.test.ts",
