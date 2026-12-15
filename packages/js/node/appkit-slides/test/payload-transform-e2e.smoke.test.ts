@@ -69,7 +69,7 @@ it("keeps slide documents out of transformed streams and transcript fields while
         execute: async (input) => {
           executed.push(input);
           return {
-            slide: (input as { slide: unknown }).slide,
+            slide: input.slide,
             revision: 8,
             outline: [
               { id: "intro", name: "Intro", slides: [{ id: "growth", n: 1, title: "Growth" }] },
