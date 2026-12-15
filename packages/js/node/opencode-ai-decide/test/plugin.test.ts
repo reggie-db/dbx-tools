@@ -379,6 +379,7 @@ describe("OpenCode AI Decide plugin", () => {
     const clock = spyOn(Date, "now").mockImplementation(() => now);
     const { hooks, cleanup, updates } = await setupPlugin(models, () => [user("u1", "Test.")], {
       failureCooldownMs: 100,
+      retryWaitMs: 0,
     });
     try {
       for (const id of ["primary/model-a", "secondary/model-a", "primary/model-b"]) {
@@ -682,6 +683,182 @@ describe("OpenCode AI Decide plugin", () => {
       assert.equal(selectWithAiDecide.mock.calls[1]?.[0].context.currentReasoningEffort, "high");
     } finally {
       await cleanup?.();
+    }
+  });
+
+  it("routes once per session so later turns and Paseo notifications reuse the model", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const models = [realModel("databricks", "primary/a"), realModel("databricks", "primary/b")];
+    let messages: unknown[] = [user("u1", "Plan the migration.")];
+    const { hooks, updates, cleanup } = await setupPlugin(models, () => messages, {
+      routingMode: "session",
+    });
+    try {
+      const first = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(first as never);
+      for (const text of [
+        "Agent 596492ed (review this code) finished",
+        "Agent 7a6c5524 (verify) finished",
+        "go after the fixes",
+      ]) {
+        messages = [...messages, user(`u${messages.length + 1}`, text)];
+        const next = resolveEvent();
+        await hooks.get("experimental.model.resolve")!(next as never);
+        assert.equal(next.model.id, first.model.id);
+      }
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+      assert.equal(updates.length, 1);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("reconsiders a changed selector while preserving session affinity otherwise", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const models = [realModel("databricks", "cheap"), realModel("databricks", "top")];
+    const live = registerLiveDatabricksRoutingCatalog(location);
+    live.replace({
+      models: new Map([
+        ["cheap", discoveredEndpoint("cheap", "2026-10-01", ["economy"])],
+        ["top", discoveredEndpoint("top", "2026-10-01", ["frontier", "advanced"])],
+      ]),
+      definitions: DEFINITIONS,
+    });
+    const { hooks, cleanup } = await setupPlugin(models, () => [user("u1", "Plan.")], {
+      routingMode: "session",
+    });
+    try {
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      const changed = resolveEvent("frontier");
+      await hooks.get("experimental.model.resolve")!(changed as never);
+      assert.equal(changed.model.id, "top");
+      assert.equal(selectWithAiDecide.mock.calls.length, 2);
+      await hooks.get("experimental.model.resolve")!(resolveEvent("frontier") as never);
+      assert.equal(selectWithAiDecide.mock.calls.length, 2);
+    } finally {
+      await cleanup?.();
+      live.dispose();
+    }
+  });
+
+  it("routes again on every turn only in explicit turn mode", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const models = [realModel("databricks", "primary/a"), realModel("databricks", "primary/b")];
+    let messages: unknown[] = [user("u1", "First.")];
+    const { hooks, cleanup } = await setupPlugin(models, () => messages, { routingMode: "turn" });
+    try {
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      messages = [user("u2", "Second.")];
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      assert.equal(selectWithAiDecide.mock.calls.length, 2);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("keeps an applied upgrade floor for later turns in session mode and allows one more upgrade", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const models = [
+      realModel("databricks", "primary/cheap"),
+      realModel("databricks", "primary/strong"),
+      realModel("databricks", "primary/top"),
+    ];
+    const live = registerLiveDatabricksRoutingCatalog(location);
+    live.replace({
+      models: new Map([
+        ["primary/cheap", discoveredEndpoint("primary/cheap", "2026-10-01", ["economy"])],
+        ["primary/strong", discoveredEndpoint("primary/strong", "2026-10-01", ["advanced"])],
+        ["primary/top", discoveredEndpoint("primary/top", "2026-10-01", ["frontier", "advanced"])],
+      ]),
+      definitions: DEFINITIONS,
+    });
+    let messages: unknown[] = [user("u1", "Start.")];
+    const { hooks, tools, cleanup } = await setupPlugin(models, () => messages, {
+      routingMode: "session",
+    });
+    try {
+      const first = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(first as never);
+      assert.equal(first.model.id, "primary/cheap");
+      messages.push({ type: "assistant", id: "a1", finish: "tool-calls", content: [] });
+      await tools[0]!.execute({ reason: "Needs deeper work." }, {
+        sessionID: "session",
+        messageID: "a1",
+      } as never);
+      const upgraded = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(upgraded as never);
+      assert.equal(upgraded.model.id, "primary/strong");
+      messages = [
+        user("u2", "Agent finished."),
+        { type: "assistant", id: "a2", finish: "tool-calls", content: [] },
+      ];
+      const later = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(later as never);
+      assert.equal(later.model.id, "primary/strong");
+      assert.equal(selectWithAiDecide.mock.calls.length, 2);
+      // A pending second upgrade cannot drop the previous session capability floor.
+      messages[1] = { type: "assistant", id: "a2", content: [{ type: "text", text: "Working." }] };
+      await tools[0]!.execute({ reason: "Still too hard." }, {
+        sessionID: "session",
+        messageID: "a2",
+      } as never);
+      const beforeBoundary = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(beforeBoundary as never);
+      assert.equal(beforeBoundary.model.id, "primary/strong");
+      assert.equal(selectWithAiDecide.mock.calls.length, 2);
+      messages[1] = { type: "assistant", id: "a2", finish: "tool-calls", content: [] };
+      const frontier = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(frontier as never);
+      assert.equal(frontier.model.id, "primary/top");
+    } finally {
+      await cleanup?.();
+      live.dispose();
+    }
+  });
+
+  it("waits out a short upstream retry hint on the same model before failing over", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const models = [realModel("databricks", "primary/a"), realModel("databricks", "secondary/a")];
+    let now = 10_000;
+    const clock = spyOn(Date, "now").mockImplementation(() => now);
+    const { hooks, cleanup } = await setupPlugin(models, () => [user("u1", "Test.")], {
+      routingMode: "session",
+      retryWaitMs: 5_000,
+    });
+    try {
+      const first = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(first as never);
+      const retry = (retryAfterMs: number) => ({
+        sessionID: "session",
+        model: first.model,
+        error: { type: "provider.rate-limit", status: 429, message: "Slow down.", retryAfterMs },
+        decision: { retry: false } as { retry: boolean; delay?: number },
+      });
+      await hooks.get("http.response")!({
+        model: first.model,
+        response: new Response("limited", { status: 429, headers: { "retry-after": "2" } }),
+      } as never);
+      const short = retry(2_000);
+      await hooks.get("retry")!(short as never);
+      assert.deepEqual(short.decision, { retry: true, delay: 2_000 });
+      now += 2_000;
+      const resumed = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(resumed as never);
+      assert.equal(resumed.model.id, first.model.id);
+      const long = retry(60_000);
+      await hooks.get("retry")!(long as never);
+      assert.deepEqual(long.decision, { retry: true, delay: 0 });
+      const failover = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(failover as never);
+      assert.notEqual(failover.model.id, first.model.id);
+    } finally {
+      await cleanup?.();
+      clock.mockRestore();
     }
   });
 
@@ -1103,8 +1280,9 @@ describe("OpenCode AI Decide plugin", () => {
             { type: "assistant", id: "a1", content: [] },
           ];
           await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
-          // A new turn may reserve another upgrade; it is not blocked by the old reservation.
-          await invoke();
+          // Session mode keeps the Frontier upgrade, so no higher group remains.
+          if (routingMode === "session") await assert.rejects(invoke(), /already uses a Frontier/);
+          else await invoke();
         } finally {
           await cleanup?.();
           live.dispose();
@@ -1269,7 +1447,7 @@ describe("OpenCode AI Decide plugin", () => {
     }
   });
 
-  it("keeps Frontier upgrades and their retries out of Advanced-only or Economy models", async () => {
+  it("rejects another upgrade when already on Frontier", async () => {
     createAuthClient.mockResolvedValue({} as never);
     selectFirstCandidate();
     const models = [
@@ -1299,28 +1477,13 @@ describe("OpenCode AI Decide plugin", () => {
     const { hooks, tools, cleanup } = await setupPlugin(models, () => messages);
     try {
       await hooks.get("experimental.model.resolve")!(resolveEvent("frontier") as never);
-      await tools[0]!.execute({ reason: "Need deeper reasoning." }, {
-        sessionID: "session",
-        messageID: "a1",
-      } as never);
-      const upgraded = resolveEvent("frontier");
-      await hooks.get("experimental.model.resolve")!(upgraded as never);
-      assert.equal(upgraded.model.id, "primary/frontier-b");
-      assert.deepEqual(
-        selectWithAiDecide.mock.calls.at(-1)![0].candidates.map(({ endpoint }) => endpoint.name),
-        ["system.ai.frontier-b"],
+      await assert.rejects(
+        tools[0]!.execute({ reason: "Need deeper reasoning." }, {
+          sessionID: "session",
+          messageID: "a1",
+        } as never),
+        /already uses a Frontier/,
       );
-      const retry = {
-        sessionID: "session",
-        model: upgraded.model,
-        error: { type: "provider.rate-limit", status: 429, message: "Busy." },
-        decision: { retry: false },
-      };
-      await hooks.get("retry")!(retry as never);
-      assert.ok(retry.decision.retry);
-      const cooling = resolveEvent("frontier");
-      await hooks.get("experimental.model.resolve")!(cooling as never);
-      assert.equal(cooling.model.id, "primary/frontier-b");
     } finally {
       await cleanup?.();
       live.dispose();
@@ -1331,9 +1494,11 @@ describe("OpenCode AI Decide plugin", () => {
 async function setupPlugin(
   models: Model.Info[],
   messages: () => unknown,
-  options: Plugin.Context["options"] = {},
+  explicitOptions: Plugin.Context["options"] = {},
   configure?: (context: Plugin.Context) => void,
 ) {
+  // Fixtures exercise per-turn reconsideration unless a test selects another mode.
+  const options = { routingMode: "turn", ...explicitOptions };
   const hooks = new Map<string, (event: never) => Promise<void>>();
   const storage = new Map<string, unknown>();
   const updates: Array<Record<string, unknown>> = [];

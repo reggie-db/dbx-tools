@@ -81,4 +81,13 @@ describe("AiDecideActivityTracker", () => {
     tracker.record("primary/model-a", 200);
     assert.equal(tracker.retryAfterMs("primary/model-a"), 0);
   });
+
+  it("replaces a long cooldown only when an upstream retry hint is applied explicitly", () => {
+    const tracker = new AiDecideActivityTracker(60_000, () => 1_000);
+    tracker.markUnavailable("primary/model-a", 5_000);
+    tracker.markUnavailable("primary/model-a", 1_000);
+    assert.equal(tracker.retryAfterMs("primary/model-a"), 5_000);
+    tracker.markUnavailable("primary/model-a", 1_000, { replace: true });
+    assert.equal(tracker.retryAfterMs("primary/model-a"), 1_000);
+  });
 });

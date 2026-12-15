@@ -51,6 +51,7 @@ const PROVIDER_ID = CODE_PROVIDER_ID;
 const AFFINITY_PREFIX = "affinity/";
 const UPGRADE_PREFIX = "upgrade/";
 const MAX_COOLDOWN_WAITS = 1;
+const MAX_SAME_MODEL_WAITS = 2;
 type RegisteredModel = Awaited<ReturnType<Plugin.Context["model"]["list"]>>["data"][number];
 
 type ModelEligibility = Pick<RegisteredModel, "id" | "providerID" | "enabled" | "status"> & {
@@ -73,6 +74,7 @@ interface PrimaryAttempt extends Pick<CodeAffinity, "selector" | "turn"> {
   checkpoint?: ReturnType<typeof outputCheckpoint>;
   waitingForCooldown?: boolean;
   cooldownWaits: number;
+  sameModelWaits: number;
   upgrade?: CodeUpgrade;
 }
 
@@ -139,13 +141,19 @@ const openCodeAiDecidePlugin = Plugin.define({
           const current = models.find((model) => modelKey(model) === affinity.model);
           if (!current) throw new Error("The current routed model is no longer registered.");
           const endpoint = routingEndpoint(current, live?.models.get(current.id));
+          const memberships = endpoint.catalog?.tiers;
+          if (memberships?.some(({ tier }) => tier === "frontier")) {
+            throw new Error(
+              "This session already uses a Frontier model; no higher capability group is available.",
+            );
+          }
           const upgrade = CodeUpgradeSchema.parse({
             turn,
             selector: affinity.selector,
             source,
             reason: validatedReason,
             fromModel: endpoint.name,
-            minimumGroup: endpoint.catalog?.tiers?.some(({ tier }) => tier === "frontier")
+            minimumGroup: memberships?.some(({ tier }) => tier === "advanced")
               ? "frontier"
               : "advanced",
             boundaryMessageID:
@@ -208,15 +216,24 @@ const openCodeAiDecidePlugin = Plugin.define({
           storedUpgrade.data.boundaryCompleted = true;
           await ctx.storage.set(`${UPGRADE_PREFIX}${event.sessionID}`, storedUpgrade.data);
         }
+        // Keep the last applied floor while a later request is still pending.
+        const previousUpgrade =
+          config.routingMode === "session" &&
+          affinity?.selector === selector.id &&
+          affinity.upgrade?.status === "applied"
+            ? affinity.upgrade
+            : undefined;
+        // In session mode an applied upgrade remains the floor for later turns.
         const upgrade =
           event.kind === "primary" &&
           storedUpgrade.success &&
-          storedUpgrade.data.turn === turn &&
+          (storedUpgrade.data.turn === turn ||
+            (config.routingMode === "session" && storedUpgrade.data.status === "applied")) &&
           storedUpgrade.data.selector === selector.id &&
           (storedUpgrade.data.status === "applied" ||
             upgradeBoundaryReady(storedUpgrade.data, messages))
             ? storedUpgrade.data
-            : undefined;
+            : previousUpgrade;
         if (upgrade) selector = { ...selector, objective: "automatic" };
         const allowedModels = (models: readonly RegisteredModel[]) =>
           upgrade
@@ -237,7 +254,13 @@ const openCodeAiDecidePlugin = Plugin.define({
         }
         let attempt = attempts.get(event.sessionID);
         if (attempt?.turn !== turn || attempt.selector !== selector.id) {
-          attempt = { selector: selector.id, turn, failed: new Set(), cooldownWaits: 0 };
+          attempt = {
+            selector: selector.id,
+            turn,
+            failed: new Set(),
+            cooldownWaits: 0,
+            sameModelWaits: 0,
+          };
           attempts.set(event.sessionID, attempt);
         }
         attempt.upgrade = upgrade;
@@ -297,8 +320,7 @@ const openCodeAiDecidePlugin = Plugin.define({
         ) {
           attempt.model = reusable.model;
           if (reusable.turn !== turn) {
-            const { upgrade: _previousUpgrade, ...current } = reusable;
-            await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, { ...current, turn });
+            await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, { ...reusable, turn });
           }
           const target = parseModelKey(reusable.model);
           event.model = modelRef(
@@ -422,7 +444,11 @@ const openCodeAiDecidePlugin = Plugin.define({
             };
             attempt.upgrade = appliedUpgrade;
             selected = { ...selected, upgrade: appliedUpgrade };
-            await ctx.storage.set(`${UPGRADE_PREFIX}${event.sessionID}`, appliedUpgrade);
+            // A safe fallback under the previous floor must not overwrite a newer,
+            // still-pending explicit upgrade reservation.
+            if (!storedUpgrade.success || storedUpgrade.data === upgrade) {
+              await ctx.storage.set(`${UPGRADE_PREFIX}${event.sessionID}`, appliedUpgrade);
+            }
           }
           attempt.model = selected.model;
           await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, {
@@ -532,13 +558,6 @@ const openCodeAiDecidePlugin = Plugin.define({
         ) {
           return;
         }
-        if (!attempt.waitingForCooldown) {
-          activity.markUnavailable(
-            attempt.model,
-            Math.max(config.failureCooldownMs, event.error.retryAfterMs ?? 0),
-          );
-          attempt.failed.add(attempt.model);
-        }
         const messages = await ctx.session.context({ sessionID: event.sessionID });
         if (
           routingTurn(messages, attempt.turn) !== attempt.turn ||
@@ -547,6 +566,25 @@ const openCodeAiDecidePlugin = Plugin.define({
           event.decision = { retry: false };
           attempts.delete(event.sessionID);
           return;
+        }
+        const hintMs = event.error.retryAfterMs;
+        if (
+          !attempt.waitingForCooldown &&
+          hintMs !== undefined &&
+          hintMs > 0 &&
+          hintMs <= config.retryWaitMs &&
+          attempt.sameModelWaits < MAX_SAME_MODEL_WAITS
+        ) {
+          // Keep the prompt cache: briefly wait out a short upstream limit on the same route.
+          activity.markUnavailable(attempt.model, hintMs, { replace: true });
+          attempt.sameModelWaits += 1;
+          attempt.waitingForCooldown = true;
+          event.decision = { retry: true, delay: hintMs };
+          return;
+        }
+        if (!attempt.waitingForCooldown) {
+          activity.markUnavailable(attempt.model, Math.max(config.failureCooldownMs, hintMs ?? 0));
+          attempt.failed.add(attempt.model);
         }
         const selector = codeSelector(attempt.selector, live?.definitions);
         const eligible = selector
@@ -599,7 +637,7 @@ const openCodeAiDecidePlugin = Plugin.define({
         editor.add({
           name: AI_DECIDE_UPGRADE_TOOL,
           description:
-            "Request a once-per-turn stronger Advanced or Frontier model when investigation reveals harder work. Use Advanced or Frontier for planning. Applies at the next safe step, never by replaying partial output.",
+            "Request a stronger model when investigation reveals work beyond the current model's capability, especially substantive planning, unresolved reasoning failures, or cross-package changes. Session routing is sticky: use this tool to escalate instead of waiting for automatic reselection. Moves to Advanced or Frontier, then from Advanced to Frontier; never down. Applies once per turn at the next safe step without replaying partial output, and persists for later turns in session mode.",
           input: CodeUpgradeInputSchema,
           options: { codemode: false },
           execute: async ({ reason }, context) => {

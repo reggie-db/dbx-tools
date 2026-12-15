@@ -13,9 +13,11 @@ import { z } from "zod";
 
 export const AiDecideRoutingModeSchema = z
   .enum(["adaptive", "turn", "session", "step"])
-  .default("turn")
+  .default("session")
   .meta({ env: "DATABRICKS_ROUTING_MODE" })
-  .describe("How often primary OpenCode requests reconsider their model.");
+  .describe(
+    "How often primary OpenCode requests reconsider their model. Session keeps the routed model until it is unavailable or upgraded.",
+  );
 
 export type AiDecideRoutingMode = z.infer<typeof AiDecideRoutingModeSchema>;
 
@@ -54,6 +56,15 @@ export const OpenCodeAiDecideConfigSchema = DatabricksAuthOptionsSchema.pick({
       .default(AI_DECIDE_ACTIVITY_WINDOW_MS)
       .meta({ env: "DATABRICKS_ROUTING_FAILURE_COOLDOWN_MS" })
       .describe("Minimum time in milliseconds to skip an unavailable configured model."),
+    retryWaitMs: z.coerce
+      .number()
+      .int()
+      .nonnegative()
+      .default(15_000)
+      .meta({ env: "DATABRICKS_ROUTING_RETRY_WAIT_MS" })
+      .describe(
+        "Longest upstream retry hint in milliseconds to wait out on the same model and profile before failing over; zero disables waiting.",
+      ),
   })
   .strict()
   .describe("Native OpenCode AI Decide plugin options.");

@@ -5,8 +5,18 @@ import { AI_DECIDE_ACTIVITY_WINDOW_MS, DEFAULT_AI_DECIDE_MAX_CANDIDATES } from "
 import { resolveOpenCodeAiDecideConfig } from "../src/config.ts";
 
 describe("OpenCode AI Decide profile configuration", () => {
-  it("routes once per user turn by default", () => {
-    assert.equal(resolveOpenCodeAiDecideConfig({}).routingMode, "turn");
+  it("keeps the routed model for the session by default and honors explicit modes", () => {
+    const previous = process.env.DATABRICKS_ROUTING_MODE;
+    delete process.env.DATABRICKS_ROUTING_MODE;
+    try {
+      assert.equal(resolveOpenCodeAiDecideConfig({}).routingMode, "session");
+      assert.equal(resolveOpenCodeAiDecideConfig({ routingMode: "turn" }).routingMode, "turn");
+    } finally {
+      if (previous !== undefined) process.env.DATABRICKS_ROUTING_MODE = previous;
+    }
+    assert.equal(resolveOpenCodeAiDecideConfig({}).retryWaitMs, 15_000);
+    assert.equal(resolveOpenCodeAiDecideConfig({ retryWaitMs: 0 }).retryWaitMs, 0);
+    assert.throws(() => resolveOpenCodeAiDecideConfig({ retryWaitMs: -1 }));
     assert.equal(resolveOpenCodeAiDecideConfig({}).maxCandidates, DEFAULT_AI_DECIDE_MAX_CANDIDATES);
     assert.equal(resolveOpenCodeAiDecideConfig({ maxCandidates: 40 }).maxCandidates, 40);
     assert.throws(() => resolveOpenCodeAiDecideConfig({ maxCandidates: 0 }));

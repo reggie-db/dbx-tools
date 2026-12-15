@@ -69,14 +69,26 @@ export class AiDecideActivityTracker {
     if (status >= 200 && status < 300) this.unavailable.delete(model);
   }
 
-  /** Temporarily exclude an exact configured model identity from automatic routing. */
-  markUnavailable(model: string, cooldownMs: number, at = this.now()): void {
+  /**
+   * Temporarily exclude an exact configured model identity from automatic routing.
+   * Cooldowns only extend unless `replace` applies a more precise upstream retry hint.
+   */
+  markUnavailable(
+    model: string,
+    cooldownMs: number,
+    options: { readonly replace?: boolean; readonly at?: number } = {},
+  ): void {
     if (!model.trim()) throw new Error("AI Decide availability requires a model identifier.");
     if (!Number.isFinite(cooldownMs) || cooldownMs <= 0) {
       throw new Error("AI Decide availability cooldown must be a positive finite duration.");
     }
+    const at = options.at ?? this.now();
     this.prune(at);
-    this.unavailable.set(model, Math.max(this.unavailable.get(model) ?? 0, at + cooldownMs));
+    const until = at + cooldownMs;
+    this.unavailable.set(
+      model,
+      options.replace ? until : Math.max(this.unavailable.get(model) ?? 0, until),
+    );
   }
 
   /** Remaining cooldown, or zero when the model may be attempted again. */

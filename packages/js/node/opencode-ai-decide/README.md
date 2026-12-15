@@ -62,10 +62,11 @@ candidate so duplicate profiles do not crowd the model menu; copies whose
 capabilities, limits, variants, or transport differ remain distinct. It resolves
 the chosen native provider/model reference before inference.
 
-Routing defaults to one decision per user turn. The decision prompt prefers the
-current model and reasoning effort when they remain sufficient, and the same
-healthy profile is retained to preserve prompt caches. Greater capability needs,
-selector restrictions, or unavailable routes can override that preference.
+Routing defaults to one decision per session. Later user messages and Paseo agent
+notifications reuse the same model, reasoning effort, and healthy profile to
+preserve prompt caches. A new selector, an unavailable route, or an explicit model
+upgrade can change the choice. Set `routingMode` to `turn` to reconsider each
+user turn, or to `step` to reconsider each model step.
 
 Each new decision publishes the
 structured selection record under `dbx-tools.ai-decide.selection` in session
@@ -87,7 +88,10 @@ decision over currently available candidates.
 Native retries rebuild the request for the remaining candidate without an added retry
 delay; an unavailable model cannot retain turn or session affinity. The
 cooldown honors a longer upstream retry hint, expires automatically, and clears
-when a successful explicit request proves the model has recovered.
+when a successful explicit request proves the model has recovered. When the
+upstream supplies a short retry hint, routing waits and retries the same model and
+profile instead of immediately switching. The default maximum hint is 15 seconds;
+set `retryWaitMs` or `DATABRICKS_ROUTING_RETRY_WAIT_MS` to `0` to disable it.
 
 When every eligible route is cooling, the plugin lets OpenCode wait once until
 the earliest cooldown expires, then retries without sending requests during the
@@ -126,10 +130,10 @@ nonblank `reason`, or the user can run:
 
 Both reserve one upward-only upgrade per user turn. The next safe primary step
 uses a different canonical model in Advanced or Frontier; every profile copy of
-the old model is excluded. Frontier cannot upgrade or fail over to Advanced-only
-models. The restriction persists for subsequent resolutions and availability
-fallbacks in that turn, including after conversation compaction. Selection metadata
-records the reason and source.
+the old model is excluded. An Advanced model upgrades to Frontier; a Frontier
+model cannot upgrade further. In session mode the upgrade and its capability floor
+persist across later turns and availability fallbacks, including after conversation
+compaction. Selection metadata records the reason and source.
 
 An upgrade waits for a successful assistant-step boundary. It never interrupts,
 replays partial output, injects a user message, or starts an idle session. Requests

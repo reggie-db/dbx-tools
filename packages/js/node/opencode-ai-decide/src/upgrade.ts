@@ -20,7 +20,9 @@ export const CodeUpgradeInputSchema = z
       .describe("Why the remaining work requires a stronger model."),
   })
   .strict()
-  .describe("Request a once-per-turn upward-only model upgrade.");
+  .describe(
+    "Request a once-per-turn upward-only model upgrade; in session mode the upgrade persists across later turns.",
+  );
 
 export const CodeUpgradeSchema = CodeUpgradeInputSchema.extend({
   turn: z.string().min(1).describe("Original user-turn identity."),
