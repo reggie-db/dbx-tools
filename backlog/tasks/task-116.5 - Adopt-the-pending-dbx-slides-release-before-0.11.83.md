@@ -1,11 +1,11 @@
 ---
 id: TASK-116.5
 title: Adopt the pending dbx-slides release before 0.11.83
-status: In Progress
+status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-15T19:01:27Z'
-updated_date: '2026-12-15T19:52:16Z'
+updated_date: '2026-12-15T20:06:08Z'
 labels:
   - opencode
 dependencies:
@@ -33,15 +33,15 @@ dbx-slides has unreleased MCP, server, CLI action and skill changes in progress 
 - [x] #1 The new @dbx-tools/slides version is published to the configured registry before adoption
 - [x] #2 The catalog version is updated through Projen and the frozen lockfile and lockfile policy checks pass
 - [x] #3 appkit-slides, shared-slides and ui-slides follow the native contract changes, including MCP tool schema and skill updates, without copying native tables or schemas
-- [ ] #4 Focused slides tests and the full release validation pass
-- [ ] #5 This is the last change merged before the 0.11.83 release
+- [x] #4 Focused slides tests and the full release validation pass
+- [x] #5 This is the last change merged before the 0.11.83 release
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -60,4 +60,12 @@ Current pin is @dbx-tools/slides 0.1.1. Confirmed integration uses native StartO
 Upstream dbx-slides v0.1.2 published 2026-12-15T19:32Z (release run 49629493829 succeeded after an earlier failed attempt; tag at 9f446bc4). Registry mirror lists 0.1.2 as latest. Adopting as the final source change before 0.11.83.
 
 Adopted published @dbx-tools/slides 0.1.2 via projenrc/catalog.ts and generated manifests/lockfile. Frozen install, lockfile policy, version check and regenerated Python binding fingerprints pass. Native 0.1.2 start() succeeded with /api/slides/host in temporary file storage; SlidesPlugin and registerMCP discovered 104 tools including deck exports and six native skills with instruction forwarding. No duplicated contracts or integration code changes required: StartOptions/SlidesServer declarations retain compatibility; new package options add native export route constants. Focused shared/UI/AppKit unit tests: 21 passed; managed smoke under Vitest: 7 passed; native guidance under Bun: 1 passed; payload-transform E2E under Bun: 1 passed. AppKit slides source and test TypeScript checks pass after removing an unnecessary unknown cast from the existing E2E fixture. Full release validation and merge ordering remain pending.
+
+Released as 0.11.83 (tag v0.11.83, commit 5dbdacb5b): full local release validation passed; GitHub Actions published npm, both PyPI packages and docs. Slides adoption (6f2c5ddfd) was the last source change merged before the release commit. User confirmed dbx update installed @dbx-tools/cli@0.11.83 globally.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Adopted @dbx-tools/slides 0.1.2 as the final change before 0.11.83 and released. No integration code changes were needed; a real 0.1.2 server start discovered 104 MCP tools and six skills through the AppKit plugin.
+<!-- SECTION:FINAL_SUMMARY:END -->
