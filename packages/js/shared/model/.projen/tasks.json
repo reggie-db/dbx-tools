@@ -141,6 +141,7 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
+            "./test/ai-decide.test.ts",
             "./test/contracts.test.ts",
             "./test/display.test.ts",
             "./test/openai-chat.test.ts"

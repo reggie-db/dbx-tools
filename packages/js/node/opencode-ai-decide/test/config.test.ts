@@ -18,6 +18,29 @@ describe("OpenCode AI Decide profile configuration", () => {
     assert.throws(() => resolveOpenCodeAiDecideConfig({ failureCooldownMs: 0 }));
   });
 
+  it("resolves uncertainty thresholds from schema defaults, explicit options and environment", () => {
+    const margin = process.env.AI_DECIDE_UNCERTAINTY_MARGIN;
+    const confidence = process.env.AI_DECIDE_UNCERTAINTY_CONFIDENCE_THRESHOLD;
+    try {
+      delete process.env.AI_DECIDE_UNCERTAINTY_MARGIN;
+      delete process.env.AI_DECIDE_UNCERTAINTY_CONFIDENCE_THRESHOLD;
+      assert.equal(resolveOpenCodeAiDecideConfig({}).probabilityMargin, 0.1);
+      assert.equal(resolveOpenCodeAiDecideConfig({}).confidenceThreshold, 0.6);
+      process.env.AI_DECIDE_UNCERTAINTY_MARGIN = "0.2";
+      process.env.AI_DECIDE_UNCERTAINTY_CONFIDENCE_THRESHOLD = "0.7";
+      assert.equal(resolveOpenCodeAiDecideConfig({}).probabilityMargin, 0.2);
+      assert.equal(resolveOpenCodeAiDecideConfig({}).confidenceThreshold, 0.7);
+      assert.equal(resolveOpenCodeAiDecideConfig({ probabilityMargin: 0 }).probabilityMargin, 0);
+      assert.throws(() => resolveOpenCodeAiDecideConfig({ probabilityMargin: 1.1 }));
+      assert.throws(() => resolveOpenCodeAiDecideConfig({ confidenceThreshold: -1 }));
+    } finally {
+      if (margin === undefined) delete process.env.AI_DECIDE_UNCERTAINTY_MARGIN;
+      else process.env.AI_DECIDE_UNCERTAINTY_MARGIN = margin;
+      if (confidence === undefined) delete process.env.AI_DECIDE_UNCERTAINTY_CONFIDENCE_THRESHOLD;
+      else process.env.AI_DECIDE_UNCERTAINTY_CONFIDENCE_THRESHOLD = confidence;
+    }
+  });
+
   it("does not promote ambient host and token to explicit profile overrides", () => {
     const host = process.env.DATABRICKS_HOST;
     const token = process.env.DATABRICKS_TOKEN;

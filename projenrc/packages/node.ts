@@ -234,8 +234,8 @@ export const NODE_PACKAGE_SPECS = [
       "shared-core",
       "shared-model",
     ],
-    catalogDeps: ["@opencode/ai", "@opencode/plugin", "ai", "zod"],
-    devCatalogDeps: ["vitest"],
+    catalogDeps: ["@opencode/ai", "@opencode/plugin", "ai", "marked", "yaml", "zod"],
+    devCatalogDeps: ["@dbx-tools/dbx-model-catalog", "vitest"],
     exports: { "./api": "./index.ts", "./plugin": "./src/plugin.ts" },
     configure: (project) => {
       projectJs.applyExports(project, {

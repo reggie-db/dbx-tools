@@ -44,8 +44,14 @@ the menu further. All supported reasoning efforts remain available for each
 retained model.
 
 Auto considers every eligible catalog group and includes each group's catalog
-description and non-exhaustive `use_cases`. A group-specific selector restricts
-selection and retries to accessible members of that exact group, and supplies
+description and non-exhaustive `use_cases`. Planning should use **Advanced or
+Frontier**: assessing scope, dependencies, alternatives, and verification requires
+more reasoning than a bounded implementation step. Auto receives this guidance;
+select Advanced or Frontier explicitly when a capability floor is required.
+Primary coding turns do not have an unconditional capability floor, so bounded
+work and auxiliary requests retain their existing routing behavior.
+
+A group-specific selector restricts selection and retries to accessible members of that exact group, and supplies
 that group's description, use cases, rule, and fallback rule as routing
 guidance.
 
@@ -72,11 +78,13 @@ messages to the model as user input, including messages queued with
 When a model returns an availability failure, automatic routing temporarily
 excludes that exact configured model identity within the running process. Other
 profile-scoped copies of the same model are tried first, followed by the next
-highest-probability choice from the current AI Decide response, without making
+model by aggregate probability, then its best-supported effort and route,
+from the current AI Decide response, without making
 another router call when those ranked alternatives remain eligible. If returned
 probabilities are absent or the choices become stale, the plugin makes a fresh
-decision over currently available candidates. Native retries rebuild the request
-for the remaining candidate without an added retry
+decision over currently available candidates.
+
+Native retries rebuild the request for the remaining candidate without an added retry
 delay; an unavailable model cannot retain turn or session affinity. The
 cooldown honors a longer upstream retry hint, expires automatically, and clears
 when a successful explicit request proves the model has recovered.
@@ -106,6 +114,61 @@ do not guarantee immunity to routing prompt injection.
 This package does not import the AppKit model gateway. It uses the shared
 Databricks AI Decide transport and bounded decision primitive from
 `@dbx-tools/model`.
+
+## Request a stronger model
+
+During an active routed turn, the agent can call `request_model_upgrade` with a
+nonblank `reason`, or the user can run:
+
+```text
+/upgrade-model The task needs deeper planning and cross-package changes.
+```
+
+Both reserve one upward-only upgrade per user turn. The next safe primary step
+uses a different canonical model in Advanced or Frontier; every profile copy of
+the old model is excluded. Frontier cannot upgrade or fail over to Advanced-only
+models. The restriction persists for subsequent resolutions and availability
+fallbacks in that turn, including after conversation compaction. Selection metadata
+records the reason and source.
+
+An upgrade waits for a successful assistant-step boundary. It never interrupts,
+replays partial output, injects a user message, or starts an idle session. Requests
+outside an active routed turn, repeated requests, and requests without an eligible
+stronger pool fail visibly. A pending upgrade can remain unapplied if the turn
+ends or fails before a safe boundary.
+
+## Routing context and uncertainty
+
+A reference such as `TASK-2` in the latest actual user request adds a bounded,
+read-only projection of the local Backlog task's title, status, description, and
+acceptance-criteria count. The loader uses the nearest `backlog.config.yml`, reads
+at most three references, skips ambiguous or unreadable tasks and files over
+256 KiB, and never fetches remote issues. Task text is untrusted referenced data;
+it is reduced before candidate metadata when fitting the 32 KiB request budget.
+
+Model support is summed across efforts and routes before choosing an effort.
+Observations retain the raw service choice alongside the resolved selection.
+When the top two aggregate models are close or service confidence is low, the
+uncertainty policy prefers Frontier, then Advanced membership among those two.
+It cannot escape a group-specific selector. For example, disable both uncertainty
+triggers while retaining aggregate-model selection:
+
+```json
+{
+  "plugins": [
+    "@dbx-tools/opencode-model-provider",
+    {
+      "package": "@dbx-tools/opencode-ai-decide",
+      "options": { "probabilityMargin": 0, "confidenceThreshold": 0 }
+    }
+  ]
+}
+```
+
+The owning schema defaults to a probability margin of 0.1 and a confidence
+threshold of 0.6. `AI_DECIDE_UNCERTAINTY_MARGIN` and
+`AI_DECIDE_UNCERTAINTY_CONFIDENCE_THRESHOLD` configure the same fields through
+the environment. Selection observations identify uncertainty interventions.
 
 ## Run a selector
 

@@ -157,7 +157,9 @@
             "./test/messages.test.ts",
             "./test/plugin-import.test.ts",
             "./test/plugin.test.ts",
-            "./test/routing.test.ts"
+            "./test/references.test.ts",
+            "./test/routing.test.ts",
+            "./test/upgrade.test.ts"
           ]
         }
       ]

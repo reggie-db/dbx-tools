@@ -190,7 +190,13 @@ console.log(
 The selector creates a bounded, disposable projection from validated messages.
 It omits provider metadata and file bytes, bounds text and tool results by UTF-8
 bytes, and leaves the caller's messages unchanged. The projection exists only
-for routing.
+for routing. Callers can supply `context.referencedData` as readonly
+`AiDecideRoutingMessage[]` when the request names tasks, issues, or documents.
+These excerpts appear separately as untrusted referenced data so their scope,
+constraints, and acceptance criteria inform routing without replacing the
+current request. The selector retains up to eight excerpts, initially bounded
+to 1,600 UTF-8 bytes each, and compacts them before candidate metadata when the
+combined request exceeds its budget.
 
 The Databricks decision-model adapter maps AI SDK text and JSON state to AI
 Decide v2 content parts, maps AI SDK Boolean questions to Databricks `noul`,
@@ -229,11 +235,41 @@ routing considers all eligible groups and supplies their catalog descriptions
 and `use_cases`; a group objective restricts candidates to exact members and
 includes that group's description, use cases, rule, and fallback rule as
 guidance. Each choice represents a concrete model, a supported reasoning effort
-when one is available, and a caller-owned route. The result includes the
-validated combination, probability-ranked alternative combinations,
-service-reported confidence, an optional service explanation, and separate
-preparation and router timings. Confidence describes support for the service
-assessment and does not measure task success.
+when one is available, and a caller-owned route. When probabilities are present,
+the selector sums support across every offered route and effort for each
+canonical endpoint name, then picks the highest-probability combination within
+the winning model. Availability alternatives follow the same model-first order.
+Without probabilities, the service's original choice is retained.
+
+For uncertain decisions, the selector compares the top two aggregate models and
+favors stronger catalog membership: Frontier before Advanced before other
+memberships. The rule applies when their probability gap is within
+`probabilityMargin` or service confidence is below `confidenceThreshold`. It
+cannot introduce an unoffered model or leave the requested catalog group.
+`AiDecideUncertaintyPolicySchema` in `@dbx-tools/shared-model` owns defaults,
+validation, and environment metadata; callers pass the resolved policy through
+`uncertaintyPolicy`. Set both thresholds to zero to disable this preference:
+
+```ts
+import { AiDecideUncertaintyPolicySchema } from "@dbx-tools/shared-model";
+
+const uncertaintyPolicy = AiDecideUncertaintyPolicySchema.parse({
+  probabilityMargin: 0,
+  confidenceThreshold: 0,
+});
+// Pass uncertaintyPolicy to selectWithAiDecide alongside context and candidates.
+```
+
+The observation includes the resolved `selectedModel`, `reasoningEffort`, and
+`route`, the service's `rawSelection`, aggregate probabilities, service-reported
+confidence, an optional service explanation, and separate preparation and router
+timings. `uncertaintyReason` records a policy intervention. Confidence describes
+support for the assessment and does not measure task success.
+
+Planning guidance favors eligible Advanced or Frontier models with enough
+reasoning effort to discover scope, dependencies, risks, and verification
+criteria. Selection still considers the actual planning work and requested
+group; planning does not impose an unconditional minimum group.
 
 Pass the current model and optional `currentReasoningEffort` in the routing
 context when available. The selector prompts AI Decide to retain a sufficient

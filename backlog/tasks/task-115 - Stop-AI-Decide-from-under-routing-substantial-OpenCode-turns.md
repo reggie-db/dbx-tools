@@ -1,9 +1,11 @@
 ---
 id: TASK-115
 title: Stop AI Decide from under-routing substantial OpenCode turns
-status: Backlog
-assignee: []
+status: Done
+assignee:
+  - '@opencode'
 created_date: '2026-12-15T17:49:14Z'
+updated_date: '2026-12-15T18:10:27Z'
 labels:
   - ai-decide
   - opencode
@@ -26,13 +28,31 @@ A Paseo chat on 0.11.81 sent "take a crack at TASK-2 in backlog" through Auto. A
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 All subtasks are Done and the catalog dependency is ^0.5.1 through Projen
-- [ ] #2 Replaying the recorded TASK-2 decision (Opus 48% aggregate across efforts, GLM-5.3 Flash 31%) resolves to an Advanced or Frontier model
+- [x] #1 All subtasks are Done and the catalog dependency is ^0.5.1 through Projen
+- [x] #2 Replaying the recorded TASK-2 decision (Opus 48% aggregate across efforts, GLM-5.3 Flash 31%) resolves to an Advanced or Frontier model
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Resolve model-first aggregate probabilities and add configurable uncertainty safeguards with TASK-2 replay coverage. 2. Extend the landed TASK-114 routing projection with bounded referenced Backlog data. 3. Add a native tool and command for a once-per-turn upward-only upgrade, preserving retry safety. 4. Recommend Advanced or Frontier for planning; record a coding-floor decision and bump the catalog through Projen to ^0.5.1. 5. Run focused tests, typechecks and generated-source/documentation checks, finalize subtasks with evidence, commit and push.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+All five subtasks are Done. Projen catalog owner, generated manifests and lockfile use ^0.5.1 / resolved 0.5.1. TASK-2 48/31 replay deterministically selects Advanced/Frontier Opus. Validation: model 112 tests, shared-model 26 tests, opencode-ai-decide 50 tests, downstream gateway 6 tests; source and test TypeScript checks for all three owners; focused ESLint/Prettier, version check, frozen install, lockfile URL policy, Python binding freshness, source-doc check and 280-page generated Markdown link check. Native Host-loaded plugin tool/command registration/execution is covered by deterministic tests; installed-service rollout and paid live inference were not performed. Generated exports and PythonMonkey bundle were refreshed from their owners.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Implemented aggregate model routing, local referenced-task scope, configurable uncertainty preference, and safe once-per-turn upward upgrades with compaction/retry protection. Catalog is ^0.5.1. Planning recommends Advanced or Frontier; decision-3 preserves task-aware Auto without a blanket coding floor. Focused validation passes; no release or deployment performed.
+<!-- SECTION:FINAL_SUMMARY:END -->

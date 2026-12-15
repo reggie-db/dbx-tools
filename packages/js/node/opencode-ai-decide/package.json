@@ -22,6 +22,7 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@dbx-tools/dbx-model-catalog": "catalog:",
     "@types/node": "catalog:",
     "typescript": "^5.9.3",
     "vitest": "catalog:"
@@ -36,6 +37,8 @@
     "@opencode/ai": "catalog:",
     "@opencode/plugin": "catalog:",
     "ai": "catalog:",
+    "marked": "catalog:",
+    "yaml": "catalog:",
     "zod": "catalog:"
   },
   "main": "src/plugin.ts",

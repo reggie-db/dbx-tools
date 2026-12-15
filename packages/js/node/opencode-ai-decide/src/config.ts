@@ -8,6 +8,7 @@ import {
   DEFAULT_AI_DECIDE_MAX_CANDIDATES,
 } from "@dbx-tools/model";
 import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
+import { AiDecideUncertaintyPolicySchema } from "@dbx-tools/shared-model";
 import { z } from "zod";
 
 export const AiDecideRoutingModeSchema = z
@@ -30,6 +31,7 @@ export const OpenCodeAiDecideConfigSchema = DatabricksAuthOptionsSchema.pick({
       .meta({ env: "DATABRICKS_PROFILES" })
       .describe("Databricks CLI profiles; the first authenticates AI Decide requests."),
     routingMode: AiDecideRoutingModeSchema,
+    ...AiDecideUncertaintyPolicySchema.shape,
     maxCandidates: z.coerce
       .number()
       .int()

@@ -20,11 +20,12 @@ import {
   type CodeSelector,
   type LiveDatabricksRoutingCatalog,
 } from "@dbx-tools/opencode-model-provider/api";
-import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
+import type { AiDecideUncertaintyPolicy, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin, Provider } from "@opencode/plugin";
 
 import { resolveOpenCodeAiDecideConfig } from "./config.ts";
 import { openCodeSessionRoutingMessages } from "./messages.ts";
+import { openCodeReferencedTaskData } from "./references.ts";
 import {
   CodeAffinitySchema,
   CODE_SELECTION_METADATA_KEY,
@@ -37,8 +38,18 @@ import {
   routingTurn,
   type CodeAffinity,
 } from "./routing.ts";
+import {
+  AI_DECIDE_UPGRADE_COMMAND,
+  AI_DECIDE_UPGRADE_TOOL,
+  CodeUpgradeInputSchema,
+  CodeUpgradeSchema,
+  upgradeAllows,
+  upgradeBoundaryReady,
+  type CodeUpgrade,
+} from "./upgrade.ts";
 const PROVIDER_ID = CODE_PROVIDER_ID;
 const AFFINITY_PREFIX = "affinity/";
+const UPGRADE_PREFIX = "upgrade/";
 const MAX_COOLDOWN_WAITS = 1;
 type RegisteredModel = Awaited<ReturnType<Plugin.Context["model"]["list"]>>["data"][number];
 
@@ -62,6 +73,7 @@ interface PrimaryAttempt extends Pick<CodeAffinity, "selector" | "turn"> {
   checkpoint?: ReturnType<typeof outputCheckpoint>;
   waitingForCooldown?: boolean;
   cooldownWaits: number;
+  upgrade?: CodeUpgrade;
 }
 
 /** Native AI Decide selector plugin. */
@@ -81,11 +93,94 @@ const openCodeAiDecidePlugin = Plugin.define({
     const attempts = new Map<string, PrimaryAttempt>();
     const recoveryRequests = new WeakSet<Response>();
     let providerPackage: string | undefined;
+    const upgradeQueue = new Map<string, Promise<void>>();
+    const requestUpgrade = async (
+      sessionID: string,
+      reason: string,
+      source: CodeUpgrade["source"],
+      messageID?: string,
+    ) => {
+      const originatingAttempt = attempts.get(sessionID);
+      if (!originatingAttempt) {
+        throw new Error("A model upgrade requires an active AI Decide-routed turn.");
+      }
+      const originatingTurn = originatingAttempt.turn;
+      const previous = upgradeQueue.get(sessionID) ?? Promise.resolve();
+      const work = previous
+        .catch(() => undefined)
+        .then(async () => {
+          const { reason: validatedReason } = CodeUpgradeInputSchema.parse({ reason });
+          const messages = await ctx.session.context({ sessionID });
+          const affinity = await readAffinity(ctx, sessionID);
+          const turn = routingTurn(messages, affinity?.turn);
+          if (turn !== originatingTurn || attempts.get(sessionID) !== originatingAttempt) {
+            throw new Error("The user turn changed before the upgrade could be reserved.");
+          }
+          if (!affinity || affinity.turn !== turn) {
+            throw new Error("A model upgrade requires an active AI Decide-routed turn.");
+          }
+          const existing = CodeUpgradeSchema.safeParse(
+            await ctx.storage.get(`${UPGRADE_PREFIX}${sessionID}`),
+          );
+          if (existing.success && existing.data.turn === turn) {
+            throw new Error("A model upgrade was already requested for this turn.");
+          }
+          if (messageID) {
+            const boundaryIndex = messages.findIndex(
+              (message) => message.type === "assistant" && message.id === messageID,
+            );
+            const userIndex = messages.map((message) => message.type).lastIndexOf("user");
+            if (boundaryIndex < 0 || boundaryIndex < userIndex) {
+              throw new Error("The upgrade tool call does not belong to the active user turn.");
+            }
+          }
+          const live = liveDatabricksRoutingCatalog(ctx.location);
+          const models = (await ctx.model.list()).data;
+          const current = models.find((model) => modelKey(model) === affinity.model);
+          if (!current) throw new Error("The current routed model is no longer registered.");
+          const endpoint = routingEndpoint(current, live?.models.get(current.id));
+          const upgrade = CodeUpgradeSchema.parse({
+            turn,
+            selector: affinity.selector,
+            source,
+            reason: validatedReason,
+            fromModel: endpoint.name,
+            minimumGroup: endpoint.catalog?.tiers?.some(({ tier }) => tier === "frontier")
+              ? "frontier"
+              : "advanced",
+            boundaryMessageID:
+              messageID ?? messages.filter((message) => message.type === "assistant").at(-1)?.id,
+            status: "pending",
+          });
+          if (
+            !eligibleDatabricksModels(live, models).some((model) =>
+              upgradeAllows(upgrade, routingEndpoint(model, live?.models.get(model.id))),
+            )
+          ) {
+            throw new Error(
+              "No different Advanced or Frontier model meets this upgrade's capability floor.",
+            );
+          }
+          if (
+            routingTurn(await ctx.session.context({ sessionID }), turn) !== turn ||
+            attempts.get(sessionID) !== originatingAttempt
+          ) {
+            throw new Error("The user turn changed before the upgrade could be reserved.");
+          }
+          await ctx.storage.set(`${UPGRADE_PREFIX}${sessionID}`, upgrade);
+        });
+      upgradeQueue.set(sessionID, work);
+      try {
+        await work;
+      } finally {
+        if (upgradeQueue.get(sessionID) === work) upgradeQueue.delete(sessionID);
+      }
+    };
 
     registrations.push(
       await ctx.session.hook("experimental.model.resolve", async (event) => {
         const live = liveDatabricksRoutingCatalog(ctx.location);
-        const selector =
+        let selector =
           event.model.providerID === PROVIDER_ID
             ? codeSelector(event.model.id, live?.definitions)
             : undefined;
@@ -94,10 +189,44 @@ const openCodeAiDecidePlugin = Plugin.define({
           return;
         }
         const messages = await ctx.session.context({ sessionID: event.sessionID });
-        const turn = routingTurn(messages);
         const affinity = await readAffinity(ctx, event.sessionID);
+        const turn = routingTurn(messages, affinity?.turn);
         const allModels = (await ctx.model.list()).data;
-        const eligible = eligibleDatabricksModels(live, allModels, selector.objective);
+        const storedUpgrade = CodeUpgradeSchema.safeParse(
+          await ctx.storage.get(`${UPGRADE_PREFIX}${event.sessionID}`),
+        );
+        // Compaction resolution still exposes the completed requesting step. Retain
+        // that evidence before OpenCode replaces it with a checkpoint.
+        if (
+          storedUpgrade.success &&
+          storedUpgrade.data.turn === turn &&
+          storedUpgrade.data.selector === selector.id &&
+          storedUpgrade.data.status === "pending" &&
+          !storedUpgrade.data.boundaryCompleted &&
+          upgradeBoundaryReady(storedUpgrade.data, messages)
+        ) {
+          storedUpgrade.data.boundaryCompleted = true;
+          await ctx.storage.set(`${UPGRADE_PREFIX}${event.sessionID}`, storedUpgrade.data);
+        }
+        const upgrade =
+          event.kind === "primary" &&
+          storedUpgrade.success &&
+          storedUpgrade.data.turn === turn &&
+          storedUpgrade.data.selector === selector.id &&
+          (storedUpgrade.data.status === "applied" ||
+            upgradeBoundaryReady(storedUpgrade.data, messages))
+            ? storedUpgrade.data
+            : undefined;
+        if (upgrade) selector = { ...selector, objective: "automatic" };
+        const allowedModels = (models: readonly RegisteredModel[]) =>
+          upgrade
+            ? models.filter((model) =>
+                upgradeAllows(upgrade, routingEndpoint(model, live?.models.get(model.id))),
+              )
+            : [...models];
+        const eligible = allowedModels(
+          eligibleDatabricksModels(live, allModels, selector.objective),
+        );
         if (event.kind !== "primary") {
           const auxiliary = eligible.find((model) => activity.retryAfterMs(modelKey(model)) === 0);
           if (!auxiliary) {
@@ -111,6 +240,7 @@ const openCodeAiDecidePlugin = Plugin.define({
           attempt = { selector: selector.id, turn, failed: new Set(), cooldownWaits: 0 };
           attempts.set(event.sessionID, attempt);
         }
+        attempt.upgrade = upgrade;
         if (attempt.waitingForCooldown) {
           attempt.waitingForCooldown = false;
           for (const model of eligible) {
@@ -148,7 +278,11 @@ const openCodeAiDecidePlugin = Plugin.define({
           return;
         }
         attempt.checkpoint = outputCheckpoint(messages);
-        const reusable = reuseAffinity(affinity, selector.id, turn, config.routingMode);
+        if (upgrade?.status === "pending") attempt.decision = undefined;
+        const reusable =
+          upgrade?.status === "pending"
+            ? undefined
+            : reuseAffinity(affinity, selector.id, turn, config.routingMode);
         const reusableModel = real.find((model) => modelKey(model) === reusable?.model);
         const reusableCandidate = reusableModel
           ? routingCandidates([reusableModel], live?.models, activity, providerPackage)[0]
@@ -162,6 +296,10 @@ const openCodeAiDecidePlugin = Plugin.define({
             reusableModel.variants.some(({ id }) => id === reusable.reasoningEffort))
         ) {
           attempt.model = reusable.model;
+          if (reusable.turn !== turn) {
+            const { upgrade: _previousUpgrade, ...current } = reusable;
+            await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, { ...current, turn });
+          }
           const target = parseModelKey(reusable.model);
           event.model = modelRef(
             event.model,
@@ -171,7 +309,7 @@ const openCodeAiDecidePlugin = Plugin.define({
           );
           return;
         }
-        const key = `${event.sessionID}/${selector.id}/${config.routingMode === "session" ? "session" : turn}`;
+        const key = `${event.sessionID}/${selector.id}/${config.routingMode === "session" ? "session" : turn}${upgrade ? "/upgrade" : ""}`;
         const guidance = [
           ...real,
           ...eligibleDatabricksModels(live, allModels).filter(
@@ -184,8 +322,17 @@ const openCodeAiDecidePlugin = Plugin.define({
         let task = pending.get(key);
         try {
           let resolvedPool = real;
+          let resolvedLive = live;
           let selected = attempt.decision
-            ? resolveDecision(attempt.decision, candidates, selector, turn, affinity, activity)
+            ? resolveDecision(
+                attempt.decision,
+                candidates,
+                selector,
+                turn,
+                affinity,
+                activity,
+                upgrade,
+              )
             : undefined;
           if (!selected) {
             if (!task) {
@@ -198,6 +345,12 @@ const openCodeAiDecidePlugin = Plugin.define({
                 live,
                 config.routingTimeoutMs,
                 config.maxCandidates,
+                ctx.location.directory,
+                {
+                  probabilityMargin: config.probabilityMargin,
+                  confidenceThreshold: config.confidenceThreshold,
+                },
+                upgrade,
               );
               pending.set(key, task);
             }
@@ -209,6 +362,10 @@ const openCodeAiDecidePlugin = Plugin.define({
               freshLive,
               freshRegistry,
               selector.objective,
+            ).filter(
+              (model) =>
+                !upgrade ||
+                upgradeAllows(upgrade, routingEndpoint(model, freshLive?.models.get(model.id))),
             );
             const fresh = freshEligible.filter(
               (model) =>
@@ -216,6 +373,7 @@ const openCodeAiDecidePlugin = Plugin.define({
                 activity.retryAfterMs(modelKey(model)) === 0,
             );
             resolvedPool = fresh;
+            resolvedLive = freshLive;
             selected = resolveDecision(
               attempt.decision,
               routingCandidates(
@@ -234,20 +392,37 @@ const openCodeAiDecidePlugin = Plugin.define({
               turn,
               affinity,
               activity,
+              upgrade,
             );
           }
           if (!selected) {
             throw new Error("AI Decide selected a stale or unavailable model.");
           }
+          const selectedAffinity = selected;
           const resolved = resolvedPool.find(
             (model) =>
-              modelKey(model) === selected.model &&
+              modelKey(model) === selectedAffinity.model &&
               activity.retryAfterMs(modelKey(model)) === 0 &&
-              (!selected.reasoningEffort ||
-                model.variants.some(({ id }) => id === selected.reasoningEffort)),
+              (!selectedAffinity.reasoningEffort ||
+                model.variants.some(({ id }) => id === selectedAffinity.reasoningEffort)),
           );
           if (!resolved) {
             throw new Error("AI Decide selected a model outside the current OpenCode registry.");
+          }
+          if (upgrade) {
+            const appliedUpgrade: CodeUpgrade = {
+              ...upgrade,
+              status: "applied",
+              minimumGroup: routingEndpoint(
+                resolved,
+                resolvedLive?.models.get(resolved.id),
+              ).catalog?.tiers?.some(({ tier }) => tier === "frontier")
+                ? "frontier"
+                : upgrade.minimumGroup,
+            };
+            attempt.upgrade = appliedUpgrade;
+            selected = { ...selected, upgrade: appliedUpgrade };
+            await ctx.storage.set(`${UPGRADE_PREFIX}${event.sessionID}`, appliedUpgrade);
           }
           attempt.model = selected.model;
           await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, {
@@ -256,6 +431,7 @@ const openCodeAiDecidePlugin = Plugin.define({
             model: selected.model,
             ...(selected.reasoningEffort ? { reasoningEffort: selected.reasoningEffort } : {}),
             ...(selected.observation ? { observation: selected.observation } : {}),
+            ...(selected.upgrade ? { upgrade: selected.upgrade } : {}),
           });
           const target = parseModelKey(selected.model);
           event.model = modelRef(
@@ -294,7 +470,15 @@ const openCodeAiDecidePlugin = Plugin.define({
         const live = liveDatabricksRoutingCatalog(ctx.location);
         const selector = codeSelector(attempt.selector, live?.definitions);
         const eligible = selector
-          ? eligibleDatabricksModels(live, (await ctx.model.list()).data, selector.objective)
+          ? eligibleDatabricksModels(
+              live,
+              (await ctx.model.list()).data,
+              attempt.upgrade ? "automatic" : selector.objective,
+            ).filter(
+              (model) =>
+                !attempt.upgrade ||
+                upgradeAllows(attempt.upgrade, routingEndpoint(model, live?.models.get(model.id))),
+            )
           : [];
         const cooldowns = eligible
           .map((model) => activity.retryAfterMs(modelKey(model)))
@@ -357,7 +541,7 @@ const openCodeAiDecidePlugin = Plugin.define({
         }
         const messages = await ctx.session.context({ sessionID: event.sessionID });
         if (
-          routingTurn(messages) !== attempt.turn ||
+          routingTurn(messages, attempt.turn) !== attempt.turn ||
           hasOutputSince(messages, attempt.checkpoint)
         ) {
           event.decision = { retry: false };
@@ -366,7 +550,15 @@ const openCodeAiDecidePlugin = Plugin.define({
         }
         const selector = codeSelector(attempt.selector, live?.definitions);
         const eligible = selector
-          ? eligibleDatabricksModels(live, (await ctx.model.list()).data, selector.objective)
+          ? eligibleDatabricksModels(
+              live,
+              (await ctx.model.list()).data,
+              attempt.upgrade ? "automatic" : selector.objective,
+            ).filter(
+              (model) =>
+                !attempt.upgrade ||
+                upgradeAllows(attempt.upgrade, routingEndpoint(model, live?.models.get(model.id))),
+            )
           : [];
         if (attempt.waitingForCooldown) {
           for (const model of eligible) {
@@ -400,6 +592,38 @@ const openCodeAiDecidePlugin = Plugin.define({
     registrations.push(
       await ctx.session.hook("experimental.idle", async (event) => {
         attempts.delete(event.sessionID);
+      }),
+    );
+    registrations.push(
+      await ctx.tool.transform((editor) => {
+        editor.add({
+          name: AI_DECIDE_UPGRADE_TOOL,
+          description:
+            "Request a once-per-turn stronger Advanced or Frontier model when investigation reveals harder work. Use Advanced or Frontier for planning. Applies at the next safe step, never by replaying partial output.",
+          input: CodeUpgradeInputSchema,
+          options: { codemode: false },
+          execute: async ({ reason }, context) => {
+            await requestUpgrade(context.sessionID, reason, "tool", context.messageID);
+            return {
+              content:
+                "Model upgrade reserved for the next successful step boundary. Continue without restarting or replaying completed work.",
+            };
+          },
+        });
+      }),
+      await ctx.command.transform((editor) => {
+        editor.add({
+          name: AI_DECIDE_UPGRADE_COMMAND,
+          description:
+            "Upgrade the active AI Decide turn to a different Advanced or Frontier model at the next safe step.",
+          execute: async ({ sessionID, prompt }) => {
+            await requestUpgrade(
+              sessionID,
+              prompt.text.trim() || "User requested a stronger model for the remaining work.",
+              "command",
+            );
+          },
+        });
       }),
     );
     const readiness = registerAiDecideReady(ctx.location);
@@ -451,6 +675,9 @@ async function selectDecision(
   live: LiveDatabricksRoutingCatalog | undefined,
   timeoutMs: number,
   maxCandidates: number,
+  directory: string,
+  uncertaintyPolicy: AiDecideUncertaintyPolicy,
+  upgrade?: CodeUpgrade,
 ): Promise<RoutingDecision> {
   const currentModel = candidates.find(
     ({ endpoint, models }) =>
@@ -459,13 +686,15 @@ async function selectDecision(
   )?.endpoint.name;
   const offered = candidates.filter(
     ({ endpoint }) =>
-      selector.objective === "automatic" ||
-      endpoint.catalog?.tiers?.some(({ tier }) => tier === selector.objective),
+      (selector.objective === "automatic" ||
+        endpoint.catalog?.tiers?.some(({ tier }) => tier === selector.objective)) &&
+      (!upgrade || upgradeAllows(upgrade, endpoint)),
   );
   const selection = await selectWithAiDecide({
     client: auth,
     context: {
       routingMessages: openCodeSessionRoutingMessages(messages),
+      referencedData: await openCodeReferencedTaskData(messages, directory),
       ...(currentModel
         ? {
             currentModel,
@@ -486,6 +715,7 @@ async function selectDecision(
     requirements: { requiresTools: true },
     timeoutMs,
     maxCandidates,
+    uncertaintyPolicy,
     validateSelection: ({ endpoint, route }) =>
       candidates.some(
         (candidate) => candidate.endpoint.name === endpoint.name && candidate.route.id === route.id,
@@ -582,6 +812,7 @@ function resolveDecision(
   turn: string,
   affinity: CodeAffinity | undefined,
   activity: AiDecideActivityTracker,
+  upgrade?: CodeUpgrade,
 ): CodeAffinity | undefined {
   for (const choice of [decision.selection, ...(decision.selection.alternatives ?? [])]) {
     const original = decision.candidates.find(
@@ -595,6 +826,7 @@ function resolveDecision(
           Number(right.route.id === choice.route.id) - Number(left.route.id === choice.route.id),
       );
     for (const item of sameModel) {
+      if (upgrade && !upgradeAllows(upgrade, item.endpoint)) continue;
       if (
         selector.objective !== "automatic" &&
         !item.endpoint.catalog?.tiers?.some(({ tier }) => tier === selector.objective)
@@ -687,6 +919,7 @@ function selectionMetadata(
       ...(selection.reasoningEffort ? { variant: selection.reasoningEffort } : {}),
     },
     ...(selection.observation ? { observation: selection.observation } : {}),
+    ...(selection.upgrade ? { upgrade: selection.upgrade } : {}),
   });
 }
 

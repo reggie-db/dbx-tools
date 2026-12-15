@@ -1,6 +1,11 @@
 {
   "dependencies": [
     {
+      "name": "@dbx-tools/dbx-model-catalog",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@types/node",
       "version": "catalog:",
       "type": "build"
@@ -57,6 +62,16 @@
     },
     {
       "name": "ai",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "marked",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "yaml",
       "version": "catalog:",
       "type": "runtime"
     },

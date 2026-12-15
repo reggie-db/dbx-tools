@@ -11,15 +11,15 @@ import { z } from "zod";
 
 import type { AiDecideRoutingMode } from "./config.ts";
 import type { OpenCodeStoredMessage } from "./messages.ts";
+import { CodeUpgradeSchema } from "./upgrade.ts";
 
 /** Persisted real-model affinity for one actual OpenCode session. */
-export const CodeAffinitySchema = z
-  .object({
-    selector: z.string().min(1).describe("Virtual selector that made the decision."),
-    turn: z.string().min(1).describe("User-turn identity at the decision boundary."),
+export const CodeAffinitySchema = CodeUpgradeSchema.pick({ selector: true, turn: true })
+  .extend({
     model: z.string().min(1).describe("Registered provider/model reference selected."),
     reasoningEffort: AiDecideObservationSchema.shape.reasoningEffort,
     observation: AiDecideObservationSchema.optional().describe("Recorded routing decision."),
+    upgrade: CodeUpgradeSchema.optional().describe("Upward-only upgrade for this turn."),
   })
   .strict()
   .describe("Stored OpenCode session affinity for a concrete model.");
@@ -36,13 +36,13 @@ export const CodeSelectionSchema = z
     text: z.string().min(1).describe("Human-readable selection summary for native clients."),
     selector: z
       .object({
-        id: z.string().min(1).describe("Public OpenCode selector model identifier."),
+        id: CodeAffinitySchema.shape.selector,
         name: z.string().min(1).describe("Human-readable selector display name."),
         objective: z.string().min(1).describe("AI Decide optimization objective."),
       })
       .strict()
       .describe("Requested AI Decide selector."),
-    turn: z.string().min(1).describe("User-turn identity at the decision boundary."),
+    turn: CodeAffinitySchema.shape.turn,
     model: z
       .object({
         providerID: z.string().min(1).describe("Resolved OpenCode provider identifier."),
@@ -53,6 +53,7 @@ export const CodeSelectionSchema = z
       .strict()
       .describe("Concrete model selected for the turn."),
     observation: AiDecideObservationSchema.optional().describe("AI Decide routing observation."),
+    upgrade: CodeUpgradeSchema.optional().describe("Applied model upgrade and its reason."),
   })
   .strict()
   .describe("Durable per-turn AI Decide model selection.");
@@ -71,10 +72,14 @@ export function reuseAffinity(
   return undefined;
 }
 /** Stable user-turn identity from OpenCode's canonical messages. */
-export function routingTurn(messages: readonly OpenCodeStoredMessage[]): string {
+export function routingTurn(
+  messages: readonly OpenCodeStoredMessage[],
+  retainedTurn?: string,
+): string {
   const users = messages.filter((message) => message.type === "user");
   const current = users.at(-1);
   if (!current) {
+    if (retainedTurn) return retainedTurn;
     const checkpoint = messages
       .filter((message) => message.type === "compaction" && message.status === "completed")
       .at(-1);

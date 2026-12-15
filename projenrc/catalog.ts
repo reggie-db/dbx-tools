@@ -9,7 +9,7 @@ export const OPENCODE_VERSION = "2.4.5";
 /** Shared dependency versions exposed through the workspace catalog. */
 export const CATALOG: Catalog = {
   "@chanx-js/client": "2.3.2",
-  "@dbx-tools/dbx-model-catalog": "^0.5.0",
+  "@dbx-tools/dbx-model-catalog": "^0.5.1",
   "@dbx-tools/slides": "0.1.1",
   "@fontsource/dm-sans": "5.3.0",
   "@databricks/sdk-modelserving": "0.53.0",
