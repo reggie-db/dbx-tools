@@ -1,11 +1,11 @@
 ---
 id: TASK-116.2
 title: Make model upgrades the escalation path for sticky sessions
-status: In Progress
+status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-15T19:01:23Z'
-updated_date: '2026-12-15T19:14:01Z'
+updated_date: '2026-12-15T19:35:57Z'
 labels:
   - ai-decide
   - opencode
@@ -33,9 +33,9 @@ With sticky routing, a session that starts with a trivial request can remain on 
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -49,3 +49,9 @@ Reuse request_model_upgrade and upgrade-model. Preserve the applied upgrade in a
 <!-- SECTION:NOTES:BEGIN -->
 Tool description now states sticky routing and that an applied upgrade persists. Verified: an Economy session upgraded to Advanced keeps that model on a later notification turn without another AI Decide call; a second request escalates Advanced to Frontier; a pending second request keeps the earlier floor until its safe boundary; Frontier requests are refused with an explicit message. Existing boundary, compaction and partial-output guards unchanged.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The native upgrade tool is the explicit escalation path for sticky sessions. Applied capability floors persist across turns and failover, Advanced escalates to Frontier, and existing clean-boundary protections remain. Plugin tests cover the progression, refusal at Frontier, and compaction.
+<!-- SECTION:FINAL_SUMMARY:END -->

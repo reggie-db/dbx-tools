@@ -1,11 +1,11 @@
 ---
 id: TASK-116.1
 title: Keep the routed model for the whole session by default
-status: In Progress
+status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-15T19:01:23Z'
-updated_date: '2026-12-15T19:13:59Z'
+updated_date: '2026-12-15T19:35:57Z'
 labels:
   - ai-decide
   - opencode
@@ -33,9 +33,9 @@ Per-turn routing reruns AI Decide for every Paseo notification and orchestration
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -49,3 +49,9 @@ Change the owning routing-mode schema default to session. Keep session affinity 
 <!-- SECTION:NOTES:BEGIN -->
 Routing mode default is now session in the owning schema. Verified: three consecutive Paseo-style notification turns reuse the model with exactly one AI Decide call and one selection record; explicit turn mode still reroutes; a changed selector reroutes once and then stays; compaction keeps the retained turn identity. Plugin suite 55 pass, model suite 113 pass, test typecheck and focused lint/format clean. README documents the default and how to restore per-turn routing.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Auto and group selectors now retain their selected model, reasoning effort, and profile across session turns by default. Explicit turn and step modes remain available. Deterministic tests cover notification turns, selector changes, and compaction; focused plugin and model suites and typechecks pass.
+<!-- SECTION:FINAL_SUMMARY:END -->

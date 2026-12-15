@@ -1,11 +1,11 @@
 ---
 id: TASK-116.3
 title: Wait briefly on short rate limits instead of switching models
-status: In Progress
+status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-15T19:01:23Z'
-updated_date: '2026-12-15T19:14:04Z'
+updated_date: '2026-12-15T19:35:57Z'
 labels:
   - ai-decide
   - opencode
@@ -32,9 +32,9 @@ Any availability failure cools the model for five minutes and fails over to anot
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -48,3 +48,9 @@ Resolve a bounded retryWaitMs through the plugin schema. Apply short native retr
 <!-- SECTION:NOTES:BEGIN -->
 Added retryWaitMs (default 15000ms, DATABRICKS_ROUTING_RETRY_WAIT_MS, zero disables) and an explicit replace option on the shared activity tracker so a short hint shortens rather than extends a cooldown. Verified with a fake clock: a 2s hint retries the same model and profile and resumes on it; a 60s hint falls over; existing Retry-After failover coverage pins retryWaitMs to 0. Same-route waits are bounded to two per turn.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Short upstream retry hints retry the same model and profile at most twice per turn, subject to a configurable 15-second default budget. Longer or missing hints retain existing fallback behavior; zero disables the short wait. Fake-clock tests and the model activity tracker tests pass.
+<!-- SECTION:FINAL_SUMMARY:END -->
