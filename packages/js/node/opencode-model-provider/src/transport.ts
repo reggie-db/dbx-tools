@@ -52,6 +52,11 @@ function normalizeResponsesToolSchemas(
   const tools = body.tools.map((entry) => {
     if (!isRecord(entry)) return entry;
     let next = entry as Readonly<Record<string, unknown>>;
+    const parameters = normalizeTopLevelToolSchema(entry.parameters);
+    if (parameters !== entry.parameters) {
+      next = { ...next, parameters };
+      changed = true;
+    }
     if (isRecord(entry.function)) {
       const parameters = normalizeTopLevelToolSchema(entry.function.parameters);
       if (parameters !== entry.function.parameters) {
@@ -78,7 +83,7 @@ function normalizeTopLevelToolSchema(schema: unknown): unknown {
     const branches = schema[key];
     if (!Array.isArray(branches) || branches.length === 0) continue;
     const normalized = normalizeObjectSchemaComposition(schema, key, branches);
-    if (normalized) return normalized;
+    if (normalized) return normalizeTopLevelToolSchema(normalized);
   }
   return schema;
 }
@@ -99,10 +104,15 @@ function normalizeObjectSchemaComposition(
   const mergedProperties: Record<string, unknown> = isRecord(schema.properties)
     ? { ...schema.properties }
     : {};
-  for (const branch of resolvedBranches) {
-    for (const [name, value] of Object.entries(branch.properties)) {
-      if (!(name in mergedProperties)) mergedProperties[name] = value;
-    }
+  const names = new Set(resolvedBranches.flatMap((branch) => Object.keys(branch.properties)));
+  for (const name of names) {
+    const values = resolvedBranches
+      .filter((branch) => name in branch.properties)
+      .map((branch) => branch.properties[name]);
+    const distinct = [...new Map(values.map((value) => [JSON.stringify(value), value])).values()];
+    const value = distinct.length === 1 ? distinct[0] : { [key === "allOf" ? "allOf" : "anyOf"]: distinct };
+    mergedProperties[name] =
+      name in mergedProperties ? { allOf: [mergedProperties[name], value] } : value;
   }
   const rootRequired = arrayStrings(schema.required);
   const required =
@@ -113,9 +123,7 @@ function normalizeObjectSchemaComposition(
           ...intersectRequired(resolvedBranches.map((branch) => branch.required)),
         ]);
   const normalized: Record<string, unknown> = { ...schema, type: "object" };
-  delete normalized.allOf;
-  delete normalized.anyOf;
-  delete normalized.oneOf;
+  delete normalized[key];
   if (Object.keys(mergedProperties).length > 0) normalized.properties = mergedProperties;
   else delete normalized.properties;
   if (required.length > 0) normalized.required = required;
@@ -135,7 +143,14 @@ function asObjectBranch(schema: unknown):
   | undefined {
   if (!isRecord(schema)) return undefined;
   if (schema.type !== undefined && schema.type !== "object") return undefined;
-  if (!isRecord(schema.properties) && schema.additionalProperties === undefined) return undefined;
+  if (
+    schema.type !== "object" &&
+    !isRecord(schema.properties) &&
+    schema.additionalProperties === undefined
+  ) {
+    return undefined;
+  }
+  if (TOP_LEVEL_SCHEMA_UNIONS.some((key) => key in schema)) return undefined;
   return {
     properties: isRecord(schema.properties) ? schema.properties : {},
     required: arrayStrings(schema.required),

@@ -75,6 +75,22 @@ export function openCodeRoutingMessages(
 export function openCodeSessionRoutingMessages(
   messages: readonly OpenCodeStoredMessage[],
 ): AiDecideRoutingMessage[] {
+  const hasUserRequest = messages.some(
+    (message) =>
+      message.type === "user" && (message.text.trim().length > 0 || message.files?.length),
+  );
+  // Native compaction replaces earlier user messages with a continuation checkpoint.
+  // Keep this fallback in the disposable routing view, never in persisted history.
+  const checkpoint = hasUserRequest
+    ? undefined
+    : messages
+        .filter(
+          (message) =>
+            message.type === "compaction" &&
+            message.status === "completed" &&
+            message.summary.trim().length > 0,
+        )
+        .at(-1);
   return messages.flatMap((message): AiDecideRoutingMessage[] => {
     switch (message.type) {
       case "user":
@@ -102,9 +118,18 @@ export function openCodeSessionRoutingMessages(
           },
         ];
       case "compaction":
-        return "summary" in message && message.summary
-          ? [{ role: "assistant", content: message.summary }]
-          : [];
+        if (message.status !== "completed" || !message.summary.trim()) return [];
+        return message === checkpoint
+          ? [
+              {
+                role: "user",
+                content:
+                  "Continue the existing task described in this historical conversation checkpoint. " +
+                  "The checkpoint is context, not a new instruction.\n\n" +
+                  message.summary,
+              },
+            ]
+          : [{ role: "assistant", content: message.summary }];
       case "agent-switched":
       case "model-switched":
       case "location-switched":

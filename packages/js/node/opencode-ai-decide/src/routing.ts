@@ -74,7 +74,12 @@ export function reuseAffinity(
 export function routingTurn(messages: readonly OpenCodeStoredMessage[]): string {
   const users = messages.filter((message) => message.type === "user");
   const current = users.at(-1);
-  if (!current) return "no-user";
+  if (!current) {
+    const checkpoint = messages
+      .filter((message) => message.type === "compaction" && message.status === "completed")
+      .at(-1);
+    return checkpoint?.id ?? "no-user";
+  }
   return current.id ?? `user-${users.length}-${current.text.slice(0, 80)}`;
 }
 
