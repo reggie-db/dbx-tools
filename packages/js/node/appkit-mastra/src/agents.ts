@@ -1014,7 +1014,10 @@ function codeModeResolver<TRequestContext extends Record<string, unknown> | unkn
 ): CodeModeResolver<TRequestContext> | undefined {
   if (!config) return undefined;
   return (args, resolvedTools) => {
-    const requestContext = args.requestContext;
+    const requestContext = args.requestContext as unknown as {
+      get: (key: string) => unknown;
+      set: (key: string, value: unknown) => void;
+    };
     let pending = requestContext.get(MASTRA_RESOLVED_CODE_MODE_KEY) as
       | Promise<Awaited<ReturnType<typeof buildCodeMode>>>
       | undefined;
@@ -1028,7 +1031,7 @@ function codeModeResolver<TRequestContext extends Record<string, unknown> | unkn
             config,
             resolvedTools ?? (await resolveMastraTools(tools, args)),
             workspace,
-            requestContext,
+            args.requestContext,
           ),
       );
       requestContext.set(MASTRA_RESOLVED_CODE_MODE_KEY, pending);

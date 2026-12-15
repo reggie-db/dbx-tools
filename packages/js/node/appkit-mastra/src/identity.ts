@@ -52,6 +52,7 @@
  */
 
 import { identity, type IdentityMode } from "@dbx-tools/appkit";
+export { type IdentityMode };
 
 /** Environment fallback for `config.genieIdentity`. */
 export const IDENTITY_ENV = "MASTRA_GENIE_IDENTITY";

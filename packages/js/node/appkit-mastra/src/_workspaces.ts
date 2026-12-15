@@ -27,6 +27,7 @@ import {
 import {
   createWorkspaceClientFromAuthentication,
   DatabricksFileSystem,
+  type WorkspaceClient as DatabricksSdkClient,
 } from "@dbx-tools/databricks";
 import { LocalFileSystem } from "@dbx-tools/fs";
 import { type PathMatchInput, findFiles, toPathMatcher } from "@dbx-tools/path";
@@ -1199,15 +1200,17 @@ function shouldMountSkillFolders(requestContext: RequestContext): boolean {
  * access is verified lazily on the first read so retained workspace sources do
  * not perform an authorization round trip when Mastra can use a warm index.
  */
-const filesystemClients = new WeakMap<object, Promise<WorkspaceClient>>();
+const filesystemClients = new WeakMap<object, Promise<DatabricksSdkClient>>();
 
-function filesystemClient(client: WorkspaceClient): Promise<WorkspaceClient> {
+function filesystemClient(client: WorkspaceClient): Promise<DatabricksSdkClient> {
   const owner = client as object;
   let pending = filesystemClients.get(owner);
   if (!pending) {
-    pending = createWorkspaceClientFromAuthentication(requestWorkspaceClient(client));
+    const auth = requestWorkspaceClient(client);
+    const created = createWorkspaceClientFromAuthentication(auth);
+    pending = created;
     filesystemClients.set(owner, pending);
-    void pending.catch(() => {
+    void created.catch(() => {
       if (filesystemClients.get(owner) === pending) filesystemClients.delete(owner);
     });
   }

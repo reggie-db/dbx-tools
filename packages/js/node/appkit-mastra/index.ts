@@ -72,6 +72,7 @@ export { buildGenieOneTools } from "./src/genie-one.ts";
 export { DEFAULT_GENIE_ALIAS, askGenieToolId, GENIE_INSTRUCTIONS, normalizeGenieSpaces, resolveGenieSpaces, buildGenieTools, buildGenieToolkitProvider, collectSpaceSuggestions } from "./src/genie.ts";
 export type { GenieSpaceConfig, GenieSpacesConfig } from "./src/genie.ts";
 export { IDENTITY_ENV, resolveIdentityMode } from "./src/identity.ts";
+export type { IdentityMode } from "./src/identity.ts";
 export { MCP_READINESS_PROGRESS_DELAY_MS, registerMCP } from "./src/mcp-client.ts";
 export { MASTRA_MCP_PATH, registeredMastraTools, mcpServerOptions } from "./src/mcp.ts";
 export type { MastraMcpProvider, RegisteredMastraTools } from "./src/mcp.ts";
