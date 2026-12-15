@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-14T22:09:40Z'
-updated_date: '2026-12-15T01:39:22Z'
+updated_date: '2026-12-15T01:51:36Z'
 labels:
   - opencode
 dependencies: []
@@ -64,6 +64,8 @@ Subagents spawned under `databricks/auto` failed on their first turn due to two 
 5. Merge all TASK-110 work into main, run the root release, install the released CLI globally with Bun, and re-verify through Paseo before finalizing the task.
 
 6. Replace raw Bun package-cache references with version-specific self-contained plugin capsules whose dependency trees are resolvable, and add a real OpenCode smoke test that loads the actual packaged plugins rather than a synthetic fixture.
+
+7. Treat prior content-addressed dbx-tools capsule paths as owned plugins by reading their package identity, remove stale generations during config upsert, preserve their options, and add regression coverage before a corrective release and clean live Paseo verification.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -94,6 +96,8 @@ v0.11.75 root cause: the capsule package directories contained symlinked package
 Final v0.11.76 evidence: the full root validation completed successfully with 2,589 Bun tests passed, 1 skipped, 0 failed; the serial Bun lane passed 82/82; formatting, ESLint, documentation source, README policy, and link checks passed. Release v0.11.76 was created at d3744ab645b32fab6728c2a6c0053db0c9a21d90, pushed to main/tag v0.11.76, published to the configured local npm/Python registries, and GitHub Actions run 49439019817 was started without waiting as requested. `bun add -g @dbx-tools/cli@0.11.76` installed the exact release globally. The managed OpenCode configuration was regenerated for E2-DOGFOOD-DBX-TOOLS-MODEL-GATEWAY and FEVM-REGGIE-PIERCE-AWS-MODEL-GATEWAY. The supported desktop-managed Paseo restart retained supervisor PID 76703 and replaced the worker with PID 96323. `paseo provider models opencode --json` then published `AI Decide - Auto` as `databricks/auto`. The exact global command `dbx opencode --no-standalone ... -- run --model databricks/auto` returned `AUTO_0_11_76_OK` after an availability retry. New real Paseo agent 7a6c5524-fcd8-4b35-bb29-4c59e5e0217c completed on model `databricks/auto`; its timeline contains the exact response `PASEO_AUTO_0_11_76_OK`.
 
 Live v0.11.76 follow-up: the new Paseo Auto agent succeeded, but its timeline then showed extra assistant turns responding to the AI Decide selection text. OpenCode 2.4.5 documents session synthetic input as model-readable user input; `resume: false` only delays delivery until the next execution. The existing selection synthetic therefore contaminated later turns despite being intended as a display-only event. Reopened TASK-110 to remove the queued synthetic input while retaining durable selection metadata, then re-release and re-verify a clean single-response Paseo Auto agent.
+
+Post-v0.11.77 live diagnosis found six managed plugin entries in the global OpenCode config: three provider/AI Decide capsule generations. Content-addressed package paths do not contain package names, so the upsert failed to recognize prior capsules and OpenCode loaded v0.11.76 synthetic-input behavior alongside v0.11.77. Updated config ownership detection to read absolute plugin package manifests, prune all prior dbx-tools generations, and preserve their options. Regression tests pass, and applying the new upsert to a temporary copy of the live config reduced six managed entries to the intended current pair.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
