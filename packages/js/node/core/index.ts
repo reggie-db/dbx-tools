@@ -32,5 +32,5 @@ export type { FileLockBackend, FileLockAcquisition, FileLockOptions, FileLockLea
 export { readJsonFile, readJsonFileSync, writeJsonFile, writeJsonFileSync, temporaryDirectory, temporaryDirectorySync, relativePathWithin, statSync, cachedRecord } from "./src/file.ts";
 export type { ReadJsonFileOptions, WriteJsonFileOptions } from "./src/file.ts";
 export { withProcessLock, processLockWorkerOptions, attachProcessLock, processLockAttached } from "./src/process-lock.ts";
-export { resolveWorkingDirectory, root, parseGitRemote, resolveProjectRoots, parseProjectGhRemote, resolveProjectGhAccount, repositoryUrl, npmRegistry } from "./src/project-utils.ts";
+export { resolveWorkingDirectory, root, parseGitRemote, resolveProjectRoots, parseProjectGhRemote, resolveProjectGhAccount, repositoryUrl, npmRegistry, requireCorporateNpmRegistry } from "./src/project-utils.ts";
 export type { ProjectContext, ProjectGhRemote, ProjectGhAccount, ResolveProjectGhAccountOptions, NpmRegistryOptions } from "./src/project-utils.ts";

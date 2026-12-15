@@ -48,10 +48,9 @@ export function upsertOpenCodeConfig(options: UpsertOpenCodeConfigOptions): stri
   ]) {
     const previous = existing.filter((entry) => pluginUsesPackage(entry, name, reference));
     const pluginOptions = Object.assign(
-      {},
+      name === MODEL_PROVIDER_PACKAGE ? { includeSelectors: true } : {},
       ...previous.map((entry) => (isRecord(entry) && isRecord(entry.options) ? entry.options : {})),
       {
-        ...(name === MODEL_PROVIDER_PACKAGE ? { includeSelectors: true } : {}),
         ...(options.profiles !== undefined ? { profiles: [...options.profiles] } : {}),
         ...(options.configFile !== undefined ? { configFile: options.configFile } : {}),
       },

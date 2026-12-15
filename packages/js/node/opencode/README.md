@@ -41,6 +41,11 @@ This lets an externally managed, long-running OpenCode server load one
 consistent provider and AI Decide module graph after a dbx-tools upgrade
 without requiring that server process to restart.
 
+`dbx update` upgrades the global CLI only. The next `dbx opencode` launch
+applies the new plugins through the process described above. Servers that watch
+the global configuration, including Paseo's, load the changed capsule paths
+without an explicit reload.
+
 Repeat `--profile` to publish profile-scoped model IDs.
 
 ```sh

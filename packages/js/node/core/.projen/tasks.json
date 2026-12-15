@@ -162,7 +162,8 @@
             "--timeout=0",
             "./test/brand-files.test.ts",
             "./test/dependency-resolver.test.ts",
-            "./test/file.test.ts"
+            "./test/file.test.ts",
+            "./test/npm-registry.test.ts"
           ]
         }
       ]

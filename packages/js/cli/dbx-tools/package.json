@@ -219,6 +219,10 @@
         "types": "./lib/index.tunnel.d.ts",
         "default": "./lib/index.tunnel.js"
       },
+      "./update": {
+        "types": "./lib/index.update.d.ts",
+        "default": "./lib/index.update.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -243,6 +247,7 @@
     "./model-gateway": "./index.model-gateway.ts",
     "./opencode": "./index.opencode.ts",
     "./tunnel": "./index.tunnel.ts",
+    "./update": "./index.update.ts",
     "./package.json": "./package.json"
   },
   "files": [

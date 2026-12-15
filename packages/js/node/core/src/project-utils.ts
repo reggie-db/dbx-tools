@@ -602,8 +602,28 @@ function toRegistryUrl(
   return url;
 }
 
-function isPublicNpmRegistry(url: UrlBuilder): boolean {
-  return url.hostname === "registry.npmjs.org";
+function isPublicNpmRegistry(url: UrlBuilder | URL): boolean {
+  return url.hostname.replace(/\.$/, "") === "registry.npmjs.org";
+}
+
+/**
+ * Validate that `value` names a configured, non-public HTTP(S) npm registry and
+ * return its normalized URL. Throws when the registry is missing, public npm,
+ * or not an HTTP(S) URL.
+ */
+export function requireCorporateNpmRegistry(value: string | undefined): string {
+  const message = "A configured corporate npm registry is required.";
+  if (!trimToNull(value)) throw new Error(message);
+  let registry: URL;
+  try {
+    registry = new URL(value!.trim());
+  } catch (error) {
+    throw new Error(message, { cause: error });
+  }
+  if (!["http:", "https:"].includes(registry.protocol) || isPublicNpmRegistry(registry)) {
+    throw new Error(message);
+  }
+  return registry.toString();
 }
 
 function* ancestorDirs(cwd: string): Generator<string> {

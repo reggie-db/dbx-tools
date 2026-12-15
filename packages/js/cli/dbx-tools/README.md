@@ -40,6 +40,20 @@ selected profile, the auth package resolves ambient credentials normally.
 Operational failures print a concise message without an internal stack trace.
 Set `LOG_LEVEL=debug` when rerunning a command to include a cleaned stack trace.
 
+## Update the global CLI
+
+```sh
+dbx update
+dbx update --version 0.11.83
+```
+
+The command installs `@dbx-tools/cli` globally through the configured corporate
+npm registry, even when run inside a workspace, and does not change workspace
+dependencies. It does not touch OpenCode. The next `dbx opencode` launch
+rebuilds the plugin capsule and global OpenCode configuration from the new
+installation, and running OpenCode servers load the changed plugins when that
+configuration changes.
+
 ## Run native OpenCode
 
 `dbx opencode` installs or updates the supported native OpenCode CLI globally and
@@ -354,6 +368,7 @@ dbx [command]
 | -------------------------------------- | ---------------------------------------------------------------------------------- |
 | `projen [projenArgs...]`               | Bootstrap or repair a dbx-tools workspace, then forward to projen                  |
 | `opencode [options] [opencodeArgs...]` | Run native OpenCode with Databricks models and AI Decide routing                   |
+| `update [options]`                     | Upgrade the globally installed dbx CLI                                             |
 | `dev [options] [command...]`           | Discover local packages, link a backend Bun command, and supervise changes         |
 | `appkit`                               | AppKit helpers: resolve the environment an AppKit app would start with.            |
 | `auth [options]`                       | Authenticate to Databricks with user or machine OAuth                              |
@@ -401,6 +416,20 @@ dbx opencode [options] [opencodeArgs...]
 | `-p, --profile <value>`     | Databricks CLI profiles exposed as profile-scoped Databricks models. (env: DATABRICKS_CONFIG_PROFILE)       |
 | `--standalone`              | Run with OpenCode's private server instead of its background service. (default: true, env: CODE_STANDALONE) |
 | `--no-standalone`           | Disable run with opencode's private server instead of its background service.                               |
+
+### `dbx update`
+
+Upgrade the globally installed dbx CLI
+
+```sh
+dbx update [options]
+```
+
+#### Options
+
+| Option              | Description                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `--version <value>` | Version or dist-tag of the globally installed @dbx-tools/cli package. (default: "latest", env: UPDATE_VERSION) |
 
 ### `dbx dev`
 

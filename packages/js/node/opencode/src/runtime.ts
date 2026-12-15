@@ -19,7 +19,7 @@ import {
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
-import { bunExecutable, npmRegistry, spawn } from "@dbx-tools/core";
+import { bunExecutable, npmRegistry, projectUtils, spawn } from "@dbx-tools/core";
 
 import {
   AI_DECIDE_PACKAGE,
@@ -85,7 +85,7 @@ interface PackageSnapshotSource {
 /** Install/update OpenCode globally, upsert both plugins, and run it in the foreground. */
 export async function runOpenCode(input: RunOpenCodeOptions): Promise<number> {
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...input.dependencies };
-  const registry = requireCorporateRegistry(dependencies.registry());
+  const registry = projectUtils.requireCorporateNpmRegistry(dependencies.registry());
   const environment = { ...(input.environment ?? process.env) };
   environment.npm_config_registry = registry;
   environment.NPM_CONFIG_REGISTRY = registry;
@@ -710,15 +710,6 @@ function packageContentFingerprint(directory: string): string {
 
 function withinNodeModules(path: string): boolean {
   return path.split(sep).includes("node_modules");
-}
-
-function requireCorporateRegistry(value: string | undefined): string {
-  if (!value) throw new Error("dbx opencode requires a configured corporate npm registry.");
-  const registry = new URL(value);
-  if (registry.hostname === "registry.npmjs.org") {
-    throw new Error("dbx opencode requires a configured corporate npm registry.");
-  }
-  return registry.toString();
 }
 
 function hasVersion(output: string, version: string): boolean {

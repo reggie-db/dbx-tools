@@ -74,7 +74,7 @@ describe("global OpenCode config upsert", () => {
       configFile: "/custom/databrickscfg",
       allowedModels: ["configured-model"],
     };
-    const managedProviderOptions = { ...providerOptions, includeSelectors: true };
+    const managedProviderOptions = providerOptions;
     const decideOptions = {
       profiles: ["ROUTER"],
       configFile: "/custom/routercfg",
