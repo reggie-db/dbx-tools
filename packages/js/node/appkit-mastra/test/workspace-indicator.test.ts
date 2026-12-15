@@ -101,4 +101,16 @@ describe("workspace indicator label", () => {
     assert.equal(hidden, null);
     assert.doesNotMatch(String(hidden), /test-placeholder/);
   });
+
+  it("uses the nonsecret workspace name when no profile label is configured", async () => {
+    writeFileSync(process.env.DATABRICKS_CONFIG_FILE!, "");
+    delete process.env.DATABRICKS_CONFIG_PROFILE;
+    assert.equal(
+      await workspaceIndicatorLabel({
+        servingHost: async () => DEV,
+        workspaceName: async () => " Serving Workspace ",
+      }),
+      "Serving Workspace",
+    );
+  });
 });

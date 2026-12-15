@@ -730,6 +730,27 @@ it("shows the selected-model event only for AI Decide and Smart Router routes", 
   }
 });
 
+it("renders routed-model labels but omits them for directly selected models", () => {
+  const render = (selection: string) =>
+    renderToStaticMarkup(
+      createElement(AssistantActivity, {
+        items: assistantActivityItems(
+          [
+            { type: "data-model-route", data: { model: "databricks-gpt-5-4", selection } },
+            { type: "reasoning", text: "Plan", state: "done" },
+          ] as UIMessage["parts"],
+          [],
+        ),
+        status: "ready",
+        presentation: "expanded",
+      }),
+    );
+
+  assert.match(render("ai-decide"), /Selected GPT 5\.4/);
+  assert.match(render("smart-router"), /Selected GPT 5\.4/);
+  assert.doesNotMatch(render("explicit"), /Selected GPT 5\.4/);
+});
+
 it("reconciles persisted model-selection status and native route into one event without hiding unrelated setup", () => {
   const route = {
     type: "data-model-route",
