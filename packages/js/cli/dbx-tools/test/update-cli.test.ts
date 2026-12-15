@@ -77,7 +77,6 @@ describe("dbx update", () => {
 
   it("only installs the requested version globally from the configured registry", async () => {
     const calls: Array<{ executable: string; args: readonly string[] }> = [];
-    const lines: string[] = [];
     const spawnMock = (async (
       executable: string,
       args: readonly string[],
@@ -95,7 +94,6 @@ describe("dbx update", () => {
           bun: () => "/usr/bin/bun",
           registry: () => REGISTRY,
           spawn: spawnMock,
-          writeLine: (line) => lines.push(line),
         },
       ),
       0,
@@ -106,14 +104,10 @@ describe("dbx update", () => {
         args: ["add", "--global", "--registry", REGISTRY, `${PACKAGE_IDENTIFIER}@0.11.83`],
       },
     ]);
-    assert.deepEqual(lines, [
-      `Installed ${PACKAGE_IDENTIFIER}@0.11.83 globally. The next dbx opencode launch applies the new OpenCode plugins.`,
-    ]);
   });
 
-  it("returns the install failure, selects latest by default, and prints no success line", async () => {
+  it("returns the install failure and selects latest by default", async () => {
     const calls: string[][] = [];
-    const lines: string[] = [];
     const spawnMock = (async (_executable: string, args: readonly string[]) => {
       calls.push([...args]);
       return { exitCode: 29, stdout: "", stderr: "" };
@@ -123,14 +117,12 @@ describe("dbx update", () => {
         bun: () => "/usr/bin/bun",
         registry: () => REGISTRY,
         spawn: spawnMock,
-        writeLine: (line) => lines.push(line),
       }),
       29,
     );
     assert.deepEqual(calls, [
       ["add", "--global", "--registry", REGISTRY, `${PACKAGE_IDENTIFIER}@latest`],
     ]);
-    assert.deepEqual(lines, []);
   });
 
   it("rejects missing, public, or non-HTTP registries before running a subprocess", async () => {

@@ -49,10 +49,7 @@ dbx update --version 0.11.83
 
 The command installs `@dbx-tools/cli` globally through the configured corporate
 npm registry, even when run inside a workspace, and does not change workspace
-dependencies. It does not touch OpenCode. The next `dbx opencode` launch
-rebuilds the plugin capsule and global OpenCode configuration from the new
-installation, and running OpenCode servers load the changed plugins when that
-configuration changes.
+dependencies. Each command picks up the new installation the next time it runs.
 
 ## Run native OpenCode
 

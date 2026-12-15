@@ -12,16 +12,12 @@ export interface UpdateDependencies {
   readonly bun: typeof bunExecutable;
   readonly registry: () => string | undefined;
   readonly spawn: typeof spawn;
-  readonly writeLine: (line: string) => void;
 }
 
 const DEFAULT_DEPENDENCIES: UpdateDependencies = {
   bun: bunExecutable,
   registry: () => npmRegistry(null, { overrideOnly: true, envVars: true })?.toString(),
   spawn,
-  writeLine: (line) => {
-    process.stdout.write(`${line}\n`);
-  },
 };
 
 /** Install the selected `@dbx-tools/cli` version globally from the corporate registry. */
@@ -42,11 +38,8 @@ export async function runUpdate(
       stderr: "inherit",
     },
   );
-  if (installed.exitCode !== 0) return installed.exitCode;
-  dependencies.writeLine(
-    `Installed ${specifier} globally. The next dbx opencode launch applies the new OpenCode plugins.`,
-  );
-  return 0;
+  // Bun reports the resolved version and installed binaries itself.
+  return installed.exitCode;
 }
 
 /** Injectable command boundary for parser tests. */
