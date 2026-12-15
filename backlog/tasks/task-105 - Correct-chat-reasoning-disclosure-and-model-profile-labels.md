@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-14T18:23:43Z'
-updated_date: '2026-12-14T21:53:26Z'
+updated_date: '2026-12-15T02:05:18Z'
 labels:
   - frontend
   - backend
@@ -47,4 +47,12 @@ This request authorizes backlog capture only, not implementation, credential cha
 
 <!-- SECTION:NOTES:BEGIN -->
 Implementation landed in task-105-106-chat-reasoning-auto-turn-limit branch (commit 64f5ce861). Reasoning auto-disclosure keeps latest thought open until a newer thought begins or the turn completes; selected-model event in Activity is restricted to AI Decide / Smart Router; composer workspace token prioritizes configured Databricks profile matching the serving host. Unit tests pass (ui/mastra and appkit-mastra). Awaiting live chat validation (AC #6) and confirmation against the profile with the wrong label (AC #4) before merging to main and completing.
+
+AC #4 diagnosis (hypothesis pending live confirmation; no credential values): the development workspace-indicator route calls workspaceIndicatorLabel() without request-scoped scopedSelf(req). The helper reads only DATABRICKS_CONFIG_PROFILE and secret-free profile summaries, then gets servingHost from the ambient AppKit ServiceContext client. matchProfile selects by serving origin/workspace ID; the configured profile is only a fallback/tie-break, and a same-workspace guard rejects a fallback whose host/workspace does not match. The configured profile label therefore will not appear when ServiceContext is not initialized or getHost() is unavailable and no selected profile is usable, when the serving host is not a credentialed/classifiable Databricks host, when profiles do not include matching host/workspace metadata, or when request-scoped OBO chat serves from a different host/profile than the ambient AppKit client. In those cases the helper returns the Accounts API workspace name, or null if unavailable; it never switches credentials. Live validation must use the profile and credential actually serving the chat, compare the serving host to the selected profile metadata, and record only nonsecret profile/workspace labels.
+
+Deterministic follow-up coverage added: UI now asserts rendered routed selected-model labels for AI Decide and Smart Router and omits the label for direct selection; AppKit workspace-indicator tests now assert the nonsecret workspace-name fallback when no profile label is configured. Reasoning transition coverage from the implementation commit already verifies reasoning-end/tool/text retention, newer-block collapse, turn-completion collapse, explicit disclosure overrides, and closed-parent behavior. Validation in task-105-followup worktree: bun install; bun run --filter @dbx-tools/ui-mastra test:unit (300 passed, 0 failed); bun run --filter @dbx-tools/appkit-mastra test:unit (273 node tests passed, 0 failed, plus 7 Vitest tests passed); targeted assistant-activity and workspace-indicator files both passed; Prettier checks passed. Commit bdd081efc pushed as origin/task-105-followup. Live chat and AC #4 serving-profile confirmation remain outstanding.
+
+Live validation update: AI Decide produced the routed label , confirming the expected selected-model disclosure for an AI Decide turn. Direct-model, reasoning-transition, and serving-profile token-label observations are still needed for complete live validation.
+
+Correction to live validation note: the observed routed label text was Auto selected GPT-5.6 Luna (high), confirming the expected selected-model disclosure for an AI Decide turn. The earlier note omitted the label text because shell quoting interpreted punctuation; no credential data was involved.
 <!-- SECTION:NOTES:END -->

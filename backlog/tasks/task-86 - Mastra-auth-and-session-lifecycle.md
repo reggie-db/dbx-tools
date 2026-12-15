@@ -4,7 +4,7 @@ title: Mastra auth and session lifecycle
 status: In Progress
 assignee: []
 created_date: '2026-12-11T22:47:02Z'
-updated_date: '2026-12-14T21:53:57Z'
+updated_date: '2026-12-15T02:16:59Z'
 labels: []
 dependencies: []
 documentation:
@@ -25,4 +25,8 @@ Supporting documents retain the original scope, decisions, evidence, and dates. 
 
 <!-- SECTION:NOTES:BEGIN -->
 Progress note: Phase 0 and deployed demo thread-loading issues resolved; targeted fixes identified in doc-71 (single RequestContext user source, resolver memoization, per-tool auth policies) remain active. Task remains In Progress.
+
+Started Phase 1 targeted slice: token payload logs now emit claim names only; durability documentation no longer claims restart/cross-process recovery without explicit Mastra recovery; Genie One availability cache uses finite 5-minute TTL; MLflow request discovery no longer retains caller client; model and Genie identity paths are being changed to fail closed under user mode; MCP active clients are tracked one per stable id.
+
+Checkpoint: landed and validated a focused Phase 1/early-Phase 2 slice. Phase 1: model workspace resolution now fails closed under genieIdentity=user when only SP context exists; Genie tools enforce configured identity mode instead of accepting stamped SP context silently; MLflow request-scoped trace-prefix discovery no longer promotes the caller client into app-wide trace promotion state; MCP active clients are bounded per stable id; token payload debug logging now emits claim names only; durability config text no longer claims restart/cross-process recovery without explicit Mastra recovery; Genie One availability cache now uses finite 5-minute TTL semantics. Early Phase 2 started: request-local memoization added for MCP tool resolution and Code Mode resolution; Databricks filesystem SDK clients are memoized per source workspace client; capability probe process cache is now keyed by host+auth identity instead of client object. Focused validation passed: shared/core token.test.ts; appkit-model-gateway ai-decide.test.ts + smart-router.test.ts; appkit-mastra model.test.ts + genie.test.ts + genie-one.test.ts + mcp-readiness.test.ts + mlflow.smoke.test.ts.
 <!-- SECTION:NOTES:END -->
