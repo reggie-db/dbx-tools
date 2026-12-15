@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import { RequestContext } from "@mastra/core/request-context";
+import { MCPClient } from "@mastra/mcp";
 
 import { MCP_READINESS_PROGRESS_DELAY_MS, registerMCP } from "../src/mcp-client.ts";
 import type { MastraMcpProvider } from "../src/mcp.ts";
@@ -88,5 +89,74 @@ describe("MCP readiness events", () => {
     } finally {
       await test.tools.shutdown();
     }
+  });
+
+  it("memoizes resolved MCP tools per request and disconnects one active client per id", async () => {
+    const providerCalls: string[] = [];
+    const disconnectClients: MCPClient[] = [];
+    const listCalls: string[] = [];
+    const toolsFromDefinitionsCalls: string[] = [];
+    let revision = 0;
+    const provider: MastraMcpProvider = {
+      async mastraMcpServer(identity) {
+        providerCalls.push(String(identity));
+        revision += 1;
+        return {
+          url: `https://example.invalid/${revision}`,
+          requestInit: { headers: { "x-revision": String(revision) } },
+        };
+      },
+    };
+    const listMock = mock.method(
+      MCPClient.prototype,
+      "listToolDefinitionsWithErrors",
+      async function (this: MCPClient) {
+        listCalls.push(this.id);
+        return { definitions: {}, errors: {} };
+      },
+    );
+    const toolsMock = mock.method(
+      MCPClient.prototype,
+      "toolsFromDefinitions",
+      async function (this: MCPClient) {
+        toolsFromDefinitionsCalls.push(this.id);
+        return {};
+      },
+    );
+    const disconnectMock = mock.method(
+      MCPClient.prototype,
+      "disconnect",
+      async function (this: MCPClient) {
+        disconnectClients.push(this);
+      },
+    );
+    const registration = registerMCP({ getPlugins: () => new Map([["service", provider]]) });
+    const request = () => {
+      const context = new RequestContext();
+      context.set(MASTRA_APPLICATION_USER_KEY, "alice");
+      return context;
+    };
+    try {
+      const first = request();
+      await registration.resolve(first);
+      await registration.resolve(first);
+      assert.equal(providerCalls.length, 1);
+      assert.equal(listCalls.length, 1);
+      assert.equal(toolsFromDefinitionsCalls.length, 1);
+
+      await registration.resolve(request());
+      assert.equal(providerCalls.length, 2);
+      // Discovery definitions remain cached by stable id, but the wrapper client
+      // is rebuilt and rehydrates tools for the second request.
+      assert.equal(listCalls.length, 1);
+      assert.equal(toolsFromDefinitionsCalls.length, 2);
+    } finally {
+      await registration.shutdown();
+      listMock.mock.restore();
+      toolsMock.mock.restore();
+      disconnectMock.mock.restore();
+    }
+    assert.equal(disconnectMock.mock.callCount(), 2);
+    assert.notEqual(disconnectClients[0], disconnectClients[1]);
   });
 });

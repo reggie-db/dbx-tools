@@ -1199,6 +1199,21 @@ function shouldMountSkillFolders(requestContext: RequestContext): boolean {
  * access is verified lazily on the first read so retained workspace sources do
  * not perform an authorization round trip when Mastra can use a warm index.
  */
+const filesystemClients = new WeakMap<object, Promise<WorkspaceClient>>();
+
+function filesystemClient(client: WorkspaceClient): Promise<WorkspaceClient> {
+  const owner = client as object;
+  let pending = filesystemClients.get(owner);
+  if (!pending) {
+    pending = createWorkspaceClientFromAuthentication(requestWorkspaceClient(client));
+    filesystemClients.set(owner, pending);
+    void pending.catch(() => {
+      if (filesystemClients.get(owner) === pending) filesystemClients.delete(owner);
+    });
+  }
+  return pending;
+}
+
 async function databricksFilesystem(
   client: WorkspaceClient,
   root: string,
@@ -1214,7 +1229,7 @@ async function databricksFilesystem(
   | undefined
 > {
   const fs = new DatabricksFileSystem({
-    client: () => createWorkspaceClientFromAuthentication(requestWorkspaceClient(client)),
+    client: () => filesystemClient(client),
     root,
     readOnly,
     createRoot,

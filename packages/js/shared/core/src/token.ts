@@ -87,7 +87,11 @@ export function getAccessTokenPayload(
     }
   }
   if (!accessTokenPayload) accessTokenPayload = {};
-  log.debug("getAccessTokenPayload", { accessTokenPayload });
+  // Log claim NAMES only. The payload carries identity, entitlement, and
+  // authorization claims whose VALUES must never reach logs.
+  if (isLevelEnabled("debug")) {
+    log.debug("getAccessTokenPayload", { claims: Object.keys(accessTokenPayload).sort() });
+  }
   return accessTokenPayload;
 }
 

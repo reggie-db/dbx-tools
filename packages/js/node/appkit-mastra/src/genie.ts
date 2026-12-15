@@ -37,6 +37,7 @@
  */
 
 import {
+  AuthenticationError,
   CacheManager,
   ConfigurationError,
   ExecutionError,
@@ -60,6 +61,7 @@ import { recordActiveTraceAuth, stampGenieToolSpan } from "./_telemetry.ts";
 import type { MastraTools } from "./agents.ts";
 import { chartPlannerRequestSchema, chartToolOutputSchema, prepareChart } from "./chart.ts";
 import { MASTRA_USER_KEY, resolveUserKey } from "./config.ts";
+import { resolveIdentityMode, type IdentityMode } from "./identity.ts";
 import type { MastraPluginConfig, User } from "./config.ts";
 import { FOLLOW_UP_NATIVE_QUESTIONS_KEY } from "./follow-up-suggestions.ts";
 import { fetchStatementData } from "./statement.ts";
@@ -113,6 +115,7 @@ type ToolExecuteCtx =
 function requireClient(
   ctx: ToolExecuteCtx,
   toolId: string,
+  identityMode: IdentityMode = "user",
 ): {
   client: WorkspaceClient;
   requestContext: RequestContext;
@@ -131,7 +134,14 @@ function requireClient(
       "Invoke the tool from an agent turn served by the mastra plugin, which stamps the AppKit user on the Mastra request context.",
     );
   }
-  recordActiveTraceAuth("isUserContext" in user.executionContext ? "obo" : "service-principal");
+  const auth = "isUserContext" in user.executionContext ? "obo" : "service-principal";
+  if (identityMode === "user" && auth !== "obo") {
+    throw AuthenticationError.missingToken("user workspace identity");
+  }
+  if (identityMode === "service-principal" && auth !== "service-principal") {
+    throw new AuthenticationError("A service-principal workspace identity is required for this Genie tool");
+  }
+  recordActiveTraceAuth(auth);
   return { client: user.executionContext.client, requestContext };
 }
 
@@ -385,8 +395,9 @@ function buildAskGenieTool(opts: {
   alias: string;
   hint?: string;
   agentMode?: boolean;
+  identityMode: IdentityMode;
 }) {
-  const { spaceId, alias, hint, agentMode } = opts;
+  const { spaceId, alias, hint, agentMode, identityMode } = opts;
   const toolId = askGenieToolId(alias);
   const hintLine = hint ? ` (${hint})` : "";
   return createTool({
@@ -439,7 +450,7 @@ function buildAskGenieTool(opts: {
     execute: async ({ question }, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
       stampGenieToolSpan();
-      const { client, requestContext } = requireClient(ctx, toolId);
+      const { client, requestContext } = requireClient(ctx, toolId, identityMode);
       const writer = ctx?.writer;
       const toolCallId = ctx?.agent?.toolCallId;
       const signal = ctx?.abortSignal;
@@ -556,8 +567,12 @@ function buildAskGenieTool(opts: {
   });
 }
 
-function buildSpaceDescriptionTool(opts: { spaceId: string; alias: string }) {
-  const { spaceId, alias } = opts;
+function buildSpaceDescriptionTool(opts: {
+  spaceId: string;
+  alias: string;
+  identityMode: IdentityMode;
+}) {
+  const { spaceId, alias, identityMode } = opts;
   const toolId = `get_space_description${aliasSuffix(alias)}`;
   return createTool({
     id: toolId,
@@ -580,7 +595,7 @@ function buildSpaceDescriptionTool(opts: { spaceId: string; alias: string }) {
     }),
     execute: async (_input, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
-      const { client } = requireClient(ctx, toolId);
+      const { client } = requireClient(ctx, toolId, identityMode);
       const signal = ctx?.abortSignal;
       // Route through the package's central Genie space fetch. The
       // description surface (title / description / warehouse id) lives
@@ -601,8 +616,12 @@ function buildSpaceDescriptionTool(opts: { spaceId: string; alias: string }) {
   });
 }
 
-function buildSpaceSerializedTool(opts: { spaceId: string; alias: string }) {
-  const { spaceId, alias } = opts;
+function buildSpaceSerializedTool(opts: {
+  spaceId: string;
+  alias: string;
+  identityMode: IdentityMode;
+}) {
+  const { spaceId, alias, identityMode } = opts;
   const toolId = `get_space_serialized${aliasSuffix(alias)}`;
   return createTool({
     id: toolId,
@@ -616,7 +635,7 @@ function buildSpaceSerializedTool(opts: { spaceId: string; alias: string }) {
     outputSchema: z.object({ space: z.unknown() }),
     execute: async (_input, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
-      const { client } = requireClient(ctx, toolId);
+      const { client } = requireClient(ctx, toolId, identityMode);
       const signal = ctx?.abortSignal;
       // Central Genie space fetch with the opt-in `serialized_space`
       // blob (catalogs, tables, sample questions, prompts) that the
@@ -641,7 +660,7 @@ function buildSpaceSerializedTool(opts: { spaceId: string; alias: string }) {
  */
 const DEFAULT_STATEMENT_LIMIT = 50;
 
-function buildGetStatementTool() {
+function buildGetStatementTool(identityMode: IdentityMode) {
   const toolId = "get_statement";
   return createTool({
     id: toolId,
@@ -689,7 +708,7 @@ function buildGetStatementTool() {
     }),
     execute: async ({ statement_id, limit }, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
-      const { client } = requireClient(ctx, toolId);
+      const { client } = requireClient(ctx, toolId, identityMode);
       const signal = ctx?.abortSignal;
       const effectiveLimit = limit ?? DEFAULT_STATEMENT_LIMIT;
       const data = await fetchStatementData(client, statement_id, {
@@ -725,8 +744,11 @@ function buildGetStatementTool() {
  * signal aborts the second the tool returns. The 1h cache TTL
  * caps abandoned entries.
  */
-function buildPrepareChartTool(opts: { config: MastraPluginConfig }) {
-  const { config } = opts;
+function buildPrepareChartTool(opts: {
+  config: MastraPluginConfig;
+  identityMode: IdentityMode;
+}) {
+  const { config, identityMode } = opts;
   const toolId = "prepare_chart";
   return createTool({
     id: toolId,
@@ -762,7 +784,7 @@ function buildPrepareChartTool(opts: { config: MastraPluginConfig }) {
     outputSchema: chartToolOutputSchema,
     execute: async (request, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
-      const { client, requestContext } = requireClient(ctx, toolId);
+      const { client, requestContext } = requireClient(ctx, toolId, identityMode);
       return prepareChart({
         config,
         userKey: resolveUserKey(requestContext),
@@ -1044,12 +1066,13 @@ export function buildGenieTools(opts: {
   config: MastraPluginConfig;
 }): MastraTools {
   const normalized = normalizeGenieSpaces(opts.spaces);
+  const identityMode = resolveIdentityMode(opts.config.genieIdentity);
   const tools: Record<string, ReturnType<typeof createTool>> = {};
   if (Object.keys(normalized).length === 0) return tools;
 
   // Shared, space-agnostic tools.
-  tools.get_statement = buildGetStatementTool();
-  tools.prepare_chart = buildPrepareChartTool({ config: opts.config });
+  tools.get_statement = buildGetStatementTool(identityMode);
+  tools.prepare_chart = buildPrepareChartTool({ config: opts.config, identityMode });
 
   for (const [alias, space] of Object.entries(normalized)) {
     const askTool = buildAskGenieTool({
@@ -1058,10 +1081,19 @@ export function buildGenieTools(opts: {
       ...(opts.config.genieAgentMode !== undefined
         ? { agentMode: opts.config.genieAgentMode }
         : {}),
+      identityMode,
       ...(space.hint ? { hint: space.hint } : {}),
     });
-    const descTool = buildSpaceDescriptionTool({ spaceId: space.spaceId, alias });
-    const serTool = buildSpaceSerializedTool({ spaceId: space.spaceId, alias });
+    const descTool = buildSpaceDescriptionTool({
+      spaceId: space.spaceId,
+      alias,
+      identityMode,
+    });
+    const serTool = buildSpaceSerializedTool({
+      spaceId: space.spaceId,
+      alias,
+      identityMode,
+    });
     tools[askTool.id] = askTool;
     tools[descTool.id] = descTool;
     tools[serTool.id] = serTool;

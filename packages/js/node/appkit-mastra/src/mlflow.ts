@@ -27,7 +27,7 @@
  */
 
 import { createRequire } from "node:module";
-import { ConfigurationError } from "@databricks/appkit";
+import { ConfigurationError, ServiceContext } from "@databricks/appkit";
 import { MlflowClient } from "@databricks/appkit/beta";
 import {
   configuredOtlpEndpoints,
@@ -455,20 +455,32 @@ export function appMlflowTraceInfoConfigured(): boolean {
 }
 
 /** Initialize the App service-principal client used to persist V4 trace tags and metadata. */
-export async function initializeAppMlflowTraceInfo(client?: WorkspaceClient): Promise<boolean> {
+export async function initializeAppMlflowTraceInfo(
+  client?: WorkspaceClient,
+  options: { retainClient?: boolean } = {},
+): Promise<boolean> {
   if (configuredUcTracePrefix() === null) return false;
   if (appMlflowTraceInfoClient && appMlflowTracePrefix) return true;
   if (appMlflowTraceInfoInitStarted || !appMlflowTraceInfoConfigured()) return false;
   appMlflowTraceInfoInitStarted = true;
   try {
+    const retainClient = options.retainClient ?? true;
     const resolvedClient = client ?? (await createWorkspaceClient());
-    appMlflowTraceInfoClient ??= resolvedClient;
     const prefix = await resolveUcTracePrefix(resolvedClient);
     if (!prefix) {
       throw new ConfigurationError(
         "Databricks Apps MLflow trace-info promotion requires a UC-linked experiment or catalog.schema.prefix.",
       );
     }
+    // A request-scoped client may discover the prefix, but only the app-owned
+    // service-principal client is retained for asynchronous promotion. Reuse
+    // AppKit's initialized service context when available so the host stays on
+    // the current app workspace instead of an arbitrary local profile.
+    appMlflowTraceInfoClient ??= retainClient
+      ? resolvedClient
+      : ServiceContext.isInitialized()
+        ? ServiceContext.get().client
+        : await createWorkspaceClient();
     appMlflowTracePrefix = prefix;
     logger.info("Databricks Apps MLflow trace-info promotion enabled", { prefix });
     return true;
@@ -492,7 +504,7 @@ export async function initializeRequestMlflowTraceInfo(client: WorkspaceClient):
   if (appMlflowTraceInfoRequestInitStarted || !appMlflowTraceInfoConfigured()) return false;
   appMlflowTraceInfoRequestInitStarted = true;
   appMlflowTraceInfoInitStarted = false;
-  return initializeAppMlflowTraceInfo(client);
+  return initializeAppMlflowTraceInfo(client, { retainClient: false });
 }
 
 /** Trace-level values persisted beside spans already exported by the Apps OTLP sidecar. */

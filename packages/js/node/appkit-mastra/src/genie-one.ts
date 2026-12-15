@@ -27,6 +27,8 @@ import {
 import { safeWriteProgress } from "./writer.ts";
 
 const logger = log.logger("mastra:genie-one");
+/** Availability is a capability probe, not durable state; re-check identity scope changes. */
+const AVAILABILITY_CACHE_TTL_MS = 5 * 60_000;
 
 /**
  * Build Genie One tools using Mastra's native request resolver. Automatic
@@ -35,7 +37,10 @@ const logger = log.logger("mastra:genie-one");
 export function buildGenieOneTools(option: MastraPluginConfig["genieOne"]): MastraAgentTools {
   const mode = GenieOneModeSchema.parse(option);
   if (mode === false) return {};
-  const availability = createCache({ maxEntries: 256, ttl: 0 });
+  const availability = createCache({
+    maxEntries: 256,
+    ttl: AVAILABILITY_CACHE_TTL_MS,
+  });
   return async ({ requestContext }) => {
     try {
       const scope = await genieOneScope(requestContext);
