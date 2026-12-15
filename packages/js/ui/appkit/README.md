@@ -223,7 +223,9 @@ const columns: ColumnDef<Row>[] = [
 visibility, order, and sizes; lazy-rendered variable-height row scrolling;
 header filters; and accessible row activation. State uses local storage by
 default. Pass `persistence={{ storage: "session" }}` for tab-scoped state or
-`persistence={false}` to disable browser storage.
+`persistence={false}` to disable browser storage. On touch surfaces, regular
+table gestures scroll rows vertically without shifting the table horizontally;
+column drag handles and resizers retain their explicit touch interactions.
 
 ## Package exports
 

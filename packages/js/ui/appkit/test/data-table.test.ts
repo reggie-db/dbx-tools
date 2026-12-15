@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { MemoryFileSystem } from "@dbx-tools/shared-fs";
 import { createElement } from "react";
@@ -11,6 +12,19 @@ import {
 import { DataTable, type ColumnDef } from "../src/table/react/data-table.tsx";
 
 describe("DataTable", () => {
+  it("keeps touch scrolling vertical without disabling desktop overflow or column gestures", async () => {
+    const stylesheet = await readFile(new URL("../src/table/styles.css", import.meta.url), "utf8");
+    const viewport = stylesheet.match(/\.dbx-data-table__viewport\s*\{(?<rules>[^}]*)\}/)?.groups
+      ?.rules;
+
+    assert.ok(viewport);
+    assert.match(viewport, /\boverflow:\s*auto;/);
+    assert.match(viewport, /\btouch-action:\s*pan-y;/);
+    assert.doesNotMatch(viewport, /\boverflow-x:\s*hidden;/);
+    assert.match(stylesheet, /\.dbx-data-table__drag-handle\s*\{[^}]*\btouch-action:\s*none;/);
+    assert.match(stylesheet, /\.dbx-data-table__resizer\s*\{[^}]*\btouch-action:\s*none;/);
+  });
+
   it("can place reset in the column menu without changing default toolbar and no-menu fallback", () => {
     const render = (options: {
       resetPlacement?: "toolbar" | "column-menu";
