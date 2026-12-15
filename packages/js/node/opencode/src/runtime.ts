@@ -35,7 +35,7 @@ export const OPENCODE_PACKAGE_NAME = "@opencode/cli";
 
 const OPENCODE_DISABLE_FREE_MODELS = "OPENCODE_DISABLE_FREE_MODELS";
 const SERVICE_FINGERPRINT_FILE = ".dbx-tools-opencode-service-fingerprint";
-const PLUGIN_CAPSULE_FORMAT = 1;
+const PLUGIN_CAPSULE_FORMAT = 2;
 const PLUGIN_CAPSULE_MANIFEST = "capsule.json";
 
 /** Replaceable installation and launch boundaries. */
@@ -80,7 +80,6 @@ export interface ResolveOpenCodePluginReferencesOptions {
 
 interface PackageSnapshotSource {
   readonly directory: string;
-  readonly link: boolean;
 }
 
 /** Install/update OpenCode globally, upsert both plugins, and run it in the foreground. */
@@ -187,7 +186,6 @@ export async function resolveOpenCodePluginReferences(
       ? async () =>
           (directory: string): PackageSnapshotSource => ({
             directory: options.immutablePackage!(directory),
-            link: true,
           })
       : async () => resolveImmutablePackageGraph(installed, bun, execute),
   );
@@ -261,10 +259,7 @@ async function resolveImmutablePackageGraph(
       manifest.version,
       cacheListings,
     ).find((candidate) => fingerprint(candidate) === expected);
-    immutable.set(
-      source,
-      cached ? { directory: cached, link: true } : { directory: source, link: false },
-    );
+    immutable.set(source, { directory: cached ?? source });
   }
   return (directory) => {
     const source = realpathSync(directory);
@@ -428,15 +423,11 @@ function snapshotPackage(
   contents.set(contentKey, destination);
   mkdirSync(destination, { recursive: true });
   const snapshot = snapshotSource(source);
-  if (snapshot.link) {
-    linkPackageContents(snapshot.directory, destination);
-  } else {
-    cpSync(snapshot.directory, destination, {
-      recursive: true,
-      mode: constants.COPYFILE_FICLONE,
-      filter: (path) => !["node_modules", ".bun-tag"].includes(path.split(sep).at(-1)!),
-    });
-  }
+  cpSync(snapshot.directory, destination, {
+    recursive: true,
+    mode: constants.COPYFILE_FICLONE,
+    filter: (path) => !["node_modules", ".bun-tag"].includes(path.split(sep).at(-1)!),
+  });
 
   const optional = new Set([
     ...Object.keys(manifest.optionalDependencies ?? {}),
@@ -473,18 +464,6 @@ function snapshotPackage(
     symlinkSync(relative(dirname(link), snapshot), link, "dir");
   }
   return destination;
-}
-
-function linkPackageContents(sourceDirectory: string, destination: string): void {
-  const source = realpathSync(sourceDirectory);
-  for (const entry of readdirSync(source, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === ".bun-tag") continue;
-    symlinkSync(
-      join(source, entry.name),
-      join(destination, entry.name),
-      entry.isDirectory() ? "dir" : "file",
-    );
-  }
 }
 
 function readPluginCapsule(

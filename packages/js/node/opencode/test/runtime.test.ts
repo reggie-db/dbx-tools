@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -65,6 +65,10 @@ describe("managed OpenCode runtime", () => {
     assert.ok(references.aiDecide.startsWith(cacheDirectory));
     assert.notEqual(references.modelProvider, installed[MODEL_PROVIDER_PACKAGE]);
     assert.notEqual(references.aiDecide, installed[AI_DECIDE_PACKAGE]);
+    for (const reference of Object.values(references)) {
+      assert.equal(lstatSync(join(reference, "package.json")).isSymbolicLink(), false);
+      assert.equal(lstatSync(join(reference, "lib")).isSymbolicLink(), false);
+    }
     const providerModule = await import(
       pathToFileURL(join(references.modelProvider, "lib", "src", "plugin.js")).href
     );
@@ -84,7 +88,7 @@ describe("managed OpenCode runtime", () => {
     );
     assert.deepEqual(calls, [["pm", "cache"]]);
 
-    rmSync(join(references.aiDecide, "lib"));
+    rmSync(join(references.aiDecide, "lib"), { recursive: true });
     mkdirSync(join(references.aiDecide, "lib", "src"), { recursive: true });
     writeFileSync(
       join(references.aiDecide, "lib", "src", "plugin.js"),

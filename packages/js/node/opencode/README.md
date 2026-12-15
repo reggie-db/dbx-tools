@@ -31,6 +31,10 @@ continuing. Installed plugins are referenced through their immutable,
 content-addressed plugin capsule rather than mutable global `node_modules`
 paths. The capsule reconstructs the installed runtime dependency graph from
 immutable Bun cache packages and exact local snapshots when the cache differs.
+It materializes package contents as real files while linking dependencies
+within the capsule, so OpenCode loads the capsule path instead of canonicalizing
+plugin entrypoints back to Bun's package cache.
+
 This lets an externally managed, long-running OpenCode server load one
 consistent provider and AI Decide module graph after a dbx-tools upgrade
 without requiring that server process to restart.

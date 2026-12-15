@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-14T22:09:40Z'
-updated_date: '2026-12-15T01:02:50Z'
+updated_date: '2026-12-15T01:25:03Z'
 labels:
   - opencode
 dependencies: []
@@ -88,4 +88,6 @@ Implemented immutable managed plugin references in `@dbx-tools/opencode`. Global
 Live v0.11.74 evidence: both released plugins fail to load from raw Bun cache paths because @dbx-tools/auth cannot be resolved. The restarted Paseo daemon therefore exposes 83 concrete models but no databricks/auto selector. A new real Paseo Auto agent c9c2fc99-d5b2-4210-848a-0cc98b6d0b6e failed with Model unavailable: databricks/auto.
 
 Correction implementation now builds a content-addressed plugin capsule with a complete runtime dependency graph. Matching Bun cache packages are linked into immutable wrappers; same-version cache mismatches are copied exactly from the installed graph. Required peer dependencies are included and optional peers are excluded. A new real-process smoke test imports both current built plugins through the generated capsule. Focused evidence: 7 tests passed across runtime and capsule smoke suites; @dbx-tools/opencode compile and Prettier passed. A temporary capsule built from the actual globally installed v0.11.74 provider and AI Decide graphs imported both plugin entrypoints successfully; the first build completed in about 20 seconds and a cached resolution in about 1.1 seconds.
+
+v0.11.75 root cause: the capsule package directories contained symlinked package.json and lib entries. OpenCode canonicalized those entrypoints back to Bun's cache, bypassing the capsule dependency links, so the plugins were either ignored or loaded without their dependency graph. Capsule format 2 now materializes every package's contents as real files while retaining only relative dependency links inside the complete graph. Added a real OpenCode smoke that loads a generated capsule and verifies databricks/auto is published; focused evidence: 12 unit tests, 3 smoke tests, and @dbx-tools/opencode compile passed. A capsule generated from the globally installed v0.11.75 graph now logs both real plugin entrypoints loading from the capsule with no plugin-load failure.
 <!-- SECTION:NOTES:END -->
