@@ -96,11 +96,8 @@ const openCodeAiDecidePlugin = Plugin.define({
         const messages = await ctx.session.context({ sessionID: event.sessionID });
         const turn = routingTurn(messages);
         const affinity = await readAffinity(ctx, event.sessionID);
-        const eligible = eligibleDatabricksModels(
-          live,
-          (await ctx.model.list()).data,
-          selector.objective,
-        );
+        const allModels = (await ctx.model.list()).data;
+        const eligible = eligibleDatabricksModels(live, allModels, selector.objective);
         if (event.kind !== "primary") {
           const auxiliary = eligible.find((model) => activity.retryAfterMs(modelKey(model)) === 0);
           if (!auxiliary) {
@@ -150,10 +147,20 @@ const openCodeAiDecidePlugin = Plugin.define({
           event.model = modelRef(event.model, recovering.providerID, recovering.id);
           return;
         }
-        const available = new Set(real.map(modelKey));
         attempt.checkpoint = outputCheckpoint(messages);
         const reusable = reuseAffinity(affinity, selector.id, turn, config.routingMode);
-        if (reusable && available.has(reusable.model)) {
+        const reusableModel = real.find((model) => modelKey(model) === reusable?.model);
+        const reusableCandidate = reusableModel
+          ? routingCandidates([reusableModel], live?.models, activity, providerPackage)[0]
+          : undefined;
+        if (
+          reusable &&
+          reusableModel &&
+          reusableCandidate &&
+          (!reusable.observation || reusable.observation.route === reusableCandidate.route.id) &&
+          (!reusable.reasoningEffort ||
+            reusableModel.variants.some(({ id }) => id === reusable.reasoningEffort))
+        ) {
           attempt.model = reusable.model;
           const target = parseModelKey(reusable.model);
           event.model = modelRef(
@@ -165,13 +172,21 @@ const openCodeAiDecidePlugin = Plugin.define({
           return;
         }
         const key = `${event.sessionID}/${selector.id}/${config.routingMode === "session" ? "session" : turn}`;
-        const candidates = routingCandidates(real, live?.models, activity, providerPackage);
+        const guidance = [
+          ...real,
+          ...eligibleDatabricksModels(live, allModels).filter(
+            (model) =>
+              !real.some((selected) => modelKey(selected) === modelKey(model)) &&
+              !eligible.some((selected) => modelKey(selected) === modelKey(model)),
+          ),
+        ];
+        const candidates = routingCandidates(guidance, live?.models, activity, providerPackage);
         let task = pending.get(key);
         try {
-          let selected =
-            attempt.decision && attempt.failed.size > 0
-              ? resolveDecision(attempt.decision, candidates, selector, turn, affinity, activity)
-              : undefined;
+          let resolvedPool = real;
+          let selected = attempt.decision
+            ? resolveDecision(attempt.decision, candidates, selector, turn, affinity, activity)
+            : undefined;
           if (!selected) {
             if (!task) {
               task = selectDecision(
@@ -188,20 +203,30 @@ const openCodeAiDecidePlugin = Plugin.define({
             }
             attempt.decision = await task;
             // Discovery and cooldowns can change while the router is running.
-            const fresh = eligibleDatabricksModels(
-              liveDatabricksRoutingCatalog(ctx.location),
-              (await ctx.model.list()).data,
+            const freshLive = liveDatabricksRoutingCatalog(ctx.location);
+            const freshRegistry = (await ctx.model.list()).data;
+            const freshEligible = eligibleDatabricksModels(
+              freshLive,
+              freshRegistry,
               selector.objective,
-            ).filter(
+            );
+            const fresh = freshEligible.filter(
               (model) =>
                 !attempt.failed.has(modelKey(model)) &&
                 activity.retryAfterMs(modelKey(model)) === 0,
             );
+            resolvedPool = fresh;
             selected = resolveDecision(
               attempt.decision,
               routingCandidates(
-                fresh,
-                liveDatabricksRoutingCatalog(ctx.location)?.models,
+                [
+                  ...fresh,
+                  ...eligibleDatabricksModels(freshLive, freshRegistry).filter(
+                    (model) =>
+                      !freshEligible.some((selected) => modelKey(selected) === modelKey(model)),
+                  ),
+                ],
+                freshLive?.models,
                 activity,
                 providerPackage,
               ),
@@ -213,6 +238,16 @@ const openCodeAiDecidePlugin = Plugin.define({
           }
           if (!selected) {
             throw new Error("AI Decide selected a stale or unavailable model.");
+          }
+          const resolved = resolvedPool.find(
+            (model) =>
+              modelKey(model) === selected.model &&
+              activity.retryAfterMs(modelKey(model)) === 0 &&
+              (!selected.reasoningEffort ||
+                model.variants.some(({ id }) => id === selected.reasoningEffort)),
+          );
+          if (!resolved) {
+            throw new Error("AI Decide selected a model outside the current OpenCode registry.");
           }
           attempt.model = selected.model;
           await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, {
@@ -229,10 +264,6 @@ const openCodeAiDecidePlugin = Plugin.define({
             target.id,
             selected.reasoningEffort,
           );
-          const resolved = real.find((model) => modelKey(model) === selected.model);
-          if (!resolved) {
-            throw new Error("AI Decide selected a model outside the current OpenCode registry.");
-          }
           await publishSelectionMetadata(ctx, event.sessionID, selector, selected, resolved);
         } finally {
           if (pending.get(key) === task) pending.delete(key);
@@ -349,11 +380,6 @@ const openCodeAiDecidePlugin = Plugin.define({
             !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
         );
         if (remaining) {
-          for (const model of eligible) {
-            if (activity.retryAfterMs(modelKey(model)) === 0) {
-              attempt.failed.delete(modelKey(model));
-            }
-          }
           attempt.waitingForCooldown = false;
           event.decision = { retry: true, delay: 0 };
           return;
@@ -431,6 +457,11 @@ async function selectDecision(
       endpoint.name === affinity?.observation?.selectedModel ||
       models.some((model) => modelKey(model) === affinity?.model),
   )?.endpoint.name;
+  const offered = candidates.filter(
+    ({ endpoint }) =>
+      selector.objective === "automatic" ||
+      endpoint.catalog?.tiers?.some(({ tier }) => tier === selector.objective),
+  );
   const selection = await selectWithAiDecide({
     client: auth,
     context: {
@@ -444,9 +475,14 @@ async function selectDecision(
           }
         : {}),
     },
-    candidates: candidates.map(({ models: _models, ...candidate }) => candidate),
+    candidates: offered.map(({ models: _models, ...candidate }) => candidate),
     objective: selector.objective,
-    ...(live ? { modelGroupDefinitions: live.definitions } : {}),
+    ...(live
+      ? {
+          modelGroupDefinitions: live.definitions,
+          guidanceCandidates: candidates.map(({ models: _models, ...candidate }) => candidate),
+        }
+      : {}),
     requirements: { requiresTools: true },
     timeoutMs,
     maxCandidates,
@@ -508,6 +544,7 @@ function routingConfiguration(model: RegisteredModel) {
   const { apiKey: _apiKey, baseURL: _baseURL, ...settings } = model.settings ?? {};
   return {
     capabilities: model.capabilities,
+    compatibility: model.compatibility,
     limit: model.limit,
     variants: model.variants,
     body: model.body,
@@ -518,6 +555,24 @@ function routingConfiguration(model: RegisteredModel) {
 
 function equivalentConfiguration(left: RegisteredModel, right: RegisteredModel): boolean {
   return isDeepStrictEqual(routingConfiguration(left), routingConfiguration(right));
+}
+
+function compatibleChoiceConfiguration(
+  original: RoutingCandidate,
+  candidate: RoutingCandidate,
+  effort: AiDecideSelection["reasoningEffort"],
+): boolean {
+  const configuration = (value: RoutingCandidate) => {
+    const { variants, ...base } = routingConfiguration(value.models[0]!);
+    const { reasoningEfforts: _efforts, ...endpoint } = value.endpoint;
+    return {
+      ...base,
+      endpoint,
+      transport: value.route.transport,
+      variant: effort ? variants.find(({ id }) => id === effort) : undefined,
+    };
+  };
+  return isDeepStrictEqual(configuration(original), configuration(candidate));
 }
 
 function resolveDecision(
@@ -533,49 +588,63 @@ function resolveDecision(
       (candidate) =>
         candidate.endpoint.name === choice.endpoint.name && candidate.route.id === choice.route.id,
     );
-    const candidate = candidates.find(
-      (candidate) =>
-        candidate.endpoint.name === choice.endpoint.name && candidate.route.id === choice.route.id,
-    );
-    if (!original || !candidate || !isDeepStrictEqual(original.endpoint, candidate.endpoint)) {
-      continue;
-    }
-    const profiles = candidate.models.filter(
-      (model) =>
-        equivalentConfiguration(original.models[0]!, model) &&
-        activity.retryAfterMs(modelKey(model)) === 0 &&
-        (!choice.reasoningEffort || model.variants.some(({ id }) => id === choice.reasoningEffort)),
-    );
-    profiles.sort(
-      (left, right) =>
-        Number(modelKey(right) === affinity?.model) - Number(modelKey(left) === affinity?.model) ||
-        (activity.snapshot(modelKey(left))?.failures ?? 0) -
-          (activity.snapshot(modelKey(right))?.failures ?? 0) ||
-        (activity.snapshot(modelKey(left))?.calls ?? 0) -
-          (activity.snapshot(modelKey(right))?.calls ?? 0),
-    );
-    const model = profiles[0];
-    if (!model) continue;
-    const {
-      confidence,
-      explanation,
-      reasoningEffort: _effort,
-      ...observation
-    } = decision.selection.observation;
-    return {
-      selector: selector.id,
-      turn,
-      model: modelKey(model),
-      ...(choice.reasoningEffort ? { reasoningEffort: choice.reasoningEffort } : {}),
-      observation: {
-        ...observation,
-        selectedModel: choice.endpoint.name,
-        route: choice.route.id,
+    const sameModel = candidates
+      .filter((item) => item.endpoint.name === choice.endpoint.name)
+      .sort(
+        (left, right) =>
+          Number(right.route.id === choice.route.id) - Number(left.route.id === choice.route.id),
+      );
+    for (const item of sameModel) {
+      if (
+        selector.objective !== "automatic" &&
+        !item.endpoint.catalog?.tiers?.some(({ tier }) => tier === selector.objective)
+      ) {
+        continue;
+      }
+      if (!original || !compatibleChoiceConfiguration(original, item, choice.reasoningEffort)) {
+        continue;
+      }
+      const profiles = item.models.filter(
+        (model) =>
+          (item.route.id !== choice.route.id ||
+            !original ||
+            equivalentConfiguration(original.models[0]!, model)) &&
+          activity.retryAfterMs(modelKey(model)) === 0 &&
+          (!choice.reasoningEffort ||
+            model.variants.some(({ id }) => id === choice.reasoningEffort)),
+      );
+      profiles.sort(
+        (left, right) =>
+          Number(modelKey(right) === affinity?.model) -
+            Number(modelKey(left) === affinity?.model) ||
+          (activity.snapshot(modelKey(left))?.failures ?? 0) -
+            (activity.snapshot(modelKey(right))?.failures ?? 0) ||
+          (activity.snapshot(modelKey(left))?.calls ?? 0) -
+            (activity.snapshot(modelKey(right))?.calls ?? 0),
+      );
+      const model = profiles[0];
+      if (!model) continue;
+      const {
+        confidence,
+        explanation,
+        reasoningEffort: _effort,
+        ...observation
+      } = decision.selection.observation;
+      return {
+        selector: selector.id,
+        turn,
+        model: modelKey(model),
         ...(choice.reasoningEffort ? { reasoningEffort: choice.reasoningEffort } : {}),
-        ...(choice === decision.selection && confidence !== undefined ? { confidence } : {}),
-        ...(choice === decision.selection && explanation ? { explanation } : {}),
-      },
-    };
+        observation: {
+          ...observation,
+          selectedModel: choice.endpoint.name,
+          route: item.route.id,
+          ...(choice.reasoningEffort ? { reasoningEffort: choice.reasoningEffort } : {}),
+          ...(choice === decision.selection && confidence !== undefined ? { confidence } : {}),
+          ...(choice === decision.selection && explanation ? { explanation } : {}),
+        },
+      };
+    }
   }
   return undefined;
 }
@@ -669,7 +738,7 @@ function routingEndpoint(
     modelSource: discovered?.modelSource ?? "foundation",
     supportsTools: model.capabilities.tools,
     supportsStructuredOutput,
-    reasoningEfforts: reasoningEfforts.length ? reasoningEfforts : discovered?.reasoningEfforts,
+    reasoningEfforts: reasoningEfforts.length ? reasoningEfforts : undefined,
   };
 }
 

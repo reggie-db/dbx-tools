@@ -331,6 +331,8 @@ export interface AiDecideSelectionInput {
   readonly objective?: AiDecideObjective;
   /** Catalog-owned guidance for all eligible groups, including automatic routing. */
   readonly modelGroupDefinitions?: readonly TierDefinition[];
+  /** Compatible catalog candidates used only to determine available group guidance. */
+  readonly guidanceCandidates?: readonly AiDecideCandidate[];
   readonly requirements?: AiDecideRequirements;
   readonly cloud?: "aws" | "azure" | "gcp";
   readonly signal?: AbortSignal;
@@ -442,8 +444,9 @@ export async function selectWithAiDecide(
     input.cloud,
     input.maxCandidates ?? DEFAULT_AI_DECIDE_MAX_CANDIDATES,
   );
-  const guidanceCandidates =
-    objective === "automatic"
+  const guidanceCandidates = input.guidanceCandidates
+    ? eligibleCandidates(input.guidanceCandidates, input.context, input.requirements, "automatic")
+    : objective === "automatic"
       ? eligible
       : eligibleCandidates(input.candidates, input.context, input.requirements, "automatic");
   const prepared = buildDecisionRequest(

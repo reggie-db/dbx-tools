@@ -17,6 +17,7 @@ import type { Plugin } from "@opencode/plugin";
 
 import { CODE_SELECTION_METADATA_KEY } from "../src/routing.ts";
 
+const actualSelectWithAiDecide = modelModule.selectWithAiDecide;
 const createAuthClient = mock<typeof authModule.createAuthClient>();
 const selectWithAiDecide = mock<typeof modelModule.selectWithAiDecide>();
 
@@ -220,7 +221,18 @@ describe("OpenCode AI Decide plugin", () => {
 
   it("restricts a dynamic group selector to live members of that catalog group", async () => {
     createAuthClient.mockResolvedValue({} as never);
-    selectFirstCandidate();
+    let captured: modelModule.AiDecideRequest | undefined;
+    selectWithAiDecide.mockImplementation((input) =>
+      actualSelectWithAiDecide(input, {
+        invoke: async (_client, request) => {
+          captured = request;
+          return {
+            response: { answers: { selection: { type: "choice", choice: "choice_1" } } },
+            metadata: { version: "2.0" },
+          };
+        },
+      }),
+    );
     const models = [
       realModel("databricks", "databricks-gpt-frontier"),
       realModel("databricks", "databricks-gpt-fast"),
@@ -247,6 +259,22 @@ describe("OpenCode AI Decide plugin", () => {
       );
       assert.equal(selectWithAiDecide.mock.calls[0]?.[0].objective, "fast");
       assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].modelGroupDefinitions, DEFINITIONS);
+      assert.deepEqual(
+        selectWithAiDecide.mock.calls[0]?.[0].guidanceCandidates?.map(
+          ({ endpoint }) => endpoint.name,
+        ),
+        ["system.ai.gpt-fast", "system.ai.gpt-frontier"],
+      );
+      const state = captured?.state[0]?.type === "json" ? captured.state[0].data : undefined;
+      assert.ok(state && !Array.isArray(state));
+      assert.deepEqual(
+        (state.model_group_definitions as Array<{ id: string }>).map(({ id }) => id),
+        ["frontier", "advanced", "fast"],
+      );
+      assert.deepEqual(
+        (state.candidates as Array<{ id: string }>).map(({ id }) => id),
+        ["system.ai.gpt-fast"],
+      );
     } finally {
       await cleanup?.();
       live.dispose();
@@ -651,6 +679,239 @@ describe("OpenCode AI Decide plugin", () => {
     }
   });
 
+  it("tries an untried model before revisiting a failed route whose cooldown elapsed", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectWithAiDecide.mockImplementation(async (input) => ({
+      endpoint: input.candidates[0]!.endpoint,
+      route: input.candidates[0]!.route,
+      alternatives: input.candidates
+        .slice(1)
+        .map((candidate) => ({ ...candidate, probability: 0.1 })),
+      observation: {
+        selectedModel: input.candidates[0]!.endpoint.name,
+        objective: "automatic",
+        route: input.candidates[0]!.route.id,
+        preparationMs: 0,
+        routerMs: 0,
+      },
+    }));
+    let now = 1000;
+    const clock = spyOn(Date, "now").mockImplementation(() => now);
+    const { hooks, cleanup } = await setupPlugin(
+      ["a", "b", "c"].map((id) => realModel("databricks", id)),
+      () => [user("u1", "Test")],
+      { failureCooldownMs: 100 },
+    );
+    try {
+      for (const id of ["a", "b", "c"]) {
+        const event = resolveEvent();
+        await hooks.get("experimental.model.resolve")!(event as never);
+        assert.equal(event.model.id, id);
+        if (id !== "c") {
+          now += 101;
+          await hooks.get("retry")!({
+            sessionID: event.sessionID,
+            model: event.model,
+            error: { type: "provider.rate-limit", status: 429, message: "Limited" },
+            decision: { retry: false },
+          } as never);
+        }
+      }
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+    } finally {
+      await cleanup?.();
+      clock.mockRestore();
+    }
+  });
+
+  it("tries a compatible same-model effort across unequal variant menus before a different model", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    const high = { id: Model.VariantID.make("high"), settings: {} };
+    selectWithAiDecide.mockImplementation(async (input) => ({
+      endpoint: input.candidates[0]!.endpoint,
+      reasoningEffort: "high",
+      route: input.candidates[0]!.route,
+      alternatives: [{ ...input.candidates[2]!, probability: 0.3 }],
+      observation: {
+        selectedModel: input.candidates[0]!.endpoint.name,
+        objective: "automatic",
+        route: input.candidates[0]!.route.id,
+        preparationMs: 0,
+        routerMs: 0,
+      },
+    }));
+    const { hooks, cleanup } = await setupPlugin(
+      [
+        { ...realModel("databricks", "primary/a"), variants: [high] },
+        {
+          ...realModel("databricks", "secondary/a"),
+          variants: [high, { id: Model.VariantID.make("low"), settings: {} }],
+        },
+        realModel("databricks", "b"),
+      ],
+      () => [user("u1", "Test")],
+    );
+    try {
+      const first = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(first as never);
+      await hooks.get("retry")!({
+        sessionID: first.sessionID,
+        model: first.model,
+        error: { type: "provider.rate-limit", status: 429, message: "Limited" },
+        decision: { retry: false },
+      } as never);
+      const second = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(second as never);
+      assert.equal(second.model.id, "secondary/a");
+      assert.equal(second.model.variant, "high");
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("does not collapse different native compatibility settings", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const { hooks, cleanup } = await setupPlugin(
+      [
+        {
+          ...realModel("databricks", "primary/a"),
+          compatibility: { supportsPromptCacheKey: true },
+        },
+        {
+          ...realModel("databricks", "secondary/a"),
+          compatibility: { supportsPromptCacheKey: false },
+        },
+      ],
+      () => [user("u1", "Test")],
+    );
+    try {
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      assert.equal(selectWithAiDecide.mock.calls[0]?.[0].candidates.length, 2);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("reuses a retained decision after a single-model cooldown wait", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    let now = 1000;
+    const clock = spyOn(Date, "now").mockImplementation(() => now);
+    const { hooks, cleanup } = await setupPlugin(
+      [realModel("databricks", "a")],
+      () => [user("u1", "Test")],
+      { failureCooldownMs: 100 },
+    );
+    try {
+      const first = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(first as never);
+      await hooks.get("retry")!({
+        sessionID: first.sessionID,
+        model: first.model,
+        error: { type: "provider.rate-limit", status: 429, message: "Limited" },
+        decision: { retry: false },
+      } as never);
+      now += 100;
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+    } finally {
+      await cleanup?.();
+      clock.mockRestore();
+    }
+  });
+
+  it("validates a replacement profile against the fresh registry before persisting it", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    const models = [realModel("databricks", "primary/a")];
+    selectWithAiDecide.mockImplementation(async (input) => {
+      const selection = {
+        endpoint: input.candidates[0]!.endpoint,
+        route: input.candidates[0]!.route,
+        observation: {
+          selectedModel: input.candidates[0]!.endpoint.name,
+          objective: "automatic" as const,
+          route: input.candidates[0]!.route.id,
+          preparationMs: 0,
+          routerMs: 0,
+        },
+      };
+      models.splice(
+        models.findIndex(({ id }) => id === "primary/a"),
+        1,
+        realModel("databricks", "secondary/a"),
+      );
+      return selection;
+    });
+    const { hooks, cleanup, updates } = await setupPlugin(models, () => [user("u1", "Test")]);
+    try {
+      const event = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(event as never);
+      assert.equal(event.model.id, "secondary/a");
+      assert.equal(updates.length, 1);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("invalidates same-turn affinity when its registered reasoning variant changes", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    const models = [
+      {
+        ...realModel("databricks", "a"),
+        variants: [{ id: Model.VariantID.make("high"), settings: {} }],
+      },
+    ];
+    selectWithAiDecide.mockImplementation(async (input) => ({
+      endpoint: input.candidates[0]!.endpoint,
+      route: input.candidates[0]!.route,
+      ...(input.candidates[0]!.endpoint.reasoningEfforts?.includes("high")
+        ? { reasoningEffort: "high" as const }
+        : {}),
+      observation: {
+        selectedModel: input.candidates[0]!.endpoint.name,
+        objective: "automatic",
+        route: input.candidates[0]!.route.id,
+        preparationMs: 0,
+        routerMs: 0,
+      },
+    }));
+    const { hooks, cleanup } = await setupPlugin(models, () => [user("u1", "Test")]);
+    try {
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      models[models.findIndex(({ id }) => id === "a")]!.variants = [];
+      const next = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(next as never);
+      assert.equal(next.model.variant, undefined);
+      assert.equal(selectWithAiDecide.mock.calls.length, 2);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("does not offer discovered reasoning efforts absent from the native registry", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const live = registerLiveDatabricksRoutingCatalog(location);
+    const endpoint = discoveredEndpoint("a", "2026-10-01");
+    endpoint.reasoningEfforts = ["high"];
+    live.replace({ models: new Map([["a", endpoint]]), definitions: DEFINITIONS });
+    const { hooks, cleanup } = await setupPlugin([realModel("databricks", "a")], () => [
+      user("u1", "Test"),
+    ]);
+    try {
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      assert.equal(
+        selectWithAiDecide.mock.calls[0]?.[0].candidates[0]?.endpoint.reasoningEfforts,
+        undefined,
+      );
+    } finally {
+      await cleanup?.();
+      live.dispose();
+    }
+  });
+
   it("keeps profile copies separate when their capabilities or reasoning variants differ", async () => {
     createAuthClient.mockResolvedValue({} as never);
     selectFirstCandidate();
@@ -830,6 +1091,7 @@ function discoveredEndpoint(
       },
       limits: { context: 128_000, output: 16_000 },
       price: {},
+      average_price: {},
       rankings: [],
       benchmarks: [],
       tiers: groups.map((tier) => ({

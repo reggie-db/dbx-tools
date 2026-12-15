@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-15T15:47:46Z'
-updated_date: '2026-12-15T16:23:26Z'
+updated_date: '2026-12-15T16:32:05Z'
 labels:
   - ai-decide
   - opencode
@@ -54,10 +54,21 @@ Catalog dependency is now ^0.5.0 through Projen. Installed resolution initially 
 Focused suites: 157 pass across model package tasks, OpenCode AI Decide, and AppKit gateway AI Decide tests. Source typecheck against 0.5.0 passed. ESLint, Prettier, source docs, generated link check, README policy, version check, lockfile check, whitespace check, and repository hard slop review passed.
 
 OpenCode now sends canonical service identities, combines equivalent profile activity, preserves current model/effort and healthy profile affinity, and performs one bounded native cooldown wait with a local 429 and Retry-After before surfacing exhaustion. WebSocket-only cooling reports retry timing instead of using the HTTP suppression path.
+
+Post-checkpoint review found routing edge cases; reopening to fix failed-route ordering, overlapping profile variants, compatibility identity, fresh-registry validation, and cooldown decision reuse before final closeout.
+
+Post-checkpoint review fixes verified:
+- Failed routes stay excluded for the attempt until an explicit cooldown wait.
+- Same-model profiles with compatible selected effort and configuration are tried before other models.
+- Native compatibility settings are included in configuration identity.
+- Fresh-registry replacement profiles, variant changes on affinity reuse, and native-only reasoning efforts are validated.
+- Group selectors retain all eligible catalog definitions while restricting offered models.
+- Single-model cooldown recovery reuses the retained decision.
+- 164 focused tests and catalog 0.5.0 typecheck pass.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-AI Decide now receives catalog group use cases and canonical model choices. Compatible profile copies stay available for failover, ranked alternatives are retained, and full cooldown exhaustion waits once for the earliest recovery instead of failing immediately. Current model, effort, and healthy profile affinity are preserved for prompt-cache reuse. Validated with 157 focused tests and source typecheck against catalog 0.5.0; no live paid smoke was run.
+AI Decide now receives catalog group use cases and canonical model choices. Compatible profile copies stay available for failover, ranked alternatives are retained, and full cooldown exhaustion waits once for the earliest recovery instead of failing immediately. Current model, effort, and healthy profile affinity are preserved for prompt-cache reuse, and review edge cases around failed-route ordering, overlapping profile variants, compatibility settings, fresh-registry replacements, and retained cooldown decisions are resolved. Validated with 164 focused tests and source typecheck against catalog 0.5.0; no live paid smoke was run.
 <!-- SECTION:FINAL_SUMMARY:END -->
