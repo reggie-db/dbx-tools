@@ -101,14 +101,7 @@ describe("OpenCode AI Decide plugin", () => {
       sessionID: "session",
       metadata: { [CODE_SELECTION_METADATA_KEY]: selectionRecord },
     });
-    assert.deepEqual(synthetic[0], {
-      sessionID: "session",
-      text: selectionRecord.text,
-      description: "AI Decide model selection.",
-      metadata: { [CODE_SELECTION_METADATA_KEY]: selectionRecord },
-      delivery: "queue",
-      resume: false,
-    });
+    assert.deepEqual(synthetic, []);
     assert.deepEqual(
       selectWithAiDecide.mock.calls[0]?.[0].candidates.map(({ endpoint, route }) => [
         endpoint.name,

@@ -61,11 +61,11 @@ AI Decide receives the current request, the cross-family ladder, model
 capabilities and limits, catalog scores, and recent runtime health. It resolves
 the chosen native provider/model reference before inference. Routing defaults to
 one decision per user turn. Each new decision publishes the structured selection
-record under `dbx-tools.ai-decide.selection` in session metadata and also adds a
-non-resuming synthetic session event with the same readable text so Paseo can
-show the concrete per-turn model choice in the timeline. The shared payload
-includes the requested selector, the concrete model, the user-turn ID, and the
-routing observation.
+record under `dbx-tools.ai-decide.selection` in session metadata. The shared
+payload includes the requested selector, the concrete model, the user-turn ID,
+and the routing observation. Selection records are not published as synthetic
+session input because OpenCode delivers synthetic messages to the model as
+user input, including messages queued with `resume: false`.
 
 When a model returns an availability failure, automatic routing temporarily
 excludes that exact configured model identity within the running process. Other models and profile-scoped

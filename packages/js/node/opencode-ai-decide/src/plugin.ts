@@ -154,7 +154,7 @@ const openCodeAiDecidePlugin = Plugin.define({
           if (!resolved) {
             throw new Error("AI Decide selected a model outside the current OpenCode registry.");
           }
-          await publishSelectionArtifacts(ctx, event.sessionID, selector, selected, resolved);
+          await publishSelectionMetadata(ctx, event.sessionID, selector, selected, resolved);
         } finally {
           if (pending.get(key) === task) pending.delete(key);
         }
@@ -309,7 +309,7 @@ async function selectAffinity(
   };
 }
 
-async function publishSelectionArtifacts(
+async function publishSelectionMetadata(
   ctx: Plugin.Context,
   sessionID: string,
   selector: CodeSelector,
@@ -321,16 +321,6 @@ async function publishSelectionArtifacts(
     .update({
       sessionID,
       metadata: { [CODE_SELECTION_METADATA_KEY]: metadata },
-    })
-    .catch(() => undefined);
-  await ctx.session
-    .synthetic({
-      sessionID,
-      text: metadata.text,
-      description: "AI Decide model selection.",
-      metadata: { [CODE_SELECTION_METADATA_KEY]: metadata },
-      delivery: "queue",
-      resume: false,
     })
     .catch(() => undefined);
 }
