@@ -133,9 +133,12 @@ export async function repairDatabricksResponse(
 ): Promise<Response> {
   if (route.upstreamProtocol === "databricks-chat") return repairServingResponse(response);
   if (
-    !["databricks-responses", "databricks-open-responses", "databricks-ai-gateway-codex"].includes(
-      route.upstreamProtocol,
-    ) ||
+    ![
+      "databricks-responses",
+      "databricks-open-responses",
+      "databricks-ai-gateway-codex",
+      "databricks-unified-responses",
+    ].includes(route.upstreamProtocol) ||
     !response.body ||
     !response.headers.get("content-type")?.includes("text/event-stream")
   ) {

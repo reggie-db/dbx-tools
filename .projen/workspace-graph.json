@@ -205,10 +205,13 @@
         "@dbx-tools/appkit-model-gateway",
         "@dbx-tools/auth-fetch",
         "@dbx-tools/cli",
+        "@dbx-tools/cli-service",
         "@dbx-tools/core",
         "@dbx-tools/databricks",
         "@dbx-tools/lakebase",
         "@dbx-tools/model",
+        "@dbx-tools/opencode-ai-decide",
+        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/projen",
         "@dbx-tools/tunnel"
       ]
@@ -280,14 +283,16 @@
         "@dbx-tools/cli-service",
         "@dbx-tools/core",
         "@dbx-tools/databricks",
+        "@dbx-tools/dev",
         "@dbx-tools/email",
         "@dbx-tools/lakebase",
+        "@dbx-tools/opencode",
         "@dbx-tools/postgres",
         "@dbx-tools/shared-auth",
         "@dbx-tools/shared-core",
-        "@dbx-tools/shared-email",
         "@dbx-tools/shared-generator",
         "@dbx-tools/shared-graphiti",
+        "@dbx-tools/shared-model",
         "@dbx-tools/shared-model-gateway",
         "@dbx-tools/tunnel"
       ],
@@ -303,6 +308,7 @@
       "reverseDependencies": [
         "@dbx-tools/cli",
         "@dbx-tools/cli-service",
+        "@dbx-tools/dev",
         "@dbx-tools/projen"
       ]
     },
@@ -310,13 +316,14 @@
       "name": "@dbx-tools/cli-service",
       "path": "packages/js/cli/service",
       "dependencies": [
+        "@dbx-tools/auth",
         "@dbx-tools/cli-args",
         "@dbx-tools/core",
+        "@dbx-tools/databricks",
         "@dbx-tools/shared-core"
       ],
       "reverseDependencies": [
-        "@dbx-tools/cli",
-        "@dbx-tools/databricks"
+        "@dbx-tools/cli"
       ]
     },
     {
@@ -343,9 +350,13 @@
         "@dbx-tools/cli-service",
         "@dbx-tools/databricks",
         "@dbx-tools/demo",
+        "@dbx-tools/dev",
         "@dbx-tools/email",
         "@dbx-tools/fs",
         "@dbx-tools/lakebox",
+        "@dbx-tools/opencode",
+        "@dbx-tools/opencode-ai-decide",
+        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/path",
         "@dbx-tools/projen",
         "@dbx-tools/search",
@@ -357,7 +368,6 @@
       "path": "packages/js/node/databricks",
       "dependencies": [
         "@dbx-tools/auth",
-        "@dbx-tools/cli-service",
         "@dbx-tools/core",
         "@dbx-tools/shared-auth",
         "@dbx-tools/shared-core",
@@ -368,6 +378,7 @@
         "@dbx-tools/appkit-generator",
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/cli",
+        "@dbx-tools/cli-service",
         "@dbx-tools/databricks-zerobus",
         "@dbx-tools/demo",
         "@dbx-tools/genie",
@@ -415,6 +426,19 @@
         "@dbx-tools/ui-slides"
       ],
       "reverseDependencies": []
+    },
+    {
+      "name": "@dbx-tools/dev",
+      "path": "packages/js/node/dev",
+      "dependencies": [
+        "@dbx-tools/cli-args",
+        "@dbx-tools/core",
+        "@dbx-tools/path",
+        "@dbx-tools/shared-core"
+      ],
+      "reverseDependencies": [
+        "@dbx-tools/cli"
+      ]
     },
     {
       "name": "@dbx-tools/email",
@@ -503,6 +527,8 @@
         "@dbx-tools/appkit-model-gateway",
         "@dbx-tools/appkit-web-search",
         "@dbx-tools/model-protocol",
+        "@dbx-tools/opencode-ai-decide",
+        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/search"
       ]
     },
@@ -521,6 +547,49 @@
       ]
     },
     {
+      "name": "@dbx-tools/opencode",
+      "path": "packages/js/node/opencode",
+      "dependencies": [
+        "@dbx-tools/core",
+        "@dbx-tools/opencode-ai-decide",
+        "@dbx-tools/opencode-model-provider",
+        "@dbx-tools/shared-core"
+      ],
+      "reverseDependencies": [
+        "@dbx-tools/cli"
+      ]
+    },
+    {
+      "name": "@dbx-tools/opencode-ai-decide",
+      "path": "packages/js/node/opencode-ai-decide",
+      "dependencies": [
+        "@dbx-tools/auth",
+        "@dbx-tools/core",
+        "@dbx-tools/model",
+        "@dbx-tools/opencode-model-provider",
+        "@dbx-tools/shared-core",
+        "@dbx-tools/shared-model"
+      ],
+      "reverseDependencies": [
+        "@dbx-tools/opencode"
+      ]
+    },
+    {
+      "name": "@dbx-tools/opencode-model-provider",
+      "path": "packages/js/node/opencode-model-provider",
+      "dependencies": [
+        "@dbx-tools/auth",
+        "@dbx-tools/core",
+        "@dbx-tools/model",
+        "@dbx-tools/shared-core",
+        "@dbx-tools/shared-model"
+      ],
+      "reverseDependencies": [
+        "@dbx-tools/opencode",
+        "@dbx-tools/opencode-ai-decide"
+      ]
+    },
+    {
       "name": "@dbx-tools/path",
       "path": "packages/js/node/path",
       "dependencies": [
@@ -530,6 +599,7 @@
       "reverseDependencies": [
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-web-search",
+        "@dbx-tools/dev",
         "@dbx-tools/projen"
       ]
     },
@@ -639,6 +709,7 @@
         "@dbx-tools/databricks",
         "@dbx-tools/databricks-zerobus",
         "@dbx-tools/demo",
+        "@dbx-tools/dev",
         "@dbx-tools/email",
         "@dbx-tools/fs",
         "@dbx-tools/genie",
@@ -646,6 +717,9 @@
         "@dbx-tools/lakebox",
         "@dbx-tools/model",
         "@dbx-tools/model-protocol",
+        "@dbx-tools/opencode",
+        "@dbx-tools/opencode-ai-decide",
+        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/path",
         "@dbx-tools/postgres",
         "@dbx-tools/projen",
@@ -671,7 +745,6 @@
       "path": "packages/js/shared/email",
       "dependencies": [],
       "reverseDependencies": [
-        "@dbx-tools/cli",
         "@dbx-tools/email",
         "@dbx-tools/ui"
       ]
@@ -779,8 +852,11 @@
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-model-gateway",
         "@dbx-tools/appkit-web-search",
+        "@dbx-tools/cli",
         "@dbx-tools/model",
         "@dbx-tools/model-protocol",
+        "@dbx-tools/opencode-ai-decide",
+        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/search",
         "@dbx-tools/shared-mastra",
         "@dbx-tools/shared-model-gateway",
@@ -856,7 +932,8 @@
         "@dbx-tools/appkit-lakebox",
         "@dbx-tools/demo",
         "@dbx-tools/ui-lakebox",
-        "@dbx-tools/ui-mastra"
+        "@dbx-tools/ui-mastra",
+        "@dbx-tools/ui-slides"
       ]
     },
     {
@@ -892,7 +969,8 @@
       "name": "@dbx-tools/ui-slides",
       "path": "packages/js/ui/slides",
       "dependencies": [
-        "@dbx-tools/shared-slides"
+        "@dbx-tools/shared-slides",
+        "@dbx-tools/ui"
       ],
       "reverseDependencies": [
         "@dbx-tools/demo"

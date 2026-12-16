@@ -135,6 +135,7 @@
             "--isolate",
             "--timeout=0",
             "./test/bun.smoke.test.ts",
+            "./test/feature-install.smoke.test.ts",
             "./test/lakebase-proxy-protocol.smoke.test.ts",
             "./test/lakebase-proxy-proxy.smoke.test.ts",
             "./test/opencode-import.smoke.test.ts",
@@ -176,6 +177,7 @@
             "./test/brand.test.ts",
             "./test/cli-main.test.ts",
             "./test/dev-cli.test.ts",
+            "./test/feature-install.test.ts",
             "./test/genie-code-cli.test.ts",
             "./test/genie-code-config.test.ts",
             "./test/genie-code-install.test.ts",
@@ -189,7 +191,6 @@
             "./test/root.test.ts",
             "./test/runtime-commands.test.ts",
             "./test/runtime-dependencies.test.ts",
-            "./test/service-auth.test.ts",
             "./test/tunnel-options.test.ts",
             "./test/update-cli.test.ts"
           ]

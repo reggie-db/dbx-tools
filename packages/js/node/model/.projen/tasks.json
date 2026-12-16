@@ -150,6 +150,7 @@
             "./test/metadata-cache.test.ts",
             "./test/metadata.test.ts",
             "./test/model-client.test.ts",
+            "./test/model-services.test.ts",
             "./test/policy.test.ts",
             "./test/reasoning-translation.test.ts",
             "./test/resolve.test.ts"

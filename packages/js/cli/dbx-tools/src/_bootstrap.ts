@@ -40,8 +40,8 @@ function defaultProjenSpecifier(): string {
 function ownVersion(): string | undefined {
   try {
     // Resolve through the package's exported `./package.json`, which works from
-    // both source (`src/bootstrap.ts`) and published output
-    // (`lib/src/bootstrap.js`). A relative URL is one level from the manifest
+    // both source (`src/_bootstrap.ts`) and published output
+    // (`lib/src/_bootstrap.js`). A relative URL is one level from the manifest
     // in source but two levels away after compilation and silently fell back to
     // `@latest` in every installed CLI.
     const manifestPath = createRequire(import.meta.url).resolve(`${CLI_PACKAGE}/package.json`);

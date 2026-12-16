@@ -506,7 +506,7 @@ export class CliService {
       this.binaryName(definition, purpose),
       resolve(entrypoint),
       owner.directory,
-      externalRuntimePackages(owner.dependencies()),
+      [...externalRuntimePackages(owner.dependencies()), ...owner.absentOptionalPeers()],
       artifactBinDirectory,
       compiledServicePackageDefine(owner),
     );

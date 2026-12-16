@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { databricksEnvironmentNames } from "@dbx-tools/shared-core";
 
-import { buildProgram as buildRootProgram, buildDocumentationProgram } from "../src/cli.ts";
+import { buildProgram as buildRootProgram, buildDocumentationProgram } from "../src/cli/program.ts";
 import { buildProgram } from "../src/opencode/cli.ts";
 
 describe("dbx opencode CLI", () => {
@@ -23,15 +23,16 @@ describe("dbx opencode CLI", () => {
     }
   });
 
-  it("depends on the launcher owner without CLI-local JSONC or OpenCode runtimes", async () => {
+  it("installs the launcher owner lazily without CLI-local JSONC or OpenCode runtimes", async () => {
     const manifest = JSON.parse(
       await readFile(new URL("../package.json", import.meta.url), "utf8"),
     ) as {
       dependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
       exports?: Record<string, string>;
     };
 
-    assert.equal(manifest.dependencies?.["@dbx-tools/opencode"], "workspace:*");
+    assert.equal(manifest.peerDependencies?.["@dbx-tools/opencode"], "workspace:*");
     assert.equal(manifest.dependencies?.["@opencode/cli"], undefined);
     assert.equal(manifest.dependencies?.["jsonc-parser"], undefined);
     assert.ok(manifest.exports?.["./opencode"]);

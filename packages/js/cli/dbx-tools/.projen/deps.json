@@ -1,6 +1,11 @@
 {
   "dependencies": [
     {
+      "name": "@clack/prompts",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@databricks/appkit",
       "version": "catalog:",
       "type": "build"
@@ -26,12 +31,62 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/appkit",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/auth-fetch",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/auth-gate",
       "version": "workspace:*",
       "type": "build"
     },
     {
+      "name": "@dbx-tools/auth",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/cli-service",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/databricks",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/dev",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/email",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/lakebase",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/opencode",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/postgres",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/shared-auth",
       "version": "workspace:*",
       "type": "build"
     },
@@ -86,17 +141,12 @@
       "type": "build"
     },
     {
-      "name": "better-call",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
       "name": "concurrently",
       "version": "catalog:",
       "type": "build"
     },
     {
-      "name": "express",
+      "name": "get-port",
       "version": "catalog:",
       "type": "build"
     },
@@ -107,6 +157,11 @@
     },
     {
       "name": "jose",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "pg",
       "version": "catalog:",
       "type": "build"
     },
@@ -129,6 +184,11 @@
       "name": "yaml",
       "version": "catalog:",
       "type": "build"
+    },
+    {
+      "name": "@clack/prompts",
+      "version": "catalog:",
+      "type": "peer"
     },
     {
       "name": "@databricks/appkit",
@@ -156,12 +216,62 @@
       "type": "peer"
     },
     {
+      "name": "@dbx-tools/appkit",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/auth-fetch",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
       "name": "@dbx-tools/auth-gate",
       "version": "workspace:*",
       "type": "peer"
     },
     {
+      "name": "@dbx-tools/auth",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/cli-service",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/databricks",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/dev",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
       "name": "@dbx-tools/email",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/lakebase",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/opencode",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/postgres",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/shared-auth",
       "version": "workspace:*",
       "type": "peer"
     },
@@ -181,18 +291,8 @@
       "type": "peer"
     },
     {
-      "name": "@dbx-tools/shared-model",
-      "version": "workspace:*",
-      "type": "peer"
-    },
-    {
       "name": "@dbx-tools/tunnel",
       "version": "workspace:*",
-      "type": "peer"
-    },
-    {
-      "name": "better-call",
-      "version": "catalog:",
       "type": "peer"
     },
     {
@@ -201,12 +301,17 @@
       "type": "peer"
     },
     {
-      "name": "express",
+      "name": "get-port",
       "version": "catalog:",
       "type": "peer"
     },
     {
       "name": "http-proxy-3",
+      "version": "catalog:",
+      "type": "peer"
+    },
+    {
+      "name": "pg",
       "version": "catalog:",
       "type": "peer"
     },
@@ -221,23 +326,8 @@
       "type": "peer"
     },
     {
-      "name": "@clack/prompts",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/appkit",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/auth-fetch",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/auth",
-      "version": "workspace:*",
+      "name": "@antfu/install-pkg",
+      "version": "^2.1.0",
       "type": "runtime"
     },
     {
@@ -246,37 +336,7 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/cli-service",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
       "name": "@dbx-tools/core",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/dev",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/lakebase",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/opencode",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/postgres",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/shared-auth",
       "version": "workspace:*",
       "type": "runtime"
     },
@@ -292,16 +352,6 @@
     },
     {
       "name": "commander",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "get-port",
-      "version": "^7.1.0",
-      "type": "runtime"
-    },
-    {
-      "name": "pg",
       "version": "catalog:",
       "type": "runtime"
     },

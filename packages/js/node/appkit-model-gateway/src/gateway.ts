@@ -654,6 +654,13 @@ export class ModelGateway {
     return candidate?.route.id === selection.route.id;
   }
 
+  /** Skip profiles that the registry knows do not serve `modelId`; unknown models try every profile. */
+  private eligibility(modelId: string): Pick<ProfileAvailableOptions, "eligible"> {
+    const indexes = this.registry.profilesFor?.(modelId);
+    if (!indexes) return {};
+    return { eligible: (_profile, index) => indexes.includes(index) };
+  }
+
   private async forward(
     route: GatewayRoute,
     body: Readonly<Record<string, unknown>>,
@@ -684,7 +691,12 @@ export class ModelGateway {
         ...(this.primaryProfile ? { client: this.primaryProfile.client } : {}),
         ...(messages ? { messages } : {}),
         ...(this.profileFallback
-          ? { fetch: this.profileFallback.createFetch(route.upstreamModel, observations) }
+          ? {
+              fetch: this.profileFallback.createFetch(route.upstreamModel, {
+                ...observations,
+                ...this.eligibility(route.target.id),
+              }),
+            }
           : {}),
       });
       return response;
@@ -694,7 +706,7 @@ export class ModelGateway {
         route.upstreamModel,
         signal,
         ({ client }) => fetchDatabricks({ route, body, headers, signal, client }),
-        observations,
+        { ...observations, ...this.eligibility(route.target.id) },
       );
     }
     return observeProfileAttempt(
@@ -1079,6 +1091,7 @@ export class ModelGateway {
               profiles: this.rateLimitFallbackRules.flow.fallbackProfiles
                 ? this.profileFallback.profiles
                 : this.profileFallback.profiles.slice(0, 1),
+              ...this.eligibility(target.id),
               skipCooling: this.rateLimitFallbackRules.flow.skipCooling,
               cooldownPolicy: (profile) =>
                 this.cooldownPolicy(target.id, chain.members[rung]!, profile),

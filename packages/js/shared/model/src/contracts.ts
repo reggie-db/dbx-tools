@@ -93,6 +93,12 @@ export const ServingEndpointSummarySchema = z
       .string()
       .optional()
       .describe("Canonical model-service name used for metadata lookup."),
+    unityGatewayOnly: z
+      .boolean()
+      .optional()
+      .describe(
+        "True when the model is callable only as a Unity Gateway model service and has no Model Serving endpoint.",
+      ),
     reasoningEfforts: z
       .array(ReasoningEffortSchema)
       .optional()

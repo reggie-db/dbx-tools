@@ -23,6 +23,48 @@ describe("CLI service package resolution", () => {
     assert.match(resolved.dependencies().commander!, /^\d+\.\d+\.\d+/);
   });
 
+  it("reaches third-party packages through bundled dbx-tools packages and records absent peers", async () => {
+    const root = await mkdtemp(join(tmpdir(), "dbx-tools-service-graph-"));
+    const write = async (path: string, manifest: Record<string, unknown>) => {
+      await mkdir(join(root, path), { recursive: true });
+      await writeFile(join(root, path, "package.json"), JSON.stringify(manifest));
+    };
+    await write(".", {
+      name: "@dbx-tools/cli",
+      version: "1.0.0",
+      dependencies: { "@dbx-tools/feature": "1.0.0" },
+      peerDependencies: { "@dbx-tools/missing-feature": "1.0.0" },
+      peerDependenciesMeta: { "@dbx-tools/missing-feature": { optional: true } },
+    });
+    await write("node_modules/@dbx-tools/feature", {
+      name: "@dbx-tools/feature",
+      version: "1.0.0",
+      dependencies: { "third-party": "^2.0.0", "@dbx-tools/inner": "1.0.0" },
+      peerDependencies: { "optional-sdk": "^1.0.0" },
+      peerDependenciesMeta: { "optional-sdk": { optional: true } },
+    });
+    await write("node_modules/@dbx-tools/inner", {
+      name: "@dbx-tools/inner",
+      version: "1.0.0",
+      dependencies: { "deep-third-party": "^3.0.0" },
+    });
+    await write("node_modules/third-party", { name: "third-party", version: "2.1.0" });
+    await write("node_modules/deep-third-party", { name: "deep-third-party", version: "3.4.0" });
+
+    const resolved = resolveServicePackage(join(root, "package.json"));
+
+    assert.deepEqual(resolved.dependencies(), {
+      "@dbx-tools/feature": "1.0.0",
+      "third-party": "2.1.0",
+      "@dbx-tools/inner": "1.0.0",
+      "deep-third-party": "3.4.0",
+    });
+    assert.deepEqual(resolved.absentOptionalPeers(), [
+      "@dbx-tools/missing-feature",
+      "optional-sdk",
+    ]);
+  });
+
   it("falls back to an explicit monorepo workspace package", async () => {
     const root = await mkdtemp(join(tmpdir(), "dbx-tools-service-package-"));
     const member = join(root, "packages", "gateway");

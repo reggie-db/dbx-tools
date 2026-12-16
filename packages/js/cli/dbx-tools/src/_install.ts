@@ -1,0 +1,220 @@
+/**
+ * Lazy installation of the packages a `dbx` command needs.
+ *
+ * Optional peers declared by the CLI manifest are installed into the CLI
+ * package's own `node_modules` the first time a command that needs them runs, so
+ * its modules resolve them like any other dependency. Versions come from that
+ * manifest: workspace packages are pinned to the CLI version and third-party
+ * packages to the catalog range, both materialized at publish time. Its
+ * `overrides` apply to the installation as they do in the workspace.
+ *
+ * Bun resolves every `devDependencies` entry of the project it installs into.
+ * The published manifest lists the whole workspace there, so the first
+ * installation replaces them with the installed packages, which later
+ * installations extend.
+ *
+ * @module
+ */
+import { existsSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { installPackage } from "@antfu/install-pkg";
+import {
+  bunExecutable,
+  readJsonFileSync,
+  spawn,
+  withFileLock,
+  writeJsonFileSync,
+} from "@dbx-tools/core";
+import { isRecord } from "@dbx-tools/shared-core";
+import { satisfies, valid, validRange } from "semver";
+
+import { PACKAGE_IDENTIFIER } from "../index.ts";
+import { bunRegistryArgs } from "./bun.ts";
+import { FEATURE_PACKAGES, type FeatureName } from "./features/features.ts";
+
+/** Replaceable boundaries for package installation. */
+export interface EnsurePackagesOptions {
+  /** Package directory whose manifest declares the versions. Defaults to this CLI package. */
+  readonly root?: string;
+  /** Package installer. Defaults to `@antfu/install-pkg`. */
+  readonly install?: typeof installPackage;
+}
+
+/** Set in a relaunched process so a package that stays unresolvable cannot loop. */
+const RELAUNCHED_ENVIRONMENT = "DBX_TOOLS_CLI_PACKAGES_RELAUNCHED";
+/** Manifest field that records the published `devDependencies` were replaced. */
+const INSTALLED_FIELD = "dbxToolsLazyPackages";
+const MODULE_DIRECTORY = dirname(fileURLToPath(import.meta.url));
+
+/** Nearest directory at or above `start` whose manifest is named `name`. */
+function namedPackageRoot(start: string, name: string): string | undefined {
+  let current = start;
+  while (true) {
+    const manifest = join(current, "package.json");
+    if (existsSync(manifest)) {
+      const value = readJsonFileSync(manifest);
+      if (isRecord(value) && value.name === name) return current;
+    }
+    const parent = dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+  }
+}
+
+const RESOLUTION_FAILURES = new Set(["MODULE_NOT_FOUND", "ERR_PACKAGE_PATH_NOT_EXPORTED"]);
+
+/**
+ * Version of the `name` package whose entry point resolves from `root`, if any.
+ *
+ * The version comes from the manifest that owns the resolved entry, so a stale
+ * or partially extracted copy without an importable entry counts as missing.
+ */
+function installedVersion(root: string, name: string): string | undefined {
+  let entry: string;
+  try {
+    entry = createRequire(join(root, "package.json")).resolve(name);
+  } catch (error) {
+    if (RESOLUTION_FAILURES.has((error as NodeJS.ErrnoException).code ?? "")) return undefined;
+    throw error;
+  }
+  const directory = namedPackageRoot(dirname(entry), name);
+  if (!directory) return undefined;
+  const value = readJsonFileSync(join(directory, "package.json"));
+  return isRecord(value) && typeof value.version === "string" ? value.version : undefined;
+}
+
+function matchesSpecifier(version: string, specifier: string): boolean {
+  if (valid(specifier)) return version === valid(specifier);
+  if (validRange(specifier)) return satisfies(version, specifier, { includePrerelease: true });
+  return true;
+}
+
+function declaredSpecifier(peers: Readonly<Record<string, unknown>>, name: string): string {
+  const specifier = peers[name];
+  if (typeof specifier !== "string" || !specifier) {
+    throw new Error(`${name} is not declared as a peer dependency of the dbx CLI`);
+  }
+  return specifier;
+}
+
+function missingPackages(
+  root: string,
+  packages: readonly string[],
+  peers: Readonly<Record<string, unknown>>,
+): string[] {
+  return packages
+    .filter((name) => {
+      const version = installedVersion(root, name);
+      return version === undefined || !matchesSpecifier(version, declaredSpecifier(peers, name));
+    })
+    .map((name) => `${name}@${declaredSpecifier(peers, name)}`);
+}
+
+/**
+ * Install the packages that are missing or at a version their declared peer
+ * specifier does not accept. Concurrent callers install once. Resolves to
+ * whether any package was missing when this call started, including packages
+ * another process installed while this one waited: the module resolver of the
+ * running process may already have cached their absence.
+ *
+ * Does nothing when no manifest sits beside the code, as in a compiled service
+ * executable that bundles everything it runs. Installs only into a package a
+ * package manager placed under `node_modules`; a source checkout keeps its
+ * manifest and installs through its own workspace.
+ */
+export async function ensurePackages(
+  packages: readonly string[],
+  options: EnsurePackagesOptions = {},
+): Promise<boolean> {
+  if (packages.length === 0) return false;
+  const root = options.root ?? namedPackageRoot(MODULE_DIRECTORY, PACKAGE_IDENTIFIER);
+  if (!root) return false;
+  const manifestPath = join(root, "package.json");
+  const peers = peerDependencies(readJsonFileSync(manifestPath));
+  if (missingPackages(root, packages, peers).length === 0) return false;
+
+  return withFileLock(["dbx-tools-cli-packages", root], async () => {
+    const missing = missingPackages(root, packages, peers);
+    if (missing.length === 0) return true;
+    const unresolved = missing.filter((specifier) => /@(?:workspace|catalog):/.test(specifier));
+    if (unresolved.length > 0) {
+      throw new Error(
+        `${unresolved.join(", ")} must be installed by the workspace; run bun install from its root`,
+      );
+    }
+    if (!realpathSync(root).split(sep).includes("node_modules")) {
+      throw new Error(
+        `${missing.join(", ")} must be installed by the project at ${root}; it is not an installed package`,
+      );
+    }
+    process.stderr.write(`Installing dbx command packages: ${missing.join(", ")}\n`);
+    replacePublishedDevDependencies(manifestPath);
+    // Bun saves a package that is also an optional peer only as a development
+    // dependency, which later installations keep.
+    await (options.install ?? installPackage)(missing, {
+      cwd: root,
+      dev: true,
+      packageManager: bunExecutable(),
+      additionalArgs: ["--no-progress", "--no-summary", ...bunRegistryArgs(["add"])],
+    });
+    return true;
+  });
+}
+
+function peerDependencies(manifest: unknown): Readonly<Record<string, unknown>> {
+  return isRecord(manifest) && isRecord(manifest.peerDependencies) ? manifest.peerDependencies : {};
+}
+
+function replacePublishedDevDependencies(manifestPath: string): void {
+  const manifest = readJsonFileSync(manifestPath);
+  if (!isRecord(manifest) || manifest[INSTALLED_FIELD] === true) return;
+  writeJsonFileSync(manifestPath, { ...manifest, devDependencies: {}, [INSTALLED_FIELD]: true });
+}
+
+/** Install the packages one `dbx` command needs before its modules load. */
+export function ensureFeature(
+  feature: FeatureName,
+  options: EnsurePackagesOptions = {},
+): Promise<boolean> {
+  return ensurePackages(FEATURE_PACKAGES[feature], options);
+}
+
+/**
+ * Make `packages` resolvable for the current invocation.
+ *
+ * When any package was missing, the same command line runs again in a fresh
+ * process once they are installed and this process exits with its status, so
+ * every module resolves against the installed packages without re-running a
+ * failed import.
+ */
+export async function preparePackages(
+  packages: readonly string[],
+  options: EnsurePackagesOptions = {},
+): Promise<void> {
+  // Child processes of this command prepare their own packages independently.
+  const relaunchedProcess = process.env[RELAUNCHED_ENVIRONMENT] !== undefined;
+  delete process.env[RELAUNCHED_ENVIRONMENT];
+  if (!(await ensurePackages(packages, options))) return;
+  if (relaunchedProcess) {
+    throw new Error(`Packages ${packages.join(", ")} were installed but cannot be resolved`);
+  }
+  const relaunched = await spawn(
+    process.execPath,
+    [...process.execArgv, ...process.argv.slice(1)],
+    {
+      env: { ...process.env, [RELAUNCHED_ENVIRONMENT]: "1" },
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+    },
+  );
+  process.exit(relaunched.exitCode);
+}
+
+/** {@link preparePackages} for one `dbx` command's package set. */
+export function prepareFeature(feature: FeatureName): Promise<void> {
+  return preparePackages(FEATURE_PACKAGES[feature]);
+}

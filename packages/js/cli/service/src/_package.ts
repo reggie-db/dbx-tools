@@ -11,8 +11,18 @@ export interface ServicePackage {
   readonly name: string;
   readonly version: string;
   bin(name?: string): string;
+  /**
+   * Installed runtime packages with their versions: this package's dependencies and installed
+   * peers, plus every third-party package reached through the `@dbx-tools/*` packages a service
+   * compile bundles.
+   */
   dependencies(): Readonly<Record<string, string>>;
+  /** Optional peers in the bundled graph that are not installed; their guarded imports stay external. */
+  absentOptionalPeers(): readonly string[];
 }
+
+/** Packages bundled into service executables; everything else stays external. */
+const BUNDLED_SCOPE = "@dbx-tools/";
 
 /**
  * Build-time global holding the owning package of a compiled service executable.
@@ -111,6 +121,11 @@ function compiledPackage(
         `package dependencies are unavailable inside compiled executable for ${name}`,
       );
     },
+    absentOptionalPeers() {
+      throw new Error(
+        `package dependencies are unavailable inside compiled executable for ${name}`,
+      );
+    },
   };
 }
 
@@ -174,32 +189,65 @@ function servicePackage(manifestPath: string, expectedName?: string): ServicePac
       return resolveBin(directory, manifest.bin, name);
     },
     dependencies() {
-      const dependencies = isRecord(manifest.dependencies)
-        ? Object.keys(manifest.dependencies)
-        : [];
-      const require = createRequire(manifestPath);
-      // Installed peers are runtime dependencies too: a package that slims its dependencies
-      // into optional peers must keep them external, or Bun bundles packages such as AppKit and
-      // Vite whose module initialization reads files beside them. Missing optional peers are
-      // skipped.
-      const peers = (
-        isRecord(manifest.peerDependencies) ? Object.keys(manifest.peerDependencies) : []
-      )
-        .filter((peer) => !dependencies.includes(peer))
-        .filter((peer) => packageManifest(require, peer) !== undefined);
-      return Object.fromEntries(
-        [...dependencies, ...peers].map((dependency) => {
-          const path = packageManifest(require, dependency);
-          if (!path) throw new Error(`could not resolve dependency package: ${dependency}`);
-          const resolved = readRecord(path);
-          if (typeof resolved.version !== "string" || !resolved.version) {
-            throw new Error(`dependency has no version: ${path}`);
-          }
-          return [dependency, resolved.version];
-        }),
-      );
+      return runtimeGraph(manifestPath).dependencies;
+    },
+    absentOptionalPeers() {
+      return runtimeGraph(manifestPath).absent;
     },
   };
+}
+
+interface RuntimeGraph {
+  readonly dependencies: Readonly<Record<string, string>>;
+  readonly absent: readonly string[];
+}
+
+/**
+ * Walk the runtime graph a service compile sees from one manifest.
+ *
+ * `@dbx-tools/*` packages are bundled, so their own dependencies and installed peers are
+ * reached too; a lazily installed CLI declares only the packages its commands import, not
+ * the third-party packages those bundled packages need. Installed peers are runtime
+ * dependencies as well: a package that slims its dependencies into optional peers must keep
+ * them external, or Bun bundles packages such as AppKit and Vite whose module initialization
+ * reads files beside them. An uninstalled optional peer stays external so a guarded import
+ * can handle its absence at runtime. Missing required dependencies still fail resolution.
+ */
+function runtimeGraph(rootManifest: string): RuntimeGraph {
+  const dependencies: Record<string, string> = {};
+  const absent = new Set<string>();
+  const visited = new Set<string>();
+  const visit = (manifestPath: string): void => {
+    if (visited.has(manifestPath)) return;
+    visited.add(manifestPath);
+    const manifest = readRecord(manifestPath);
+    const require = createRequire(manifestPath);
+    const required = isRecord(manifest.dependencies) ? Object.keys(manifest.dependencies) : [];
+    const peers = isRecord(manifest.peerDependencies)
+      ? Object.keys(manifest.peerDependencies).filter((peer) => !required.includes(peer))
+      : [];
+    const peerMeta = isRecord(manifest.peerDependenciesMeta) ? manifest.peerDependenciesMeta : {};
+    for (const name of [...required, ...peers]) {
+      const path = packageManifest(require, name);
+      if (!path) {
+        const meta = peerMeta[name];
+        if (required.includes(name) || !isRecord(meta) || meta.optional !== true) {
+          throw new Error(`could not resolve dependency package: ${name} from ${manifestPath}`);
+        }
+        absent.add(name);
+        continue;
+      }
+      const resolved = readRecord(path);
+      if (typeof resolved.version !== "string" || !resolved.version) {
+        throw new Error(`dependency has no version: ${path}`);
+      }
+      dependencies[name] ??= resolved.version;
+      if (name.startsWith(BUNDLED_SCOPE)) visit(path);
+    }
+  };
+  visit(rootManifest);
+  for (const name of Object.keys(dependencies)) absent.delete(name);
+  return { dependencies, absent: [...absent].sort() };
 }
 
 /** Resolve a package manifest without requiring its unexported `package.json` subpath. */

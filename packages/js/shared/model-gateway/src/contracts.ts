@@ -16,6 +16,7 @@ export type ClientProtocol = z.infer<typeof ClientProtocolSchema>;
 export const UpstreamProtocolSchema = z
   .enum([
     "databricks-ai-gateway-codex",
+    "databricks-unified-responses",
     "databricks-responses",
     "databricks-open-responses",
     "databricks-chat",

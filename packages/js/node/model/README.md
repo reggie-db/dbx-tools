@@ -5,8 +5,10 @@ catalog-owned group such as `"fast"` to get a concrete Databricks Model Serving
 endpoint in the active workspace.
 `@dbx-tools/dbx-model-catalog` owns public catalog loading, workspace endpoint
 listing, exact matching, provenance, and principal-scoped caching. This package
-adds fuzzy ranking, routing policy, catalog-group filtering, and optional
-embedding probes.
+adds fuzzy ranking, routing policy, catalog-group filtering, optional embedding
+probes, and authenticated discovery of Unity Gateway-only chat services through
+`/ai-gateway/mlflow/v1/models`. Service discovery uses the same workspace client,
+with per-client cached inventories and bounded stale-on-error retention.
 
 ## Quick start
 
@@ -29,7 +31,9 @@ const route = await models.route({ explicit: "gpt-5-6-sol", protocol: "responses
 ```
 
 An exact endpoint id or exact `system.ai.*` name always wins, regardless of this
-preference.
+preference. A model with no legacy endpoint always routes to Unity Gateway
+Unified Responses. Its summary has `unityGatewayOnly: true` and its route
+contains the canonical service name and `responses` protocol.
 
 Browser-safe request/result schemas and endpoint capability types live in
 [@dbx-tools/shared-model](../../shared/model).

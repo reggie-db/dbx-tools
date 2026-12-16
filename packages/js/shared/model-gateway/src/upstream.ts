@@ -13,6 +13,8 @@ import type { GatewayRoute } from "./contracts.ts";
 /** Resolve the exact upstream URL for a deterministic direct route. */
 export function upstreamUrl(host: string, route: GatewayRoute): string {
   switch (route.upstreamProtocol) {
+    case "databricks-unified-responses":
+      return url(host, "/ai-gateway/mlflow/v1/responses");
     case "databricks-ai-gateway-codex":
       return url(host, "/ai-gateway/codex/v1/responses");
     case "databricks-responses":

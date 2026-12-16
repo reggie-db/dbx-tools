@@ -28,6 +28,7 @@ export class UnsupportedGatewayFeatureError extends Error {
 /** Select the lowest-overhead upstream that preserves the client contract. */
 export function resolveRoute(input: ResolveRouteInput): GatewayRoute {
   const { clientProtocol, features, target } = input;
+  if (target.endpoint?.unityGatewayOnly) return resolveGatewayOnlyRoute(input);
   if (clientProtocol === "openai-embeddings") {
     if (!target.capabilities.embeddings) {
       throw new UnsupportedGatewayFeatureError(["embeddings"]);
@@ -71,6 +72,24 @@ export function resolveRoute(input: ResolveRouteInput): GatewayRoute {
 
   if (target.capabilities.anthropic && supportsTools(target, features)) {
     return directRoute(input, "databricks-anthropic", target.id);
+  }
+  return translatedRoute(input);
+}
+
+/**
+ * Models without a legacy endpoint use Unity Gateway Unified Responses.
+ * Other client protocols are translated onto the same provider-neutral path.
+ */
+function resolveGatewayOnlyRoute(input: ResolveRouteInput): GatewayRoute {
+  const { clientProtocol, features, target } = input;
+  if (clientProtocol === "openai-embeddings") {
+    throw new UnsupportedGatewayFeatureError(["embeddings"]);
+  }
+  if (clientProtocol === "openai-responses") {
+    rejectStatefulResponses(features);
+    if (target.modelServiceName && supportsDirectResponses(target, features)) {
+      return directRoute(input, "databricks-unified-responses", target.modelServiceName);
+    }
   }
   return translatedRoute(input);
 }

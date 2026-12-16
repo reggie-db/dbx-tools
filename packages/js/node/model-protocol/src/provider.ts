@@ -38,6 +38,8 @@ export interface DatabricksLanguageModelOptions {
   host: string;
   /** Fresh request-scoped Databricks authentication headers. */
   headers: Readonly<Record<string, string>>;
+  /** Responses request URL, for models reachable only through Unity Gateway. Defaults to the workspace Responses URL. */
+  responsesUrl?: string;
   /** Provider-options namespace. Defaults to `openai` or `anthropic`. */
   providerName?: string;
   /** Fetch implementation used by the provider. */
@@ -281,7 +283,7 @@ export function createDatabricksLanguageModel(
     case "responses":
       model = createOpenResponses({
         name: options.providerName ?? "openai",
-        url: invoke.responsesUrl(options.host),
+        url: options.responsesUrl ?? invoke.responsesUrl(options.host),
         headers,
         fetch: createDatabricksResponsesFetch(options.fetch),
       })(options.modelId);

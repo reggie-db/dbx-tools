@@ -30,6 +30,7 @@ import {
   chatCompletionsUrl,
   invocationsUrl,
   responsesUpstreamUrl,
+  unifiedResponsesUrl,
 } from "./invoke.ts";
 import {
   DEFAULT_MODEL_CACHE_TTL_MS,
@@ -219,16 +220,19 @@ class DefaultModelClient implements ModelClient {
         service,
         this.preferSystemModels,
       );
-    const url = system
-      ? aiGatewayCodexResponsesUrl(host)
-      : routeUrl(host, resolved.modelId, protocol);
+    const gatewayOnly = endpoint?.unityGatewayOnly && endpoint.modelServiceName;
+    const url = gatewayOnly
+      ? unifiedResponsesUrl(host)
+      : system
+        ? aiGatewayCodexResponsesUrl(host)
+        : routeUrl(host, resolved.modelId, protocol);
     const headers = await this.client.auth.headers({ login });
     const catalog = endpoint?.catalog ?? (await this.catalog(resolved.modelId));
     return {
-      modelId: system ? service : resolved.modelId,
+      modelId: gatewayOnly || (system ? service : resolved.modelId),
       ...(endpoint ? { endpoint: cloneEndpoint(endpoint) } : {}),
       source: resolved.source,
-      protocol,
+      protocol: gatewayOnly ? "responses" : protocol,
       host,
       apiBase: urlBuilder(host)!.withPathReplace("serving-endpoints").toString(),
       url,
@@ -280,6 +284,7 @@ class DefaultModelClient implements ModelClient {
     return loadServingEndpointSummaries(await this.catalogClient, await this.workspaceClient, {
       measureEmbeddingDimensions: true,
       refresh,
+      modelServiceTtlMs: this.cacheTtlMs,
     });
   }
 }

@@ -221,6 +221,20 @@ async function translationModel(
 ): Promise<LanguageModel> {
   const host = await client.getHost();
   const headers = await invoke.authHeaders(client);
+  if (route.target.endpoint?.unityGatewayOnly && route.target.modelServiceName) {
+    logger.debug("selected translation provider", {
+      model: route.target.id,
+      protocol: "unity-gateway-responses",
+    });
+    return createDatabricksLanguageModel({
+      modelId: route.target.modelServiceName,
+      protocol: "responses",
+      responsesUrl: invoke.unifiedResponsesUrl(host),
+      host,
+      headers,
+      ...(fetcher ? { fetch: fetcher } : {}),
+    });
+  }
   const protocol = translationProtocol(route);
   logger.debug("selected translation provider", { model: route.target.id, protocol });
   return createDatabricksLanguageModel({

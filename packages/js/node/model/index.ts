@@ -16,6 +16,7 @@ export * as metadataCache from "./src/metadata-cache.ts";
 export * as metadata from "./src/metadata.ts";
 export * as modelCatalog from "./src/model-catalog.ts";
 export * as modelClient from "./src/model-client.ts";
+export * as modelServices from "./src/model-services.ts";
 export * as policy from "./src/policy.ts";
 export * as reasoningTranslation from "./src/reasoning-translation.ts";
 export * as resolve from "./src/resolve.ts";
@@ -28,7 +29,7 @@ export { supportsToolsByFamily, endpointCapabilities, versionTuple, compareVersi
 export { FALLBACK_MODEL_IDS } from "./src/fallback.ts";
 export { supportsImageGeneration, imageGenerationModelCandidates } from "./src/image.ts";
 export type { ImageGenerationModelCandidate, AvailableImageModelService } from "./src/image.ts";
-export { INVOCATIONS_SUFFIX, SERVING_ENDPOINTS_PATH, RESPONSES_PATH, OPEN_RESPONSES_PATH, CHAT_COMPLETIONS_PATH, AI_GATEWAY_CODEX_RESPONSES_PATH, UNIFIED_RESPONSES_BASE_PATH, UNIFIED_RESPONSES_PATH, ANTHROPIC_BASE_PATH, ANTHROPIC_MESSAGES_PATH, GEMINI_BASE_PATH, servingEndpointsUrl, invocationsUrl, responsesUrl, openResponsesUrl, chatCompletionsUrl, aiGatewayCodexResponsesUrl, unifiedResponsesBaseUrl, unifiedResponsesUrl, anthropicMessagesUrl, anthropicBaseUrl, geminiGenerateContentUrl, responsesUpstreamUrl, authHeaders } from "./src/invoke.ts";
+export { INVOCATIONS_SUFFIX, SERVING_ENDPOINTS_PATH, RESPONSES_PATH, OPEN_RESPONSES_PATH, CHAT_COMPLETIONS_PATH, AI_GATEWAY_CODEX_RESPONSES_PATH, UNIFIED_RESPONSES_BASE_PATH, UNIFIED_RESPONSES_PATH, MODEL_SERVICES_PATH, ANTHROPIC_BASE_PATH, ANTHROPIC_MESSAGES_PATH, GEMINI_BASE_PATH, servingEndpointsUrl, invocationsUrl, responsesUrl, openResponsesUrl, chatCompletionsUrl, aiGatewayCodexResponsesUrl, unifiedResponsesBaseUrl, unifiedResponsesUrl, modelServicesUrl, anthropicMessagesUrl, anthropicBaseUrl, geminiGenerateContentUrl, responsesUpstreamUrl, authHeaders } from "./src/invoke.ts";
 export type { AuthenticatingClientLike } from "./src/invoke.ts";
 export { createMetadataCache, mergePreferFreshList, mergePreferFreshRecord } from "./src/metadata-cache.ts";
 export type { MetadataCacheOptions, MetadataCacheMergeInput, MetadataCache } from "./src/metadata-cache.ts";
@@ -38,6 +39,8 @@ export { DEFAULT_MODEL_CACHE_TTL_MS, DEFAULT_FUZZY_THRESHOLD, loadServingEndpoin
 export type { LegacyModelServingClient, ModularModelServingClient, WorkspaceClientLike, LoadServingEndpointSummariesOptions } from "./src/model-catalog.ts";
 export { DEFAULT_MODEL_CLIENT_CACHE_TTL_MS, createModelClient, createModelClientWithDatabricksClient } from "./src/model-client.ts";
 export type { ModelAuthOptions, ModelClientOptions, ModelClientStatus, ModelProtocol, ModelRouteInput, ModelRoute, ModelClient } from "./src/model-client.ts";
+export { ModelServiceListSchema, listModelServices, expireModelServices } from "./src/model-services.ts";
+export type { ListModelServicesOptions } from "./src/model-services.ts";
 export { ModelFamily, modelFamily, modelFamilyRank, modelSearchQuery, inheritsNativeWebSearch, modelServiceName, systemModelService, prefersSystemModelService, isOpenWeightsGpt, isOpenWeightsModel, modelReasoningEfforts, modelSupportsTools, endpointSupportsTools, isResponsesOnly, modelServingApi, modelServiceNames } from "./src/policy.ts";
 export { ReasoningLevel, REASONING_LEVELS, parseReasoning, parseReasoningEffort, parseReasoningLevels, parseReasoningEfforts, documentedReasoningLevels, defaultReasoningLevels, formatReasoning, remapReasoning, adaptRequestReasoningEffort, adaptRequestReasoning, normalizeReasoningToken, uniqueReasoningLevels } from "./src/reasoning-translation.ts";
 export type { ReasoningModelCatalogue, AdaptedRequestReasoning } from "./src/reasoning-translation.ts";

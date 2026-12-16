@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { ExecOptions, spawn } from "@dbx-tools/core";
 
 import { PACKAGE_IDENTIFIER } from "../index.ts";
-import { buildDocumentationProgram, buildProgram as buildRootProgram } from "../src/cli.ts";
+import { buildDocumentationProgram, buildProgram as buildRootProgram } from "../src/cli/program.ts";
 import { buildProgram, runUpdate } from "../src/update/cli.ts";
 import { UpdateOptionsSchema } from "../src/update/options.ts";
 

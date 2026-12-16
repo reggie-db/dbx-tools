@@ -4,13 +4,7 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/cli";
 export const PACKAGE_VERSION = "0.11.84";
-export * as bootstrap from "./src/bootstrap.ts";
 export * as bun from "./src/bun.ts";
-export * as cli from "./src/cli.ts";
 export * as root from "./src/root.ts";
-export * as serviceAuth from "./src/service-auth.ts";
-export * from "./src/service-auth.ts";
-export { ensureEngineCurrent, bootstrapWorkspace, seedToolchain, runInitialSynth } from "./src/bootstrap.ts";
 export { bunRegistryArgs, bunUsesRegistry, childEnv, runBun, ensureWorkspaceReady, runProjen } from "./src/bun.ts";
-export { OPTIONAL_FEATURE_PACKAGES, loadOptionalFeatureCommand, prepareAndRunProjen, buildProgram, buildDocumentationProgram, runCli, runCliMain } from "./src/cli.ts";
 export { findWorkspaceRoot, needsBootstrap, needsInstall, needsToolchain, workspaceRoot, rootLabel } from "./src/root.ts";

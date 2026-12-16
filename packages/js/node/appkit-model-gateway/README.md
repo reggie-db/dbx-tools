@@ -38,9 +38,12 @@ dbx model-gateway \
   --listen tcp://127.0.0.1:4000
 ```
 
-Profiles are tried in declaration order. Model discovery and routing use the
-first profile. When an inference request receives HTTP 429, the gateway retries
-the same upstream model through the next profile whose workspace is available.
+Discovery merges models from every configured profile, including Unity Gateway
+services that have no legacy Model Serving endpoint. Requests try profiles that
+advertise the selected model in declaration order. A model available only in a
+fallback profile routes directly to that profile. When an inference request
+receives HTTP 429, the gateway retries the same model through the next eligible
+profile.
 Cooldowns are shared by workspace and model id, so two profiles for the same
 workspace do not bypass the same limit. After the reported retry interval
 expires, requests return to the first profile automatically.
@@ -62,8 +65,8 @@ POST request to this endpoint`). `model-serving-inference` alone is not enough:
 Databricks checks the shared `/serving-endpoints/...` routes against
 `model-serving`, not `model-serving-inference`. `model-serving` with write
 access also allows endpoint management; no narrower scope covers those routes.
-Fallback profiles serve only inference, but they reach the same routes, so they
-need the same `model-serving` and `ai-gateway` access. Scope changes on an
+Fallback profiles contribute to discovery and inference, so they need the same
+`model-serving` and `ai-gateway` access. Scope changes on an
 existing token can take a few minutes to take effect.
 
 `Retry-After` takes precedence over a JSON `retry_after` value. When Databricks
@@ -73,7 +76,10 @@ uses a 60-second cooldown; other 429 responses use 15 seconds.
 The system-model preference routes non-exact Responses requests, including
 Codex traffic, through `system.ai.*` AI Gateway services instead of workspace
 serving endpoints. Codex model slugs follow the same choice. An exact endpoint
-id or `system.ai.*` name always wins.
+id or `system.ai.*` name always wins. Models available only through Unity Gateway
+always use `/ai-gateway/mlflow/v1/responses`, with protocol translation for Chat
+Completions and Anthropic clients. Their discovery names retain the
+`databricks-` prefix; the upstream request uses the canonical `system.ai.*` name.
 
 Configure the client with
 [http://127.0.0.1:4000/v1](http://127.0.0.1:4000/v1). For an embedded AppKit

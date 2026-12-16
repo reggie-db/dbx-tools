@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import ts from "typescript";
 
-import { OPTIONAL_FEATURE_PACKAGES } from "../src/cli.ts";
+import { FEATURE_PACKAGES, type FeatureName } from "../src/features/features.ts";
 
 interface PackageManifest {
   readonly name: string;
@@ -73,7 +73,7 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
-function runtimeImportSpecifiers(file: string): string[] {
+function runtimeImportSpecifiers(file: string, includeDynamic = true): string[] {
   const source = ts.createSourceFile(
     file,
     readFileSync(file, "utf8"),
@@ -104,6 +104,7 @@ function runtimeImportSpecifiers(file: string): string[] {
           node.exportClause.elements.some((element) => !element.isTypeOnly));
       if (hasRuntimeBinding) add(node.moduleSpecifier);
     } else if (
+      includeDynamic &&
       ts.isCallExpression(node) &&
       (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(node.expression) && node.expression.text === "require"))
@@ -116,15 +117,72 @@ function runtimeImportSpecifiers(file: string): string[] {
   return found;
 }
 
-function cliRuntimeImports(): ReadonlySet<string> {
-  const root = resolve(import.meta.dirname, "..");
-  return new Set(
-    [join(root, "src"), join(root, "bin")]
-      .flatMap(sourceFiles)
-      .flatMap(runtimeImportSpecifiers)
-      .map(packageName)
-      .filter((name): name is string => name !== undefined),
+const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
+const MODULE_EXTENSIONS = ["", ".ts", "/index.ts"] as const;
+
+function sourceModule(from: string, specifier: string): string | undefined {
+  const base = resolve(dirname(from), specifier);
+  return MODULE_EXTENSIONS.map((extension) => `${base}${extension}`).find(
+    (candidate) => existsSync(candidate) && candidate.endsWith(".ts"),
   );
+}
+
+/**
+ * External packages reached from `entries`; the package barrel is treated as a leaf.
+ * A feature command must not reach the root command registry, whose lazy imports
+ * would pull every other command into a compiled service executable.
+ */
+function externalImports(
+  entries: readonly string[],
+  includeDynamic = true,
+  rejectProgram = false,
+): ReadonlySet<string> {
+  const barrel = join(PACKAGE_ROOT, "index.ts");
+  const program = join(PACKAGE_ROOT, "src", "cli", "program.ts");
+  const pending = entries.map((entry) => join(PACKAGE_ROOT, entry));
+  const visited = new Set<string>();
+  const found = new Set<string>();
+  while (pending.length > 0) {
+    const file = pending.pop()!;
+    if (visited.has(file)) continue;
+    visited.add(file);
+    for (const specifier of runtimeImportSpecifiers(file, includeDynamic)) {
+      if (!specifier.startsWith(".")) {
+        const name = packageName(specifier);
+        if (name) found.add(name);
+        continue;
+      }
+      const module = sourceModule(file, specifier);
+      if (!module) throw new Error(`unresolved import ${specifier} in ${file}`);
+      if (rejectProgram && module === program) {
+        throw new Error(`${file} imports the root command registry`);
+      }
+      if (module !== barrel) pending.push(module);
+    }
+  }
+  return found;
+}
+
+const COMMAND_ENTRIES: Readonly<Record<FeatureName, readonly string[]>> = {
+  projen: ["src/_bootstrap.ts"],
+  opencode: ["src/opencode/cli.ts"],
+  update: ["src/update/cli.ts"],
+  dev: ["src/dev/cli.ts"],
+  appkit: ["src/appkit/cli.ts"],
+  auth: ["src/auth/cli.ts"],
+  brand: ["src/brand/cli.ts"],
+  tunnel: ["src/tunnel/cli.ts"],
+  "lakebase-proxy": ["src/lakebase-proxy/cli.ts"],
+  "auth-proxy": ["src/auth-proxy/cli.ts"],
+  "model-gateway": ["src/model-gateway/cli.ts"],
+  genie: ["src/genie-code/cli.ts", "src/genie-code/runner.ts"],
+  graphiti: ["src/graphiti/cli.ts"],
+};
+
+function allSourceEntries(): string[] {
+  return [join(PACKAGE_ROOT, "src"), join(PACKAGE_ROOT, "bin")]
+    .flatMap(sourceFiles)
+    .map((file) => file.slice(PACKAGE_ROOT.length + 1));
 }
 
 describe("Node-owned model and Lakebase runtimes", () => {
@@ -148,15 +206,17 @@ describe("Node-owned model and Lakebase runtimes", () => {
 });
 
 describe("@dbx-tools/cli runtime declarations", () => {
-  const root = resolve(import.meta.dirname, "..");
-  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as PackageManifest;
-  const fullManifest = JSON.parse(
-    readFileSync(resolve(root, "../cli-full/package.json"), "utf8"),
-  ) as PackageManifest;
-  const imports = cliRuntimeImports();
+  const manifests = workspaceManifests();
+  const manifest = JSON.parse(
+    readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8"),
+  ) as PackageManifest & {
+    readonly optionalDependencies?: Readonly<Record<string, string>>;
+    readonly peerDependenciesMeta?: Readonly<Record<string, { readonly optional?: boolean }>>;
+  };
   const dependencies = new Set(Object.keys(manifest.dependencies ?? {}));
   const peers = new Set(Object.keys(manifest.peerDependencies ?? {}));
-  const optionalFeaturePackages = new Set(Object.values(OPTIONAL_FEATURE_PACKAGES).flat());
+  const featurePackages = new Set<string>(Object.values(FEATURE_PACKAGES).flat());
+  const imports = externalImports(allSourceEntries());
 
   it("declares every external runtime import", () => {
     const undeclared = [...imports].filter(
@@ -170,14 +230,67 @@ describe("@dbx-tools/cli runtime declarations", () => {
     assert.deepEqual(unused.sort(), []);
   });
 
-  it("maps every optional peer to a lazy feature command", () => {
-    assert.deepEqual([...peers].sort(), [...optionalFeaturePackages].sort());
+  it("keeps command packages out of hard and eagerly installed dependencies", () => {
+    const eager = Object.keys(manifest.optionalDependencies ?? {});
+    assert.deepEqual(eager, []);
+    assert.deepEqual(
+      [...featurePackages].filter((dependency) => dependencies.has(dependency)),
+      [],
+    );
   });
 
-  it("installs every optional peer through the full CLI package", () => {
-    const fullDependencies = new Set(Object.keys(fullManifest.dependencies ?? {}));
-    assert.equal(fullDependencies.has("@dbx-tools/cli"), true);
-    const missing = [...peers].filter((dependency) => !fullDependencies.has(dependency));
-    assert.deepEqual(missing.sort(), []);
+  it("declares every command package as an optional peer and nothing else", () => {
+    assert.deepEqual([...peers].sort(), [...featurePackages].sort());
+    const required = [...peers].filter(
+      (dependency) => manifest.peerDependenciesMeta?.[dependency]?.optional !== true,
+    );
+    assert.deepEqual(required, []);
+  });
+
+  it("loads only bootstrap dependencies before a command is selected", () => {
+    const bootstrap = externalImports(
+      [
+        "index.ts",
+        ...sourceFiles(join(PACKAGE_ROOT, "bin")).map((file) =>
+          file.slice(PACKAGE_ROOT.length + 1),
+        ),
+      ],
+      false,
+    );
+    const lazy = [...bootstrap].filter((dependency) => featurePackages.has(dependency));
+    assert.deepEqual(lazy.sort(), []);
+    assert.ok(!bootstrap.has("typescript"));
+  });
+
+  for (const [command, entries] of Object.entries(COMMAND_ENTRIES) as [
+    FeatureName,
+    readonly string[],
+  ][]) {
+    describe(`dbx ${command}`, () => {
+      const listed = new Set<string>(FEATURE_PACKAGES[command]);
+      const reached = externalImports(entries, true, true);
+
+      it("lists every non-bootstrap package its modules import", () => {
+        const unlisted = [...reached].filter(
+          (dependency) => !dependencies.has(dependency) && !listed.has(dependency),
+        );
+        assert.deepEqual(unlisted.sort(), []);
+      });
+
+      it("lists only imported packages or optional peers of other listed packages", () => {
+        const transitive = new Set(
+          [...listed].flatMap((name) => Object.keys(manifests.get(name)?.peerDependencies ?? {})),
+        );
+        const unexplained = [...listed].filter(
+          (dependency) => !reached.has(dependency) && !transitive.has(dependency),
+        );
+        assert.deepEqual(unexplained.sort(), []);
+      });
+    });
+  }
+
+  it("has no companion full-CLI package", () => {
+    assert.equal(manifests.has("@dbx-tools/cli-full"), false);
+    assert.equal(dependencies.has("@dbx-tools/cli-full"), false);
   });
 });

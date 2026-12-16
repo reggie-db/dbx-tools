@@ -9,6 +9,7 @@ import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import type { ModelCatalogClient, SelectionFeed } from "@dbx-tools/dbx-model-catalog";
 import {
   endpointCapabilities,
+  expireModelServices,
   modelCatalogPolicyRecordFor,
   modelCatalog,
   policy,
@@ -34,6 +35,11 @@ export type ModelRegistryResolveOptions = Pick<
 /** Dynamic model catalogue used by request routing and model-list responses. */
 export interface ModelRegistry {
   list(): Promise<ModelTarget[]>;
+  /**
+   * Indexes, in profile order, of the profiles that serve `model`. Undefined when the registry
+   * does not track profile membership, in which case every profile is eligible.
+   */
+  profilesFor?(model: string): readonly number[] | undefined;
   selection?(): Promise<SelectionFeed>;
   search(query: string): Promise<ModelTarget[]>;
   resolve(model?: string, options?: ModelRegistryResolveOptions): Promise<ModelTarget | undefined>;
@@ -49,8 +55,9 @@ export interface ModelRegistryOptions {
   /** Discover models with this client instead of the AppKit execution context. */
   readonly client?: WorkspaceClient;
   /**
-   * Clients tried in order when the workspace inventory of `client` is unavailable, such as
-   * fallback profiles that serve the same models while the primary workspace is unreachable.
+   * Fallback profile clients, in order after `client`. Their models are merged into the catalogue
+   * so a model served by only one profile is still listed and routable, and a profile whose
+   * workspace inventory is unavailable contributes nothing.
    */
   readonly fallbackClients?: readonly WorkspaceClient[];
 }
@@ -61,6 +68,12 @@ interface RegistryContext {
   readonly catalogKey: string;
 }
 
+/** A registry context with its position in the configured profile order. */
+interface ProfileContext {
+  readonly index: number;
+  readonly context: RegistryContext;
+}
+
 /** Model registry backed by the active AppKit execution context. */
 export class DatabricksModelRegistry implements ModelRegistry {
   private readonly ttlMs: number;
@@ -69,6 +82,7 @@ export class DatabricksModelRegistry implements ModelRegistry {
   private readonly client: WorkspaceClient | undefined;
   private readonly fallbackClients: readonly WorkspaceClient[];
   private readonly catalogs = new Map<string, Promise<ModelCatalogClient>>();
+  private profileMembership = new Map<string, readonly number[]>();
 
   constructor(options: ModelRegistryOptions = {}) {
     this.ttlMs = positiveTtl(options.ttlMs);
@@ -79,16 +93,57 @@ export class DatabricksModelRegistry implements ModelRegistry {
   }
 
   async list(): Promise<ModelTarget[]> {
-    const { context, catalog } = await this.availableCatalog();
-    logger.debug("loading catalogue", { host: context.host, ttlMs: this.ttlMs });
-    const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
-    const targets = endpoints.map((endpoint) => this.target(endpoint));
+    const profiles = await this.profileContexts();
+    logger.debug("loading catalogue", { hosts: profiles.map(({ context }) => context.host) });
+    const loaded = await Promise.allSettled(
+      profiles.map(async ({ index, context }) => {
+        const catalog = await this.catalog(context);
+        const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog, context.client, {
+          modelServiceTtlMs: this.ttlMs,
+        });
+        return { index, context, endpoints };
+      }),
+    );
+    const available = loaded.flatMap((result, index) => {
+      if (result.status === "fulfilled") return [result.value];
+      logger.warn("profile catalogue unavailable", {
+        host: profiles[index]?.context.host,
+        error: result.reason,
+      });
+      return [];
+    });
+    if (available.length === 0) {
+      throw new Error("No configured model profile could load its catalog");
+    }
+    const merged = new Map<string, ServingEndpointSummary>();
+    const membership = new Map<string, number[]>();
+    for (const { index, context, endpoints } of available) {
+      if (index > 0 && merged.size > 0) {
+        logger.debug("merging fallback profile catalogue", { host: context.host });
+      }
+      for (const endpoint of endpoints) {
+        // A service-only identity must use Unity Gateway even when another
+        // profile also publishes a legacy endpoint with the same name.
+        if (!merged.has(endpoint.name) || endpoint.unityGatewayOnly) {
+          merged.set(endpoint.name, endpoint);
+        }
+        const indexes = membership.get(endpoint.name) ?? [];
+        indexes.push(index);
+        membership.set(endpoint.name, indexes);
+      }
+    }
+    this.profileMembership = membership;
+    const targets = [...merged.values()].map((endpoint) => this.target(endpoint));
     logger.debug("loaded catalogue", {
-      endpointCount: endpoints.length,
-      host: context.host,
+      endpointCount: merged.size,
+      profileCount: available.length,
       targetCount: targets.length,
     });
     return targets;
+  }
+
+  profilesFor(model: string): readonly number[] | undefined {
+    return this.profileMembership.get(model);
   }
 
   async selection(): Promise<SelectionFeed> {
@@ -179,17 +234,32 @@ export class DatabricksModelRegistry implements ModelRegistry {
   }
 
   async refresh(): Promise<void> {
-    const context = await this.context();
-    logger.debug("refreshing catalogue", { host: context.host });
-    const catalog = await this.catalog(context);
-    await catalog.refreshWorkspace();
-    logger.debug("refreshed catalogue", { host: context.host });
+    const profiles = await this.profileContexts();
+    logger.debug("refreshing catalogue", { hosts: profiles.map(({ context }) => context.host) });
+    await Promise.all(
+      profiles.map(async ({ context }) => {
+        await (await this.catalog(context)).refreshWorkspace();
+        await expireModelServices(context.client);
+      }),
+    );
+    logger.debug("refreshed catalogue");
   }
 
   async close(): Promise<void> {
     const catalogs = [...this.catalogs.values()];
     this.catalogs.clear();
     await Promise.all(catalogs.map(async (catalog) => (await catalog).close()));
+  }
+
+  /** Every configured profile that resolves, in order, tagged with its profile index. */
+  private async profileContexts(): Promise<ProfileContext[]> {
+    const primary = await this.context();
+    const contexts: ProfileContext[] = [{ index: 0, context: primary }];
+    for (const [offset, client] of this.fallbackClients.entries()) {
+      const context = await clientContext(client, `fallback:${offset}`).catch(() => undefined);
+      if (context) contexts.push({ index: offset + 1, context });
+    }
+    return contexts;
   }
 
   /**
@@ -200,28 +270,26 @@ export class DatabricksModelRegistry implements ModelRegistry {
     context: RegistryContext;
     catalog: ModelCatalogClient;
   }> {
-    const primary = await this.context();
-    const primaryCatalog = await this.catalog(primary);
-    if (this.fallbackClients.length === 0) return { context: primary, catalog: primaryCatalog };
+    const [first, ...rest] = await this.profileContexts();
+    const primaryCatalog = await this.catalog(first!.context);
+    if (rest.length === 0) return { context: first!.context, catalog: primaryCatalog };
     const primaryStatus = await primaryCatalog.workspaceStatus();
     if (primaryStatus.status !== "unavailable") {
-      return { context: primary, catalog: primaryCatalog };
+      return { context: first!.context, catalog: primaryCatalog };
     }
-    for (const [index, client] of this.fallbackClients.entries()) {
-      const context = await clientContext(client, `fallback:${index}`).catch(() => undefined);
-      if (!context) continue;
+    for (const { context } of rest) {
       const catalog = await this.catalog(context);
       const status = await catalog.workspaceStatus();
       if (status.status !== "unavailable") {
         logger.warn("primary workspace catalogue unavailable; using fallback profile", {
-          primaryHost: primary.host,
+          primaryHost: first!.context.host,
           fallbackHost: context.host,
           error: primaryStatus.error,
         });
         return { context, catalog };
       }
     }
-    return { context: primary, catalog: primaryCatalog };
+    return { context: first!.context, catalog: primaryCatalog };
   }
 
   private catalog(context: RegistryContext): Promise<ModelCatalogClient> {
@@ -232,6 +300,11 @@ export class DatabricksModelRegistry implements ModelRegistry {
         workspaceCache: { refreshAfterMs: this.ttlMs },
       });
       this.catalogs.set(context.catalogKey, catalog);
+      void catalog.catch(() => {
+        if (this.catalogs.get(context.catalogKey) === catalog) {
+          this.catalogs.delete(context.catalogKey);
+        }
+      });
     }
     return catalog;
   }

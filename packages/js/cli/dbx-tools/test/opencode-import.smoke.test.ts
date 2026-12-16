@@ -70,7 +70,7 @@ describe("OpenCode import boundaries", () => {
         "--eval",
         `${forbidPlugins}
         ${forbidLauncher}
-        const { buildProgram } = await import("../src/cli.ts");
+        const { buildProgram } = await import("../src/cli/program.ts");
         await buildProgram().parseAsync(["code"], { from: "user" });
         `,
       ],
@@ -88,7 +88,7 @@ describe("OpenCode import boundaries", () => {
           "--eval",
           `${forbidPlugins}
           ${forbidLauncher}
-          const { buildProgram } = await import("../src/cli.ts");
+          const { buildProgram } = await import("../src/cli/program.ts");
           await buildProgram().parseAsync(${JSON.stringify(args)}, { from: "user" });
           `,
         ],

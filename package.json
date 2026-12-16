@@ -92,6 +92,7 @@
     "@dbx-tools/appkit": "workspace:*",
     "@dbx-tools/appkit-mastra": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
+    "@dbx-tools/cli": "workspace:*",
     "@dbx-tools/cli-args": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
     "@dbx-tools/core": "workspace:*",
@@ -167,7 +168,6 @@
   "workspaces": [
     "packages/demo",
     "packages/js/cli/args",
-    "packages/js/cli/cli-full",
     "packages/js/cli/dbx-tools",
     "packages/js/cli/service",
     "packages/js/node/appkit",

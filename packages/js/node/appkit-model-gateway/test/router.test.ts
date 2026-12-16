@@ -47,6 +47,40 @@ const NO_FEATURES: RequestedFeatures = {
 };
 
 describe("model gateway routing", () => {
+  it("never sends a gateway-only model to a Model Serving path", () => {
+    const target = {
+      ...fixtureTarget({ responses: true, aiGatewayCodex: true, customTools: true }),
+      endpoint: {
+        name: "databricks-gpt-6-3-astra",
+        modelServiceName: "system.ai.gpt-6-3-astra",
+        unityGatewayOnly: true,
+      },
+    };
+    const responses = resolveRoute({
+      clientProtocol: "openai-responses",
+      requestedModel: target.id,
+      features: NO_FEATURES,
+      target,
+    });
+    assert.equal(responses.upstreamProtocol, "databricks-unified-responses");
+    assert.equal(responses.upstreamModel, target.modelServiceName);
+
+    const chat = resolveRoute({
+      clientProtocol: "openai-chat",
+      requestedModel: target.id,
+      features: NO_FEATURES,
+      target,
+    });
+    assert.equal(chat.upstreamProtocol, "ai-sdk");
+    const anthropic = resolveRoute({
+      clientProtocol: "anthropic-messages",
+      requestedModel: target.id,
+      features: NO_FEATURES,
+      target,
+    });
+    assert.equal(anthropic.upstreamProtocol, "ai-sdk");
+  });
+
   it("detects Codex requests from Originator before client_version", () => {
     assert.equal(isCodexRequest(request({ originator: "OpenAI-CoDeX-CLI" })), true);
     assert.equal(isCodexRequest(request({ originator: "openai-cli" })), false);

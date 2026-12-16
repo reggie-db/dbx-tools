@@ -45,6 +45,67 @@ after(() => {
 });
 
 describe("ModelGateway model discovery", () => {
+  it("discovers a gateway-only model on a fallback and invokes its service without trying the primary", async () => {
+    const primary = "https://union-primary.example.com";
+    const secondary = "https://union-secondary.example.com";
+    const sent: { host: string; model: string }[] = [];
+    const originalFetch = globalThis.fetch;
+    let available = true;
+    globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input.toString());
+      assert.ok([primary, secondary].includes(url.origin));
+      if (url.pathname.endsWith("/Me")) return Response.json({ id: url.hostname });
+      if (url.pathname === "/api/2.0/serving-endpoints") return Response.json({ endpoints: [] });
+      if (url.pathname === "/ai-gateway/mlflow/v1/models") {
+        return Response.json({
+          data: url.origin === secondary && available ? [{ id: "system.ai.gpt-test" }] : [],
+        });
+      }
+      assert.equal(url.pathname, "/ai-gateway/mlflow/v1/responses");
+      const body = JSON.parse(String(init?.body)) as { model: string };
+      sent.push({ host: url.origin, model: body.model });
+      return Response.json({
+        id: "resp-test",
+        object: "response",
+        status: "completed",
+        output: [],
+      });
+    }, originalFetch);
+    const profiles = [primary, secondary].map((workspace, index) => ({
+      workspace,
+      profile: `PROFILE-${index}`,
+      client: {
+        getHost: async () => workspace,
+        authenticate: async (headers: Headers) => {
+          headers.set("authorization", `Bearer token-${index}`);
+        },
+      } as unknown as WorkspaceClient,
+    }));
+    const gateway = new ModelGateway({ profiles, smartRouter: "false" });
+    try {
+      const listed = OpenAIModelListResponseSchema.parse(await gateway.models());
+      assert.ok(listed.data.some(({ id }) => id === "databricks-gpt-test"));
+      const response = await gateway.inference(
+        "openai-responses",
+        {
+          model: "databricks-gpt-test",
+          input: "Hello",
+        },
+        new Headers(),
+        new AbortController().signal,
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(sent, [{ host: secondary, model: "system.ai.gpt-test" }]);
+      available = false;
+      await gateway.refresh();
+      const refreshed = OpenAIModelListResponseSchema.parse(await gateway.models());
+      assert.ok(!refreshed.data.some(({ id }) => id === "databricks-gpt-test"));
+    } finally {
+      await gateway.close();
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("uses registry search for the optional models query", async () => {
     const calls: string[] = [];
     const target = embeddingTarget();

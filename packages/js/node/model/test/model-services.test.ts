@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
+
+import {
+  expireModelServices,
+  type ListModelServicesOptions,
+  listModelServices,
+  servingEndpointSummaries,
+  type LegacyModelServingClient,
+  modelServingClientOption,
+} from "../index.ts";
+
+type Fetcher = NonNullable<ListModelServicesOptions["fetcher"]>;
+
+const source = new URL("./fixtures/model-catalog/catalog.json", import.meta.url);
+
+function gatewayClient(host: string) {
+  return {
+    async getHost() {
+      return new URL(host);
+    },
+    async authenticate(headers: Headers) {
+      headers.set("authorization", "Bearer token");
+    },
+  };
+}
+
+function listing(ids: readonly string[]): Fetcher {
+  return async () => Response.json({ data: ids.map((id) => ({ id })) });
+}
+
+describe("Unity Gateway model-service inventory", () => {
+  it("coalesces concurrent reads and serves the fresh inventory from cache", async () => {
+    const client = gatewayClient("https://inventory-a.example.com");
+    let calls = 0;
+    const fetcher: Fetcher = async (...args) => {
+      calls += 1;
+      return listing(["system.ai.gpt-6-3-astra"])(...args);
+    };
+
+    const [first, second] = await Promise.all([
+      listModelServices(client, { fetcher }),
+      listModelServices(client, { fetcher }),
+    ]);
+    await listModelServices(client, { fetcher });
+    assert.equal(calls, 1);
+    assert.deepEqual([...first!], ["system.ai.gpt-6-3-astra"]);
+    assert.deepEqual([...second!], ["system.ai.gpt-6-3-astra"]);
+  });
+
+  it("does not share an inventory between clients on the same host", async () => {
+    const host = "https://inventory-shared.example.com";
+    const left = await listModelServices(gatewayClient(host), {
+      fetcher: listing(["system.ai.gpt-6-3-astra"]),
+    });
+    const right = await listModelServices(gatewayClient(host), {
+      fetcher: listing(["system.ai.gpt-6-2-astra"]),
+    });
+    assert.deepEqual([...left!], ["system.ai.gpt-6-3-astra"]);
+    assert.deepEqual([...right!], ["system.ai.gpt-6-2-astra"]);
+  });
+
+  it("keeps serving the last good inventory when a forced refresh fails", async () => {
+    const client = gatewayClient("https://inventory-b.example.com");
+    await listModelServices(client, { fetcher: listing(["system.ai.gpt-6-3-astra"]) });
+    const stale = await listModelServices(client, {
+      refresh: true,
+      fetcher: async () => new Response("no", { status: 503 }),
+    });
+    assert.deepEqual([...stale!], ["system.ai.gpt-6-3-astra"]);
+
+    await expireModelServices(client);
+    const expired = await listModelServices(client, {
+      fetcher: async () => new Response("no", { status: 503 }),
+    });
+    assert.deepEqual([...expired!], ["system.ai.gpt-6-3-astra"]);
+
+    const reloaded = await listModelServices(client, {
+      refresh: true,
+      fetcher: listing(["system.ai.gpt-6-2-astra"]),
+    });
+    assert.deepEqual([...reloaded!], ["system.ai.gpt-6-2-astra"]);
+  });
+
+  it("reports no inventory instead of throwing when none ever loaded", async () => {
+    const client = gatewayClient("https://inventory-c.example.com");
+    const listed = await listModelServices(client, {
+      fetcher: async () => new Response("denied", { status: 403 }),
+    });
+    assert.equal(listed, undefined);
+  });
+});
+
+describe("gateway-only model summaries", () => {
+  async function effectiveWithPublicModels(ids: readonly string[]) {
+    const workspace: LegacyModelServingClient = {
+      servingEndpoints: {
+        async *list() {},
+        async query() {
+          return {};
+        },
+      },
+    };
+    await using catalog = await createModelCatalogClient(source, {
+      modelServingClient: modelServingClientOption(workspace, "https://workspace.example.com"),
+      workspaceCache: { persistent: false },
+    });
+    const effective = await catalog.effectiveCatalog();
+    const template = effective.catalog.models["databricks-gpt-test"]!;
+    return {
+      ...effective,
+      catalog: {
+        ...effective.catalog,
+        models: {
+          ...effective.catalog.models,
+          ...Object.fromEntries(
+            ids.map((id) => [id, { ...structuredClone(template), name: `Model ${id}` }]),
+          ),
+        },
+      },
+    };
+  }
+
+  it("adds chat services that have no endpoint and marks them gateway-only", async () => {
+    const effective = await effectiveWithPublicModels([
+      "system.ai.gpt-6-3-astra",
+      "system.ai.claude-fable-5-2",
+    ]);
+    const summaries = servingEndpointSummaries(
+      effective,
+      undefined,
+      new Set([
+        "system.ai.gpt-6-3-astra",
+        "system.ai.claude-fable-5-2",
+        "system.ai.unknown-model",
+        "main.team.private-service",
+      ]),
+    );
+
+    assert.deepEqual(
+      summaries.map(({ name }) => name),
+      ["databricks-claude-fable-5-2", "databricks-gpt-6-3-astra"],
+    );
+    const astra = summaries.find(({ name }) => name === "databricks-gpt-6-3-astra");
+    assert.equal(astra?.unityGatewayOnly, true);
+    assert.equal(astra?.modelServiceName, "system.ai.gpt-6-3-astra");
+    assert.equal(astra?.family, "gpt");
+    assert.equal(astra?.task, "llm/v1/chat");
+  });
+
+  it("does not duplicate a service an endpoint already represents", async () => {
+    const effective = await effectiveWithPublicModels(["system.ai.gpt-test"]);
+    const withEndpoint = {
+      ...effective,
+      endpoints: {
+        "databricks-gpt-test": {
+          ...Object.values(effective.endpoints)[0],
+          name: "databricks-gpt-test",
+          identities: [{ kind: "model_service", value: "system.ai.gpt-test" }],
+        },
+      },
+    } as unknown as typeof effective;
+    const summaries = servingEndpointSummaries(
+      withEndpoint,
+      undefined,
+      new Set(["system.ai.gpt-test"]),
+    );
+    assert.equal(summaries.filter(({ unityGatewayOnly }) => unityGatewayOnly).length, 0);
+  });
+});

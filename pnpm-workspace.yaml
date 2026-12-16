@@ -3,7 +3,6 @@
 packages:
   - packages/demo
   - packages/js/cli/args
-  - packages/js/cli/cli-full
   - packages/js/cli/dbx-tools
   - packages/js/cli/service
   - packages/js/node/appkit

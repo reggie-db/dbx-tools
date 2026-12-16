@@ -20,6 +20,7 @@ import {
   type CliServiceInstallOptions,
 } from "@dbx-tools/cli-service";
 import { serviceTrayIcon } from "@dbx-tools/cli-service";
+import { databricksServiceAuth } from "@dbx-tools/cli-service/databricks";
 import {
   GraphitiCliOptionsSchema,
   GraphitiOptionsSchema,
@@ -29,7 +30,6 @@ import {
 import { Command } from "commander";
 
 import { PACKAGE_VERSION } from "../../index.ts";
-import { databricksServiceAuth } from "../service-auth.ts";
 
 const DEFAULT_SERVICE_DIRECTORY = join(homedir(), ".dbx-tools", "services", "graphiti");
 const DEFAULT_SERVICE_HOME = join(homedir(), ".dbx-tools", "graphiti");

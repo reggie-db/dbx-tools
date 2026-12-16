@@ -28,8 +28,6 @@ const root = new projectJs.DBXToolsNodeProject({
     let resolved = defaults;
     if (pkg.memberPath === "packages/js/cli/dbx-tools") {
       resolved = { ...defaults, name: `@${SCOPE}/cli` };
-    } else if (pkg.memberPath === "packages/js/cli/cli-full") {
-      resolved = { ...defaults, name: `@${SCOPE}/cli-full` };
     } else if (pkg.memberPath === "packages/js/ui/appkit") {
       resolved = { ...defaults, name: `@${SCOPE}/ui` };
     }
@@ -82,6 +80,8 @@ const root = new projectJs.DBXToolsNodeProject({
     "@dbx-tools/appkit@workspace:*",
     "@dbx-tools/appkit-mastra@workspace:*",
     "@dbx-tools/auth@workspace:*",
+    // The CLI owns the command package table its optional peers derive from.
+    "@dbx-tools/cli@workspace:*",
     "@dbx-tools/cli-args@workspace:*",
     "@dbx-tools/cli-service@workspace:*",
     "@dbx-tools/core@workspace:*",

@@ -32,11 +32,11 @@ import {
   type CliServiceInstallOptions,
   defineService,
 } from "@dbx-tools/cli-service";
+import { databricksServiceAuth } from "@dbx-tools/cli-service/databricks";
 import { Command } from "commander";
 
 import { PACKAGE_VERSION } from "../../index.ts";
 import { listenClientUrl } from "../_listen-url.ts";
-import { databricksServiceAuth } from "../service-auth.ts";
 
 /** Injectable boundaries for CLI tests and embedding. */
 export interface AuthProxyCliDependencies {

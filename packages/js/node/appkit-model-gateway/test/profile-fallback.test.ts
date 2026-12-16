@@ -13,6 +13,23 @@ import {
 } from "../src/profile-fallback.ts";
 
 describe("model gateway profile fallback", () => {
+  it("skips profiles that do not serve a model without changing profile indexes", async () => {
+    const fallback = new ProfileFallback([profile("PRIMARY"), profile("SECONDARY")]);
+    const attempted: number[] = [];
+    const result = await fallback.requestAvailable(
+      "databricks-gpt-6-3-astra",
+      signal(),
+      async (_profile, index) => {
+        attempted.push(index);
+        return Response.json({ ok: true });
+      },
+      { eligible: (_profile, index) => index === 1 },
+    );
+    assert.deepEqual(attempted, [1]);
+    assert.equal(result.profileIndex, 1);
+    assert.equal(result.response?.status, 200);
+  });
+
   it("times every attempted dispatch and reports headerless failures exactly once", async () => {
     let clock = 12;
     const observations: ProfileAttemptObservation[] = [];

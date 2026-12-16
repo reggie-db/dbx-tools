@@ -60,6 +60,9 @@ export const UNIFIED_RESPONSES_BASE_PATH = "ai-gateway/mlflow/v1";
 /** Unified Responses request path used for provider-agnostic model services. */
 export const UNIFIED_RESPONSES_PATH = `${UNIFIED_RESPONSES_BASE_PATH}/responses`;
 
+/** Unity Gateway model-service listing path. */
+export const MODEL_SERVICES_PATH = `${UNIFIED_RESPONSES_BASE_PATH}/models`;
+
 /** Workspace Anthropic provider root path. */
 export const ANTHROPIC_BASE_PATH = `${SERVING_ENDPOINTS_PATH}/anthropic/v1`;
 
@@ -116,6 +119,11 @@ export function unifiedResponsesBaseUrl(host: string): string {
 /** Databricks Unified Responses request URL (`POST`, model service in the body). */
 export function unifiedResponsesUrl(host: string): string {
   return new URL(UNIFIED_RESPONSES_PATH, host).toString();
+}
+
+/** Unity Gateway model-service listing URL (`GET`). */
+export function modelServicesUrl(host: string): string {
+  return new URL(MODEL_SERVICES_PATH, host).toString();
 }
 
 /** Workspace Anthropic Messages URL (`POST`, model in the body). */

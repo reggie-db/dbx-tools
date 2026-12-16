@@ -12,6 +12,9 @@
 
 import { fetchWorkspace, type WorkspaceFetchClient } from "@dbx-tools/auth-fetch";
 import {
+  CatalogIdentityIndex,
+  catalogRecords,
+  createModelCatalogIndex,
   type CatalogModelRecord,
   type EffectiveModelCatalog,
   type ModelCatalogClient,
@@ -31,7 +34,8 @@ import {
 
 import { rankEndpoints } from "./_ranking.ts";
 import { endpointCapabilities } from "./classify.ts";
-import { modelServiceNames } from "./policy.ts";
+import { listModelServices } from "./model-services.ts";
+import { modelFamily, modelServiceName, modelServiceNames } from "./policy.ts";
 
 const logger = log.logger("model/serving");
 
@@ -72,6 +76,13 @@ export interface LoadServingEndpointSummariesOptions {
   measureEmbeddingDimensions?: boolean;
   /** Force the catalog-owned workspace overlay to refresh before reading it. */
   refresh?: boolean;
+  /**
+   * Add Unity Gateway model services that have no Model Serving endpoint, such as
+   * `system.ai.gpt-6-3-astra`. Requires an authenticated `workspaceClient`; defaults to true.
+   */
+  includeModelServices?: boolean;
+  /** Freshness interval for the authenticated Unity Gateway inventory. */
+  modelServiceTtlMs?: number;
 }
 
 /**
@@ -91,16 +102,72 @@ export async function loadServingEndpointSummaries(
     catalog.effectiveCatalog(),
     catalog.selection(),
   ]);
-  const summaries = servingEndpointSummaries(effective, selection);
+  const transport =
+    options.includeModelServices === false || !workspaceClient
+      ? undefined
+      : fetchTransport(workspaceClient);
+  const services = transport
+    ? await listModelServices(transport, {
+        ...(options.refresh ? { refresh: true } : {}),
+        ...(options.modelServiceTtlMs !== undefined ? { ttlMs: options.modelServiceTtlMs } : {}),
+      })
+    : undefined;
+  const serviceSelection = services
+    ? createModelCatalogIndex(effective.catalog, await catalog.searchIndex()).selection(
+        {},
+        accessibleCatalogIds(effective, services),
+      )
+    : selection;
+  const summaries = servingEndpointSummaries(effective, serviceSelection, services);
   return options.measureEmbeddingDimensions && workspaceClient
     ? enrichEmbeddingDimensions(workspaceClient, summaries)
     : summaries;
 }
 
-/** Convert catalog-owned effective endpoints into dbx-tools selection summaries. */
+/** Map accessible effective record ids to their public ids, including resolved services. */
+function accessibleCatalogIds(
+  effective: EffectiveModelCatalog,
+  services: ReadonlySet<string>,
+): Map<string, string | null> {
+  const index = new CatalogIdentityIndex(catalogRecords(effective.catalog));
+  const accessible = new Map<string, string | null>(
+    Object.values(effective.endpoints)
+      .filter((endpoint) => endpoint.state !== "NOT_READY")
+      .map((endpoint) => [endpoint.name, endpoint.match?.id ?? null]),
+  );
+  for (const service of services) {
+    if (!service.startsWith("system.ai.")) continue;
+    const id = index.resolve(service)?.record.id;
+    if (id && !accessible.has(id)) accessible.set(id, id);
+  }
+  return accessible;
+}
+
+/** Authenticated transport for Unity Gateway requests, when the client exposes one. */
+function fetchTransport(client: WorkspaceClientLike): WorkspaceFetchClient | undefined {
+  if ("modelServing" in client) return "fetch" in client ? client.fetch : client;
+  if (
+    "config" in client ||
+    ("getHost" in client && "authenticate" in client) ||
+    "headers" in client
+  ) {
+    return client;
+  }
+  return undefined;
+}
+
+/**
+ * Convert catalog-owned effective endpoints into dbx-tools selection summaries.
+ *
+ * `services` is the caller's Unity Gateway model-service inventory. Each chat
+ * `system.ai.*` service that no endpoint already represents becomes a summary
+ * named `databricks-<service>` and marked `unityGatewayOnly`, so requests use
+ * Unity Gateway rather than a nonexistent legacy serving endpoint.
+ */
 export function servingEndpointSummaries(
   effective: EffectiveModelCatalog,
   selection?: SelectionFeed,
+  services?: ReadonlySet<string>,
 ): ServingEndpointSummary[] {
   const summaries = Object.values(effective.endpoints).flatMap((endpoint) => {
     const model = effective.catalog.models[endpoint.name];
@@ -161,7 +228,76 @@ export function servingEndpointSummaries(
     };
     return [summary];
   });
-  return summaries;
+  return services
+    ? [...summaries, ...gatewayOnlySummaries(effective, selection, services, summaries)]
+    : summaries;
+}
+
+function gatewayOnlySummaries(
+  effective: EffectiveModelCatalog,
+  selection: SelectionFeed | undefined,
+  services: ReadonlySet<string>,
+  existing: readonly ServingEndpointSummary[],
+): ServingEndpointSummary[] {
+  const represented = new Set(
+    existing.flatMap((summary) => [summary.name, summary.modelServiceName]).filter(Boolean),
+  );
+  const index = new CatalogIdentityIndex(catalogRecords(effective.catalog));
+  return [...services].sort().flatMap((service) => {
+    if (!service.startsWith("system.ai.") || represented.has(service)) return [];
+    const model = index.resolve(service)?.record;
+    if (model?.type !== "chat") return [];
+    const family = modelFamily(service);
+    const name = `databricks-${service.slice("system.ai.".length)}`;
+    if (represented.has(name)) return [];
+    const selected =
+      selection?.models[model.id] ?? selection?.models[service] ?? selection?.models[name];
+    const catalog: CatalogModelRecord = {
+      ...model,
+      id: service,
+      ...(selected?.tiers ? { tiers: structuredClone(selected.tiers) } : {}),
+      ...(selected?.evidence ? { evidence: structuredClone(selected.evidence) } : {}),
+    };
+    const reasoning = catalog.capabilities.reasoning;
+    const reasoningEfforts =
+      reasoning?.supported === true
+        ? (reasoning.effort ?? []).flatMap((value) => {
+            const parsed = ReasoningEffortSchema.safeParse(value);
+            return parsed.success ? [parsed.data] : [];
+          })
+        : [];
+    const defaultReasoningEffort = ReasoningEffortSchema.safeParse(
+      reasoning?.supported === true ? reasoning.default_effort : undefined,
+    );
+    return [
+      {
+        name,
+        displayName: catalog.name,
+        ...(family ? { family } : {}),
+        task: "llm/v1/chat",
+        state: "READY",
+        ...(catalog.description ? { description: catalog.description } : {}),
+        ...(catalog.capabilities.tools == null
+          ? {}
+          : { supportsTools: catalog.capabilities.tools }),
+        ...(catalog.capabilities.structured_output == null
+          ? {}
+          : { supportsStructuredOutput: catalog.capabilities.structured_output }),
+        modelSource: "foundation",
+        serviceNames: Object.assign(
+          {},
+          ...[name, service, ...catalog.aliases].map(modelServiceNames),
+        ),
+        modelServiceName: modelServiceName(service) ?? service,
+        unityGatewayOnly: true,
+        ...(reasoningEfforts.length ? { reasoningEfforts } : {}),
+        ...(defaultReasoningEffort.success
+          ? { defaultReasoningEffort: defaultReasoningEffort.data }
+          : {}),
+        catalog,
+      } satisfies ServingEndpointSummary,
+    ];
+  });
 }
 
 /**

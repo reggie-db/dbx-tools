@@ -15,6 +15,7 @@ import {
   type CliServiceDefinition,
   type CliServiceInstallOptions,
 } from "@dbx-tools/cli-service";
+import { databricksServiceAuth } from "@dbx-tools/cli-service/databricks";
 import {
   MODEL_GATEWAY_ROUTES,
   ModelGatewayCliOptionsSchema,
@@ -29,7 +30,6 @@ import { z } from "zod";
 import { selectSmartRouterModel, startModelGateway } from "./server.ts";
 import { PACKAGE_VERSION } from "../../index.ts";
 import { listenClientUrl } from "../_listen-url.ts";
-import { databricksServiceAuth } from "../service-auth.ts";
 
 /** Injectable foreground gateway boundary for CLI tests. */
 export interface ModelGatewayCliDependencies {

@@ -9,6 +9,7 @@ import {
   type CliServiceInstallOptions,
 } from "@dbx-tools/cli-service";
 import { serviceTrayIcon } from "@dbx-tools/cli-service";
+import { databricksServiceAuth } from "@dbx-tools/cli-service/databricks";
 import { connectionUrl } from "@dbx-tools/lakebase";
 import { Command } from "commander";
 
@@ -20,7 +21,6 @@ import {
 } from "./options.ts";
 import { LakebaseProxy } from "./proxy.ts";
 import { PACKAGE_VERSION } from "../../index.ts";
-import { databricksServiceAuth } from "../service-auth.ts";
 
 /** Injectable service boundary for Lakebase proxy CLI composition and tests. */
 export interface LakebaseProxyCliDependencies {

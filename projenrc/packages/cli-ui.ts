@@ -3,8 +3,10 @@
 import { bunWorkflow, projectJs } from "@dbx-tools/projen";
 import { TextFile } from "projen";
 
+import { PNPM_OVERRIDES } from "../catalog.ts";
 import { SCOPE } from "../constants.ts";
 import type { PackageSpec } from "../package-spec.ts";
+import { FEATURE_PACKAGES } from "@dbx-tools/cli/features";
 
 const DOM_TEST_DEPENDENCY = "happy-dom@^21.0.4";
 const CLI_BINS: Readonly<Record<string, string>> = {
@@ -16,11 +18,8 @@ const CLI_BINS: Readonly<Record<string, string>> = {
   "dbx-lakebase-proxy": "./bin/dbx-lakebase-proxy.ts",
   "dbx-model-gateway": "./bin/dbx-model-gateway.ts",
 };
-const FULL_CLI_BINS: Readonly<Record<string, string>> = {
-  "cli-full": "./bin/cli-full.ts",
-  "dbx-full": "./bin/cli-full.ts",
-  "dbx-tools-full": "./bin/cli-full.ts",
-};
+const FEATURE_PEERS = [...new Set(Object.values(FEATURE_PACKAGES).flat())].sort();
+const WORKSPACE_PREFIX = `@${SCOPE}/`;
 
 /** CLI, UI, and demo package dependency and metadata specifications. */
 export const CLI_UI_PACKAGE_SPECS = [
@@ -54,83 +53,22 @@ export const CLI_UI_PACKAGE_SPECS = [
     tag: "cli",
     description:
       "The dbx CLI for workspace lifecycle, AppKit environment, Databricks OAuth, and gated tunnels",
-    workspaceDeps: [
-      "appkit",
-      "auth",
-      "auth-fetch",
-      "cli-args",
-      "cli-service",
-      "opencode",
-      "core",
-      "dev",
-      "lakebase",
-      "postgres",
-      "shared-auth",
-      "shared-core",
-    ],
-    catalogDeps: ["@clack/prompts", "pg", "semver"],
-    optionalWorkspacePeers: [
-      "appkit-generator",
-      "appkit-memory",
-      "appkit-model-gateway",
-      "appkit-web-search",
-      "auth-gate",
-      "email",
-      "shared-generator",
-      "shared-graphiti",
-      "shared-model",
-      "shared-model-gateway",
-      "tunnel",
-    ],
-    optionalCatalogPeers: [
-      "@databricks/appkit",
-      "better-call",
-      "concurrently",
-      "express",
-      "http-proxy-3",
-      "smol-toml",
-      "yaml",
-    ],
-    deps: ["clean-stack@^3.0.1", "get-port@^7.1.0"],
+    workspaceDeps: ["cli-args", "core", "shared-core"],
+    catalogDeps: ["commander", "semver", "zod"],
+    deps: ["@antfu/install-pkg@^2.1.0", "clean-stack@^3.0.1"],
+    optionalWorkspacePeers: FEATURE_PEERS.filter((name) => name.startsWith(WORKSPACE_PREFIX)).map(
+      (name) => name.slice(WORKSPACE_PREFIX.length),
+    ),
+    optionalCatalogPeers: FEATURE_PEERS.filter((name) => !name.startsWith(WORKSPACE_PREFIX)),
+    devWorkspaceDeps: ["shared-model"],
     devCatalogDeps: ["@types/express", "@types/pg", "@types/semver", "jose", "vitest"],
     devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
     vitestFiles: ["test/model-gateway-server.smoke.test.ts"],
     bins: CLI_BINS,
     configure: (project) => {
       projectJs.applyCompilerOptions(project, { types: ["node", "bun"] });
-    },
-  },
-  {
-    identifier: "cli-full",
-    path: "packages/js/cli/cli-full",
-    tag: "cli",
-    description: "Complete dbx CLI distribution with every optional feature command installed",
-    workspaceDeps: [
-      "cli",
-      "appkit-generator",
-      "appkit-memory",
-      "appkit-model-gateway",
-      "appkit-web-search",
-      "auth-gate",
-      "email",
-      "shared-generator",
-      "shared-graphiti",
-      "shared-model",
-      "shared-model-gateway",
-      "tunnel",
-    ],
-    catalogDeps: [
-      "@databricks/appkit",
-      "better-call",
-      "concurrently",
-      "express",
-      "http-proxy-3",
-      "smol-toml",
-      "yaml",
-    ],
-    bins: FULL_CLI_BINS,
-    configure: (project) => {
-      projectJs.applyCompilerOptions(project, { types: ["node", "bun"] });
+      // The lazy installer resolves command packages in this manifest's own project.
+      project.package.addField("overrides", PNPM_OVERRIDES);
     },
   },
   {

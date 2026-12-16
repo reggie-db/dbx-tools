@@ -99,6 +99,8 @@ export type ProfileRateLimitObservation =
 /** Optional identity and observation inputs for a nonblocking chain attempt. */
 export interface ProfileAvailableOptions<P extends FallbackProfile = ModelGatewayProfile> {
   readonly profiles?: readonly P[];
+  /** Profiles that do not serve the model are skipped without an attempt; indexes are unchanged. */
+  readonly eligible?: (profile: P, profileIndex: number) => boolean;
   readonly scope?: string;
   readonly skipCooling?: boolean;
   readonly cooldownPolicy?: (
@@ -191,6 +193,7 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
     for (let index = 0; index < profiles.length; index += 1) {
       if (signal.aborted) throw signal.reason ?? new Error("Model request aborted");
       const profile = profiles[index]!;
+      if (options.eligible && !options.eligible(profile, index)) continue;
       const failure = this.activeFailure(profile);
       if (failure) {
         failed = true;
@@ -290,7 +293,7 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
     }
     // Preserve the last real 429 when attempts were made; callers can cancel it
     // before switching models. A fully cooled member returns no response.
-    const cooldown = this.nextCooldown(model, profiles, options.scope);
+    const cooldown = this.nextCooldown(model, profiles, options.scope, options.eligible);
     // With no 429 to return and no cooldown to wait for, every eligible profile
     // failed before reaching the model: surface that failure, not "rate limited".
     if (failed && !lastResponse && !cooldown) throw lastFailure;
@@ -399,12 +402,14 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
 
   private nextCooldown(
     model: string,
-    profiles: readonly FallbackProfile[],
+    profiles: readonly P[],
     scope?: string,
+    eligible?: ProfileAvailableOptions<P>["eligible"],
   ): { readonly retryAfterMs: number; readonly profileIndex: number } | undefined {
     const now = this.now();
     const remaining = profiles
       .map((profile, profileIndex) => {
+        if (eligible && !eligible(profile, profileIndex)) return undefined;
         const key = this.key(profile.workspace, model, scope);
         const until = this.cooldowns.get(key);
         if (until === undefined) return undefined;

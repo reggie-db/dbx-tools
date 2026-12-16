@@ -7,7 +7,6 @@ Inspect the installed manifest, README, exports, and source before relying on a 
 
 - `@dbx-tools/cli` - Use dbx to authenticate with Databricks, connect local PostgreSQL tools to Lakebase, expose workspace models to local clients, run graph memory, and share an application through an access-controlled public URL. Source: `packages/js/cli/dbx-tools`.
 - `@dbx-tools/cli-args` - Generate Commander flags, help text, parsed values, and argv from one Zod object schema without installing the full dbx package. Source: `packages/js/cli/args`.
-- `@dbx-tools/cli-full` - Complete distribution of the dbx CLI, including every optional feature command. Source: `packages/js/cli/cli-full`.
 - `@dbx-tools/cli-service` - Add current-user service installation, lifecycle commands, optional uv-managed Python dependencies, and a tray menu to a Commander CLI. The managed command continues after its terminal closes on macOS, Linux, and Windows. Source: `packages/js/cli/service`.
 
 ## Node and AppKit
