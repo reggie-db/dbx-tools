@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import type { installPackage } from "@antfu/install-pkg";
@@ -18,9 +19,22 @@ after(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-function fakeCli(peers: Record<string, string>, installed: Record<string, string> = {}): string {
-  const root = mkdtempSync(join(tmpdir(), "dbx-cli-features-"));
-  roots.push(root);
+function fakePackage(parent: string, name: string, version: string, entry = true): void {
+  const directory = join(parent, "node_modules", ...name.split("/"));
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "package.json"), JSON.stringify({ name, version }));
+  if (entry) writeFileSync(join(directory, "index.js"), "module.exports = {};\n");
+}
+
+function fakeCli(
+  peers: Record<string, string>,
+  installed: Record<string, string> = {},
+  { installedPackage = true } = {},
+): string {
+  const temporary = mkdtempSync(join(tmpdir(), "dbx-cli-features-"));
+  roots.push(temporary);
+  const root = installedPackage ? join(temporary, "node_modules", "fake-cli") : temporary;
+  mkdirSync(root, { recursive: true });
   writeFileSync(
     join(root, "package.json"),
     JSON.stringify({
@@ -30,11 +44,7 @@ function fakeCli(peers: Record<string, string>, installed: Record<string, string
       peerDependencies: peers,
     }),
   );
-  for (const [name, version] of Object.entries(installed)) {
-    const directory = join(root, "node_modules", ...name.split("/"));
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, "package.json"), JSON.stringify({ name, version }));
-  }
+  for (const [name, version] of Object.entries(installed)) fakePackage(root, name, version);
   return root;
 }
 
@@ -90,6 +100,7 @@ describe("lazy command package installation", () => {
     assert.equal(options?.dev, true);
     assert.ok(typeof options?.packageManager === "string");
     assert.ok(Array.isArray(options?.additionalArgs));
+    assert.ok(!options.additionalArgs.includes("--force"));
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Record<
       string,
       unknown
@@ -115,14 +126,7 @@ describe("lazy command package installation", () => {
 
   it("installs once for concurrent callers", async () => {
     const root = fakeCli({ "@dbx-tools/auth": "0.11.84" });
-    const { install, calls } = recorder((cwd) => {
-      const directory = join(cwd, "node_modules", "@dbx-tools", "auth");
-      mkdirSync(directory, { recursive: true });
-      writeFileSync(
-        join(directory, "package.json"),
-        JSON.stringify({ name: "@dbx-tools/auth", version: "0.11.84" }),
-      );
-    });
+    const { install, calls } = recorder((cwd) => fakePackage(cwd, "@dbx-tools/auth", "0.11.84"));
 
     const results = await Promise.all(
       Array.from({ length: 6 }, () => ensurePackages(["@dbx-tools/auth"], { root, install })),
@@ -133,7 +137,6 @@ describe("lazy command package installation", () => {
       results,
       Array.from({ length: 6 }, () => true),
     );
-    assert.equal(await ensurePackages(["@dbx-tools/auth"], { root, install }), false);
   });
 
   it("asks for a workspace install instead of resolving workspace protocols", async () => {
@@ -170,5 +173,45 @@ describe("lazy command package installation", () => {
       }),
       (error) => error === failure,
     );
+  });
+
+  it("treats a package whose entry point does not resolve as missing", async () => {
+    const root = fakeCli({ "@dbx-tools/auth": "0.11.84" });
+    fakePackage(root, "@dbx-tools/auth", "0.11.84", false);
+    const { install, calls } = recorder();
+
+    assert.equal(await ensurePackages(["@dbx-tools/auth"], { root, install }), true);
+    assert.deepEqual(calls[0]?.[0], ["@dbx-tools/auth@0.11.84"]);
+    const additionalArgs = calls[0]?.[1]?.additionalArgs;
+    assert.ok(Array.isArray(additionalArgs) && additionalArgs.includes("--force"));
+  });
+
+  it("reads the version of the copy the entry point resolves to", async () => {
+    const root = fakeCli({ "@dbx-tools/auth": "0.11.84" });
+    fakePackage(dirname(dirname(root)), "@dbx-tools/auth", "0.11.84");
+    const { install, calls } = recorder();
+
+    assert.equal(await ensurePackages(["@dbx-tools/auth"], { root, install }), false);
+    assert.deepEqual(calls, []);
+  });
+
+  it("leaves a source checkout manifest unchanged", async () => {
+    const root = fakeCli({ "@dbx-tools/auth": "0.11.84" }, {}, { installedPackage: false });
+    const before = readFileSync(join(root, "package.json"), "utf8");
+    const { install, calls } = recorder();
+
+    await assert.rejects(
+      ensurePackages(["@dbx-tools/auth"], { root, install }),
+      /must be installed by the project/,
+    );
+    assert.deepEqual(calls, []);
+    assert.equal(readFileSync(join(root, "package.json"), "utf8"), before);
+  });
+
+  it("resolves every command package entry point from the workspace CLI", () => {
+    const require = createRequire(new URL("../package.json", import.meta.url));
+    for (const name of new Set(Object.values(FEATURE_PACKAGES).flat())) {
+      assert.doesNotThrow(() => require.resolve(name), name);
+    }
   });
 });

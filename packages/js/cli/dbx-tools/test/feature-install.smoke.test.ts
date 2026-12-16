@@ -97,7 +97,7 @@ function optionalPeers(peers: Record<string, string>): Record<string, { optional
 }
 
 function fakeCli(name: string, peers: Record<string, string>): string {
-  const root = join(workspace, name);
+  const root = join(workspace, name, "node_modules", "fake-dbx-cli");
   mkdirSync(join(root, "src"), { recursive: true });
   writeFileSync(
     join(root, "package.json"),

@@ -77,6 +77,7 @@ export type CliServiceCompiler = (
   workingDirectory: Parameters<typeof compileWithBun>[3],
   external?: Parameters<typeof compileWithBun>[4],
   define?: Parameters<typeof compileWithBun>[6],
+  stub?: Parameters<typeof compileWithBun>[7],
 ) => ReturnType<typeof compileWithBun>;
 
 /** Install one service's exact external runtime dependencies into the dbx-tools home. */
@@ -159,7 +160,7 @@ export class CliService {
     this.uvExecutable = options.uvExecutable ?? "uv";
     this.compiler =
       options.compile ??
-      ((entrypoint, output, workingDirectory, external, define) =>
+      ((entrypoint, output, workingDirectory, external, define, stub) =>
         compileWithBun(
           this.bunExecutable,
           entrypoint,
@@ -168,6 +169,7 @@ export class CliService {
           external,
           undefined,
           define,
+          stub,
         ));
     this.runtimeInstaller = options.installRuntime ?? installServiceRuntime;
     this.pythonInstaller = options.installPython ?? installServicePythonPackage;
@@ -506,9 +508,10 @@ export class CliService {
       this.binaryName(definition, purpose),
       resolve(entrypoint),
       owner.directory,
-      [...externalRuntimePackages(owner.dependencies()), ...owner.absentOptionalPeers()],
+      externalRuntimePackages(owner.dependencies()),
       artifactBinDirectory,
       compiledServicePackageDefine(owner),
+      owner.absentOptionalPeers(),
     );
     return {
       executable: installed.path,
@@ -540,12 +543,13 @@ export class CliService {
     external: readonly string[] = [],
     binDirectory?: string,
     define?: Readonly<Record<string, string>>,
+    stub: readonly string[] = [],
   ): Promise<BinContext> {
     return ensure(
       name,
       async ({ tempDir }) => {
         const output = join(tempDir, executableName(name, this.runtime.platform));
-        await this.compiler(entrypoint, output, workingDirectory, external, define);
+        await this.compiler(entrypoint, output, workingDirectory, external, define, stub);
         return pathToFileURL(output).href;
       },
       {

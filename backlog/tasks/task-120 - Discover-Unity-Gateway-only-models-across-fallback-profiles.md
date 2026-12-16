@@ -1,10 +1,11 @@
 ---
 id: TASK-120
 title: Discover Unity Gateway-only models across fallback profiles
-status: In Progress
+status: Verified
 assignee:
   - '@opencode'
 created_date: '2026-12-16T21:51:05Z'
+updated_date: '2026-12-16T23:04:00Z'
 labels: []
 dependencies: []
 priority: high
@@ -20,9 +21,9 @@ GPT-6.3 Astra is callable through both configured gateway profiles and appears i
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Gateway-only GPT-6.3 Astra appears and invokes using the Unity Gateway model service with either configured profile
-- [ ] #2 The advertised model union includes fallback-only models and requests select an eligible profile
-- [ ] #3 Discovery refresh, isolation, outage behavior, and protocol routing have regression coverage and focused checks pass
+- [x] #1 Gateway-only GPT-6.3 Astra appears and invokes using the Unity Gateway model service with either configured profile
+- [x] #2 The advertised model union includes fallback-only models and requests select an eligible profile
+- [x] #3 Discovery refresh, isolation, outage behavior, and protocol routing have regression coverage and focused checks pass
 <!-- AC:END -->
 
 ## Definition of Done
@@ -37,3 +38,9 @@ GPT-6.3 Astra is callable through both configured gateway profiles and appears i
 <!-- SECTION:PLAN:BEGIN -->
 Reuse catalog metadata and shared cache lifecycle; include authenticated Unity Gateway inventory; merge profile inventories and route by membership; verify deterministic tests and live inference.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Root cause: discovery read only GET /api/2.0/serving-endpoints, which omits Unity Gateway-only services (gpt-6-3-astra), and the registry ignored healthy fallback-profile inventories. Fixed with an authenticated, per-client cached /ai-gateway/mlflow/v1/models inventory (stale-on-error), merged profile union with per-model profile eligibility, and Unified Responses routing. Live check: databricks-gpt-6-3-astra listed (profiles 0,1) and invoked via Responses, Chat (stream), and Anthropic; fallback-only gpt-6-2-astra routed to the second profile. Focused suites 949+57 pass; tsc, eslint, prettier clean.
+<!-- SECTION:NOTES:END -->

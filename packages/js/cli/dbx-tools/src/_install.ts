@@ -15,7 +15,7 @@
  *
  * @module
  */
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,6 +48,17 @@ const RELAUNCHED_ENVIRONMENT = "DBX_TOOLS_CLI_PACKAGES_RELAUNCHED";
 /** Manifest field that records the published `devDependencies` were replaced. */
 const INSTALLED_FIELD = "dbxToolsLazyPackages";
 const MODULE_DIRECTORY = dirname(fileURLToPath(import.meta.url));
+const PROCESS_STARTED_MS = Date.now() - process.uptime() * 1000;
+
+/**
+ * Whether an installation finished after this process started. Bun keeps the
+ * directory listings it read at startup, so such a process may not see the new
+ * packages even when a fresh lookup finds them.
+ */
+function installedSinceStart(root: string): boolean {
+  const modified = statSync(join(root, "bun.lock"), { throwIfNoEntry: false })?.mtimeMs;
+  return modified !== undefined && modified > PROCESS_STARTED_MS;
+}
 
 /** Nearest directory at or above `start` whose manifest is named `name`. */
 function namedPackageRoot(start: string, name: string): string | undefined {
@@ -72,7 +83,7 @@ const RESOLUTION_FAILURES = new Set(["MODULE_NOT_FOUND", "ERR_PACKAGE_PATH_NOT_E
  * The version comes from the manifest that owns the resolved entry, so a stale
  * or partially extracted copy without an importable entry counts as missing.
  */
-function installedVersion(root: string, name: string): string | undefined {
+function resolvedVersion(root: string, name: string): string | undefined {
   let entry: string;
   try {
     entry = createRequire(join(root, "package.json")).resolve(name);
@@ -81,7 +92,24 @@ function installedVersion(root: string, name: string): string | undefined {
     throw error;
   }
   const directory = namedPackageRoot(dirname(entry), name);
-  if (!directory) return undefined;
+  return directory ? manifestVersion(directory) : undefined;
+}
+
+/**
+ * Version of the first `name` manifest on the lookup path from `root`, read from
+ * disk. Bun's resolver keeps failed lookups for the life of the process, so a
+ * check repeated after another process installed the package reads the file
+ * system directly.
+ */
+function storedVersion(root: string, name: string): string | undefined {
+  for (const path of createRequire(join(root, "package.json")).resolve.paths(name) ?? []) {
+    const directory = join(path, name);
+    if (existsSync(join(directory, "package.json"))) return manifestVersion(directory);
+  }
+  return undefined;
+}
+
+function manifestVersion(directory: string): string | undefined {
   const value = readJsonFileSync(join(directory, "package.json"));
   return isRecord(value) && typeof value.version === "string" ? value.version : undefined;
 }
@@ -104,6 +132,7 @@ function missingPackages(
   root: string,
   packages: readonly string[],
   peers: Readonly<Record<string, unknown>>,
+  installedVersion: (root: string, name: string) => string | undefined,
 ): string[] {
   return packages
     .filter((name) => {
@@ -116,9 +145,8 @@ function missingPackages(
 /**
  * Install the packages that are missing or at a version their declared peer
  * specifier does not accept. Concurrent callers install once. Resolves to
- * whether any package was missing when this call started, including packages
- * another process installed while this one waited: the module resolver of the
- * running process may already have cached their absence.
+ * whether this process must start again to import them: it installed packages,
+ * or another process installed packages after this one started.
  *
  * Does nothing when no manifest sits beside the code, as in a compiled service
  * executable that bundles everything it runs. Installs only into a package a
@@ -134,11 +162,19 @@ export async function ensurePackages(
   if (!root) return false;
   const manifestPath = join(root, "package.json");
   const peers = peerDependencies(readJsonFileSync(manifestPath));
-  if (missingPackages(root, packages, peers).length === 0) return false;
-
-  return withFileLock(["dbx-tools-cli-packages", root], async () => {
-    const missing = missingPackages(root, packages, peers);
+  let waited = false;
+  // Checks run under the lock so a concurrent installation never shows a
+  // partially written package tree.
+  const install = async (): Promise<boolean> => {
+    const unresolvable = missingPackages(root, packages, peers, resolvedVersion);
+    if (unresolvable.length === 0) return installedSinceStart(root);
+    // After a wait, another process may have installed the packages while this
+    // process's resolver still holds earlier lookups, so trust the file system.
+    // Without a wait, a stored package that does not resolve is broken.
+    const stored = missingPackages(root, packages, peers, storedVersion);
+    const missing = waited ? stored : unresolvable;
     if (missing.length === 0) return true;
+    const broken = missing.some((specifier) => !stored.includes(specifier));
     const unresolved = missing.filter((specifier) => /@(?:workspace|catalog):/.test(specifier));
     if (unresolved.length > 0) {
       throw new Error(
@@ -158,9 +194,19 @@ export async function ensurePackages(
       cwd: root,
       dev: true,
       packageManager: bunExecutable(),
-      additionalArgs: ["--no-progress", "--no-summary", ...bunRegistryArgs(["add"])],
+      additionalArgs: [
+        "--no-progress",
+        "--no-summary",
+        ...(broken ? ["--force"] : []),
+        ...bunRegistryArgs(["add"]),
+      ],
     });
     return true;
+  };
+  return withFileLock(["dbx-tools-cli-packages", root], install, {
+    onWait: () => {
+      waited = true;
+    },
   });
 }
 
@@ -199,7 +245,10 @@ export async function preparePackages(
   delete process.env[RELAUNCHED_ENVIRONMENT];
   if (!(await ensurePackages(packages, options))) return;
   if (relaunchedProcess) {
-    throw new Error(`Packages ${packages.join(", ")} were installed but cannot be resolved`);
+    throw new Error(
+      `Packages ${packages.join(", ")} are installed but cannot be resolved; ` +
+        "reinstall the dbx CLI to replace its command packages",
+    );
   }
   const relaunched = await spawn(
     process.execPath,

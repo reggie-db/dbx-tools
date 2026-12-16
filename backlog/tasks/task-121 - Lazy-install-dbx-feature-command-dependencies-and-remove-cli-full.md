@@ -1,11 +1,11 @@
 ---
 id: TASK-121
 title: Lazy-install dbx feature command dependencies and remove cli-full
-status: In Progress
+status: Verified
 assignee:
   - '@codex'
 created_date: '2026-12-16T21:53:55Z'
-updated_date: '2026-12-16T22:51:14Z'
+updated_date: '2026-12-16T23:31:07Z'
 labels:
   - cli
   - dependencies
@@ -67,4 +67,19 @@ Validation:
 Unresolved:
 - Compiling dbx-lakebase-proxy/dbx-graphiti service executables from a published install fails in bun build on optional imports inside installed dependencies (@vitejs/plugin-react from @databricks/appkit, @dbx-tools/appkit-mastra, @mlflow/core exporters). The same graph applied to cli-full; it is a cli-service compile-externals issue, not lazy installation.
 - Registry-installed CLI under an isolated linker with globalStore writes into the shared store entry; only tarball installs were tested.
+
+Installer hardening (round 2):
+- CLI root is the nearest manifest named @dbx-tools/cli above the module (works from src/ and lib/src/); compiled executables find none and skip installation (verified in a compiled probe and in compiled service bins).
+- Presence check resolves each package entry with createRequire and reads the version from the manifest owning the resolved entry, so a copy without an importable entry counts as missing. The check runs under the file lock so a concurrent install never exposes a partial tree.
+- Bun keeps failed lookups and startup directory listings per process: after a wait the decision uses on-disk manifests, and a process started before the latest bun.lock write relaunches. Without a wait, a stored but unresolvable package is reinstalled with --force.
+- Installation (and the devDependencies replacement) happens only when the CLI root realpath is under node_modules; a source checkout fails with a message and its manifest is untouched (unit test).
+
+Packed publish-layout verification (lib/ compiled, publishConfig applied, version 0.11.84-lazytest.1 served by a local proxy registry over the corporate registry; isolated linker + globalStore with a per-project BUN_INSTALL_CACHE_DIR; bin run through node):
+- One feature per fresh project: auth, appkit, dev, tunnel, genie, brand, opencode, lakebase-proxy, auth-proxy, model-gateway, graphiti each install only their set and print help; repeat runs 0.3-2.3s with no install. CLI lives in the store links directory and lazy installs land there.
+- Two projects sharing one store plus a third concurrent invocation: one install, all three succeed; bun install in the second project keeps the lazily installed packages.
+- cli-service owner path (resolveServicePackage, dependencies(), absentOptionalPeers(), installServiceRuntime, compileWithBun with compiledServicePackageDefine and external + absent): lakebase-proxy, auth-proxy, graphiti compile and run --version/--help/subcommand help. model-gateway compiles but the executable exits at startup: Cannot find package 'pynect' from /$bunfs/root/dbx-model-gateway. Cause: @dbx-tools/dbx-model-catalog lazily imports a chunk that statically imports its optional peer pynect; Bun --compile hoists external imports of lazily loaded modules to startup (minimal repro confirmed). A Bun.build plugin that resolves absent optional peers to a CommonJS stub throwing on evaluation fixes it: model-gateway then runs --version, --help, --runtime-info.
+
+Validation after the changes: 186 CLI tests pass; source tsc, eslint, prettier clean.
+
+Service compile from a published install: absent optional peers are now stubbed through a programmatic Bun.build plugin (compileWithBun stub parameter) instead of left external, because bun build --compile hoists external imports of lazy modules to startup (dbx-model-catalog loads pynect). Verified from a packed CLI install: model-gateway, lakebase-proxy, auth-proxy, graphiti compile and run. _install.ts hardened: package root is the nearest @dbx-tools/cli manifest, entry resolution checked via createRequire, install and devDependencies clearing only under node_modules, relaunch on stale resolver state.
 <!-- SECTION:NOTES:END -->

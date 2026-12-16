@@ -120,4 +120,46 @@ describe("CLI service Bun compilation", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("keeps a guarded dynamic import of an absent optional peer from failing at startup", async () => {
+    const root = await mkdtemp(join(tmpdir(), "dbx-tools-cli-service-compile-stub-"));
+    try {
+      const output = join(root, process.platform === "win32" ? "command.exe" : "command");
+      await writeFile(
+        join(root, "loader.ts"),
+        'import "absent-peer/native";\nexport const loaded = true;\n',
+      );
+      await writeFile(
+        join(root, "entrypoint.ts"),
+        [
+          'console.log("started");',
+          "try {",
+          '  await import("./loader.ts");',
+          "} catch (error) {",
+          "  console.log((error as Error).message);",
+          "}",
+        ].join("\n"),
+      );
+
+      await compileWithBun(
+        process.execPath,
+        join(root, "entrypoint.ts"),
+        output,
+        root,
+        [],
+        undefined,
+        {},
+        ["absent-peer"],
+      );
+
+      const result = spawnSync(output, [], { cwd: root, encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(
+        result.stdout.trim(),
+        "started\noptional peer absent-peer/native is not installed",
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
