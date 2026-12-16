@@ -76,6 +76,10 @@ published as synthetic session input because OpenCode delivers synthetic
 messages to the model as user input, including messages queued with
 `resume: false`.
 
+If the AI Decide service itself returns a timeout, `429`, or `5xx`, the plugin
+tries the remaining configured `profiles` in order and keeps the working
+profile for later router calls.
+
 When a model returns an availability failure, automatic routing temporarily
 excludes that exact configured model identity within the running process. Other
 profile-scoped copies of the same model are tried first, followed by the next
@@ -129,11 +133,13 @@ nonblank `reason`, or the user can run:
 ```
 
 Both reserve one upward-only upgrade per user turn. The next safe primary step
-uses a different canonical model in Advanced or Frontier; every profile copy of
-the old model is excluded. An Advanced model upgrades to Frontier; a Frontier
-model cannot upgrade further. In session mode the upgrade and its capability floor
-persist across later turns and availability fallbacks, including after conversation
-compaction. Selection metadata records the reason and source.
+uses a different canonical model in the next higher capability group on the
+live catalog ladder; every profile copy of the old model is excluded. `request_model_upgrade`
+is offered only while a higher capability group exists above the model serving
+the request, and a model in the highest group cannot upgrade further. In session
+mode the upgrade and its capability floor persist across later turns and
+availability fallbacks, including after conversation compaction. Selection
+metadata records the reason and source.
 
 An upgrade waits for a successful assistant-step boundary. It never interrupts,
 replays partial output, injects a user message, or starts an idle session. Requests

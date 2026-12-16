@@ -4,6 +4,12 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/shared-slides";
 export const PACKAGE_VERSION = "0.11.83";
+export * as actions from "./src/actions.ts";
+export * as bridge from "./src/bridge.ts";
 export * as browser from "./src/browser.ts";
-export { SlidesFullscreenMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesDeckSchema, SlidesDecksSchema, SlidesClientConfigSchema, slidesDeckListUrl, slidesMcpUrl, slidesServiceDeckListUrl, slidesServiceMcpUrl, slidesMcpTargetUrl, slidesFrameUrl } from "./src/browser.ts";
-export type { SlidesDeck, SlidesClientConfig, SlidesFrameMode } from "./src/browser.ts";
+export { SlidesDeckSchema, SlidesDecksSchema, SLIDES_DECK_ACTIONS, SlidesDeckActionSchema, SLIDES_DECK_ACTION_SCHEMAS, SlidesActionErrorSchema, slidesActionUrl, slidesServiceActionUrl } from "./src/actions.ts";
+export type { SlidesDeck, SlidesDeckAction, SlidesDeckActionInput, SlidesDeckActionOutput, SlidesActionError } from "./src/actions.ts";
+export { SLIDES_BRIDGE_CHANNEL, SLIDES_BRIDGE_VERSION, SlidesBridgeScopeSchema, SlidesBridgeStateSchema, SlidesBridgeEventSchema, SlidesBridgeStatusSchema, SlidesBridgeResponseSchema, parseSlidesBridgeMessage, slidesBridgeRequest, slidesBridgeCancel } from "./src/bridge.ts";
+export type { SlidesBridgeScope, SlidesBridgeState, SlidesBridgeEvent, SlidesBridgeStatus, SlidesBridgeResponse } from "./src/bridge.ts";
+export { SlidesFullscreenMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesClientConfigSchema, slidesMcpUrl, slidesServiceMcpUrl, slidesMcpTargetUrl, slidesFrameUrl, slidesServiceUrl } from "./src/browser.ts";
+export type { SlidesClientConfig, SlidesFrameMode } from "./src/browser.ts";

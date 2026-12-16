@@ -136,6 +136,7 @@
             "./test/browser-record.test.ts",
             "./test/data-table.test.ts",
             "./test/email-preview.test.ts",
+            "./test/item-list.test.ts",
             "./test/record-preview.test.ts",
             "./test/search-use-search.test.ts",
             "./test/storage.test.ts",

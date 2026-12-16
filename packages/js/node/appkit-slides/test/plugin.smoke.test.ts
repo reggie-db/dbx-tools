@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { IAppRouter } from "@databricks/appkit";
-import { SlidesClientConfigSchema } from "@dbx-tools/shared-slides";
+import { SLIDES_DECK_ACTIONS, SlidesClientConfigSchema } from "@dbx-tools/shared-slides";
 import { SlidesPlugin } from "../src/plugin.ts";
 
 type Handler = (
@@ -59,7 +59,22 @@ describe("slides plugin", () => {
       serviceUrl: "http://127.0.0.1:4321/?user=reggie.pierce",
       basePath: "/api/slides",
       defaultDeckId: "company-brief",
+      fileActions: "native",
     });
+  });
+
+  it("publishes who owns file actions", () => {
+    const serviceUrl = new URL("http://127.0.0.1:4321/");
+    expect(new SlidesPlugin().clientConfig().fileActions).toBe("host");
+    expect(
+      new SlidesPlugin({ runtime: { options: { disableFileActions: false } } }).clientConfig()
+        .fileActions,
+    ).toBe("native");
+    expect(new SlidesPlugin({ serviceUrl }).clientConfig().fileActions).toBe("native");
+    expect(new SlidesPlugin({ serviceUrl, fileActions: "host" }).clientConfig().fileActions).toBe(
+      "host",
+    );
+    expect(new SlidesPlugin({ fileActions: "native" }).clientConfig().fileActions).toBe("native");
   });
 
   it("forwards the native deck-list action and raw MCP request bodies", async () => {
@@ -99,7 +114,12 @@ describe("slides plugin", () => {
       defaultDeckId: "company-brief",
     });
     const routes = registeredRoutes(plugin);
-    expect([...routes.keys()]).toEqual(["POST /decks", "GET /mcp", "POST /mcp", "DELETE /mcp"]);
+    expect([...routes.keys()]).toEqual([
+      ...SLIDES_DECK_ACTIONS.map((action) => `POST /actions/${action}`),
+      "GET /mcp",
+      "POST /mcp",
+      "DELETE /mcp",
+    ]);
 
     const app = createServer((request, response) => {
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -116,12 +136,19 @@ describe("slides plugin", () => {
     });
     const appUrl = await listen(app);
 
-    const decks = await fetch(new URL("/decks", appUrl), {
+    const decks = await fetch(new URL("/actions/deck.list", appUrl), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{}",
     });
     expect(await decks.text()).toBe("{}");
+    const renamed = await fetch(new URL("/actions/deck.rename?deck=other-deck&force=1", appUrl), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "New", baseRevision: 3 }),
+    });
+    expect(await renamed.json()).toEqual({ name: "New", baseRevision: 3 });
+    expect(routes.has("POST /actions/deck.set")).toBe(false);
 
     const requestBody = JSON.stringify({
       jsonrpc: "2.0",
@@ -156,11 +183,19 @@ describe("slides plugin", () => {
     expect(received).toEqual([
       {
         method: "POST",
-        url: "/api/actions/deck.list?user=reggie.pierce&deck=company-brief",
+        url: "/api/actions/deck.list?user=reggie.pierce",
         origin: upstreamUrl.origin,
         session: undefined,
         accept: "*/*",
         body: "{}",
+      },
+      {
+        method: "POST",
+        url: "/api/actions/deck.rename?user=reggie.pierce&deck=other-deck",
+        origin: upstreamUrl.origin,
+        session: undefined,
+        accept: "*/*",
+        body: JSON.stringify({ name: "New", baseRevision: 3 }),
       },
       {
         method: "POST",
@@ -195,6 +230,8 @@ describe("slides plugin", () => {
       serviceUrl: new URL("http://127.0.0.1:4321/"),
       mcpUrl: false,
     });
-    expect([...registeredRoutes(plugin).keys()]).toEqual(["POST /decks"]);
+    expect([...registeredRoutes(plugin).keys()]).toEqual(
+      SLIDES_DECK_ACTIONS.map((action) => `POST /actions/${action}`),
+    );
   });
 });

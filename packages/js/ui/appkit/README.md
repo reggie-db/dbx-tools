@@ -59,6 +59,46 @@ component's existing state and preview bounds.
 Malformed or truncated JSON remains text; the preview does not repair missing
 content.
 
+### Pick and manage named items
+
+`ItemList` is a searchable list of named items with an optional create row,
+inline rename, and a per-row action menu. It holds only interaction state; the
+caller owns the items and their side effects. Pair it with `ResponsivePopover`,
+which opens an anchored popover on wide screens and a bottom sheet below 768
+pixels, for a compact switcher:
+
+```tsx
+import { ItemList, ResponsivePopover } from "@dbx-tools/ui/react";
+
+<ResponsivePopover open={open} onOpenChange={setOpen} label="Projects" trigger={button}>
+  <ItemList
+    label="Projects"
+    items={projects}
+    activeId={currentId}
+    onSelect={(item) => selectProject(item.id)}
+    onRename={(item, name) => renameProject(item.id, name)}
+    onCreate={(name) => createProject(name)}
+    createLabel="New project"
+    actions={() => [
+      {
+        id: "delete",
+        label: "Delete",
+        confirmLabel: "Confirm delete",
+        destructive: true,
+        onSelect: (item) => deleteProject(item.id),
+      },
+    ]}
+  />
+</ResponsivePopover>;
+```
+
+Arrow keys move between rows, F2 renames the focused row, Enter saves a name,
+and Escape cancels. An action with `confirmLabel` needs a second selection.
+The same building blocks are exported separately: `InlineRenameInput` for an
+in-place name field and `ConfirmMenuItem` for a two-step destructive menu
+entry. `FormSection`, `TextField`, and `ColorField` compose settings editors
+such as `BrandPicker`.
+
 The same entrypoint exports `BrowserDebugCaptureButton` and
 `useBrowserDebugCapture`. They appear only when the AppKit server publishes the
 debug-capture plugin configuration. Pass named CSS selectors through `targets`

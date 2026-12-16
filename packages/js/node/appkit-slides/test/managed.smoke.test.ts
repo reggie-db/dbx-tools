@@ -134,8 +134,8 @@ describe("native managed slides", () => {
     start.mockReturnValue(ready.promise);
     const { app, plugin } = await appWith();
     expect(start).not.toHaveBeenCalled();
-    const first = app.post("/api/slides/decks", { body: {} });
-    const second = app.post("/api/slides/decks", { body: {} });
+    const first = app.post("/api/slides/actions/deck.list", { body: {} });
+    const second = app.post("/api/slides/actions/deck.list", { body: {} });
     const mcp = plugin.mastraMcpServer("alice");
     const native = await runtime();
     ready.resolve(native.handle);
@@ -146,10 +146,12 @@ describe("native managed slides", () => {
       options: {
         port: 0,
         basePath: SLIDES_HOST_PATH,
+        disableFileActions: true,
         fileStorageDir: join(process.cwd(), ".dbx-tools", "slides"),
       },
       signal: expect.any(AbortSignal),
     });
+    expect(plugin.clientConfig().fileActions).toBe("host");
     expect((await mcp)?.url?.href).toBe(native.handle.mcpUrl.href);
     const proxiedMcp = await app.post("/api/slides/mcp?deck=one", { body: {} });
     expect(await proxiedMcp.json()).toMatchObject({
@@ -234,10 +236,10 @@ describe("native managed slides", () => {
     start.mockRejectedValueOnce(new Error("private install path and credential"));
     start.mockResolvedValueOnce(first.handle).mockResolvedValueOnce(next.handle);
     const { app, plugin } = await appWith();
-    const failed = await app.post("/api/slides/decks", { body: {} });
+    const failed = await app.post("/api/slides/actions/deck.list", { body: {} });
     expect(failed.status).toBe(503);
     expect(await failed.text()).toBe("Slides service unavailable.");
-    expect((await app.post("/api/slides/decks", { body: {} })).status).toBe(200);
+    expect((await app.post("/api/slides/actions/deck.list", { body: {} })).status).toBe(200);
     first.exited();
     await first.handle.closed;
     expect((await plugin.mastraMcpServer("alice"))?.url?.port).toBe(next.handle.url.port);
@@ -330,14 +332,14 @@ describe("native managed slides", () => {
     prepareSchema.mockResolvedValue(undefined);
     start.mockImplementation(async (options) => (await runtime(options)).handle);
     const { app, password } = await appWithLakebase();
-    const failed = await app.post("/api/slides/decks", { body: {} });
+    const failed = await app.post("/api/slides/actions/deck.list", { body: {} });
     expect(failed.status).toBe(503);
     expect(await failed.text()).toBe("Slides service unavailable.");
     expect(prepareSchema).toHaveBeenCalledTimes(1);
     expect(start).not.toHaveBeenCalled();
     expect(password).not.toHaveBeenCalled();
     expect((await app.post("/api/lakebase/connection", { body: {} })).status).toBe(401);
-    expect((await app.post("/api/slides/decks", { body: {} })).status).toBe(200);
+    expect((await app.post("/api/slides/actions/deck.list", { body: {} })).status).toBe(200);
     expect(prepareSchema).toHaveBeenCalledTimes(2);
     expect(start).toHaveBeenCalledTimes(1);
     expect(password).toHaveBeenCalledTimes(1);

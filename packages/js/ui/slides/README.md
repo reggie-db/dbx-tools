@@ -1,7 +1,8 @@
 # @dbx-tools/ui-slides
 
-Embed the native slides editor on desktop and a deck selector with the native
-viewer on mobile.
+Embed the native slides editor on desktop and the native viewer on mobile, with
+a deck picker that lists, searches, creates, renames, copies, and deletes decks
+from the host page.
 
 ## Mount the slides host
 
@@ -15,18 +16,64 @@ function SlidesPage() {
 
 `SlidesHost` reads the AppKit plugin client configuration, loads the current
 user's decks, and starts the iframe without host-side data plumbing. It hides
-the frame and selector until the selected deck is loaded and provides a retry
-state if deck discovery fails.
+the frame until the selected deck is loaded and provides a retry state if deck
+discovery fails.
+
+## Manage decks from the host
+
+When the plugin publishes `fileActions: "host"` (the managed runtime default),
+the embedded editor hides its own File menu, title field, and file intake.
+`SlidesDeckPicker` takes over. Its trigger is the open deck's title, with the
+editor's save state beside it. The panel opens as a popover on desktop and a
+bottom sheet on mobile, and offers:
+
+- Search, with arrow-key navigation and Enter to open.
+- New presentation, which asks for a name first, so cancelling creates nothing.
+- Rename inline from the row menu or with F2.
+- Make a copy.
+- Move to trash, with Undo. Delete forever is available only in the Trash view
+  and needs a second selection.
+
+Before the picker changes decks, it asks the editor to finish saving. If the
+editor reports unsaved or failed changes, the deck stays open and the picker
+offers Retry save or Stay here. It never discards edits. Writes use the
+revision from a fresh list; when another session changed the deck, the picker
+refreshes the list and asks the user to try again.
+
+When the service keeps its own file actions (`fileActions: "native"`), the
+picker only switches decks on mobile and in the expanded view; use the
+editor's File > Open control on desktop.
+
+## Place the picker in your own layout
+
+```tsx
+import { SlidesDeckPicker, SlidesFrame, SlidesProvider } from "@dbx-tools/ui-slides";
+
+function SlidesPage() {
+  return (
+    <SlidesProvider>
+      <header className="flex items-center gap-2 border-b p-2">
+        <SlidesDeckPicker />
+        <ShareButton />
+      </header>
+      <SlidesFrame />
+    </SlidesProvider>
+  );
+}
+```
+
+`SlidesProvider` owns the deck list, the iframe, and the editor's save state.
+`SlidesDeckPicker` and `SlidesFrame` can render anywhere beneath it.
+`SlidesSaveStatus` shows the save state alone, and `useSlides()` exposes the
+same deck actions to custom controls.
 
 ## Keep selection in the host route
 
-Pass `deckId` and `onDeckChange` when the host route owns deck
-selection. At widths above 767 pixels, the iframe opens the external native
-editor; use its File > Open control to switch decks. At 767 pixels and below,
-it shows a deck selector and opens only the external viewer. The mobile
-Expand slides control fills the app viewport even on mobile browsers that do
-not implement fullscreen for an iframe. Resizing across the breakpoint keeps
-the selected deck.
+Pass `deckId` and `onDeckChange` to `SlidesHost` or `SlidesProvider` when the
+host route owns deck selection. At 767 pixels and below, the frame opens only
+the external viewer. The mobile Expand slides control fills the app viewport
+even on mobile browsers that do not implement fullscreen for an iframe.
+Resizing across the breakpoint keeps the selected deck.
 
 This package does not implement editing, rendering, export, persistence, MCP
 Apps, or slides document state.

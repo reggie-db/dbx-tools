@@ -4,11 +4,10 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Input,
   Spinner,
   cn,
 } from "@databricks/appkit-ui/react";
-import { IconTooltipButton } from "@dbx-tools/ui/react";
+import { ConfirmMenuItem, IconTooltipButton, InlineRenameInput } from "@dbx-tools/ui/react";
 import {
   EllipsisVerticalIcon,
   Loader2Icon,
@@ -98,28 +97,8 @@ export const ThreadSidebar = ({
   // The collapse icon points at the edge the panel lives on, so the same
   // button reads as "tuck this away" on either side.
   const HideIcon = side === "right" ? PanelRightIcon : PanelLeftIcon;
-  const [deleteThreadId, setDeleteThreadId] = useState<string | null>(null);
-  // Thread id whose title is being edited inline, and the working draft
-  // for that row's text field. Only ever one row edits at a time.
+  // Thread id whose title is being edited inline. Only ever one row edits at a time.
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draftTitle, setDraftTitle] = useState("");
-
-  // Enter edit mode for a row, seeding the draft with its current title
-  // (blank for an as-yet-untitled thread).
-  const startEdit = (thread: ThreadSummary) => {
-    setEditingId(thread.id);
-    setDraftTitle(thread.title?.trim() ?? "");
-  };
-
-  // Commit the draft, firing `onRename` only when it's non-empty and
-  // actually changed, then leave edit mode. Called on Enter and on blur.
-  const commitEdit = (threadId: string) => {
-    const title = draftTitle.trim();
-    setEditingId(null);
-    if (!onRename || !title) return;
-    const current = threads.find((t) => t.id === threadId)?.title?.trim() ?? "";
-    if (title !== current) onRename(threadId, title);
-  };
 
   return (
     <div
@@ -174,27 +153,18 @@ export const ThreadSidebar = ({
               const isStreaming = streamingThreadIds.includes(thread.id);
               const isEditing = editingId === thread.id;
               const hasActions = Boolean((isStreaming && onCancel) || onRename || onDelete);
-              const isConfirmingDelete = deleteThreadId === thread.id;
               if (isEditing) {
                 return (
                   <li key={thread.id}>
                     <div className="px-2 py-1">
-                      <Input
-                        autoFocus
-                        value={draftTitle}
-                        aria-label="Conversation name"
-                        onChange={(e) => setDraftTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            commitEdit(thread.id);
-                          } else if (e.key === "Escape") {
-                            e.preventDefault();
-                            setEditingId(null);
-                          }
+                      <InlineRenameInput
+                        value={thread.title?.trim() ?? ""}
+                        label="Conversation name"
+                        onCommit={(title) => {
+                          setEditingId(null);
+                          onRename?.(thread.id, title);
                         }}
-                        onBlur={() => commitEdit(thread.id)}
-                        className="h-8 text-sm"
+                        onCancel={() => setEditingId(null)}
                       />
                     </div>
                   </li>
@@ -243,15 +213,7 @@ export const ThreadSidebar = ({
                               data-slot="aui_thread-sidebar-actions"
                               className="absolute inset-y-0 right-full flex items-center pr-0.5 opacity-0 transition-opacity"
                             >
-                              <DropdownMenu
-                                onOpenChange={(open) => {
-                                  if (!open) {
-                                    setDeleteThreadId((current) =>
-                                      current === thread.id ? null : current,
-                                    );
-                                  }
-                                }}
-                              >
+                              <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button
                                     type="button"
@@ -271,29 +233,18 @@ export const ThreadSidebar = ({
                                     </DropdownMenuItem>
                                   ) : null}
                                   {onRename ? (
-                                    <DropdownMenuItem onSelect={() => startEdit(thread)}>
+                                    <DropdownMenuItem onSelect={() => setEditingId(thread.id)}>
                                       <PencilIcon />
                                       Rename conversation
                                     </DropdownMenuItem>
                                   ) : null}
                                   {onDelete ? (
-                                    <DropdownMenuItem
-                                      variant="destructive"
-                                      onSelect={(event) => {
-                                        if (!isConfirmingDelete) {
-                                          event.preventDefault();
-                                          setDeleteThreadId(thread.id);
-                                          return;
-                                        }
-                                        setDeleteThreadId(null);
-                                        onDelete(thread.id);
-                                      }}
-                                    >
-                                      <Trash2Icon />
-                                      {isConfirmingDelete
-                                        ? "Confirm delete"
-                                        : "Delete conversation"}
-                                    </DropdownMenuItem>
+                                    <ConfirmMenuItem
+                                      icon={<Trash2Icon />}
+                                      label="Delete conversation"
+                                      confirmLabel="Confirm delete"
+                                      onConfirm={() => onDelete(thread.id)}
+                                    />
                                   ) : null}
                                 </DropdownMenuContent>
                               </DropdownMenu>

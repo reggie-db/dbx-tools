@@ -28,10 +28,12 @@ import {
   SLIDES_HOST_PATH,
   SLIDES_USER_HEADER,
   SLIDES_LOCAL_USER,
+  SLIDES_DECK_ACTIONS,
   SlidesClientConfigSchema,
   slidesMcpTargetUrl,
-  slidesServiceDeckListUrl,
+  slidesServiceActionUrl,
   slidesServiceMcpUrl,
+  type SlidesDeckAction,
 } from "@dbx-tools/shared-slides";
 import type { SlidesServer, StartOptions } from "@dbx-tools/slides";
 import ProxyModule from "http-proxy-3";
@@ -71,6 +73,13 @@ export interface SlidesPluginConfig extends BasePluginConfig {
   readonly runtime?: SlidesRuntimeOptions;
   /** Slides selected when the browser route does not specify one. */
   readonly defaultDeckId?: string;
+  /**
+   * Who lists, names, creates, and deletes decks. `host` hides the editor's own file
+   * actions so the page owns them through `SlidesDeckPicker`; `native` keeps the editor's
+   * File menu. Managed runtimes default to `host`. An external service defaults to `native`
+   * and must be started with `--disable-file-actions` before `host` is useful.
+   */
+  readonly fileActions?: "native" | "host";
   /** Override the native Streamable HTTP MCP endpoint, or disable MCP with false. */
   readonly mcpUrl?: URL | false;
   /** Automatically connect Mastra to the native streaming MCP service; false disables discovery. */
@@ -214,7 +223,13 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
       serviceUrl: this.advertisedUrl?.toString() ?? `${SLIDES_HOST_PATH}/`,
       basePath: SLIDES_BASE_PATH,
       defaultDeckId: this.config.defaultDeckId,
+      fileActions: this.hostFileActions() ? "host" : "native",
     });
+  }
+
+  private hostFileActions(): boolean {
+    if (this.config.fileActions) return this.config.fileActions === "host";
+    return this.managed && this.config.runtime?.options?.disableFileActions !== false;
   }
 
   override injectRoutes(router: IAppRouter): void {
@@ -223,19 +238,18 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
         "Managed slides could not configure native Lakebase credentials.",
       );
     }
-    this.route(router, {
-      name: "slides-decks",
-      method: "post",
-      path: SLIDES_ROUTES.decks,
-      skipBodyParsing: true,
-      handler: (request, response) =>
-        this.forward(
-          request,
-          response,
-          () => slidesServiceDeckListUrl(this.target(), this.config.defaultDeckId),
-          true,
-        ),
-    });
+    // Each allowlisted native action gets its own exact route, so nothing else under the
+    // native action surface is reachable from the browser.
+    for (const action of SLIDES_DECK_ACTIONS) {
+      this.route(router, {
+        name: `slides-${action.replace(".", "-")}`,
+        method: "post",
+        path: `${SLIDES_ROUTES.actions}/${action}`,
+        skipBodyParsing: true,
+        handler: (request, response) =>
+          this.forward(request, response, () => this.actionTarget(action, request.url), true),
+      });
+    }
 
     if (this.managed) {
       this.skipBodyParsingUnder(SLIDES_ROUTES.host);
@@ -289,6 +303,11 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     await new Promise<void>((resolve) => this.proxy.close(() => resolve()));
   }
 
+  private actionTarget(action: SlidesDeckAction, requestUrl: string | undefined): URL {
+    const requested = new URL(requestUrl ?? "/", "http://appkit.local").searchParams.get("deck");
+    return slidesServiceActionUrl(this.target(), action, requested || undefined);
+  }
+
   private target(): URL {
     if (!this.serviceUrl) throw new ConfigurationError("Slides runtime is not ready.");
     return this.serviceUrl;
@@ -321,6 +340,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
         ...this.config.runtime?.options,
         port: 0,
         basePath: SLIDES_HOST_PATH,
+        disableFileActions: this.hostFileActions(),
         fileStorageDir:
           this.config.runtime?.options?.fileStorageDir ??
           join(process.cwd(), ".dbx-tools", "slides"),

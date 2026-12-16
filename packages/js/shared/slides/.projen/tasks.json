@@ -141,6 +141,8 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
+            "./test/actions.test.ts",
+            "./test/bridge.test.ts",
             "./test/browser.test.ts"
           ]
         }

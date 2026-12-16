@@ -1281,7 +1281,7 @@ describe("OpenCode AI Decide plugin", () => {
           ];
           await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
           // Session mode keeps the Frontier upgrade, so no higher group remains.
-          if (routingMode === "session") await assert.rejects(invoke(), /already uses a Frontier/);
+          if (routingMode === "session") await assert.rejects(invoke(), /highest capability group/);
           else await invoke();
         } finally {
           await cleanup?.();
@@ -1447,6 +1447,161 @@ describe("OpenCode AI Decide plugin", () => {
     }
   });
 
+  for (const status of [408, 429, 500, 503]) {
+    it(`fails over the AI Decide profile on HTTP ${status} and reuses the working profile`, async () => {
+      const firstClient = { profile: "FIRST" } as unknown as Awaited<
+        ReturnType<typeof authModule.createAuthClient>
+      >;
+      const secondClient = { profile: "SECOND" } as unknown as Awaited<
+        ReturnType<typeof authModule.createAuthClient>
+      >;
+      createAuthClient.mockResolvedValueOnce(firstClient).mockResolvedValueOnce(secondClient);
+      selectFirstCandidate();
+      const choose = selectWithAiDecide.getMockImplementation()!;
+      selectWithAiDecide.mockImplementation(async (input) => {
+        if (input.client === firstClient) {
+          throw new modelModule.AiDecideError(
+            status,
+            "TEMPORARILY_UNAVAILABLE: Bad gateway error after multiple attempts.",
+          );
+        }
+        return choose(input);
+      });
+      const models = [realModel("databricks", "first/model")];
+      let messages = [user("u1", "Investigate.")];
+      const { hooks, cleanup } = await setupPlugin(models, () => messages, {
+        profiles: ["FIRST", "SECOND"],
+      });
+      try {
+        await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+        assert.equal(selectWithAiDecide.mock.calls[0]![0].client, firstClient);
+        assert.equal(selectWithAiDecide.mock.calls[1]![0].client, secondClient);
+        messages = [user("u2", "Continue.")];
+        await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+        assert.equal(selectWithAiDecide.mock.calls[2]![0].client, secondClient);
+        assert.equal(createAuthClient.mock.calls.length, 2);
+        assert.equal(createAuthClient.mock.calls[1]![0]!.profile, "SECOND");
+      } finally {
+        await cleanup?.();
+      }
+    });
+  }
+
+  for (const status of [400, 401, 403]) {
+    it(`does not hide a non-retryable selector HTTP ${status}`, async () => {
+      createAuthClient.mockResolvedValue({} as never);
+      const failure = new modelModule.AiDecideError(status, "Refused");
+      selectWithAiDecide.mockRejectedValue(failure);
+      const { hooks, cleanup } = await setupPlugin(
+        [realModel("databricks", "first/model")],
+        () => [user("u1", "Implement.")],
+        { profiles: ["FIRST", "SECOND"] },
+      );
+      try {
+        await assert.rejects(
+          hooks.get("experimental.model.resolve")!(resolveEvent() as never),
+          (error) => error === failure,
+        );
+        assert.equal(createAuthClient.mock.calls.length, 1);
+        assert.equal(selectWithAiDecide.mock.calls.length, 1);
+      } finally {
+        await cleanup?.();
+      }
+    });
+  }
+
+  it("tries every configured profile once when the selector remains unavailable", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectWithAiDecide.mockRejectedValue(new modelModule.AiDecideError(503, "Unavailable"));
+    const { hooks, cleanup } = await setupPlugin(
+      [realModel("databricks", "model")],
+      () => [user("u1", "Implement.")],
+      { profiles: ["FIRST", "SECOND", "THIRD", "FIRST"] },
+    );
+    try {
+      await assert.rejects(
+        hooks.get("experimental.model.resolve")!(resolveEvent() as never),
+        /Unavailable/,
+      );
+      assert.deepEqual(
+        createAuthClient.mock.calls.map(([options]) => options?.profile),
+        ["FIRST", "SECOND", "THIRD"],
+      );
+      assert.equal(selectWithAiDecide.mock.calls.length, 3);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("offers the upgrade tool only below the highest live capability group, including a new top group", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    // Represents a future catalog version adding a group ahead of Frontier.
+    const apex = "apex" as TierDefinition["id"];
+    const definitions: TierDefinition[] = [
+      {
+        id: apex,
+        kind: "objective",
+        description: "New highest group.",
+        rule: "Strongest measured cohort.",
+      },
+      ...DEFINITIONS,
+    ];
+    const models = [
+      realModel("databricks", "advanced-model"),
+      realModel("databricks", "frontier-model"),
+      realModel("databricks", "apex-model"),
+    ];
+    const live = registerLiveDatabricksRoutingCatalog(location);
+    live.replace({
+      definitions,
+      models: new Map(
+        models.map((model) => {
+          const endpoint = discoveredEndpoint(
+            model.id,
+            "2026-10-01",
+            model.id === "advanced-model" ? ["advanced"] : ["frontier", "advanced"],
+          );
+          if (model.id === "apex-model") {
+            endpoint.catalog!.tiers!.unshift({
+              tier: apex,
+              reason: "Highest measured cohort",
+              evidence: [],
+            });
+          }
+          return [model.id, endpoint];
+        }),
+      ),
+    });
+    const { hooks, tools, cleanup } = await setupPlugin(models, () => [
+      user("u1", "Work."),
+      { type: "assistant", id: "a1", finish: "tool-calls", content: [] },
+    ]);
+    const offered = async (id: string, sessionID = "session") => {
+      const event = {
+        sessionID,
+        model: { providerID: "databricks", id },
+        tools: { request_model_upgrade: { description: "Upgrade", input: {} } },
+      };
+      await hooks.get("context")!(event as never);
+      return Object.hasOwn(event.tools, "request_model_upgrade");
+    };
+    try {
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      assert.equal(await offered("advanced-model"), true);
+      assert.equal(await offered("frontier-model"), true);
+      assert.equal(await offered("apex-model"), false);
+      assert.equal(await offered("advanced-model", "explicit-model-session"), false);
+      await tools[0]!.execute({ reason: "Need a stronger group" }, {
+        sessionID: "session",
+        messageID: "a1",
+      } as never);
+    } finally {
+      await cleanup?.();
+      live.dispose();
+    }
+  });
+
   it("rejects another upgrade when already on Frontier", async () => {
     createAuthClient.mockResolvedValue({} as never);
     selectFirstCandidate();
@@ -1482,7 +1637,7 @@ describe("OpenCode AI Decide plugin", () => {
           sessionID: "session",
           messageID: "a1",
         } as never),
-        /already uses a Frontier/,
+        /highest capability group/,
       );
     } finally {
       await cleanup?.();

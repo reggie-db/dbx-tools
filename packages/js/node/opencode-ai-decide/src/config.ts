@@ -31,7 +31,9 @@ export const OpenCodeAiDecideConfigSchema = DatabricksAuthOptionsSchema.pick({
       .array(DatabricksOptionsSchema.shape.profile.unwrap())
       .optional()
       .meta({ env: "DATABRICKS_PROFILES" })
-      .describe("Databricks CLI profiles; the first authenticates AI Decide requests."),
+      .describe(
+        "Databricks CLI profiles used in order for AI Decide; transient failures try the next profile and successful profiles are reused.",
+      ),
     routingMode: AiDecideRoutingModeSchema,
     ...AiDecideUncertaintyPolicySchema.shape,
     maxCandidates: z.coerce

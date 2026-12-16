@@ -4,6 +4,18 @@
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/ui-slides";
 export const PACKAGE_VERSION = "0.11.83";
+export * as slidesDeckPicker from "./src/slides-deck-picker.tsx";
+export * as slidesFrame from "./src/slides-frame.tsx";
 export * as slidesHost from "./src/slides-host.tsx";
-export { slidesFrameMode, SlidesHost } from "./src/slides-host.tsx";
+export * as slidesProvider from "./src/slides-provider.tsx";
+export * as slidesSaveStatus from "./src/slides-save-status.tsx";
+export { SlidesDeckPicker } from "./src/slides-deck-picker.tsx";
+export type { SlidesDeckPickerProps } from "./src/slides-deck-picker.tsx";
+export { SlidesFrame } from "./src/slides-frame.tsx";
+export type { SlidesFrameProps } from "./src/slides-frame.tsx";
+export { SlidesHost } from "./src/slides-host.tsx";
 export type { SlidesHostProps } from "./src/slides-host.tsx";
+export { slidesFrameMode, useSlides, SlidesProvider } from "./src/slides-provider.tsx";
+export type { SlidesNotice, SlidesContextValue, SlidesProviderProps } from "./src/slides-provider.tsx";
+export { SlidesSaveStatus } from "./src/slides-save-status.tsx";
+export type { SlidesSaveStatusProps } from "./src/slides-save-status.tsx";

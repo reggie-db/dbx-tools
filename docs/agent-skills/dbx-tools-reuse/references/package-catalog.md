@@ -65,11 +65,11 @@ Inspect the installed manifest, README, exports, and source before relying on a 
 - `@dbx-tools/shared-model` - Validate model lookups and ranked model responses in UIs, routes, tools, and tests without importing Databricks clients. Use the browser-safe model selection, capability, reasoning, and OpenAI Chat Completions contracts across client and server boundaries. Server-side normalization, capability filtering, ranking, and fuzzy resolution live in @dbx-tools/model. Source: `packages/js/shared/model`.
 - `@dbx-tools/shared-model-gateway` - Discover models exposed by a dbx-tools model gateway from browser, edge, or shared application code. The package validates success and error responses at the network boundary and provides model-picker contracts without importing Node or Databricks AppKit runtime code. Source: `packages/js/shared/model-gateway`.
 - `@dbx-tools/shared-search` - Validate Databricks AI Search requests, results, index catalogs, and document writes in browser and server code. It defines the browser-safe extension contracts shared by @dbx-tools/search, Mastra tools, and @dbx-tools/ui/search. Source: `packages/js/shared/search`.
-- `@dbx-tools/shared-slides` - Browser-safe configuration, response validation, and URL builders for an external slides service. Source: `packages/js/shared/slides`.
+- `@dbx-tools/shared-slides` - Browser-safe configuration, response validation, URL builders, and bridge messages for an external slides service. Source: `packages/js/shared/slides`.
 
 ## React UI
 
 - `@dbx-tools/ui` - Use this React package for the shared Databricks AppKit UI foundation, branding, passwordless authentication, reusable data tables, email surfaces, and Databricks AI Search controls. Import only the subpaths that your browser application uses. Source: `packages/js/ui/appkit`.
 - `@dbx-tools/ui-lakebox` - Render Lakebox lifecycle controls, user services, and live machine metrics in an AppKit React application. Source: `packages/js/ui/lakebox`.
 - `@dbx-tools/ui-mastra` - Add a React chat surface to @dbx-tools/appkit-mastra. The package supports streaming, model selection, AI/BI Genie progress, charts, tables, approvals, history, threads, export, and MLflow feedback. Source: `packages/js/ui/mastra`.
-- `@dbx-tools/ui-slides` - Embed the native slides editor on desktop and a deck selector with the native viewer on mobile. Source: `packages/js/ui/slides`.
+- `@dbx-tools/ui-slides` - Embed the native slides editor on desktop and the native viewer on mobile, with a deck picker that lists, searches, creates, renames, copies, and deletes decks from the host page. Source: `packages/js/ui/slides`.

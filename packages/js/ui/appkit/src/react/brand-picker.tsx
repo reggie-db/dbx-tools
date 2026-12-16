@@ -5,9 +5,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
   Label,
-  Separator,
   cn,
 } from "@databricks/appkit-ui/react";
 import {
@@ -18,8 +16,9 @@ import {
   BrandContextSchema,
   deepEqual,
 } from "@dbx-tools/shared-core";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { ColorField, FormSection, TextField } from "./form-fields.tsx";
 import { useBrand } from "../branding/react/brand.tsx";
 
 const COLOR_FIELDS = [
@@ -33,7 +32,7 @@ const COLOR_FIELDS = [
   ["border", "Border"],
 ] as const;
 
-type ColorField = (typeof COLOR_FIELDS)[number][0];
+type BrandColorKey = (typeof COLOR_FIELDS)[number][0];
 
 /** One complete brand option shown above the editable fields. */
 export interface BrandPreset {
@@ -57,9 +56,6 @@ export interface BrandPickerProps {
   showAssets?: boolean;
   className?: string;
 }
-
-const validColor = (value: string, fallback: string): string =>
-  /^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i.test(value) ? value : fallback;
 
 /**
  * Edit a portable `BrandContext` with AppKit-native controls.
@@ -88,7 +84,6 @@ export function BrandPicker({
     [presets],
   );
   const [draft, setDraft] = useState(current);
-  const id = useId();
 
   useEffect(() => setDraft(current), [current]);
 
@@ -101,7 +96,7 @@ export function BrandPicker({
   const updateIdentity = (field: "name" | "shortName" | "tagline", next: string) =>
     update({ ...draft, [field]: next });
 
-  const updateColor = (field: ColorField, next: string) =>
+  const updateColor = (field: BrandColorKey, next: string) =>
     update({ ...draft, colors: { ...draft.colors, [field]: next } });
 
   // A hand-entered reference has no source evidence, so the edited group's
@@ -173,155 +168,89 @@ export function BrandPicker({
           </section>
         ) : null}
 
-        <Separator />
+        <FormSection
+          separated
+          title="Identity"
+          description="Used by navigation, metadata, and email."
+        >
+          <TextField
+            label="Name"
+            value={draft.name}
+            onChange={(next) => updateIdentity("name", next)}
+          />
+          <TextField
+            label="Short name"
+            value={draft.shortName}
+            onChange={(next) => updateIdentity("shortName", next)}
+          />
+          <TextField
+            wide
+            label="Tagline"
+            value={draft.tagline ?? ""}
+            onChange={(next) => updateIdentity("tagline", next)}
+          />
+        </FormSection>
 
-        <section className="space-y-3">
-          <div>
-            <h3 className="text-sm font-medium text-foreground">Identity</h3>
-            <p className="text-xs text-muted-foreground">
-              Used by navigation, metadata, and email.
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-name`}>Name</Label>
-              <Input
-                id={`${id}-name`}
-                value={draft.name}
-                onChange={(event) => updateIdentity("name", event.currentTarget.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-short-name`}>Short name</Label>
-              <Input
-                id={`${id}-short-name`}
-                value={draft.shortName}
-                onChange={(event) => updateIdentity("shortName", event.currentTarget.value)}
-              />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor={`${id}-tagline`}>Tagline</Label>
-              <Input
-                id={`${id}-tagline`}
-                value={draft.tagline ?? ""}
-                onChange={(event) => updateIdentity("tagline", event.currentTarget.value)}
-              />
-            </div>
-          </div>
-        </section>
+        <FormSection
+          separated
+          title="Color system"
+          description="Valid hex values are emitted immediately to the active brand provider."
+        >
+          {COLOR_FIELDS.map(([field, label]) => (
+            <ColorField
+              key={field}
+              label={label}
+              value={draft.colors[field]}
+              fallback={current.colors[field]}
+              onChange={(next) => updateColor(field, next)}
+            />
+          ))}
+        </FormSection>
 
-        <Separator />
-
-        <section className="space-y-3">
-          <div>
-            <h3 className="text-sm font-medium text-foreground">Color system</h3>
-            <p className="text-xs text-muted-foreground">
-              Valid hex values are emitted immediately to the active brand provider.
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {COLOR_FIELDS.map(([field, label]) => (
-              <div key={field} className="space-y-1.5">
-                <Label htmlFor={`${id}-${field}`}>{label}</Label>
-                <div className="flex gap-2">
-                  <Input
-                    type="color"
-                    aria-label={`${label} color`}
-                    value={validColor(draft.colors[field], current.colors[field])}
-                    className="h-9 w-12 shrink-0 cursor-pointer p-1"
-                    onChange={(event) => updateColor(field, event.currentTarget.value)}
-                  />
-                  <Input
-                    id={`${id}-${field}`}
-                    value={draft.colors[field]}
-                    spellCheck={false}
-                    onChange={(event) => updateColor(field, event.currentTarget.value)}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <Separator />
-
-        <section className="space-y-3" aria-label="Typography">
-          <h3 className="text-sm font-medium text-foreground">Typography</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-font-sans`}>Text font</Label>
-              <Input
-                id={`${id}-font-sans`}
-                value={draft.typography.sans}
-                spellCheck={false}
-                onChange={(event) =>
-                  update({
-                    ...draft,
-                    typography: { ...draft.typography, sans: event.currentTarget.value },
-                  })
-                }
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-font-mono`}>Code font</Label>
-              <Input
-                id={`${id}-font-mono`}
-                value={draft.typography.mono}
-                spellCheck={false}
-                onChange={(event) =>
-                  update({
-                    ...draft,
-                    typography: { ...draft.typography, mono: event.currentTarget.value },
-                  })
-                }
-              />
-            </div>
-          </div>
-        </section>
+        <FormSection separated title="Typography" label="Typography">
+          <TextField
+            verbatim
+            label="Text font"
+            value={draft.typography.sans}
+            onChange={(next) =>
+              update({ ...draft, typography: { ...draft.typography, sans: next } })
+            }
+          />
+          <TextField
+            verbatim
+            label="Code font"
+            value={draft.typography.mono}
+            onChange={(next) =>
+              update({ ...draft, typography: { ...draft.typography, mono: next } })
+            }
+          />
+        </FormSection>
 
         {showAssets ? (
-          <>
-            <Separator />
-            <section className="space-y-3">
-              <div>
-                <h3 className="text-sm font-medium text-foreground">Assets</h3>
-                <p className="text-xs text-muted-foreground">
-                  Package paths, data URLs, and hosted URLs are supported.
-                </p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(["icon", "logo"] as const).flatMap((group) =>
-                  (["light", "dark"] as const).map((mode) => (
-                    <div key={`${group}-${mode}`} className="space-y-1.5">
-                      <Label htmlFor={`${id}-${group}-${mode}`}>
-                        {group === "icon" ? "Icon" : "Logo"} · {mode}
-                      </Label>
-                      <Input
-                        id={`${id}-${group}-${mode}`}
-                        value={draft.assets[group][mode] ?? ""}
-                        spellCheck={false}
-                        onChange={(event) => updateAsset(group, mode, event.currentTarget.value)}
-                      />
-                    </div>
-                  )),
-                )}
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor={`${id}-favicon`}>Favicon</Label>
-                  <Input
-                    id={`${id}-favicon`}
-                    value={draft.assets.favicon}
-                    spellCheck={false}
-                    onChange={(event) =>
-                      update({
-                        ...draft,
-                        assets: { ...draft.assets, favicon: event.currentTarget.value },
-                      })
-                    }
-                  />
-                </div>
-              </div>
-            </section>
-          </>
+          <FormSection
+            separated
+            title="Assets"
+            description="Package paths, data URLs, and hosted URLs are supported."
+          >
+            {(["icon", "logo"] as const).flatMap((group) =>
+              (["light", "dark"] as const).map((mode) => (
+                <TextField
+                  key={`${group}-${mode}`}
+                  verbatim
+                  label={`${group === "icon" ? "Icon" : "Logo"} \u00b7 ${mode}`}
+                  value={draft.assets[group][mode] ?? ""}
+                  onChange={(next) => updateAsset(group, mode, next)}
+                />
+              )),
+            )}
+            <TextField
+              wide
+              verbatim
+              label="Favicon"
+              value={draft.assets.favicon}
+              onChange={(next) => update({ ...draft, assets: { ...draft.assets, favicon: next } })}
+            />
+          </FormSection>
         ) : null}
       </CardContent>
     </Card>

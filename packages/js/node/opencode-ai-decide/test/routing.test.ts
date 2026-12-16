@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
 import { describe, it } from "node:test";
-import { codeSelector, codeSelectors } from "@dbx-tools/opencode-model-provider/api";
 import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
+import { codeSelector, codeSelectors } from "@dbx-tools/opencode-model-provider/api";
 
 import type { OpenCodeStoredMessage } from "../src/messages.ts";
 import {

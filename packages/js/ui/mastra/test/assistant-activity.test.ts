@@ -836,7 +836,7 @@ it("renders routed-model labels but omits them for directly selected models", ()
           ] as UIMessage["parts"],
           [],
         ),
-        status: "ready",
+        status: "complete",
         presentation: "expanded",
       }),
     );

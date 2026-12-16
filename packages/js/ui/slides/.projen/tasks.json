@@ -128,7 +128,8 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
-            "./test/slides-host.test.ts"
+            "./test/slides-host.test.ts",
+            "./test/slides-picker.test.ts"
           ]
         }
       ]

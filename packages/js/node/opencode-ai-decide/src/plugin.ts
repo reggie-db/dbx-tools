@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { createAuthClient } from "@dbx-tools/auth";
 import {
   AiDecideActivityTracker,
+  AiDecideError,
   selectWithAiDecide,
   type AiDecideCandidate,
   type AiDecideSelection,
@@ -43,8 +44,10 @@ import {
   AI_DECIDE_UPGRADE_TOOL,
   CodeUpgradeInputSchema,
   CodeUpgradeSchema,
+  capabilityLadder,
   upgradeAllows,
   upgradeBoundaryReady,
+  upgradeTarget,
   type CodeUpgrade,
 } from "./upgrade.ts";
 const PROVIDER_ID = CODE_PROVIDER_ID;
@@ -89,6 +92,44 @@ const openCodeAiDecidePlugin = Plugin.define({
       ...(config.accessToken ? { accessToken: config.accessToken } : {}),
       ...(config.configFile ? { configFile: config.configFile } : {}),
     });
+    const routerClients = [
+      () => Promise.resolve(auth),
+      ...[...new Set(config.profiles ?? [])].slice(1).map((profile) => {
+        let client: ReturnType<typeof createAuthClient> | undefined;
+        return () =>
+          (client ??= createAuthClient({
+            profile,
+            ...(config.host ? { host: config.host } : {}),
+            ...(config.accessToken ? { accessToken: config.accessToken } : {}),
+            ...(config.configFile ? { configFile: config.configFile } : {}),
+          }).catch((error: unknown) => {
+            client = undefined;
+            throw error;
+          }));
+      }),
+    ];
+    let routerProfile = 0;
+    const decide: DecisionSelector = async (input) => {
+      const start = routerProfile;
+      for (let offset = 0; offset < routerClients.length; offset += 1) {
+        const index = (start + offset) % routerClients.length;
+        try {
+          const selection = await selectWithAiDecide({
+            ...input,
+            client: await routerClients[index]!(),
+          });
+          routerProfile = index;
+          return selection;
+        } catch (error) {
+          const transient =
+            (error instanceof AiDecideError &&
+              (error.status === 408 || error.status === 429 || error.status >= 500)) ||
+            (error instanceof DOMException && error.name === "TimeoutError");
+          if (!transient || offset === routerClients.length - 1) throw error;
+        }
+      }
+      throw new Error("No AI Decide authentication profile is available.");
+    };
     const activity = new AiDecideActivityTracker();
     const registrations: Array<{ dispose(): Promise<void> }> = [];
     const pending = new Map<string, Promise<RoutingDecision>>();
@@ -141,10 +182,10 @@ const openCodeAiDecidePlugin = Plugin.define({
           const current = models.find((model) => modelKey(model) === affinity.model);
           if (!current) throw new Error("The current routed model is no longer registered.");
           const endpoint = routingEndpoint(current, live?.models.get(current.id));
-          const memberships = endpoint.catalog?.tiers;
-          if (memberships?.some(({ tier }) => tier === "frontier")) {
+          const target = upgradeTarget(routingLadder(live, models), endpoint);
+          if (!target) {
             throw new Error(
-              "This session already uses a Frontier model; no higher capability group is available.",
+              "This session already uses a model in the highest capability group; no higher group is available.",
             );
           }
           const upgrade = CodeUpgradeSchema.parse({
@@ -153,9 +194,7 @@ const openCodeAiDecidePlugin = Plugin.define({
             source,
             reason: validatedReason,
             fromModel: endpoint.name,
-            minimumGroup: memberships?.some(({ tier }) => tier === "advanced")
-              ? "frontier"
-              : "advanced",
+            minimumGroup: target,
             boundaryMessageID:
               messageID ?? messages.filter((message) => message.type === "assistant").at(-1)?.id,
             status: "pending",
@@ -166,7 +205,7 @@ const openCodeAiDecidePlugin = Plugin.define({
             )
           ) {
             throw new Error(
-              "No different Advanced or Frontier model meets this upgrade's capability floor.",
+              `No different model in the ${target} group is available for this upgrade.`,
             );
           }
           if (
@@ -359,7 +398,7 @@ const openCodeAiDecidePlugin = Plugin.define({
           if (!selected) {
             if (!task) {
               task = selectDecision(
-                auth,
+                decide,
                 selector,
                 messages,
                 affinity,
@@ -432,15 +471,19 @@ const openCodeAiDecidePlugin = Plugin.define({
             throw new Error("AI Decide selected a model outside the current OpenCode registry.");
           }
           if (upgrade) {
+            const resolvedEndpoint = routingEndpoint(
+              resolved,
+              resolvedLive?.models.get(resolved.id),
+            );
+            // Hold the strongest group the chosen model belongs to as the new floor.
+            const ladder = routingLadder(resolvedLive, (await ctx.model.list()).data);
+            const strongest = ladder.find((group) =>
+              resolvedEndpoint.catalog?.tiers?.some(({ tier }) => tier === group),
+            );
             const appliedUpgrade: CodeUpgrade = {
               ...upgrade,
               status: "applied",
-              minimumGroup: routingEndpoint(
-                resolved,
-                resolvedLive?.models.get(resolved.id),
-              ).catalog?.tiers?.some(({ tier }) => tier === "frontier")
-                ? "frontier"
-                : upgrade.minimumGroup,
+              minimumGroup: strongest ?? upgrade.minimumGroup,
             };
             attempt.upgrade = appliedUpgrade;
             selected = { ...selected, upgrade: appliedUpgrade };
@@ -633,11 +676,25 @@ const openCodeAiDecidePlugin = Plugin.define({
       }),
     );
     registrations.push(
+      await ctx.session.hook("context", async (event) => {
+        // Offer the tool only while a higher group exists above the model serving this turn.
+        const live = liveDatabricksRoutingCatalog(ctx.location);
+        const models = (await ctx.model.list()).data;
+        const current = models.find((model) => modelKey(model) === modelKey(event.model));
+        const offered =
+          attempts.has(event.sessionID) &&
+          current !== undefined &&
+          upgradeTarget(
+            routingLadder(live, models),
+            routingEndpoint(current, live?.models.get(current.id)),
+          ) !== undefined;
+        if (!offered) delete event.tools[AI_DECIDE_UPGRADE_TOOL];
+      }),
       await ctx.tool.transform((editor) => {
         editor.add({
           name: AI_DECIDE_UPGRADE_TOOL,
           description:
-            "Request a stronger model when investigation reveals work beyond the current model's capability, especially substantive planning, unresolved reasoning failures, or cross-package changes. Session routing is sticky: use this tool to escalate instead of waiting for automatic reselection. Moves to Advanced or Frontier, then from Advanced to Frontier; never down. Applies once per turn at the next safe step without replaying partial output, and persists for later turns in session mode.",
+            "Request a stronger model when investigation reveals work beyond the current model's capability, especially substantive planning, unresolved reasoning failures, or cross-package changes. Session routing is sticky: use this tool to escalate instead of waiting for automatic reselection. Moves to the next higher capability group; never down, and unavailable once the session is in the highest group. Applies once per turn at the next safe step without replaying partial output, and persists for later turns in session mode.",
           input: CodeUpgradeInputSchema,
           options: { codemode: false },
           execute: async ({ reason }, context) => {
@@ -653,7 +710,7 @@ const openCodeAiDecidePlugin = Plugin.define({
         editor.add({
           name: AI_DECIDE_UPGRADE_COMMAND,
           description:
-            "Upgrade the active AI Decide turn to a different Advanced or Frontier model at the next safe step.",
+            "Upgrade the active AI Decide turn to a different model in the next higher capability group at the next safe step.",
           execute: async ({ sessionID, prompt }) => {
             await requestUpgrade(
               sessionID,
@@ -704,8 +761,12 @@ const openCodeAiDecidePlugin = Plugin.define({
 
 export default openCodeAiDecidePlugin;
 
+type DecisionSelector = (
+  input: Omit<Parameters<typeof selectWithAiDecide>[0], "client">,
+) => ReturnType<typeof selectWithAiDecide>;
+
 async function selectDecision(
-  auth: Awaited<ReturnType<typeof createAuthClient>>,
+  decide: DecisionSelector,
   selector: CodeSelector,
   messages: Parameters<typeof openCodeSessionRoutingMessages>[0],
   affinity: CodeAffinity | undefined,
@@ -728,8 +789,7 @@ async function selectDecision(
         endpoint.catalog?.tiers?.some(({ tier }) => tier === selector.objective)) &&
       (!upgrade || upgradeAllows(upgrade, endpoint)),
   );
-  const selection = await selectWithAiDecide({
-    client: auth,
+  const selection = await decide({
     context: {
       routingMessages: openCodeSessionRoutingMessages(messages),
       referencedData: await openCodeReferencedTaskData(messages, directory),
@@ -985,6 +1045,19 @@ function eligibleDatabricksModels<T extends ModelEligibility>(
         (live.models.has(model.id) &&
           (objective === "automatic" ||
             live.models.get(model.id)?.catalog?.tiers?.some(({ tier }) => tier === objective)))),
+  );
+}
+
+/** Capability groups, strongest first, over the live catalog and eligible registered models. */
+function routingLadder(
+  live: LiveDatabricksRoutingCatalog | undefined,
+  models: readonly RegisteredModel[],
+): string[] {
+  return capabilityLadder(
+    live?.definitions ?? [],
+    eligibleDatabricksModels(live, models).map((model) =>
+      routingEndpoint(model, live?.models.get(model.id)),
+    ),
   );
 }
 

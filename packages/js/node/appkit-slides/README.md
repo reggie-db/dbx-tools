@@ -17,7 +17,7 @@ await appkit.createApp({
 });
 ```
 
-The first deck-list, editor or agent request calls `@dbx-tools/slides`' native
+The first deck action, editor or agent request calls `@dbx-tools/slides`' native
 `start()`. Concurrent requests share startup. The native package installs its
 pinned GitHub runtime artifact and resolves its dependencies through the configured
 package registry. It selects a random loopback port, waits for MCP readiness and
@@ -51,6 +51,16 @@ cannot override them. Without Lakebase, file storage defaults to
 `.dbx-tools/slides` under the application working directory. The seed deck is not
 modified. Startup cancellation and application shutdown close the native handle.
 No Chromium installation is required for the embedded runtime.
+
+## Manage decks from the host page
+
+Managed runtimes start with native `disableFileActions`, which hides the
+editor's File menu, title field and file intake while keeping editing, autosave,
+undo and exports. The plugin publishes `fileActions: "host"`, and
+`SlidesDeckPicker` from `@dbx-tools/ui-slides` lists, creates, renames, copies,
+trashes, restores and removes decks through the action routes. Set
+`fileActions: "native"` or `runtime.options.disableFileActions: false` to keep
+the editor's own file actions.
 
 ## App-owned Lakebase storage
 
@@ -128,13 +138,18 @@ slides({
 });
 ```
 
-External services do not launch a managed runtime. `serviceUrl` is the
+External services do not launch a managed runtime and default to
+`fileActions: "native"`. Start such a service with `--disable-file-actions` and
+set `fileActions: "host"` to manage decks from the page instead. `serviceUrl` is the
 browser-reachable viewer/editor URL and upstream for native `deck.list`.
 Existing query values are preserved. `defaultDeckId` selects a deck when the
 host route has no selection. External agent discovery requires explicit opt-in
 and a compatible native MCP endpoint.
 
-The local routes are `POST /api/slides/decks` and, when enabled, `GET`, `POST`
-and `DELETE /api/slides/mcp`. The MCP proxy preserves protocol bodies, session
+The local routes are `POST /api/slides/actions/<action>` for each native deck
+action in `SLIDES_DECK_ACTIONS` (list, create, copy, rename, trash, restore and
+remove) and, when enabled, `GET`, `POST` and `DELETE /api/slides/mcp`. Other
+native actions are not reachable through the action routes. The `deck` query
+value selects the deck a request runs against. The MCP proxy preserves protocol bodies, session
 identifiers, query values and streams. Upstream authentication and protocol
 semantics remain native; the plugin maintains no action-to-tool adapter.
