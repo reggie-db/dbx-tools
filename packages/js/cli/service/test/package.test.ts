@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -63,6 +63,23 @@ describe("CLI service package resolution", () => {
       "@dbx-tools/missing-feature",
       "optional-sdk",
     ]);
+  });
+
+  it("reads the manifest overrides a service runtime install applies", async () => {
+    const root = await mkdtemp(join(tmpdir(), "dbx-tools-service-overrides-"));
+    await writeFile(
+      join(root, "package.json"),
+      JSON.stringify({
+        name: "@example/service",
+        version: "1.0.0",
+        overrides: { pinned: "1.2.3", nested: { child: "2.0.0" } },
+      }),
+    );
+
+    assert.deepEqual(resolveServicePackage(join(root, "package.json")).overrides(), {
+      pinned: "1.2.3",
+    });
+    await rm(root, { recursive: true, force: true });
   });
 
   it("falls back to an explicit monorepo workspace package", async () => {

@@ -257,6 +257,7 @@ export class CliService {
       this.globalHomeDirectory,
       Object.fromEntries(Object.entries(dependencies).filter(([name]) => external.has(name))),
       definition.id,
+      owner.overrides(),
     );
     const version = definition.version ?? owner.version;
     const artifactId = `${safeToken(version)}-${randomUUID()}`;

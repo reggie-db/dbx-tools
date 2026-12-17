@@ -81,7 +81,9 @@ describe("CLI service runtime installation", () => {
       JSON.stringify({ overrides: { unrelated: "3.0.0", parent: { child: "4.0.0" } } }),
     );
 
-    await installServiceRuntime(bunExecutable, directory, { current: "2.0.0" }, "service-a");
+    await installServiceRuntime(bunExecutable, directory, { current: "2.0.0" }, "service-a", {
+      "accepts@^1": "1.3.8",
+    });
 
     assert.deepEqual((await readManifest(directory)).overrides, {
       unrelated: "3.0.0",
@@ -94,13 +96,14 @@ describe("CLI service runtime installation", () => {
     const directory = await mkdtemp(join(tmpdir(), "dbx-tools-cli-service-runtime-"));
     const bunExecutable = await fakeBunInstaller(directory);
     const dependencies = { current: "2.0.0" };
-    await installServiceRuntime(bunExecutable, directory, dependencies, "service-a");
+    const overrides = { "accepts@^1": "1.3.8" };
+    await installServiceRuntime(bunExecutable, directory, dependencies, "service-a", overrides);
     const manifest = await readManifest(directory);
     delete manifest.overrides["accepts@^1"];
     await writeFile(join(directory, "package.json"), JSON.stringify(manifest));
 
-    await installServiceRuntime(bunExecutable, directory, dependencies, "service-a");
-    await installServiceRuntime(bunExecutable, directory, dependencies, "service-a");
+    await installServiceRuntime(bunExecutable, directory, dependencies, "service-a", overrides);
+    await installServiceRuntime(bunExecutable, directory, dependencies, "service-a", overrides);
 
     assert.equal((await readManifest(directory)).overrides["accepts@^1"], "1.3.8");
     assert.equal(await readFile(join(directory, "install.log"), "utf8"), "install\ninstall\n");

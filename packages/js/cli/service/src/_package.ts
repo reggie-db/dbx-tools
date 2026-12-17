@@ -17,6 +17,8 @@ export interface ServicePackage {
    * compile bundles.
    */
   dependencies(): Readonly<Record<string, string>>;
+  /** The package manifest's `overrides`, which a service runtime install applies. */
+  overrides(): Readonly<Record<string, string>>;
   /** Optional peers in the bundled graph that are not installed; their guarded imports stay external. */
   absentOptionalPeers(): readonly string[];
 }
@@ -121,6 +123,9 @@ function compiledPackage(
         `package dependencies are unavailable inside compiled executable for ${name}`,
       );
     },
+    overrides() {
+      throw new Error(`package overrides are unavailable inside compiled executable for ${name}`);
+    },
     absentOptionalPeers() {
       throw new Error(
         `package dependencies are unavailable inside compiled executable for ${name}`,
@@ -190,6 +195,13 @@ function servicePackage(manifestPath: string, expectedName?: string): ServicePac
     },
     dependencies() {
       return runtimeGraph(manifestPath).dependencies;
+    },
+    overrides() {
+      return Object.fromEntries(
+        Object.entries(isRecord(manifest.overrides) ? manifest.overrides : {}).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string",
+        ),
+      );
     },
     absentOptionalPeers() {
       return runtimeGraph(manifestPath).absent;

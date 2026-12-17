@@ -3,7 +3,6 @@ import { join, resolve } from "node:path";
 
 import { readJsonFile, spawn, withFileLock, writeJsonFile } from "@dbx-tools/core";
 import { log, isRecord } from "@dbx-tools/shared-core";
-import { CLI_SERVICE_RUNTIME_OVERRIDES } from "./installation.ts";
 
 const logger = log.logger("cli:service");
 
@@ -21,17 +20,21 @@ const SERVICE_OWNERS_FIELD = "dbxToolsServices";
  * service's recorded package set. A package leaves the manifest once no
  * service declares it. Entries written before ownership was recorded have no
  * known owner and are preserved.
+ *
+ * `overrides` are the owning package's own `overrides`; they are merged into the shared
+ * manifest so the install resolves against the same pins the package was built with.
  */
 export async function installServiceRuntime(
   bunExecutable: string,
   directory: string,
   dependencies: Readonly<Record<string, string>>,
   owner: string,
+  overrides: Readonly<Record<string, string>> = {},
 ): Promise<void> {
   const runtimeDirectory = resolve(directory);
-  if (await serviceRuntimeSatisfied(runtimeDirectory, dependencies, owner)) return;
+  if (await serviceRuntimeSatisfied(runtimeDirectory, dependencies, owner, overrides)) return;
   await withFileLock(["cli-service-runtime", runtimeDirectory], async () => {
-    if (await serviceRuntimeSatisfied(runtimeDirectory, dependencies, owner)) return;
+    if (await serviceRuntimeSatisfied(runtimeDirectory, dependencies, owner, overrides)) return;
     await mkdir(runtimeDirectory, { recursive: true });
     const packages = Object.keys(dependencies);
     const manifestPath = join(runtimeDirectory, "package.json");
@@ -49,7 +52,7 @@ export async function installServiceRuntime(
       },
       overrides: {
         ...(isRecord(current.overrides) ? current.overrides : {}),
-        ...CLI_SERVICE_RUNTIME_OVERRIDES,
+        ...overrides,
       },
       [SERVICE_OWNERS_FIELD]: owners,
     });
@@ -76,25 +79,22 @@ async function serviceRuntimeSatisfied(
   directory: string,
   dependencies: Readonly<Record<string, string>>,
   owner: string,
+  overrides: Readonly<Record<string, string>>,
 ): Promise<boolean> {
   const manifest = await readOptionalRecord(join(directory, "package.json"));
   const recorded = ownerRecords(manifest[SERVICE_OWNERS_FIELD])[owner];
   if (!recorded || !sameRecord(recorded, dependencies)) return false;
-  const overrides = stringRecord(manifest.overrides);
-  if (
-    Object.entries(CLI_SERVICE_RUNTIME_OVERRIDES).some(
-      ([name, version]) => overrides[name] !== version,
-    )
-  ) {
+  const installed = stringRecord(manifest.overrides);
+  if (Object.entries(overrides).some(([name, version]) => installed[name] !== version)) {
     return false;
   }
   const declared = stringRecord(manifest.dependencies);
   for (const [name, version] of Object.entries(dependencies)) {
     if (declared[name] !== version) return false;
-    const installed = await readOptionalRecord(
+    const installedPackage = await readOptionalRecord(
       join(directory, "node_modules", ...name.split("/"), "package.json"),
     );
-    if (installed.version !== version) return false;
+    if (installedPackage.version !== version) return false;
   }
   return true;
 }

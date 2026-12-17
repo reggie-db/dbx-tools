@@ -1,6 +1,5 @@
 /** Workspace dependency catalog, pnpm overrides, and approved native builds. */
 
-import { installation } from "@dbx-tools/cli-service";
 import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
 
 /** OpenCode packages installed together for the native coding capability. */
@@ -97,9 +96,21 @@ export const CATALOG: Catalog = {
   systray2: "^2.1.4",
 };
 
-/** pnpm dependency overrides required for one compatible runtime graph. */
+/**
+ * Dependency overrides required for one compatible runtime graph.
+ *
+ * The workspace applies them, and the published CLI manifest carries them so lazy command
+ * installs and service runtime installs resolve against the same pins.
+ */
 export const PNPM_OVERRIDES: Readonly<Record<string, string>> = {
-  ...installation.CLI_SERVICE_RUNTIME_OVERRIDES,
+  // accepts 1.3.9 requires negotiator ~0.6.5 before the corporate proxy exposes it.
+  // Remove after 2026-12-15 once negotiator clears the seven-day window.
+  "accepts@^1": "1.3.8",
+  // The transitive 3.1057.0 release is unavailable from the corporate registry.
+  "@aws-sdk/client-cognito-identity": "3.1090.0",
+  "@opentelemetry/api": "1.9.1",
+  "@opentelemetry/semantic-conventions": "1.43.0",
+  "@ai-sdk/provider": "4.0.39",
 };
 
 /** Install-script builds that cannot remain disabled, merged over the engine defaults. */
