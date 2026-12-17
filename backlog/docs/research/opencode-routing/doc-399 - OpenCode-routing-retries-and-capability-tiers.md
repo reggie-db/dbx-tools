@@ -1,0 +1,69 @@
+---
+id: doc-399
+title: OpenCode routing, retries and capability tiers
+type: other
+created_date: '2026-12-17T18:44:30Z'
+updated_date: '2026-12-17T18:47:16Z'
+---
+## Recommendation — December 17, 2026
+
+Use **tiers for capability** and **objectives for speed and price**. Keep Auto as the default strategy over all compatible candidates. Do not put Fast below Advanced or Economy below Fast. Preserve the existing picker IDs and explicit choices; no new matrix of selectors is needed. This is a proposed design for dbx-tools TASK-122 and dbx-model-catalog TASK-2, not a runtime change.
+
+| User choice | Proposed behavior |
+| --- | --- |
+| Auto | Select a sufficient model for the whole task. Prefer lower cost or latency among sufficient models. Preserve session affinity by default. |
+| Advanced | Require at least the catalog's Advanced level. Frontier also qualifies. |
+| Frontier | Require at least the catalog's Frontier level. A future higher level also qualifies. |
+| Fast, Economy | Keep explicit objective membership as a constraint; rank sufficient members by applicable latency or price evidence. Report stale or missing evidence. Do not silently turn a speed or cost preference into a capability assertion. |
+| Concrete model | Leave it and its native retry policy alone. Never substitute a selector. |
+
+A model can have one strongest **supported** capability level and satisfy multiple minimums. A below-cutoff score differs from no comparable measurement. Neither missing evidence nor a fallback label proves an upgrade. For an unranked incumbent, allow an explicit move to a measured minimum with an honest explanation, not a claim of measured improvement. Reasoning effort is a separate choice. Ordinary retries cannot relax a selector or applied floor. A deliberate upgrade may leave a cost/speed constraint only with that exception made clear to the caller; apply at a clean step boundary and never silently demote.
+
+## Evidence and limits
+
+Source baseline: dbx-tools `57c0d185f`, native `@opencode/plugin` and `@opencode/ai` 2.4.5, `ai` 7.0.183, catalog client 0.5.1. Reviewed native promise session hooks, provider registration and discovery, message and reference projections, shared AI Decide, affinity, upgrade and activity tracking. The plugin connects directly to Databricks; the AppKit proxy is not in this path. The earlier service reinstall does not validate OpenCode behavior.
+
+`NODE_ENV=test bun run test:focused packages/js/node/opencode-ai-decide packages/js/node/opencode-model-provider packages/js/node/model` passed 200 tests across 25 files. The following observations are **additional controlled probes**, not passing acceptance tests. They used the existing `opencode-ai-decide/test/plugin.test.ts` Host fixture with mocked decision/auth, not production traffic. Reproduce using `setupPlugin`, `selectFirstCandidate` and `resolveEvent`; await each named hook. No actual long wait or paid call was made.
+
+| Probe | Observed behavior | Source under `packages/js/node/` |
+| --- | --- | --- |
+| One HTTP route, primary resolve, then retry `provider.invalid-request` 400 with `input_schema rejects anyOf at the top level`. Resolve a different session with valid tools and run its HTTP request hook. | First decision scheduled 300,000 ms. The other session received a locally generated 429. A request incompatibility became shared unavailability. | `opencode-ai-decide/src/routing.ts` `isAvailabilityFailure`; `plugin.ts:530-671`; `model/src/ai-decide-activity.ts` |
+| One route, rate-limit 429, `retryAfterMs=3600000`, defaults. | Hook scheduled 3,600,000 ms. The 15 s option gates short affinity waits, not the final pool wait. This is a proposed new total bound, not evidence that OpenCode actually slept an hour. | `opencode-ai-decide/src/config.ts`; `plugin.ts:613-668` |
+| Step mode, two primary resolves with a completed tool step between them and the same user ID. | One decision call, not two. `reuseAffinity` rejects reuse but the independent retained decision survives. Adaptive and turn also have the same affinity rule. | `opencode-ai-decide/src/routing.ts` `reuseAffinity`; `plugin.ts:293-418` |
+| Block the selector on a controlled promise, send `experimental.idle`, release selection. | One late session metadata update. Registry revalidation alone did not check the originating attempt was still live. | `opencode-ai-decide/src/plugin.ts:373-512,674-676` |
+
+Catalog evidence: `dbx-model-catalog` `7006762`, `packages/js/web/catalog/v19/selection.json`, December 16 snapshot, policy 2. Across active chat records the 10 Frontier members all qualify for Advanced (17 total). Two of four Fast members are also Economy; all four Fast memberships are stale. These are public catalog counts, **not** a workspace availability or latency measurement.
+
+With the installed `createModelCatalogIndex` over that revision's v19 catalog and search index, call `selection({id})` and pass the definitions and returned memberships to `capabilityLadder`. With GPT-6.3 Astra and GPT-5.4 Nano together the result is Frontier, Advanced. With only Nano it is Frontier, Advanced, Fast, Economy: Nano has fallback Frontier/Advanced, stale Fast and measured Economy. Singleton Astra also puts all four on the ladder. No singleton has a different upgrade target; the defect is that the inferred ordering changes with the pool and elevates unrelated objectives. `opencode-ai-decide/src/upgrade.ts` infers order from nested sets; `model/src/ai-decide.ts:1758` instead hard-codes two names and its planning instructions also name them. A simple rename would leave these two policies inconsistent.
+
+## Implementation sequence
+
+### 1. Isolate failures and bound waiting first (independent of the catalog)
+
+- Preserve the native `retry` decision as the scheduling boundary and AI SDK `maxRetries: 0`. Separate AI Decide profile selection from inference attempts. The selector currently retries transient statuses per profile with a fresh timeout each time; bound the whole decision, including failover. Do not retry malformed successful responses as if every local 502 were an upstream outage. Keep a healthy router profile and test transport timeouts, cancellation and terminal auth separately.
+- Make the retry policy a deterministic transition over attempt, route, failure class, remaining time and prior output. Use one owner for shared cooldown writes instead of competing `http.response` and `retry` updates. Schema incompatibility excludes the affected request/driver combination, not a healthy profile globally. A model-specific zero-quota response is distinct from a real access denial. A 404 should trigger a bounded inventory recheck, not an indefinite rotation. Do not override a native hard stop or retry past output, tools, abort or a changed turn.
+- Proposed starting limits for replay, not shipped defaults: 10 s total for selector resolution across profiles, three inference retries and 30 s cumulative retry waiting per primary step, with the existing 15 s short-hint ceiling. A new model generation is not subject to a 30 s completion deadline. Keep the exact route for a short safe hint, then try a compatible profile of the same model/effort, then retained ranked alternatives, then at most one fresh decision if necessary. Count every attempt. Never issue early on a cooling route; if the earliest recovery exceeds budget, surface the cause and next retry time. Jitter only locally chosen transient backoff, never shorten a server minimum. Preserve the no-send path for an exhausted pool and distinguish it from an empty pool.
+
+### 2. Separate step, turn and session state (independent of the catalog)
+
+- Keep native hooks as adapters. Replace the dual-purpose `waitingForCooldown` state with distinct same-route wait and exhausted-pool recovery transitions. Keep profile health separate from request exclusions. Retain a ranked decision for retries of the same step; discard it after a completed step in step mode. Preserve session default and turn boundaries; resolve whether adaptive should be documented as redundant or removed after checking callers. Do not add a new routing mode.
+- Scope in-flight work to the active attempt. Revalidate ownership after awaits and before writing affinity, upgrade state or selection metadata. Invalidate on idle, disposal, supersession or selector change. Pass cancellation through where supported; ignore late results otherwise. Cover concurrent resolves, pending upgrades, native compaction and auxiliary calls. Do not let title or compaction calls consume primary retries or change affinity. `SessionRetry` has no request kind in 2.4.5; verify correlation with the native host rather than inventing a field.
+
+### 3. Establish one catalog comparison contract (catalog TASK-2, then consume in TASK-122)
+
+- Catalog owns names, stable IDs, comparison dimension, display order, capability ordering, evidence basis, thresholds, scope and version. Reuse its scoped `selection()` and canonical deduplication. No new dbx-tools score table. Keep measured capability separate from fallback browsing membership. Verify Python/TypeScript parity, reordered/added levels, ties, missing scores, aliases and disjoint profiles. Explicitly version changes to strict schemas; old feeds may support ordinary selection but must not imply an unproven upgrade.
+- The provider currently gets a snapshot per profile at setup and applies `allowedModels` **after** listing. Build one comparable cohort over the allowed, ready, compatible canonical union. Retain route-local access and limits. Do not merge incomparable per-profile percentiles or re-rank on every transient cooldown. In `opencode-model-provider/src/plugin.ts` coordinate refresh and partial profile failures with TASK-98; an empty authorized inventory must not open access to the public catalog. Preserve configured native winners and the readiness gate.
+- Make the shared selector's uncertainty rule and OpenCode upgrade checks consume the same catalog comparison. Show the upgrade action only when a different compatible target actually exists. Preserve the strongest applied floor across retries, compaction and later session turns. Recheck the active registry before dispatch. Do not infer rank from array order or from coincidentally nested speed and cost memberships.
+
+### 4. Simplify route identity and measure the outcome
+
+- `routingCandidates` hashes the full endpoint and `compatibleChoiceConfiguration` compares most endpoint metadata. Separate descriptive evidence from actual transport compatibility. Use canonical identity for model votes, concrete profile identity for health, and only inference-relevant settings for equivalent route fallback. Preserve limits, input modalities, tools, requested effort, body and driver differences. Avoid a profile copy changing a model's probability mass. Test shuffled profiles and asymmetric variant menus.
+- Use one eligibility decision across initial resolution, sticky reuse, auxiliary work, upgrades, recovery and final validation. The current auxiliary branch picks the first healthy entry. Prefer a compatible current route for compaction and a documented bounded policy for title generation. Check actual request requirements, including files and available token bounds, before reuse. Avoid copying service discovery or HTTP scheduling into the selector.
+- Audit menu coverage **after** packing. `candidateGroupKey` uses family and transport, not objective; its representative comparison is quality-first even for Fast and Economy. `fitInputBudget` may remove use cases and tail candidates. Compare objective-aware representatives and shorter evidence against the baseline at 24 models, 255 choices and 32 KiB. Preserve relevant task context and evidence basis. Keep aggregate model votes and raw-vs-resolved observations; measure variant-count sensitivity before changing the algorithm.
+- Run deterministic hook sequences and frozen candidate replays for bounded edits, ambiguous task references, planning, multi-file debugging, a simple opener followed by hard work, compaction, profile loss, parallel sessions and all-routes-down. Record eligible/offered counts, exclusions, bytes, decision calls, attempts, cumulative delay, fallback reason and floor violations. No prompts, credentials or tool payloads in diagnostics. Require zero cross-session schema quarantines, unsafe replays, stale writes, selector escapes and budget overruns; no extra router calls on healthy sticky turns or valid retained alternatives. Compare boundary timings and task success separately; routing confidence alone does not measure answer quality. Verify package imports and a native host run before rollout. Paid comparative runs are a separate approval, not part of this review.
+
+## Boundaries and references
+
+TASK-112 established catalog ownership; TASK-115/116/118 added aggregate support, sticky routing and profile failover. Retain those behaviors where compatible. Coordinate native inventory visibility with TASK-98, missing scopes with TASK-100, and schema normalization/compaction with TASK-114. Do not duplicate or close them. Catalog TASK-1 describes retired persona buckets; this proposal does not reinstate them.
+
+The installed `@opencode/plugin` `dist/promise/session.d.ts` is the contract for this checkout. [OpenCode server hooks](https://opencode.ai/docs/build/plugins/server/) describe native resolution and retry decisions. [AWS Builders’ Library](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) explains bounded retries, single-layer scheduling and jitter. [RFC 9110 sections 9.2.2 and 10.2.3](https://www.rfc-editor.org/rfc/rfc9110.html) cover replay safety and Retry-After. The proposed budget values are local hypotheses to test, not vendor requirements. Recheck hook contracts and catalog scope when upgrading either package.
