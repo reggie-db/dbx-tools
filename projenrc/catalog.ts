@@ -100,10 +100,6 @@ export const CATALOG: Catalog = {
 /** pnpm dependency overrides required for one compatible runtime graph. */
 export const PNPM_OVERRIDES: Readonly<Record<string, string>> = {
   ...installation.CLI_SERVICE_RUNTIME_OVERRIDES,
-  "@aws-sdk/client-cognito-identity": "3.1090.0",
-  "@opentelemetry/api": "1.9.1",
-  "@opentelemetry/semantic-conventions": "1.43.0",
-  "@ai-sdk/provider": "4.0.39",
 };
 
 /** Install-script builds that cannot remain disabled, merged over the engine defaults. */
