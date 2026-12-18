@@ -10,7 +10,7 @@ import { rm } from "node:fs/promises";
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import { onParentTerminationSignal, spawn } from "@dbx-tools/core";
 import type { ChildProcessResult } from "@dbx-tools/core";
-import { log } from "@dbx-tools/shared-core";
+import { log, parseList } from "@dbx-tools/shared-core";
 import {
   startFrpTunnel,
   installFrp,
@@ -35,7 +35,7 @@ const logger = log.logger("tunnel");
 const RouteStoreOptionsSchema = TunnelOptionsSchema.pick({ routeStore: true });
 const RegisterOptionsSchema = RouteStoreOptionsSchema.extend({
   publicDomain: TunnelOptionsSchema.shape.publicDomain.meta({ env: [] }),
-  ...TunnelRouteSchema.pick({ rewriteUpstreamHost: true }).shape,
+  ...TunnelRouteSchema.pick({ rewriteUpstreamHost: true, restrictTo: true }).shape,
 });
 const ServeOptionsSchema = TunnelOptionsSchema.omit({
   port: true,
@@ -55,7 +55,8 @@ const CommandOptionsSchema = TunnelOptionsSchema.extend({
   ...TunnelRouteSchema.pick({ rewriteUpstreamHost: true }).shape,
   ...TunnelInterceptorOptionsSchema.pick({ frpPath: true, frpStripPrefix: true }).shape,
 });
-type CommandOptions = z.output<typeof CommandOptionsSchema>;
+type CommandOptions = z.output<typeof CommandOptionsSchema> &
+  Pick<z.output<typeof TunnelRouteSchema>, "restrictTo">;
 
 function requiredRouteStore(location: string | undefined): string {
   if (location) return location;
@@ -280,12 +281,15 @@ export function buildProgram(name = "dbx tunnel"): Command {
     const options = parseArgs(registerCommand, RegisterOptionsSchema);
     const store = await openTunnelStore(tunnelStoreConfig(requiredRouteStore(options.routeStore)));
     try {
+      const current = await store.route(subdomain);
       await store.put(
         TunnelRouteSchema.parse({
           subdomain,
           appPort: Number(appPort),
           publicDomain: options.publicDomain,
           rewriteUpstreamHost: options.rewriteUpstreamHost,
+          restrictTo:
+            options.restrictTo?.flatMap((value) => parseList(value)) ?? current?.restrictTo,
         }),
       );
     } finally {

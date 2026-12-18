@@ -2,7 +2,7 @@
 import { chmodSync, lstatSync, mkdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { tcpPortSchema } from "@dbx-tools/shared-core";
-import { PortrOptionsSchema } from "@dbx-tools/tunnel";
+import { AuthGateConfigSchema, PortrOptionsSchema } from "@dbx-tools/tunnel";
 import { z } from "zod";
 
 export const TunnelRouteSchema = z
@@ -13,6 +13,12 @@ export const TunnelRouteSchema = z
       .describe("Public Portr subdomain."),
     appPort: tcpPortSchema.describe("Existing local application port."),
     publicDomain: PortrOptionsSchema.shape.publicDomain.describe("Optional Portr public hostname."),
+    restrictTo: AuthGateConfigSchema.shape.restrictTo
+      .refine(
+        (entries) => entries === undefined || entries.length > 0,
+        "Specify at least one email pattern",
+      )
+      .meta({ env: [], description: AuthGateConfigSchema.shape.restrictTo.description }),
     rewriteUpstreamHost: z
       .boolean()
       .optional()
@@ -32,7 +38,7 @@ export const TunnelSettingsSchema = z
 export type TunnelSettings = z.infer<typeof TunnelSettingsSchema>;
 
 /** Explicit options that a saved route and shared settings may fill in. */
-export interface SavedRouteOptions {
+export interface SavedRouteOptions extends Pick<TunnelRoute, "restrictTo"> {
   publicDomain?: string;
   portrServer?: string;
   allow?: string[];
@@ -45,7 +51,7 @@ export interface SavedRouteOptions {
  */
 export function mergeSavedRoute(
   options: SavedRouteOptions,
-  route: Pick<TunnelRoute, "subdomain" | "publicDomain">,
+  route: Pick<TunnelRoute, "subdomain" | "publicDomain" | "restrictTo">,
   settings: TunnelSettings,
 ): SavedRouteOptions {
   const portrServer = options.portrServer ?? settings.portrServer;
@@ -56,6 +62,7 @@ export function mergeSavedRoute(
       (portrServer ? `${route.subdomain}.${portrServer}` : undefined),
     portrServer,
     allow: options.allow ?? (settings.authAllow ? [settings.authAllow] : undefined),
+    restrictTo: route.restrictTo,
   };
 }
 

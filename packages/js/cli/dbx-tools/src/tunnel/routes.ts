@@ -72,7 +72,7 @@ export class RouteCoordinator {
   }
 }
 
-/** Bind route-scoped JWT verifiers to a shared session gate and independent Portr clients. */
+/** Each listener owns its identity policy. Session storage and signing keys remain shared. */
 export async function startManagedRoutes(
   routes: readonly TunnelRoute[],
   settings: TunnelSettings,
@@ -84,7 +84,7 @@ export async function startManagedRoutes(
   const configurations: PortrConfig[] = [];
   const portrClients: ProcessSupervisor[] = [];
   const configPaths: string[] = [];
-  let gate: AuthGateApi | undefined;
+  const gates: AuthGateApi[] = [];
   const routeOptions: ResolvedTunnelOptions[] = [];
   let stopping: Promise<void> | undefined;
   const stop = (): Promise<void> => {
@@ -96,7 +96,7 @@ export async function startManagedRoutes(
           await Promise.all(proxyStops.map((close) => close()));
         } finally {
           try {
-            await gate?.close();
+            await Promise.all(gates.map((gate) => gate.close()));
           } finally {
             await Promise.all(configPaths.map((path) => rm(path, { force: true })));
           }
@@ -138,30 +138,25 @@ export async function startManagedRoutes(
     const verifiers = await Promise.all(
       routeOptions.map((resolved) => resolveJwtVerifier(resolved.gate)),
     );
-    const firstOptions = routeOptions[0];
-    if (!firstOptions) throw new Error("At least one route is required");
-    if (!firstOptions.gate.insecure) {
-      gate = await startGateApp(
-        {
-          ...firstOptions.gateConfig,
-          publicDomain: `${first.subdomain}.${first.server}`,
-          publicDomains: configurations.map(({ subdomain, server }) => `${subdomain}.${server}`),
-          sqlitePath: options.sqlitePath ?? sqlitePath,
-        },
-        { verifyJwt: verifiers[0] },
-      );
-    }
     for (const [index, route] of routes.entries()) {
       const configuration = configurations[index];
       if (!configuration) throw new Error("Missing Portr route configuration");
       const resolved = routeOptions[index];
       if (!resolved) throw new Error("Missing route options");
+      const publicDomain = `${configuration.subdomain}.${configuration.server}`;
+      const gate = resolved.gate.insecure
+        ? undefined
+        : await startGateApp(
+            { ...resolved.gateConfig, publicDomain, sqlitePath: options.sqlitePath ?? sqlitePath },
+            { verifyJwt: verifiers[index] },
+          );
+      if (gate) gates.push(gate);
       proxyStops.push(
         await startProxy({
           publicPort: configuration.port,
-          publicDomain: `${configuration.subdomain}.${configuration.server}`,
+          publicDomain,
           appPort: route.appPort,
-          gate: gate ? { ...gate, verifyJwt: verifiers[index] } : undefined,
+          gate,
           gatePaths: ["/"],
           forwardHeaders: resolved.gate.forwardHeaders,
           brandName: resolved.gate.brandName,

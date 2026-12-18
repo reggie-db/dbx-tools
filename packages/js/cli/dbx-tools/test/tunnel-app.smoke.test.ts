@@ -243,6 +243,32 @@ describe("standalone tunnel gate", () => {
         "user@example.com",
       );
       await restarted.close();
+
+      // Restricting an existing route revokes unlisted sessions and suppresses new codes,
+      // even when the shared allow list admits the entire email domain.
+      const delivered: string[] = [];
+      const restricted = await startGateApp({
+        ...config,
+        restrictTo: ["reviewer@example.com"],
+        sendCode: async (email) => {
+          delivered.push(email);
+        },
+      });
+      try {
+        assert.equal(
+          await restricted.session(new Headers({ host: config.publicDomain, cookie })),
+          undefined,
+        );
+        for (const email of ["user@example.com", "reviewer@example.com"]) {
+          const response = await restricted.handler(
+            jsonRequest("/email-otp/send-verification-otp", { email, type: "sign-in" }),
+          );
+          assert.equal(response.status, 200);
+        }
+        assert.deepEqual(delivered, ["reviewer@example.com"]);
+      } finally {
+        await restricted.close();
+      }
     } finally {
       if (token === undefined) delete process.env.DATABRICKS_TOKEN;
       else process.env.DATABRICKS_TOKEN = token;

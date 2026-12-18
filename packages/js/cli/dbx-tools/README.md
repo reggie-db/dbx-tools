@@ -262,8 +262,15 @@ dbx tunnel register my-app 8686 --route-store "$HOME/.local/share/dbx.tools/tunn
 dbx tunnel unregister my-app --route-store "$HOME/.local/share/dbx.tools/tunnels/routes.sqlite"
 ```
 
-The foreground service polls the route store and runs one supervised Portr
-client for all saved routes. Changing a registration restarts that client;
+Use `dbx tunnel register review 8686 --route-store <path> --restrict-to 'a@example.com,b@example.com'`
+to limit a route to specific email addresses. This list replaces shared and environment
+allow lists for that route. It accepts exact addresses, domains, globs, or slash-delimited
+regular expressions. Restricted routes require a user session and disallow machine JWT
+access. Re-registering a route preserves its restrictions unless you replace the list.
+Unregister the route to remove its policy.
+
+The foreground service polls the route store and supervises one Portr
+client per saved route. Changing a registration restarts the clients;
 upstream restarts do not. It retries failed starts and dropped registrations.
 Only one service can own a given route store on the same machine. Saved routes
 must share a Portr server, SSH endpoint, and token. The multi-route service is
@@ -943,6 +950,7 @@ dbx tunnel register [options] <subdomain> <app-port>
 | `-p, --public-domain <value>` | Public tunnel domain.                                                                                                               |
 | `--rewrite-upstream-host`     | Rewrite the upstream Host and same-origin Origin to loopback for development servers (default: false). (env: REWRITE_UPSTREAM_HOST) |
 | `--no-rewrite-upstream-host`  | Disable rewrite the upstream host and same-origin origin to loopback for development servers (default: false).                      |
+| `--restrict-to <value>`       | Exclusive email patterns for this route; replaces shared and ambient allow lists.                                                   |
 
 ### `dbx tunnel unregister`
 

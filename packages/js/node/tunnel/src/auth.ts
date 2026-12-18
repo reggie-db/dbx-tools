@@ -41,6 +41,9 @@ export const AuthGateConfigSchema = AuthStorageConfigSchema.extend({
     env: "TUNNEL_AUTH_ALLOW",
     merge: "union",
   }),
+  restrictTo: textOrList(
+    "Exclusive email patterns for this route; replaces shared and ambient allow lists.",
+  ).meta({ env: [] }),
   subject: text("Verification email subject.").meta({ env: "TUNNEL_AUTH_SUBJECT" }),
   brandName: text("Verification email brand name.").meta({ env: "TUNNEL_AUTH_BRAND_NAME" }),
   passkeys: z
@@ -104,7 +107,10 @@ export type AuthGateConfig = z.input<typeof AuthGateConfigSchema> &
   Partial<Pick<PasswordlessAuthOptions, "sendCode" | "authorizeIdentity">>;
 
 /** Resolved gate config with env fallbacks + defaults applied. */
-export const ResolvedAuthGateConfigSchema = AuthGateConfigSchema.omit({ sessionCutoff: true })
+export const ResolvedAuthGateConfigSchema = AuthGateConfigSchema.omit({
+  sessionCutoff: true,
+  restrictTo: true,
+})
   .required()
   .extend({
     sessionCutoffMs: z
@@ -129,6 +135,7 @@ const gateFields = AuthGateConfigSchema.shape;
  */
 const AuthGateSourcesSchema = AuthGateConfigSchema.omit({
   sessionCutoff: true,
+  restrictTo: true,
   jwtSecretName: true,
 })
   .extend({
@@ -167,8 +174,16 @@ export function resolveAuthGateConfig(
   defaults: AuthGateDefaults = {},
 ): ResolvedAuthGateConfig {
   const explicit = ExplicitAuthGateConfigSchema.parse(config);
-  const sourced = configUtils.resolveOpts(AuthGateSourcesSchema, explicit, TUNNEL_CONFIG);
-  const { jwtSecretName } = configUtils.resolveOpts(JwtSecretNameSchema, explicit);
+  const { restrictTo, ...sources } = explicit;
+  const sourced = configUtils.resolveOpts(AuthGateSourcesSchema, sources, TUNNEL_CONFIG);
+  if (restrictTo !== undefined && (sourced.insecure || restrictTo.length === 0)) {
+    throw new Error("A restricted tunnel requires an active gate and at least one email pattern");
+  }
+  // A restricted route requires a verified mailbox, never machine-only authentication.
+  const jwtSecretName =
+    restrictTo === undefined
+      ? configUtils.resolveOpts(JwtSecretNameSchema, explicit).jwtSecretName
+      : undefined;
   if (jwtSecretName && sourced.insecure) {
     throw new Error("jwtSecretName cannot be combined with insecure tunnel access");
   }
@@ -176,6 +191,7 @@ export function resolveAuthGateConfig(
   const { frpPublicDomain, ...gate } = sourced;
   return {
     ...gate,
+    allow: restrictTo ?? gate.allow,
     brandName: gate.brandName ?? defaults.brandName ?? defaultBrandContext.name,
     passkeyNamePrefix: gate.passkeyNamePrefix ?? projectUtils.name(),
     sessionCutoffMs: resolveSessionCutoff(explicit.sessionCutoff),

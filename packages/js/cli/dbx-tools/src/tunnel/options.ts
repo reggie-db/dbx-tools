@@ -96,6 +96,7 @@ export type TunnelOptions = z.output<typeof TunnelOptionsSchema>;
 
 /** Tunnel options plus the FRP path controls accepted by wrapping commands. */
 export type TunnelResolveOptions = TunnelOptions &
+  Pick<z.output<typeof AuthGateConfigSchema>, "restrictTo"> &
   Pick<TunnelInterceptorOptions, "frpPath" | "frpStripPrefix">;
 
 /** Listener ports resolved through the default dbx-tools configuration scope. */
@@ -137,6 +138,7 @@ export function resolveTunnelOptions(options: TunnelResolveOptions): ResolvedTun
   });
   const gateConfig: z.output<typeof AuthGateConfigSchema> = {
     allow: options.allow,
+    restrictTo: options.restrictTo,
     subject: options.subject,
     brandName: options.brandName,
     passkeys: options.passkeys,

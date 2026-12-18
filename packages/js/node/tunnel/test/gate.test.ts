@@ -27,6 +27,10 @@ describe("allowlist", () => {
     assert.equal(matchesAllowlist("Ada@Example.com", ["/@example\\.com$/"]), true);
     assert.equal(matchesAllowlist("x@evil.com", ["example.com"]), false);
     assert.equal(matchesAllowlist("a@example.com", []), false);
+    assert.equal(matchesAllowlist("Ada.M@example.com", ["ada.m@EXAMPLE.com"]), true);
+    assert.equal(matchesAllowlist("ada+m@example.com", ["ada.m@example.com"]), false);
+    assert.equal(matchesAllowlist("other@example.com", ["ada.m@example.com"]), false);
+    assert.equal(matchesAllowlist("ada.m@example.com.evil", ["ada.m@example.com"]), false);
     assert.equal(looksLikeEmail("a@b.com"), true);
     assert.equal(looksLikeEmail("nope"), false);
   });

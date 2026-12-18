@@ -398,6 +398,52 @@ describe("dbx tunnel status", () => {
     }
   });
 
+  it("keeps a saved route restricted across edits, ambient grants and explicit defaults", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "dbx-tunnel-restrict-"));
+    const database = join(directory, "private", "routes.sqlite");
+    const store = await openTunnelStore(tunnelStoreConfig(database));
+    const chunks: string[] = [];
+    const originalWrite = process.stdout.write;
+    try {
+      await store.setSettings({ portrServer: "apps.example.com", authAllow: "example.com" });
+      process.env.TUNNEL_AUTH_ALLOW = "other.example.com";
+      process.env.DBX_TOOLS_TUNNEL_JWT_SECRET_NAME = "MACHINE_KEY";
+      const register = ["register", "review", "8123", "--route-store", database];
+      const reviewers = ["one@example.com", "two@example.com"];
+      await buildProgram().parseAsync([...register, "--restrict-to", reviewers.join(",")], {
+        from: "user",
+      });
+      await buildProgram().parseAsync(register, { from: "user" });
+      assert.deepEqual((await store.route("review"))?.restrictTo, reviewers);
+      process.stdout.write = ((chunk: string) => {
+        chunks.push(chunk);
+        return true;
+      }) as typeof process.stdout.write;
+      const args = [
+        "status",
+        "--route-store",
+        database,
+        "--subdomain",
+        "review",
+        "--allow",
+        "example.com",
+      ];
+      await buildProgram().parseAsync(args, { from: "user" });
+      const { gate } = JSON.parse(chunks.join(""));
+      assert.deepEqual(gate.allow, reviewers);
+      assert.equal(gate.jwtSecretName, undefined);
+      await assert.rejects(
+        buildProgram().parseAsync([...args, "--insecure"], { from: "user" }),
+        /active gate/,
+      );
+      assert.throws(() => resolveTunnelOptions({ restrictTo: [] }), /at least one email/);
+    } finally {
+      process.stdout.write = originalWrite;
+      await store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("loads a saved route and redacts the Portr token", async () => {
     const directory = mkdtempSync(join(tmpdir(), "dbx-tunnel-status-"));
     const database = join(directory, "private", "routes.sqlite");

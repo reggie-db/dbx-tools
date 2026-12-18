@@ -1,11 +1,12 @@
 /**
  * Unified identity authorization matching for the passwordless gate.
  *
- * Each pattern in the configured list is one of three shapes:
+ * Each pattern in the configured list is one of four shapes:
  *
  *   - **domain shortcut** - `example.com` or `@example.com`: matches any
  *     address whose domain equals it. This is the gate's OWN semantic (a bare
  *     value means "the domain", not "the whole address"), so it is handled here.
+ *   - **email** - `person@example.com`: matches only that address.
  *   - **glob** - contains `*` or `?`, e.g. `*@example.com`: matched against the
  *     WHOLE address with shell-style wildcards.
  *   - **regex** - wrapped in slashes, `/.../ [flags]`: tested against the whole
@@ -32,11 +33,9 @@ function matchesPattern(email: string, entry: string): boolean {
   if (!trimmed) return false;
   const address = email.trim().toLowerCase();
 
-  // A bare value with no wildcard and no regex delimiters is a DOMAIN shortcut,
-  // the one shape shared-core cannot infer: there it would mean whole-string
-  // equality against the address, which is never what an operator writing
-  // `example.com` in an access list intends.
+  // Domain shortcuts omit the local part. A complete address is a literal, not a domain.
   if (!trimmed.startsWith("/") && !trimmed.includes("*") && !trimmed.includes("?")) {
+    if (trimmed.indexOf("@") > 0) return address === trimmed.toLowerCase();
     const domain = trimmed.replace(/^@/, "").toLowerCase();
     const at = address.lastIndexOf("@");
     return at >= 0 && address.slice(at + 1) === domain;

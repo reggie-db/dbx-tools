@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { configUtils } from "@dbx-tools/core";
+import { isRecord } from "@dbx-tools/shared-core";
 import * as tunnel from "@dbx-tools/tunnel";
 import { SignJWT } from "jose";
 import { serveRoutes, startManagedRoutes } from "../src/tunnel/routes.ts";
@@ -63,9 +64,10 @@ describe("saved-route JWT scopes", () => {
         await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
         const address = upstream.address();
         assert.ok(address && typeof address !== "string");
-        const routes = ["gamma", "alpha", "beta"].map((subdomain) => ({
+        const routes = ["gamma", "alpha", "beta", "review"].map((subdomain) => ({
           subdomain,
           appPort: address.port,
+          ...(subdomain === "review" ? { restrictTo: ["one@example.com"] } : {}),
           ...(subdomain === "beta" ? { rewriteUpstreamHost: true } : {}),
         }));
         supervisor = await startManagedRoutes(
@@ -75,10 +77,9 @@ describe("saved-route JWT scopes", () => {
           { jwtSecretName, portrToken: "test-token", transport: "portr", insecure: false },
         );
         const expectedLookups = [
-          ...routes.map(({ subdomain }) => [
-            jwtSecretName,
-            { sources: "secret", secretScope: subdomain },
-          ]),
+          ...routes
+            .filter((route) => !route.restrictTo)
+            .map(({ subdomain }) => [jwtSecretName, { sources: "secret", secretScope: subdomain }]),
           [jwtSecretName, { sources: "secret" }],
         ];
         assert.deepEqual(lookup.mock.calls, expectedLookups);
@@ -111,6 +112,7 @@ describe("saved-route JWT scopes", () => {
             assert.equal(response.status, accepted ? 200 : 401);
             if (accepted) {
               const headers = await response.json();
+              assert.ok(isRecord(headers));
               const publicHost = `${route.subdomain}.${route.server}`;
               assert.equal(headers["x-forwarded-host"], publicHost);
               assert.equal(headers["x-forwarded-proto"], "https");
