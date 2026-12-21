@@ -142,6 +142,7 @@
             "--isolate",
             "--timeout=0",
             "./test/budget.test.ts",
+            "./test/runtime.test.ts",
             "./test/transport.test.ts"
           ]
         }
