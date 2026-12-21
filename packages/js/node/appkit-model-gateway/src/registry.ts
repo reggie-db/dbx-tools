@@ -15,7 +15,7 @@ import {
   policy,
   selection,
 } from "@dbx-tools/model";
-import { log } from "@dbx-tools/shared-core";
+import { log, toError } from "@dbx-tools/shared-core";
 import type { ResolveModelInput, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type {
   ModelCapabilities,
@@ -108,7 +108,7 @@ export class DatabricksModelRegistry implements ModelRegistry {
       if (result.status === "fulfilled") return [result.value];
       logger.warn("profile catalogue unavailable", {
         host: profiles[index]?.context.host,
-        error: result.reason,
+        error: toError(result.reason),
       });
       return [];
     });

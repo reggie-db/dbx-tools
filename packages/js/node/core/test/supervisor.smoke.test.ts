@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { describe, it } from "node:test";
-import type { ChildProcessResult } from "@dbx-tools/core";
+import type { ChildProcessResult } from "../src/exec.ts";
 import { logger } from "@dbx-tools/shared-core";
 import { superviseProcessForever, type ProcessSupervisorState } from "../src/supervisor.ts";
 
