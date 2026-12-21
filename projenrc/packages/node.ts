@@ -10,7 +10,7 @@ import type { PackageSpec } from "../package-spec.ts";
 const VITE_PEER = "vite@^7.0.0 || ^8.0.0";
 
 /** Node package dependency, metadata, and unique lifecycle specifications. */
-export const NODE_PACKAGE_SPECS = [
+export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
   {
     identifier: "dev",
     tag: "node",
