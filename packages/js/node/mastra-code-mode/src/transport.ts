@@ -175,9 +175,11 @@ export async function resolveCodeModeTransport(
       provider,
       ...(result.error ? { error: result.error } : {}),
     };
-    if (result.category === "unsupported-runtime")
-      {logger.info("automatic transport unsupported", fields);}
-    else {logger.warn("automatic transport unavailable", fields);}
+    if (result.category === "unsupported-runtime") {
+      logger.info("automatic transport unsupported", fields);
+    } else {
+      logger.warn("automatic transport unavailable", fields);
+    }
   }
   logger.info("automatic Code Mode disabled", {
     reasons: failures.map(({ category, provider }) => ({ category, provider })),
