@@ -64,6 +64,15 @@ export const NODE_PACKAGE_SPECS = [
     devCatalogDeps: ["vitest"],
   },
   {
+    identifier: "mastra-code-mode",
+    tag: "node",
+    description:
+      "Resolve a Mastra Code Mode transport for the running JavaScript runtime and build bounded Code Mode instructions over a tool set",
+    workspaceDeps: ["shared-core"],
+    catalogDeps: ["@mastra/core", "zod"],
+    optionalCatalogPeers: ["@mastra/isolated-vm", "@mastra/quickjs"],
+  },
+  {
     identifier: "auth",
     tag: "node",
     description:
@@ -403,6 +412,7 @@ export const NODE_PACKAGE_SPECS = [
     description:
       "AppKit plugin and server-side toolkit for hosting Mastra agents in Databricks Apps",
     workspaceDeps: [
+      "mastra-code-mode",
       "auth",
       "auth-fetch",
       "cache",

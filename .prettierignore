@@ -308,6 +308,15 @@ packages/js/node/lakebox/LICENSE
 packages/js/node/lakebox/package.json
 packages/js/node/lakebox/test/tsconfig.json
 packages/js/node/lakebox/tsconfig.json
+packages/js/node/mastra-code-mode/.gitattributes
+packages/js/node/mastra-code-mode/.gitignore
+packages/js/node/mastra-code-mode/.projen/deps.json
+packages/js/node/mastra-code-mode/.projen/files.json
+packages/js/node/mastra-code-mode/.projen/tasks.json
+packages/js/node/mastra-code-mode/LICENSE
+packages/js/node/mastra-code-mode/package.json
+packages/js/node/mastra-code-mode/test/tsconfig.json
+packages/js/node/mastra-code-mode/tsconfig.json
 packages/js/node/model/.gitattributes
 packages/js/node/model/.gitignore
 packages/js/node/model/.projen/deps.json
@@ -602,6 +611,7 @@ packages/js/node/fs/index*.ts
 packages/js/node/genie/index*.ts
 packages/js/node/lakebase/index*.ts
 packages/js/node/lakebox/index*.ts
+packages/js/node/mastra-code-mode/index*.ts
 packages/js/node/model/index*.ts
 packages/js/node/model-protocol/index*.ts
 packages/js/node/opencode/index*.ts

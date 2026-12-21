@@ -146,6 +146,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/mastra-code-mode",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/model-protocol",
       "version": "workspace:*",
       "type": "runtime"

@@ -54,6 +54,15 @@ import type { RequestContext } from "@mastra/core/request-context";
 import { resolveAgentSkills, type InlineSkill } from "@mastra/core/skills";
 import type { CodeModeTransport, Tool } from "@mastra/core/tools";
 import { createCodeMode, createTool } from "@mastra/core/tools";
+import {
+  CODE_MODE_INSTRUCTION_CHARACTER_BUDGET,
+  CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET,
+  CodeModeTransportError,
+  createBudgetedCodeMode,
+  isApprovalGatedTool,
+  resolveCodeModeTransport,
+  type CodeModeProvider,
+} from "@dbx-tools/mastra-code-mode";
 import type { Workspace } from "@mastra/core/workspace";
 import { createSkillTools, createWorkspaceTools } from "@mastra/core/workspace";
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
@@ -70,11 +79,7 @@ import {
 } from "./_workspaces.ts";
 import { buildRenderDataTool } from "./chart.ts";
 import { DEFAULT_TOOL_SEARCH_RESULTS } from "./config.ts";
-import type {
-  MastraCodeModeConfig,
-  MastraCodeModeTransport,
-  MastraPluginConfig,
-} from "./config.ts";
+import type { MastraCodeModeConfig, MastraPluginConfig } from "./config.ts";
 import {
   buildFollowUpSuggestionsProcessor,
   buildSuggestFollowUpsTool,
@@ -107,64 +112,10 @@ import { buildSummarizeTool } from "./summarize.ts";
 import { buildTraceMessageProcessor } from "./trace-message.ts";
 
 const codeModeLogger = log.logger("mastra/code-mode");
-const ISOLATED_VM_PACKAGE = "@mastra/isolated-vm";
-const QUICKJS_PACKAGE = "@mastra/quickjs";
-let isolatedVmDependency: Promise<typeof import("@mastra/isolated-vm")> | undefined;
-let quickJsDependency: Promise<typeof import("@mastra/quickjs")> | undefined;
 
 interface ResolvedCodeModeConfig extends Readonly<Pick<MastraCodeModeConfig, "id" | "timeout">> {
-  readonly provider: Exclude<MastraCodeModeTransport, "auto">;
+  readonly provider: CodeModeProvider;
   readonly transport: CodeModeTransport;
-}
-
-type CodeModeFailureCategory =
-  "unsupported-runtime" | "dependency-unavailable" | "construction-failed";
-
-interface CodeModeFailure {
-  readonly category: CodeModeFailureCategory;
-  readonly error?: Error;
-  readonly provider: Exclude<MastraCodeModeTransport, "auto">;
-}
-
-/** Return whether this boot environment matches isolated-vm's supported app shape. */
-function supportsIsolatedVmTransport(): boolean {
-  if (process.versions.bun || process.release.name !== "node" || process.platform !== "linux") {
-    return false;
-  }
-  const nodeMajor = Number.parseInt(process.versions.node.split(".")[0] ?? "", 10);
-  if (!Number.isFinite(nodeMajor) || nodeMajor < 20 || nodeMajor >= 25) return false;
-  const nodeOptions = process.env.NODE_OPTIONS?.split(/\s+/) ?? [];
-  return [...process.execArgv, ...nodeOptions].includes("--no-node-snapshot");
-}
-
-/** Return whether the current runtime satisfies QuickJS' published engine floor. */
-function supportsQuickJsTransport(): boolean {
-  if (process.versions.bun) return true;
-  if (process.release.name !== "node") return false;
-  const [majorText, minorText] = process.versions.node.split(".");
-  const major = Number.parseInt(majorText ?? "", 10);
-  const minor = Number.parseInt(minorText ?? "", 10);
-  return (
-    Number.isFinite(major) &&
-    Number.isFinite(minor) &&
-    (major > 20 || (major === 20 && minor >= 19))
-  );
-}
-
-/** Import the optional native transport at most once for this process. */
-function loadIsolatedVmDependency(): Promise<typeof import("@mastra/isolated-vm")> {
-  isolatedVmDependency ??= import(/* @vite-ignore */ ISOLATED_VM_PACKAGE) as Promise<
-    typeof import("@mastra/isolated-vm")
-  >;
-  return isolatedVmDependency;
-}
-
-/** Import the optional portable transport at most once for this process. */
-function loadQuickJsDependency(): Promise<typeof import("@mastra/quickjs")> {
-  quickJsDependency ??= import(/* @vite-ignore */ QUICKJS_PACKAGE) as Promise<
-    typeof import("@mastra/quickjs")
-  >;
-  return quickJsDependency;
 }
 
 /**
@@ -638,11 +589,8 @@ export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Tools with declarations too large for the Code Mode instruction budget are intentionally direct-only. Load their exact names and call them directly instead of looking for external_* stubs.",
 ].join("\n");
 
-/** Maximum generated Code Mode contract retained in one agent instruction. */
-export const CODE_MODE_INSTRUCTION_CHARACTER_BUDGET = 120_000;
-
-/** Maximum generated Code Mode contract attributable to one tool. */
-export const CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET = 24_000;
+/** Code Mode instruction budgets are owned by `@dbx-tools/mastra-code-mode`. */
+export { CODE_MODE_INSTRUCTION_CHARACTER_BUDGET, CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET };
 
 /**
  * Style guardrails appended to every agent's `instructions` to curb
@@ -772,117 +720,22 @@ function normalizeCodeModeConfig(
   return typeof codeMode === "string" ? { transport: codeMode } : codeMode;
 }
 
-/** Try one optional Code Mode transport without applying fallback policy. */
-async function tryCodeModeTransport(
-  provider: Exclude<MastraCodeModeTransport, "auto">,
-): Promise<ResolvedCodeModeConfig | CodeModeFailure> {
-  if (provider === "isolated-vm") {
-    if (!supportsIsolatedVmTransport()) {
-      return { category: "unsupported-runtime", provider };
-    }
-    let module: typeof import("@mastra/isolated-vm");
-    try {
-      module = await loadIsolatedVmDependency();
-    } catch (caught) {
-      return {
-        category: "dependency-unavailable",
-        error: toError(caught),
-        provider,
-      };
-    }
-    try {
-      return { provider, transport: new module.IsolatedVmCodeModeTransport() };
-    } catch (caught) {
-      return {
-        category: "construction-failed",
-        error: toError(caught),
-        provider,
-      };
-    }
-  }
-
-  if (!supportsQuickJsTransport()) {
-    return { category: "unsupported-runtime", provider };
-  }
-  let module: typeof import("@mastra/quickjs");
-  try {
-    module = await loadQuickJsDependency();
-  } catch (caught) {
-    return {
-      category: "dependency-unavailable",
-      error: toError(caught),
-      provider,
-    };
-  }
-  try {
-    return { provider, transport: new module.QuickJsCodeModeTransport() };
-  } catch (caught) {
-    return {
-      category: "construction-failed",
-      error: toError(caught),
-      provider,
-    };
-  }
-}
-
-function isCodeModeFailure(
-  result: ResolvedCodeModeConfig | CodeModeFailure,
-): result is CodeModeFailure {
-  return "category" in result;
-}
-
-/** Produce the actionable startup error for an explicitly required transport. */
-function requiredCodeModeError(failure: CodeModeFailure): ConfigurationError {
-  const runtime = process.versions.bun
-    ? `Bun ${process.versions.bun}`
-    : `${process.release.name} ${process.versions.node}`;
-  const install = `bun add ${failure.provider === "isolated-vm" ? ISOLATED_VM_PACKAGE : QUICKJS_PACKAGE}`;
-  const reason =
-    failure.category === "unsupported-runtime"
-      ? `is not supported by ${runtime}`
-      : failure.category === "dependency-unavailable"
-        ? "could not be loaded"
-        : "could not be initialized";
-  return new ConfigurationError(
-    `mastra: codeMode transport "${failure.provider}" ${reason}. Install the optional transport with \`${install}\` and use a supported runtime.`,
-    failure.error ? { cause: failure.error } : undefined,
-  );
-}
-
 /** Resolve the configured optional transport once during plugin startup. */
 async function resolveCodeModeConfig(
   codeMode: MastraPluginConfig["codeMode"],
 ): Promise<ResolvedCodeModeConfig | undefined> {
   const config = normalizeCodeModeConfig(codeMode);
   if (!config) return undefined;
-
-  const providers: readonly Exclude<MastraCodeModeTransport, "auto">[] =
-    config.transport === "auto" ? ["isolated-vm", "quickjs"] : [config.transport];
-  const failures: CodeModeFailure[] = [];
-  for (const provider of providers) {
-    const result = await tryCodeModeTransport(provider);
-    if (!isCodeModeFailure(result)) {
-      codeModeLogger.info("transport selected", { provider });
-      return { ...result, id: config.id, timeout: config.timeout };
+  let resolved: Awaited<ReturnType<typeof resolveCodeModeTransport>>;
+  try {
+    resolved = await resolveCodeModeTransport(config.transport, { logger: codeModeLogger });
+  } catch (caught) {
+    if (caught instanceof CodeModeTransportError) {
+      throw new ConfigurationError(`mastra: ${caught.message}`, { cause: caught });
     }
-    failures.push(result);
-    if (config.transport !== "auto") throw requiredCodeModeError(result);
-    const fields = {
-      category: result.category,
-      provider,
-      ...(result.error ? { error: result.error } : {}),
-    };
-    if (result.category === "unsupported-runtime") {
-      codeModeLogger.info("automatic transport unsupported", fields);
-    } else {
-      codeModeLogger.warn("automatic transport unavailable", fields);
-    }
+    throw caught;
   }
-
-  codeModeLogger.info("automatic Code Mode disabled", {
-    reasons: failures.map(({ category, provider }) => ({ category, provider })),
-  });
-  return undefined;
+  return resolved ? { ...resolved, id: config.id, timeout: config.timeout } : undefined;
 }
 
 type MastraToolsResolver<TRequestContext extends Record<string, unknown> | unknown = unknown> =
@@ -932,72 +785,20 @@ async function buildCodeMode<TRequestContext extends Record<string, unknown> | u
       )
     : {};
   const contextTools = { ...tools, ...workspaceTools };
-  const executableTools = Object.fromEntries(
-    Object.entries(contextTools).filter(
-      ([, tool]) =>
-        typeof tool === "object" &&
-        tool !== null &&
-        "execute" in tool &&
-        typeof tool.execute === "function" &&
-        !isApprovalGatedTool(tool) &&
-        !("mcp" in tool && tool.mcp?._meta?.[STREAMING_TOOL_META_KEY] === true),
-    ),
-  ) as ToolsInput;
-  if (Object.keys(executableTools).length === 0) return undefined;
-
-  const create = (selectedTools: ToolsInput) =>
-    createCodeMode(
-      {
-        tools: selectedTools,
-        ...(config.id !== undefined ? { id: config.id } : {}),
-        ...(config.timeout !== undefined ? { timeout: config.timeout } : {}),
-      },
-      config.transport,
-    );
-  const baseInstructionCharacters = create({}).instructions.length;
-  let selectedInstructionCharacters = baseInstructionCharacters;
-  const selectedEntries: Array<[string, ToolsInput[string]]> = [];
-  const excludedTools: string[] = [];
-  for (const [name, executableTool] of Object.entries(executableTools)) {
-    const singleToolMode = create({ [name]: executableTool });
-    const toolInstructionCharacters = Math.max(
-      0,
-      singleToolMode.instructions.length - baseInstructionCharacters,
-    );
-    if (toolInstructionCharacters > CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET) {
-      excludedTools.push(name);
-      continue;
-    }
-    if (
-      selectedInstructionCharacters + toolInstructionCharacters >
-      CODE_MODE_INSTRUCTION_CHARACTER_BUDGET
-    ) {
-      excludedTools.push(name);
-      continue;
-    }
-    selectedEntries.push([name, executableTool]);
-    selectedInstructionCharacters += toolInstructionCharacters;
-  }
-  if (selectedEntries.length === 0) return undefined;
-  let selectedTools = Object.fromEntries(selectedEntries) as ToolsInput;
-  let codeMode = create(selectedTools);
-  while (
-    codeMode.instructions.length > CODE_MODE_INSTRUCTION_CHARACTER_BUDGET &&
-    selectedEntries.length > 1
-  ) {
-    const [excluded] = selectedEntries.pop()!;
-    excludedTools.push(excluded);
-    selectedTools = Object.fromEntries(selectedEntries) as ToolsInput;
-    codeMode = create(selectedTools);
-  }
-  if (excludedTools.length > 0) {
-    codeModeLogger.info("tools excluded from Code Mode instruction budget", {
-      agentId,
-      excludedTools,
-      includedToolCount: selectedEntries.length,
-      instructionCharacters: codeMode.instructions.length,
-    });
-  }
+  const codeMode = createBudgetedCodeMode(contextTools as ToolsInput, config.transport, {
+    ...(config.id !== undefined ? { id: config.id } : {}),
+    ...(config.timeout !== undefined ? { timeout: config.timeout } : {}),
+    exclude: (tool) =>
+      typeof tool === "object" &&
+      tool !== null &&
+      "mcp" in tool &&
+      (tool as { mcp?: { _meta?: Record<string, unknown> } }).mcp?._meta?.[
+        STREAMING_TOOL_META_KEY
+      ] === true,
+    logger: codeModeLogger,
+    logContext: { agentId },
+  });
+  if (!codeMode) return undefined;
   if (!("mastra_workspace_read_file" in workspaceTools)) return codeMode;
   return {
     ...codeMode,
@@ -1385,12 +1186,6 @@ export function approvalGatedToolIds(tools: MastraTools): string[] {
       .filter(([, tool]) => isApprovalGatedTool(tool))
       .map(([key, tool]) => resolveToolId(tool, key)),
   ];
-}
-
-/** True when a Mastra / AI SDK tool pauses for human approval before execute. */
-function isApprovalGatedTool(tool: unknown): boolean {
-  if (!tool || typeof tool !== "object") return false;
-  return (tool as { requireApproval?: boolean }).requireApproval === true;
 }
 
 function resolveToolId(tool: unknown, fallbackKey: string): string {

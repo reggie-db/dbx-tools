@@ -75,6 +75,7 @@
     "@dbx-tools/dbx-model-catalog": "catalog:",
     "@dbx-tools/fs": "workspace:*",
     "@dbx-tools/genie": "workspace:*",
+    "@dbx-tools/mastra-code-mode": "workspace:*",
     "@dbx-tools/model": "workspace:*",
     "@dbx-tools/model-protocol": "workspace:*",
     "@dbx-tools/path": "workspace:*",

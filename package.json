@@ -192,6 +192,7 @@
     "packages/js/node/genie",
     "packages/js/node/lakebase",
     "packages/js/node/lakebox",
+    "packages/js/node/mastra-code-mode",
     "packages/js/node/model",
     "packages/js/node/model-protocol",
     "packages/js/node/opencode",

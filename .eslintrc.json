@@ -935,6 +935,27 @@
     },
     {
       "files": [
+        "packages/js/node/mastra-code-mode/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/mastra-code-mode",
+                  "@dbx-tools/mastra-code-mode/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/js/node/model/**/*.{ts,tsx}"
       ],
       "rules": {
