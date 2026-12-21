@@ -7,9 +7,9 @@
  *
  * @module
  */
+import { type Logger, log } from "@dbx-tools/shared-core";
 import type { ToolsInput } from "@mastra/core/agent";
 import { createCodeMode, type CodeModeConfig, type CodeModeTransport } from "@mastra/core/tools";
-import { type Logger, log } from "@dbx-tools/shared-core";
 
 /** Maximum generated Code Mode contract retained in one agent instruction. */
 export const CODE_MODE_INSTRUCTION_CHARACTER_BUDGET = 120_000;

@@ -1,4 +1,5 @@
 /** Framework-neutral Portr and FRP client configuration and orchestration. */
+import type { ProcessSupervisor } from "@dbx-tools/core";
 import { log, toNumber } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { FrpOptionsSchema, resolveFrpConfig, startFrpTunnel } from "./frp.ts";
@@ -10,7 +11,6 @@ import {
   supervisePortr,
   writePortrConfig,
 } from "./portr.ts";
-import type { ProcessSupervisor } from "@dbx-tools/core";
 
 const logger = log.logger("tunnel:clients");
 

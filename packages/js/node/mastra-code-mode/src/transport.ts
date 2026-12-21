@@ -6,8 +6,8 @@
  *
  * @module
  */
-import type { CodeModeTransport } from "@mastra/core/tools";
 import { type Logger, log, toError } from "@dbx-tools/shared-core";
+import type { CodeModeTransport } from "@mastra/core/tools";
 import { z } from "zod";
 
 const ISOLATED_VM_PACKAGE = "@mastra/isolated-vm";
@@ -176,8 +176,8 @@ export async function resolveCodeModeTransport(
       ...(result.error ? { error: result.error } : {}),
     };
     if (result.category === "unsupported-runtime")
-      logger.info("automatic transport unsupported", fields);
-    else logger.warn("automatic transport unavailable", fields);
+      {logger.info("automatic transport unsupported", fields);}
+    else {logger.warn("automatic transport unavailable", fields);}
   }
   logger.info("automatic Code Mode disabled", {
     reasons: failures.map(({ category, provider }) => ({ category, provider })),
