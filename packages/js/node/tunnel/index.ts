@@ -17,7 +17,6 @@ export * as pathProxy from "./src/path-proxy.ts";
 export * as portr from "./src/portr.ts";
 export * as requestContext from "./src/request-context.ts";
 export * as signingKey from "./src/signing-key.ts";
-export * as supervisor from "./src/supervisor.ts";
 export * as vite from "./src/vite.ts";
 export { matchesAllowlist, looksLikeEmail } from "./src/allowlist.ts";
 export { AuthGateConfigSchema, ResolvedAuthGateConfigSchema, resolveAuthGateConfig, resolveJwtVerifier, createGateRuntimes, gateApi, authOrigin } from "./src/auth.ts";
@@ -41,6 +40,4 @@ export { TUNNEL_TRACE_TAG, TUNNEL_SUBDOMAIN_TRACE_TAG, requestTunnelTraceTags } 
 export { ensureEmailAvailable, sendCode } from "./src/send-code.ts";
 export { KEY_TTL_SECONDS, SIGNING_KEY_BYTES, SigningKeyRecordSchema, resolveSessionCutoff, resolveSigningKey, standaloneSigningKey } from "./src/signing-key.ts";
 export type { SigningKeyRecord, SigningKey, SigningKeyStore } from "./src/signing-key.ts";
-export { superviseProcessForever } from "./src/supervisor.ts";
-export type { ProcessSupervisor, ProcessSupervisorOptions } from "./src/supervisor.ts";
 export { tunnelAllowedHosts } from "./src/vite.ts";

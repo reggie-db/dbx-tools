@@ -9,7 +9,7 @@
 import { rm } from "node:fs/promises";
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import { onParentTerminationSignal, spawn } from "@dbx-tools/core";
-import type { ChildProcessResult } from "@dbx-tools/core";
+import type { ChildProcessResult, ProcessSupervisor } from "@dbx-tools/core";
 import { log, parseList } from "@dbx-tools/shared-core";
 import {
   startFrpTunnel,
@@ -20,7 +20,6 @@ import {
   installPortr,
   writePortrConfig,
   supervisePortr,
-  type ProcessSupervisor,
   type AuthGateApi,
 } from "@dbx-tools/tunnel";
 import { Command, CommanderError } from "commander";

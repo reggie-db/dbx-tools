@@ -10,7 +10,7 @@ import {
   supervisePortr,
   writePortrConfig,
 } from "./portr.ts";
-import type { ProcessSupervisor } from "./supervisor.ts";
+import type { ProcessSupervisor } from "@dbx-tools/core";
 
 const logger = log.logger("tunnel:clients");
 

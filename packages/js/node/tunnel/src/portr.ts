@@ -13,12 +13,15 @@ import { createHash } from "node:crypto";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { delimiter, join } from "node:path";
-import { configUtils, ensure, parseVersion, spawn } from "@dbx-tools/core";
-import type { ChildProcessResult, ChildProcessTerminationOptions } from "@dbx-tools/core";
+import { configUtils, ensure, parseVersion, spawn, superviseProcessForever } from "@dbx-tools/core";
+import type {
+  ChildProcessResult,
+  ChildProcessTerminationOptions,
+  ProcessSupervisor,
+} from "@dbx-tools/core";
 import { log, optionalTrimmedText, tcpPortOrZeroSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { TUNNEL_CONFIG } from "./config.ts";
-import { superviseProcessForever, type ProcessSupervisor } from "./supervisor.ts";
 
 const logger = log.logger("tunnel:portr");
 const PORTR_VERSION = "1.0.15-sse.2";

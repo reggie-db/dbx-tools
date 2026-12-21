@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { acquireFileLock, onParentTerminationSignal, withProcessLock } from "@dbx-tools/core";
+import type { ProcessSupervisor } from "@dbx-tools/core";
 import { log, sleep, toError } from "@dbx-tools/shared-core";
 import {
   installPortr,
@@ -13,7 +14,6 @@ import {
   writePortrConfig,
   type PortrConfig,
   type PortrInstallOptions,
-  type ProcessSupervisor,
   type AuthGateApi,
 } from "@dbx-tools/tunnel";
 import getPort from "get-port";

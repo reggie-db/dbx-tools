@@ -13,8 +13,12 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { delimiter, join } from "node:path";
 
-import { configUtils, exec, ensure, parseVersion } from "@dbx-tools/core";
-import type { ChildProcessResult, ChildProcessTerminationOptions } from "@dbx-tools/core";
+import { configUtils, exec, ensure, parseVersion, superviseProcessForever } from "@dbx-tools/core";
+import type {
+  ChildProcessResult,
+  ChildProcessTerminationOptions,
+  ProcessSupervisor,
+} from "@dbx-tools/core";
 import {
   DatabricksOptionsSchema,
   log,
@@ -24,7 +28,6 @@ import {
 import { z } from "zod";
 import { TUNNEL_CONFIG } from "./config.ts";
 import { startPathProxy } from "./path-proxy.ts";
-import { superviseProcessForever, type ProcessSupervisor } from "./supervisor.ts";
 
 const logger = log.logger("tunnel:frp");
 const FRP_VERSION = "0.68.1";

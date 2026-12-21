@@ -148,8 +148,7 @@
             "./test/node-adapter.smoke.test.ts",
             "./test/package-boundary.smoke.test.ts",
             "./test/path-proxy.smoke.test.ts",
-            "./test/portr-install.smoke.test.ts",
-            "./test/supervisor.smoke.test.ts"
+            "./test/portr-install.smoke.test.ts"
           ]
         }
       ]

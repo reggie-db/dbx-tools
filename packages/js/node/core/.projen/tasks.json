@@ -141,7 +141,8 @@
             "./test/exec.smoke.test.ts",
             "./test/file-lock.smoke.test.ts",
             "./test/process-lock.smoke.test.ts",
-            "./test/project-utils.smoke.test.ts"
+            "./test/project-utils.smoke.test.ts",
+            "./test/supervisor.smoke.test.ts"
           ]
         }
       ]
