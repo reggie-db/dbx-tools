@@ -1,11 +1,11 @@
 /** AppKit lifecycle integration for the framework-neutral tunnel clients. */
 import type { Interceptor, InterceptorContext } from "@dbx-tools/appkit";
+import type { ProcessSupervisor } from "@dbx-tools/core";
 import { log, toError } from "@dbx-tools/shared-core";
 import {
   resolvePublicPort,
   resolveTunnelTransport,
   startTunnelClients,
-  type ProcessSupervisor,
   type TunnelInterceptorOptions,
 } from "@dbx-tools/tunnel";
 
