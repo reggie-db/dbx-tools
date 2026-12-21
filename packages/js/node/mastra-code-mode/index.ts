@@ -5,8 +5,10 @@
 export const PACKAGE_IDENTIFIER = "@dbx-tools/mastra-code-mode";
 export const PACKAGE_VERSION = "0.11.87";
 export * as budget from "./src/budget.ts";
+export * as runtime from "./src/runtime.ts";
 export * as transport from "./src/transport.ts";
 export { CODE_MODE_INSTRUCTION_CHARACTER_BUDGET, CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET, isApprovalGatedTool, isExecutableTool, createBudgetedCodeMode } from "./src/budget.ts";
 export type { BudgetedCodeModeOptions, BudgetedCodeMode } from "./src/budget.ts";
+export { resolveRuntimeTransport, createRuntimeCodeMode } from "./src/runtime.ts";
 export { CodeModeProviderSchema, CodeModeTransportNameSchema, CodeModeFailureCategorySchema, CodeModeTransportError, supportsIsolatedVm, supportsQuickJs, tryCodeModeProvider, resolveCodeModeTransport } from "./src/transport.ts";
 export type { CodeModeProvider, CodeModeTransportName, CodeModeFailureCategory, CodeModeProviderFailure, ResolvedCodeModeTransport, CodeModeTransportLoaders, ResolveCodeModeTransportOptions } from "./src/transport.ts";

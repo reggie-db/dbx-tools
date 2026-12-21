@@ -71,6 +71,7 @@ export const NODE_PACKAGE_SPECS = [
     workspaceDeps: ["shared-core"],
     catalogDeps: ["@mastra/core", "zod"],
     optionalCatalogPeers: ["@mastra/isolated-vm", "@mastra/quickjs"],
+    exports: { "./runtime": "./src/runtime.ts" },
   },
   {
     identifier: "auth",

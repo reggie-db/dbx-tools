@@ -55,6 +55,10 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./runtime": {
+        "types": "./lib/src/runtime.d.ts",
+        "default": "./lib/src/runtime.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -68,6 +72,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./runtime": "./src/runtime.ts",
     "./package.json": "./package.json"
   },
   "files": [
