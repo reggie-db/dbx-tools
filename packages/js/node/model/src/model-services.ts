@@ -35,6 +35,8 @@ export const ModelServiceListSchema = z
 export interface ListModelServicesOptions {
   /** Freshness interval; defaults to five minutes. */
   readonly ttlMs?: number;
+  /** Time limit for the upstream inventory request, in milliseconds. Defaults to 15 seconds. */
+  readonly timeoutMs?: number;
   /** Reload before returning, retaining stale data if the request fails. */
   readonly refresh?: boolean;
   /** Workspace request transport. */
@@ -67,7 +69,7 @@ export async function listModelServices(
           `/${MODEL_SERVICES_PATH}`,
           {
             headers: { accept: "application/json" },
-            signal: AbortSignal.timeout(15_000),
+            signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
           },
           options.fetcher ? { fetcher: options.fetcher } : {},
         );

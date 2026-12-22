@@ -34,7 +34,7 @@ import {
 
 import { rankEndpoints } from "./_ranking.ts";
 import { endpointCapabilities } from "./classify.ts";
-import { listModelServices } from "./model-services.ts";
+import { listModelServices, type ListModelServicesOptions } from "./model-services.ts";
 import { modelFamily, modelServiceName, modelServiceNames } from "./policy.ts";
 
 const logger = log.logger("model/serving");
@@ -83,6 +83,8 @@ export interface LoadServingEndpointSummariesOptions {
   includeModelServices?: boolean;
   /** Freshness interval for the authenticated Unity Gateway inventory. */
   modelServiceTtlMs?: number;
+  /** Time limit for an uncached Unity Gateway discovery request. */
+  modelServiceTimeoutMs?: ListModelServicesOptions["timeoutMs"];
 }
 
 /**
@@ -108,6 +110,9 @@ export async function loadServingEndpointSummaries(
       ? listModelServices(transport, {
           ...(options.refresh ? { refresh: true } : {}),
           ...(options.modelServiceTtlMs !== undefined ? { ttlMs: options.modelServiceTtlMs } : {}),
+          ...(options.modelServiceTimeoutMs !== undefined
+            ? { timeoutMs: options.modelServiceTimeoutMs }
+            : {}),
         })
       : undefined,
   ]);

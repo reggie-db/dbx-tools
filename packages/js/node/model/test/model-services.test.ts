@@ -1,3 +1,4 @@
+import { spyOn } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
@@ -31,6 +32,23 @@ function listing(ids: readonly string[]): Fetcher {
 }
 
 describe("Unity Gateway model-service inventory", () => {
+  it("allows background callers a longer deadline without changing the default", async () => {
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation(
+      () => new AbortController().signal,
+    );
+    try {
+      const fetcher = listing(["system.ai.gpt-test"]);
+      await listModelServices(gatewayClient("https://default.example.com"), { fetcher });
+      await listModelServices(gatewayClient("https://background.example.com"), {
+        fetcher,
+        timeoutMs: 45_000,
+      });
+      assert.deepEqual(timeout.mock.calls, [[15_000], [45_000]]);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it("coalesces concurrent reads and serves the fresh inventory from cache", async () => {
     const client = gatewayClient("https://inventory-a.example.com");
     let calls = 0;

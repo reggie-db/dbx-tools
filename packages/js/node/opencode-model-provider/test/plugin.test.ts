@@ -162,6 +162,7 @@ describe("Databricks OpenCode provider plugin", () => {
           listModels: async (_, options) => {
             assert.equal(options?.measureEmbeddingDimensions, false);
             if (options?.includeModelServices !== false) {
+              assert.equal(options?.modelServiceTimeoutMs, 45_000);
               started.push(profile);
               if (profile === "primary") return full;
               expire();

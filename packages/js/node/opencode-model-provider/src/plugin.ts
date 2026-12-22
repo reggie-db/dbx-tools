@@ -33,6 +33,8 @@ import { validateResponsesRequest } from "./transport.ts";
 const logger = log.logger("opencode/model-provider");
 // Leave time for OpenCode to build its initial model list within its five-second window.
 const GATEWAY_GRACE_MS = 2_500;
+// Full inventories can take over 20 seconds. This does not extend the initial model wait.
+const GATEWAY_DISCOVERY_TIMEOUT_MS = 45_000;
 
 interface ProviderRuntime {
   readonly auth: AuthClient;
@@ -91,7 +93,10 @@ const databricksModelProviderPlugin = Plugin.define({
           });
           const client = await createModelClient({ authClient: auth });
           clients[position] = client;
-          const full = client.listModels(false, { measureEmbeddingDimensions: false });
+          const full = client.listModels(false, {
+            measureEmbeddingDimensions: false,
+            modelServiceTimeoutMs: GATEWAY_DISCOVERY_TIMEOUT_MS,
+          });
           const listed = await Promise.race([full, grace]);
           const endpoints =
             listed ??

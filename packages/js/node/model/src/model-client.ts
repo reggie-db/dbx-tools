@@ -101,7 +101,7 @@ export interface ModelRoute {
 /** Per-listing discovery controls. Omit to include gateway services and measure embedding dimensions. */
 export type ModelListOptions = Pick<
   LoadServingEndpointSummariesOptions,
-  "measureEmbeddingDimensions" | "includeModelServices"
+  "measureEmbeddingDimensions" | "includeModelServices" | "modelServiceTimeoutMs"
 >;
 
 /** Stable model facade shared by Node and generated language bindings. */
@@ -301,8 +301,8 @@ class DefaultModelClient implements ModelClient {
     options: ModelListOptions = {},
   ): Promise<readonly ServingEndpointSummary[]> {
     return loadServingEndpointSummaries(await this.catalogClient, await this.workspaceClient, {
+      ...options,
       measureEmbeddingDimensions: options.measureEmbeddingDimensions ?? true,
-      includeModelServices: options.includeModelServices ?? true,
       refresh,
       modelServiceTtlMs: this.cacheTtlMs,
     });

@@ -110,7 +110,9 @@ fuzzy request, resolves routes, returns complete authentication headers, and
 returns the matching direct catalog record. By default, discovery queries embedding
 endpoints to measure vector dimensions. Use `models.listModels(false, { measureEmbeddingDimensions: false })`
 for metadata-only discovery without inference requests. Set `includeModelServices: false`
-to read only the serving endpoint inventory. Close it explicitly or use
+to read only the serving endpoint inventory. For background discovery, set
+`modelServiceTimeoutMs` to allow more than the default 15 seconds for an
+uncached Unity Gateway listing. Close the client explicitly or use
 `await using` so in-flight catalog refreshes are drained. Its
 portable `@dbx-tools/model/python` entrypoint excludes the AppKit catalogue
 wrapper while reusing the same pure ranking and policy implementation.

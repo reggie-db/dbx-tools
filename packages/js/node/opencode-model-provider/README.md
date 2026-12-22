@@ -61,8 +61,9 @@ Set `includeSelectors` when the AI Decide plugin is installed:
 ```
 
 The provider waits up to 2.5 seconds for Unity Gateway before falling back to
-the serving endpoint inventory. A running server adds late gateway-only models
-when discovery finishes. A one-shot listing can omit them until then.
+the serving endpoint inventory. Discovery continues in the background for up
+to 45 seconds total. A running server adds gateway-only models as each profile
+responds. A one-shot listing can omit them until then.
 
 With `includeSelectors`, the provider keeps the Databricks registry
 empty until the AI Decide plugin has completed authentication and installed its
