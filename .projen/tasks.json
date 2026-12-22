@@ -1769,7 +1769,9 @@
             "--python-root",
             "packages/py",
             "--validate",
-            "test"
+            "test",
+            "--validate",
+            "compile"
           ],
           "receiveArgs": true
         }

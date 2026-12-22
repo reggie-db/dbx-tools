@@ -1335,13 +1335,15 @@ function schemaKey(model: RegisteredModel, providerPackage: string | undefined) 
 /** Include lazy authentication even when its implementation cannot accept cancellation. */
 async function withinDeadline<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
   signal.throwIfAborted();
-  const cancelled = Promise.withResolvers<never>();
-  const abort = () => cancelled.reject(signal.reason);
-  signal.addEventListener("abort", abort, { once: true });
+  let abort: () => void;
+  const cancelled = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+  });
   try {
-    return await Promise.race([run(), cancelled.promise]);
+    return await Promise.race([run(), cancelled]);
   } finally {
-    signal.removeEventListener("abort", abort);
+    signal.removeEventListener("abort", abort!);
   }
 }
 

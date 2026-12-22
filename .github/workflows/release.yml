@@ -85,6 +85,10 @@ jobs:
         id: validate_test
         if: ${{ success() && steps.release.outputs.validation == 'true' }}
         run: bun run test
+      - name: Validate compile
+        id: validate_compile
+        if: ${{ success() && steps.release.outputs.validation == 'true' }}
+        run: bun run compile
     timeout-minutes: 60
   build-npm:
     needs: validate-release

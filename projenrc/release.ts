@@ -31,4 +31,4 @@ export const RELEASE_DOCS: release.ReleaseDocsOptions = {
 };
 
 /** Local tasks that must pass before the release commit and tag are created. */
-export const RELEASE_VALIDATION_TASKS = ["test"] as const;
+export const RELEASE_VALIDATION_TASKS = ["test", "compile"] as const;
