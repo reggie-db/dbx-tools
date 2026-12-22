@@ -20,10 +20,10 @@ it("runs the fast README policy gate before the Projen-owned release validation"
   ]);
   assert.ok(command, "the release command must follow the preflight");
   assert.ok(command.execArgs?.some((arg) => arg.endsWith("/tasks/release.ts")));
-  const validationFlag = command.execArgs?.indexOf("--validate") ?? -1;
-  assert.ok(validationFlag >= 0);
-  assert.equal(command.execArgs?.[validationFlag + 1], "test");
-  assert.equal(command.execArgs?.filter((arg) => arg === "--validate").length, 1);
+  const validationTasks = command.execArgs?.flatMap((arg, index, args) =>
+    arg === "--validate" ? [args[index + 1]] : [],
+  );
+  assert.deepEqual(validationTasks, ["test", "compile"]);
   assert.equal(command.receiveArgs, true);
 });
 

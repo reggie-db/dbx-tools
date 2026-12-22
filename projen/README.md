@@ -873,6 +873,8 @@ Local release validation runs by default after local source preparation and
 merge-candidate construction, but before remote pushes, release commits, and
 version mutation. It executes each selected fail-closed task once without a
 mutation pass and preserves the validation tasks' normal caches. The
+dbx-tools root runs `test` and then `compile` so that production TypeScript
+errors block the tag even when the test environment provides extra types. The
 tag-triggered workflow does not repeat those tasks unless `--ci-validation` is
 passed. CI rebuilds selected release artifacts instead of checking
 generated-source fingerprints.
