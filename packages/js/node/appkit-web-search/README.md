@@ -407,7 +407,8 @@ the [Databricks docs](https://docs.databricks.com/aws/en/machine-learning/model-
   `parseDdgHtml()` result extraction for workspaces with no native web-search model.
 - `fetch` - policy-checked page, asset-markup, and binary image reads.
 - `html-text` - `htmlToText()` / `htmlFragmentToText()` / `decodeHtmlEntities()`, shared by
-  `fetch` and the DuckDuckGo scrape fallback.
+  `fetch` and the DuckDuckGo scrape fallback. Import
+  `@dbx-tools/appkit-web-search/html-text` to convert HTML without loading AppKit or Mastra.
 - `runtime` - isolated runtime construction and execution:
   `createWebSearchRuntime()`, `createResolvedWebSearchRuntime()`,
   and `executeRead()`.

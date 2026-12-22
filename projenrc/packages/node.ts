@@ -322,6 +322,8 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     tag: "node",
     description: "Server-side web search runtime, Mastra tools, and AppKit plugin",
     workspaceDeps: ["appkit", "core", "path", "model", "shared-model", "shared-core"],
+    // HTML-to-text without loading AppKit or Mastra, for hosts that cannot evaluate them.
+    exports: { "./html-text": "./src/html-text.ts" },
     catalogDeps: [
       "@databricks/appkit",
       "@dbx-tools/dbx-model-catalog",

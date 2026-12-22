@@ -57,6 +57,10 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./html-text": {
+        "types": "./lib/src/html-text.d.ts",
+        "default": "./lib/src/html-text.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -70,6 +74,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./html-text": "./src/html-text.ts",
     "./package.json": "./package.json"
   },
   "files": [
