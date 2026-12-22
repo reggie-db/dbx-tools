@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/opencode";
-export const PACKAGE_VERSION = "0.11.89";
+export const PACKAGE_VERSION = "0.11.90";
 export * as config from "./src/config.ts";
 export * as runtime from "./src/runtime.ts";
 export * as version from "./src/version.ts";

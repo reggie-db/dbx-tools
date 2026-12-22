@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/ui-slides";
-export const PACKAGE_VERSION = "0.11.89";
+export const PACKAGE_VERSION = "0.11.90";
 export * as slidesDeckPicker from "./src/slides-deck-picker.tsx";
 export * as slidesFrame from "./src/slides-frame.tsx";
 export * as slidesHost from "./src/slides-host.tsx";
