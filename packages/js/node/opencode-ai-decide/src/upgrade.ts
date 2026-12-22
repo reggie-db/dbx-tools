@@ -1,6 +1,6 @@
 /** Upward-only upgrade contracts and safe native step boundaries. */
 
-import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
+import { modelCapabilityLevel } from "@dbx-tools/model";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { z } from "zod";
 
@@ -33,12 +33,11 @@ export const CodeUpgradeSchema = CodeUpgradeInputSchema.extend({
     .string()
     .min(1)
     .describe("Canonical model excluded from the upgraded pool, including all profiles."),
-  minimumGroup: z
-    .string()
-    .min(1)
-    .describe(
-      "Catalog model group every upgraded route must belong to, from the capability ladder.",
-    ),
+  minimumLevel: z
+    .number()
+    .int()
+    .nonnegative()
+    .describe("Minimum measured public capability on revision 1 of the catalog scale."),
   boundaryMessageID: z
     .string()
     .optional()
@@ -94,58 +93,28 @@ export function upgradeBoundaryReady(
   );
 }
 
-/**
- * Capability groups ordered strongest first, derived from the live catalog.
- *
- * Definitions arrive strongest first. A group continues the ladder while its live members
- * include every member of the previous group, which is how an overlapping group such as
- * Advanced (which includes Frontier) differs from an unrelated one such as Economy.
- */
-export function capabilityLadder(
-  definitions: readonly TierDefinition[],
-  endpoints: readonly ServingEndpointSummary[],
-): string[] {
-  const members = (group: string) =>
-    new Set(
-      endpoints
-        .filter((endpoint) => endpoint.catalog?.tiers?.some(({ tier }) => tier === group))
-        .map(({ name }) => name),
-    );
-  const ladder: string[] = [];
-  let previous: Set<string> | undefined;
-  for (const definition of definitions) {
-    if (definition.kind !== "objective") continue;
-    const current = members(definition.id);
-    if (current.size === 0) continue;
-    if (previous && ![...previous].every((name) => current.has(name))) break;
-    ladder.push(definition.id);
-    previous = current;
-  }
-  return ladder;
-}
-
-/** Rungs an endpoint holds on the ladder; zero means it is outside every capability group. */
-export function capabilityLevel(
-  ladder: readonly string[],
-  endpoint: ServingEndpointSummary,
-): number {
-  const strongest = ladder.findIndex((group) =>
-    endpoint.catalog?.tiers?.some(({ tier }) => tier === group),
-  );
-  return strongest < 0 ? 0 : ladder.length - strongest;
-}
-
-/** The group a model must belong to for an upgrade from `current`, or undefined at the top. */
+/** Next strictly higher measured floor among distinct eligible services. */
 export function upgradeTarget(
-  ladder: readonly string[],
-  endpoint: ServingEndpointSummary,
-): string | undefined {
-  const level = capabilityLevel(ladder, endpoint);
-  return level >= ladder.length ? undefined : ladder[ladder.length - level - 1];
+  endpoints: readonly ServingEndpointSummary[],
+  current: ServingEndpointSummary,
+): number | undefined {
+  const level = modelCapabilityLevel(current);
+  if (level === undefined) return undefined;
+  let target: number | undefined;
+  for (const endpoint of endpoints) {
+    if (endpoint.name === current.name) continue;
+    const next = modelCapabilityLevel(endpoint);
+    if (next !== undefined && next > level && (target === undefined || next < target)) {
+      target = next;
+    }
+  }
+  return target;
 }
 
-/** Keep every route and subsequent fallback at or above the reserved capability group. */
+/** Revalidate the saved floor even when the original cohort disappears. */
 export function upgradeAllows(upgrade: CodeUpgrade, endpoint: ServingEndpointSummary): boolean {
-  if (endpoint.name === upgrade.fromModel) return false;
-  return endpoint.catalog?.tiers?.some(({ tier }) => tier === upgrade.minimumGroup) === true;
+  const level = modelCapabilityLevel(endpoint);
+  return (
+    endpoint.name !== upgrade.fromModel && level !== undefined && level >= upgrade.minimumLevel
+  );
 }

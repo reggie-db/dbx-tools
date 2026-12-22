@@ -1,8 +1,12 @@
 /** Native OpenCode providers backed directly by Databricks workspace models. */
 
 import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
-import { createModelClient, modelServiceName, unifiedResponsesBaseUrl } from "@dbx-tools/model";
-import type { SelectionFeed } from "@dbx-tools/dbx-model-catalog/browser";
+import {
+  createModelClient,
+  modelCapabilityLevel,
+  modelServiceName,
+  unifiedResponsesBaseUrl,
+} from "@dbx-tools/model";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin } from "@opencode/plugin";
 
@@ -30,7 +34,6 @@ interface ProviderRuntime {
   readonly baseUrl: string;
   readonly endpoints: readonly ServingEndpointSummary[];
   readonly modelPrefix: string;
-  readonly selection: SelectionFeed;
   models: readonly DatabricksProviderModel[];
 }
 
@@ -44,7 +47,7 @@ const databricksModelProviderPlugin = Plugin.define({
     const runtimes: ProviderRuntime[] = [];
     const discoveredModels = new Set<string>();
     const liveCatalog = registerLiveDatabricksRoutingCatalog(ctx.location);
-    const clients: Array<{ close(): Promise<void> }> = [];
+    const clients: Awaited<ReturnType<typeof createModelClient>>[] = [];
     const registrations: Array<{ dispose(): Promise<void> }> = [];
 
     try {
@@ -66,7 +69,7 @@ const databricksModelProviderPlugin = Plugin.define({
         });
         const client = await createModelClient({ authClient: auth });
         clients.push(client);
-        const [listed, selection] = await Promise.all([client.listModels(), client.selection()]);
+        const listed = await client.listModels();
         const endpoints = listed.filter((endpoint) =>
           config.allowedModels
             ? config.allowedModels.includes(endpoint.name) ||
@@ -85,24 +88,18 @@ const databricksModelProviderPlugin = Plugin.define({
           baseUrl,
           endpoints,
           modelPrefix,
-          selection,
           models: [],
         });
       }
 
+      const index = await clients[0]!.catalogIndex();
       registrations.push(
         await ctx.provider.transform((editor) => {
           const native = editor.get(DATABRICKS_PROVIDER_PREFIX);
           if (!native) {
             throw new Error("OpenCode did not provide its Databricks provider template.");
           }
-          const allDefinitions = [
-            ...new Map(
-              runtimes
-                .flatMap(({ selection }) => selection.selection?.definitions ?? [])
-                .map((definition) => [definition.id, definition]),
-            ).values(),
-          ];
+          const allDefinitions = index.catalog.selection?.definitions ?? [];
           const existing = [...native.models.values()]
             .filter((model) => !isCodeSelectorModel(model, allDefinitions))
             .map((model) => {
@@ -126,11 +123,56 @@ const databricksModelProviderPlugin = Plugin.define({
           const additions = runtimes.flatMap(({ models }) =>
             models.map(({ info }) => info).filter(({ id }) => !reserved.has(id)),
           );
-          const modelEntries = runtimes.flatMap(({ models }) =>
-            models.map(({ endpoint, info }) => [info.id, endpoint] as const),
+          // Classify the union once. The index supplies facts, never permission to add a route.
+          const routes = runtimes
+            .flatMap(({ models }) => models)
+            .filter(({ info, service }) => {
+              const configured = existing.find((model) => model.id === info.id);
+              return (
+                !configured ||
+                (configured.modelID === service &&
+                  configured.enabled &&
+                  configured.status === "active" &&
+                  configured.capabilities.tools &&
+                  configured.capabilities.input.includes("text") &&
+                  configured.capabilities.output.includes("text") &&
+                  configured.limit.context > 0 &&
+                  configured.limit.output > 0)
+              );
+            });
+          const canonical = new Map(
+            routes.map(({ service }) => [service, index.resolve(service)?.record.id]),
           );
+          const allowed = new Map(
+            [...canonical.values()].flatMap((id) => (id ? [[id, id] as const] : [])),
+          );
+          const scoped = index.selection({}, allowed);
+          const floors = new Map(
+            (index.catalog.selection?.thresholds ?? []).flatMap(({ tier, values }) =>
+              values.capability_level === undefined
+                ? []
+                : [[tier, values.capability_level] as const],
+            ),
+          );
+          const modelEntries = routes.map(({ endpoint, info, service }) => {
+            const id = canonical.get(service);
+            const facts = id ? scoped.models[id] : undefined;
+            const catalog = { ...endpoint.catalog!, evidence: facts?.evidence ?? [] };
+            const level = modelCapabilityLevel({ ...endpoint, catalog });
+            // Capability selectors are public minimums. Other objectives use the allowed cohort.
+            catalog.tiers = [
+              ...(facts?.tiers ?? []).filter(({ tier }) => !floors.has(tier)),
+              ...(id ? (index.catalog.models[id]?.tiers ?? []) : []).filter(
+                ({ tier, basis }) =>
+                  level !== undefined &&
+                  (basis === "measured" || basis == null) &&
+                  level >= (floors.get(tier) ?? Infinity),
+              ),
+            ];
+            return [info.id, { ...endpoint, catalog }] as const;
+          });
           const definitions = eligibleModelGroupDefinitions(
-            allDefinitions,
+            scoped.selection?.definitions ?? allDefinitions,
             modelEntries.map(([, endpoint]) => endpoint),
           );
           const selectors = codeSelectors(definitions);
@@ -148,9 +190,7 @@ const databricksModelProviderPlugin = Plugin.define({
             provider.activation = "enabled";
           });
           const combined = [...existing, ...additions];
-          const real = combined.filter(
-            (model) => model.enabled && model.status === "active" && model.capabilities.tools,
-          );
+          const real = combined.filter((model) => modelEntries.some(([id]) => id === model.id));
           const selectorStubs =
             config.includeSelectors && real.length > 0
               ? selectorModels(selectors, real[0]!, {

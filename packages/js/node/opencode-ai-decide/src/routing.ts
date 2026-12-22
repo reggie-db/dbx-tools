@@ -101,11 +101,15 @@ export function hasOutputSince(
   messages: readonly OpenCodeStoredMessage[],
   checkpoint: ReturnType<typeof outputCheckpoint>,
 ): boolean {
-  const current = messages.filter((message) => message.type === "assistant").at(-1);
-  if (!current) return false;
-  return current.id === checkpoint?.id
-    ? !isDeepStrictEqual(current.content, checkpoint.content)
-    : current.content.length > 0;
+  const assistants = messages.filter((message) => message.type === "assistant");
+  if (!checkpoint) return assistants.some((message) => message.content.length > 0);
+  const index = assistants.findIndex((message) => message.id === checkpoint.id);
+  // If compaction removed the boundary, there is no proof that replay is safe.
+  return (
+    index < 0 ||
+    !isDeepStrictEqual(assistants[index]!.content, checkpoint.content) ||
+    assistants.slice(index + 1).some((message) => message.content.length > 0)
+  );
 }
 
 /** Availability failures may try another configured model; request errors must remain visible. */
@@ -117,7 +121,7 @@ export function isAvailabilityFailure(error: SessionRetry["error"]): boolean {
     return isZeroRateLimitFailure(error);
   }
   if (error.type === "provider.invalid-request") {
-    return isAvailabilityStatus(error.status) || isTopLevelToolSchemaFailure(error);
+    return isAvailabilityStatus(error.status);
   }
   return (
     isAvailabilityStatus(error.status) ||
@@ -133,8 +137,10 @@ function isZeroRateLimitFailure(error: SessionRetry["error"]): boolean {
   return error.status === 403 && /\bEndpoint\b.+\brate limit set to 0\b/i.test(error.message);
 }
 
-function isTopLevelToolSchemaFailure(error: SessionRetry["error"]): boolean {
+/** Request-local incompatibility, not an outage of the configured route. */
+export function isTopLevelToolSchemaFailure(error: SessionRetry["error"]): boolean {
   return (
+    error.type === "provider.invalid-request" &&
     error.status === 400 &&
     /\binput_schema\b.+\b(?:oneOf|allOf|anyOf)\b.+\btop level\b/i.test(error.message)
   );

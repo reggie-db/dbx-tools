@@ -50,7 +50,7 @@ export const OpenCodeAiDecideConfigSchema = DatabricksAuthOptionsSchema.pick({
       .positive()
       .default(10_000)
       .meta({ env: "DATABRICKS_ROUTING_TIMEOUT_MS" })
-      .describe("AI Decide timeout in milliseconds."),
+      .describe("Total AI Decide deadline in milliseconds across profiles."),
     failureCooldownMs: z.coerce
       .number()
       .int()
@@ -58,6 +58,22 @@ export const OpenCodeAiDecideConfigSchema = DatabricksAuthOptionsSchema.pick({
       .default(AI_DECIDE_ACTIVITY_WINDOW_MS)
       .meta({ env: "DATABRICKS_ROUTING_FAILURE_COOLDOWN_MS" })
       .describe("Minimum time in milliseconds to skip an unavailable configured model."),
+    maxRetries: z.coerce
+      .number()
+      .int()
+      .nonnegative()
+      .default(3)
+      .meta({ env: "DATABRICKS_ROUTING_MAX_RETRIES" })
+      .describe(
+        "Maximum native inference retries per primary step, including immediate failovers.",
+      ),
+    retryBudgetMs: z.coerce
+      .number()
+      .int()
+      .nonnegative()
+      .default(30_000)
+      .meta({ env: "DATABRICKS_ROUTING_RETRY_BUDGET_MS" })
+      .describe("Maximum elapsed recovery time per step, measured from the first failure."),
     retryWaitMs: z.coerce
       .number()
       .int()

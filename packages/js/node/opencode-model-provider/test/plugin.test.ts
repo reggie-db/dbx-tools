@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 
 import * as authModule from "@dbx-tools/auth";
 import type { AuthClient } from "@dbx-tools/auth";
+import type { SelectionFeed } from "@dbx-tools/dbx-model-catalog/browser";
 import * as modelModule from "@dbx-tools/model";
 import type { ModelClient } from "@dbx-tools/model";
-import type { SelectionFeed } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Provider } from "@opencode/plugin";
 import type { Plugin } from "@opencode/plugin";
@@ -105,6 +105,101 @@ describe("Databricks OpenCode provider plugin", () => {
     assert.equal(liveDatabricksRoutingCatalog(location), undefined);
   });
 
+  it("classifies the allowed profile union once without promoting fallback capability", async () => {
+    const measured = endpoint("measured");
+    const unknown = endpoint("unknown");
+    const catalog = selectionFeed();
+    catalog.selection!.thresholds = [
+      {
+        tier: "frontier",
+        dataset: "intelligence",
+        sample_count: 1,
+        values: { capability_level: 2 },
+      },
+      {
+        tier: "advanced",
+        dataset: "intelligence",
+        sample_count: 1,
+        values: { capability_level: 1 },
+      },
+    ];
+    measured.catalog!.evidence = [
+      {
+        id: "score",
+        source: "test",
+        source_model: measured.name,
+        sources: [],
+        fetched_at: catalog.updated_at,
+        dataset: "artificial-analysis",
+        name: "intelligence_index",
+        score: 80,
+        metadata: { capability_revision: 1, capability_level: 2 },
+      },
+    ];
+    unknown.catalog!.tiers = [
+      { tier: "frontier", basis: "fallback", reason: "Sparse cohort", evidence: [] },
+      { tier: "fast", basis: "stale", reason: "Old measurement", evidence: [] },
+    ];
+    catalog.models = { [measured.name]: measured.catalog!, [unknown.name]: unknown.catalog! };
+    const cohorts: string[][] = [];
+    const index = {
+      catalog,
+      resolve: (service: string) => ({
+        record: { id: service.replace("system.ai.", "databricks-") },
+      }),
+      selection: (_: unknown, allowed: Map<string, string>) => {
+        cohorts.push([...allowed.keys()].sort());
+        return catalog;
+      },
+    };
+    createAuthClient.mockImplementation(async ({ profile } = {}) =>
+      auth(profile!, "https://workspace.invalid", "Bearer test"),
+    );
+    createModelClient.mockImplementation(
+      async ({ authClient } = {}) =>
+        ({
+          listModels: async () =>
+            (authClient as AuthClient).profile === "PRIMARY"
+              ? [unknown, { ...endpoint("offline"), state: "NOT_READY" }, endpoint("denied")]
+              : [measured, unknown],
+          catalogIndex: async () => index,
+          close: async () => {},
+        }) as unknown as ModelClient,
+    );
+    const cleanup = await plugin.setup({
+      location,
+      options: {
+        profiles: ["PRIMARY", "SECONDARY"],
+        allowedModels: [measured.name, unknown.name, endpoint("offline").name],
+      },
+      provider: {
+        transform: async (transform: (editor: unknown) => void) => {
+          transform(providerEditor([]));
+          return registration();
+        },
+      },
+      session: { hook: async () => registration() },
+    } as unknown as Plugin.Context);
+    try {
+      assert.deepEqual(cohorts, [[measured.name, unknown.name]]);
+      const live = liveDatabricksRoutingCatalog(location)!;
+      assert.equal(live.models.size, 3);
+      for (const profile of ["primary", "secondary"]) {
+        assert.deepEqual(
+          live.models.get(`${profile}/${unknown.name}`)?.catalog?.tiers?.map((t) => t.tier),
+          ["fast"],
+        );
+      }
+      assert.deepEqual(
+        live.models.get(`secondary/${measured.name}`)?.catalog?.tiers?.map((t) => t.tier),
+        ["frontier", "advanced"],
+      );
+      assert.equal(live.models.has(`primary/${measured.name}`), false);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
   it("hides models until AI Decide is ready, then publishes selectors and concrete models together", async () => {
     const primary = auth("PRIMARY", "https://primary.invalid", "Bearer primary");
     let discoveryStarted!: () => void;
@@ -121,7 +216,7 @@ describe("Databricks OpenCode provider plugin", () => {
         discoveryStarted();
         return discovered;
       },
-      selection: async () => selectionFeed(),
+      catalogIndex: fixtureIndex,
       close: async () => {},
     } as unknown as ModelClient);
 
@@ -306,7 +401,7 @@ function modelClient(
 ): ModelClient {
   return {
     listModels: async () => endpoints,
-    selection: async () => selectionFeed(),
+    catalogIndex: fixtureIndex,
     close: async () => {},
   } as unknown as ModelClient;
 }
@@ -356,18 +451,29 @@ function endpoint(name: string, applyPatch = true): ServingEndpointSummary {
   };
 }
 
+async function fixtureIndex() {
+  return {
+    catalog: selectionFeed(),
+    resolve: (id: string) => ({ record: { id } }),
+    selection: (_: unknown, allowed: Map<string, string>) => ({
+      ...selectionFeed(),
+      models: Object.fromEntries([...allowed.keys()].map((id) => [id, endpoint(id).catalog])),
+    }),
+  };
+}
+
 function selectionFeed(): SelectionFeed {
   return {
-    schema_version: "1",
+    schema_version: 19,
     updated_at: "2026-12-15T00:00:00Z",
     selection: {
       policy_version: 2,
       evaluated_at: "2026-12-15T00:00:00Z",
       maximum_speed_age_days: 90,
-      reference_input_tokens: 1_000,
+      reference_input_tokens: 3_000,
       reference_output_tokens: 1_000,
-      price_aggregation: "mean",
-      cost_comparison_relative_tolerance: 0.01,
+      price_aggregation: "arithmetic_mean",
+      cost_comparison_relative_tolerance: 1e-12,
       definitions: [
         {
           id: "frontier",
@@ -391,7 +497,7 @@ function selectionFeed(): SelectionFeed {
       thresholds: [],
     },
     models: {},
-  } as SelectionFeed;
+  };
 }
 
 function providerEditor(

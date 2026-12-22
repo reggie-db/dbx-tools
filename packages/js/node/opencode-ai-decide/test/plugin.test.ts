@@ -1432,9 +1432,9 @@ describe("OpenCode AI Decide plugin", () => {
       await hooks.get("experimental.model.resolve")!(event as never);
       assert.equal(event.model.id, "secondary/frontier");
       const record = (
-        updates.at(-1)!.metadata as Record<string, { upgrade: { minimumGroup: string } }>
+        updates.at(-1)!.metadata as Record<string, { upgrade: { minimumLevel: number } }>
       )[CODE_SELECTION_METADATA_KEY]!;
-      assert.equal(record.upgrade.minimumGroup, "frontier");
+      assert.equal(record.upgrade.minimumLevel, 2);
       const index = models.findIndex((model) => model.id === "secondary/frontier");
       models[index] = { ...models[index]!, enabled: false };
       await assert.rejects(
@@ -1463,6 +1463,7 @@ describe("OpenCode AI Decide plugin", () => {
           throw new modelModule.AiDecideError(
             status,
             "TEMPORARILY_UNAVAILABLE: Bad gateway error after multiple attempts.",
+            true,
           );
         }
         return choose(input);
@@ -1512,7 +1513,7 @@ describe("OpenCode AI Decide plugin", () => {
 
   it("tries every configured profile once when the selector remains unavailable", async () => {
     createAuthClient.mockResolvedValue({} as never);
-    selectWithAiDecide.mockRejectedValue(new modelModule.AiDecideError(503, "Unavailable"));
+    selectWithAiDecide.mockRejectedValue(new modelModule.AiDecideError(503, "Unavailable", true));
     const { hooks, cleanup } = await setupPlugin(
       [realModel("databricks", "model")],
       () => [user("u1", "Implement.")],
@@ -1589,7 +1590,8 @@ describe("OpenCode AI Decide plugin", () => {
     try {
       await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
       assert.equal(await offered("advanced-model"), true);
-      assert.equal(await offered("frontier-model"), true);
+      // The tool belongs to the current routed primary, not an unrelated request.
+      assert.equal(await offered("frontier-model"), false);
       assert.equal(await offered("apex-model"), false);
       assert.equal(await offered("advanced-model", "explicit-model-session"), false);
       await tools[0]!.execute({ reason: "Need a stronger group" }, {
@@ -1644,6 +1646,365 @@ describe("OpenCode AI Decide plugin", () => {
       live.dispose();
     }
   });
+  for (const alternate of [false, true]) {
+    it(`keeps tool schema rejection request-local with alternate=${alternate}`, async () => {
+      createAuthClient.mockResolvedValue({} as never);
+      selectFirstCandidate();
+      const ids = ["primary/a", "secondary/a", ...(alternate ? ["primary/b"] : [])];
+      const { hooks, cleanup, updates } = await setupPlugin(
+        ids.map((id) => realModel("databricks", id)),
+        () => [user("u1", "Test")],
+      );
+      try {
+        const first = resolveEvent();
+        await hooks.get("experimental.model.resolve")!(first as never);
+        const retry = {
+          ...first,
+          error: {
+            type: "provider.invalid-request",
+            status: 400,
+            message: "input_schema rejects anyOf at the top level",
+          },
+          decision: { retry: false },
+        };
+        await hooks.get("retry")!(retry as never);
+        assert.deepEqual(retry.decision, alternate ? { retry: true, delay: 0 } : { retry: false });
+        if (alternate) {
+          const next = resolveEvent();
+          await hooks.get("experimental.model.resolve")!(next as never);
+          assert.equal(next.model.id, "primary/b");
+          assert.deepEqual(
+            selectWithAiDecide.mock.calls[1]![0].candidates.map((item) => item.endpoint.name),
+            ["system.ai.b"],
+          );
+        } else {
+          assert.match(JSON.stringify(updates.at(-1)), /schema-incompatible/);
+        }
+        const other = { ...resolveEvent(), sessionID: "other", response: undefined };
+        await hooks.get("experimental.model.resolve")!(other as never);
+        await hooks.get("http.request")!(other as never);
+        assert.equal(other.model.id, "primary/a");
+        assert.equal(other.response, undefined);
+      } finally {
+        await cleanup?.();
+      }
+    });
+  }
+  it("reports the safe retry time instead of scheduling an hour, including on synthetic pool recovery", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const clock = spyOn(Date, "now").mockReturnValue(1000);
+    const { hooks, updates, cleanup } = await setupPlugin([realModel("databricks", "a")], () => [
+      user("u1", "Test"),
+    ]);
+    try {
+      for (const sessionID of ["first", "second"]) {
+        const event = { ...resolveEvent(), sessionID, response: undefined as Response | undefined };
+        await hooks.get("experimental.model.resolve")!(event as never);
+        await hooks.get("http.request")!(event as never);
+        assert.equal(event.response?.status, sessionID === "second" ? 429 : undefined);
+        const retry = {
+          ...event,
+          decision: { retry: true, delay: 3600000 },
+          error: {
+            type: "provider.rate-limit",
+            message: "limited",
+            status: 429,
+            retryAfterMs: 3600000,
+          },
+        };
+        await hooks.get("retry")!(retry as never);
+        assert.deepEqual(retry.decision, { retry: false });
+        assert.deepEqual(updates.at(-1)?.metadata, {
+          "dbx-tools.ai-decide.recovery": { reason: "exhausted", retries: 0, retryAt: 3601000 },
+        });
+      }
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+    } finally {
+      clock.mockRestore();
+      await cleanup?.();
+    }
+  });
+  for (const options of [{ maxRetries: 0 }, { retryBudgetMs: 0 }, { maxRetries: 1 }]) {
+    it(`bounds immediate retries independently of the native count: ${JSON.stringify(options)}`, async () => {
+      createAuthClient.mockResolvedValue({} as never);
+      selectFirstCandidate();
+      const { hooks, cleanup } = await setupPlugin(
+        ["first/a", "second/a", "third/a"].map((id) => realModel("databricks", id)),
+        () => [user("u1", "Test")],
+        options,
+      );
+      try {
+        const allowed = options.maxRetries ?? 0;
+        for (let index = 0; index <= allowed; index++) {
+          const event = { ...resolveEvent(), agent: "build" };
+          await hooks.get("experimental.model.resolve")!(event as never);
+          const retry = {
+            sessionID: event.sessionID,
+            model: event.model,
+            agent: event.agent,
+            attempt: 1,
+            error: { type: "provider.internal", status: 503, message: "Unavailable" },
+            decision: { retry: true, delay: 100 },
+          };
+          await hooks.get("retry")!(retry as never);
+          assert.deepEqual(
+            retry.decision,
+            index < allowed ? { retry: true, delay: 0 } : { retry: false },
+          );
+        }
+        assert.equal(selectWithAiDecide.mock.calls.length, 1);
+      } finally {
+        await cleanup?.();
+      }
+    });
+  }
+
+  it("honors a header-only HTTP date and counts elapsed time across short retries", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    let now = 10_000;
+    const clock = spyOn(Date, "now").mockImplementation(() => now);
+    const { hooks, cleanup, updates } = await setupPlugin(
+      [realModel("databricks", "a")],
+      () => [user("u1", "Test")],
+      { retryBudgetMs: 3000, failureCooldownMs: 100 },
+    );
+    try {
+      for (const attempt of [1, 2]) {
+        const event = resolveEvent();
+        await hooks.get("experimental.model.resolve")!(event as never);
+        await hooks.get("http.response")!({
+          ...event,
+          response: new Response(null, {
+            status: 429,
+            headers: { "retry-after": new Date(now + 2000).toUTCString() },
+          }),
+        } as never);
+        const retry = {
+          ...event,
+          attempt,
+          error: { type: "provider.rate-limit", status: 429, message: "Limited" },
+          decision: { retry: true },
+        };
+        await hooks.get("retry")!(retry as never);
+        assert.deepEqual(
+          retry.decision,
+          attempt === 1 ? { retry: true, delay: 2000 } : { retry: false },
+        );
+        now += 2000;
+      }
+      assert.deepEqual(updates.at(-1)?.metadata, {
+        "dbx-tools.ai-decide.recovery": { reason: "exhausted", retries: 1, retryAt: 14000 },
+      });
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+    } finally {
+      clock.mockRestore();
+      await cleanup?.();
+    }
+  });
+
+  it("does not fall back to a text-only route for an image attachment", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const image = realModel("databricks", "vision");
+    const { hooks, cleanup } = await setupPlugin(
+      [
+        realModel("databricks", "text"),
+        { ...image, capabilities: { ...image.capabilities, input: ["text", "image"] } },
+      ],
+      () => [{ ...user("u1", "Describe"), files: [{ mime: "image/png" }] }],
+    );
+    try {
+      const event = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(event as never);
+      assert.equal(event.model.id, "vision");
+      const retry = {
+        ...event,
+        error: { type: "provider.internal", status: 503, message: "Unavailable" },
+        decision: { retry: true },
+      };
+      await hooks.get("retry")!(retry as never);
+      assert.deepEqual(retry.decision, { retry: false });
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("replays completed steps and overlapping profiles without turning evidence differences into votes", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const models = ["primary/a", "secondary/a", "primary/b"].map((id) =>
+      realModel("databricks", id),
+    );
+    const live = registerLiveDatabricksRoutingCatalog(location);
+    const endpoints = new Map(
+      models.map(({ id }, i) => [String(id), discoveredEndpoint(id, `2026-10-0${i + 1}`)]),
+    );
+    live.replace({ models: endpoints, definitions: DEFINITIONS });
+    const messages: unknown[] = [user("u1", "Debug across two packages")];
+    const { hooks, cleanup } = await setupPlugin(models, () => messages, {
+      routingMode: "step",
+      maxRetries: 1,
+    });
+    try {
+      const first = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(first as never);
+      assert.equal(selectWithAiDecide.mock.calls[0]![0].candidates.length, 2);
+      const retry = {
+        ...first,
+        error: { type: "provider.internal", status: 503, message: "Unavailable" },
+        decision: { retry: false },
+      };
+      await hooks.get("retry")!(retry as never);
+      assert.deepEqual(retry.decision, { retry: true, delay: 0 });
+      const next = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(next as never);
+      assert.equal(next.model.id, "secondary/a");
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+      messages.push({
+        type: "assistant",
+        id: "a1",
+        finish: "tool-calls",
+        content: [
+          {
+            type: "tool",
+            name: "inspect",
+            state: { status: "completed", content: [{ type: "text", text: "done" }] },
+          },
+        ],
+      });
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      assert.equal(selectWithAiDecide.mock.calls.length, 2);
+      endpoints.get("secondary/a")!.state = "NOT_READY";
+      await assert.rejects(hooks.get("model.request")!(next as never), /no longer compatible/);
+    } finally {
+      await cleanup?.();
+      live.dispose();
+    }
+  });
+  for (const action of ["idle", "dispose", "turn", "interrupt"] as const) {
+    it(`discards a late selector after ${action}`, async () => {
+      createAuthClient.mockResolvedValue({} as never);
+      selectFirstCandidate();
+      const select = selectWithAiDecide.getMockImplementation()!;
+      const entered = Promise.withResolvers<void>(),
+        release = Promise.withResolvers<void>(),
+        interrupt = Promise.withResolvers<void>();
+      selectWithAiDecide.mockImplementationOnce(async (input) => {
+        entered.resolve();
+        await release.promise;
+        return select(input);
+      });
+      const messages = [user("u1", "First")];
+      const { hooks, cleanup, updates, storage } = await setupPlugin(
+        [realModel("databricks", "a")],
+        () => messages,
+        { routingMode: "session" },
+        (ctx) => {
+          Object.assign(ctx, {
+            event: {
+              subscribe: async function* () {
+                await interrupt.promise;
+                yield { type: "session.execution.interrupted", data: { sessionID: "session" } };
+              },
+            },
+          });
+        },
+      );
+      try {
+        const pending = assert.rejects(
+          hooks.get("experimental.model.resolve")!(resolveEvent() as never),
+          { name: "AbortError" },
+        );
+        await entered.promise;
+        if (action === "idle") {
+          await hooks.get("experimental.idle")!({ sessionID: "session" } as never);
+        }
+        if (action === "dispose") await cleanup?.();
+        if (action === "interrupt") interrupt.resolve();
+        if (action === "turn") {
+          messages.push(user("u2", "Next"));
+          await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+        }
+        release.resolve();
+        await pending;
+        assert.equal(updates.length, action === "turn" ? 1 : 0);
+        assert.equal(
+          (storage.get("affinity/session") as { turn: string } | undefined)?.turn,
+          action === "turn" ? "u2" : undefined,
+        );
+      } finally {
+        release.resolve();
+        if (action !== "dispose") await cleanup?.();
+      }
+    });
+  }
+  it("shares a single selector deadline and does not rotate on a malformed success", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    let now = 1000;
+    const clock = spyOn(Date, "now").mockImplementation(() => now);
+    selectWithAiDecide
+      .mockImplementationOnce(async () => {
+        now += 700;
+        throw new modelModule.AiDecideError(503, "Retry", true);
+      })
+      .mockImplementationOnce(async () => {
+        throw new modelModule.AiDecideError(502, "Malformed answer");
+      });
+    const { hooks, cleanup } = await setupPlugin(
+      [realModel("databricks", "a")],
+      () => [user("u1", "Test")],
+      { profiles: ["a", "b", "c"], routingTimeoutMs: 1000 },
+    );
+    try {
+      await assert.rejects(
+        hooks.get("experimental.model.resolve")!(resolveEvent() as never),
+        /Malformed answer/,
+      );
+      assert.deepEqual(
+        selectWithAiDecide.mock.calls.map(([input]) => input.timeoutMs),
+        [1000, 300],
+      );
+    } finally {
+      clock.mockRestore();
+      await cleanup?.();
+    }
+  });
+  it("keeps a sticky turn on the same canonical model after profile loss and isolates title retries", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectFirstCandidate();
+    const messages = [user("u1", "Hello")];
+    const { hooks, cleanup } = await setupPlugin(
+      ["p/a", "p/b", "q/a"].map((id) => realModel("databricks", id)),
+      () => messages,
+      { routingMode: "session" },
+    );
+    try {
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      messages.push(user("u2", "Plan cross-package changes"));
+      const next = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(next as never);
+      const title = { ...resolveEvent(), kind: "title" };
+      await hooks.get("experimental.model.resolve")!(title as never);
+      const retry = {
+        ...next,
+        error: { type: "provider.internal", status: 503, message: "Unavailable" },
+        decision: { retry: false },
+      };
+      await hooks.get("retry")!(retry as never);
+      assert.deepEqual(retry.decision, { retry: false });
+      await hooks.get("model.request")!(next as never);
+      await hooks.get("retry")!(retry as never);
+      assert.deepEqual(retry.decision, { retry: true, delay: 0 });
+      const fallback = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(fallback as never);
+      assert.equal(fallback.model.id, "q/a");
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+    } finally {
+      await cleanup?.();
+    }
+  });
 });
 
 async function setupPlugin(
@@ -1664,6 +2025,7 @@ async function setupPlugin(
   const context = {
     location,
     options,
+    event: { subscribe: () => [] },
     provider: {
       transform: async (transform: (editor: unknown) => void) => {
         transform(
@@ -1710,7 +2072,7 @@ async function setupPlugin(
   } as unknown as Plugin.Context;
   configure?.(context);
   const cleanup = await plugin.setup(context);
-  return { hooks, updates, synthetic, cleanup, modelUpdates, tools, commands };
+  return { hooks, updates, synthetic, cleanup, modelUpdates, tools, commands, storage };
 }
 
 function selectFirstCandidate() {
@@ -1783,6 +2145,25 @@ function discoveredEndpoint(
       average_price: {},
       rankings: [],
       benchmarks: [],
+      evidence: [
+        {
+          dataset: "artificial-analysis",
+          name: "intelligence_index",
+          score: 42,
+          usable: true,
+          metadata: {
+            capability_revision: 1,
+            capability_level:
+              id === "apex-model"
+                ? 3
+                : groups.includes("frontier")
+                  ? 2
+                  : groups.includes("advanced")
+                    ? 1
+                    : 0,
+          },
+        },
+      ],
       tiers: groups.map((tier) => ({
         tier,
         basis: "measured",

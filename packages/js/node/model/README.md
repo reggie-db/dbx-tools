@@ -210,7 +210,8 @@ budget, and makes one physical router call.
 
 The selector filters hard incompatibilities before building a family,
 catalog-group, and caller-route ladder. The catalog owns group definitions and
-membership. The objective ranks representatives using catalog quality profiles,
+membership. Fast ranks representatives by speed first, and Economy by cost first. The
+selector also considers catalog quality profiles,
 matching-domain rankings and task benchmarks, release/update dates, measured
 speed, and prices. Model version numbers do not substitute for quality evidence.
 Useful nondominated tradeoffs fill remaining slots after family/group coverage
@@ -246,8 +247,12 @@ the winning model. Availability alternatives follow the same model-first order.
 Without probabilities, the service's original choice is retained.
 
 For uncertain decisions, the selector compares the top two aggregate models and
-favors stronger catalog membership: Frontier before Advanced before other
-memberships. The rule applies when their probability gap is within
+prefers the higher measured public capability level. `modelCapabilityLevel`
+reads revision 1 of the catalog's scored intelligence evidence. A measured zero
+is distinct from unknown. Ties, missing or unusable measurements and older
+feeds leave the probability winner unchanged. Neither scoped group membership
+nor speed, price, reasoning effort or display order sets a capability level.
+The rule applies when the probability gap is within
 `probabilityMargin` or service confidence is below `confidenceThreshold`. It
 cannot introduce an unoffered model or leave the requested catalog group.
 `AiDecideUncertaintyPolicySchema` in `@dbx-tools/shared-model` owns defaults,

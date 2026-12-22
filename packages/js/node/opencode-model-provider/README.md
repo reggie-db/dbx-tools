@@ -28,6 +28,15 @@ active chat models must support tools, text input and output, and expose a
 with missing limits filled from an exact native OpenCode model match. Models
 without either source of limits remain unavailable for discovery.
 
+The provider classifies the union of ready, eligible models across profiles
+after applying `allowedModels` and resolving configured model overrides. Each
+canonical service counts once, even if several profiles can serve it. The
+catalog cannot add a route that discovery did not authorize. Fast and Economy
+are relative to this inventory. Capability selectors use the catalog's public
+measured levels: a model cannot become Frontier just because it is the only
+available model. Older feeds without level metadata retain their group filters
+but cannot establish a stronger model for an upgrade.
+
 Set `includeSelectors` when the AI Decide plugin is installed:
 
 ```json

@@ -6,6 +6,8 @@ import { createAuthClient } from "@dbx-tools/auth";
 import {
   AiDecideActivityTracker,
   AiDecideError,
+  modelCapabilityLevel,
+  retryAfterHeaderMs,
   selectWithAiDecide,
   type AiDecideCandidate,
   type AiDecideSelection,
@@ -18,11 +20,13 @@ import {
   liveDatabricksRoutingCatalog,
   registerAiDecideReady,
   selectorModels,
+  supportedDatabricksEndpoint,
   type CodeSelector,
   type LiveDatabricksRoutingCatalog,
 } from "@dbx-tools/opencode-model-provider/api";
 import type { AiDecideUncertaintyPolicy, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin, Provider } from "@opencode/plugin";
+import { z } from "zod";
 
 import { resolveOpenCodeAiDecideConfig } from "./config.ts";
 import { openCodeSessionRoutingMessages } from "./messages.ts";
@@ -34,6 +38,7 @@ import {
   hasOutputSince,
   isAvailabilityFailure,
   isAvailabilityStatus,
+  isTopLevelToolSchemaFailure,
   outputCheckpoint,
   reuseAffinity,
   routingTurn,
@@ -44,7 +49,6 @@ import {
   AI_DECIDE_UPGRADE_TOOL,
   CodeUpgradeInputSchema,
   CodeUpgradeSchema,
-  capabilityLadder,
   upgradeAllows,
   upgradeBoundaryReady,
   upgradeTarget,
@@ -53,12 +57,29 @@ import {
 const PROVIDER_ID = CODE_PROVIDER_ID;
 const AFFINITY_PREFIX = "affinity/";
 const UPGRADE_PREFIX = "upgrade/";
+const RecoverySchema = z
+  .object({
+    reason: z
+      .enum(["schema-incompatible", "exhausted"])
+      .describe("Why automatic recovery stopped."),
+    retries: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe("Native retries scheduled for this primary step."),
+    retryAt: z.number().optional().describe("Earliest safe retry as Unix milliseconds, if known."),
+  })
+  .strict()
+  .describe("Last exhausted OpenCode routing attempt, without request contents.");
 const MAX_COOLDOWN_WAITS = 1;
 const MAX_SAME_MODEL_WAITS = 2;
 type RegisteredModel = Awaited<ReturnType<Plugin.Context["model"]["list"]>>["data"][number];
 
-type ModelEligibility = Pick<RegisteredModel, "id" | "providerID" | "enabled" | "status"> & {
-  readonly capabilities: Pick<RegisteredModel["capabilities"], "tools">;
+type ModelEligibility = Pick<
+  RegisteredModel,
+  "id" | "providerID" | "enabled" | "status" | "limit"
+> & {
+  readonly capabilities: Pick<Model.Info["capabilities"], "tools" | "input" | "output">;
 };
 
 interface RoutingCandidate extends AiDecideCandidate {
@@ -72,10 +93,23 @@ interface RoutingDecision {
 
 interface PrimaryAttempt extends Pick<CodeAffinity, "selector" | "turn"> {
   readonly failed: Set<string>;
+  readonly incompatible: Set<string>;
+  readonly controller: AbortController;
+  readonly agent: string;
+  readonly step?: string;
+  readonly inputs: ReadonlySet<string>;
+  retries: number;
+  recoveryUntil?: number;
+  decisions: number;
+  pending?: Promise<RoutingDecision>;
+  resolver?: symbol;
+  route?: RoutingCandidate;
   decision?: RoutingDecision;
   model?: string;
   checkpoint?: ReturnType<typeof outputCheckpoint>;
-  waitingForCooldown?: boolean;
+  wait?: "pool" | "affinity";
+  synthetic?: boolean;
+  auxiliary?: string;
   cooldownWaits: number;
   sameModelWaits: number;
   upgrade?: CodeUpgrade;
@@ -111,18 +145,31 @@ const openCodeAiDecidePlugin = Plugin.define({
     let routerProfile = 0;
     const decide: DecisionSelector = async (input) => {
       const start = routerProfile;
+      const timeout = input.timeoutMs ?? config.routingTimeoutMs;
+      if (timeout <= 0) throw new DOMException("AI Decide deadline exhausted", "TimeoutError");
+      const deadline = Date.now() + timeout;
+      const signal = AbortSignal.any([input.signal!, AbortSignal.timeout(timeout)]);
+      const remaining = () => {
+        signal.throwIfAborted();
+        const ms = deadline - Date.now();
+        if (ms <= 0) throw new DOMException("AI Decide deadline exhausted", "TimeoutError");
+        return ms;
+      };
       for (let offset = 0; offset < routerClients.length; offset += 1) {
         const index = (start + offset) % routerClients.length;
         try {
-          const selection = await selectWithAiDecide({
-            ...input,
-            client: await routerClients[index]!(),
+          remaining();
+          const selection = await withinDeadline(signal, async () => {
+            const client = await routerClients[index]!();
+            return selectWithAiDecide({ ...input, client, signal, timeoutMs: remaining() });
           });
+          remaining();
           routerProfile = index;
           return selection;
         } catch (error) {
           const transient =
             (error instanceof AiDecideError &&
+              error.upstream &&
               (error.status === 408 || error.status === 429 || error.status >= 500)) ||
             (error instanceof DOMException && error.name === "TimeoutError");
           if (!transient || offset === routerClients.length - 1) throw error;
@@ -132,8 +179,13 @@ const openCodeAiDecidePlugin = Plugin.define({
     };
     const activity = new AiDecideActivityTracker();
     const registrations: Array<{ dispose(): Promise<void> }> = [];
-    const pending = new Map<string, Promise<RoutingDecision>>();
     const attempts = new Map<string, PrimaryAttempt>();
+    const resolving = new Map<string, symbol>();
+    const clearAttempt = (sessionID: string) => {
+      resolving.delete(sessionID);
+      attempts.get(sessionID)?.controller.abort();
+      attempts.delete(sessionID);
+    };
     const recoveryRequests = new WeakSet<Response>();
     let providerPackage: string | undefined;
     const upgradeQueue = new Map<string, Promise<void>>();
@@ -182,10 +234,17 @@ const openCodeAiDecidePlugin = Plugin.define({
           const current = models.find((model) => modelKey(model) === affinity.model);
           if (!current) throw new Error("The current routed model is no longer registered.");
           const endpoint = routingEndpoint(current, live?.models.get(current.id));
-          const target = upgradeTarget(routingLadder(live, models), endpoint);
-          if (!target) {
+          const target = nextLevel(
+            live,
+            models,
+            endpoint,
+            activity,
+            originatingAttempt,
+            providerPackage,
+          );
+          if (target === undefined) {
             throw new Error(
-              "This session already uses a model in the highest capability group; no higher group is available.",
+              "No stronger measured route is available: the current model is in the highest capability group or lacks comparable evidence.",
             );
           }
           const upgrade = CodeUpgradeSchema.parse({
@@ -194,20 +253,11 @@ const openCodeAiDecidePlugin = Plugin.define({
             source,
             reason: validatedReason,
             fromModel: endpoint.name,
-            minimumGroup: target,
+            minimumLevel: target,
             boundaryMessageID:
               messageID ?? messages.filter((message) => message.type === "assistant").at(-1)?.id,
             status: "pending",
           });
-          if (
-            !eligibleDatabricksModels(live, models).some((model) =>
-              upgradeAllows(upgrade, routingEndpoint(model, live?.models.get(model.id))),
-            )
-          ) {
-            throw new Error(
-              `No different model in the ${target} group is available for this upgrade.`,
-            );
-          }
           if (
             routingTurn(await ctx.session.context({ sessionID }), turn) !== turn ||
             attempts.get(sessionID) !== originatingAttempt
@@ -227,14 +277,16 @@ const openCodeAiDecidePlugin = Plugin.define({
     registrations.push(
       await ctx.session.hook("experimental.model.resolve", async (event) => {
         const live = liveDatabricksRoutingCatalog(ctx.location);
-        let selector =
+        const selector =
           event.model.providerID === PROVIDER_ID
             ? codeSelector(event.model.id, live?.definitions)
             : undefined;
         if (!selector) {
-          if (event.kind === "primary") attempts.delete(event.sessionID);
+          if (event.kind === "primary") clearAttempt(event.sessionID);
           return;
         }
+        const resolution = Symbol();
+        if (event.kind === "primary") resolving.set(event.sessionID, resolution);
         const messages = await ctx.session.context({ sessionID: event.sessionID });
         const affinity = await readAffinity(ctx, event.sessionID);
         const turn = routingTurn(messages, affinity?.turn);
@@ -242,6 +294,9 @@ const openCodeAiDecidePlugin = Plugin.define({
         const storedUpgrade = CodeUpgradeSchema.safeParse(
           await ctx.storage.get(`${UPGRADE_PREFIX}${event.sessionID}`),
         );
+        if (event.kind === "primary" && resolving.get(event.sessionID) !== resolution) {
+          throw new DOMException("Superseded model resolution", "AbortError");
+        }
         // Compaction resolution still exposes the completed requesting step. Retain
         // that evidence before OpenCode replaces it with a checkpoint.
         if (
@@ -273,39 +328,102 @@ const openCodeAiDecidePlugin = Plugin.define({
             upgradeBoundaryReady(storedUpgrade.data, messages))
             ? storedUpgrade.data
             : previousUpgrade;
-        if (upgrade) selector = { ...selector, objective: "automatic" };
+
         const allowedModels = (models: readonly RegisteredModel[]) =>
           upgrade
             ? models.filter((model) =>
                 upgradeAllows(upgrade, routingEndpoint(model, live?.models.get(model.id))),
               )
             : [...models];
-        const eligible = allowedModels(
-          eligibleDatabricksModels(live, allModels, selector.objective),
+        const inputs = new Set(
+          messages.flatMap((message) =>
+            message.type === "user"
+              ? (message.files ?? [])
+                  .map((file) =>
+                    file.mime === "application/pdf" ? "pdf" : file.mime.split("/")[0]!,
+                  )
+                  .filter((kind) => ["image", "audio", "video", "pdf"].includes(kind))
+              : [],
+          ),
+        );
+        let eligible = allowedModels(
+          eligibleDatabricksModels(live, allModels, selector.objective, inputs),
         );
         if (event.kind !== "primary") {
-          const auxiliary = eligible.find((model) => activity.retryAfterMs(modelKey(model)) === 0);
+          const healthy = eligible.filter((model) => activity.retryAfterMs(modelKey(model)) === 0);
+          const auxiliary =
+            (event.kind === "compaction" &&
+              healthy.find((model) => modelKey(model) === affinity?.model)) ||
+            healthy[0];
           if (!auxiliary) {
             throw new Error(`No eligible Databricks model is available for ${event.kind}.`);
           }
+          const primary = attempts.get(event.sessionID);
+          if (primary && primary.agent === event.agent) primary.auxiliary = modelKey(auxiliary);
           event.model = modelRef(event.model, auxiliary.providerID, auxiliary.id);
           return;
         }
+        if (resolving.get(event.sessionID) !== resolution) {
+          throw new DOMException("Superseded model resolution", "AbortError");
+        }
+        resolving.delete(event.sessionID);
         let attempt = attempts.get(event.sessionID);
-        if (attempt?.turn !== turn || attempt.selector !== selector.id) {
+        const step = messages
+          .filter(
+            (message) =>
+              (message.type === "assistant" &&
+                !message.error &&
+                (message.finish === "tool-calls" || message.finish === "stop")) ||
+              (message.type === "compaction" && message.status === "completed"),
+          )
+          .at(-1)?.id;
+        if (
+          attempt?.turn !== turn ||
+          attempt.selector !== selector.id ||
+          attempt.step !== step ||
+          attempt.agent !== event.agent
+        ) {
+          clearAttempt(event.sessionID);
           attempt = {
             selector: selector.id,
             turn,
             failed: new Set(),
+            incompatible: new Set(),
+            controller: new AbortController(),
+            agent: event.agent,
+            step,
+            inputs,
+            retries: 0,
+            decisions: 0,
             cooldownWaits: 0,
             sameModelWaits: 0,
           };
           attempts.set(event.sessionID, attempt);
         }
+        attempt.resolver = resolution;
+        const signal = attempt.controller.signal;
+        const ensureCurrent = async () => {
+          const latest = await ctx.session.context({ sessionID: event.sessionID });
+          signal.throwIfAborted();
+          if (attempt.resolver !== resolution || routingTurn(latest, turn) !== turn) {
+            throw new DOMException("Superseded model decision", "AbortError");
+          }
+        };
+        const compatible = (model: RegisteredModel) =>
+          !attempt.incompatible.has(schemaKey(model, providerPackage));
+        eligible = eligible.filter(compatible);
         attempt.upgrade = upgrade;
-        if (attempt.waitingForCooldown) {
-          attempt.waitingForCooldown = false;
+        attempt.auxiliary = undefined;
+        attempt.synthetic = false;
+        if (attempt.recoveryUntil !== undefined && Date.now() > attempt.recoveryUntil) {
+          clearAttempt(event.sessionID);
+          throw new Error("OpenCode retry deadline expired before resolution.");
+        }
+        if (attempt.wait) {
+          const wait = attempt.wait;
+          attempt.wait = undefined;
           for (const model of eligible) {
+            if (wait === "affinity" && modelKey(model) !== attempt.model) continue;
             if (activity.retryAfterMs(modelKey(model)) === 0) {
               attempt.failed.delete(modelKey(model));
             }
@@ -317,7 +435,7 @@ const openCodeAiDecidePlugin = Plugin.define({
         );
         if (real.length === 0) {
           if (eligible.length === 0) {
-            attempts.delete(event.sessionID);
+            clearAttempt(event.sessionID);
             throw new Error(
               `No compatible Databricks models are available for the ${selector.name} selector. Check workspace model access and selector requirements.`,
             );
@@ -335,7 +453,7 @@ const openCodeAiDecidePlugin = Plugin.define({
           }
           attempt.model = modelKey(recovering);
           attempt.checkpoint = outputCheckpoint(messages);
-          attempt.waitingForCooldown = true;
+          attempt.synthetic = true;
           event.model = modelRef(event.model, recovering.providerID, recovering.id);
           return;
         }
@@ -358,7 +476,21 @@ const openCodeAiDecidePlugin = Plugin.define({
             reusableModel.variants.some(({ id }) => id === reusable.reasoningEffort))
         ) {
           attempt.model = reusable.model;
+          attempt.route = reusableCandidate;
+          if (!attempt.decision && reusable.observation) {
+            attempt.decisions = 1;
+            attempt.decision = {
+              candidates: [reusableCandidate],
+              selection: {
+                endpoint: reusableCandidate.endpoint,
+                route: reusableCandidate.route,
+                reasoningEffort: reusable.reasoningEffort,
+                observation: reusable.observation,
+              },
+            };
+          }
           if (reusable.turn !== turn) {
+            await ensureCurrent();
             await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, { ...reusable, turn });
           }
           const target = parseModelKey(reusable.model);
@@ -370,17 +502,17 @@ const openCodeAiDecidePlugin = Plugin.define({
           );
           return;
         }
-        const key = `${event.sessionID}/${selector.id}/${config.routingMode === "session" ? "session" : turn}${upgrade ? "/upgrade" : ""}`;
         const guidance = [
           ...real,
-          ...eligibleDatabricksModels(live, allModels).filter(
+          ...eligibleDatabricksModels(live, allModels, "automatic", inputs).filter(
             (model) =>
+              compatible(model) &&
               !real.some((selected) => modelKey(selected) === modelKey(model)) &&
               !eligible.some((selected) => modelKey(selected) === modelKey(model)),
           ),
         ];
         const candidates = routingCandidates(guidance, live?.models, activity, providerPackage);
-        let task = pending.get(key);
+        let task = attempt.pending;
         try {
           let resolvedPool = real;
           let resolvedLive = live;
@@ -397,14 +529,19 @@ const openCodeAiDecidePlugin = Plugin.define({
             : undefined;
           if (!selected) {
             if (!task) {
+              if (attempt.decisions >= 2) {
+                throw new Error("AI Decide recovery selection budget exhausted.");
+              }
+              attempt.decisions++;
               task = selectDecision(
                 decide,
+                signal,
                 selector,
                 messages,
                 affinity,
                 candidates,
                 live,
-                config.routingTimeoutMs,
+                Math.min(config.routingTimeoutMs, (attempt.recoveryUntil ?? Infinity) - Date.now()),
                 config.maxCandidates,
                 ctx.location.directory,
                 {
@@ -413,23 +550,17 @@ const openCodeAiDecidePlugin = Plugin.define({
                 },
                 upgrade,
               );
-              pending.set(key, task);
+              attempt.pending = task;
             }
             attempt.decision = await task;
+            signal.throwIfAborted();
             // Discovery and cooldowns can change while the router is running.
             const freshLive = liveDatabricksRoutingCatalog(ctx.location);
             const freshRegistry = (await ctx.model.list()).data;
-            const freshEligible = eligibleDatabricksModels(
-              freshLive,
-              freshRegistry,
-              selector.objective,
-            ).filter(
-              (model) =>
-                !upgrade ||
-                upgradeAllows(upgrade, routingEndpoint(model, freshLive?.models.get(model.id))),
-            );
+            const freshEligible = attemptModels(freshLive, freshRegistry, attempt, providerPackage);
             const fresh = freshEligible.filter(
               (model) =>
+                compatible(model) &&
                 !attempt.failed.has(modelKey(model)) &&
                 activity.retryAfterMs(modelKey(model)) === 0,
             );
@@ -437,18 +568,7 @@ const openCodeAiDecidePlugin = Plugin.define({
             resolvedLive = freshLive;
             selected = resolveDecision(
               attempt.decision,
-              routingCandidates(
-                [
-                  ...fresh,
-                  ...eligibleDatabricksModels(freshLive, freshRegistry).filter(
-                    (model) =>
-                      !freshEligible.some((selected) => modelKey(selected) === modelKey(model)),
-                  ),
-                ],
-                freshLive?.models,
-                activity,
-                providerPackage,
-              ),
+              routingCandidates(fresh, freshLive?.models, activity, providerPackage),
               selector,
               turn,
               affinity,
@@ -470,20 +590,16 @@ const openCodeAiDecidePlugin = Plugin.define({
           if (!resolved) {
             throw new Error("AI Decide selected a model outside the current OpenCode registry.");
           }
+          await ensureCurrent();
           if (upgrade) {
             const resolvedEndpoint = routingEndpoint(
               resolved,
               resolvedLive?.models.get(resolved.id),
             );
-            // Hold the strongest group the chosen model belongs to as the new floor.
-            const ladder = routingLadder(resolvedLive, (await ctx.model.list()).data);
-            const strongest = ladder.find((group) =>
-              resolvedEndpoint.catalog?.tiers?.some(({ tier }) => tier === group),
-            );
             const appliedUpgrade: CodeUpgrade = {
               ...upgrade,
               status: "applied",
-              minimumGroup: strongest ?? upgrade.minimumGroup,
+              minimumLevel: modelCapabilityLevel(resolvedEndpoint)!,
             };
             attempt.upgrade = appliedUpgrade;
             selected = { ...selected, upgrade: appliedUpgrade };
@@ -493,7 +609,14 @@ const openCodeAiDecidePlugin = Plugin.define({
               await ctx.storage.set(`${UPGRADE_PREFIX}${event.sessionID}`, appliedUpgrade);
             }
           }
+          if (upgrade) await ensureCurrent();
           attempt.model = selected.model;
+          attempt.route = routingCandidates(
+            [resolved],
+            resolvedLive?.models,
+            activity,
+            providerPackage,
+          )[0];
           await ctx.storage.set(`${AFFINITY_PREFIX}${event.sessionID}`, {
             selector: selected.selector,
             turn: selected.turn,
@@ -509,15 +632,40 @@ const openCodeAiDecidePlugin = Plugin.define({
             target.id,
             selected.reasoningEffort,
           );
+          await ensureCurrent();
           await publishSelectionMetadata(ctx, event.sessionID, selector, selected, resolved);
         } finally {
-          if (pending.get(key) === task) pending.delete(key);
+          if (attempt.pending === task) attempt.pending = undefined;
         }
       }),
     );
     registrations.push(
       await ctx.session.hook("model.request", async (event) => {
         const live = liveDatabricksRoutingCatalog(ctx.location);
+        const attempt = attempts.get(event.sessionID);
+        if (attempt && event.kind === "primary" && attempt.model === modelKey(event.model)) {
+          attempt.auxiliary = undefined;
+          const model = attemptModels(
+            live,
+            (await ctx.model.list()).data,
+            attempt,
+            providerPackage,
+          ).find((item) => modelKey(item) === attempt.model);
+          attempt.controller.signal.throwIfAborted();
+          if (attempt.recoveryUntil !== undefined && Date.now() > attempt.recoveryUntil) {
+            clearAttempt(event.sessionID);
+            throw new Error("OpenCode retry deadline expired before dispatch.");
+          }
+          if (
+            !model ||
+            (attempt.route &&
+              !attempt.synthetic &&
+              routingCandidates([model], live?.models, activity, providerPackage)[0]?.route.id !==
+                attempt.route.route.id)
+          ) {
+            throw new Error("Resolved Databricks route is no longer compatible.");
+          }
+        }
         if (
           event.model.providerID === PROVIDER_ID &&
           codeSelector(event.model.id, live?.definitions)
@@ -531,27 +679,24 @@ const openCodeAiDecidePlugin = Plugin.define({
         const attempt = attempts.get(event.sessionID);
         if (
           event.kind !== "primary" ||
-          !attempt?.waitingForCooldown ||
+          !attempt ||
+          (!attempt.synthetic && activity.retryAfterMs(modelKey(event.model)) === 0) ||
           attempt.model !== modelKey(event.model)
         ) {
           return;
         }
         const live = liveDatabricksRoutingCatalog(ctx.location);
-        const selector = codeSelector(attempt.selector, live?.definitions);
-        const eligible = selector
-          ? eligibleDatabricksModels(
-              live,
-              (await ctx.model.list()).data,
-              attempt.upgrade ? "automatic" : selector.objective,
-            ).filter(
-              (model) =>
-                !attempt.upgrade ||
-                upgradeAllows(attempt.upgrade, routingEndpoint(model, live?.models.get(model.id))),
-            )
-          : [];
+        const eligible = attemptModels(
+          live,
+          (await ctx.model.list()).data,
+          attempt,
+          providerPackage,
+        );
+        attempt.controller.signal.throwIfAborted();
         const cooldowns = eligible
           .map((model) => activity.retryAfterMs(modelKey(model)))
           .filter((ms) => ms > 0);
+        attempt.synthetic = true;
         const seconds = Math.max(1, Math.ceil(Math.min(...cooldowns) / 1000));
         // Never send a cooling route. The retry hook schedules the earliest recovery.
         const response = new Response(
@@ -585,7 +730,14 @@ const openCodeAiDecidePlugin = Plugin.define({
         const key = modelKey(event.model);
         activity.record(key, event.response.status);
         if (isAvailabilityStatus(event.response.status)) {
-          activity.markUnavailable(key, config.failureCooldownMs);
+          // Honor an explicit header immediately, even if the native retry error omits it.
+          // Let retry classify primary errors before applying the default cooldown.
+          const hint = retryAfterHeaderMs(event.response.headers.get("retry-after"));
+          if (hint) {
+            activity.markUnavailable(key, hint);
+          } else if (event.kind !== "primary" || attempts.get(event.sessionID)?.model !== key) {
+            activity.markUnavailable(key, config.failureCooldownMs);
+          }
         }
       }),
     );
@@ -595,53 +747,75 @@ const openCodeAiDecidePlugin = Plugin.define({
         const live = liveDatabricksRoutingCatalog(ctx.location);
         if (
           !attempt ||
+          attempt.agent !== event.agent ||
           !isRealDatabricksRef(event.model, live?.definitions) ||
-          attempt.model !== modelKey(event.model) ||
-          !isAvailabilityFailure(event.error)
+          attempt.model !== modelKey(event.model)
         ) {
           return;
         }
+        if (attempt.auxiliary === attempt.model) return;
+        const incompatible = isTopLevelToolSchemaFailure(event.error);
+        if (!incompatible && !isAvailabilityFailure(event.error)) {
+          if (event.error.type === "aborted") clearAttempt(event.sessionID);
+          return;
+        }
+        attempt.recoveryUntil ??= Date.now() + config.retryBudgetMs;
+        const schedule = (delay: number) => {
+          if (
+            config.retryBudgetMs === 0 ||
+            attempt.retries >= config.maxRetries ||
+            event.attempt > config.maxRetries ||
+            Date.now() + delay > attempt.recoveryUntil!
+          ) {
+            return false;
+          }
+          attempt.retries++;
+          event.decision = { retry: true, delay };
+          return true;
+        };
         const messages = await ctx.session.context({ sessionID: event.sessionID });
         if (
+          attempts.get(event.sessionID) !== attempt ||
           routingTurn(messages, attempt.turn) !== attempt.turn ||
           hasOutputSince(messages, attempt.checkpoint)
         ) {
           event.decision = { retry: false };
-          attempts.delete(event.sessionID);
+          if (attempts.get(event.sessionID) === attempt) clearAttempt(event.sessionID);
           return;
         }
-        const hintMs = event.error.retryAfterMs;
+        const hintMs = Math.max(
+          event.error.retryAfterMs ?? 0,
+          activity.retryAfterMs(attempt.model),
+        );
+        if (incompatible && attempt.route) {
+          attempt.incompatible.add(schemaKey(attempt.route.models[0]!, providerPackage));
+        }
         if (
-          !attempt.waitingForCooldown &&
-          hintMs !== undefined &&
+          !incompatible &&
+          !attempt.synthetic &&
           hintMs > 0 &&
           hintMs <= config.retryWaitMs &&
-          attempt.sameModelWaits < MAX_SAME_MODEL_WAITS
+          attempt.sameModelWaits < MAX_SAME_MODEL_WAITS &&
+          schedule(hintMs)
         ) {
           // Keep the prompt cache: briefly wait out a short upstream limit on the same route.
-          activity.markUnavailable(attempt.model, hintMs, { replace: true });
+          activity.markUnavailable(attempt.model, hintMs);
           attempt.sameModelWaits += 1;
-          attempt.waitingForCooldown = true;
-          event.decision = { retry: true, delay: hintMs };
+          attempt.wait = "affinity";
           return;
         }
-        if (!attempt.waitingForCooldown) {
-          activity.markUnavailable(attempt.model, Math.max(config.failureCooldownMs, hintMs ?? 0));
+        if (!incompatible && !attempt.synthetic) {
+          activity.markUnavailable(attempt.model, Math.max(config.failureCooldownMs, hintMs));
           attempt.failed.add(attempt.model);
         }
-        const selector = codeSelector(attempt.selector, live?.definitions);
-        const eligible = selector
-          ? eligibleDatabricksModels(
-              live,
-              (await ctx.model.list()).data,
-              attempt.upgrade ? "automatic" : selector.objective,
-            ).filter(
-              (model) =>
-                !attempt.upgrade ||
-                upgradeAllows(attempt.upgrade, routingEndpoint(model, live?.models.get(model.id))),
-            )
-          : [];
-        if (attempt.waitingForCooldown) {
+        const eligible = attemptModels(
+          live,
+          (await ctx.model.list()).data,
+          attempt,
+          providerPackage,
+        );
+        attempt.controller.signal.throwIfAborted();
+        if (attempt.synthetic) {
           for (const model of eligible) {
             if (activity.retryAfterMs(modelKey(model)) === 0) {
               attempt.failed.delete(modelKey(model));
@@ -652,41 +826,69 @@ const openCodeAiDecidePlugin = Plugin.define({
           (model) =>
             !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
         );
-        if (remaining) {
-          attempt.waitingForCooldown = false;
-          event.decision = { retry: true, delay: 0 };
+        if (remaining && schedule(0)) {
+          attempt.wait = undefined;
           return;
         }
         const cooldowns = eligible
           .map((model) => activity.retryAfterMs(modelKey(model)))
           .filter((ms) => ms > 0);
-        if (cooldowns.length > 0 && attempt.cooldownWaits < MAX_COOLDOWN_WAITS) {
-          attempt.waitingForCooldown = true;
+        if (
+          !remaining &&
+          !incompatible &&
+          cooldowns.length > 0 &&
+          attempt.cooldownWaits < MAX_COOLDOWN_WAITS &&
+          schedule(Math.min(...cooldowns))
+        ) {
+          attempt.wait = "pool";
           attempt.cooldownWaits += 1;
-          event.decision = { retry: true, delay: Math.min(...cooldowns) };
           return;
         }
         event.decision = { retry: false };
-        attempts.delete(event.sessionID);
+        clearAttempt(event.sessionID);
+        await ctx.session
+          .update({
+            sessionID: event.sessionID,
+            metadata: {
+              "dbx-tools.ai-decide.recovery": RecoverySchema.parse({
+                reason: incompatible ? "schema-incompatible" : "exhausted",
+                retries: attempt.retries,
+                ...(cooldowns.length && !remaining
+                  ? { retryAt: Date.now() + Math.min(...cooldowns) }
+                  : {}),
+              }),
+            },
+          })
+          .catch(() => undefined);
       }),
     );
     registrations.push(
       await ctx.session.hook("experimental.idle", async (event) => {
-        attempts.delete(event.sessionID);
+        clearAttempt(event.sessionID);
       }),
     );
     registrations.push(
       await ctx.session.hook("context", async (event) => {
-        // Offer the tool only while a higher group exists above the model serving this turn.
+        // The same selector, effective floor and live availability govern offer and execution.
         const live = liveDatabricksRoutingCatalog(ctx.location);
         const models = (await ctx.model.list()).data;
         const current = models.find((model) => modelKey(model) === modelKey(event.model));
+        const attempt = attempts.get(event.sessionID);
+        const reservation = CodeUpgradeSchema.safeParse(
+          await ctx.storage.get(`${UPGRADE_PREFIX}${event.sessionID}`),
+        );
         const offered =
-          attempts.has(event.sessionID) &&
+          attempt !== undefined &&
+          attempt.model === modelKey(event.model) &&
+          (!reservation.success || reservation.data.turn !== attempt.turn) &&
           current !== undefined &&
-          upgradeTarget(
-            routingLadder(live, models),
+          nextLevel(
+            live,
+            models,
             routingEndpoint(current, live?.models.get(current.id)),
+            activity,
+            attempt,
+            providerPackage,
           ) !== undefined;
         if (!offered) delete event.tools[AI_DECIDE_UPGRADE_TOOL];
       }),
@@ -694,7 +896,7 @@ const openCodeAiDecidePlugin = Plugin.define({
         editor.add({
           name: AI_DECIDE_UPGRADE_TOOL,
           description:
-            "Request a stronger model when investigation reveals work beyond the current model's capability, especially substantive planning, unresolved reasoning failures, or cross-package changes. Session routing is sticky: use this tool to escalate instead of waiting for automatic reselection. Moves to the next higher capability group; never down, and unavailable once the session is in the highest group. Applies once per turn at the next safe step without replaying partial output, and persists for later turns in session mode.",
+            "Request a stronger model when investigation reveals work beyond the current model's capability, especially substantive planning, unresolved reasoning failures, or cross-package changes. Session routing is sticky: use this tool to escalate instead of waiting for automatic reselection. Requires a different eligible model with a strictly higher measured capability level. Applies once per turn at the next safe step without replaying partial output, and persists for later turns in session mode.",
           input: CodeUpgradeInputSchema,
           options: { codemode: false },
           execute: async ({ reason }, context) => {
@@ -710,7 +912,7 @@ const openCodeAiDecidePlugin = Plugin.define({
         editor.add({
           name: AI_DECIDE_UPGRADE_COMMAND,
           description:
-            "Upgrade the active AI Decide turn to a different model in the next higher capability group at the next safe step.",
+            "Upgrade the active AI Decide turn to a different model in the next higher measured capability tier at the next safe step.",
           execute: async ({ sessionID, prompt }) => {
             await requestUpgrade(
               sessionID,
@@ -721,6 +923,15 @@ const openCodeAiDecidePlugin = Plugin.define({
         });
       }),
     );
+    const events = new AbortController();
+    const watchInterruptions = async () => {
+      for await (const event of ctx.event.subscribe({
+        types: ["session.execution.interrupted", "session.deleted"],
+        signal: events.signal,
+      })) {
+        clearAttempt(event.data.sessionID);
+      }
+    };
     const readiness = registerAiDecideReady(ctx.location);
     try {
       registrations.push(
@@ -751,8 +962,13 @@ const openCodeAiDecidePlugin = Plugin.define({
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
       throw error;
     }
+    void watchInterruptions().catch(() => {
+      /* The host closes event streams at shutdown. */
+    });
     return async () => {
-      attempts.clear();
+      events.abort();
+      resolving.clear();
+      for (const id of attempts.keys()) clearAttempt(id);
       readiness.dispose();
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
     };
@@ -767,6 +983,7 @@ type DecisionSelector = (
 
 async function selectDecision(
   decide: DecisionSelector,
+  signal: AbortSignal,
   selector: CodeSelector,
   messages: Parameters<typeof openCodeSessionRoutingMessages>[0],
   affinity: CodeAffinity | undefined,
@@ -790,6 +1007,7 @@ async function selectDecision(
       (!upgrade || upgradeAllows(upgrade, endpoint)),
   );
   const selection = await decide({
+    signal,
     context: {
       routingMessages: openCodeSessionRoutingMessages(messages),
       referencedData: await openCodeReferencedTaskData(messages, directory),
@@ -835,7 +1053,12 @@ function routingCandidates(
     const driver = model.package ?? providerPackage ?? model.providerID;
     const transport = model.settings?.transport;
     const configurationId = createHash("sha256")
-      .update(JSON.stringify({ endpoint, configuration: routingConfiguration(model) }))
+      .update(
+        JSON.stringify({
+          endpoint: routeFacts(endpoint),
+          configuration: routingConfiguration(model),
+        }),
+      )
       .digest("hex");
     const routeTransport = typeof transport === "string" ? `${driver}:${transport}` : driver;
     const route = {
@@ -847,8 +1070,7 @@ function routingCandidates(
       (candidate) =>
         candidate.endpoint.name === endpoint.name &&
         candidate.route.id === route.id &&
-        equivalentConfiguration(candidate.models[0]!, model) &&
-        isDeepStrictEqual(candidate.endpoint, endpoint),
+        equivalentConfiguration(candidate.models[0]!, model),
     );
     if (existing) {
       candidates[candidates.indexOf(existing)] = {
@@ -892,7 +1114,7 @@ function compatibleChoiceConfiguration(
 ): boolean {
   const configuration = (value: RoutingCandidate) => {
     const { variants, ...base } = routingConfiguration(value.models[0]!);
-    const { reasoningEfforts: _efforts, ...endpoint } = value.endpoint;
+    const endpoint = routeFacts(value.endpoint);
     return {
       ...base,
       endpoint,
@@ -1029,7 +1251,11 @@ function isRealDatabricksModel(
     isRealDatabricksRef(model, definitions) &&
     model.enabled &&
     model.status === "active" &&
-    model.capabilities.tools
+    model.capabilities.tools &&
+    model.capabilities.input.includes("text") &&
+    model.capabilities.output.includes("text") &&
+    model.limit.context > 0 &&
+    model.limit.output > 0
   );
 }
 
@@ -1037,28 +1263,86 @@ function eligibleDatabricksModels<T extends ModelEligibility>(
   live: LiveDatabricksRoutingCatalog | undefined,
   models: readonly T[],
   objective: CodeSelector["objective"] = "automatic",
+  inputs?: ReadonlySet<string>,
 ): T[] {
-  return models.filter(
+  return models.filter((model) => {
+    if (!isRealDatabricksModel(model, live?.definitions)) return false;
+    const endpoint = live?.models.get(model.id);
+    if (live && (!endpoint || !supportedDatabricksEndpoint(endpoint))) return false;
+    for (const kind of inputs ?? []) {
+      if (
+        !model.capabilities.input.some((input) => input === kind) ||
+        (endpoint && !endpoint.catalog?.modalities.input.some((input) => input === kind))
+      ) {
+        return false;
+      }
+    }
+    return (
+      objective === "automatic" || endpoint?.catalog?.tiers?.some(({ tier }) => tier === objective)
+    );
+  });
+}
+
+function attemptModels(
+  live: LiveDatabricksRoutingCatalog | undefined,
+  models: readonly RegisteredModel[],
+  attempt: PrimaryAttempt,
+  providerPackage: string | undefined,
+) {
+  const selector = codeSelector(attempt.selector, live?.definitions);
+  if (!selector) return [];
+  return eligibleDatabricksModels(live, models, selector.objective, attempt.inputs).filter(
     (model) =>
-      isRealDatabricksModel(model, live?.definitions) &&
-      (live === undefined ||
-        (live.models.has(model.id) &&
-          (objective === "automatic" ||
-            live.models.get(model.id)?.catalog?.tiers?.some(({ tier }) => tier === objective)))),
+      !attempt.incompatible.has(schemaKey(model, providerPackage)) &&
+      (!attempt.upgrade ||
+        upgradeAllows(attempt.upgrade, routingEndpoint(model, live?.models.get(model.id)))),
   );
 }
 
-/** Capability groups, strongest first, over the live catalog and eligible registered models. */
-function routingLadder(
+function nextLevel(
   live: LiveDatabricksRoutingCatalog | undefined,
   models: readonly RegisteredModel[],
-): string[] {
-  return capabilityLadder(
-    live?.definitions ?? [],
-    eligibleDatabricksModels(live, models).map((model) =>
-      routingEndpoint(model, live?.models.get(model.id)),
-    ),
-  );
+  current: ServingEndpointSummary,
+  activity: AiDecideActivityTracker,
+  attempt: PrimaryAttempt,
+  providerPackage: string | undefined,
+) {
+  const eligible = attemptModels(live, models, attempt, providerPackage)
+    .filter((model) => activity.retryAfterMs(modelKey(model)) === 0)
+    .map((model) => routingEndpoint(model, live?.models.get(model.id)));
+  return upgradeTarget(eligible, current);
+}
+
+function routeFacts(endpoint: ServingEndpointSummary) {
+  return {
+    name: endpoint.name,
+    task: endpoint.task,
+    structured: endpoint.supportsStructuredOutput,
+    capabilities: endpoint.catalog?.capabilities,
+    limits: endpoint.catalog?.limits,
+    modalities: endpoint.catalog?.modalities,
+  };
+}
+
+function schemaKey(model: RegisteredModel, providerPackage: string | undefined) {
+  return JSON.stringify([
+    model.modelID ?? model.id,
+    model.package ?? providerPackage ?? model.providerID,
+    model.settings?.transport,
+  ]);
+}
+
+/** Include lazy authentication even when its implementation cannot accept cancellation. */
+async function withinDeadline<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  const cancelled = Promise.withResolvers<never>();
+  const abort = () => cancelled.reject(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    return await Promise.race([run(), cancelled.promise]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
 }
 
 function routingEndpoint(

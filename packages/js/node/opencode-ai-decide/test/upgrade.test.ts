@@ -4,8 +4,6 @@ import { describe, it } from "node:test";
 import type { OpenCodeStoredMessage } from "../src/messages.ts";
 import {
   CodeUpgradeSchema,
-  capabilityLadder,
-  capabilityLevel,
   upgradeAllows,
   upgradeBoundaryReady,
   upgradeTarget,
@@ -17,7 +15,7 @@ const upgrade = CodeUpgradeSchema.parse({
   selector: "auto",
   source: "tool",
   fromModel: "model-a",
-  minimumGroup: "advanced",
+  minimumLevel: 1,
   boundaryMessageID: "a1",
   status: "pending",
 });
@@ -83,42 +81,42 @@ describe("safe model upgrade boundaries", () => {
   });
 });
 
-describe("capability ladder", () => {
-  const endpoint = (name: string, groups: string[]) =>
+describe("measured capability", () => {
+  const endpoint = (name: string, level?: number, usable = true) =>
     ({
       name,
       catalog: {
-        tiers: groups.map((tier) => ({ tier, reason: "test", evidence: [] })),
+        tiers: [
+          { tier: "frontier", basis: "fallback" },
+          { tier: "fast", basis: "stale" },
+          { tier: "economy", basis: "measured" },
+        ],
+        evidence: [
+          {
+            dataset: "artificial-analysis",
+            name: "intelligence_index",
+            score: 50,
+            usable,
+            metadata: { capability_revision: 1, capability_level: level },
+          },
+        ],
       },
     }) as unknown as import("@dbx-tools/shared-model").ServingEndpointSummary;
 
-  it("stops where cumulative capability membership ends and accommodates a new top group", () => {
-    const definitions = (["apex", "frontier", "advanced", "fast", "economy"] as const).map(
-      (id) => ({
-        id: id as import("@dbx-tools/dbx-model-catalog/browser").TierDefinition["id"],
-        kind: "objective" as const,
-        description: id,
-        rule: id,
-      }),
-    );
-    const apex = endpoint("apex", ["apex", "frontier", "advanced"]);
-    const frontier = endpoint("frontier", ["frontier", "advanced"]);
-    const advanced = endpoint("advanced", ["advanced", "fast"]);
-    const economy = endpoint("economy", ["economy", "fast"]);
-    const ladder = capabilityLadder(definitions, [apex, frontier, advanced, economy]);
-    assert.deepEqual(ladder, ["apex", "frontier", "advanced"]);
-    assert.equal(capabilityLevel(ladder, economy), 0);
-    assert.equal(upgradeTarget(ladder, economy), "advanced");
-    assert.equal(upgradeTarget(ladder, advanced), "frontier");
-    assert.equal(upgradeTarget(ladder, frontier), "apex");
-    assert.equal(upgradeTarget(ladder, apex), undefined);
-    assert.equal(
-      upgradeAllows({ ...upgrade, fromModel: "frontier", minimumGroup: "apex" }, apex),
-      true,
-    );
-    assert.equal(
-      upgradeAllows({ ...upgrade, fromModel: "frontier", minimumGroup: "apex" }, frontier),
-      false,
-    );
+  it("ignores membership, unknowns, ties and duplicate services; floors survive sparse inventories", () => {
+    const base = endpoint("base", 0),
+      tied = endpoint("tied", 0),
+      top = endpoint("top", 3),
+      unknown = endpoint("unknown"),
+      stale = endpoint("expired", 4, false);
+    const pool = [unknown, top, stale, tied, base, endpoint("base", 1)];
+    assert.equal(upgradeTarget(pool, base), 3);
+    assert.equal(upgradeTarget(pool.reverse(), base), 3);
+    assert.equal(upgradeTarget(pool, unknown), undefined);
+    assert.equal(upgradeTarget(pool, top), undefined);
+    assert.equal(upgradeAllows(upgrade, unknown), false);
+    assert.equal(upgradeAllows(upgrade, stale), false);
+    assert.equal(upgradeAllows(upgrade, top), true);
+    assert.equal(upgradeAllows({ ...upgrade, minimumLevel: 3 }, endpoint("other", 2)), false);
   });
 });

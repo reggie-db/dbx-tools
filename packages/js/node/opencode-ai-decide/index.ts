@@ -16,7 +16,7 @@ export type { AiDecideRoutingMode, OpenCodeAiDecideConfig } from "./src/config.t
 export { openCodeRoutingMessages, openCodeSessionRoutingMessages } from "./src/messages.ts";
 export type { OpenCodeStoredMessage } from "./src/messages.ts";
 export { openCodeReferencedTaskData } from "./src/references.ts";
-export { CodeAffinitySchema, CODE_SELECTION_METADATA_KEY, CodeSelectionSchema, reuseAffinity, routingTurn, outputCheckpoint, hasOutputSince, isAvailabilityFailure, isAvailabilityStatus } from "./src/routing.ts";
+export { CodeAffinitySchema, CODE_SELECTION_METADATA_KEY, CodeSelectionSchema, reuseAffinity, routingTurn, outputCheckpoint, hasOutputSince, isAvailabilityFailure, isTopLevelToolSchemaFailure, isAvailabilityStatus } from "./src/routing.ts";
 export type { CodeAffinity, CodeSelection } from "./src/routing.ts";
-export { AI_DECIDE_UPGRADE_TOOL, AI_DECIDE_UPGRADE_COMMAND, CodeUpgradeInputSchema, CodeUpgradeSchema, upgradeBoundaryReady, capabilityLadder, capabilityLevel, upgradeTarget, upgradeAllows } from "./src/upgrade.ts";
+export { AI_DECIDE_UPGRADE_TOOL, AI_DECIDE_UPGRADE_COMMAND, CodeUpgradeInputSchema, CodeUpgradeSchema, upgradeBoundaryReady, upgradeTarget, upgradeAllows } from "./src/upgrade.ts";
 export type { CodeUpgrade } from "./src/upgrade.ts";

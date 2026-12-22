@@ -34,6 +34,10 @@ describe("ModelClient", () => {
     );
     const [left, right] = await Promise.all([client.listModels(), client.listModels()]);
     assert.equal(calls, 1);
+    const index = await client.catalogIndex();
+    assert.equal(index.resolve("system.ai.gpt-test")?.record.id, "databricks-gpt-test");
+    assert.deepEqual(index.selection({}, new Map()).models, {});
+    assert.equal(calls, 1);
     assert.equal(left[0]?.name, "databricks-gpt-5-4");
     assert.equal(right[0]?.name, "databricks-gpt-5-4");
     await client.listModels(true);

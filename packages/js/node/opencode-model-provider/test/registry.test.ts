@@ -58,13 +58,16 @@ describe("Databricks OpenCode model registry", () => {
   });
 
   it("rejects inactive, non-tool, non-text, missing-limit, and missing-service models", () => {
-    const endpoints = Array.from({ length: 5 }, (_, index) => endpoint(`test-${index}`, "Any"));
+    const endpoints = Array.from({ length: 8 }, (_, index) => endpoint(`test-${index}`, "Any"));
     endpoints[0]!.catalog!.status = "deprecated";
     endpoints[1]!.catalog!.capabilities.tools = false;
     endpoints[2]!.catalog!.modalities.output = ["image"];
     endpoints[3]!.catalog!.limits!.context = null;
     endpoints[4]!.modelServiceName = undefined;
     endpoints[4]!.catalog!.aliases = [];
+    endpoints[5]!.state = "NOT_READY";
+    endpoints[6]!.supportsTools = false;
+    endpoints[7]!.modelSource = "custom";
     assert.deepEqual(
       databricksProviderModels("databricks", endpoints, [], "https://workspace.invalid"),
       [],

@@ -32,7 +32,7 @@ export function databricksProviderModels(
       const output = endpoint.catalog?.limits?.output ?? template?.limit.output;
       if (
         !service ||
-        !supportedEndpoint(endpoint) ||
+        !supportedDatabricksEndpoint(endpoint) ||
         !context ||
         context <= 0 ||
         !output ||
@@ -105,9 +105,14 @@ function familyRank(model: DatabricksProviderModel): number {
   return modelFamilyRank(modelFamily(model.endpoint.family ?? model.endpoint.name) ?? "");
 }
 
-function supportedEndpoint(endpoint: ServingEndpointSummary): boolean {
+/** Shared eligibility for discovery and live OpenCode route validation. */
+export function supportedDatabricksEndpoint(endpoint: ServingEndpointSummary): boolean {
   const catalog = endpoint.catalog;
   return Boolean(
+    (!endpoint.state || endpoint.state.toUpperCase() === "READY") &&
+    endpoint.modelSource !== "custom" &&
+    endpoint.supportsTools !== false &&
+    (!endpoint.task || endpoint.task === "llm/v1/chat") &&
     catalog &&
     catalog.type === "chat" &&
     catalog.status === "active" &&

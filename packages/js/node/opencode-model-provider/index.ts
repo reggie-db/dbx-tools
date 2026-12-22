@@ -15,7 +15,7 @@ export { DatabricksProviderConfigSchema, resolveDatabricksProviderConfig, profil
 export type { DatabricksProviderConfig } from "./src/config.ts";
 export { registerLiveDatabricksRoutingCatalog, liveDatabricksRoutingCatalog, registerAiDecideReady, aiDecideReady } from "./src/live-models.ts";
 export type { LiveDatabricksRoutingCatalog, LiveDatabricksRoutingRegistration, AiDecideReadyRegistration } from "./src/live-models.ts";
-export { DATABRICKS_PROVIDER_PREFIX, DATABRICKS_RESPONSES_DRIVER, databricksProviderModels } from "./src/registry.ts";
+export { DATABRICKS_PROVIDER_PREFIX, DATABRICKS_RESPONSES_DRIVER, databricksProviderModels, supportedDatabricksEndpoint } from "./src/registry.ts";
 export type { DatabricksProviderModel } from "./src/registry.ts";
 export { CODE_PROVIDER_ID, codeSelectors, eligibleModelGroupDefinitions, codeSelector, isCodeSelectorModel, selectorModels } from "./src/selectors.ts";
 export type { CodeSelector } from "./src/selectors.ts";

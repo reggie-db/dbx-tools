@@ -197,3 +197,15 @@ export async function authHeaders(
   });
   return out;
 }
+
+/** Parse a model response Retry-After value (seconds or HTTP date) as a delay. */
+export function retryAfterHeaderMs(value: string | null, now = Date.now()): number | undefined {
+  const normalized = value?.trim();
+  if (!normalized) return undefined;
+  const seconds = Number(normalized);
+  if (Number.isFinite(seconds)) {
+    return seconds >= 0 && Number.isFinite(seconds * 1_000) ? seconds * 1_000 : undefined;
+  }
+  const timestamp = Date.parse(normalized);
+  return Number.isFinite(timestamp) ? Math.max(0, timestamp - now) : undefined;
+}

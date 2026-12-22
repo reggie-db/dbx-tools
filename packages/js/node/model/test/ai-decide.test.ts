@@ -439,49 +439,55 @@ describe("selectWithAiDecide", () => {
     });
   }
 
-  it("compares only the top two aggregate models and favors Advanced over unclassified membership", async () => {
-    const lower = candidate("lower", "fast");
-    const advanced = candidate("advanced", "advanced");
-    const frontier = candidate("frontier", "frontier");
-    for (const value of [lower, advanced, frontier]) {
-      value.endpoint.catalog!.family = value.endpoint.name;
-    }
-    const result = await selectWithAiDecide(
-      {
-        client,
-        context: { routingMessages: [{ role: "user", content: "Review." }] },
-        candidates: [lower, advanced, frontier],
-      },
-      {
-        invoke: (_client, request) => {
-          let raw = "";
-          const probabilities = Object.fromEntries(
-            Object.entries(selectionCriteria(request)).map(([label, description]) => {
-              const model = offeredChoice(request, description).model;
-              if (model === lower.endpoint.name) raw = label;
-              return [
-                label,
-                model === lower.endpoint.name
-                  ? 0.49
-                  : model === advanced.endpoint.name
-                    ? 0.46
-                    : 0.05,
-              ];
-            }),
-          );
-          return Promise.resolve({
-            response: {
-              answers: {
-                selection: { type: "choice", choice: raw, probabilities, confidence: 0.3 },
-              },
-            },
-          });
+  for (const measured of [false, true]) {
+    it(`uncertainty compares only measured public floors: baseline measured=${measured}`, async () => {
+      const lower = candidate("lower", "fast");
+      if (!measured) lower.endpoint.catalog!.evidence = [];
+      const advanced = candidate("advanced", "advanced");
+      const frontier = candidate("frontier", "frontier");
+      for (const value of [lower, advanced, frontier]) {
+        value.endpoint.catalog!.family = value.endpoint.name;
+      }
+      const result = await selectWithAiDecide(
+        {
+          client,
+          context: { routingMessages: [{ role: "user", content: "Review." }] },
+          candidates: [lower, advanced, frontier],
         },
-      },
-    );
-    assert.equal(result.endpoint.name, advanced.endpoint.name);
-    assert.equal(result.observation.uncertaintyReason, "narrow-margin-and-low-confidence");
-  });
+        {
+          invoke: (_client, request) => {
+            let raw = "";
+            const probabilities = Object.fromEntries(
+              Object.entries(selectionCriteria(request)).map(([label, description]) => {
+                const model = offeredChoice(request, description).model;
+                if (model === lower.endpoint.name) raw = label;
+                return [
+                  label,
+                  model === lower.endpoint.name
+                    ? 0.49
+                    : model === advanced.endpoint.name
+                      ? 0.46
+                      : 0.05,
+                ];
+              }),
+            );
+            return Promise.resolve({
+              response: {
+                answers: {
+                  selection: { type: "choice", choice: raw, probabilities, confidence: 0.3 },
+                },
+              },
+            });
+          },
+        },
+      );
+      assert.equal(result.endpoint.name, measured ? advanced.endpoint.name : lower.endpoint.name);
+      assert.equal(
+        result.observation.uncertaintyReason,
+        measured ? "narrow-margin-and-low-confidence" : undefined,
+      );
+    });
+  }
 
   it("uses aggregate margins and keeps group restrictions when uncertainty favors overlapping Frontier membership", async () => {
     const advanced = candidate("advanced", "advanced", { reasoningEfforts: ["low", "high"] });
@@ -691,7 +697,7 @@ describe("selectWithAiDecide", () => {
           );
           assert.match(
             request.questions.selection!.instructions,
-            /Advanced or Frontier member with enough reasoning effort/,
+            /strong measured capability with enough reasoning effort/,
           );
           assert.match(
             request.questions.selection!.instructions,
@@ -789,6 +795,73 @@ describe("selectWithAiDecide", () => {
       },
     );
     assert.deepEqual(candidateIds(captured), ["gpt-high"]);
+  });
+
+  it("replays bounded menus across objectives, task lengths and unavailable evidence", async () => {
+    const pool = Array.from({ length: 32 }, (_, index) => {
+      const model = candidate(`model-${index}`, "fast", {
+        reasoningEfforts: ["low", "medium", "high"],
+      });
+      model.endpoint.profile = {
+        quality: 100 - index,
+        speed: 50 + index,
+        cost: Math.abs(index - 15) + 1,
+      };
+      model.endpoint.catalog!.family = "test-family";
+      model.endpoint.catalog!.tiers!.push({
+        tier: "economy",
+        basis: "measured",
+        reason: "fixture",
+        evidence: [],
+      });
+      model.endpoint.catalog!.evidence = [];
+      return model;
+    });
+    const observations: Array<{
+      objective: string;
+      offered: number;
+      bytes: number;
+      selected: string;
+    }> = [];
+    for (const [objective, content, expected] of [
+      ["automatic", "Plan a multi-package migration.", "model-0"],
+      ["fast", "Explain the error in one sentence.", "model-31"],
+      ["economy", "Format the supplied records.", "model-15"],
+      ["automatic", "Investigate TASK-8.", "model-0"],
+    ] as const) {
+      const selected = await selectWithAiDecide(
+        {
+          client,
+          candidates: pool,
+          context: { routingMessages: [{ role: "user", content }] },
+          objective,
+          modelGroupDefinitions: ["fast", "economy"].map(
+            (id) => ({ id, kind: "objective", description: id, rule: id }) as TierDefinition,
+          ),
+          maxCandidates: 1,
+        },
+        {
+          invoke: async (_client, request) => {
+            const offered = candidateIds(request);
+            observations.push({
+              objective,
+              offered: offered.length,
+              bytes: aiDecideInputBytes(request),
+              selected: offered[0]!,
+            });
+            assert.equal(Object.keys(selectionCriteria(request)).length, 3);
+            return responseFor("choice_1");
+          },
+        },
+      );
+      assert.equal(selected.endpoint.name, expected);
+    }
+    assert.equal(observations.length, 4);
+    assert.ok(
+      observations.every(
+        ({ offered, bytes }) => offered === 1 && bytes <= AI_DECIDE_INPUT_BUDGET_BYTES,
+      ),
+    );
   });
 
   it("collapses a large family and class before compacting catalog metadata", async () => {
@@ -1627,6 +1700,23 @@ function candidate(
       },
     },
   });
+  catalog.evidence = [
+    {
+      id,
+      source: "fixture",
+      source_model: id,
+      dataset: "artificial-analysis",
+      name: "intelligence_index",
+      score: 50,
+      usable: true,
+      sources: [],
+      fetched_at: "2026-12-01T00:00:00Z",
+      metadata: {
+        capability_revision: 1,
+        capability_level: modelGroup === "frontier" ? 2 : modelGroup === "advanced" ? 1 : 0,
+      },
+    },
+  ];
   catalog.tiers = [
     {
       tier: modelGroup,

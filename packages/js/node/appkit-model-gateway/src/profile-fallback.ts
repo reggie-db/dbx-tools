@@ -6,6 +6,7 @@
 
 import type { WorkspaceClient } from "@databricks/appkit";
 import { createDatabricksFetch, type WorkspaceFetchOptions } from "@dbx-tools/auth-fetch";
+import { retryAfterHeaderMs } from "@dbx-tools/model";
 import { errorUtils, isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
 import type {
   ModelGatewayEvent,
@@ -564,15 +565,6 @@ function rateLimitBody(value: unknown): {
     ...(errorCode ? { errorCode } : {}),
     ...(message ? { message } : {}),
   };
-}
-
-function retryAfterHeaderMs(value: string | null, now: number): number | undefined {
-  const normalized = value?.trim();
-  if (!normalized) return undefined;
-  const seconds = Number(normalized);
-  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1_000;
-  const timestamp = Date.parse(normalized);
-  return Number.isFinite(timestamp) ? Math.max(0, timestamp - now) : undefined;
 }
 
 function isWorkspaceTokenRateLimit(message: string | undefined): boolean {

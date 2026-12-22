@@ -12,6 +12,8 @@ import { ModelServingClient } from "@databricks/sdk-modelserving/v1";
 import { createAuthClient, type AuthClient, type DatabricksAuthOptions } from "@dbx-tools/auth";
 import {
   createModelCatalogClient,
+  createModelCatalogIndex,
+  type ModelCatalogIndex,
   type CatalogModelRecord,
   type ModelCatalogClient,
   type SelectionFeed,
@@ -98,6 +100,8 @@ export interface ModelRoute {
 /** Stable model facade shared by Node and generated language bindings. */
 export interface ModelClient extends AsyncDisposable {
   listModels(refresh?: boolean): Promise<ServingEndpointSummary[]>;
+  /** Snapshot for catalog-owned classification of an explicitly allowed inventory. */
+  catalogIndex(): Promise<ModelCatalogIndex>;
   selection(refresh?: boolean): Promise<SelectionFeed>;
   searchModels(query?: ModelQuery, refresh?: boolean): Promise<RankedModel[]>;
   route(input?: ModelRouteInput): Promise<ModelRoute>;
@@ -174,6 +178,11 @@ class DefaultModelClient implements ModelClient {
 
   async listModels(refresh = false): Promise<ServingEndpointSummary[]> {
     return cloneEndpoints(await this.catalogue(refresh));
+  }
+
+  async catalogIndex(): Promise<ModelCatalogIndex> {
+    const catalog = await this.catalogClient;
+    return createModelCatalogIndex(await catalog.catalog(), await catalog.searchIndex());
   }
 
   async selection(refresh = false): Promise<SelectionFeed> {

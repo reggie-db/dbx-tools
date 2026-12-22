@@ -43,21 +43,17 @@ Decide limits of 255 model/effort choices and 32 KiB. Byte compaction can reduce
 the menu further. All supported reasoning efforts remain available for each
 retained model.
 
-Auto considers every eligible catalog group and includes each group's catalog
-description and non-exhaustive `use_cases`. Planning should use **Advanced or
-Frontier**: assessing scope, dependencies, alternatives, and verification requires
-more reasoning than a bounded implementation step. Auto receives this guidance;
-select Advanced or Frontier explicitly when a capability floor is required.
-Primary coding turns do not have an unconditional capability floor, so bounded
-work and auxiliary requests retain their existing routing behavior.
+Auto can choose any compatible model, including one without a measured
+capability level. It uses the catalog descriptions and `use_cases` for guidance.
+If you need a minimum capability, select a measured tier such as Advanced or
+Frontier. Fast and Economy optimize speed and cost; neither implies a capability
+level. Reasoning effort is a separate choice within a model.
 
-A group-specific selector restricts selection and retries to accessible members of that exact group, and supplies
-that group's description, use cases, rule, and fallback rule as routing
-guidance.
+An explicit selector limits both the initial decision and recovery to its
+members. A pinned concrete model bypasses automatic selection and substitution.
 
 AI Decide receives the current request, canonical Databricks model identities,
-the cross-family ladder, model capabilities and limits, catalog scores, and
-recent runtime health. Equivalent profile-scoped copies share one routing
+model capabilities and limits, catalog scores, and recent runtime health. Equivalent profile-scoped copies share one routing
 candidate so duplicate profiles do not crowd the model menu; copies whose
 capabilities, limits, variants, or transport differ remain distinct. It resolves
 the chosen native provider/model reference before inference.
@@ -66,52 +62,58 @@ Routing defaults to one decision per session. Later user messages and Paseo agen
 notifications reuse the same model, reasoning effort, and healthy profile to
 preserve prompt caches. A new selector, an unavailable route, or an explicit model
 upgrade can change the choice. Set `routingMode` to `turn` to reconsider each
-user turn, or to `step` to reconsider each model step.
+user turn. `adaptive` currently follows the same rule as `turn`. In `step` mode,
+a completed assistant step or compaction starts a new decision, but a retry
+keeps the current step's ranking. Compaction prefers the current healthy model;
+title generation uses the first healthy compatible model. Neither replaces the
+primary decision. Idle, interruption, a superseding turn or plugin disposal
+invalidates pending primary decisions.
 
-Each new decision publishes the
-structured selection record under `dbx-tools.ai-decide.selection` in session
+Each new decision publishes a structured selection record under `dbx-tools.ai-decide.selection` in session
 metadata. The shared payload includes the requested selector, the concrete
 model, the user-turn ID, and the routing observation. Selection records are not
 published as synthetic session input because OpenCode delivers synthetic
 messages to the model as user input, including messages queued with
 `resume: false`.
 
-If the AI Decide service itself returns a timeout, `429`, or `5xx`, the plugin
-tries the remaining configured `profiles` in order and keeps the working
-profile for later router calls.
+## Retry behavior
 
-When a model returns an availability failure, automatic routing temporarily
-excludes that exact configured model identity within the running process. Other
-profile-scoped copies of the same model are tried first, followed by the next
-model by aggregate probability, then its best-supported effort and route,
-from the current AI Decide response, without making
-another router call when those ranked alternatives remain eligible. If returned
-probabilities are absent or the choices become stale, the plugin makes a fresh
-decision over currently available candidates.
+A router decision has one `routingTimeoutMs` deadline (10 seconds by default)
+across all configured profiles. A timeout, HTTP 408, 429 or server error can
+move the decision to the next profile if time remains. Each profile gets at
+most one attempt. Later decisions start with the last working profile. An
+invalid success response is not a reason to try another profile.
 
-Native retries rebuild the request for the remaining candidate without an added retry
-delay; an unavailable model cannot retain turn or session affinity. The
-cooldown honors a longer upstream retry hint, expires automatically, and clears
-when a successful explicit request proves the model has recovered. When the
-upstream supplies a short retry hint, routing waits and retries the same model and
-profile instead of immediately switching. The default maximum hint is 15 seconds;
-set `retryWaitMs` or `DATABRICKS_ROUTING_RETRY_WAIT_MS` to `0` to disable it.
+For inference, the default recovery budget is three retries (`maxRetries`) and
+30 seconds from the first failure (`retryBudgetMs`) per primary step. Both
+immediate switches and waits count. Set either to zero to stop automatic
+inference retries. OpenCode's own retry limit still applies.
 
-When every eligible route is cooling, the plugin lets OpenCode wait once until
-the earliest cooldown expires, then retries without sending requests during the
-cooldown. It still respects OpenCode's hard retry limit; repeated exhaustion
-remains visible as an availability error. When no compatible models are
-registered, the error distinguishes that condition from temporary cooldowns.
+A short upstream hint can keep the same profile and model for up to two waits.
+`retryWaitMs` defaults to 15 seconds per hint; zero disables these affinity
+waits. Otherwise the plugin tries compatible copies of that model on other
+profiles, then ranked alternatives. It can request one fresh decision if the
+ranking runs out. Each retry checks the current registry, attachment support,
+selector and any applied upgrade floor before sending.
 
-It does not switch after the failed attempt has published assistant content
+An unavailable route cools down for other automatic requests in the process. Longer
+upstream hints extend the cooldown. An explicit successful request clears it.
+If every compatible route is cooling, OpenCode can wait once for the earliest
+recovery within budget. The plugin does not send inference during that wait.
+On exhaustion, session metadata `dbx-tools.ai-decide.recovery` records the
+reason, retry count and, when known, `retryAt` in Unix milliseconds. An empty
+compatible inventory is reported separately.
+
+The plugin does not switch after the failed attempt has published assistant content
 or tool calls. Genuine authentication, request-validation, content-policy
 errors, and user cancellation remain visible instead of triggering model
 substitution. A Databricks per-endpoint `403` that says the endpoint's rate
 limit is `0` is treated as model availability, not a credential failure, so
 routing can cool down that exact model identity and retry another candidate.
 Schemas that still reach a Claude request with a top-level `oneOf`, `allOf`, or
-`anyOf` are also treated as model-specific incompatibilities so routing can fail
-over when normalization was not possible.
+`anyOf` exclude that service, driver and transport for this step only. This
+skips equivalent profile copies without marking the model unavailable to other
+sessions. If no alternative exists, the original schema error remains visible.
 
 These are overlapping task-aware groups, not fixed model buckets. A model
 generation number is not a quality score. Missing evidence remains unknown,
@@ -133,11 +135,12 @@ nonblank `reason`, or the user can run:
 ```
 
 Both reserve one upward-only upgrade per user turn. The next safe primary step
-uses a different canonical model in the next higher capability group on the
-live catalog ladder; every profile copy of the old model is excluded. `request_model_upgrade`
-is offered only while a higher capability group exists above the model serving
-the request, and a model in the highest group cannot upgrade further. In session
-mode the upgrade and its capability floor persist across later turns and
+uses a different canonical model at or above the next measured capability level
+available within the same selector. The tool is offered only when the current
+level is known and a compatible, healthy model has a strictly higher level.
+Missing measurements, fallback memberships and display order never establish
+strength. In session mode the upgrade and its capability floor persist across
+later turns and
 availability fallbacks, including after conversation compaction. Selection
 metadata records the reason and source.
 
@@ -159,7 +162,8 @@ it is reduced before candidate metadata when fitting the 32 KiB request budget.
 Model support is summed across efforts and routes before choosing an effort.
 Observations retain the raw service choice alongside the resolved selection.
 When the top two aggregate models are close or service confidence is low, the
-uncertainty policy prefers Frontier, then Advanced membership among those two.
+uncertainty policy prefers the higher measured capability level of those two.
+If either level is unknown or both are equal, the probability winner stays first.
 It cannot escape a group-specific selector. For example, disable both uncertainty
 triggers while retaining aggregate-model selection:
 

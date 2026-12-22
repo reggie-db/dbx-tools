@@ -11,6 +11,7 @@ import {
   CodeSelectionSchema,
   hasOutputSince,
   isAvailabilityFailure,
+  isTopLevelToolSchemaFailure,
   outputCheckpoint,
   reuseAffinity,
   routingTurn,
@@ -79,7 +80,8 @@ describe("OpenCode routing affinity", () => {
           "tools.34.custom.input_schema: input_schema does not support oneOf, allOf, or anyOf at the top level",
       },
     ]) {
-      assert.equal(isAvailabilityFailure(error), true);
+      assert.equal(isAvailabilityFailure(error), error.status === 403);
+      assert.equal(isTopLevelToolSchemaFailure(error), error.status === 400);
     }
     for (const error of [
       { type: "provider.invalid-request", status: 400, message: "Invalid tools." },

@@ -453,6 +453,7 @@ export async function selectWithAiDecide(
     input.context,
     input.cloud,
     input.maxCandidates ?? DEFAULT_AI_DECIDE_MAX_CANDIDATES,
+    objective,
   );
   const guidanceCandidates = input.guidanceCandidates
     ? eligibleCandidates(input.guidanceCandidates, input.context, input.requirements, "automatic")
@@ -535,8 +536,8 @@ export async function selectWithAiDecide(
     first &&
     second &&
     (narrowMargin || lowConfidence) &&
-    capabilityMembership(second[0]!.choice.endpoint) >
-      capabilityMembership(first[0]!.choice.endpoint)
+    (modelCapabilityLevel(second[0]!.choice.endpoint) ?? -Infinity) >
+      (modelCapabilityLevel(first[0]!.choice.endpoint) ?? Infinity)
   ) {
     rankedModels.splice(0, 2, second, first);
     uncertaintyReason = narrowMargin
@@ -606,6 +607,7 @@ export class AiDecideError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly upstream = false,
   ) {
     super(message);
     this.name = "AiDecideError";
@@ -824,6 +826,7 @@ export async function invokeAiDecide(
     throw new AiDecideError(
       response.status,
       `Databricks AI Decide failed with HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
+      true,
     );
   }
   return response.json() as Promise<unknown>;
@@ -1046,6 +1049,7 @@ function shortlistCandidates(
   context: AiDecideContext,
   cloud: AiDecideSelectionInput["cloud"],
   requestedLimit: number,
+  objective: AiDecideObjective,
 ): AiDecideCandidate[] {
   if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
     throw new AiDecideError(400, "AI Decide maxCandidates must be a positive integer");
@@ -1055,7 +1059,7 @@ function shortlistCandidates(
   const representatives = groups.map(
     (group) =>
       [...group].sort((left, right) =>
-        compareCandidateRepresentative(left, right, context, cloud),
+        compareCandidateRepresentative(left, right, context, cloud, objective),
       )[0]!,
   );
   const current = candidates.find(({ endpoint }) => endpoint.name === context.currentModel);
@@ -1070,10 +1074,10 @@ function shortlistCandidates(
   const picks = [
     current,
     ...coverageOrderedRepresentatives(representatives, (left, right) =>
-      compareCandidateRepresentative(left, right, context, cloud),
+      compareCandidateRepresentative(left, right, context, cloud, objective),
     ),
     ...coverageOrderedRepresentatives(alternatives, (left, right) =>
-      compareCandidateRepresentative(left, right, context, cloud),
+      compareCandidateRepresentative(left, right, context, cloud, objective),
     ),
   ];
   let choices = 0;
@@ -1133,13 +1137,19 @@ function compareCandidateRepresentative(
   right: AiDecideCandidate,
   context: AiDecideContext,
   cloud: AiDecideSelectionInput["cloud"],
+  objective: AiDecideObjective,
 ): number {
   const quality = () => compareCandidateQuality(left, right);
   const benchmark = () => compareCandidateBenchmarks(left, right);
   const freshness = () => compareCandidateFreshness(left, right);
   const speed = () => compareCandidateSpeed(left, right);
   const cost = () => compareCandidateCost(left, right, context, cloud);
-  const comparisons = [quality, benchmark, cost, speed, freshness];
+  const comparisons =
+    objective === "fast"
+      ? [speed, quality, benchmark, cost, freshness]
+      : objective === "economy"
+        ? [cost, quality, benchmark, speed, freshness]
+        : [quality, benchmark, cost, speed, freshness];
   for (const compare of comparisons) {
     const result = compare();
     if (result !== 0) return result;
@@ -1414,6 +1424,7 @@ function candidateState(
   const catalog = endpoint.catalog;
   return {
     id: endpoint.name,
+    capability_level: modelCapabilityLevel(endpoint),
     ...(catalog?.name || endpoint.displayName
       ? { name: catalog?.name ?? endpoint.displayName }
       : {}),
@@ -1577,8 +1588,8 @@ function selectionInstructions(
     preference,
     "A combination is sufficient only when it can complete the current request correctly within its documented capabilities and limits.",
     "Cross-package migrations, security boundaries, concurrent state, and irreversible changes require strong applicable engineering evidence. For these tasks favor the strongest relevant coding, reasoning, and reliability evidence and enough reasoning effort.",
-    "PLANNING requires discovering scope, dependencies, alternatives, risks, and verification criteria before implementation. Favor an eligible Advanced or Frontier member with enough reasoning effort for substantive planning. This is task guidance, not an unconditional minimum group: use the actual scope and reasoning requirements, and preserve the requested group restriction.",
-    "Model generation names are identifiers, not quality measurements. Never assume a newer model is stronger than an older model with better applicable catalog evidence.",
+    "PLANNING requires discovering scope, dependencies, alternatives, risks, and verification criteria before implementation. Favor strong measured capability with enough reasoning effort for substantive planning. This is task guidance, not an unconditional minimum group: use the actual scope and reasoning requirements, and preserve the requested group restriction.",
+    "Higher capability_level means a stronger measured public floor. Missing levels are unknown. Group membership alone does not establish strength. Model generation names are identifiers, not quality measurements. Never assume a newer model is stronger than an older model with better applicable catalog evidence.",
     "Lower published rank and first-token latency are better. Rank domains, dates, measured latency, price rates, cache rates, and unknown fields must retain their supplied meaning.",
     "Profile quality and speed scores are higher-is-better; profile cost scores are lower-is-better. Benchmark scores are meaningful only within their named task suites, while benchmark rank is lower-is-better.",
     "Do not invent values for missing metadata. Missing metadata is unknown.",
@@ -1755,10 +1766,18 @@ function compactCandidateMetadata(candidates: Array<Record<string, unknown>>): b
   return false;
 }
 
-function capabilityMembership(endpoint: ServingEndpointSummary): number {
-  const memberships = endpoint.catalog?.tiers;
-  if (memberships?.some(({ tier }) => tier === "frontier")) return 2;
-  return memberships?.some(({ tier }) => tier === "advanced") ? 1 : 0;
+/** Public catalog capability scale, revision 1. Scoped filter membership is not a measurement. */
+export function modelCapabilityLevel(endpoint: ServingEndpointSummary): number | undefined {
+  const measurement = endpoint.catalog?.evidence?.find(
+    (item) =>
+      item.usable !== false &&
+      item.score != null &&
+      item.metadata?.capability_revision === 1 &&
+      item.dataset === "artificial-analysis" &&
+      item.name === "intelligence_index",
+  );
+  const level = measurement?.metadata?.capability_level;
+  return typeof level === "number" && Number.isSafeInteger(level) && level >= 0 ? level : undefined;
 }
 
 function aggregateProbabilities(
