@@ -102,6 +102,30 @@ describe("Databricks OpenCode provider plugin", () => {
     });
     await hooks.get("http.request")!({ model: ref, request } as never);
     assert.equal(request.headers.get("authorization"), "Bearer secondary");
+
+    const call = {
+      type: "function_call",
+      call_id: "call_1",
+      name: "x".repeat(99),
+      arguments: "{}",
+    };
+    const output = { type: "function_call_output", call_id: call.call_id, output: "OK" };
+    const history = { model: "system.ai.gpt-secondary", input: [call, output] as const };
+    const original = new Request(request.url, {
+      method: "POST",
+      headers: { authorization: "stale", "content-type": "application/json" },
+      body: JSON.stringify(history),
+    });
+    const replay = { model: ref, request: original };
+    await hooks.get("http.request")!(replay as never);
+    assert.notEqual(replay.request, original);
+    assert.equal(replay.request.headers.get("authorization"), "Bearer secondary");
+    const body = (await replay.request.json()) as typeof history;
+    assert.match(body.input[0].name, /^[\w-]{1,64}$/);
+    assert.deepEqual(body, {
+      model: "system.ai.gpt-secondary",
+      input: [{ ...call, name: body.input[0].name }, output],
+    });
     await cleanup?.();
     assert.equal(liveDatabricksRoutingCatalog(location), undefined);
   });

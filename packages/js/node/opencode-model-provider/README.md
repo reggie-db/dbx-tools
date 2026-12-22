@@ -91,6 +91,14 @@ schema cannot be normalized, the request stays unchanged so AI Decide can still
 see the upstream model-specific `400` and fail over if its retry policy allows
 another candidate.
 
+When OpenCode replays history, the provider omits encrypted Claude reasoning
+items because they depend on the original prompt, tool list, and message prefix.
+This does not disable reasoning for the new response. Unified Responses also
+limits historical function names to 1–64 characters, even when it accepts a
+longer tool definition. The provider gives out-of-range names a stable short
+label only in the outgoing history. Tool definitions, call IDs, arguments,
+results, and the stored session are unchanged.
+
 ## Select a profile-scoped model
 
 With the example configuration, select one profile explicitly.

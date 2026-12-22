@@ -4,9 +4,12 @@
  * @module
  */
 
-import { isRecord } from "@dbx-tools/shared-core";
+import { ModelFamily, modelFamily } from "@dbx-tools/model";
+import { isRecord, toUniqueSlug } from "@dbx-tools/shared-core";
 
 const TOP_LEVEL_SCHEMA_UNIONS = ["allOf", "anyOf", "oneOf"] as const;
+const MAX_REPLAY_NAME = 64;
+const REPLAY_HASH_LENGTH = 7;
 
 /** Parsed native request after destination and model validation. */
 export interface ValidatedResponsesRequest {
@@ -15,9 +18,8 @@ export interface ValidatedResponsesRequest {
 }
 
 /**
- * Validate the native OpenCode request and normalize incompatible tool schemas
- * when needed. The returned request is the original object unless a tool schema
- * rewrite was required.
+ * Validate the native OpenCode request and adapt replay items and tool schemas
+ * for Unified Responses. Preserve the original request when no changes are needed.
  */
 export async function validateResponsesRequest(
   request: Request,
@@ -33,15 +35,56 @@ export async function validateResponsesRequest(
   if (!isRecord(body) || body.model !== modelService) {
     throw new Error("Databricks outbound model does not match its resolved model-service alias.");
   }
-  const normalizedBody = normalizeResponsesToolSchemas(body);
+  const normalizedBody = normalizeResponsesToolSchemas(normalizeReplay(body, modelService));
   if (normalizedBody === body) return { request, body };
+  const headers = new Headers(request.headers);
+  headers.delete("content-length");
+  headers.delete("content-encoding");
   return {
     request: new Request(request, {
       body: JSON.stringify(normalizedBody),
-      headers: new Headers(request.headers),
+      headers,
     }),
     body: normalizedBody,
   };
+}
+
+function normalizeReplay(
+  body: Readonly<Record<string, unknown>>,
+  modelService: string,
+): Readonly<Record<string, unknown>> {
+  if (!Array.isArray(body.input)) return body;
+  const claude = modelFamily(modelService) === ModelFamily.Claude;
+  let changed = false;
+  const input: unknown[] = [];
+  for (const item of body.input) {
+    if (isRecord(item)) {
+      // The host rebuilds the prompt and tool list. Claude binds opaque thinking
+      // to that exact prefix, which cannot be established from a replay item.
+      if (claude && item.type === "reasoning" && typeof item.encrypted_content === "string") {
+        changed = true;
+        continue;
+      }
+      // The gateway accepts longer tool declarations but not historical calls.
+      // Only the call_id links the result. Never rename a callable tool.
+      if (
+        item.type === "function_call" &&
+        typeof item.name === "string" &&
+        (item.name.length === 0 || item.name.length > MAX_REPLAY_NAME)
+      ) {
+        const name = toUniqueSlug(item.name, {
+          slugMaxLength: MAX_REPLAY_NAME - REPLAY_HASH_LENGTH - 1,
+          hashLength: REPLAY_HASH_LENGTH,
+          fallbackPrefix: "tool",
+        });
+        input.push({ ...item, name });
+        changed = true;
+        continue;
+      }
+    }
+    input.push(item);
+  }
+  return changed ? { ...body, input } : body;
 }
 
 function normalizeResponsesToolSchemas(
