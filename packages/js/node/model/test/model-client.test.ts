@@ -132,6 +132,21 @@ describe("ModelClient", () => {
     );
   });
 
+  it("lists embedding metadata without invoking endpoints when probes are disabled", async () => {
+    const operations: string[] = [];
+    const client = createModelClientWithDatabricksClient(
+      fakeClient(async (operation) => {
+        operations.push(operation);
+        return { endpoints: [endpoint("databricks-qwen-embedding", "llm/v1/embeddings")] };
+      }, "metadata-only"),
+    );
+    assert.equal(
+      (await client.listModels(false, { measureEmbeddingDimensions: false }))[0]?.name,
+      "databricks-qwen-embedding",
+    );
+    assert.deepEqual(operations, ["list"]);
+  });
+
   it("measures missing embedding dimensions from the selected endpoint", async () => {
     const requests: Array<{ operation: string; request?: unknown }> = [];
     const client = createModelClientWithDatabricksClient(

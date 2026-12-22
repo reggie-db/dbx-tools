@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-17T18:44:57Z'
-updated_date: '2026-12-22T04:00:35Z'
+updated_date: '2026-12-22T04:46:28Z'
 labels:
   - backend
   - performance
@@ -61,6 +61,8 @@ Controlled native hook replays against doc-399: a top-level schema 400 now skips
 One retained decision covered three initial attempts (primary A, secondary A, primary B), delays 0/0/500 ms, then A after the pool wait. Two 2 s header-only hints with a 3 s budget scheduled only the first wait. Default limits: 10 s per selector decision across profiles, three inference retries in 30 s from first failure, 15 s per affinity hint. Tested disabled limits, elapsed exhaustion, partial output and tool boundaries, sticky turns, title and compaction, attachment and live registry constraints. Session remains the default; adaptive follows turn.
 
 Catalog TASK-2 commit 652ed05: capability revision 1, not membership or presentation order, governs uncertainty and upgrades. One allowed cohort across profiles, no fallback-only promotion. The pinned 0.5.1 client reads the new feed. Empty stays empty; Nano alone and paired is unknown and Astra is level 2 in either order. Deterministic 32-model, three-effort replay with a one-model menu: four mock router calls, one model and three choices each. Planning Auto chose model-0 (5,741 bytes), Fast model-31 (5,305), Economy model-15 (5,310), task-reference Auto model-0 (5,729). This tests menu coverage under truncation, not answer quality.
+
+Rollout: catalog v0.5.2 and dbx-tools v0.11.91 passed hosted publication. Native OpenCode initially returned no Databricks entries on a cold start: one Unity Gateway inventory took 12–14 seconds, and chat discovery also queried embedding endpoints. Follow-up patch skips embedding probes, overlaps the inventories, and uses the native provider reload for late arrivals. Two fresh server checks showed 201 Databricks entries and all five selectors within four seconds, then 213 including both profile-scoped GPT-6.3 Astra entries without restart. A standalone listing returned 201 rather than zero. Passed 234 focused tests, affected test-project type checks, binding verification, lint and formatting.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

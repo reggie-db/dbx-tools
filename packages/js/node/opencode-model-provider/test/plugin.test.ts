@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, mock } from "bun:test";
+import { beforeEach, describe, it, mock, spyOn } from "bun:test";
 import assert from "node:assert/strict";
 
 import * as authModule from "@dbx-tools/auth";
@@ -6,6 +6,7 @@ import type { AuthClient } from "@dbx-tools/auth";
 import type { SelectionFeed } from "@dbx-tools/dbx-model-catalog/browser";
 import * as modelModule from "@dbx-tools/model";
 import type { ModelClient } from "@dbx-tools/model";
+import * as sharedCore from "@dbx-tools/shared-core";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Provider } from "@opencode/plugin";
 import type { Plugin } from "@opencode/plugin";
@@ -104,6 +105,99 @@ describe("Databricks OpenCode provider plugin", () => {
     await cleanup?.();
     assert.equal(liveDatabricksRoutingCatalog(location), undefined);
   });
+
+  for (const disposeEarly of [false, true]) {
+    it(`publishes both profiles before a slow gateway and ${disposeEarly ? "ignores late results after disposal" : "reloads allowed additions"}`, async () => {
+      let finish!: (models: ServingEndpointSummary[]) => void;
+      const full = new Promise<ServingEndpointSummary[]>((resolve) => {
+        finish = resolve;
+      });
+      let expire!: () => void;
+      const grace = new Promise<void>((resolve) => {
+        expire = resolve;
+      });
+      const timer = spyOn(sharedCore, "sleep").mockReturnValue(grace);
+      const models: Model.Info[] = [];
+      const started: string[] = [];
+      let publish!: () => void;
+      const published = new Promise<void>((resolve) => {
+        publish = resolve;
+      });
+      const transforms: Array<Parameters<Plugin.Context["provider"]["transform"]>[0]> = [];
+      const reload = mock(async () => {
+        for (const transform of transforms) transform(providerEditor(models));
+        publish();
+      });
+      createAuthClient.mockImplementation(async ({ profile } = {}) =>
+        auth(profile!, "https://workspace.invalid", "Bearer test"),
+      );
+      createModelClient.mockImplementation(async ({ authClient } = {}) => {
+        const profile = authClient!.profile!.toLowerCase();
+        return {
+          ...modelClient(profile),
+          listModels: async (_, options) => {
+            assert.equal(options?.measureEmbeddingDimensions, false);
+            if (options?.includeModelServices !== false) {
+              started.push(profile);
+              if (profile === "primary") return full;
+              expire();
+            }
+            return [endpoint(profile)];
+          },
+        };
+      });
+      const ready = registerAiDecideReady(location);
+      try {
+        const cleanup = await plugin.setup({
+          location,
+          options: {
+            profiles: ["PRIMARY", "SECONDARY"],
+            includeSelectors: true,
+            allowedModels: ["primary", "secondary", "late"].map((name) => endpoint(name).name),
+          },
+          provider: {
+            reload,
+            transform: async (callback: (typeof transforms)[number]) => {
+              transforms.push(callback);
+              callback(providerEditor(models));
+              return registration();
+            },
+          },
+          session: { hook: async () => registration() },
+        } as unknown as Plugin.Context);
+        assert.deepEqual(started, ["primary", "secondary"]);
+        const ids = () => models.map(({ id }) => id);
+        assert.deepEqual(ids(), [
+          "auto",
+          "frontier",
+          "advanced",
+          "primary/databricks-gpt-primary",
+          "secondary/databricks-gpt-secondary",
+        ]);
+        if (disposeEarly) await cleanup?.();
+        finish([
+          endpoint("primary"),
+          { ...endpoint("late"), unityGatewayOnly: true },
+          { ...endpoint("blocked"), unityGatewayOnly: true },
+        ]);
+        if (disposeEarly) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          assert.equal(reload.mock.calls.length, 0);
+          assert.equal(liveDatabricksRoutingCatalog(location), undefined);
+        } else {
+          await published;
+          assert.equal(reload.mock.calls.length, 1);
+          assert.ok(ids().includes(Model.ID.make("primary/databricks-gpt-late")));
+          assert.ok(!ids().some((id) => id.includes("blocked")));
+          assert.equal(liveDatabricksRoutingCatalog(location)?.models.size, 3);
+          await cleanup?.();
+        }
+      } finally {
+        ready.dispose();
+        timer.mockRestore();
+      }
+    });
+  }
 
   it("classifies the allowed profile union once without promoting fallback capability", async () => {
     const measured = endpoint("measured");

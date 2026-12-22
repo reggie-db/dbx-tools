@@ -29,7 +29,8 @@ lists, or dbx-tools-owned group mappings.
 `includeSelectors` makes the provider keep its model registry empty until AI
 Decide has completed authentication and installed every resolution hook. The
 provider then publishes the selectors and concrete models in one registry
-update after discovery completes. This avoids a client observing only a
+update and recomputes both when late gateway models arrive. This avoids a
+client observing only a
 concrete model while AI Decide is loading, or observing an Auto selector before
 its resolver is ready. The AI Decide plugin keeps an idempotent selector
 transform for direct installations that do not use `dbx opencode`; both

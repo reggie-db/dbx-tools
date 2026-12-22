@@ -19,7 +19,9 @@ models and invokes them directly through Unified Responses.
 One profile uses `databricks/<model>`. Multiple profiles use profile-scoped
 model IDs such as `databricks/primary/<model>` and
 `databricks/secondary/<model>`. Profile names normalize to lowercase dash case;
-ambiguous normalized names fail during setup.
+ambiguous normalized names fail during setup. Discovery reads up to two profiles
+concurrently, preserves their configured order, and never invokes embedding
+endpoints to measure vector dimensions.
 
 The plugin owns model discovery, catalog-family ordering, authentication, and
 direct transport validation. Eligibility comes from live catalog capabilities:
@@ -58,8 +60,11 @@ Set `includeSelectors` when the AI Decide plugin is installed:
 }
 ```
 
-The provider discovers all eligible concrete models before it publishes the
-provider registry. With `includeSelectors`, it keeps the Databricks registry
+The provider waits up to 2.5 seconds for Unity Gateway before falling back to
+the serving endpoint inventory. A running server adds late gateway-only models
+when discovery finishes. A one-shot listing can omit them until then.
+
+With `includeSelectors`, the provider keeps the Databricks registry
 empty until the AI Decide plugin has completed authentication and installed its
 resolution hooks. It then publishes the selectors ahead of the concrete models
 in one registry update. Clients therefore cannot cache a concrete model as the

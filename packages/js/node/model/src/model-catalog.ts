@@ -98,26 +98,25 @@ export async function loadServingEndpointSummaries(
   options: LoadServingEndpointSummariesOptions = {},
 ): Promise<ServingEndpointSummary[]> {
   if (options.refresh) await catalog.refreshWorkspace();
-  const [effective, selection] = await Promise.all([
-    catalog.effectiveCatalog(),
-    catalog.selection(),
-  ]);
   const transport =
     options.includeModelServices === false || !workspaceClient
       ? undefined
       : fetchTransport(workspaceClient);
-  const services = transport
-    ? await listModelServices(transport, {
-        ...(options.refresh ? { refresh: true } : {}),
-        ...(options.modelServiceTtlMs !== undefined ? { ttlMs: options.modelServiceTtlMs } : {}),
-      })
-    : undefined;
+  const [effective, services] = await Promise.all([
+    catalog.effectiveCatalog(),
+    transport
+      ? listModelServices(transport, {
+          ...(options.refresh ? { refresh: true } : {}),
+          ...(options.modelServiceTtlMs !== undefined ? { ttlMs: options.modelServiceTtlMs } : {}),
+        })
+      : undefined,
+  ]);
   const serviceSelection = services
     ? createModelCatalogIndex(effective.catalog, await catalog.searchIndex()).selection(
         {},
         accessibleCatalogIds(effective, services),
       )
-    : selection;
+    : await catalog.selection();
   const summaries = servingEndpointSummaries(effective, serviceSelection, services);
   return options.measureEmbeddingDimensions && workspaceClient
     ? enrichEmbeddingDimensions(workspaceClient, summaries)

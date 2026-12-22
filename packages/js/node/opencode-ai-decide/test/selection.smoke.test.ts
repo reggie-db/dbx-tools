@@ -78,7 +78,7 @@ it(
         definitions.push(...((await client.selection()).selection?.definitions ?? []));
         const models = databricksProviderModels(
           CODE_PROVIDER_ID,
-          await client.listModels(),
+          await client.listModels(false, { measureEmbeddingDimensions: false }),
           [],
           unifiedResponsesBaseUrl(auth.host),
           prefixes.get(config.profiles[index]!),

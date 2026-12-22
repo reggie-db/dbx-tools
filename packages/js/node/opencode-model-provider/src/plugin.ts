@@ -7,6 +7,7 @@ import {
   modelServiceName,
   unifiedResponsesBaseUrl,
 } from "@dbx-tools/model";
+import { log, mapConcurrent, sleep } from "@dbx-tools/shared-core";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin } from "@opencode/plugin";
 
@@ -29,10 +30,14 @@ import {
 } from "./selectors.ts";
 import { validateResponsesRequest } from "./transport.ts";
 
+const logger = log.logger("opencode/model-provider");
+// Leave time for OpenCode to build its initial model list within its five-second window.
+const GATEWAY_GRACE_MS = 2_500;
+
 interface ProviderRuntime {
   readonly auth: AuthClient;
   readonly baseUrl: string;
-  readonly endpoints: readonly ServingEndpointSummary[];
+  endpoints: readonly ServingEndpointSummary[];
   readonly modelPrefix: string;
   models: readonly DatabricksProviderModel[];
 }
@@ -44,11 +49,25 @@ const databricksModelProviderPlugin = Plugin.define({
     const config = resolveDatabricksProviderConfig(ctx.options);
     const profiles = config.profiles?.length ? [...new Set(config.profiles)] : [""];
     const prefixes = profileModelPrefixes(profiles);
-    const runtimes: ProviderRuntime[] = [];
     const discoveredModels = new Set<string>();
     const liveCatalog = registerLiveDatabricksRoutingCatalog(ctx.location);
     const clients: Awaited<ReturnType<typeof createModelClient>>[] = [];
     const registrations: Array<{ dispose(): Promise<void> }> = [];
+    const pending: Array<() => Promise<boolean>> = [];
+    const timer = new AbortController();
+    let disposed = false;
+    const dispose = async () => {
+      disposed = true;
+      await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
+      await Promise.allSettled(clients.map((client) => client.close()));
+      liveCatalog.dispose();
+    };
+    const allowed = (endpoint: ServingEndpointSummary) =>
+      !config.allowedModels ||
+      config.allowedModels.includes(endpoint.name) ||
+      Boolean(
+        endpoint.modelServiceName && config.allowedModels.includes(endpoint.modelServiceName),
+      );
 
     try {
       if (config.includeSelectors) {
@@ -60,37 +79,49 @@ const databricksModelProviderPlugin = Plugin.define({
           }),
         );
       }
-      for (const profile of profiles) {
-        const auth = await createAuthClient({
-          ...(profile ? { profile } : {}),
-          ...(config.host ? { host: config.host } : {}),
-          ...(config.accessToken ? { accessToken: config.accessToken } : {}),
-          ...(config.configFile ? { configFile: config.configFile } : {}),
-        });
-        const client = await createModelClient({ authClient: auth });
-        clients.push(client);
-        const listed = await client.listModels();
-        const endpoints = listed.filter((endpoint) =>
-          config.allowedModels
-            ? config.allowedModels.includes(endpoint.name) ||
-              Boolean(
-                endpoint.modelServiceName &&
-                config.allowedModels.includes(endpoint.modelServiceName),
-              )
-            : true,
-        );
-        const baseUrl = config.responsesBaseUrl
-          ? workspaceApiUrl(config.responsesBaseUrl, auth.host)
-          : unifiedResponsesBaseUrl(auth.host);
-        const modelPrefix = prefixes.get(profile)!;
-        runtimes.push({
-          auth,
-          baseUrl,
-          endpoints,
-          modelPrefix,
-          models: [],
-        });
-      }
+      const grace = sleep(GATEWAY_GRACE_MS, timer.signal).catch(() => undefined);
+      const runtimes = await mapConcurrent(
+        profiles,
+        async (profile, position): Promise<ProviderRuntime> => {
+          const auth = await createAuthClient({
+            ...(profile ? { profile } : {}),
+            ...(config.host ? { host: config.host } : {}),
+            ...(config.accessToken ? { accessToken: config.accessToken } : {}),
+            ...(config.configFile ? { configFile: config.configFile } : {}),
+          });
+          const client = await createModelClient({ authClient: auth });
+          clients[position] = client;
+          const full = client.listModels(false, { measureEmbeddingDimensions: false });
+          const listed = await Promise.race([full, grace]);
+          const endpoints =
+            listed ??
+            (await client.listModels(false, {
+              measureEmbeddingDimensions: false,
+              includeModelServices: false,
+            }));
+          const baseUrl = config.responsesBaseUrl
+            ? workspaceApiUrl(config.responsesBaseUrl, auth.host)
+            : unifiedResponsesBaseUrl(auth.host);
+          const modelPrefix = prefixes.get(profile)!;
+          const runtime: ProviderRuntime = {
+            auth,
+            baseUrl,
+            endpoints: endpoints.filter(allowed),
+            modelPrefix,
+            models: [],
+          };
+          if (!listed) {
+            pending.push(async () => {
+              const complete = (await full).filter(allowed);
+              if (disposed || !complete.some((endpoint) => endpoint.unityGatewayOnly)) return false;
+              runtime.endpoints = complete;
+              return true;
+            });
+          }
+          return runtime;
+        },
+        { concurrency: 2 },
+      );
 
       const index = await clients[0]!.catalogIndex();
       registrations.push(
@@ -249,17 +280,24 @@ const databricksModelProviderPlugin = Plugin.define({
           );
         }),
       );
+      // Re-run the native transform when slow gateway-only services arrive. Never publish
+      // a partial selector set without its concrete models or write after disposal.
+      for (const finish of pending) {
+        void finish()
+          .then(async (changed) => {
+            if (changed && !disposed) await ctx.provider.reload();
+          })
+          .catch(() => {
+            if (!disposed) logger.warn("Could not refresh the OpenCode gateway model list");
+          });
+      }
     } catch (error) {
-      await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
-      await Promise.allSettled(clients.map(({ close }) => close()));
-      liveCatalog.dispose();
+      await dispose();
       throw error;
+    } finally {
+      timer.abort();
     }
-    return async () => {
-      await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
-      await Promise.allSettled(clients.map(({ close }) => close()));
-      liveCatalog.dispose();
-    };
+    return dispose;
   },
 });
 

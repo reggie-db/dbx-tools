@@ -38,6 +38,7 @@ import {
   DEFAULT_MODEL_CACHE_TTL_MS,
   loadServingEndpointSummaries,
   modelServingClientOption,
+  type LoadServingEndpointSummariesOptions,
   type WorkspaceClientLike,
 } from "./model-catalog.ts";
 import { modelServingApi, prefersSystemModelService, systemModelService } from "./policy.ts";
@@ -97,9 +98,15 @@ export interface ModelRoute {
   readonly catalog?: CatalogModelRecord;
 }
 
+/** Per-listing discovery controls. Omit to include gateway services and measure embedding dimensions. */
+export type ModelListOptions = Pick<
+  LoadServingEndpointSummariesOptions,
+  "measureEmbeddingDimensions" | "includeModelServices"
+>;
+
 /** Stable model facade shared by Node and generated language bindings. */
 export interface ModelClient extends AsyncDisposable {
-  listModels(refresh?: boolean): Promise<ServingEndpointSummary[]>;
+  listModels(refresh?: boolean, options?: ModelListOptions): Promise<ServingEndpointSummary[]>;
   /** Snapshot for catalog-owned classification of an explicitly allowed inventory. */
   catalogIndex(): Promise<ModelCatalogIndex>;
   selection(refresh?: boolean): Promise<SelectionFeed>;
@@ -176,8 +183,8 @@ class DefaultModelClient implements ModelClient {
     );
   }
 
-  async listModels(refresh = false): Promise<ServingEndpointSummary[]> {
-    return cloneEndpoints(await this.catalogue(refresh));
+  async listModels(refresh = false, options?: ModelListOptions): Promise<ServingEndpointSummary[]> {
+    return cloneEndpoints(await this.catalogue(refresh, options));
   }
 
   async catalogIndex(): Promise<ModelCatalogIndex> {
@@ -289,9 +296,13 @@ class DefaultModelClient implements ModelClient {
     };
   }
 
-  private async catalogue(refresh: boolean): Promise<readonly ServingEndpointSummary[]> {
+  private async catalogue(
+    refresh: boolean,
+    options: ModelListOptions = {},
+  ): Promise<readonly ServingEndpointSummary[]> {
     return loadServingEndpointSummaries(await this.catalogClient, await this.workspaceClient, {
-      measureEmbeddingDimensions: true,
+      measureEmbeddingDimensions: options.measureEmbeddingDimensions ?? true,
+      includeModelServices: options.includeModelServices ?? true,
       refresh,
       modelServiceTtlMs: this.cacheTtlMs,
     });

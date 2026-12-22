@@ -107,7 +107,10 @@ const response = await fetch(route.url, {
 `createModelClient()` is the portable auth-backed facade used by Node clients.
 It owns one asynchronous catalog client, refreshes once after an unmatched
 fuzzy request, resolves routes, returns complete authentication headers, and
-returns the matching direct catalog record. Close it explicitly or use
+returns the matching direct catalog record. By default, discovery queries embedding
+endpoints to measure vector dimensions. Use `models.listModels(false, { measureEmbeddingDimensions: false })`
+for metadata-only discovery without inference requests. Set `includeModelServices: false`
+to read only the serving endpoint inventory. Close it explicitly or use
 `await using` so in-flight catalog refreshes are drained. Its
 portable `@dbx-tools/model/python` entrypoint excludes the AppKit catalogue
 wrapper while reusing the same pure ranking and policy implementation.
