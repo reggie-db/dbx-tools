@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/cli";
-export const PACKAGE_VERSION = "0.11.98";
+export const PACKAGE_VERSION = "0.11.99";
 export * as bun from "./src/bun.ts";
 export * as root from "./src/root.ts";
 export { bunRegistryArgs, bunUsesRegistry, childEnv, runBun, ensureWorkspaceReady, runProjen } from "./src/bun.ts";
