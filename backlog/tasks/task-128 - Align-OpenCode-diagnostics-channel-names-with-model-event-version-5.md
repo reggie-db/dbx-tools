@@ -1,11 +1,11 @@
 ---
 id: TASK-128
 title: Align OpenCode diagnostics channel names with model event version 5
-status: In Progress
+status: In Review
 assignee:
   - '@opencode'
 created_date: '2026-12-23T17:38:49Z'
-updated_date: '2026-12-23T18:48:41Z'
+updated_date: '2026-12-23T19:11:39Z'
 labels: []
 dependencies: []
 references:
@@ -50,4 +50,6 @@ Use shared-model MODEL_EVENT_VERSION for both diagnostics channels and test the 
 December 23, 2026 backlog review: still present. packages/js/node/opencode-model-provider/src/_events.ts names both channels v4 while they carry version 5 events, and the README also describes the payload as v4. Lakebrain is migrating to version 5 events separately. Next step: agree the new names with that work, have Lakebrain subscribe to old and new names, then rename here.
 
 December 23, 2026: both channel names are now built from MODEL_EVENT_VERSION, so they publish as dbx-tools:opencode:inference:v5 and dbx-tools:opencode:routing:v5. There are no v4 aliases. The README names the v5 channels. Provider suite: 24 passed; lint, types and formatting pass. Criterion 3 waits on Lakebrain TASK-5, which has been asked to subscribe to both names. Do not upgrade the local plugins before that reader is running.
+
+Released in v0.11.100 on December 23, 2026. The Lakebrain agent reports that its branch upgrade-dbx-tools-0.11.97 records events from 0.11.96 on the v4 channels and from 0.11.100 on the v5 channels, with none rejected or dropped, using temporary Ops databases. That reader is not live. Next step for criterion 3: once it is merged and reloaded, upgrade the local plugins and confirm new events in Ops.
 <!-- SECTION:NOTES:END -->
