@@ -1488,10 +1488,102 @@ describe("OpenCode AI Decide plugin", () => {
     });
   }
 
-  for (const status of [400, 401, 403]) {
-    it(`does not hide a non-retryable selector HTTP ${status}`, async () => {
+  it("recovers a reset while deciding the next step without replaying a completed tool", async () => {
+    const first = { profile: "FIRST" } as authModule.AuthClient;
+    const second = { profile: "SECOND" } as authModule.AuthClient;
+    createAuthClient.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const requests: modelModule.AiDecideRequest[] = [];
+    selectWithAiDecide.mockImplementation((input) =>
+      actualSelectWithAiDecide(input, {
+        invoke: async (client, request) => {
+          requests.push(request);
+          if (client === first) {
+            throw Object.assign(new TypeError("The socket connection was closed unexpectedly."), {
+              code: "ECONNRESET",
+            });
+          }
+          return {
+            response: { answers: { selection: { type: "choice", choice: "choice_1" } } },
+            metadata: { version: "2.0" },
+          };
+        },
+      }),
+    );
+    const messages = [
+      user("u1", "Return the marker."),
+      {
+        type: "assistant",
+        id: "a1",
+        finish: "tool-calls",
+        content: [
+          {
+            type: "tool",
+            name: "marker",
+            state: { status: "completed", content: [{ type: "text", text: "done" }] },
+          },
+        ],
+      },
+    ];
+    const original = structuredClone(messages);
+    const { hooks, cleanup, updates, synthetic } = await setupPlugin(
+      [realModel("databricks", "databricks-gpt-test")],
+      () => messages,
+      { profiles: ["FIRST", "SECOND"], routingMode: "step" },
+    );
+    try {
+      const event = resolveEvent();
+      await hooks.get("experimental.model.resolve")!(event as never);
+      assert.equal(event.model.id, "databricks-gpt-test");
+      assert.deepEqual(
+        selectWithAiDecide.mock.calls.map(([input]) => input.client),
+        [first, second],
+      );
+      assert.equal(requests.length, 2);
+      assert.deepEqual(requests[0], requests[1]);
+      assert.deepEqual(messages, original);
+      assert.equal(updates.length, 1);
+      assert.deepEqual(synthetic, []);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("bounds nested network failures to one attempt per distinct router profile", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    const failure = new TypeError("fetch failed", {
+      cause: Object.assign(new Error("closed"), { code: "UND_ERR_SOCKET" }),
+    });
+    selectWithAiDecide.mockRejectedValue(failure);
+    const { hooks, cleanup } = await setupPlugin(
+      [realModel("databricks", "model")],
+      () => [user("u1", "Implement.")],
+      { profiles: ["FIRST", "SECOND", "FIRST"] },
+    );
+    try {
+      await assert.rejects(
+        hooks.get("experimental.model.resolve")!(resolveEvent() as never),
+        (error) => error === failure,
+      );
+      assert.equal(selectWithAiDecide.mock.calls.length, 2);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  for (const failure of [
+    ...[400, 401, 403].map(
+      (status) => new modelModule.AiDecideError(status, `HTTP ${status}`, true),
+    ),
+    new TypeError("ECONNRESET: message without a network code"),
+    ...["AuthError", "AbortError"].map((name) =>
+      Object.assign(
+        new Error("Stopped", { cause: Object.assign(new Error(), { code: "ECONNRESET" }) }),
+        { name },
+      ),
+    ),
+  ]) {
+    it(`does not rotate router profiles on ${failure.name}: ${failure.message}`, async () => {
       createAuthClient.mockResolvedValue({} as never);
-      const failure = new modelModule.AiDecideError(status, "Refused");
       selectWithAiDecide.mockRejectedValue(failure);
       const { hooks, cleanup } = await setupPlugin(
         [realModel("databricks", "first/model")],

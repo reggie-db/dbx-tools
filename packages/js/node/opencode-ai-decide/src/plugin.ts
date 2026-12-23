@@ -24,6 +24,7 @@ import {
   type CodeSelector,
   type LiveDatabricksRoutingCatalog,
 } from "@dbx-tools/opencode-model-provider/api";
+import { errorNodes, isNetworkError } from "@dbx-tools/shared-core";
 import type { AiDecideUncertaintyPolicy, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin, Provider } from "@opencode/plugin";
 import { z } from "zod";
@@ -167,12 +168,8 @@ const openCodeAiDecidePlugin = Plugin.define({
           routerProfile = index;
           return selection;
         } catch (error) {
-          const transient =
-            (error instanceof AiDecideError &&
-              error.upstream &&
-              (error.status === 408 || error.status === 429 || error.status >= 500)) ||
-            (error instanceof DOMException && error.name === "TimeoutError");
-          if (!transient || offset === routerClients.length - 1) throw error;
+          signal.throwIfAborted();
+          if (offset === routerClients.length - 1 || !canRetryDecision(error)) throw error;
         }
       }
       throw new Error("No AI Decide authentication profile is available.");
@@ -1330,6 +1327,23 @@ function schemaKey(model: RegisteredModel, providerPackage: string | undefined) 
     model.package ?? providerPackage ?? model.providerID,
     model.settings?.transport,
   ]);
+}
+
+/** Only the selector request can move to another profile here, before inference starts. */
+function canRetryDecision(error: unknown): boolean {
+  for (const cause of errorNodes(error)) {
+    if (cause instanceof AiDecideError) {
+      return (
+        cause.upstream && (cause.status === 408 || cause.status === 429 || cause.status >= 500)
+      );
+    }
+    if (!(cause instanceof Error)) continue;
+    if (cause.name === "AbortError" || cause.name === "AuthError") return false;
+    if (isNetworkError(cause) || (cause instanceof DOMException && cause.name === "TimeoutError")) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Include lazy authentication even when its implementation cannot accept cancellation. */

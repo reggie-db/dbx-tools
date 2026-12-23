@@ -31,7 +31,7 @@ export type { BrandContext, BrandContextInput, BrandAssetSet, BrandFontFace, Bra
 export { DatabricksAddressKindSchema, DatabricksTierSchema, WorkspaceObjectKindSchema, WorkspaceObjectSchema, DatabricksAddressSchema, databricksDomain, parseDatabricksAddress, isDatabricksAppAddress, workspaceObjectUrl } from "./src/databricks-address.ts";
 export type { DatabricksAddressKind, DatabricksTier, WorkspaceObjectKind, WorkspaceObject, DatabricksAddress, WorkspaceAddress, AppAddress, WorkspaceObjectUrlOptions } from "./src/databricks-address.ts";
 export { isDatabricksAppEnv } from "./src/environment-utils.ts";
-export { toError, errorMessage, errorNodes, errorContext } from "./src/error-utils.ts";
+export { isNetworkError, toError, errorMessage, errorNodes, errorContext } from "./src/error-utils.ts";
 export type { ErrorContext } from "./src/error-utils.ts";
 export { directExecutor, run } from "./src/execution.ts";
 export type { ExecutionResult, Executor, ExecutionFailure, RunOptions } from "./src/execution.ts";

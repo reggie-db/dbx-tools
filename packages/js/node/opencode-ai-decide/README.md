@@ -80,8 +80,10 @@ messages to the model as user input, including messages queued with
 ## Retry behavior
 
 A router decision has one `routingTimeoutMs` deadline (10 seconds by default)
-across all configured profiles. A timeout, HTTP 408, 429 or server error can
-move the decision to the next profile if time remains. Each profile gets at
+across all configured profiles. A connection reset, other recognized network
+failure, timeout, HTTP 408, 429 or server error can move the decision to the
+next profile if time remains. Only the routing request is retried. Completed
+tool calls and their results stay in the session. Each profile gets at
 most one attempt. Later decisions start with the last working profile. An
 invalid success response is not a reason to try another profile.
 

@@ -9,6 +9,31 @@
 
 import { tokenizeWithOptions } from "./string-utils.ts";
 
+const NETWORK_ERROR_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+  "ConnectionRefused",
+  "ConnectionClosed",
+  "FailedToOpenSocket",
+]);
+
+/** Check one error's transport code, not its message. Use errorNodes to inspect nested causes. */
+export function isNetworkError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    NETWORK_ERROR_CODES.has(error.code)
+  );
+}
+
 /**
  * Normalize any thrown value into an `Error`. Returns `value` unchanged
  * when it already is an `Error`, otherwise wraps its {@link errorMessage}

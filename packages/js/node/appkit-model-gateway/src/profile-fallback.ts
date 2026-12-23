@@ -24,20 +24,6 @@ const WORKSPACE_TOKEN_COOLDOWN_MS = 60_000;
  * quickly, but long enough that a dead credential is not renewed per request.
  */
 const PROFILE_FAILURE_COOLDOWN_MS = 30_000;
-const NETWORK_ERROR_CODES = new Set([
-  "ECONNREFUSED",
-  "ECONNRESET",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-  "ENOTFOUND",
-  "EAI_AGAIN",
-  "ETIMEDOUT",
-  "UND_ERR_CONNECT_TIMEOUT",
-  "UND_ERR_SOCKET",
-  "ConnectionRefused",
-  "ConnectionClosed",
-  "FailedToOpenSocket",
-]);
 
 /** Identity that keys cooldowns and failures for one profile in fallback order. */
 export interface FallbackProfile {
@@ -461,8 +447,7 @@ export function isProfileUnavailableError(error: unknown): boolean {
   for (let current = error, depth = 0; current && depth < 5; depth += 1) {
     if (!(current instanceof Error)) return false;
     if (current.name === "AuthError" || current.name === "TimeoutError") return true;
-    const code = (current as { code?: unknown }).code;
-    if (typeof code === "string" && NETWORK_ERROR_CODES.has(code)) return true;
+    if (errorUtils.isNetworkError(current)) return true;
     current = current.cause as Error | undefined;
   }
   return false;
