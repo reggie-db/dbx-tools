@@ -85,7 +85,7 @@
   },
   "main": "server/server.ts",
   "license": "Apache-2.0",
-  "version": "0.11.95",
+  "version": "0.11.96",
   "types": "server/server.ts",
   "private": true,
   "dbxToolsConfig": {
