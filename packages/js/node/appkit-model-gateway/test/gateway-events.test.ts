@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import {
-  MODEL_GATEWAY_EVENT_VERSION,
-  ModelGatewayEventSchema,
-  ModelGatewayRequestTerminalSchema,
+  MODEL_EVENT_VERSION,
+  ModelEventSchema,
+  ModelRequestTerminalSchema,
   type ClientProtocol,
-  type ModelGatewayEvent,
-  type ModelTarget,
-} from "@dbx-tools/shared-model-gateway";
+  type ModelEvent,
+} from "@dbx-tools/shared-model";
+import { type ModelTarget } from "@dbx-tools/shared-model-gateway";
 
 import { ModelGateway } from "../src/gateway.ts";
 import {
@@ -125,7 +125,7 @@ describe("ModelGateway gateway-wide events", () => {
     const events = await observed.completed;
     await response.body?.cancel();
     publish(
-      ModelGatewayRequestTerminalSchema.parse({
+      ModelRequestTerminalSchema.parse({
         durationMs: 42.25,
         outcome: "completed",
         status: 200,
@@ -161,12 +161,15 @@ describe("ModelGateway gateway-wide events", () => {
         output_tokens_details: { reasoning_tokens: 1 },
       },
     };
-    globalThis.fetch = async () =>
-      new Response(
-        `data: ${JSON.stringify({ type: "response.created", response: upstream })}\n\n` +
-          `data: ${JSON.stringify({ type: "response.completed", response: upstream })}\n\n`,
-        { headers: { "content-type": "text/event-stream" } },
-      );
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response(
+          `data: ${JSON.stringify({ type: "response.created", response: upstream })}\n\n` +
+            `data: ${JSON.stringify({ type: "response.completed", response: upstream })}\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+      { preconnect: originalFetch.preconnect },
+    );
     const gateway = new ModelGateway(
       {
         events: true,
@@ -359,13 +362,16 @@ describe("ModelGateway gateway-wide events", () => {
   it("emits concrete profile fallback attempts and cooldown before one completion", async () => {
     const originalFetch = globalThis.fetch;
     const calls: string[] = [];
-    globalThis.fetch = async (input) => {
-      const host = new URL(String(input)).host;
-      calls.push(host);
-      return host.startsWith("primary")
-        ? Response.json({ message: "limited", retry_after: 1 }, { status: 429 })
-        : Response.json({ ok: true }, { status: 200 });
-    };
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        const host = new URL(String(input)).host;
+        calls.push(host);
+        return host.startsWith("primary")
+          ? Response.json({ message: "limited", retry_after: 1 }, { status: 429 })
+          : Response.json({ ok: true }, { status: 200 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
     try {
       const target = chatTarget("databricks-gpt-test");
       const gateway = new ModelGateway(
@@ -412,7 +418,7 @@ describe("ModelGateway gateway-wide events", () => {
       const limited = events.find((event) => event.type === "rate-limit.activated");
       assert.deepEqual(limited, {
         type: "rate-limit.activated",
-        version: MODEL_GATEWAY_EVENT_VERSION,
+        version: MODEL_EVENT_VERSION,
         instanceId: limited?.instanceId,
         sequence: limited?.sequence,
         timestamp: limited?.timestamp,
@@ -438,12 +444,15 @@ describe("ModelGateway gateway-wide events", () => {
       profile("PRIMARY", "https://primary.example"),
       profile("SECONDARY", "https://secondary.example"),
     ];
-    globalThis.fetch = async (input) => {
-      const primary = new URL(String(input)).host.startsWith("primary");
-      return primary && primaryLimited
-        ? Response.json({ message: "limited", retry_after: 1 }, { status: 429 })
-        : Response.json({ ok: true }, { status: 200 });
-    };
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        const primary = new URL(String(input)).host.startsWith("primary");
+        return primary && primaryLimited
+          ? Response.json({ message: "limited", retry_after: 1 }, { status: 429 })
+          : Response.json({ ok: true }, { status: 200 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
     try {
       const target = chatTarget("databricks-gpt-recovery");
       const gateway = new ModelGateway(
@@ -780,34 +789,30 @@ describe("ModelGateway gateway-wide events", () => {
 });
 
 function observeRequest(gateway: ModelGateway): {
-  readonly completed: Promise<ModelGatewayEvent[]>;
-  readonly usage: Promise<Extract<ModelGatewayEvent, { readonly type: "request.usage" }>>;
-  readonly terminal: Promise<Extract<ModelGatewayEvent, { readonly type: "request.terminal" }>>;
+  readonly completed: Promise<ModelEvent[]>;
+  readonly usage: Promise<Extract<ModelEvent, { readonly type: "request.usage" }>>;
+  readonly terminal: Promise<Extract<ModelEvent, { readonly type: "request.terminal" }>>;
   readonly unsubscribe: () => void;
 } {
-  const events: ModelGatewayEvent[] = [];
-  let resolveCompleted: ((events: ModelGatewayEvent[]) => void) | undefined;
-  const completed = new Promise<ModelGatewayEvent[]>((resolve) => {
+  const events: ModelEvent[] = [];
+  let resolveCompleted: ((events: ModelEvent[]) => void) | undefined;
+  const completed = new Promise<ModelEvent[]>((resolve) => {
     resolveCompleted = resolve;
   });
-  let resolveUsage!: (
-    usage: Extract<ModelGatewayEvent, { readonly type: "request.usage" }>,
-  ) => void;
-  const usage = new Promise<Extract<ModelGatewayEvent, { readonly type: "request.usage" }>>(
-    (resolve) => {
-      resolveUsage = resolve;
-    },
-  );
+  let resolveUsage!: (usage: Extract<ModelEvent, { readonly type: "request.usage" }>) => void;
+  const usage = new Promise<Extract<ModelEvent, { readonly type: "request.usage" }>>((resolve) => {
+    resolveUsage = resolve;
+  });
   let resolveTerminal!: (
-    terminal: Extract<ModelGatewayEvent, { readonly type: "request.terminal" }>,
+    terminal: Extract<ModelEvent, { readonly type: "request.terminal" }>,
   ) => void;
-  const terminal = new Promise<Extract<ModelGatewayEvent, { readonly type: "request.terminal" }>>(
+  const terminal = new Promise<Extract<ModelEvent, { readonly type: "request.terminal" }>>(
     (resolve) => {
       resolveTerminal = resolve;
     },
   );
   const unsubscribe = gateway.subscribe((event) => {
-    ModelGatewayEventSchema.parse(event);
+    ModelEventSchema.parse(event);
     events.push(event);
     if (event.type === "request.completed") resolveCompleted?.(events);
     if (event.type === "request.usage") resolveUsage(event);
@@ -816,13 +821,13 @@ function observeRequest(gateway: ModelGateway): {
   return { completed, usage, terminal, unsubscribe };
 }
 
-function requestTypes(events: readonly ModelGatewayEvent[]): string[] {
+function requestTypes(events: readonly ModelEvent[]): string[] {
   return events.filter((event) => event.type !== "snapshot").map((event) => event.type);
 }
 
 function firstSnapshot(
   gateway: ModelGateway,
-): Promise<Extract<ModelGatewayEvent, { readonly type: "snapshot" }>> {
+): Promise<Extract<ModelEvent, { readonly type: "snapshot" }>> {
   return new Promise((resolve) => {
     const unsubscribe = gateway.subscribe((event) => {
       if (event.type !== "snapshot") return;

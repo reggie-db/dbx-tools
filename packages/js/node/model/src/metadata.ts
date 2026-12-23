@@ -18,6 +18,7 @@ import type {
 import {
   ReasoningEffortSchema,
   type ReasoningEffort,
+  type ModelTokenUsage as ReportedTokenUsage,
   type ServingEndpointSummary,
 } from "@dbx-tools/shared-model";
 
@@ -47,11 +48,9 @@ interface MetadataIndex {
 export type CatalogMetadataInput = string | ServingEndpointSummary | CatalogModelRecord;
 
 /** Token counts used to estimate one Databricks model invocation. */
-export interface ModelTokenUsage {
-  readonly inputTokens?: number;
-  readonly outputTokens?: number;
-  readonly cacheReadTokens?: number;
-  readonly cacheWriteTokens?: number;
+export interface ModelTokenUsage extends Readonly<
+  Pick<ReportedTokenUsage, "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens">
+> {
   readonly cacheWriteOneHourTokens?: number;
 }
 

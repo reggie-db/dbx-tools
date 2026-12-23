@@ -7,16 +7,15 @@
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { openEventStream, requestHeaders, writeEvent } from "@dbx-tools/appkit";
-import { AiDecideError } from "@dbx-tools/model";
+import { AiDecideError, classifyModelFailure } from "@dbx-tools/model";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import {
-  MODEL_GATEWAY_EVENT_VERSION,
+  MODEL_EVENT_VERSION,
   type ClientProtocol,
-  type ModelGatewayRequestTerminal,
-} from "@dbx-tools/shared-model-gateway";
+  type ModelRequestTerminal,
+} from "@dbx-tools/shared-model";
 import type express from "express";
 
-import { classifyGatewayFailure } from "./events.ts";
 import { ModelGateway, ModelGatewayError } from "./gateway.ts";
 import { isCodexRequest, UnsupportedGatewayFeatureError } from "./router.ts";
 import { SmartRouterError } from "./smart-router.ts";
@@ -46,7 +45,7 @@ export function sendEvents(gateway: ModelGateway, response: express.Response): v
           event: "gap",
           data: {
             type: "gap",
-            version: MODEL_GATEWAY_EVENT_VERSION,
+            version: MODEL_EVENT_VERSION,
             instanceId: event.instanceId,
             sequence: event.sequence,
             timestamp: new Date().toISOString(),
@@ -104,11 +103,11 @@ export async function sendInference(
 ): Promise<void> {
   const startedAt = now();
   const controller = new AbortController();
-  let publishTerminal: ((terminal: ModelGatewayRequestTerminal) => void) | undefined;
+  let publishTerminal: ((terminal: ModelRequestTerminal) => void) | undefined;
   let terminal = false;
   let transportFailed = false;
-  let failure: Pick<ModelGatewayRequestTerminal, "errorCategory" | "failureStage"> = {};
-  const finish = (outcome: ModelGatewayRequestTerminal["outcome"]) => {
+  let failure: Pick<ModelRequestTerminal, "errorCategory" | "failureStage"> = {};
+  const finish = (outcome: ModelRequestTerminal["outcome"]) => {
     if (terminal) return;
     terminal = true;
     publishTerminal?.({
@@ -124,7 +123,7 @@ export async function sendInference(
           }
         : outcome === "error"
           ? {
-              errorCategory: classifyGatewayFailure(response.statusCode) ?? "transport",
+              errorCategory: classifyModelFailure(response.statusCode) ?? "transport",
               failureStage: "upstream-headers" as const,
               ...failure,
             }
@@ -145,7 +144,7 @@ export async function sendInference(
     transportFailed = true;
     if (!failure.failureStage) {
       failure = {
-        errorCategory: classifyGatewayFailure(undefined, error) ?? "transport",
+        errorCategory: classifyModelFailure(undefined, error) ?? "transport",
         failureStage: "downstream-delivery",
       };
     }
@@ -205,7 +204,7 @@ export async function sendInference(
     source.once("error", (error) => {
       if (!failure.failureStage) {
         failure = {
-          errorCategory: classifyGatewayFailure(undefined, error) ?? "transport",
+          errorCategory: classifyModelFailure(undefined, error) ?? "transport",
           failureStage: "upstream-body",
         };
       }
@@ -230,7 +229,7 @@ export async function sendInference(
           ? error.status
           : undefined;
       failure = {
-        errorCategory: classifyGatewayFailure(status, error) ?? "internal",
+        errorCategory: classifyModelFailure(status, error) ?? "internal",
         failureStage:
           error instanceof ModelGatewayError && (status === 400 || status === 404 || status === 422)
             ? "validation"

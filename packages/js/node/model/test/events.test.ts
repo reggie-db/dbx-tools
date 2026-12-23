@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  MODEL_GATEWAY_EVENT_VERSION,
-  ModelGatewayEventSchema,
-  type ModelGatewayEvent,
-} from "@dbx-tools/shared-model-gateway";
+import { MODEL_EVENT_VERSION, ModelEventSchema, type ModelEvent } from "@dbx-tools/shared-model";
 
-import { ModelGatewayEvents } from "../src/events.ts";
+import { ModelEvents } from "../src/events.ts";
 
 const REQUEST_ID = "22222222-2222-4222-8222-222222222222";
 
-describe("ModelGatewayEvents", () => {
+describe("ModelEvents", () => {
   it("dispatches subscribers later and keeps counters without subscribers", () => {
     const jobs: (() => void)[] = [];
-    const events = new ModelGatewayEvents(true, (job) => jobs.push(job));
+    const events = new ModelEvents(true, (job) => jobs.push(job));
     events.recordRequest();
     events.recordAttempt(429);
     events.publish({
@@ -23,16 +19,18 @@ describe("ModelGatewayEvents", () => {
       selectionSource: "explicit",
     });
 
-    const received: ModelGatewayEvent[] = [];
-    events.subscribe((event) => received.push(event));
+    const received: ModelEvent[] = [];
+    events.subscribe((event) => {
+      received.push(event);
+    });
 
-    assert.deepEqual(received, []);
+    assert.equal(received.length, 0);
     assert.equal(jobs.length, 1);
     jobs.shift()?.();
     assert.deepEqual(received, [
       {
         type: "snapshot",
-        version: MODEL_GATEWAY_EVENT_VERSION,
+        version: MODEL_EVENT_VERSION,
         instanceId: received[0]?.instanceId,
         sequence: 1,
         timestamp: received[0]?.timestamp,
@@ -42,16 +40,18 @@ describe("ModelGatewayEvents", () => {
       },
     ]);
     assert.deepEqual(
-      received.map((event) => ModelGatewayEventSchema.parse(event)),
+      received.map((event) => ModelEventSchema.parse(event)),
       received,
     );
   });
 
   it("replaces a full subscriber queue with one gap and disconnects it", () => {
     const jobs: (() => void)[] = [];
-    const received: ModelGatewayEvent[] = [];
-    const events = new ModelGatewayEvents(true, (job) => jobs.push(job));
-    events.subscribe((event) => received.push(event));
+    const received: ModelEvent[] = [];
+    const events = new ModelEvents(true, (job) => jobs.push(job));
+    events.subscribe((event) => {
+      received.push(event);
+    });
     jobs.shift()?.();
 
     for (let attempt = 1; attempt <= 33; attempt += 1) {
@@ -72,7 +72,7 @@ describe("ModelGatewayEvents", () => {
     assert.equal(received.length, 2);
     assert.equal(received[1]?.type, "gap");
     if (received[1]?.type === "gap") assert.equal(received[1].dropped, 33);
-    for (const event of received) ModelGatewayEventSchema.parse(event);
+    for (const event of received) ModelEventSchema.parse(event);
 
     events.publish({
       type: "request.completed",
@@ -89,7 +89,7 @@ describe("ModelGatewayEvents", () => {
 
   it("isolates throwing listeners and clears queued delivery on close", () => {
     const jobs: (() => void)[] = [];
-    const events = new ModelGatewayEvents(true, (job) => jobs.push(job));
+    const events = new ModelEvents(true, (job) => jobs.push(job));
     let calls = 0;
     events.subscribe(() => {
       calls += 1;
@@ -116,7 +116,7 @@ describe("ModelGatewayEvents", () => {
 
   it("allows only one in-flight promise per subscriber", async () => {
     const jobs: (() => void)[] = [];
-    const events = new ModelGatewayEvents(true, (job) => jobs.push(job));
+    const events = new ModelEvents(true, (job) => jobs.push(job));
     let release: (() => void) | undefined;
     let calls = 0;
     events.subscribe(() => {
@@ -126,6 +126,7 @@ describe("ModelGatewayEvents", () => {
           release = resolve;
         });
       }
+      return undefined;
     });
 
     jobs.shift()?.();
@@ -157,7 +158,7 @@ describe("ModelGatewayEvents", () => {
 
   it("does no scheduling while disabled", () => {
     const jobs: (() => void)[] = [];
-    const events = new ModelGatewayEvents(false, (job) => jobs.push(job));
+    const events = new ModelEvents(false, (job) => jobs.push(job));
     events.recordRequest();
     events.recordAttempt(429);
     events.subscribe(() => {

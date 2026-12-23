@@ -37,6 +37,7 @@
     "@dbx-tools/shared-core": "workspace:*",
     "@dbx-tools/shared-model": "workspace:*",
     "ai": "catalog:",
+    "eventsource-parser": "catalog:",
     "fuse.js": "catalog:",
     "zod": "catalog:"
   },

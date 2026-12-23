@@ -10,6 +10,10 @@ import {
   modelTemperatureSupportFor,
   type AiDecideCandidate,
   type AiDecideSelection,
+  observeModelUsage,
+  type ModelTranslationObservation,
+  ModelEvents,
+  type ModelEventListener,
 } from "@dbx-tools/model";
 import { gatewayDecode } from "@dbx-tools/model-protocol";
 import { isRecord, log } from "@dbx-tools/shared-core";
@@ -19,9 +23,11 @@ import {
   toModelDisplayName,
   type ModelSource,
   type ServingEndpointSummary,
+  type ClientProtocol,
+  type ModelRequestTerminal,
+  type ModelFailure,
 } from "@dbx-tools/shared-model";
 import type {
-  ClientProtocol,
   GatewayRoute,
   ModelCapabilityOverride,
   ModelGatewayOptions as GatewayServerOptions,
@@ -32,8 +38,6 @@ import type {
   RateLimitFallbackRules,
   RateLimitCooldownPolicy,
   ModelTarget,
-  ModelGatewayRequestTerminal,
-  ModelGatewayFailure,
   RequestedFeatures,
 } from "@dbx-tools/shared-model-gateway";
 import {
@@ -59,9 +63,7 @@ import {
 import type { ModelMessage } from "ai";
 import { z } from "zod";
 
-import { observeGatewayUsage } from "./_usage.ts";
 import { aiDecideCandidates, AiDecideRouterService } from "./ai-decide.ts";
-import { ModelGatewayEvents, type ModelGatewayEventListener } from "./events.ts";
 import { listModelsPayload } from "./models.ts";
 import {
   ProfileFallback,
@@ -81,7 +83,7 @@ import {
   type SmartRouterService,
   type SmartRouterStore,
 } from "./smart-router.ts";
-import { translateGatewayRequest, type GatewayTranslationObservation } from "./translation.ts";
+import { translateGatewayRequest } from "./translation.ts";
 import { fetchDatabricks, gatewayResponseHeaders, repairDatabricksResponse } from "./transport.ts";
 
 const logger = log.logger("appkit/model-gateway");
@@ -122,8 +124,8 @@ interface GatewayEventRequest {
   actualModel?: string;
   started: boolean;
   attempt: number;
-  translation?: GatewayTranslationObservation;
-  bodyFailure?: ModelGatewayFailure;
+  translation?: ModelTranslationObservation;
+  bodyFailure?: ModelFailure;
 }
 
 /** Model gateway runtime configuration. */
@@ -180,7 +182,7 @@ export class ModelGateway {
   private readonly ownsAiDecide: boolean;
   private readonly ownsSmartRouter: boolean;
   private readonly chains: readonly RateLimitFallbackModel[];
-  private readonly eventFeed: ModelGatewayEvents;
+  private readonly eventFeed: ModelEvents;
   private readonly counterObservation?: ProfileAvailableOptions;
   private readonly rateLimitFallbackRules: RateLimitFallbackRules;
   private closing?: Promise<void>;
@@ -199,7 +201,7 @@ export class ModelGateway {
       options.rateLimitFallbackRules,
     );
     const settings = GatewayRuntimeSettingsSchema.parse(options);
-    this.eventFeed = new ModelGatewayEvents(settings.events);
+    this.eventFeed = new ModelEvents(settings.events);
     if (this.eventFeed.enabled) {
       this.counterObservation = {
         onAttempt: ({ status }) => this.eventFeed.recordAttempt(status),
@@ -262,7 +264,7 @@ export class ModelGateway {
   }
 
   /** Observe privacy-bounded process-local gateway events. */
-  subscribe(listener: ModelGatewayEventListener): () => void {
+  subscribe(listener: ModelEventListener): () => void {
     return this.eventFeed.subscribe(listener);
   }
 
@@ -337,7 +339,7 @@ export class ModelGateway {
     body: Readonly<Record<string, unknown>>,
     headers: Headers,
     signal: AbortSignal,
-    observeTerminal?: (publish: (terminal: ModelGatewayRequestTerminal) => void) => void,
+    observeTerminal?: (publish: (terminal: ModelRequestTerminal) => void) => void,
   ): Promise<Response> {
     this.eventFeed.recordRequest();
     const eventRequest = this.eventFeed.hasSubscribers
@@ -757,7 +759,7 @@ export class ModelGateway {
   private prepareUsage(
     request: GatewayEventRequest | undefined,
     route: GatewayRoute,
-  ): GatewayTranslationObservation | undefined {
+  ): ModelTranslationObservation | undefined {
     if (!request) return undefined;
     request.translation = route.upstreamProtocol === "ai-sdk" ? {} : undefined;
     return request.translation;
@@ -770,7 +772,7 @@ export class ModelGateway {
     signal: AbortSignal,
   ): Response {
     if (!request) return response;
-    return observeGatewayUsage(
+    return observeModelUsage(
       response,
       protocol,
       signal,

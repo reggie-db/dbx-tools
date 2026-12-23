@@ -1,20 +1,27 @@
 /** Bounded, consumption-driven output and usage observation. */
 import { isRecord } from "@dbx-tools/shared-core";
 import {
-  ModelGatewayTokenUsageSchema,
+  ModelTokenUsageSchema,
   type ClientProtocol,
-  type ModelGatewayTokenUsage,
-  type ModelGatewayUsageReport,
-  type ModelGatewayGenerationReport,
-} from "@dbx-tools/shared-model-gateway";
+  type ModelTokenUsage,
+  type ModelUsageReport,
+  type ModelGenerationReport,
+} from "@dbx-tools/shared-model";
+import type { FinishReason, LanguageModelUsage } from "ai";
 import { createParser } from "eventsource-parser";
 import { z } from "zod";
-import type { GatewayTranslationObservation } from "./translation.ts";
+
+/** Per-attempt SDK observations retained only while a subscribed request is active. */
+export interface ModelTranslationObservation {
+  usage?: LanguageModelUsage;
+  finishReason?: FinishReason;
+  failure?: Extract<ModelUsageReport["reason"], "body-error" | "aborted">;
+}
 
 /** Maximum copied JSON bytes or buffered SSE event characters. */
 export const USAGE_OBSERVATION_LIMIT = 1024 * 1024;
 
-const count = ModelGatewayTokenUsageSchema.shape.inputTokens;
+const count = ModelTokenUsageSchema.shape.inputTokens;
 const UsageDetailsSchema = z
   .object({
     cached_tokens: count,
@@ -89,17 +96,17 @@ const WireFrameSchema = UsageContainerSchema.extend({
   );
 
 /** Observe bytes only as the caller reads them, preserving backpressure, errors, and cancellation. */
-export function observeGatewayUsage(
+export function observeModelUsage(
   response: Response,
   protocol: ClientProtocol,
   signal: AbortSignal,
-  publish: (report: ModelGatewayUsageReport) => void,
-  translation?: GatewayTranslationObservation,
-  publishGeneration?: (report: ModelGatewayGenerationReport) => void,
+  publish: (report: ModelUsageReport) => void,
+  translation?: ModelTranslationObservation,
+  publishGeneration?: (report: ModelGenerationReport) => void,
 ): Response {
-  let usage: ModelGatewayTokenUsage = {};
+  let usage: ModelTokenUsage = {};
   let anthropicInput: z.infer<typeof WireUsageSchema> = {};
-  let reason: ModelGatewayUsageReport["reason"] = response.ok ? undefined : "body-error";
+  let reason: ModelUsageReport["reason"] = response.ok ? undefined : "body-error";
   let ended = false;
   let terminal = false;
   let parsing = true;
@@ -110,7 +117,7 @@ export function observeGatewayUsage(
   let generationFinished = false;
   let sawToolCall = false;
   const finishReasons = new Set<
-    Extract<ModelGatewayGenerationReport, { type: "generation.finished" }>["finishReasons"][number]
+    Extract<ModelGenerationReport, { type: "generation.finished" }>["finishReasons"][number]
   >();
   const streaming = response.headers.get("content-type")?.includes("text/event-stream") === true;
   const decoder = new TextDecoder();
@@ -162,7 +169,7 @@ export function observeGatewayUsage(
   };
 
   const output = (
-    kind: Extract<ModelGatewayGenerationReport, { type: "request.first-output" }>["kind"],
+    kind: Extract<ModelGenerationReport, { type: "request.first-output" }>["kind"],
   ) => {
     if (!streaming || !response.ok) return;
     if (kind === "tool-call") sawToolCall = true;
@@ -395,7 +402,7 @@ export function observeGatewayUsage(
       reason ??= translation.failure;
       const reported = translation.usage;
       if (reported) {
-        const parsed = ModelGatewayTokenUsageSchema.safeParse({
+        const parsed = ModelTokenUsageSchema.safeParse({
           ...(reported.inputTokens !== undefined ? { inputTokens: reported.inputTokens } : {}),
           ...(reported.outputTokens !== undefined ? { outputTokens: reported.outputTokens } : {}),
           ...(reported.totalTokens !== undefined ? { totalTokens: reported.totalTokens } : {}),
@@ -431,7 +438,7 @@ export function observeGatewayUsage(
     ) {
       usage.totalTokens = usage.inputTokens + usage.outputTokens;
     }
-    const validated = ModelGatewayTokenUsageSchema.safeParse(usage);
+    const validated = ModelTokenUsageSchema.safeParse(usage);
     if (!validated.success) {
       usage = {};
       reason = "invalid-usage";

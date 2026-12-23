@@ -4,14 +4,12 @@
  * @module
  */
 
-import { ServingEndpointSummarySchema, ReasoningEffortSchema } from "@dbx-tools/shared-model";
+import {
+  ClientProtocolSchema,
+  ServingEndpointSummarySchema,
+  ReasoningEffortSchema,
+} from "@dbx-tools/shared-model";
 import { z } from "zod";
-
-export const ClientProtocolSchema = z
-  .enum(["openai-responses", "openai-chat", "anthropic-messages", "openai-embeddings"])
-  .describe("Client protocol accepted by the gateway.");
-
-export type ClientProtocol = z.infer<typeof ClientProtocolSchema>;
 
 export const UpstreamProtocolSchema = z
   .enum([

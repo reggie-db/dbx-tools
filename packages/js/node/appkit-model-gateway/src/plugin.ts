@@ -11,7 +11,8 @@ import {
   type BasePluginConfig,
   type IAppRouter,
 } from "@databricks/appkit";
-import { MODEL_GATEWAY_ROUTES, type ClientProtocol } from "@dbx-tools/shared-model-gateway";
+import { type ClientProtocol } from "@dbx-tools/shared-model";
+import { MODEL_GATEWAY_ROUTES } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
 import { ModelGateway, type ModelGatewayOptions } from "./gateway.ts";

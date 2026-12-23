@@ -276,9 +276,9 @@ available from the browser-safe shared package. The requested/actual and
 rate-limit, token-usage, and latency contract is wire version `4`:
 
 ```ts
-import { ModelGatewayEventSchema, type ModelGatewayEvent } from "@dbx-tools/shared-model-gateway";
+import { ModelEventSchema, type ModelEvent } from "@dbx-tools/shared-model";
 
-const event: ModelGatewayEvent = ModelGatewayEventSchema.parse(JSON.parse(data));
+const event: ModelEvent = ModelEventSchema.parse(JSON.parse(data));
 ```
 
 The allowlisted event schema excludes prompts, responses, tool content,

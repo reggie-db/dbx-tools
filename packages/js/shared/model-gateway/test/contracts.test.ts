@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseModelCatalog } from "@dbx-tools/dbx-model-catalog/browser";
 
+import { ClientProtocolSchema } from "@dbx-tools/shared-model";
 import {
-  ClientProtocolSchema,
   ModelCapabilityOverrideSchema,
   ModelTargetSchema,
   UpstreamProtocolSchema,

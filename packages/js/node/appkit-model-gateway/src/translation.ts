@@ -5,7 +5,7 @@
  */
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import { invoke } from "@dbx-tools/model";
+import { invoke, type ModelTranslationObservation } from "@dbx-tools/model";
 import {
   decodeGatewayRequest,
   encodeGatewayResponse,
@@ -17,24 +17,10 @@ import {
   type DatabricksLanguageModelProtocol,
 } from "@dbx-tools/model-protocol";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
-import type { GatewayRoute, ModelGatewayUsageReport } from "@dbx-tools/shared-model-gateway";
-import {
-  streamText,
-  type FinishReason,
-  type LanguageModel,
-  type LanguageModelUsage,
-  type ModelMessage,
-  type ToolSet,
-} from "ai";
+import type { GatewayRoute } from "@dbx-tools/shared-model-gateway";
+import { streamText, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 
 const logger = log.logger("appkit/model-gateway/translation");
-
-/** Per-attempt SDK observations retained only while a subscribed request is active. */
-export interface GatewayTranslationObservation {
-  usage?: LanguageModelUsage;
-  finishReason?: FinishReason;
-  failure?: Extract<ModelGatewayUsageReport["reason"], "body-error" | "aborted">;
-}
 
 /** Translate one request through a provider-owned AI SDK model. */
 export async function translateGatewayRequest(
@@ -45,7 +31,7 @@ export async function translateGatewayRequest(
     readonly client?: WorkspaceClient;
     readonly fetch?: DatabricksLanguageModelOptions["fetch"];
     readonly messages?: readonly ModelMessage[];
-    readonly observation?: GatewayTranslationObservation;
+    readonly observation?: ModelTranslationObservation;
   } = {},
 ): Promise<Response> {
   const decoded = decodeGatewayRequest(route.clientProtocol, body);

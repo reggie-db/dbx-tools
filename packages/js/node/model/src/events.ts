@@ -1,21 +1,17 @@
 /**
- * Best-effort, memory-only model-gateway event publication.
+ * Best-effort, memory-only model event publication.
  *
  * @module
  */
 
 import { randomUUID } from "node:crypto";
-import {
-  MODEL_GATEWAY_EVENT_VERSION,
-  type ModelGatewayEvent,
-  type ModelGatewayFailure,
-} from "@dbx-tools/shared-model-gateway";
+import { MODEL_EVENT_VERSION, type ModelEvent, type ModelFailure } from "@dbx-tools/shared-model";
 
 /** Classify failures without publishing raw messages, provider codes, or exception names. */
-export function classifyGatewayFailure(
+export function classifyModelFailure(
   status?: number,
   error?: unknown,
-): ModelGatewayFailure["errorCategory"] {
+): ModelFailure["errorCategory"] {
   if (status === 499 || (error instanceof Error && error.name === "AbortError")) return "cancelled";
   if (error instanceof Error && error.name === "TimeoutError") return "timeout";
   if (error instanceof Error && error.name === "AuthError") return "authentication";
@@ -29,17 +25,17 @@ export function classifyGatewayFailure(
 }
 
 /** In-process event listener. */
-export type ModelGatewayEventListener = (event: ModelGatewayEvent) => void | Promise<void>;
-type WithoutEnvelope<Event> = Event extends ModelGatewayEvent
+export type ModelEventListener = (event: ModelEvent) => void | Promise<void>;
+type WithoutEnvelope<Event> = Event extends ModelEvent
   ? Omit<Event, "version" | "instanceId" | "sequence" | "timestamp">
   : never;
-type ModelGatewayEventInput = WithoutEnvelope<ModelGatewayEvent>;
+type ModelEventInput = WithoutEnvelope<ModelEvent>;
 
 const SUBSCRIBER_QUEUE_LIMIT = 32;
 
 interface EventSubscriber {
-  readonly listener: ModelGatewayEventListener;
-  readonly queue: ModelGatewayEvent[];
+  readonly listener: ModelEventListener;
+  readonly queue: ModelEvent[];
   closed: boolean;
   closeAfterDrain: boolean;
   scheduled: boolean;
@@ -52,7 +48,7 @@ function dispatchLater(callback: () => void): void {
 }
 
 /** Process-local event publisher and counters. */
-export class ModelGatewayEvents {
+export class ModelEvents {
   private instanceIdValue?: string;
   private sequence = 0;
   private requests = 0;
@@ -83,7 +79,7 @@ export class ModelGatewayEvents {
   }
 
   /** Subscribe without persistence or replay; the current snapshot is sent first. */
-  subscribe(listener: ModelGatewayEventListener): () => void {
+  subscribe(listener: ModelEventListener): () => void {
     if (!this.enabled) return () => undefined;
     const subscriber: EventSubscriber = {
       listener,
@@ -98,7 +94,7 @@ export class ModelGatewayEvents {
   }
 
   /** Publish one event without awaiting subscribers. */
-  publish(event: ModelGatewayEventInput): void {
+  publish(event: ModelEventInput): void {
     if (!this.hasSubscribers) return;
     const value = this.envelope(event);
     for (const subscriber of this.subscribers) this.enqueue(subscriber, value);
@@ -109,17 +105,17 @@ export class ModelGatewayEvents {
     for (const subscriber of this.subscribers) this.remove(subscriber);
   }
 
-  private envelope(event: ModelGatewayEventInput): ModelGatewayEvent {
+  private envelope(event: ModelEventInput): ModelEvent {
     return {
       ...event,
-      version: MODEL_GATEWAY_EVENT_VERSION,
+      version: MODEL_EVENT_VERSION,
       instanceId: this.instanceId(),
       sequence: ++this.sequence,
       timestamp: new Date().toISOString(),
-    } as ModelGatewayEvent;
+    } as ModelEvent;
   }
 
-  private enqueue(subscriber: EventSubscriber, event: ModelGatewayEvent): void {
+  private enqueue(subscriber: EventSubscriber, event: ModelEvent): void {
     if (subscriber.closed || subscriber.closeAfterDrain) return;
     if (subscriber.queue.length >= SUBSCRIBER_QUEUE_LIMIT) {
       const dropped = subscriber.queue.length + 1;
@@ -182,10 +178,10 @@ export class ModelGatewayEvents {
     return (this.instanceIdValue ??= randomUUID());
   }
 
-  private snapshot(): ModelGatewayEvent {
+  private snapshot(): ModelEvent {
     return {
       type: "snapshot",
-      version: MODEL_GATEWAY_EVENT_VERSION,
+      version: MODEL_EVENT_VERSION,
       instanceId: this.instanceId(),
       sequence: ++this.sequence,
       timestamp: new Date().toISOString(),

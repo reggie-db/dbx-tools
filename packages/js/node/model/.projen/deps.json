@@ -66,6 +66,11 @@
       "type": "runtime"
     },
     {
+      "name": "eventsource-parser",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "fuse.js",
       "version": "catalog:",
       "type": "runtime"

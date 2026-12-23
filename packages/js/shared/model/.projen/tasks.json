@@ -144,6 +144,7 @@
             "./test/ai-decide.test.ts",
             "./test/contracts.test.ts",
             "./test/display.test.ts",
+            "./test/events.test.ts",
             "./test/openai-chat.test.ts"
           ]
         }

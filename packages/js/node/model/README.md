@@ -504,3 +504,17 @@ ordering. Use fallbacks only when live resolution is unavailable.
 
 The AppKit-Mastra integration uses this package through
 [@dbx-tools/appkit-mastra](../appkit-mastra).
+
+## Operational events
+
+`ModelEvents` publishes the `ModelEventSchema` contract from `@dbx-tools/shared-model`.
+A request ID identifies one logical inference. Numbered attempts identify the concrete
+model and zero-based profile, including retries. Compare consecutive attempts, not
+the requested selector and served model, to identify a fallback. `request.completed`
+measures dispatch; `request.terminal` measures delivery. `observeModelUsage` reads
+only as the caller consumes a response. Cache tokens are included in input and
+reasoning in output. Missing counts are unknown, not zero.
+
+Subscribers receive an initial snapshot and run outside the request path. A subscriber
+that falls more than 32 events behind receives a gap and disconnects. Events are not
+persisted or replayed by the publisher.

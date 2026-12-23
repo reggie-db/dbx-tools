@@ -143,7 +143,6 @@
             "--timeout=0",
             "./test/client.test.ts",
             "./test/contracts.test.ts",
-            "./test/events.test.ts",
             "./test/options.test.ts",
             "./test/upstream.test.ts"
           ]

@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
+import type { ClientProtocol } from "@dbx-tools/shared-model";
 import type { FinishReason, LanguageModelUsage, TextStreamPart, ToolSet, TypedToolCall } from "ai";
 
 /** Completed AI SDK generation data used by non-streaming encoders. */

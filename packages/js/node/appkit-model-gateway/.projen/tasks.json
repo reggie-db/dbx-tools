@@ -147,7 +147,6 @@
             "--isolate",
             "--timeout=0",
             "./test/ai-decide.test.ts",
-            "./test/events.test.ts",
             "./test/gateway-events.test.ts",
             "./test/gateway.test.ts",
             "./test/models.test.ts",
@@ -158,8 +157,7 @@
             "./test/routes.test.ts",
             "./test/smart-router.test.ts",
             "./test/translation.test.ts",
-            "./test/transport.test.ts",
-            "./test/usage.test.ts"
+            "./test/transport.test.ts"
           ]
         },
         {

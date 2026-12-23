@@ -1,5 +1,5 @@
 /**
- * Privacy-bounded model-gateway operational event contracts.
+ * Privacy-bounded model operational event contracts.
  *
  * @module
  */
@@ -7,10 +7,10 @@
 import { z } from "zod";
 
 /** Current operational event wire contract. */
-export const MODEL_GATEWAY_EVENT_VERSION = 4;
+export const MODEL_EVENT_VERSION = 4;
 
 /** Normalized provider-reported token counts; omitted counts are unknown, not zero. */
-export const ModelGatewayTokenUsageSchema = z
+export const ModelTokenUsageSchema = z
   .object({
     inputTokens: z
       .number()
@@ -51,14 +51,12 @@ export const ModelGatewayTokenUsageSchema = z
   })
   .strict()
   .describe("Provider-reported token counts without estimates or content.");
-export type ModelGatewayTokenUsage = z.infer<typeof ModelGatewayTokenUsageSchema>;
+export type ModelTokenUsage = z.infer<typeof ModelTokenUsageSchema>;
 
 /** Body-consumption result, separate from dispatch completion. */
-export const ModelGatewayUsageReportSchema = z
+export const ModelUsageReportSchema = z
   .object({
-    usage: ModelGatewayTokenUsageSchema.describe(
-      "Known token counts; missing fields remain unknown.",
-    ),
+    usage: ModelTokenUsageSchema.describe("Known token counts; missing fields remain unknown."),
     state: z
       .enum(["complete", "partial", "unavailable"])
       .describe(
@@ -79,10 +77,10 @@ export const ModelGatewayUsageReportSchema = z
   })
   .strict()
   .describe("One best-effort usage report after body completion, cancellation, or failure.");
-export type ModelGatewayUsageReport = z.infer<typeof ModelGatewayUsageReportSchema>;
+export type ModelUsageReport = z.infer<typeof ModelUsageReportSchema>;
 
 /** Bounded failure diagnostics without exception messages or upstream content. */
-export const ModelGatewayFailureSchema = z
+export const ModelFailureSchema = z
   .object({
     errorCategory: z
       .enum([
@@ -107,10 +105,10 @@ export const ModelGatewayFailureSchema = z
   })
   .strict()
   .describe("Privacy-safe operational failure diagnostics.");
-export type ModelGatewayFailure = z.infer<typeof ModelGatewayFailureSchema>;
+export type ModelFailure = z.infer<typeof ModelFailureSchema>;
 
 /** Sparse output observations derived while consuming the returned response. */
-export const ModelGatewayGenerationReportSchema = z
+export const ModelGenerationReportSchema = z
   .discriminatedUnion("type", [
     z
       .object({
@@ -143,10 +141,10 @@ export const ModelGatewayGenerationReportSchema = z
       .strict(),
   ])
   .describe("At most one of each observation per returned response; no token content.");
-export type ModelGatewayGenerationReport = z.infer<typeof ModelGatewayGenerationReportSchema>;
+export type ModelGenerationReport = z.infer<typeof ModelGenerationReportSchema>;
 
 /** HTTP-handler terminal timing, independent of upstream dispatch and token availability. */
-export const ModelGatewayRequestTerminalSchema = z
+export const ModelRequestTerminalSchema = z
   .object({
     durationMs: z
       .number()
@@ -166,15 +164,15 @@ export const ModelGatewayRequestTerminalSchema = z
       .max(599)
       .describe("HTTP response status; a pre-header client cancellation uses 499."),
   })
-  .merge(ModelGatewayFailureSchema)
+  .merge(ModelFailureSchema)
   .strict()
   .describe("Exactly-once terminal HTTP-handler measurement for a correlated inference request.");
-export type ModelGatewayRequestTerminal = z.infer<typeof ModelGatewayRequestTerminalSchema>;
+export type ModelRequestTerminal = z.infer<typeof ModelRequestTerminalSchema>;
 
 const EventBaseSchema = z
   .object({
-    version: z.literal(MODEL_GATEWAY_EVENT_VERSION).describe("Wire contract version."),
-    instanceId: z.string().uuid().describe("Process-local gateway instance identifier."),
+    version: z.literal(MODEL_EVENT_VERSION).describe("Wire contract version."),
+    instanceId: z.string().uuid().describe("Process-local producer instance identifier."),
     sequence: z.number().int().positive().describe("Monotonic process-local event sequence."),
     timestamp: z.string().datetime().describe("Event publication time."),
   })
@@ -198,7 +196,7 @@ const RequestSelectionSchema = z
       .describe("Requested catalog model group when no model identifier was selected."),
     selectionSource: z
       .enum(["explicit", "configured-default", "model-group", "automatic"])
-      .describe("How the gateway received or selected the requested model intent."),
+      .describe("How the producer received or selected the requested model intent."),
   })
   .strict();
 
@@ -217,15 +215,15 @@ const GenerationEventSchema = RequestEventBaseSchema.merge(RequestSelectionSchem
     .number()
     .nonnegative()
     .describe(
-      "Monotonic milliseconds since gateway inference entry; observed at consumption, not provider-internal token generation or client rendering.",
+      "Monotonic milliseconds since model inference entry; observed at consumption, not provider-internal token generation or client rendering.",
     ),
 });
 
-/** One strict, privacy-bounded gateway event. */
-export const ModelGatewayEventSchema = z.discriminatedUnion("type", [
-  GenerationEventSchema.merge(ModelGatewayGenerationReportSchema.options[0]).strict(),
-  GenerationEventSchema.merge(ModelGatewayGenerationReportSchema.options[1]).strict(),
-  GenerationEventSchema.merge(ModelGatewayGenerationReportSchema.options[2]).strict(),
+/** One strict, privacy-bounded model event. */
+export const ModelEventSchema = z.discriminatedUnion("type", [
+  GenerationEventSchema.merge(ModelGenerationReportSchema.options[0]).strict(),
+  GenerationEventSchema.merge(ModelGenerationReportSchema.options[1]).strict(),
+  GenerationEventSchema.merge(ModelGenerationReportSchema.options[2]).strict(),
   AttemptIdentitySchema.extend({
     type: z.literal("attempt.started"),
     attempt: z
@@ -234,7 +232,7 @@ export const ModelGatewayEventSchema = z.discriminatedUnion("type", [
       .positive()
       .describe("Ordered upstream attempt number for the request."),
   }).strict(),
-  AttemptIdentitySchema.merge(ModelGatewayFailureSchema)
+  AttemptIdentitySchema.merge(ModelFailureSchema)
     .extend({
       type: z.literal("attempt.completed"),
       status: z
@@ -331,7 +329,7 @@ export const ModelGatewayEventSchema = z.discriminatedUnion("type", [
       type: z
         .literal("request.completed")
         .describe(
-          "Gateway dispatch finished and response headers or a classified failure are known.",
+          "Model dispatch finished and response headers or a classified failure are known.",
         ),
       actualModel: z
         .string()
@@ -348,7 +346,7 @@ export const ModelGatewayEventSchema = z.discriminatedUnion("type", [
         .describe("Returned response status or classified pre-header failure status."),
       outcome: z
         .enum(["success", "error", "aborted"])
-        .describe("Gateway dispatch outcome; success does not mean a streaming body was consumed."),
+        .describe("Model dispatch outcome; success does not mean a streaming body was consumed."),
       durationMs: z
         .number()
         .nonnegative()
@@ -356,7 +354,7 @@ export const ModelGatewayEventSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   RequestEventBaseSchema.merge(RequestSelectionSchema)
-    .merge(ModelGatewayUsageReportSchema)
+    .merge(ModelUsageReportSchema)
     .extend({
       type: z
         .literal("request.usage")
@@ -369,7 +367,7 @@ export const ModelGatewayEventSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   RequestEventBaseSchema.merge(RequestSelectionSchema)
-    .merge(ModelGatewayRequestTerminalSchema)
+    .merge(ModelRequestTerminalSchema)
     .extend({
       type: z
         .literal("request.terminal")
@@ -395,5 +393,5 @@ export const ModelGatewayEventSchema = z.discriminatedUnion("type", [
   }).strict(),
 ]);
 
-/** One strict, privacy-bounded gateway event. */
-export type ModelGatewayEvent = z.infer<typeof ModelGatewayEventSchema>;
+/** One strict, privacy-bounded model event. */
+export type ModelEvent = z.infer<typeof ModelEventSchema>;

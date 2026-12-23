@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import {
-  MODEL_GATEWAY_EVENT_VERSION,
-  ModelGatewayEventSchema,
-  type ModelGatewayEvent,
-} from "../index.ts";
+import { MODEL_EVENT_VERSION, ModelEventSchema, type ModelEvent } from "../index.ts";
 
 const envelope = {
-  version: MODEL_GATEWAY_EVENT_VERSION,
+  version: MODEL_EVENT_VERSION,
   instanceId: "11111111-1111-4111-8111-111111111111",
   sequence: 1,
   timestamp: "2026-12-07T00:00:00.000Z",
@@ -16,7 +12,7 @@ const envelope = {
 
 describe("model-gateway events", () => {
   it("exports the schema and inferred event union from the package root", () => {
-    const event: ModelGatewayEvent = ModelGatewayEventSchema.parse({
+    const event: ModelEvent = ModelEventSchema.parse({
       ...envelope,
       type: "request.started",
       requestId: "22222222-2222-4222-8222-222222222222",
@@ -29,7 +25,7 @@ describe("model-gateway events", () => {
 
   it("accepts allowlisted events and rejects content or identity fields", () => {
     assert.equal(
-      ModelGatewayEventSchema.parse({
+      ModelEventSchema.parse({
         ...envelope,
         type: "attempt.completed",
         requestId: "22222222-2222-4222-8222-222222222222",
@@ -44,7 +40,7 @@ describe("model-gateway events", () => {
     );
     for (const forbidden of ["prompt", "response", "profile", "workspace", "headers", "token"]) {
       assert.throws(() =>
-        ModelGatewayEventSchema.parse({
+        ModelEventSchema.parse({
           ...envelope,
           type: "snapshot",
           requests: 0,
@@ -114,7 +110,7 @@ describe("model-gateway events", () => {
         outcome: "completed",
       },
     ] as const) {
-      assert.doesNotThrow(() => ModelGatewayEventSchema.parse(event));
+      assert.doesNotThrow(() => ModelEventSchema.parse(event));
     }
   });
 
@@ -127,7 +123,7 @@ describe("model-gateway events", () => {
       profileIndex: 0,
     };
     assert.equal(
-      ModelGatewayEventSchema.parse({
+      ModelEventSchema.parse({
         ...common,
         type: "rate-limit.activated",
         effectiveRetryAfterMs: 60_000,
@@ -136,7 +132,7 @@ describe("model-gateway events", () => {
       "rate-limit.activated",
     );
     assert.equal(
-      ModelGatewayEventSchema.parse({
+      ModelEventSchema.parse({
         ...common,
         type: "rate-limit.recovered",
         status: 200,
@@ -144,7 +140,7 @@ describe("model-gateway events", () => {
       "rate-limit.recovered",
     );
     assert.throws(() =>
-      ModelGatewayEventSchema.parse({
+      ModelEventSchema.parse({
         ...common,
         type: "rate-limit.recovered",
         status: 200,
@@ -165,7 +161,7 @@ describe("model-gateway events", () => {
       source: "upstream",
       reason: "aborted",
     };
-    const parsed = ModelGatewayEventSchema.parse({
+    const parsed = ModelEventSchema.parse({
       ...base,
       usage: { inputTokens: 5 },
     });
@@ -178,7 +174,7 @@ describe("model-gateway events", () => {
       { reasoningTokens: "3" },
       { prompt: "private" },
     ]) {
-      assert.throws(() => ModelGatewayEventSchema.parse({ ...base, usage }));
+      assert.throws(() => ModelEventSchema.parse({ ...base, usage }));
     }
   });
 
@@ -192,11 +188,11 @@ describe("model-gateway events", () => {
       finishReasons: ["stop"],
     };
     assert.throws(() =>
-      ModelGatewayEventSchema.parse({ ...event, finishReasons: ["private upstream reason"] }),
+      ModelEventSchema.parse({ ...event, finishReasons: ["private upstream reason"] }),
     );
-    assert.throws(() => ModelGatewayEventSchema.parse({ ...event, content: "private" }));
+    assert.throws(() => ModelEventSchema.parse({ ...event, content: "private" }));
     assert.throws(() =>
-      ModelGatewayEventSchema.parse({
+      ModelEventSchema.parse({
         ...envelope,
         type: "request.terminal",
         requestId: event.requestId,
@@ -219,9 +215,9 @@ describe("model-gateway events", () => {
       outcome: "completed",
       status: 200,
     };
-    assert.equal(ModelGatewayEventSchema.parse(terminal).type, "request.terminal");
-    assert.throws(() => ModelGatewayEventSchema.parse({ ...terminal, durationMs: -1 }));
-    assert.throws(() => ModelGatewayEventSchema.parse({ ...terminal, response: "private" }));
-    assert.throws(() => ModelGatewayEventSchema.parse({ ...terminal, outcome: "success" }));
+    assert.equal(ModelEventSchema.parse(terminal).type, "request.terminal");
+    assert.throws(() => ModelEventSchema.parse({ ...terminal, durationMs: -1 }));
+    assert.throws(() => ModelEventSchema.parse({ ...terminal, response: "private" }));
+    assert.throws(() => ModelEventSchema.parse({ ...terminal, outcome: "success" }));
   });
 });

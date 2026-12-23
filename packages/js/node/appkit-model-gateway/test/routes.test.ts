@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
-import {
-  ModelGatewayRequestTerminalSchema,
-  type ModelGatewayRequestTerminal,
-  type ModelTarget,
-} from "@dbx-tools/shared-model-gateway";
+import { ModelRequestTerminalSchema, type ModelRequestTerminal } from "@dbx-tools/shared-model";
+import { type ModelTarget } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
 import { ModelGateway, ModelGatewayError } from "../src/gateway.ts";
@@ -372,12 +369,12 @@ describe("model gateway Express lifecycle", () => {
 
 function terminalGateway(open: (signal: AbortSignal) => Promise<Response>): {
   gateway: ModelGateway;
-  reports: ModelGatewayRequestTerminal[];
+  reports: ModelRequestTerminal[];
 } {
-  const reports: ModelGatewayRequestTerminal[] = [];
+  const reports: ModelRequestTerminal[] = [];
   const gateway = {
     async inference(...args: Parameters<ModelGateway["inference"]>): Promise<Response> {
-      args[4]?.((report) => reports.push(ModelGatewayRequestTerminalSchema.parse(report)));
+      args[4]?.((report) => reports.push(ModelRequestTerminalSchema.parse(report)));
       return open(args[3]);
     },
   } as unknown as ModelGateway;
@@ -485,7 +482,8 @@ class MockResponse extends PassThrough {
 }
 
 class BackpressureResponse extends MockResponse {
-  override get writableNeedDrain(): boolean {
-    return true;
+  constructor() {
+    super();
+    Object.defineProperty(this, "writableNeedDrain", { value: true });
   }
 }

@@ -5,7 +5,6 @@
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-model-gateway";
 export const PACKAGE_VERSION = "0.11.95";
 export * as aIDecide from "./src/ai-decide.ts";
-export * as events from "./src/events.ts";
 export * as gateway from "./src/gateway.ts";
 export * as modelContext from "./src/model-context.ts";
 export * as models from "./src/models.ts";
@@ -20,8 +19,6 @@ export * as translation from "./src/translation.ts";
 export * as transport from "./src/transport.ts";
 export { AiDecideRouterService, aiDecideCandidates } from "./src/ai-decide.ts";
 export type { AiDecideSelectionOptions, AiDecideRouterInput } from "./src/ai-decide.ts";
-export { classifyGatewayFailure, ModelGatewayEvents } from "./src/events.ts";
-export type { ModelGatewayEventListener } from "./src/events.ts";
 export { ModelGatewayError, ModelGateway, resolveRateLimitCooldownPolicy, sanitizeInferenceBody, adaptInferenceTemperature, gatewayModelSelection } from "./src/gateway.ts";
 export type { ModelGatewayOptions } from "./src/gateway.ts";
 export { normalizeModelContext, countModelTokens, truncateModelText } from "./src/model-context.ts";
@@ -41,6 +38,5 @@ export { sendHealth, sendEvents, sendModels, sendInference } from "./src/routes.
 export { SMART_ROUTER_DEFAULT_SETTINGS, SmartRouterError, AppKitSmartRouterStore, SmartRouterService, smartRouterCandidates, SmartRouterContextBuilder, SmartModelRouter, smartRouterTurnKey } from "./src/smart-router.ts";
 export type { SmartRouterSettings, SmartRouterCandidate, SmartRouterSelection, SmartRouterStore, SmartRouterResult, SmartRouterContext, SmartRouterSelectOptions } from "./src/smart-router.ts";
 export { translateGatewayRequest } from "./src/translation.ts";
-export type { GatewayTranslationObservation } from "./src/translation.ts";
 export { fetchDatabricks, directDatabricksRequestBody, gatewayResponseHeaders, repairDatabricksResponse } from "./src/transport.ts";
 export type { DatabricksTransportRequest } from "./src/transport.ts";

@@ -16,8 +16,7 @@ import {
 } from "@dbx-tools/model";
 import { decodeGatewayRequest } from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";
-import type { AiDecideObjective } from "@dbx-tools/shared-model";
-import type { ClientProtocol } from "@dbx-tools/shared-model-gateway";
+import type { AiDecideObjective, ClientProtocol } from "@dbx-tools/shared-model";
 import type { ModelMessage } from "ai";
 
 import { CapabilityProbeCache, type ProbeStore } from "./_probe-cache.ts";

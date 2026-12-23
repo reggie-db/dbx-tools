@@ -1,26 +1,26 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  ModelGatewayUsageReportSchema,
-  type ModelGatewayGenerationReport,
-  type ModelGatewayUsageReport,
-} from "@dbx-tools/shared-model-gateway";
+  ModelUsageReportSchema,
+  type ModelGenerationReport,
+  type ModelUsageReport,
+} from "@dbx-tools/shared-model";
 
-import { observeGatewayUsage, USAGE_OBSERVATION_LIMIT } from "../src/_usage.ts";
+import { observeModelUsage, USAGE_OBSERVATION_LIMIT } from "../src/usage.ts";
 
 function observe(
   response: Response,
-  protocol: Parameters<typeof observeGatewayUsage>[1],
+  protocol: Parameters<typeof observeModelUsage>[1],
   signal = new AbortController().signal,
 ) {
-  const reports: ModelGatewayUsageReport[] = [];
-  const generation: ModelGatewayGenerationReport[] = [];
-  const result = observeGatewayUsage(
+  const reports: ModelUsageReport[] = [];
+  const generation: ModelGenerationReport[] = [];
+  const result = observeModelUsage(
     response,
     protocol,
     signal,
     (report) => {
-      reports.push(ModelGatewayUsageReportSchema.parse(report));
+      reports.push(ModelUsageReportSchema.parse(report));
     },
     undefined,
     (report) => generation.push(report),

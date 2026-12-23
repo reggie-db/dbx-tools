@@ -6,14 +6,10 @@
 
 import type { WorkspaceClient } from "@databricks/appkit";
 import { createDatabricksFetch, type WorkspaceFetchOptions } from "@dbx-tools/auth-fetch";
-import { retryAfterHeaderMs } from "@dbx-tools/model";
+import { retryAfterHeaderMs, classifyModelFailure } from "@dbx-tools/model";
 import { errorUtils, isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
-import type {
-  ModelGatewayEvent,
-  ModelGatewayFailure,
-  RateLimitCooldownPolicy,
-} from "@dbx-tools/shared-model-gateway";
-import { classifyGatewayFailure } from "./events.ts";
+import type { ModelEvent, ModelFailure } from "@dbx-tools/shared-model";
+import type { RateLimitCooldownPolicy } from "@dbx-tools/shared-model-gateway";
 
 const logger = log.logger("appkit/model-gateway/profile-fallback");
 const GENERIC_RATE_LIMIT_COOLDOWN_MS = 15_000;
@@ -58,14 +54,14 @@ export interface ProfileAttemptObservation {
   readonly profileIndex: number;
   readonly status?: number;
   readonly durationMs?: number;
-  readonly errorCategory?: ModelGatewayFailure["errorCategory"];
+  readonly errorCategory?: ModelFailure["errorCategory"];
 }
 
 /** One actual cooldown wait, distinct from skipping a cooling profile. */
 export type ProfileWaitObservation = { readonly model: string; readonly profileIndex: number } & (
-  | Pick<Extract<ModelGatewayEvent, { type: "cooldown.wait.started" }>, "type" | "plannedWaitMs">
+  | Pick<Extract<ModelEvent, { type: "cooldown.wait.started" }>, "type" | "plannedWaitMs">
   | Pick<
-      Extract<ModelGatewayEvent, { type: "cooldown.wait.ended" }>,
+      Extract<ModelEvent, { type: "cooldown.wait.ended" }>,
       "type" | "plannedWaitMs" | "durationMs" | "outcome"
     >
 );
@@ -472,7 +468,7 @@ export async function observeProfileAttempt(
       model,
       profileIndex,
       ...(startedAt !== undefined ? { durationMs: Math.max(0, now() - startedAt) } : {}),
-      errorCategory: signal.aborted ? "cancelled" : classifyGatewayFailure(undefined, error),
+      errorCategory: signal.aborted ? "cancelled" : classifyModelFailure(undefined, error),
     });
     throw error;
   }
@@ -481,7 +477,7 @@ export async function observeProfileAttempt(
     profileIndex,
     status: response.status,
     ...(startedAt !== undefined ? { durationMs: Math.max(0, now() - startedAt) } : {}),
-    ...(response.ok ? {} : { errorCategory: classifyGatewayFailure(response.status) }),
+    ...(response.ok ? {} : { errorCategory: classifyModelFailure(response.status) }),
   });
   return response;
 }

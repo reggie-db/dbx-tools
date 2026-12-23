@@ -8,14 +8,17 @@ import { createHash } from "node:crypto";
 import { CacheManager, getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { fetchWorkspace } from "@dbx-tools/auth-fetch";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
-import { ReasoningEffortSchema, type ReasoningEffort } from "@dbx-tools/shared-model";
+import {
+  ReasoningEffortSchema,
+  type ReasoningEffort,
+  type ClientProtocol,
+} from "@dbx-tools/shared-model";
 import {
   SMART_ROUTER_NAME,
   MODEL_GATEWAY_DEFAULTS,
   SmartRouterObservationSchema,
   SmartRouterRequestSchema,
   SmartRouterResponseSchema,
-  type ClientProtocol,
   type ModelTarget,
   type RequestedFeatures,
   type SmartRouterHarness,

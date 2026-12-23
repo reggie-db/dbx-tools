@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { ClientProtocol } from "@dbx-tools/shared-model";
 import type {
-  ClientProtocol,
   GatewayRoute,
   ModelCapabilities,
   ModelTarget,

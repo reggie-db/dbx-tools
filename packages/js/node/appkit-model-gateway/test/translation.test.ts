@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
-import type {
-  GatewayRoute,
-  ModelCapabilities,
-  ModelGatewayUsageReport,
-  ModelGatewayGenerationReport,
-} from "@dbx-tools/shared-model-gateway";
+import { observeModelUsage, type ModelTranslationObservation } from "@dbx-tools/model";
+import type { ModelUsageReport, ModelGenerationReport } from "@dbx-tools/shared-model";
+import type { GatewayRoute, ModelCapabilities } from "@dbx-tools/shared-model-gateway";
 
-import { observeGatewayUsage } from "../src/_usage.ts";
-import { translateGatewayRequest, type GatewayTranslationObservation } from "../src/translation.ts";
+import { translateGatewayRequest } from "../src/translation.ts";
 
 const CAPABILITIES: ModelCapabilities = {
   responses: true,
@@ -33,7 +29,7 @@ describe("model gateway translation", () => {
   it("reports AI SDK usage for translated buffered and streamed Responses", async () => {
     for (const protocol of ["openai-chat", "anthropic-messages"] as const) {
       for (const stream of [false, true]) {
-        const observation: GatewayTranslationObservation = {};
+        const observation: ModelTranslationObservation = {};
         const usage = {
           input_tokens: 11,
           output_tokens: 4,
@@ -83,9 +79,9 @@ describe("model gateway translation", () => {
               ),
           },
         );
-        const reports: ModelGatewayUsageReport[] = [];
-        const generation: ModelGatewayGenerationReport[] = [];
-        const observed = observeGatewayUsage(
+        const reports: ModelUsageReport[] = [];
+        const generation: ModelGenerationReport[] = [];
+        const observed = observeModelUsage(
           response,
           protocol,
           controller.signal,
