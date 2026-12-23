@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { describe, it } from "node:test";
-import { ModelEventSchema, type ModelEvent } from "@dbx-tools/shared-model";
+import { MODEL_EVENT_VERSION, ModelEventSchema, type ModelEvent } from "@dbx-tools/shared-model";
 import type { SessionHttpRequest } from "@opencode/plugin/promise/session";
 import { OpenCodeEvents } from "../src/_events.ts";
 
@@ -22,7 +22,7 @@ function monitor(phase: "inference" | "routing", until: (event: ModelEvent) => b
   const received: ModelEvent[] = [];
   const previous: unknown[] = [];
   const finished = Promise.withResolvers<void>();
-  const source = channel(`dbx-tools:opencode:${phase}:v4`);
+  const source = channel(`dbx-tools:opencode:${phase}:v${MODEL_EVENT_VERSION}`);
   const listener = (value: unknown) => {
     const record = value as { event: unknown; previous?: unknown };
     const parsed = ModelEventSchema.safeParse(record.event);

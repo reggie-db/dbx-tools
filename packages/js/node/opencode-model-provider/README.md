@@ -110,18 +110,19 @@ opencode run --model databricks/primary/databricks-gpt-6-luna "Review this repos
 
 ## Observe direct requests
 
-A local companion can subscribe to `dbx-tools:opencode:inference:v4` and
-`dbx-tools:opencode:routing:v4` with `node:diagnostics_channel`. Neither
+A local companion can subscribe to `dbx-tools:opencode:inference:v5` and
+`dbx-tools:opencode:routing:v5` with `node:diagnostics_channel`. Neither
 channel requires the model gateway. With no inference subscriber the provider
 does not wrap response bodies. The provider does not write telemetry to disk.
 
-Each observation contains `event`, a v4 `ModelEvent` from
-`@dbx-tools/shared-model`. A changed primary target also includes `previous`
-with `actualModel` and the zero-based `profileIndex` on `attempt.started`.
-Primary retries share a request ID. A new tool step starts a new request;
-titles and compactions are independent and never change the previous primary
-target. Only actual dispatches count, not local cooldown responses. AI Decide
-attempts use the routing channel and do not contribute inference tokens.
+Each observation contains `event`, a version 5 `ModelEvent` from
+`@dbx-tools/shared-model`. The channel suffix always matches the event
+version. A changed primary target also includes `previous` with `actualModel`
+and the zero-based `profileIndex` on `attempt.started`. Primary retries share
+a request ID. A new tool step starts a new request; titles and compactions are
+independent and never change the previous primary target. Only actual
+dispatches count, not local cooldown responses. AI Decide attempts use the
+routing channel and do not contribute inference tokens.
 
 The feed reports model names, timings, outcomes and observed counts, not
 prompts, responses, credentials, workspace URLs, profile names or session IDs.

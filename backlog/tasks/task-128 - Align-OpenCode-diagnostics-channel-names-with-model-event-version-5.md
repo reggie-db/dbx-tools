@@ -1,10 +1,11 @@
 ---
 id: TASK-128
 title: Align OpenCode diagnostics channel names with model event version 5
-status: Ready
-assignee: []
+status: In Progress
+assignee:
+  - '@opencode'
 created_date: '2026-12-23T17:38:49Z'
-updated_date: '2026-12-23T18:06:15Z'
+updated_date: '2026-12-23T18:48:41Z'
 labels: []
 dependencies: []
 references:
@@ -25,8 +26,8 @@ The Lakebrain companion subscribes to the v4 names. Renaming them before it subs
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The channel name and the version of the events it carries cannot diverge
-- [ ] #2 The package README documents the published channel names
+- [x] #1 The channel name and the version of the events it carries cannot diverge
+- [x] #2 The package README documents the published channel names
 - [ ] #3 The Lakebrain companion receives events before and after the change
 <!-- AC:END -->
 
@@ -37,8 +38,16 @@ The Lakebrain companion subscribes to the v4 names. Renaming them before it subs
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Use shared-model MODEL_EVENT_VERSION for both diagnostics channels and test the observations against the shared schema. Document the published names. Verify both the old and new producers against the Lakebrain companion before switching the local installation. Publish and check the installed plugins and catalog.
+<!-- SECTION:PLAN:END -->
+
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 December 23, 2026 backlog review: still present. packages/js/node/opencode-model-provider/src/_events.ts names both channels v4 while they carry version 5 events, and the README also describes the payload as v4. Lakebrain is migrating to version 5 events separately. Next step: agree the new names with that work, have Lakebrain subscribe to old and new names, then rename here.
+
+December 23, 2026: both channel names are now built from MODEL_EVENT_VERSION, so they publish as dbx-tools:opencode:inference:v5 and dbx-tools:opencode:routing:v5. There are no v4 aliases. The README names the v5 channels. Provider suite: 24 passed; lint, types and formatting pass. Criterion 3 waits on Lakebrain TASK-5, which has been asked to subscribe to both names. Do not upgrade the local plugins before that reader is running.
 <!-- SECTION:NOTES:END -->

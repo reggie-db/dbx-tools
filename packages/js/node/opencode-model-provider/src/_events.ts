@@ -2,11 +2,15 @@
 import { randomUUID } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { classifyModelFailure, ModelEvents, observeModelUsage } from "@dbx-tools/model";
-import type { ModelEvent, ModelUsageReport } from "@dbx-tools/shared-model";
+import {
+  MODEL_EVENT_VERSION,
+  type ModelEvent,
+  type ModelUsageReport,
+} from "@dbx-tools/shared-model";
 import type { SessionHttpRequest, SessionHttpResponse } from "@opencode/plugin/promise/session";
 
-const inference = channel("dbx-tools:opencode:inference:v4");
-const routing = channel("dbx-tools:opencode:routing:v4");
+const inference = channel(`dbx-tools:opencode:inference:v${MODEL_EVENT_VERSION}`);
+const routing = channel(`dbx-tools:opencode:routing:v${MODEL_EVENT_VERSION}`);
 type Target = Pick<
   Extract<ModelEvent, { type: "attempt.started" }>,
   "actualModel" | "profileIndex"
