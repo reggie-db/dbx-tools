@@ -4,16 +4,16 @@ title: Slim @dbx-tools/cli to schema converters and thin launchers
 status: Backlog
 assignee: []
 created_date: '2026-12-12T03:16:53Z'
-updated_date: '2026-12-14T21:53:30Z'
+updated_date: '2026-12-23T18:06:14Z'
 labels:
   - cli
   - refactor
   - ownership
 dependencies: []
 references:
-  - packages/js/cli/dbx-tools/src/cli.ts
   - packages/js/cli/args/src/args.ts
   - e1d2ddf2d
+  - packages/js/cli/dbx-tools/src/cli/program.ts
 documentation:
   - >-
     backlog/docs/research/cli-launchers/doc-387 -
@@ -49,4 +49,6 @@ The CLI was meant to load each feature lazily and bind options from the owning p
 
 <!-- SECTION:NOTES:BEGIN -->
 Progress update: TASK-90.5 (dbx code / opencode launcher ownership) is completed in @dbx-tools/opencode (TASK-101 renamed command to dbx opencode). Precursor lean-CLI dependencies branch (feature/lean-cli-dependencies) merged via commit af54ad87a, splitting CLI dependencies into optional peers and adding @dbx-tools/cli-full. Tasks 90.1-90.4 and 90.6-90.10 remain open on Backlog.
+
+December 23, 2026 backlog review: TASK-121 removed @dbx-tools/cli-full and replaced it with first-use installation, so the cli-full note above is history. The runtimes have not moved: tunnel has 1,348 lines, brand 806, genie-code 773 and lakebase-proxy 709.
 <!-- SECTION:NOTES:END -->

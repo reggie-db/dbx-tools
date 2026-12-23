@@ -4,6 +4,7 @@ title: Align OpenCode diagnostics channel names with model event version 5
 status: Ready
 assignee: []
 created_date: '2026-12-23T17:38:49Z'
+updated_date: '2026-12-23T18:06:15Z'
 labels: []
 dependencies: []
 references:
@@ -35,3 +36,9 @@ The Lakebrain companion subscribes to the v4 names. Renaming them before it subs
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+December 23, 2026 backlog review: still present. packages/js/node/opencode-model-provider/src/_events.ts names both channels v4 while they carry version 5 events, and the README also describes the payload as v4. Lakebrain is migrating to version 5 events separately. Next step: agree the new names with that work, have Lakebrain subscribe to old and new names, then rename here.
+<!-- SECTION:NOTES:END -->

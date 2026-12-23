@@ -7,7 +7,7 @@ status: Blocked
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-14T21:53:16Z'
+updated_date: '2026-12-23T18:06:14Z'
 labels:
   - opencode
 dependencies: []
@@ -146,6 +146,8 @@ December 14, 2026 retry-ceiling owner verification: inspected official OpenCode 
 December 14, 2026 missing selector runtime correction: configured local Paseo provider already launched /Users/reggie.pierce/.bun/bin/dbx opencode with both explicit MODEL-GATEWAY profiles. Plain opencode and Paseo each returned 150 models without the selectors, while a fresh standalone native process loaded all five. The old default service logged a stale-module SyntaxError for CODE_SELECTION_METADATA_KEY after the package upgrade. Restarted only the native default OpenCode service using opencode service restart, then gracefully stopped the live-verified stale Paseo-owned dbx opencode backend so native recovery could launch a fresh instance. The first reconnect raced shutdown and returned Transport; the next diagnostic recovered to Ready. Final plain opencode and Paseo provider catalogs both report 186 models, all five correctly named AI Decide selectors, and 98 profile-scoped entries. Saved profile options are now present globally for both plugins through the supported launcher, not a Paseo-only setup. Evidence: /private/tmp/dbx-opencode-default-models-final.txt, /private/tmp/dbx-opencode-paseo-models-final.json, /private/tmp/dbx-opencode-paseo-diagnostic-reconnected2.json. No Paseo daemon restart, provider-command change, source modification, new release, or live UI assertion was made.
 
 December 14, 2026 update: Models refresh, dynamic catalog-derived candidate ladders across multiple model families, durable session metadata, profile-option preservation, and native cooldown/failover shipped in releases 0.11.66 through 0.11.70. AC #1-#10 and #12 are complete. Task is set to Blocked because arbitrary full-catalog retry exhaustion (AC #11) is blocked on upstream OpenCode issue #54862 (Schedule.recurs(10) ceiling in OpenCode runner), which the user explicitly chose not to fork.
+
+December 23, 2026 backlog review: still blocked. https://github.com/anomalyco/opencode/issues/54862 is open. TASK-122 later added explicit retry limits, which conflicts with retrying until exhausted in criterion 11. Next step: ask the user whether to replace criterion 11 with the TASK-122 limits; if so, this can close.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

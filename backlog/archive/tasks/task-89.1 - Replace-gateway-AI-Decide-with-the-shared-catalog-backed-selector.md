@@ -4,7 +4,7 @@ title: Replace gateway AI Decide with the shared catalog-backed selector
 status: Done
 assignee: []
 created_date: '2026-12-11T22:58:22Z'
-updated_date: '2026-12-12T08:03:52Z'
+updated_date: '2026-12-23T18:08:36Z'
 labels:
   - backend
   - infrastructure
@@ -16,7 +16,7 @@ references:
   - packages/js/cli/dbx-tools/src/cli.ts
   - packages/js/cli/dbx-tools/src/genie-code/install.ts
   - packages/js/node/core/src/bin.ts
-  - backlog/tasks/task-2 - Add-rate-limit-model-chains.md
+  - backlog/archive/tasks/task-2 - Add-rate-limit-model-chains.md
 documentation:
   - >-
     backlog/docs/research/opencode-ai-decide/doc-385 -

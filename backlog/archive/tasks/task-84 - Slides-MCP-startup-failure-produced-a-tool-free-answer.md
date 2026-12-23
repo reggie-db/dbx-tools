@@ -4,12 +4,12 @@ title: Slides MCP startup failure produced a tool-free answer
 status: Done
 assignee: []
 created_date: '2026-12-11T22:47:01Z'
-updated_date: '2026-12-14T21:53:12Z'
+updated_date: '2026-12-23T18:06:17Z'
 labels: []
 dependencies: []
 documentation:
   - >-
-    backlog/docs/work/bugs/doc-68 -
+    backlog/archive/docs/work/bugs/doc-68 -
     Slides-MCP-startup-failure-produced-a-tool-free-answer.md
 type: bug
 ordinal: 12000

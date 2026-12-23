@@ -4,12 +4,12 @@ title: Bun test worker orphaned after runner exit
 status: Done
 assignee: []
 created_date: '2026-12-11T22:47:01Z'
-updated_date: '2026-12-14T21:59:22Z'
+updated_date: '2026-12-23T18:06:16Z'
 labels: []
 dependencies: []
 documentation:
   - >-
-    backlog/docs/work/bugs/doc-64 -
+    backlog/archive/docs/work/bugs/doc-64 -
     Bun-test-worker-orphaned-after-runner-exit.md
 type: bug
 ordinal: 9000

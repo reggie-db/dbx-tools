@@ -3,7 +3,7 @@ id: doc-278
 title: Repository work tracking migration
 type: guide
 created_date: '2026-12-11T22:48:48Z'
-updated_date: '2026-12-11T23:09:34Z'
+updated_date: '2026-12-23T18:08:48Z'
 ---
 # Repository work tracking migration
 
@@ -23,12 +23,12 @@ The requested command `bunx skills add MrLesk/Backlog.md -g --all` ran on Decemb
 
 ## Task mapping
 
-| Source work record | Backlog task | Current status | Original checklist |
+| Source work record | Backlog task | Status at migration | Original checklist |
 | --- | --- | --- | --- |
-| `openspec/changes/add-rate-limit-model-chains` | [TASK-2](../../tasks/task-2%20-%20Add-rate-limit-model-chains.md) | Done | 35/35 |
-| `openspec/changes/compact-chat-event-stream` | [TASK-3](../../tasks/task-3%20-%20Compact-chat-event-stream.md) | In Progress | 48/49 |
-| `openspec/changes/improve-portable-brand-application` | [TASK-4](../../tasks/task-4%20-%20Improve-portable-brand-application.md) | Ready | 0/36 |
-| `openspec/changes/predictable-deck-generation` | [TASK-5](../../tasks/task-5%20-%20Predictable-deck-generation.md) | Done | 21/21 |
+| `openspec/changes/add-rate-limit-model-chains` | [TASK-2](../../archive/tasks/task-2%20-%20Add-rate-limit-model-chains.md) | Done | 35/35 |
+| `openspec/changes/compact-chat-event-stream` | [TASK-3](../../archive/tasks/task-3%20-%20Compact-chat-event-stream.md) | In Progress | 48/49 |
+| `openspec/changes/improve-portable-brand-application` | [TASK-4](../../archive/tasks/task-4%20-%20Improve-portable-brand-application.md) | Ready | 0/36 |
+| `openspec/changes/predictable-deck-generation` | [TASK-5](../../archive/tasks/task-5%20-%20Predictable-deck-generation.md) | Done | 21/21 |
 | `openspec/changes/archive/2026-12-03-align-direct-genie-result-placement` | [TASK-6](../../archive/tasks/task-6%20-%202026-12-03-align-direct-genie-result-placement.md) | Done (archived) | 9/9 |
 | `openspec/changes/archive/2026-12-03-faster-builds-and-modular-projenrc` | [TASK-7](../../archive/tasks/task-7%20-%202026-12-03-faster-builds-and-modular-projenrc.md) | Done (archived) | 40/40 |
 | `openspec/changes/archive/2026-12-03-migrate-model-catalog-0-3-0` | [TASK-8](../../archive/tasks/task-8%20-%202026-12-03-migrate-model-catalog-0-3-0.md) | Done (archived) | 9/9 |
@@ -105,13 +105,13 @@ The requested command `bunx skills add MrLesk/Backlog.md -g --all` ran on Decemb
 | `docs/backlog/enhancements/2026-10-08-apps-feedback-service-principal-client.md` | [TASK-78](../../tasks/task-78%20-%20Support-service-principal-MLflow-feedback-in-Databricks-Apps.md) | Backlog | 0/0 |
 | `docs/backlog/enhancements/2026-12-01-projen-runtime-parity.md` | [TASK-79](../../tasks/task-79%20-%20Projen-runtime-parity-follow-up.md) | Backlog | 0/0 |
 | `docs/bugs/2026-12-04-lakebase-idle-endpoint-connection-timeout.md` | [TASK-80](../../tasks/task-80%20-%20AppKit-startup-times-out-against-an-idle-Lakebase-endpoint.md) | In Progress | 0/0 |
-| `docs/bugs/2026-12-08-bun-test-worker-orphaned-after-runner-exit.md` | [TASK-81](../../tasks/task-81%20-%20Bun-test-worker-orphaned-after-runner-exit.md) | In Review | 0/0 |
+| `docs/bugs/2026-12-08-bun-test-worker-orphaned-after-runner-exit.md` | [TASK-81](../../archive/tasks/task-81%20-%20Bun-test-worker-orphaned-after-runner-exit.md) | In Review | 0/0 |
 | `docs/bugs/2026-12-08-mastra-tool-input-stream.md` | [TASK-82](../../tasks/task-82%20-%20Missing-tool-input-in-Mastra-UI-streams.md) | In Review | 0/0 |
 | `docs/bugs/2026-12-09-created-slides-deck-not-targeted.md` | [TASK-83](../../tasks/task-83%20-%20Created-slide-deck-receives-no-content-writes.md) | In Review | 0/0 |
-| `docs/bugs/2026-12-09-slides-mcp-empty-catalog.md` | [TASK-84](../../tasks/task-84%20-%20Slides-MCP-startup-failure-produced-a-tool-free-answer.md) | In Progress | 0/0 |
+| `docs/bugs/2026-12-09-slides-mcp-empty-catalog.md` | [TASK-84](../../archive/tasks/task-84%20-%20Slides-MCP-startup-failure-produced-a-tool-free-answer.md) | In Progress | 0/0 |
 | `docs/enhancements/2026-11-10-core-dry-audit.md` | [TASK-85](../../tasks/task-85%20-%20Core-first-duplication-cleanup.md) | In Progress | 0/0 |
 | `docs/enhancements/2026-12-10-mastra-auth-session-lifecycle.md` | [TASK-86](../../tasks/task-86%20-%20Mastra-auth-and-session-lifecycle.md) | In Progress | 0/0 |
-| `docs/enhancements/2026-12-10-schema-driven-option-resolution.md` | [TASK-87](../../tasks/task-87%20-%20Schema-driven-option-resolution.md) | In Progress | 0/0 |
+| `docs/enhancements/2026-12-10-schema-driven-option-resolution.md` | [TASK-87](../../archive/tasks/task-87%20-%20Schema-driven-option-resolution.md) | In Progress | 0/0 |
 | `docs/enhancements/2026-12-10-slides-tool-payload-transforms.md` | [TASK-88](../../tasks/task-88%20-%20Slides-tool-payload-transforms.md) | In Progress | 0/0 |
 
 ## Source document and evidence mapping
@@ -183,7 +183,7 @@ Source paths identify the imported records. SHA-256 values identify the original
 | `docs/backlog/enhancements/2026-12-01-projen-runtime-parity.md` | [../work/backlog/enhancements/doc-61%20-%20Projen-runtime-parity-follow-up.md](../work/backlog/enhancements/doc-61%20-%20Projen-runtime-parity-follow-up.md) | `377d6146243409d9049228939bc7569abb643be0db4eb5ff53e23549af315078` |
 | `docs/backlog/enhancements/README.md` | [../work/backlog/enhancements/doc-62%20-%20Enhancement-backlog.md](../work/backlog/enhancements/doc-62%20-%20Enhancement-backlog.md) | `d8973fc779ba5826bd7cb9543809f6814fb59ea3beb3bcf8e1e031dbc6201e53` |
 | `docs/bugs/2026-12-04-lakebase-idle-endpoint-connection-timeout.md` | [../work/bugs/doc-63%20-%20AppKit-startup-times-out-against-an-idle-Lakebase-endpoint.md](../work/bugs/doc-63%20-%20AppKit-startup-times-out-against-an-idle-Lakebase-endpoint.md) | `ea09420d3ef1be2c30daabd89b368750fdf8d5a3f513ed25a410d48cfea8e387` |
-| `docs/bugs/2026-12-08-bun-test-worker-orphaned-after-runner-exit.md` | [../work/bugs/doc-64%20-%20Bun-test-worker-orphaned-after-runner-exit.md](../work/bugs/doc-64%20-%20Bun-test-worker-orphaned-after-runner-exit.md) | `00b22548fdd79bcc10fe61db0a4ea5250546438b2a03056be0fd11b9c310a63a` |
+| `docs/bugs/2026-12-08-bun-test-worker-orphaned-after-runner-exit.md` | [../../archive/docs/work/bugs/doc-64%20-%20Bun-test-worker-orphaned-after-runner-exit.md](../../archive/docs/work/bugs/doc-64%20-%20Bun-test-worker-orphaned-after-runner-exit.md) | `00b22548fdd79bcc10fe61db0a4ea5250546438b2a03056be0fd11b9c310a63a` |
 | `docs/bugs/2026-12-08-mastra-tool-input-stream.md` | [../work/bugs/doc-65%20-%20Missing-tool-input-in-Mastra-UI-streams.md](../work/bugs/doc-65%20-%20Missing-tool-input-in-Mastra-UI-streams.md) | `f238dd713ffd81ddeb06a510c05cdbe8eaf2f0a14d304d48b5080eed5943a1eb` |
 | `docs/bugs/2026-12-09-chat-event-stream-parity/README.md` | [../work/bugs/2026-12-09-chat-event-stream-parity/doc-66%20-%20Chat-event-stream-differs-from-the-reference.md](../work/bugs/2026-12-09-chat-event-stream-parity/doc-66%20-%20Chat-event-stream-differs-from-the-reference.md) | `08dd40921c01a659d5398c5ea4f2f280b2e9b75a56e6df63f15d2b545f0d593d` |
 | `docs/bugs/2026-12-09-chat-event-stream-parity/evidence/a-22s-mockup-nested-thinking.jpg` | [../work/bugs/2026-12-09-chat-event-stream-parity/evidence/a-22s-mockup-nested-thinking.jpg](../work/bugs/2026-12-09-chat-event-stream-parity/evidence/a-22s-mockup-nested-thinking.jpg) | `d9247efe8d90846d9fec15638ba45b32b550f474ead375c8340b91a5c018d7d3` |
@@ -191,12 +191,12 @@ Source paths identify the imported records. SHA-256 values identify the original
 | `docs/bugs/2026-12-09-chat-event-stream-parity/evidence/b-26s-nested-results-and-loading.jpg` | [../work/bugs/2026-12-09-chat-event-stream-parity/evidence/b-26s-nested-results-and-loading.jpg](../work/bugs/2026-12-09-chat-event-stream-parity/evidence/b-26s-nested-results-and-loading.jpg) | `f4a0f77bf591630564d46ffc68198b45719f44783ccb638b581cc670a2933d48` |
 | `docs/bugs/2026-12-09-chat-event-stream-parity/evidence/b-34s-static-result-table.jpg` | [../work/bugs/2026-12-09-chat-event-stream-parity/evidence/b-34s-static-result-table.jpg](../work/bugs/2026-12-09-chat-event-stream-parity/evidence/b-34s-static-result-table.jpg) | `b26f294a8695be25a4a1df3162247565cd7a3dad738c7ba6c34e28fe92cb4ad3` |
 | `docs/bugs/2026-12-09-created-slides-deck-not-targeted.md` | [../work/bugs/doc-67%20-%20Created-slide-deck-receives-no-content-writes.md](../work/bugs/doc-67%20-%20Created-slide-deck-receives-no-content-writes.md) | `308c44e3996b64cd7c052ec2e2f73c8d152de15cf834d8b06b570a5e4ccba751` |
-| `docs/bugs/2026-12-09-slides-mcp-empty-catalog.md` | [../work/bugs/doc-68%20-%20Slides-MCP-startup-failure-produced-a-tool-free-answer.md](../work/bugs/doc-68%20-%20Slides-MCP-startup-failure-produced-a-tool-free-answer.md) | `ee0ade7ca4964c34215603619cc655eb52c63340c1a448facc23260b228f1ca2` |
+| `docs/bugs/2026-12-09-slides-mcp-empty-catalog.md` | [../../archive/docs/work/bugs/doc-68%20-%20Slides-MCP-startup-failure-produced-a-tool-free-answer.md](../../archive/docs/work/bugs/doc-68%20-%20Slides-MCP-startup-failure-produced-a-tool-free-answer.md) | `ee0ade7ca4964c34215603619cc655eb52c63340c1a448facc23260b228f1ca2` |
 | `docs/bugs/README.md` | [../work/bugs/doc-69%20-%20Active-bugs.md](../work/bugs/doc-69%20-%20Active-bugs.md) | `98e037de1d2d44d29443ca1a0ecfe657fffb2e3ef32251d6991c25db9d8d0869` |
 | `docs/enhancements/.DS_Store` | Empty directory marker removed | `d65165279105ca6773180500688df4bdc69a2c7b771752f0a46ef120b7fd8ec3` |
 | `docs/enhancements/2026-11-10-core-dry-audit.md` | [../work/enhancements/doc-70%20-%20Core-first-duplication-cleanup.md](../work/enhancements/doc-70%20-%20Core-first-duplication-cleanup.md) | `567f8dbc470af12fdf1d0b338841ecf63bdced6e4be12fa115536099491f085d` |
 | `docs/enhancements/2026-12-10-mastra-auth-session-lifecycle.md` | [../work/enhancements/doc-71%20-%20Mastra-auth-and-session-lifecycle.md](../work/enhancements/doc-71%20-%20Mastra-auth-and-session-lifecycle.md) | `ebf395f89f059bb63c0e5edaa7e9c5a7fe283b3020990be6070c855ec36f2451` |
-| `docs/enhancements/2026-12-10-schema-driven-option-resolution.md` | [../work/enhancements/doc-72%20-%20Schema-driven-option-resolution.md](../work/enhancements/doc-72%20-%20Schema-driven-option-resolution.md) | `4680695eba04bdad4935870e41e1741424c5593f95faf66dd919b9eb01b94c87` |
+| `docs/enhancements/2026-12-10-schema-driven-option-resolution.md` | [../../archive/docs/work/enhancements/doc-72%20-%20Schema-driven-option-resolution.md](../../archive/docs/work/enhancements/doc-72%20-%20Schema-driven-option-resolution.md) | `4680695eba04bdad4935870e41e1741424c5593f95faf66dd919b9eb01b94c87` |
 | `docs/enhancements/2026-12-10-slides-tool-payload-transforms.md` | [../work/enhancements/doc-73%20-%20Slides-tool-payload-transforms.md](../work/enhancements/doc-73%20-%20Slides-tool-payload-transforms.md) | `02353e031ebe5a0c10d70c337362a781d9c5b924cf2223da113fa0421148d2d9` |
 | `docs/enhancements/README.md` | [../work/enhancements/doc-74%20-%20Active-enhancements.md](../work/enhancements/doc-74%20-%20Active-enhancements.md) | `17b5cf8c71ae3b16c2e91f32a15a8e369dc15b45eff2c6be82fcb2f18458aee8` |
 | `docs/research/README.md` | [../research/doc-75%20-%20Research.md](../research/doc-75%20-%20Research.md) | `12533b5e8976f7f38c80fa65ec335e0b09a85b58ad95d9df351f49d6a34bfef1` |

@@ -1,10 +1,10 @@
 ---
 id: TASK-82
 title: Missing tool input in Mastra UI streams
-status: Done
+status: In Review
 assignee: []
 created_date: '2026-12-11T22:47:01Z'
-updated_date: '2026-12-14T21:59:27Z'
+updated_date: '2026-12-23T18:06:12Z'
 labels: []
 dependencies: []
 documentation:
@@ -25,6 +25,8 @@ Supporting documents retain the original scope, decisions, evidence, and dates. 
 
 <!-- SECTION:NOTES:BEGIN -->
 Status check: Implemented in packages/js/node/appkit-mastra/src/_tool-input.ts with deterministic test coverage in tool-input.test.ts. Remains In Review awaiting live user replay confirmation.
+
+December 23, 2026 backlog review: reopened from Done. The fix is on main and released, and its 20 tests pass, but doc-65 requires a live replay by the user and none is recorded. Next step: in a current deployed chat, repeat the tool call that failed and confirm the stream finishes without an invalid tool input error. Then mark Done and archive.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

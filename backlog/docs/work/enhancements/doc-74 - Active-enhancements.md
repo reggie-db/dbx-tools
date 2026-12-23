@@ -3,7 +3,7 @@ id: doc-74
 title: Active enhancements
 type: other
 created_date: '2026-12-11T22:43:57Z'
-updated_date: '2026-12-11T22:58:28Z'
+updated_date: '2026-12-23T18:08:48Z'
 ---
 # Active enhancements
 
@@ -21,7 +21,6 @@ date and final status.
 ## Active plans
 
 - [Core-first duplication cleanup](doc-70%20-%20Core-first-duplication-cleanup.md)
-- [Schema-driven option resolution](doc-72%20-%20Schema-driven-option-resolution.md)
 - [Slides tool payload transforms](doc-73%20-%20Slides-tool-payload-transforms.md)
 - [Mastra auth and session lifecycle](doc-71%20-%20Mastra-auth-and-session-lifecycle.md)
 

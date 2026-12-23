@@ -1,10 +1,10 @@
 ---
 id: TASK-86
 title: Mastra auth and session lifecycle
-status: In Progress
+status: Ready
 assignee: []
 created_date: '2026-12-11T22:47:02Z'
-updated_date: '2026-12-15T02:16:59Z'
+updated_date: '2026-12-23T18:08:35Z'
 labels: []
 dependencies: []
 documentation:
@@ -29,4 +29,6 @@ Progress note: Phase 0 and deployed demo thread-loading issues resolved; targete
 Started Phase 1 targeted slice: token payload logs now emit claim names only; durability documentation no longer claims restart/cross-process recovery without explicit Mastra recovery; Genie One availability cache uses finite 5-minute TTL; MLflow request discovery no longer retains caller client; model and Genie identity paths are being changed to fail closed under user mode; MCP active clients are tracked one per stable id.
 
 Checkpoint: landed and validated a focused Phase 1/early-Phase 2 slice. Phase 1: model workspace resolution now fails closed under genieIdentity=user when only SP context exists; Genie tools enforce configured identity mode instead of accepting stamped SP context silently; MLflow request-scoped trace-prefix discovery no longer promotes the caller client into app-wide trace promotion state; MCP active clients are bounded per stable id; token payload debug logging now emits claim names only; durability config text no longer claims restart/cross-process recovery without explicit Mastra recovery; Genie One availability cache now uses finite 5-minute TTL semantics. Early Phase 2 started: request-local memoization added for MCP tool resolution and Code Mode resolution; Databricks filesystem SDK clients are memoized per source workspace client; capability probe process cache is now keyed by host+auth identity instead of client object. Focused validation passed: shared/core token.test.ts; appkit-model-gateway ai-decide.test.ts + smart-router.test.ts; appkit-mastra model.test.ts + genie.test.ts + genie-one.test.ts + mcp-readiness.test.ts + mlflow.smoke.test.ts.
+
+December 23, 2026 backlog review: The first slice (fb59f4be7) shipped in v0.11.79. Model, Genie and MCP readiness suites passed (19, 3 and 4 tests). Resume doc-71 by checking explicit caller policies in appkit-memory and search, which still read ambient context. Verify detached and resumed runs before tackling expiry and reauthorization. Also check sidebar thread error recovery and the MLflow experiment lookup timeout.
 <!-- SECTION:NOTES:END -->

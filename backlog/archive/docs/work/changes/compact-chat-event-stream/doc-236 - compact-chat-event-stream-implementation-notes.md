@@ -3,9 +3,9 @@ id: doc-236
 title: compact-chat-event-stream - implementation-notes
 type: other
 created_date: '2026-12-11T22:45:55Z'
-updated_date: '2026-12-11T22:59:05Z'
+updated_date: '2026-12-23T18:08:42Z'
 ---
-> Imported supporting material for [TASK-3](../../../../../tasks/task-3%20-%20Compact-chat-event-stream.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
+> Imported supporting material for [TASK-3](../../../../../archive/tasks/task-3%20-%20Compact-chat-event-stream.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
 
 # Implementation audit
 

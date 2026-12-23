@@ -1,11 +1,11 @@
 ---
 id: TASK-120
 title: Discover Unity Gateway-only models across fallback profiles
-status: Verified
+status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-16T21:51:05Z'
-updated_date: '2026-12-16T23:04:00Z'
+updated_date: '2026-12-23T18:06:11Z'
 labels: []
 dependencies: []
 priority: high
@@ -28,9 +28,9 @@ GPT-6.3 Astra is callable through both configured gateway profiles and appears i
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -43,4 +43,12 @@ Reuse catalog metadata and shared cache lifecycle; include authenticated Unity G
 
 <!-- SECTION:NOTES:BEGIN -->
 Root cause: discovery read only GET /api/2.0/serving-endpoints, which omits Unity Gateway-only services (gpt-6-3-astra), and the registry ignored healthy fallback-profile inventories. Fixed with an authenticated, per-client cached /ai-gateway/mlflow/v1/models inventory (stale-on-error), merged profile union with per-model profile eligibility, and Unified Responses routing. Live check: databricks-gpt-6-3-astra listed (profiles 0,1) and invoked via Responses, Chat (stream), and Anthropic; fallback-only gpt-6-2-astra routed to the second profile. Focused suites 949+57 pass; tsc, eslint, prettier clean.
+
+December 23, 2026 backlog review: 161e2f1b5 is on main. v0.11.85 failed to publish, so v0.11.86 is the first published release with it (workflow 50855871035 succeeded). Reran the inventory, registry, profile-fallback, router and gateway suites: 76 pass. The model and appkit-model-gateway READMEs describe gateway-only discovery and fallback routing.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Model discovery now includes Unity Gateway-only services and merges models from every configured profile, so a model found only on a fallback profile is listed and routed there. Live checks listed and invoked GPT-6.3 Astra. First published in 0.11.86.
+<!-- SECTION:FINAL_SUMMARY:END -->

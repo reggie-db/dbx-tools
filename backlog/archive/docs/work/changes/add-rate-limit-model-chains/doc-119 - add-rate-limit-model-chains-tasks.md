@@ -3,9 +3,9 @@ id: doc-119
 title: add-rate-limit-model-chains - tasks
 type: other
 created_date: '2026-12-11T22:44:30Z'
-updated_date: '2026-12-11T22:58:32Z'
+updated_date: '2026-12-23T18:08:41Z'
 ---
-> Imported supporting material for [TASK-2](../../../../../tasks/task-2%20-%20Add-rate-limit-model-chains.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
+> Imported supporting material for [TASK-2](../../../../../archive/tasks/task-2%20-%20Add-rate-limit-model-chains.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
 
 # Tasks
 

@@ -3,7 +3,7 @@ id: doc-385
 title: DBX Code and shared AI Decide - current handoff
 type: guide
 created_date: '2026-12-11T22:58:21Z'
-updated_date: '2026-12-12T03:21:35Z'
+updated_date: '2026-12-23T18:08:48Z'
 tags:
   - opencode
   - databricks
@@ -196,8 +196,8 @@ Links in this table resolve relative to this document and point to native Backlo
 
 ### Delivery records
 
-- [TASK-89: Ship lazy dbx code with shared AI Decide and native OpenCode](../../../tasks/task-89 - Ship-lazy-dbx-code-with-shared-AI-Decide-and-native-OpenCode.md)
-- [TASK-89.1: Replace gateway AI Decide with the shared catalog-backed selector](../../../tasks/task-89.1 - Replace-gateway-AI-Decide-with-the-shared-catalog-backed-selector.md)
-- [TASK-89.2: Add lazy dbx code and the reusable native OpenCode plugin](../../../tasks/task-89.2 - Add-lazy-dbx-code-and-the-reusable-native-OpenCode-plugin.md)
-- [TASK-89.3: Complete native OpenCode context portability and routing observability](../../../tasks/task-89.3 - Complete-native-OpenCode-context-portability-and-routing-observability.md)
-- [TASK-89.4: Wire packaged dbx code into the Lakebrain Paseo client](../../../tasks/task-89.4 - Wire-packaged-dbx-code-into-the-Lakebrain-Paseo-client.md)
+- [TASK-89: Ship lazy dbx code with shared AI Decide and native OpenCode](../../../archive/tasks/task-89%20-%20Ship-lazy-dbx-code-with-shared-AI-Decide-and-native-OpenCode.md)
+- [TASK-89.1: Replace gateway AI Decide with the shared catalog-backed selector](../../../archive/tasks/task-89.1%20-%20Replace-gateway-AI-Decide-with-the-shared-catalog-backed-selector.md)
+- [TASK-89.2: Add lazy dbx code and the reusable native OpenCode plugin](../../../archive/tasks/task-89.2%20-%20Add-lazy-dbx-code-and-the-reusable-native-OpenCode-plugin.md)
+- [TASK-89.3: Complete native OpenCode context portability and routing observability](../../../archive/tasks/task-89.3%20-%20Complete-native-OpenCode-context-portability-and-routing-observability.md)
+- [TASK-89.4: Wire packaged dbx code into the Lakebrain Paseo client](../../../archive/tasks/task-89.4%20-%20Wire-packaged-dbx-code-into-the-Lakebrain-Paseo-client.md)

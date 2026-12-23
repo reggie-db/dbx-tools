@@ -1,10 +1,10 @@
 ---
 id: TASK-88
 title: Slides tool payload transforms
-status: Done
+status: Blocked
 assignee: []
 created_date: '2026-12-11T22:47:02Z'
-updated_date: '2026-12-14T21:53:00Z'
+updated_date: '2026-12-23T18:06:12Z'
 labels: []
 dependencies: []
 documentation:
@@ -20,6 +20,12 @@ Imported existing repository work. The source document was active.
 
 Supporting documents retain the original scope, decisions, evidence, and dates. Acceptance criteria and check states were imported from the recorded checklist. Migration does not constitute a new implementation or verification run.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+December 23, 2026 backlog review: reopened from Done. The projections shipped, but Mastra 1.86.0 still keeps raw arguments in pendingToolApprovals and raw results in providerMetadata.mastra.modelOutput. The matching assertions in packages/js/node/appkit-slides/test/payload-transform-e2e.smoke.test.ts are commented out as PENDING Q1 and Q2. Next step: at each Mastra upgrade, enable those assertions. Mark Done when they pass, or if the user accepts the limit.
+<!-- SECTION:NOTES:END -->
 
 ## Final Summary
 

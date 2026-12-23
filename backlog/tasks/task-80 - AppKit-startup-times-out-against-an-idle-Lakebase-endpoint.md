@@ -1,10 +1,10 @@
 ---
 id: TASK-80
 title: AppKit startup times out against an idle Lakebase endpoint
-status: In Progress
+status: In Review
 assignee: []
 created_date: '2026-12-11T22:47:00Z'
-updated_date: '2026-12-15T02:12:55Z'
+updated_date: '2026-12-23T18:06:13Z'
 labels: []
 dependencies: []
 documentation:
@@ -45,4 +45,6 @@ Investigation confirmed the owning boundary: @dbx-tools/appkit auto-configures p
 Implemented bounded startup readiness in packages/js/node/appkit/src/lakebase-readiness.ts and invoked it after applyLakebaseEnv, before provisioning/native plugin setup. It probes a one-shot PostgreSQL connection with a 15s per-attempt bound, retries with shared cancellable backoff, enforces a 120s hard budget configurable by DBX_TOOLS_APPKIT_LAKEBASE_READY_TIMEOUT_MS (0 disables), refreshes endpoint state, fails terminal states quickly, and includes endpoint/host/current_state/pending_state/failed phase/actionable guidance. Partial probe pools are closed on cancellation. No application-specific retry was added.
 
 Added deterministic fake-clock/fake-probe tests for recovery, budget diagnostics, terminal state, cancellation, and disable config. Focused appkit tests: 17 pass; appkit package unit: 104 pass plus Vitest 20 pass; appkit compile passes; lakebase client tests: 9 pass. Full repo compile remains blocked by unrelated concurrent appkit-mastra identityMode/genie errors. No live idle Lakebase endpoint was available, so wake-up timing and deployed native lifecycle remain for user verification.
+
+December 23, 2026 backlog review: the readiness wait (524474f02) is on main and released since v0.11.79; its 5 tests pass. Next step: start an app against an endpoint that reports IDLE and record the time until HTTP is ready. Doc-63 also asks for an unhealthy-endpoint run and first-text timing.
 <!-- SECTION:NOTES:END -->

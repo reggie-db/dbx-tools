@@ -3,9 +3,9 @@ id: doc-241
 title: improve-portable-brand-application - design
 type: other
 created_date: '2026-12-11T22:45:58Z'
-updated_date: '2026-12-11T22:59:06Z'
+updated_date: '2026-12-23T18:08:43Z'
 ---
-> Imported supporting material for [TASK-4](../../../../../tasks/task-4%20-%20Improve-portable-brand-application.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
+> Imported supporting material for [TASK-4](../../../../../archive/tasks/task-4%20-%20Improve-portable-brand-application.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
 
 # Design
 

@@ -3,9 +3,9 @@ id: doc-249
 title: predictable-deck-generation - specs/deck-authoring-orchestration/spec
 type: specification
 created_date: '2026-12-11T22:46:04Z'
-updated_date: '2026-12-11T22:59:08Z'
+updated_date: '2026-12-23T18:08:46Z'
 ---
-> Imported supporting material for [TASK-5](../../../../../../../tasks/task-5%20-%20Predictable-deck-generation.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
+> Imported supporting material for [TASK-5](../../../../../../../archive/tasks/task-5%20-%20Predictable-deck-generation.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
 
 # Skill-guided deck authoring
 

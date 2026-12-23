@@ -3,9 +3,9 @@ id: doc-66
 title: Chat event stream differs from the reference
 type: other
 created_date: '2026-12-11T22:43:51Z'
-updated_date: '2026-12-14T22:10:48Z'
+updated_date: '2026-12-23T18:08:47Z'
 ---
-> Imported supporting material for [TASK-3](../../../../tasks/task-3%20-%20Compact-chat-event-stream.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
+> Imported supporting material for [TASK-3](../../../../archive/tasks/task-3%20-%20Compact-chat-event-stream.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
 
 ---
 status: fixed-unverified
@@ -338,4 +338,3 @@ Documentation checks:
 - `bun run docs:link-check` is blocked before link validation by the existing
   152-word paragraph in `packages/js/node/appkit-slides/README.md` exceeding its
   120-word limit. That unrelated file was not changed.
-

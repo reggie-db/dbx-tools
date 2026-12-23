@@ -1,19 +1,18 @@
 ---
 id: task-105
 title: Correct chat reasoning disclosure and model/profile labels
-type: enhancement
-status: In Progress
+status: In Review
 assignee:
   - '@claude'
 created_date: '2026-12-14T18:23:43Z'
-updated_date: '2026-12-15T02:05:18Z'
+updated_date: '2026-12-23T18:08:04Z'
 labels:
   - frontend
   - backend
 dependencies: []
 references:
   - packages/js/ui/mastra/AGENTS.md
-documentation: []
+type: enhancement
 ---
 
 The user reports three related chat presentation issues: reasoning collapses before the next reasoning block or turn completion; the selected-model label adds redundant information for explicitly chosen models; and chat is not using the configured token label for the profile in use. Capture these together as one focused chat follow-up. The token-label cause is unknown and must be diagnosed rather than assumed to be a rendering or credential-selection bug. Here, token label means the configured credential/profile label, not token-usage counts.
@@ -61,4 +60,6 @@ Token-label diagnosis: the "token label" is the development workspace token in t
 Deterministic follow-up coverage added: UI now asserts rendered routed selected-model labels for AI Decide and Smart Router and omits the label for direct selection; AppKit workspace-indicator tests now assert the nonsecret workspace-name fallback when no profile label is configured. Reasoning transition coverage from the implementation commit already verifies reasoning-end/tool/text retention, newer-block collapse, turn-completion collapse, explicit disclosure overrides, and closed-parent behavior. Validation in task-105-followup worktree: bun install; bun run --filter @dbx-tools/ui-mastra test:unit (300 passed, 0 failed); bun run --filter @dbx-tools/appkit-mastra test:unit (273 node tests passed, 0 failed, plus 7 Vitest tests passed); targeted assistant-activity and workspace-indicator files both passed; Prettier checks passed. Commit bdd081efc pushed as origin/task-105-followup. Live chat and AC #4 serving-profile confirmation remain outstanding.
 
 Live validation update: observed routed label text was Auto selected GPT-5.6 Luna (high), confirming the expected selected-model disclosure for an AI Decide turn. Direct-model, reasoning-transition, and serving-profile token-label observations remain for complete live validation.
+
+December 23, 2026: 64f5ce861 and bdd081efc merged and shipped in v0.11.79. The assistant-activity (26 passed) and workspace-indicator (5 passed) suites cover criteria 1, 2, 3 and 5. For criteria 4 and 6, verify reasoning transitions, direct-model display and the serving profile label in a live chat on the affected profile. The original checklist is preserved because rewriting it with Backlog 1.57.4 hides the Definition of Done.
 <!-- SECTION:NOTES:END -->

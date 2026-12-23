@@ -3,7 +3,7 @@ id: doc-72
 title: Schema-driven option resolution
 type: other
 created_date: '2026-12-11T22:43:56Z'
-updated_date: '2026-12-11T23:06:21Z'
+updated_date: '2026-12-23T18:06:16Z'
 ---
 > Imported supporting material for [TASK-87](../../../tasks/task-87%20-%20Schema-driven-option-resolution.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
 
@@ -25,7 +25,7 @@ carry field policy, and a single `configUtils.resolveOpts` fills values from
 config sources.
 
 Related: the bundle/configuration row in
-[Core-first duplication cleanup](doc-70%20-%20Core-first-duplication-cleanup.md). Keep the
+[Core-first duplication cleanup](../../../../docs/work/enhancements/doc-70%20-%20Core-first-duplication-cleanup.md). Keep the
 distinct async/sync bundle lifecycles described there.
 
 Findings come from a read-only audit on 2026-12-10. Line numbers are from that

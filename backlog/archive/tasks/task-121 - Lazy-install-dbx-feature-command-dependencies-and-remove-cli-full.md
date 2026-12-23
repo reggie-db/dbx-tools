@@ -1,11 +1,11 @@
 ---
 id: TASK-121
 title: Lazy-install dbx feature command dependencies and remove cli-full
-status: Verified
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-16T21:53:55Z'
-updated_date: '2026-12-16T23:31:07Z'
+updated_date: '2026-12-23T18:06:11Z'
 labels:
   - cli
   - dependencies
@@ -32,7 +32,7 @@ The single @dbx-tools/cli package must stay a lightweight bootstrap (commander, 
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
+- [x] #1 Acceptance criteria verified with recorded evidence.
 - [x] #2 Affected current documentation updated.
 - [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
@@ -82,4 +82,12 @@ Packed publish-layout verification (lib/ compiled, publishConfig applied, versio
 Validation after the changes: 186 CLI tests pass; source tsc, eslint, prettier clean.
 
 Service compile from a published install: absent optional peers are now stubbed through a programmatic Bun.build plugin (compileWithBun stub parameter) instead of left external, because bun build --compile hoists external imports of lazy modules to startup (dbx-model-catalog loads pynect). Verified from a packed CLI install: model-gateway, lakebase-proxy, auth-proxy, graphiti compile and run. _install.ts hardened: package root is the nearest @dbx-tools/cli manifest, entry resolution checked via createRequire, install and devDependencies clearing only under node_modules, relaunch on stale resolver state.
+
+December 23, 2026 backlog review: 161e2f1b5 and 69deadad9 are on main and first published in v0.11.86. The service compile failure listed under Unresolved was fixed by 69deadad9. Reran feature-install, runtime-dependencies, runtime-commands and the feature-install smoke suite (58 pass) and the cli-service package suite (8 pass).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The CLI installs only its bootstrap packages. Each feature command installs its own packages on first use, under a lock, at the CLI version. @dbx-tools/cli-full is removed. First published in 0.11.86.
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -4,7 +4,7 @@ title: Keep the CLI thin with an ownership guard and package rules
 status: Backlog
 assignee: []
 created_date: '2026-12-12T03:18:02Z'
-updated_date: '2026-12-12T03:18:25Z'
+updated_date: '2026-12-23T18:06:15Z'
 labels:
   - cli
   - refactor
@@ -54,3 +54,9 @@ Without a guard the CLI will grow again, as it did after e1d2ddf2d. The CLI alre
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+December 23, 2026 backlog review: optional peers are now generated from FEATURE_PACKAGES (TASK-121). Apply criterion 4 to that table instead of the old lean-cli-dependencies plan.
+<!-- SECTION:NOTES:END -->

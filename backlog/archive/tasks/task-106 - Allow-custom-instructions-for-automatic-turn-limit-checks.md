@@ -1,17 +1,17 @@
 ---
 id: task-106
 title: Allow custom instructions for automatic turn-limit checks
-type: enhancement
 status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-14T18:24:11Z'
-updated_date: '2026-12-14T21:20:00Z'
+updated_date: '2026-12-23T18:08:37Z'
 labels:
   - backend
 dependencies: []
 documentation:
-  - backlog/docs/work/enhancements/doc-81 - Allow-custom-instructions-for-automatic-turn-limit-checks.md
+  - docs/appkit-mastra.md
+type: enhancement
 ---
 
 The user asks to let developers pass custom instructions for automatic turn-limit checks. When an agent reaches its turn limit, Mastra can prompt the model to assess progress and decide whether to extend or stop; this request would allow developer-supplied criteria or context to be injected into that check prompt. Capture this as an enhancement backlog task with acceptance criteria covering schema configuration, prompt composition, backward compatibility, and documentation.

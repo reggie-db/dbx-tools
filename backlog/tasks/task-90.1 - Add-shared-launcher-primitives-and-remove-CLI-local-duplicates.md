@@ -4,15 +4,16 @@ title: Add shared launcher primitives and remove CLI-local duplicates
 status: Backlog
 assignee: []
 created_date: '2026-12-12T03:17:20Z'
+updated_date: '2026-12-23T18:06:15Z'
 labels:
   - cli
   - refactor
 dependencies: []
 references:
-  - packages/js/cli/dbx-tools/src/cli.ts
   - packages/js/cli/dbx-tools/src/_listen-url.ts
   - packages/js/cli/args/src/args.ts
   - packages/js/cli/service/src/cli.ts
+  - packages/js/cli/dbx-tools/src/cli/program.ts
 documentation:
   - >-
     backlog/docs/research/cli-launchers/doc-387 -

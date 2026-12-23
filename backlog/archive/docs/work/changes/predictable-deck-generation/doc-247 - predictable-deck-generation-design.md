@@ -3,9 +3,9 @@ id: doc-247
 title: predictable-deck-generation - design
 type: other
 created_date: '2026-12-11T22:46:03Z'
-updated_date: '2026-12-11T22:59:08Z'
+updated_date: '2026-12-23T18:08:44Z'
 ---
-> Imported supporting material for [TASK-5](../../../../../tasks/task-5%20-%20Predictable-deck-generation.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
+> Imported supporting material for [TASK-5](../../../../../archive/tasks/task-5%20-%20Predictable-deck-generation.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
 
 > Superseded distribution decision (December 10, 2026): native dbx-slides now owns skill content, loaded through the standard MCP Skills extension. The packaged-skill design below is historical; current behavior is documented in the slides and Mastra package guides.
 

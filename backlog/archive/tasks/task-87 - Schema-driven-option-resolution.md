@@ -4,11 +4,13 @@ title: Schema-driven option resolution
 status: Done
 assignee: []
 created_date: '2026-12-11T22:47:02Z'
-updated_date: '2026-12-14T21:52:57Z'
+updated_date: '2026-12-23T18:06:17Z'
 labels: []
 dependencies: []
 documentation:
-  - backlog/docs/work/enhancements/doc-72 - Schema-driven-option-resolution.md
+  - >-
+    backlog/archive/docs/work/enhancements/doc-72 -
+    Schema-driven-option-resolution.md
 type: enhancement
 ordinal: 15000
 ---

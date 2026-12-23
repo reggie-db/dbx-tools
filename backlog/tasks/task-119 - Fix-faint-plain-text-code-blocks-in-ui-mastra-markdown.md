@@ -4,12 +4,13 @@ title: Fix faint plain-text code blocks in ui-mastra markdown
 status: Backlog
 assignee: []
 created_date: '2026-12-16T21:05:28Z'
+updated_date: '2026-12-23T18:06:14Z'
 labels:
   - frontend
 dependencies: []
 references:
-  - packages/ui-mastra/src/react/markdown.tsx
-  - packages/ui/src/styles.css
+  - packages/js/ui/mastra/src/react/markdown.tsx
+  - packages/js/ui/mastra/src/styles.css
 priority: high
 type: bug
 ordinal: 68000
@@ -35,3 +36,9 @@ Plain-text fenced code blocks (for example the `text` block under 'Paste into Ge
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+December 23, 2026 backlog review: still present; there is no prose-pre override in ui-mastra. Corrected the file references.
+<!-- SECTION:NOTES:END -->
