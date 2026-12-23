@@ -636,14 +636,14 @@ describe("ModelGateway AI Decide catalog guidance", () => {
       kind: "objective",
       description: "Low-latency tasks with straightforward requirements.",
       use_cases: ["Answer a short factual question."],
-      rule: "Published speed evidence qualifies this group.",
+      rule: "Published speed evidence qualifies this tier.",
     },
     {
       id: "frontier",
       kind: "objective",
       description: "Tasks requiring the strongest applicable reasoning evidence.",
       use_cases: ["Review a cross-package security migration."],
-      rule: "Published capability evidence qualifies this group.",
+      rule: "Published capability evidence qualifies this tier.",
     },
   ];
   const metadata: NonNullable<SelectionFeed["selection"]> = {
@@ -656,11 +656,11 @@ describe("ModelGateway AI Decide catalog guidance", () => {
   };
   const cases = [
     { name: "loads and forwards all definitions for Auto", objective: "automatic", feed: "full" },
-    { name: "forwards all definitions for a group", objective: "fast", feed: "full" },
+    { name: "forwards all definitions for a tier", objective: "fast", feed: "full" },
     { name: "routes without a selection method", objective: "automatic", feed: "absent" },
     { name: "routes without selection metadata", objective: "fast", feed: "missing" },
     { name: "routes with null selection metadata", objective: "automatic", feed: "null" },
-    { name: "routes without group definitions", objective: "fast", feed: "no-definitions" },
+    { name: "routes without tier definitions", objective: "fast", feed: "no-definitions" },
   ] as const;
 
   for (const { name, objective, feed } of cases) {
@@ -754,7 +754,7 @@ describe("ModelGateway AI Decide catalog guidance", () => {
         assert.equal(selectionOptions.length, 1);
         assert.equal(selectionOptions[0]?.objective, objective);
         assert.equal(
-          selectionOptions[0]?.modelGroupDefinitions,
+          selectionOptions[0]?.modelTierDefinitions,
           feed === "full" ? definitions : undefined,
         );
         await response.body?.cancel();
@@ -794,7 +794,7 @@ describe("ModelGateway inference resolution", () => {
 
     for (const request of [
       { body: { model: "databricks-gpt-5-6-sol", input: "hello" }, headers: new Headers() },
-      { body: { input: "hello" }, headers: new Headers({ "x-dbx-tools-model-group": "fast" }) },
+      { body: { input: "hello" }, headers: new Headers({ "x-dbx-tools-model-tier": "fast" }) },
       { body: { input: "hello" }, headers: new Headers() },
     ]) {
       request.headers.set("x-dbx-tools-ai-decide-objective", "fast");
@@ -818,14 +818,13 @@ describe("ModelGateway inference resolution", () => {
 });
 
 describe("ModelGateway request sanitization", () => {
-  it("selects by explicit model, group header, configured default, or empty best-chat input", () => {
+  it("selects by explicit model, tier header, configured default, or empty best-chat input", () => {
     assert.deepEqual(gatewayModelSelection({}, new Headers()), {});
-    assert.deepEqual(
-      gatewayModelSelection({}, new Headers({ "x-dbx-tools-model-group": "fast" })),
-      { modelGroup: "fast" },
-    );
-    assert.deepEqual(gatewayModelSelection({}, new Headers(), { modelGroup: "advanced" }), {
-      modelGroup: "advanced",
+    assert.deepEqual(gatewayModelSelection({}, new Headers({ "x-dbx-tools-model-tier": "fast" })), {
+      modelTier: "fast",
+    });
+    assert.deepEqual(gatewayModelSelection({}, new Headers(), { modelTier: "advanced" }), {
+      modelTier: "advanced",
     });
     assert.deepEqual(gatewayModelSelection({ model: "gpt" }, new Headers()), {
       model: "gpt",
@@ -838,7 +837,7 @@ describe("ModelGateway request sanitization", () => {
     });
     assert.throws(
       () =>
-        gatewayModelSelection({ model: "gpt" }, new Headers({ "x-dbx-tools-model-group": "fast" })),
+        gatewayModelSelection({ model: "gpt" }, new Headers({ "x-dbx-tools-model-tier": "fast" })),
       /mutually exclusive/,
     );
   });

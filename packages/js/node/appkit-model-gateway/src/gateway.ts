@@ -4,7 +4,7 @@
  * @module
  */
 
-import { ModelGroupSchema, type ModelGroup } from "@dbx-tools/dbx-model-catalog/browser";
+import { TierSchema, type Tier } from "@dbx-tools/dbx-model-catalog/browser";
 import {
   AiDecideError,
   modelTemperatureSupportFor,
@@ -117,8 +117,8 @@ interface GatewayRequestStats {
 interface GatewayEventRequest {
   readonly requestId: string;
   readonly startedAt: number;
-  readonly selectionSource: "explicit" | "configured-default" | "model-group" | "automatic";
-  readonly requestedModelGroup?: string;
+  readonly selectionSource: "explicit" | "configured-default" | "model-tier" | "automatic";
+  readonly requestedModelTier?: string;
   readonly rawRequestedModel?: string;
   requestedModel?: string;
   actualModel?: string;
@@ -145,7 +145,7 @@ export interface ModelGatewayOptions extends Readonly<
     | "events"
   >
 > {
-  readonly modelGroup?: ModelGroup;
+  readonly modelTier?: Tier;
   readonly cacheTtlMs?: number;
   readonly smartRouterService?: SmartRouterService;
   readonly smartRouterStore?: SmartRouterStore;
@@ -174,7 +174,7 @@ export class ModelGateway {
   private readonly aiDecide: AiDecideRouterService;
   private readonly smartRouterMode: SmartRouterMode;
   private readonly model?: string;
-  private readonly modelGroup?: ModelGroup;
+  private readonly modelTier?: Tier;
   private readonly preferSystemModels: boolean;
   private readonly profileFallback?: ProfileFallback;
   private readonly primaryProfile?: ModelGatewayProfile;
@@ -237,7 +237,7 @@ export class ModelGateway {
       );
     }
     this.model = options.model;
-    this.modelGroup = options.modelGroup;
+    this.modelTier = options.modelTier;
     this.preferSystemModels = settings.preferSystemModels;
   }
 
@@ -359,8 +359,8 @@ export class ModelGateway {
           requestId: eventRequest.requestId,
           selectionSource: eventRequest.selectionSource,
           ...(eventRequest.requestedModel ? { requestedModel: eventRequest.requestedModel } : {}),
-          ...(eventRequest.requestedModelGroup
-            ? { requestedModelGroup: eventRequest.requestedModelGroup }
+          ...(eventRequest.requestedModelTier
+            ? { requestedModelTier: eventRequest.requestedModelTier }
             : {}),
           ...(eventRequest.actualModel ? { actualModel: eventRequest.actualModel } : {}),
           ...terminal,
@@ -379,7 +379,7 @@ export class ModelGateway {
         headers,
         {
           model: this.model,
-          modelGroup: this.modelGroup,
+          modelTier: this.modelTier,
         },
         protocol,
       );
@@ -388,7 +388,7 @@ export class ModelGateway {
         aiDecide: selection.aiDecide === true,
         clientProtocol: protocol,
         model: selection.model,
-        modelGroup: selection.modelGroup,
+        modelTier: selection.modelTier,
         originator: headers.get("originator") ?? undefined,
         stream: requestBody.stream === true,
       });
@@ -463,7 +463,7 @@ export class ModelGateway {
             );
       const objective = selection.aiDecide ? aiDecideObjective(headers) : "automatic";
       const selectionFeed = selection.aiDecide ? await this.registry.selection?.() : undefined;
-      const modelGroupDefinitions = selectionFeed?.selection?.definitions;
+      const modelTierDefinitions = selectionFeed?.selection?.definitions;
       const aiDecide = selection.aiDecide
         ? await this.aiDecide.select(
             {
@@ -477,7 +477,7 @@ export class ModelGateway {
             this.primaryProfile?.client,
             {
               objective,
-              ...(modelGroupDefinitions ? { modelGroupDefinitions } : {}),
+              ...(modelTierDefinitions ? { modelTierDefinitions } : {}),
               requirements: {
                 ...(features.tools ? { requiresTools: true } : {}),
                 ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),
@@ -504,7 +504,7 @@ export class ModelGateway {
           : undefined) ??
         (await this.registry.resolve(selection.model, {
           ...(protocol === "openai-embeddings" ? { task: "llm/v1/embeddings" } : {}),
-          ...(selection.modelGroup ? { modelGroup: selection.modelGroup } : {}),
+          ...(selection.modelTier ? { modelTier: selection.modelTier } : {}),
           ...(features.tools ? { requiresTools: true } : {}),
         }));
       if (!target) {
@@ -512,7 +512,7 @@ export class ModelGateway {
           404,
           selection.model
             ? `Model not found: ${selection.model}`
-            : "No model matches the requested group",
+            : "No model matches the requested tier",
         );
       }
       if (eventRequest) {
@@ -641,7 +641,7 @@ export class ModelGateway {
     objective: ReturnType<typeof aiDecideObjective>,
   ): Promise<boolean> {
     const target = await this.registry.resolve(selection.endpoint.name, {
-      ...(objective !== "automatic" ? { modelGroup: objective } : {}),
+      ...(objective !== "automatic" ? { modelTier: objective } : {}),
       ...(features.tools ? { requiresTools: true } : {}),
       ...(features.structuredOutput ? { requiresStructuredOutput: true } : {}),
     });
@@ -733,22 +733,22 @@ export class ModelGateway {
   ): GatewayEventRequest {
     const explicitRequestedModel =
       typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
-    const headerModelGroup = headers.get("x-dbx-tools-model-group")?.trim() || undefined;
+    const headerModelTier = headers.get("x-dbx-tools-model-tier")?.trim() || undefined;
     const rawRequestedModel = explicitRequestedModel ?? this.model;
     return {
       requestId: crypto.randomUUID(),
       startedAt: performance.now(),
       selectionSource: explicitRequestedModel
         ? "explicit"
-        : headerModelGroup
-          ? "model-group"
+        : headerModelTier
+          ? "model-tier"
           : this.model
             ? "configured-default"
-            : this.modelGroup
-              ? "model-group"
+            : this.modelTier
+              ? "model-tier"
               : "automatic",
-      ...((headerModelGroup || this.modelGroup) && !explicitRequestedModel && !this.model
-        ? { requestedModelGroup: headerModelGroup ?? this.modelGroup }
+      ...((headerModelTier || this.modelTier) && !explicitRequestedModel && !this.model
+        ? { requestedModelTier: headerModelTier ?? this.modelTier }
         : {}),
       ...(rawRequestedModel ? { rawRequestedModel } : {}),
       attempt: 0,
@@ -785,9 +785,7 @@ export class ModelGateway {
           requestId: request.requestId,
           selectionSource: request.selectionSource,
           ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
-          ...(request.requestedModelGroup
-            ? { requestedModelGroup: request.requestedModelGroup }
-            : {}),
+          ...(request.requestedModelTier ? { requestedModelTier: request.requestedModelTier } : {}),
           ...(request.actualModel ? { actualModel: request.actualModel } : {}),
           ...report,
         });
@@ -802,9 +800,7 @@ export class ModelGateway {
           requestId: request.requestId,
           selectionSource: request.selectionSource,
           ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
-          ...(request.requestedModelGroup
-            ? { requestedModelGroup: request.requestedModelGroup }
-            : {}),
+          ...(request.requestedModelTier ? { requestedModelTier: request.requestedModelTier } : {}),
           ...(request.actualModel ? { actualModel: request.actualModel } : {}),
           durationMs: Math.max(0, performance.now() - request.startedAt),
         });
@@ -820,7 +816,7 @@ export class ModelGateway {
       requestId: request.requestId,
       selectionSource: request.selectionSource,
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
-      ...(request.requestedModelGroup ? { requestedModelGroup: request.requestedModelGroup } : {}),
+      ...(request.requestedModelTier ? { requestedModelTier: request.requestedModelTier } : {}),
     });
   }
 
@@ -839,7 +835,7 @@ export class ModelGateway {
       requestId: request.requestId,
       selectionSource: request.selectionSource,
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
-      ...(request.requestedModelGroup ? { requestedModelGroup: request.requestedModelGroup } : {}),
+      ...(request.requestedModelTier ? { requestedModelTier: request.requestedModelTier } : {}),
       ...(request.actualModel ? { actualModel: request.actualModel } : {}),
       status,
       outcome,
@@ -1336,35 +1332,35 @@ export function adaptInferenceTemperature(
 export function gatewayModelSelection(
   body: Readonly<Record<string, unknown>>,
   headers: Headers,
-  defaults: { readonly model?: string; readonly modelGroup?: ModelGroup } = {},
+  defaults: { readonly model?: string; readonly modelTier?: Tier } = {},
   _protocol?: ClientProtocol,
 ): {
   readonly smartRouter?: boolean;
   readonly aiDecide?: boolean;
   readonly model?: string;
-  readonly modelGroup?: ModelGroup;
+  readonly modelTier?: Tier;
 } {
   const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
-  const header = headers.get("x-dbx-tools-model-group")?.trim();
-  const parsedGroup = header ? ModelGroupSchema.safeParse(header) : undefined;
-  if (parsedGroup && !parsedGroup.success) {
-    throw new ModelGatewayError(400, `Invalid model group: ${header}`);
+  const header = headers.get("x-dbx-tools-model-tier")?.trim();
+  const parsedTier = header ? TierSchema.safeParse(header) : undefined;
+  if (parsedTier && !parsedTier.success) {
+    throw new ModelGatewayError(400, `Invalid model tier: ${header}`);
   }
-  if (model && parsedGroup?.data) {
-    throw new ModelGatewayError(400, "Model and model group are mutually exclusive");
+  if (model && parsedTier?.data) {
+    throw new ModelGatewayError(400, "Model and model tier are mutually exclusive");
   }
   if (model) {
     if (isSmartRouterModelId(model)) return { smartRouter: true };
     if (isAiDecideModelId(model)) return { aiDecide: true };
     return { model };
   }
-  if (parsedGroup?.data) return { modelGroup: parsedGroup.data };
+  if (parsedTier?.data) return { modelTier: parsedTier.data };
   if (defaults.model) {
     if (isSmartRouterModelId(defaults.model)) return { smartRouter: true };
     if (isAiDecideModelId(defaults.model)) return { aiDecide: true };
     return { model: defaults.model };
   }
-  if (defaults.modelGroup) return { modelGroup: defaults.modelGroup };
+  if (defaults.modelTier) return { modelTier: defaults.modelTier };
   return {};
 }
 

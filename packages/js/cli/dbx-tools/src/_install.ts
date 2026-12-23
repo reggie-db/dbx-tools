@@ -48,6 +48,8 @@ const RELAUNCHED_ENVIRONMENT = "DBX_TOOLS_CLI_PACKAGES_RELAUNCHED";
 /** Manifest field that records the published `devDependencies` were replaced. */
 const INSTALLED_FIELD = "dbxToolsLazyPackages";
 const MODULE_DIRECTORY = dirname(fileURLToPath(import.meta.url));
+/** Roots this process installed into, where its resolver may keep failed lookups. */
+const installedRoots = new Set<string>();
 const PROCESS_STARTED_MS = Date.now() - process.uptime() * 1000;
 
 /**
@@ -168,11 +170,11 @@ export async function ensurePackages(
   const install = async (): Promise<boolean> => {
     const unresolvable = missingPackages(root, packages, peers, resolvedVersion);
     if (unresolvable.length === 0) return installedSinceStart(root);
-    // After a wait, another process may have installed the packages while this
-    // process's resolver still holds earlier lookups, so trust the file system.
-    // Without a wait, a stored package that does not resolve is broken.
+    // After a wait, or an installation by this process, the resolver may still
+    // hold earlier failed lookups, so trust the file system. Otherwise, a stored
+    // package that does not resolve is broken.
     const stored = missingPackages(root, packages, peers, storedVersion);
-    const missing = waited ? stored : unresolvable;
+    const missing = waited || installedRoots.has(root) ? stored : unresolvable;
     if (missing.length === 0) return true;
     const broken = missing.some((specifier) => !stored.includes(specifier));
     const unresolved = missing.filter((specifier) => /@(?:workspace|catalog):/.test(specifier));
@@ -201,6 +203,7 @@ export async function ensurePackages(
         ...bunRegistryArgs(["add"]),
       ],
     });
+    installedRoots.add(root);
     return true;
   };
   return withFileLock(["dbx-tools-cli-packages", root], install, {

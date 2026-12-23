@@ -417,7 +417,7 @@ describe("Mastra serving API selection", () => {
     }
   });
 
-  it("keeps internal model groups independent from the request model override", async () => {
+  it("keeps internal model tiers independent from the request model override", async () => {
     const previousEndpoint = process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
     process.env.DATABRICKS_SERVING_ENDPOINT_NAME = "smart-router";
     const client = {
@@ -463,7 +463,7 @@ describe("Mastra serving API selection", () => {
 
     try {
       const model = await buildModel({}, requestContext, {
-        modelGroup: "fast",
+        modelTier: "fast",
         workspaceClient: client,
       });
 
@@ -497,7 +497,7 @@ describe("Mastra serving API selection", () => {
     try {
       await assert.rejects(
         buildModel({}, undefined, {
-          modelGroup: "frontier",
+          modelTier: "frontier",
           optimizeFor: "quality",
           requiresImageInput: true,
           workspaceClient: workspaceClient(["databricks-gpt-test"]),
@@ -556,14 +556,14 @@ describe("Mastra serving API selection", () => {
     });
 
     await buildModel({ modelWorkspaceClient: configured }, requestContext, {
-      modelGroup: "fast",
+      modelTier: "fast",
     });
 
     assert.equal(configuredCalls, 1);
     assert.equal(customerCalls, 0);
   });
 
-  it("reuses the credential-scoped catalogue for internal model groups", async () => {
+  it("reuses the credential-scoped catalogue for internal model tiers", async () => {
     let catalogueCalls = 0;
     const identity = `user-${crypto.randomUUID()}`;
     const host = new URL(`https://${crypto.randomUUID()}.cloud.databricks.com`);
@@ -601,8 +601,8 @@ describe("Mastra serving API selection", () => {
       },
     });
 
-    await buildModel({}, requestContext, { modelGroup: "fast" });
-    await buildModel({}, requestContext, { modelGroup: "fast" });
+    await buildModel({}, requestContext, { modelTier: "fast" });
+    await buildModel({}, requestContext, { modelTier: "fast" });
 
     assert.equal(catalogueCalls, 1);
   });

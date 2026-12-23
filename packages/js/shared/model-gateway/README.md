@@ -80,7 +80,7 @@ const options = resolveModelGatewayOptions({
   smartRouterTimeoutMs: 10000,
   listen: "0.0.0.0:4400",
   allowLoopback: true,
-  modelGroup: "advanced",
+  modelTier: "advanced",
   preferSystemModels: true,
   bodyLimit: "100mb",
 });
@@ -89,7 +89,7 @@ ModelGatewayOptionsSchema.parse(options);
 ```
 
 `ModelSelectionOptionsSchema` defines the mutually exclusive `model` and
-`modelGroup` fields shared by model-gateway and Genie Code callers. Omit both to
+`modelTier` fields shared by model-gateway and Genie Code callers. Omit both to
 select the best available chat model. `preferSystemModels` defaults to `false`.
 When enabled, non-exact requests use `system.ai.*` services instead of workspace
 serving endpoints.

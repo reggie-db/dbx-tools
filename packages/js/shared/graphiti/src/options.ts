@@ -16,7 +16,7 @@ import {
   serializeOptsEnvironment,
   trimmedTextSchema,
 } from "@dbx-tools/shared-core";
-import { ChatModelGroupOptionSchema } from "@dbx-tools/shared-model-gateway";
+import { ChatModelTierOptionSchema } from "@dbx-tools/shared-model-gateway";
 import { z } from "zod";
 
 export const GraphitiOptionsSchema = z
@@ -32,7 +32,7 @@ export const GraphitiOptionsSchema = z
       .describe("Application-owned Graphiti runtime directory.")
       .optional()
       .meta({ env: "GRAPHITI_HOME" }),
-    modelGroup: ChatModelGroupOptionSchema.meta({ env: "MODEL_GROUP" }),
+    modelTier: ChatModelTierOptionSchema.meta({ env: "MODEL_TIER" }),
     temperature: z.coerce
       .number<number>()
       .min(0)

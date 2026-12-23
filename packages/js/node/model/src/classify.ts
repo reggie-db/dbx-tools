@@ -1,7 +1,7 @@
 /**
  * Model capability and identity helpers.
  *
- * Model group identity and membership are owned by
+ * Model tier identity and membership are owned by
  * `@dbx-tools/dbx-model-catalog`. This module keeps only dbx-tools policy that
  * is not part of that contract: conservative tool fallbacks and version
  * ordering for fuzzy model selection.

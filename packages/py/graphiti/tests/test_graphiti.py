@@ -170,7 +170,7 @@ def test_load_graphiti_options_uses_generated_environment_parser(monkeypatch) ->
 
     def parse(environment):
         calls.append(environment)
-        return {"modelGroup": "frontier"}
+        return {"modelTier": "frontier"}
 
     def resolve(options):
         calls.append(options)
@@ -179,14 +179,14 @@ def test_load_graphiti_options_uses_generated_environment_parser(monkeypatch) ->
     monkeypatch.setattr(main, "graphiti_options_from_environment", parse)
     monkeypatch.setattr(main, "normalize_graphiti_options", resolve)
 
-    assert main.load_graphiti_options({"MODEL_GROUP": "frontier"}) is resolved
-    assert calls == [{"MODEL_GROUP": "frontier"}, {"modelGroup": "frontier"}]
+    assert main.load_graphiti_options({"MODEL_TIER": "frontier"}) is resolved
+    assert calls == [{"MODEL_TIER": "frontier"}, {"modelTier": "frontier"}]
 
 
 def test_normalize_graphiti_options_accepts_input_and_resolved_values() -> None:
-    resolved = normalize_graphiti_options(GraphitiOptions(model_group="frontier", bearer="secret"))
+    resolved = normalize_graphiti_options(GraphitiOptions(model_tier="frontier", bearer="secret"))
 
-    assert resolved["modelGroup"] == "frontier"
+    assert resolved["modelTier"] == "frontier"
     assert resolved["bearer"] == "secret"
     assert "databaseUrl" not in resolved
     assert normalize_graphiti_options(resolved) == resolved
@@ -575,10 +575,10 @@ async def test_runtime_clients_resolve_ranked_embedding_route(monkeypatch, accou
         ]
         model.routes.clear()
         group_runtime = await graphiti_runtime.create_runtime_clients(
-            {**_resolved_options(), "modelGroup": "frontier"}
+            {**_resolved_options(), "modelTier": "frontier"}
         )
         assert model.routes[0] == {
-            "modelGroup": "frontier",
+            "modelTier": "frontier",
             "optimizeFor": "speed",
             "protocol": "chat",
         }

@@ -4,15 +4,15 @@
  * @module
  */
 
-import { ModelGroupSchema } from "@dbx-tools/dbx-model-catalog/browser";
+import { TierSchema } from "@dbx-tools/dbx-model-catalog/browser";
 import { z } from "zod";
 
 import { ReasoningEffortSchema } from "./contracts.ts";
 
 export const AiDecideObjectiveSchema = z
-  .union([z.literal("automatic"), ModelGroupSchema])
+  .union([z.literal("automatic"), TierSchema])
   .describe(
-    "Automatic cross-group routing or one catalog-owned model group used to restrict eligible choices.",
+    "Automatic cross-tier routing or one catalog-owned model tier used to restrict eligible choices.",
   );
 
 export type AiDecideObjective = z.infer<typeof AiDecideObjectiveSchema>;

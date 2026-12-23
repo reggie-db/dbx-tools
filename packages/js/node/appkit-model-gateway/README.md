@@ -113,10 +113,10 @@ AI SDK-native consumers can pass already-decoded messages through the router's
 preferred path for native OpenCode integration.
 
 The optional `x-dbx-tools-ai-decide-objective` request header accepts
-`automatic` or a catalog model group, such as `frontier`, `advanced`, `fast`, or
-`economy`. The default is `automatic`. Auto and group selectors receive all
-available catalog group definitions, including task descriptions and
-`use_cases`. The shared selector restricts group objectives to matching models
+`automatic` or a catalog model tier, such as `frontier`, `advanced`, `fast`, or
+`economy`. The default is `automatic`. Auto and tier selectors receive all
+available catalog tier definitions, including task descriptions and
+`use_cases`. The shared selector restricts tier objectives to matching models
 and keeps eligible task guidance within the AI Decide request budget. Custom
 registries may omit the selection feed or its metadata; routing still works
 without that guidance. Only AI Decide inference loads the selection feed.
@@ -260,8 +260,8 @@ its concrete `actualModel`. Recognized public identifiers preserve the spelling
 actually supplied by the client, including a namespace such as
 `databricks/gpt-sol`; matching may normalize that identifier internally, but
 the event does not rewrite it to `gpt-sol`. Requests selected only by catalog
-group or automatic selection omit `requestedModel` and report
-`selectionSource` plus `requestedModelGroup` when applicable. Custom or
+tier or automatic selection omit `requestedModel` and report
+`selectionSource` plus `requestedModelTier` when applicable. Custom or
 unresolved raw identifiers are replaced by a process-local opaque label.
 
 `rate-limit.activated` records an observed HTTP 429 with the effective cooldown
@@ -423,7 +423,7 @@ models. There is no local tier classifier or fallback selector.
 
 The same `smart-router` id works with Responses, Chat Completions, Anthropic
 Messages, and Codex-compatible Responses traffic. Embeddings require an
-explicit model. Explicit concrete models and model-group headers continue to
+explicit model. Explicit concrete models and model-tier headers continue to
 win.
 
 Smart Router selections are pinned for the logical user turn. The default store
@@ -531,7 +531,7 @@ Use `wire_api = "responses"` and `supports_websockets = false`.
 
 ## Configure model policy
 
-`model` and `modelGroup` set the default selection. `preferSystemModels` selects
+`model` and `modelTier` set the default selection. `preferSystemModels` selects
 `system.ai.*` AI Gateway services for non-exact eligible requests. An exact
 serving endpoint or `system.ai.*` name still wins.
 

@@ -1,9 +1,9 @@
 /**
  * Server-side offline fallback model ids.
  *
- * Catalog groups are deliberately absent here. When the catalog is unavailable
+ * Catalog tiers are deliberately absent here. When the catalog is unavailable
  * dbx-tools may retain a minimal ordered model floor, but it must not recreate
- * catalog-owned group membership or ordering.
+ * catalog-owned tier membership or ordering.
  *
  * @module
  */

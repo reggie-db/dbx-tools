@@ -6,7 +6,7 @@
 
 import type { WorkspaceClient } from "@databricks/appkit";
 import { buildModel, RESPONSES_PROVIDER_OPTIONS } from "@dbx-tools/appkit-mastra";
-import type { ModelGroup } from "@dbx-tools/dbx-model-catalog/browser";
+import type { Tier } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ModelOptimization } from "@dbx-tools/shared-model";
 import { Agent } from "@mastra/core/agent";
 import type { MessageListInput } from "@mastra/core/agent/message-list";
@@ -25,9 +25,9 @@ export interface StructuredGenerationOptions<TSchema extends z.ZodType> {
   schema: TSchema;
   /** Optional model preference. */
   model?: string;
-  /** Optional catalog-owned model group. */
-  modelGroup?: ModelGroup;
-  /** Optional ranking objective within the selected group. */
+  /** Optional catalog-owned model tier. */
+  modelTier?: Tier;
+  /** Optional ranking objective within the selected tier. */
   optimizeFor?: ModelOptimization;
   /** Require the selected model to accept image inputs. */
   requiresImageInput?: boolean;
@@ -43,7 +43,7 @@ export async function generateStructured<TSchema extends z.ZodType>(
 ): Promise<z.output<TSchema>> {
   const model = await buildModel({ modelOverride: false }, undefined, {
     ...(options.model ? { modelId: options.model } : {}),
-    ...(options.modelGroup ? { modelGroup: options.modelGroup } : {}),
+    ...(options.modelTier ? { modelTier: options.modelTier } : {}),
     ...(options.optimizeFor ? { optimizeFor: options.optimizeFor } : {}),
     ...(options.requiresImageInput ? { requiresImageInput: true } : {}),
     ...(options.workspaceClient ? { workspaceClient: options.workspaceClient } : {}),

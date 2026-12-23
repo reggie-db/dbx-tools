@@ -15,7 +15,7 @@ await createApp({
     server(),
     memory({
       databricks: { memoryStore: "support-memory" },
-      graphiti: { modelGroup: "fast" },
+      graphiti: { modelTier: "fast" },
     }),
   ],
 });

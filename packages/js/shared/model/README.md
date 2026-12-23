@@ -24,7 +24,7 @@ the pure helper strips leading vendor prefixes and title-cases through
 
 The package also includes endpoint, query, status, profile, ranking, and
 reasoning-effort contracts, plus browser-safe OpenAI Chat Completions message
-and tool-call contracts. Catalog group identity is imported directly from
+and tool-call contracts. Catalog tier identity is imported directly from
 `@dbx-tools/dbx-model-catalog`.
 
 ## Validate a model lookup request
@@ -34,7 +34,7 @@ import { model } from "@dbx-tools/shared-model";
 
 const query = model.ModelQuerySchema.parse({
   search: "claude sonnet",
-  modelGroup: "advanced",
+  modelTier: "advanced",
   requiresTools: true,
   limit: 5,
 });
@@ -54,7 +54,7 @@ const agentModels = endpoints.filter((endpoint) => endpoint.supportsTools === tr
 ```
 
 The server publishes task and capability fields before returning `/models`.
-Catalog-backed group membership remains on each endpoint's catalog record.
+Catalog-backed tier membership remains on each endpoint's catalog record.
 Browser clients consume those fields directly. Model-family policy does not run
 in the browser.
 
@@ -80,7 +80,7 @@ gateway responses and discovery clients.
 
 ## Package exports
 
-- `model`: model groups, reasoning-effort schema, endpoint summaries, lookup
+- `model`: model tiers, reasoning-effort schema, endpoint summaries, lookup
   requests, and ranked results.
 - `display`: human-readable endpoint labels.
 - `openaiChat`: Chat Completions message and tool-call types, content helpers,

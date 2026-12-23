@@ -12,7 +12,7 @@ interface NativeRankingOptions {
   readonly task?: string;
 }
 
-/** Rank endpoint records without creating a second model-group policy. */
+/** Rank endpoint records without creating a second model-tier policy. */
 export function rankEndpoints(
   endpoints: readonly ServingEndpointSummary[],
   query: ModelQuery = {},
@@ -40,7 +40,7 @@ export function rankEndpoints(
       const capabilities = endpointCapabilities(endpoint);
       if (query.requiresTools && !capabilities.tools) return false;
       if (query.requiresStructuredOutput && !endpoint.supportsStructuredOutput) return false;
-      if (query.modelGroup !== undefined && !capabilities.chat) return false;
+      if (query.modelTier !== undefined && !capabilities.chat) return false;
       if (
         search === undefined &&
         query.task === undefined &&
@@ -117,8 +117,8 @@ function matchesModelQuery(endpoint: ServingEndpointSummary, query: ModelQuery):
   if (query.name !== undefined && endpoint.name !== query.name) return false;
   if (query.task !== undefined && endpoint.task !== query.task) return false;
   if (
-    query.modelGroup !== undefined &&
-    !endpoint.catalog?.tiers?.some(({ tier }) => tier === query.modelGroup)
+    query.modelTier !== undefined &&
+    !endpoint.catalog?.tiers?.some(({ tier }) => tier === query.modelTier)
   ) {
     return false;
   }

@@ -21,8 +21,8 @@ describe("Graphiti CLI", () => {
       ["service"],
     );
     assert.match(help, /DATABRICKS_CONFIG_PROFILE/);
-    assert.match(help, /--model-group <value>/);
-    assert.match(help, /MODEL_GROUP/);
+    assert.match(help, /--model-tier <value>/);
+    assert.match(help, /MODEL_TIER/);
     assert.match(help, /--graphiti-home <value>/);
     assert.match(help, /GRAPHITI_HOME/);
     assert.match(help, /LAKEBASE_ENDPOINT/);
@@ -37,13 +37,13 @@ describe("Graphiti CLI", () => {
       async run(options) {
         received = options;
       },
-    }).parseAsync(["--profile", "GRAPHITI-PROFILE", "--model-group", "frontier"], {
+    }).parseAsync(["--profile", "GRAPHITI-PROFILE", "--model-tier", "frontier"], {
       from: "user",
     });
     assert.deepEqual(received, {
       ...GRAPHITI_DEFAULTS,
       profile: "GRAPHITI-PROFILE",
-      modelGroup: "frontier",
+      modelTier: "frontier",
     });
   });
 

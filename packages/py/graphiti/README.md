@@ -50,7 +50,7 @@ The Python server and Node supervisor use the same environment contract:
 | Setting                                 | Default                        | Purpose                                                                     |
 | --------------------------------------- | ------------------------------ | --------------------------------------------------------------------------- |
 | `DATABRICKS_CONFIG_PROFILE`             | Python SDK default credentials | Selects a Databricks CLI profile.                                           |
-| `MODEL_GROUP`                           | Unset                          | Restricts chat selection to one catalog-owned model group.                  |
+| `MODEL_TIER`                           | Unset                          | Restricts chat selection to one catalog-owned model tier.                  |
 | `TEMPERATURE`                           | `1`                            | Sets the Graphiti LLM sampling temperature from 0 through 2.                |
 | `LLM_STRUCTURED_OUTPUT_MODE`            | `json_object`                  | Selects the structured-output mode passed to Graphiti.                      |
 | `GRAPHITI_LISTEN`                       | `tcp://127.0.0.1:7272`         | Sets the HTTP listener.                                                     |
@@ -66,7 +66,7 @@ PostgreSQL settings such as `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, and
 ## Understand model selection
 
 The process creates one auth client and one model client at startup. It selects
-the chat endpoint from `modelGroup` when supplied; otherwise it ranks compatible
+the chat endpoint from `modelTier` when supplied; otherwise it ranks compatible
 chat models for speed. It independently selects the highest-ranked embedding
 endpoint by the `llm/v1/embeddings` task. REST and MCP reuse the same model
 clients. The auth client adds refreshed Databricks headers to each model request.
@@ -82,7 +82,7 @@ Use the importable runtime without starting Uvicorn:
 ```python
 from dbx_tools.graphiti.runtime import GraphitiRuntime
 
-async with GraphitiRuntime.from_options({"profile": "MY-PROFILE", "modelGroup": "fast"}) as runtime:
+async with GraphitiRuntime.from_options({"profile": "MY-PROFILE", "modelTier": "fast"}) as runtime:
     graphiti = runtime.graphiti
 ```
 

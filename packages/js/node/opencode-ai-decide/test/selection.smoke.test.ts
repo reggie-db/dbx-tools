@@ -14,7 +14,7 @@ import {
   CODE_PROVIDER_ID,
   codeSelectors,
   databricksProviderModels,
-  eligibleModelGroupDefinitions,
+  eligibleModelTierDefinitions,
   profileModelPrefixes,
 } from "@dbx-tools/opencode-model-provider/api";
 
@@ -100,7 +100,7 @@ it(
       }
     }
     assert.ok(candidates.length > 0, "Configured profiles must expose eligible catalog models.");
-    const eligibleDefinitions = eligibleModelGroupDefinitions(
+    const eligibleDefinitions = eligibleModelTierDefinitions(
       [...new Map(definitions.map((definition) => [definition.id, definition])).values()],
       candidates.map(({ endpoint }) => endpoint),
     );
@@ -114,7 +114,7 @@ it(
             context: { routingMessages: [{ role: "user", content: example.prompt }] },
             candidates,
             objective: selector.objective,
-            modelGroupDefinitions: eligibleDefinitions,
+            modelTierDefinitions: eligibleDefinitions,
             requirements: { requiresTools: true },
             maxCandidates: config.maxCandidates,
             timeoutMs: config.routingTimeoutMs,
@@ -133,7 +133,7 @@ it(
             case: example.id,
             selector: selector.name,
             selected: selected.endpoint.name,
-            groups: selected.endpoint.catalog?.tiers?.map(({ tier }) => tier) ?? [],
+            tiers: selected.endpoint.catalog?.tiers?.map(({ tier }) => tier) ?? [],
             effort: selected.reasoningEffort,
             confidence: selected.observation.confidence,
             bytes: aiDecideInputBytes(request),

@@ -139,6 +139,16 @@ describe("lazy command package installation", () => {
     );
   });
 
+  it("trusts its own installation when a later caller does not wait for the lock", async () => {
+    const root = fakeCli({ "@dbx-tools/auth": "0.11.84" });
+    const { install, calls } = recorder((cwd) => fakePackage(cwd, "@dbx-tools/auth", "0.11.84"));
+
+    assert.equal(await ensurePackages(["@dbx-tools/auth"], { root, install }), true);
+    assert.equal(await ensurePackages(["@dbx-tools/auth"], { root, install }), true);
+
+    assert.equal(calls.length, 1);
+  });
+
   it("asks for a workspace install instead of resolving workspace protocols", async () => {
     const root = fakeCli({ "@dbx-tools/auth": "workspace:*" });
     const { install, calls } = recorder();

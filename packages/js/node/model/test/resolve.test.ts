@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createWorkspaceClient } from "@databricks/appkit";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
-import { parseModelCatalog, type ModelGroup } from "@dbx-tools/dbx-model-catalog/browser";
+import { parseModelCatalog, type Tier } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 
 import { endpointCapabilities } from "../src/classify.ts";
@@ -36,14 +36,14 @@ const FIXTURE_RECORD = {
 function chat(
   name: string,
   options: {
-    groups?: readonly ModelGroup[];
+    tiers?: readonly Tier[];
     profile?: ServingEndpointSummary["profile"];
     tools?: boolean;
     source?: ServingEndpointSummary["modelSource"];
   } = {},
 ): ServingEndpointSummary {
   const catalog = fixtureCatalogRecord(name);
-  catalog.tiers = (options.groups ?? []).map((tier) => ({
+  catalog.tiers = (options.tiers ?? []).map((tier) => ({
     tier,
     basis: "measured",
     reason: `${name} belongs to ${tier}.`,
@@ -132,23 +132,23 @@ describe("searchServingEndpoints / resolveModelId", () => {
 
 describe("catalog-backed ranking", () => {
   const grouped = [
-    chat(OPUS_8, { groups: ["frontier", "advanced"], profile: { quality: 95 } }),
-    chat(SONNET, { groups: ["advanced"], profile: { quality: 80 } }),
+    chat(OPUS_8, { tiers: ["frontier", "advanced"], profile: { quality: 95 } }),
+    chat(SONNET, { tiers: ["advanced"], profile: { quality: 80 } }),
     chat("databricks-claude-haiku-4-5", {
-      groups: ["fast", "economy"],
+      tiers: ["fast", "economy"],
       profile: { quality: 60, speed: 100, cost: 1 },
     }),
   ];
 
-  it("filters by exact catalog group membership without applying a local ceiling", () => {
-    assert.deepEqual(names(lookupModels(grouped, { modelGroup: "frontier" })), [OPUS_8]);
-    assert.deepEqual(names(lookupModels(grouped, { modelGroup: "advanced" })), [OPUS_8, SONNET]);
-    assert.deepEqual(names(lookupModels(grouped, { modelGroup: "fast" })), [
+  it("filters by exact catalog tier membership without applying a local ceiling", () => {
+    assert.deepEqual(names(lookupModels(grouped, { modelTier: "frontier" })), [OPUS_8]);
+    assert.deepEqual(names(lookupModels(grouped, { modelTier: "advanced" })), [OPUS_8, SONNET]);
+    assert.deepEqual(names(lookupModels(grouped, { modelTier: "fast" })), [
       "databricks-claude-haiku-4-5",
     ]);
   });
 
-  it("uses catalog groups only for chat endpoints", () => {
+  it("uses catalog tiers only for chat endpoints", () => {
     const catalog = embedding(GTE).catalog!;
     catalog.tiers = [
       {
@@ -160,7 +160,7 @@ describe("catalog-backed ranking", () => {
     ];
     assert.deepEqual(
       lookupModels([embedding(BGE), { ...embedding(GTE), catalog }], {
-        modelGroup: "fast",
+        modelTier: "fast",
       }),
       [],
     );
@@ -195,16 +195,16 @@ describe("catalog-backed ranking", () => {
 
   it("uses explicit optimization within the eligible set", () => {
     const fast = chat("databricks-fast", {
-      groups: ["fast"],
+      tiers: ["fast"],
       profile: { quality: 60, speed: 100, cost: 2 },
     });
     const cheap = chat("databricks-cheap", {
-      groups: ["fast", "economy"],
+      tiers: ["fast", "economy"],
       profile: { quality: 50, speed: 60, cost: 1 },
     });
     assert.equal(
       lookupModels([cheap, fast], {
-        modelGroup: "fast",
+        modelTier: "fast",
         optimizeFor: "speed",
         limit: 1,
       })[0]?.endpoint.name,
@@ -212,7 +212,7 @@ describe("catalog-backed ranking", () => {
     );
     assert.equal(
       lookupModels([cheap, fast], {
-        modelGroup: "fast",
+        modelTier: "fast",
         optimizeFor: "cost",
         limit: 1,
       })[0]?.endpoint.name,
@@ -220,16 +220,16 @@ describe("catalog-backed ranking", () => {
     );
   });
 
-  it("filters required capabilities after group membership", () => {
+  it("filters required capabilities after tier membership", () => {
     const structured = {
-      ...chat("structured", { groups: ["fast"], tools: true }),
+      ...chat("structured", { tiers: ["fast"], tools: true }),
       supportsStructuredOutput: true,
     };
-    const plain = chat("plain", { groups: ["fast"], tools: true });
+    const plain = chat("plain", { tiers: ["fast"], tools: true });
     assert.deepEqual(
       names(
         lookupModels([plain, structured], {
-          modelGroup: "fast",
+          modelTier: "fast",
           requiresTools: true,
           requiresStructuredOutput: true,
         }),
@@ -249,21 +249,21 @@ describe("catalog-backed ranking", () => {
 });
 
 describe("resolveModel", () => {
-  it("resolves a catalog group and reports the group source", () => {
+  it("resolves a catalog tier and reports the tier source", () => {
     const result = resolveModel(
       [
-        chat(OPUS_8, { groups: ["frontier"], profile: { quality: 95 } }),
-        chat(SONNET, { groups: ["advanced"], profile: { quality: 80 } }),
+        chat(OPUS_8, { tiers: ["frontier"], profile: { quality: 95 } }),
+        chat(SONNET, { tiers: ["advanced"], profile: { quality: 80 } }),
       ],
-      { modelGroup: "advanced" },
+      { modelTier: "advanced" },
     );
-    assert.deepEqual(result, { modelId: SONNET, source: "group" });
+    assert.deepEqual(result, { modelId: SONNET, source: "tier" });
   });
 
-  it("does not fabricate offline membership for an unavailable catalog group", () => {
+  it("does not fabricate offline membership for an unavailable catalog tier", () => {
     assert.throws(
-      () => resolveModel([], { modelGroup: "advanced" }),
-      /No model in catalog group "advanced" is available/,
+      () => resolveModel([], { modelTier: "advanced" }),
+      /No model in catalog tier "advanced" is available/,
     );
   });
 
@@ -285,7 +285,7 @@ describe("resolveModel", () => {
     });
   });
 
-  it("uses operator fallbacks only when no catalog group is requested", () => {
+  it("uses operator fallbacks only when no catalog tier is requested", () => {
     const pinned = "databricks-approved-custom";
     assert.deepEqual(resolveModel([chat(pinned)], { fallbacks: [pinned] }), {
       modelId: pinned,
@@ -294,10 +294,10 @@ describe("resolveModel", () => {
     assert.throws(
       () =>
         resolveModel([chat(pinned)], {
-          modelGroup: "frontier",
+          modelTier: "frontier",
           fallbacks: [pinned],
         }),
-      /No model in catalog group "frontier" is available/,
+      /No model in catalog tier "frontier" is available/,
     );
   });
 

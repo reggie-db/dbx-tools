@@ -8,7 +8,7 @@
  */
 
 import { listenAddressSchema, DatabricksOptionsSchema } from "@dbx-tools/shared-core";
-import { ModelGroupSchema } from "@dbx-tools/dbx-model-catalog/browser";
+import { TierSchema } from "@dbx-tools/dbx-model-catalog/browser";
 import { z } from "zod";
 
 const SMART_ROUTER_TIMEOUT_MS_DEFAULT = 10_000;
@@ -59,28 +59,28 @@ export const ModelOptionSchema = z
   .optional()
   .describe("Optional fuzzy or exact model name.");
 
-export const ModelGroupOptionSchema = ModelGroupSchema.optional().describe(
-  "Optional catalog-owned model group used when selecting a default model.",
+export const ModelTierOptionSchema = TierSchema.optional().describe(
+  "Optional catalog-owned model tier used when selecting a default model.",
 );
 
-export const ChatModelGroupOptionSchema = ModelGroupSchema.optional().describe(
-  "Optional catalog-owned chat model group used when selecting a default model.",
+export const ChatModelTierOptionSchema = TierSchema.optional().describe(
+  "Optional catalog-owned chat model tier used when selecting a default model.",
 );
 
 export const ModelSelectionOptionsSchema = z
   .object({
     model: ModelOptionSchema,
-    modelGroup: ModelGroupOptionSchema,
+    modelTier: ModelTierOptionSchema,
   })
-  .refine((options) => !(options.model && options.modelGroup), {
-    message: "Model and model group are mutually exclusive.",
-    path: ["modelGroup"],
+  .refine((options) => !(options.model && options.modelTier), {
+    message: "Model and model tier are mutually exclusive.",
+    path: ["modelTier"],
   })
-  .describe("Model selection by name or catalog group.");
+  .describe("Model selection by name or catalog tier.");
 
 export const ChatModelSelectionOptionsSchema = ModelSelectionOptionsSchema.safeExtend({
-  modelGroup: ChatModelGroupOptionSchema,
-}).describe("Chat-model selection by name or catalog group.");
+  modelTier: ChatModelTierOptionSchema,
+}).describe("Chat-model selection by name or catalog tier.");
 
 export const SmartRouterModeSchema = z
   .enum(["auto", "true", "false"])

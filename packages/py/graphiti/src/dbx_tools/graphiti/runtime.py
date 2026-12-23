@@ -229,7 +229,7 @@ async def create_runtime_clients(
     )
     chat_route = await model.route(
         {
-            **({"modelGroup": options["modelGroup"]} if options.get("modelGroup") else {}),
+            **({"modelTier": options["modelTier"]} if options.get("modelTier") else {}),
             "optimizeFor": "speed",
             "protocol": "chat",
         }

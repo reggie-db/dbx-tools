@@ -23,18 +23,18 @@ const AUTO_SELECTOR: CodeSelector = {
   id: "auto",
   name: "AI Decide - Auto",
   setting: "AI Decide",
-  description: "Chooses a model, reasoning effort, and route from every eligible catalog group.",
+  description: "Chooses a model, reasoning effort, and route from every eligible catalog tier.",
   objective: "automatic",
 };
 
-/** Generate Auto and the currently eligible catalog-owned group selectors. */
+/** Generate Auto and the currently eligible catalog-owned tier selectors. */
 export function codeSelectors(definitions: readonly TierDefinition[]): CodeSelector[] {
   return [
     AUTO_SELECTOR,
     ...definitions.map((definition) => ({
       id: definition.id,
-      name: `AI Decide - ${displayGroupName(definition.id)}`,
-      setting: displayGroupName(definition.id),
+      name: `AI Decide - ${displayTierName(definition.id)}`,
+      setting: displayTierName(definition.id),
       description: definition.description,
       objective: definition.id,
       definition,
@@ -43,7 +43,7 @@ export function codeSelectors(definitions: readonly TierDefinition[]): CodeSelec
 }
 
 /** Keep catalog definitions that contain at least one eligible concrete model. */
-export function eligibleModelGroupDefinitions(
+export function eligibleModelTierDefinitions(
   definitions: readonly TierDefinition[],
   endpoints: Iterable<ServingEndpointSummary>,
 ): TierDefinition[] {
@@ -93,7 +93,7 @@ export function selectorModels(
   }));
 }
 
-function displayGroupName(id: string): string {
+function displayTierName(id: string): string {
   return id
     .split(/[-_]+/)
     .filter(Boolean)

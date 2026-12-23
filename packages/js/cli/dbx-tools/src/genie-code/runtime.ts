@@ -38,7 +38,7 @@ export interface GenieCodeRuntimeDependencies {
   resolveCodexModel(
     model: string | undefined,
     profile: string,
-    modelGroup?: ResolveModelInput["modelGroup"],
+    modelTier?: ResolveModelInput["modelTier"],
   ): Promise<string>;
   supervise: typeof concurrently;
   token(): string;
@@ -60,12 +60,12 @@ const DEFAULT_DEPENDENCIES: GenieCodeRuntimeDependencies = {
 async function resolveCodexModel(
   model: string | undefined,
   profile: string,
-  modelGroup?: ResolveModelInput["modelGroup"],
+  modelTier?: ResolveModelInput["modelTier"],
 ): Promise<string> {
   const client = await createWorkspaceClient({ profile });
   const target = await new DatabricksModelRegistry({ client }).resolve(model, {
     requiresTools: true,
-    ...(modelGroup ? { modelGroup } : {}),
+    ...(modelTier ? { modelTier } : {}),
   });
   if (!target) {
     throw new Error(
@@ -116,7 +116,7 @@ export async function prepareGenieCodeRuntime(
   logger.info("preparing Genie Code runtime", {
     profile,
     model: options.model,
-    modelGroup: options.modelGroup,
+    modelTier: options.modelTier,
   });
   const installation = await dependencies.install();
   const host = options.gatewayListen.host;
@@ -128,10 +128,10 @@ export async function prepareGenieCodeRuntime(
   if (requestedPort > 0 && gatewayPort !== requestedPort) {
     throw new Error(`Genie Code gateway port ${requestedPort} is already in use`);
   }
-  const model = await dependencies.resolveCodexModel(options.model, profile, options.modelGroup);
+  const model = await dependencies.resolveCodexModel(options.model, profile, options.modelTier);
   logger.info("resolved Genie Code model", {
     requested: options.model,
-    modelGroup: options.modelGroup,
+    modelTier: options.modelTier,
     model,
   });
   const gateway = { scheme: "tcp", host, port: gatewayPort } as const;

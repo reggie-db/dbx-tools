@@ -139,7 +139,7 @@ describe("OpenCode AI Decide plugin", () => {
       ["system.ai.gpt-test", "system.ai.claude-test"],
     );
     assert.ok(firstCandidate.route.id.startsWith(DATABRICKS_RESPONSES_DRIVER));
-    assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].modelGroupDefinitions, DEFINITIONS);
+    assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].modelTierDefinitions, DEFINITIONS);
     assert.equal(selectWithAiDecide.mock.calls[0]?.[0].maxCandidates, 30);
     assert.ok(models.some(({ id }) => id === "system.ai.gpt-6-2-sol"));
     assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].candidates[0]?.endpoint.profile, {
@@ -225,7 +225,7 @@ describe("OpenCode AI Decide plugin", () => {
     assert.equal(aiDecideReady(location), false);
   });
 
-  it("restricts a dynamic group selector to live members of that catalog group", async () => {
+  it("restricts a dynamic tier selector to live members of that catalog tier", async () => {
     createAuthClient.mockResolvedValue({} as never);
     let captured: modelModule.AiDecideRequest | undefined;
     selectWithAiDecide.mockImplementation((input) =>
@@ -264,7 +264,7 @@ describe("OpenCode AI Decide plugin", () => {
         ["system.ai.gpt-fast"],
       );
       assert.equal(selectWithAiDecide.mock.calls[0]?.[0].objective, "fast");
-      assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].modelGroupDefinitions, DEFINITIONS);
+      assert.deepEqual(selectWithAiDecide.mock.calls[0]?.[0].modelTierDefinitions, DEFINITIONS);
       assert.deepEqual(
         selectWithAiDecide.mock.calls[0]?.[0].guidanceCandidates?.map(
           ({ endpoint }) => endpoint.name,
@@ -274,7 +274,7 @@ describe("OpenCode AI Decide plugin", () => {
       const state = captured?.state[0]?.type === "json" ? captured.state[0].data : undefined;
       assert.ok(state && !Array.isArray(state));
       assert.deepEqual(
-        (state.model_group_definitions as Array<{ id: string }>).map(({ id }) => id),
+        (state.model_tier_definitions as Array<{ id: string }>).map(({ id }) => id),
         ["frontier", "advanced", "fast"],
       );
       assert.deepEqual(
@@ -1280,8 +1280,8 @@ describe("OpenCode AI Decide plugin", () => {
             { type: "assistant", id: "a1", content: [] },
           ];
           await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
-          // Session mode keeps the Frontier upgrade, so no higher group remains.
-          if (routingMode === "session") await assert.rejects(invoke(), /highest capability group/);
+          // Session mode keeps the Frontier upgrade, so no higher tier remains.
+          if (routingMode === "session") await assert.rejects(invoke(), /highest capability tier/);
           else await invoke();
         } finally {
           await cleanup?.();
@@ -1626,16 +1626,16 @@ describe("OpenCode AI Decide plugin", () => {
     }
   });
 
-  it("offers the upgrade tool only below the highest live capability group, including a new top group", async () => {
+  it("offers the upgrade tool only below the highest live capability tier, including a new top tier", async () => {
     createAuthClient.mockResolvedValue({} as never);
     selectFirstCandidate();
-    // Represents a future catalog version adding a group ahead of Frontier.
+    // Represents a future catalog version adding a tier ahead of Frontier.
     const apex = "apex" as TierDefinition["id"];
     const definitions: TierDefinition[] = [
       {
         id: apex,
         kind: "objective",
-        description: "New highest group.",
+        description: "New highest tier.",
         rule: "Strongest measured cohort.",
       },
       ...DEFINITIONS,
@@ -1686,7 +1686,7 @@ describe("OpenCode AI Decide plugin", () => {
       assert.equal(await offered("frontier-model"), false);
       assert.equal(await offered("apex-model"), false);
       assert.equal(await offered("advanced-model", "explicit-model-session"), false);
-      await tools[0]!.execute({ reason: "Need a stronger group" }, {
+      await tools[0]!.execute({ reason: "Need a stronger tier" }, {
         sessionID: "session",
         messageID: "a1",
       } as never);
@@ -1731,7 +1731,7 @@ describe("OpenCode AI Decide plugin", () => {
           sessionID: "session",
           messageID: "a1",
         } as never),
-        /highest capability group/,
+        /highest capability tier/,
       );
     } finally {
       await cleanup?.();
@@ -2199,7 +2199,7 @@ function realModel(providerID: string, id: string): Model.Info {
 function discoveredEndpoint(
   id: string,
   releaseDate: string,
-  groups: readonly ("frontier" | "advanced" | "fast" | "economy")[] = ["frontier", "advanced"],
+  tiers: readonly ("frontier" | "advanced" | "fast" | "economy")[] = ["frontier", "advanced"],
 ): ServingEndpointSummary {
   const family = id.includes("claude") ? "claude" : "gpt";
   return {
@@ -2248,15 +2248,15 @@ function discoveredEndpoint(
             capability_level:
               id === "apex-model"
                 ? 3
-                : groups.includes("frontier")
+                : tiers.includes("frontier")
                   ? 2
-                  : groups.includes("advanced")
+                  : tiers.includes("advanced")
                     ? 1
                     : 0,
           },
         },
       ],
-      tiers: groups.map((tier) => ({
+      tiers: tiers.map((tier) => ({
         tier,
         basis: "measured",
         reason: `${id} belongs to ${tier}.`,

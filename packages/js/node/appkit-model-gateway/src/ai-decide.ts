@@ -29,7 +29,7 @@ const logger = log.logger("appkit/model-gateway/ai-decide");
 /** Selection controls accepted by the AppKit AI Decide adapter. */
 export interface AiDecideSelectionOptions {
   readonly objective?: AiDecideObjective;
-  readonly modelGroupDefinitions?: readonly TierDefinition[];
+  readonly modelTierDefinitions?: readonly TierDefinition[];
   readonly requirements?: AiDecideRequirements;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
@@ -101,8 +101,8 @@ export class AiDecideRouterService {
           },
           candidates,
           ...(options.objective ? { objective: options.objective } : {}),
-          ...(options.modelGroupDefinitions
-            ? { modelGroupDefinitions: options.modelGroupDefinitions }
+          ...(options.modelTierDefinitions
+            ? { modelTierDefinitions: options.modelTierDefinitions }
             : {}),
           ...(options.requirements ? { requirements: options.requirements } : {}),
           ...(options.signal ? { signal: options.signal } : {}),

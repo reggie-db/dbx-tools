@@ -25,7 +25,7 @@ import {
 } from "./registry.ts";
 import {
   codeSelectors,
-  eligibleModelGroupDefinitions,
+  eligibleModelTierDefinitions,
   isCodeSelectorModel,
   selectorModels,
 } from "./selectors.ts";
@@ -212,7 +212,7 @@ const databricksModelProviderPlugin = Plugin.define({
             ];
             return [info.id, { ...endpoint, catalog }] as const;
           });
-          const definitions = eligibleModelGroupDefinitions(
+          const definitions = eligibleModelTierDefinitions(
             scoped.selection?.definitions ?? allDefinitions,
             modelEntries.map(([, endpoint]) => endpoint),
           );

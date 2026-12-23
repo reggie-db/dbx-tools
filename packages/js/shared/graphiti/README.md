@@ -11,11 +11,11 @@ import { resolveGraphitiOptions } from "@dbx-tools/shared-graphiti";
 
 const options = resolveGraphitiOptions({
   profile: "MY-PROFILE",
-  modelGroup: "fast",
+  modelTier: "fast",
 });
 ```
 
-The result includes listener, optional catalog-owned chat model group, database durability, and
+The result includes listener, optional catalog-owned chat model tier, database durability, and
 structured-output defaults. The server integration derives embedding selection
 and dimensions from live model metadata.
 
@@ -35,7 +35,7 @@ const options = graphitiOptionsFromEnvironment({
 
 The parser accepts an explicit record and doesn't read global process state.
 Supported fields include the Databricks profile, bearer token, listener,
-runtime directory, model group, database URL, database schema, and startup
+runtime directory, model tier, database URL, database schema, and startup
 timeout.
 
 ## Runtime boundary

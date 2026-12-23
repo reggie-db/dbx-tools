@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import type { WorkspaceFetchClient } from "@dbx-tools/auth-fetch";
-import type { ModelGroup, TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
+import type { Tier, TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import { experimental_decide } from "ai";
 import {
   AI_DECIDE_INPUT_BUDGET_BYTES,
@@ -78,7 +78,7 @@ describe("selectWithAiDecide", () => {
     });
   });
 
-  it("sends one v2 request across catalog groups and validates the selected combination", async () => {
+  it("sends one v2 request across catalog tiers and validates the selected combination", async () => {
     const requests: AiDecideRequest[] = [];
     const candidates = [
       candidate("databricks-fast", "fast", {
@@ -489,10 +489,10 @@ describe("selectWithAiDecide", () => {
     });
   }
 
-  it("uses aggregate margins and keeps group restrictions when uncertainty favors overlapping Frontier membership", async () => {
+  it("uses aggregate margins and keeps tier restrictions when uncertainty favors overlapping Frontier membership", async () => {
     const advanced = candidate("advanced", "advanced", { reasoningEfforts: ["low", "high"] });
     const frontier = candidate("frontier", "frontier", { reasoningEfforts: ["low", "high"] });
-    const excluded = candidate("out-of-group", "frontier");
+    const excluded = candidate("out-of-tier", "frontier");
     excluded.endpoint.catalog!.tiers = excluded.endpoint.catalog!.tiers!.filter(
       ({ tier }) => tier !== "advanced",
     );
@@ -701,7 +701,7 @@ describe("selectWithAiDecide", () => {
           );
           assert.match(
             request.questions.selection!.instructions,
-            /not an unconditional minimum group/,
+            /not an unconditional minimum tier/,
           );
           return Promise.resolve(responseFor("choice_1"));
         },
@@ -835,7 +835,7 @@ describe("selectWithAiDecide", () => {
           candidates: pool,
           context: { routingMessages: [{ role: "user", content }] },
           objective,
-          modelGroupDefinitions: ["fast", "economy"].map(
+          modelTierDefinitions: ["fast", "economy"].map(
             (id) => ({ id, kind: "objective", description: id, rule: id }) as TierDefinition,
           ),
           maxCandidates: 1,
@@ -1034,7 +1034,7 @@ describe("selectWithAiDecide", () => {
     assert.deepEqual(candidateIds(captured), ["system.ai.gpt-5-6-sol", "system.ai.gpt-6-1-sol"]);
   });
 
-  it("preserves cross-family representatives across catalog groups", async () => {
+  it("preserves cross-family representatives across catalog tiers", async () => {
     let captured: AiDecideRequest | undefined;
     const candidates = [
       candidate("system.ai.gpt-6-1-sol", "frontier"),
@@ -1087,8 +1087,8 @@ describe("selectWithAiDecide", () => {
       "future-family",
     ];
     const candidates = families.flatMap((family) =>
-      (["frontier", "fast"] as const).map((modelGroup) => {
-        const value = candidate(`catalog-${family}-${modelGroup}`, modelGroup);
+      (["frontier", "fast"] as const).map((modelTier) => {
+        const value = candidate(`catalog-${family}-${modelTier}`, modelTier);
         value.endpoint.family = family;
         value.endpoint.catalog!.family = family;
         return value;
@@ -1221,11 +1221,11 @@ describe("selectWithAiDecide", () => {
     for (const value of frontier) {
       value.endpoint.family = "gpt";
       value.endpoint.catalog!.release_date = "2026-10-01";
-      const groups = new Set(value.endpoint.catalog?.tiers?.map(({ tier }) => tier));
+      const tiers = new Set(value.endpoint.catalog?.tiers?.map(({ tier }) => tier));
       value.endpoint.profile = {
-        quality: groups.has("frontier") ? 95 : 80,
-        speed: groups.has("fast") ? 95 : 70,
-        cost: groups.has("fast") ? 1 : 5,
+        quality: tiers.has("frontier") ? 95 : 80,
+        speed: tiers.has("fast") ? 95 : 70,
+        cost: tiers.has("fast") ? 1 : 5,
       };
     }
 
@@ -1249,7 +1249,7 @@ describe("selectWithAiDecide", () => {
     );
   });
 
-  it("includes only eligible catalog group use cases for Auto without mutating definitions", async () => {
+  it("includes only eligible catalog tier use cases for Auto without mutating definitions", async () => {
     let captured: AiDecideRequest | undefined;
     const definitions: TierDefinition[] = [
       {
@@ -1269,7 +1269,7 @@ describe("selectWithAiDecide", () => {
       {
         id: "economy",
         kind: "objective",
-        description: "Unrepresented group.",
+        description: "Unrepresented tier.",
         rule: "Cost",
         use_cases: ["Explicit targets"],
       },
@@ -1280,7 +1280,7 @@ describe("selectWithAiDecide", () => {
         client,
         context: { messages: [{ role: "user", content: "Clean up the backlog." }] },
         candidates: [candidate("advanced-model", "advanced"), candidate("fast-model", "fast")],
-        modelGroupDefinitions: definitions,
+        modelTierDefinitions: definitions,
       },
       {
         invoke: (_client, request) => {
@@ -1291,7 +1291,7 @@ describe("selectWithAiDecide", () => {
     );
     const state = captured?.state[0]?.type === "json" ? captured.state[0].data : undefined;
     assert.ok(state && !Array.isArray(state));
-    assert.deepEqual(state.model_group_definitions, [
+    assert.deepEqual(state.model_tier_definitions, [
       {
         id: "advanced",
         description: "Discover and verify scope.",
@@ -1300,18 +1300,18 @@ describe("selectWithAiDecide", () => {
       { id: "fast", description: "Focused work." },
     ]);
     assert.match(captured?.questions.selection?.instructions ?? "", /whole user turn/);
-    (state.model_group_definitions as Array<{ description: string }>)[0]!.description = "changed";
+    (state.model_tier_definitions as Array<{ description: string }>)[0]!.description = "changed";
     assert.deepEqual(definitions, original);
   });
 
-  it("rejects a supplied list without the requested group", async () => {
+  it("rejects a supplied list without the requested tier", async () => {
     await assert.rejects(
       selectWithAiDecide({
         client,
         context: { messages: [{ role: "user", content: "Test" }] },
         candidates: [candidate("fast-model", "fast")],
         objective: "fast",
-        modelGroupDefinitions: [
+        modelTierDefinitions: [
           { id: "advanced", kind: "objective", description: "Advanced", rule: "Quality" },
         ],
       }),
@@ -1319,7 +1319,7 @@ describe("selectWithAiDecide", () => {
     );
   });
 
-  it("keeps group definitions while compacting oversized history", async () => {
+  it("keeps tier definitions while compacting oversized history", async () => {
     let captured: AiDecideRequest | undefined;
     const definitions: TierDefinition[] = [
       {
@@ -1340,7 +1340,7 @@ describe("selectWithAiDecide", () => {
           })),
         },
         candidates: [candidate("advanced-model", "advanced")],
-        modelGroupDefinitions: definitions,
+        modelTierDefinitions: definitions,
       },
       {
         invoke: (_client, request) => {
@@ -1352,7 +1352,7 @@ describe("selectWithAiDecide", () => {
     assert.ok(captured && aiDecideInputBytes(captured) <= AI_DECIDE_INPUT_BUDGET_BYTES);
     const state = captured.state[0]?.type === "json" ? captured.state[0].data : undefined;
     assert.ok(state && !Array.isArray(state));
-    assert.deepEqual(state.model_group_definitions, [
+    assert.deepEqual(state.model_tier_definitions, [
       { id: "advanced", description: "Discover scope.", use_cases: ["Verify records"] },
     ]);
     for (const description of Object.values(selectionCriteria(captured))) {
@@ -1378,7 +1378,7 @@ describe("selectWithAiDecide", () => {
         context: { messages: [{ role: "user", content: "Check the records." }] },
         candidates: [candidate("advanced-model", "advanced")],
         objective: "advanced",
-        modelGroupDefinitions: definitions,
+        modelTierDefinitions: definitions,
       },
       {
         invoke: (_client, request) => {
@@ -1391,14 +1391,14 @@ describe("selectWithAiDecide", () => {
     const state = captured.state[0]?.type === "json" ? captured.state[0].data : undefined;
     assert.ok(state && !Array.isArray(state));
     assert.equal(state.catalog_metadata_truncated, true);
-    assert.deepEqual(state.model_group_definitions, [{ id: "advanced" }]);
+    assert.deepEqual(state.model_tier_definitions, [{ id: "advanced" }]);
     assert.deepEqual(candidateIds(captured), ["advanced-model"]);
     assert.equal(captured.questions.selection?.instructions.includes("U".repeat(40_000)), false);
     assert.equal(captured.questions.selection?.instructions.includes("D".repeat(16_000)), false);
     assert.deepEqual(definitions, original);
   });
 
-  it("restricts a catalog-group objective and includes catalog-owned guidance", async () => {
+  it("restricts a catalog-tier objective and includes catalog-owned guidance", async () => {
     let captured: AiDecideRequest | undefined;
     const definition: TierDefinition = {
       id: "fast",
@@ -1417,7 +1417,7 @@ describe("selectWithAiDecide", () => {
           candidate("system.ai.gpt-fast", "fast"),
         ],
         objective: "fast",
-        modelGroupDefinitions: [
+        modelTierDefinitions: [
           definition,
           {
             id: "frontier",
@@ -1440,7 +1440,7 @@ describe("selectWithAiDecide", () => {
     const state = captured?.state[0]?.type === "json" ? captured.state[0].data : undefined;
     assert.ok(state && !Array.isArray(state));
     assert.deepEqual(
-      (state.model_group_definitions as Array<{ id: string }>).map(({ id }) => id),
+      (state.model_tier_definitions as Array<{ id: string }>).map(({ id }) => id),
       ["fast", "frontier"],
     );
     const question = captured?.questions.selection;
@@ -1638,7 +1638,7 @@ describe("selectWithAiDecide", () => {
 
 function candidate(
   id: string,
-  modelGroup: ModelGroup,
+  modelTier: Tier,
   options: {
     publisher?: string;
     reasoningEfforts?: AiDecideCandidate["endpoint"]["reasoningEfforts"];
@@ -1663,8 +1663,8 @@ function candidate(
       USD: {
         unit: "per_million_tokens",
         rates: {
-          input: modelGroup === "fast" ? 0.2 : 2,
-          output: modelGroup === "fast" ? 0.8 : 8,
+          input: modelTier === "fast" ? 0.2 : 2,
+          output: modelTier === "fast" ? 0.8 : 8,
           cache_read: 0.1,
           cache_write: 0.3,
         },
@@ -1672,7 +1672,7 @@ function candidate(
       DBU: { unit: "per_million_tokens", rates: { input: 1, output: 2 } },
     },
     rankings:
-      modelGroup === "frontier"
+      modelTier === "frontier"
         ? [
             {
               domain: "agent",
@@ -1690,10 +1690,10 @@ function candidate(
           ]
         : [],
     latency: {
-      score: modelGroup === "fast" ? 1 : 10,
+      score: modelTier === "fast" ? 1 : 10,
       measurements: {
-        time_to_first_token_ms: modelGroup === "fast" ? 50 : 500,
-        output_tokens_per_second: modelGroup === "fast" ? 100 : 20,
+        time_to_first_token_ms: modelTier === "fast" ? 50 : 500,
+        output_tokens_per_second: modelTier === "fast" ? 100 : 20,
         successful_run_count: 10,
         completion_token_count: 1_000,
         measured_at: "2026-12-01T00:00:00Z",
@@ -1713,18 +1713,18 @@ function candidate(
       fetched_at: "2026-12-01T00:00:00Z",
       metadata: {
         capability_revision: 1,
-        capability_level: modelGroup === "frontier" ? 2 : modelGroup === "advanced" ? 1 : 0,
+        capability_level: modelTier === "frontier" ? 2 : modelTier === "advanced" ? 1 : 0,
       },
     },
   ];
   catalog.tiers = [
     {
-      tier: modelGroup,
+      tier: modelTier,
       basis: "measured",
-      reason: `${id} belongs to ${modelGroup}.`,
+      reason: `${id} belongs to ${modelTier}.`,
       evidence: [],
     },
-    ...(modelGroup === "frontier"
+    ...(modelTier === "frontier"
       ? [
           {
             tier: "advanced" as const,

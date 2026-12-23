@@ -1,11 +1,11 @@
 # @dbx-tools/model
 
 Resolve a loose model request such as `"claude sonnet"` or select from a
-catalog-owned group such as `"fast"` to get a concrete Databricks Model Serving
+catalog-owned tier such as `"fast"` to get a concrete Databricks Model Serving
 endpoint in the active workspace.
 `@dbx-tools/dbx-model-catalog` owns public catalog loading, workspace endpoint
 listing, exact matching, provenance, and principal-scoped caching. This package
-adds fuzzy ranking, routing policy, catalog-group filtering, optional embedding
+adds fuzzy ranking, routing policy, catalog-tier filtering, optional embedding
 probes, and authenticated discovery of Unity Gateway-only chat services through
 `/ai-gateway/mlflow/v1/models`. Service discovery uses the same workspace client,
 with per-client cached inventories and bounded stale-on-error retention.
@@ -43,10 +43,10 @@ The package:
 - Projects catalog-owned effective endpoints into a stable dbx-tools summary
   augmented with the matching direct catalog record.
 - Separates chat and embedding endpoints through catalog type and serving-task
-  metadata, and consumes catalog-owned group membership without recreating it.
+  metadata, and consumes catalog-owned tier membership without recreating it.
 - Resolves loose user input such as `"sonnet"` or `"chat fast"` to a concrete
   endpoint id.
-- Restricts selection to an exact catalog group when callers request one.
+- Restricts selection to an exact catalog tier when callers request one.
 - Supports `requiresTools` filtering so callers select only
   endpoints verified for a complete function-call and result-replay round-trip.
 - Supports structured-output filtering and quality, speed, or cost optimization;
@@ -75,7 +75,7 @@ endpoint:
 
 - Resolve loose human input such as `"sonnet"` or `"fast"` against the live
   workspace catalogue.
-- Select from catalog-owned objective groups without copying their names,
+- Select from catalog-owned objective tiers without copying their names,
   ordering, guidance, or membership into dbx-tools.
 - Select embedding endpoints through catalog type or exact serving-task metadata.
 - Build model pickers and debug routes from a cached, enriched endpoint list.
@@ -143,11 +143,11 @@ returns a single `modelId` plus a source label explaining why that endpoint won.
 Set `liveOnly: true` for an unpinned production default that must select the
 highest-ranked available endpoint and must not fall through to an
 offline static id when the catalogue has no match.
-With no explicit id or group, automatic selection prefers the highest-ranked
+With no explicit id or tier, automatic selection prefers the highest-ranked
 compatible live chat model.
 
 The `source` label is useful for logs and debug UIs. It distinguishes explicit
-matches from catalog-group selection, environment defaults, and fallback results,
+matches from catalog-tier selection, environment defaults, and fallback results,
 so operators can tell whether a request used the intended model policy.
 
 ## Select with AI Decide
@@ -183,7 +183,7 @@ const selected = await selectWithAiDecide({
     },
   })),
   objective: "advanced",
-  modelGroupDefinitions: selectionFeed.selection?.definitions,
+  modelTierDefinitions: selectionFeed.selection?.definitions,
   requirements: { requiresTools: true },
   signal,
 });
@@ -214,17 +214,17 @@ selector sets `maxRetries: 0`, enforces the documented combined 32 KiB UTF-8
 budget, and makes one physical router call.
 
 The selector filters hard incompatibilities before building a family,
-catalog-group, and caller-route ladder. The catalog owns group definitions and
+catalog-tier, and caller-route ladder. The catalog owns tier definitions and
 membership. Fast ranks representatives by speed first, and Economy by cost first. The
 selector also considers catalog quality profiles,
 matching-domain rankings and task benchmarks, release/update dates, measured
 speed, and prices. Model version numbers do not substitute for quality evidence.
-Useful nondominated tradeoffs fill remaining slots after family/group coverage
+Useful nondominated tradeoffs fill remaining slots after family/tier coverage
 and current-model affinity.
 
 The default ceiling is 24 candidates, configurable through `maxCandidates`.
 The menu is also bounded by 255 model/effort choices and the 32 KiB input
-budget. Compaction trims history, descriptions, excessive evidence, group use
+budget. Compaction trims history, descriptions, excessive evidence, tier use
 cases and descriptions, and then lowest-priority tail candidates if necessary.
 It retains all reasoning efforts for each remaining model. Candidate
 descriptions retain available catalog pricing and cache rates, dated rankings
@@ -240,10 +240,10 @@ choices and avoid recently rate-limited or failing candidates. It does not
 replace capability or correctness requirements and is not durable model
 quality metadata.
 
-The objective is `automatic` or a current catalog `ModelGroup`. Automatic
-routing considers all eligible groups and supplies their catalog descriptions
-and `use_cases`; a group objective restricts candidates to exact members and
-includes that group's description, use cases, rule, and fallback rule as
+The objective is `automatic` or a current catalog `Tier`. Automatic
+routing considers all eligible tiers and supplies their catalog descriptions
+and `use_cases`; a tier objective restricts candidates to exact members and
+includes that tier's description, use cases, rule, and fallback rule as
 guidance. Each choice represents a concrete model, a supported reasoning effort
 when one is available, and a caller-owned route. When probabilities are present,
 the selector sums support across every offered route and effort for each
@@ -255,11 +255,11 @@ For uncertain decisions, the selector compares the top two aggregate models and
 prefers the higher measured public capability level. `modelCapabilityLevel`
 reads revision 1 of the catalog's scored intelligence evidence. A measured zero
 is distinct from unknown. Ties, missing or unusable measurements and older
-feeds leave the probability winner unchanged. Neither scoped group membership
+feeds leave the probability winner unchanged. Neither scoped tier membership
 nor speed, price, reasoning effort or display order sets a capability level.
 The rule applies when the probability gap is within
 `probabilityMargin` or service confidence is below `confidenceThreshold`. It
-cannot introduce an unoffered model or leave the requested catalog group.
+cannot introduce an unoffered model or leave the requested catalog tier.
 `AiDecideUncertaintyPolicySchema` in `@dbx-tools/shared-model` owns defaults,
 validation, and environment metadata; callers pass the resolved policy through
 `uncertaintyPolicy`. Set both thresholds to zero to disable this preference:
@@ -283,7 +283,7 @@ support for the assessment and does not measure task success.
 Planning guidance favors eligible Advanced or Frontier models with enough
 reasoning effort to discover scope, dependencies, risks, and verification
 criteria. Selection still considers the actual planning work and requested
-group; planning does not impose an unconditional minimum group.
+tier; planning does not impose an unconditional minimum tier.
 
 Pass the current model and optional `currentReasoningEffort` in the routing
 context when available. The selector prompts AI Decide to retain a sufficient
@@ -302,7 +302,7 @@ import { resolve } from "@dbx-tools/model";
 
 const ranked = await resolve.searchModels(catalog, {
   search: "opus",
-  modelGroup: "frontier",
+  modelTier: "frontier",
   requiresTools: true,
   limit: 5,
 });
@@ -310,7 +310,7 @@ const ranked = await resolve.searchModels(catalog, {
 
 Use `searchModels()` for UI pickers and debug routes. It returns ranked models
 with match scores and endpoint summaries, using the same fuzzy threshold and
-catalog-group membership as `selectModel()`. Capability filtering, fuzzy
+catalog-tier membership as `selectModel()`. Capability filtering, fuzzy
 scoring, family-version order, and variant preference are implemented directly
 in this package and require no native binding.
 
@@ -326,7 +326,7 @@ const [embedding] = await resolve.searchModels(catalog, {
 ```
 
 Search filters compose: use `name` for an exact endpoint, `search` for fuzzy
-name and label matching, `modelGroup` for exact catalog membership, `task` for
+name and label matching, `modelTier` for exact catalog membership, `task` for
 an exact serving task, `dimension` or `minDimension`/`maxDimension` for
 embedding shape, `reasoningEffort` for supported reasoning levels, and
 `requiresTools` for complete tool-call support.
@@ -347,15 +347,15 @@ const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
 const ranked = selection.lookupModels(endpoints, { search: "sonnet", limit: 3 });
 const picked = selection.resolveModel(endpoints, {
   explicit: "claude sonnet",
-  modelGroup: "advanced",
+  modelTier: "advanced",
   requiresTools: true,
 });
 ```
 
-Group membership is exact. A group request does not fall through to a different
-group, and unavailable membership fails instead of reconstructing catalog
+Tier membership is exact. A tier request does not fall through to a different
+tier, and unavailable membership fails instead of reconstructing catalog
 policy locally. Embedding endpoints are selected through catalog type or
-serving-task metadata rather than a chat group.
+serving-task metadata rather than a chat tier.
 
 ## Own the catalog lifecycle
 
@@ -483,7 +483,7 @@ const modelId = fallback.FALLBACK_MODEL_IDS[0];
 
 The fallback floor gives agents and local scripts a stable answer when a
 workspace cannot list endpoints. Prefer live catalogue resolution for production
-policy decisions. It deliberately contains no catalog-group membership or
+policy decisions. It deliberately contains no catalog-tier membership or
 ordering. Use fallbacks only when live resolution is unavailable.
 
 ## Modules

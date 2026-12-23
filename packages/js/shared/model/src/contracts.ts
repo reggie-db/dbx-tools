@@ -10,7 +10,7 @@
 
 import {
   CatalogModelRecordSchema,
-  ModelGroupSchema,
+  TierSchema,
   type CatalogModelRecord,
 } from "@dbx-tools/dbx-model-catalog/browser";
 import { z } from "zod";
@@ -125,9 +125,7 @@ export const ModelQuerySchema = z
       .string()
       .optional()
       .describe("Free-text query matched against endpoint names and labels."),
-    modelGroup: ModelGroupSchema.optional().describe(
-      "Restrict results to one catalog-owned model group.",
-    ),
+    modelTier: TierSchema.optional().describe("Restrict results to one catalog-owned model tier."),
     requiresTools: z
       .boolean()
       .optional()
@@ -238,7 +236,7 @@ export const ResolveModelInputSchema = ModelQuerySchema.pick({
   requiresStructuredOutput: true,
   optimizeFor: true,
   modelSource: true,
-  modelGroup: true,
+  modelTier: true,
   task: true,
 })
   .extend({
@@ -250,7 +248,7 @@ export const ResolveModelInputSchema = ModelQuerySchema.pick({
     fallbacks: z
       .array(z.string())
       .optional()
-      .describe("Ordered model ids tried when no catalog model group is requested."),
+      .describe("Ordered model ids tried when no catalog model tier is requested."),
     liveOnly: z
       .boolean()
       .optional()
@@ -264,7 +262,7 @@ export const ResolvedModelSelectionSchema = z
   .object({
     modelId: z.string().describe("Selected serving endpoint identifier."),
     source: z
-      .enum(["explicit", "fuzzy-match", "unmatched", "group", "fallback"])
+      .enum(["explicit", "fuzzy-match", "unmatched", "tier", "fallback"])
       .describe("Policy branch that selected this model."),
   })
   .describe("Selected model identifier and the policy branch that selected it.");

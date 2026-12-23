@@ -30,13 +30,13 @@ describe("Genie Code options", () => {
     );
   });
 
-  it("selects by model name or catalog model group, but not both", () => {
-    assert.equal(resolveGenieCodeOptions({ modelGroup: "frontier" }).modelGroup, "frontier");
+  it("selects by model name or catalog model tier, but not both", () => {
+    assert.equal(resolveGenieCodeOptions({ modelTier: "frontier" }).modelTier, "frontier");
     assert.throws(
-      () => resolveGenieCodeOptions({ model: "gpt", modelGroup: "advanced" }),
+      () => resolveGenieCodeOptions({ model: "gpt", modelTier: "advanced" }),
       /mutually exclusive/,
     );
-    assert.throws(() => resolveGenieCodeOptions({ modelGroup: "embedding" as never }));
+    assert.throws(() => resolveGenieCodeOptions({ modelTier: "embedding" as never }));
   });
 
   it("derives readable profile homes without losing exact-input identity", () => {

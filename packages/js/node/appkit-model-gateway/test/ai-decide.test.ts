@@ -64,14 +64,14 @@ describe("AiDecideRouterService", () => {
           kind: "objective",
           description: "Low-latency tasks with straightforward requirements.",
           use_cases: ["Answer a short factual question."],
-          rule: "Published speed evidence qualifies this group.",
+          rule: "Published speed evidence qualifies this tier.",
         },
         {
           id: "frontier",
           kind: "objective",
           description: "Tasks requiring the strongest applicable reasoning evidence.",
           use_cases: ["Review a cross-package security migration."],
-          rule: "Published capability evidence qualifies this group.",
+          rule: "Published capability evidence qualifies this tier.",
         },
       ];
       const requests: AiDecideRequest[] = [];
@@ -91,7 +91,7 @@ describe("AiDecideRouterService", () => {
             "Gateway transport.",
           ),
           {} as WorkspaceClient,
-          { objective, modelGroupDefinitions: definitions },
+          { objective, modelTierDefinitions: definitions },
         );
 
         assert.equal(requests.length, 1);
@@ -236,7 +236,7 @@ describe("AiDecideRouterService", () => {
 
 function endpoint(
   name: string,
-  modelGroup: "frontier" | "advanced" | "fast" | "economy",
+  modelTier: "frontier" | "advanced" | "fast" | "economy",
 ): ServingEndpointSummary {
   return {
     name,
@@ -273,9 +273,9 @@ function endpoint(
       sources: {},
       tiers: [
         {
-          tier: modelGroup,
+          tier: modelTier,
           basis: "measured",
-          reason: `${name} belongs to ${modelGroup}.`,
+          reason: `${name} belongs to ${modelTier}.`,
           evidence: [],
         },
       ],

@@ -314,28 +314,28 @@ describe("ModelGateway gateway-wide events", () => {
     }
   });
 
-  it("represents configured, catalog-group, and automatic selection without fabricating a model", async () => {
+  it("represents configured, catalog-tier, and automatic selection without fabricating a model", async () => {
     const target = chatTarget("databricks-gpt-selected");
     const cases = [
       {
         options: { model: target.id, smartRouter: "false" as const },
         source: "configured-default",
         requestedModel: target.id,
-        requestedModelGroup: undefined,
+        requestedModelTier: undefined,
         headers: new Headers(),
       },
       {
         options: { smartRouter: "false" as const },
-        source: "model-group",
+        source: "model-tier",
         requestedModel: undefined,
-        requestedModelGroup: "advanced",
-        headers: new Headers({ "x-dbx-tools-model-group": "advanced" }),
+        requestedModelTier: "advanced",
+        headers: new Headers({ "x-dbx-tools-model-tier": "advanced" }),
       },
       {
         options: { smartRouter: "false" as const },
         source: "automatic",
         requestedModel: undefined,
-        requestedModelGroup: undefined,
+        requestedModelTier: undefined,
         headers: new Headers(),
       },
     ] as const;
@@ -352,7 +352,7 @@ describe("ModelGateway gateway-wide events", () => {
 
       assert.equal(started?.selectionSource, expected.source);
       assert.equal(started?.requestedModel, expected.requestedModel);
-      assert.equal(started?.requestedModelGroup, expected.requestedModelGroup);
+      assert.equal(started?.requestedModelTier, expected.requestedModelTier);
       assert.equal(completed?.actualModel, target.id);
       observed.unsubscribe();
       await gateway.close();

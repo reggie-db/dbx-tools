@@ -9,13 +9,13 @@
  *
  * This module only adds the Mastra-specific glue. The actual model
  * selection - listing the workspace catalogue and resolving an
- * explicit name / model group / fallback chain to a real endpoint id - lives
+ * explicit name / model tier / fallback chain to a real endpoint id - lives
  * in `@dbx-tools/model` ({@link selection.resolveModel}) so non-Mastra consumers
  * (e.g. a job that just needs a model name) can reuse it. Here we
  * assemble the explicit ask from Mastra's request context (the
  * per-request override under {@link MASTRA_MODEL_OVERRIDE_KEY}, the
  * agent / plugin `modelId`, or `DATABRICKS_SERVING_ENDPOINT_NAME`),
- * pass the plugin's fuzzy / group / fallback knobs through, and wrap
+ * pass the plugin's fuzzy / tier / fallback knobs through, and wrap
  * the resolved id in the ProviderV4 model Mastra accepts. Catalogue fetches fail loud: network / auth errors
  * propagate so callers see the real SDK message.
  *
@@ -41,9 +41,9 @@ import {
 } from "@dbx-tools/appkit-model-gateway";
 import {
   createModelCatalogClient,
-  ModelGroupSchema,
+  TierSchema,
   type ModelCatalogClient,
-  type ModelGroup,
+  type Tier,
 } from "@dbx-tools/dbx-model-catalog";
 import {
   endpointCapabilities,
@@ -90,8 +90,8 @@ import {
   resolveServingConfig,
 } from "./serving.ts";
 
-const parseModelGroup = (value: unknown): ModelGroup | null => {
-  const parsed = ModelGroupSchema.safeParse(value);
+const parseModelTier = (value: unknown): Tier | null => {
+  const parsed = TierSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 };
 const smartRouter = new SmartRouterService();
@@ -201,17 +201,17 @@ export interface BuildModelOverrides {
   /**
    * Static model id from the agent / plugin config (string sugar on
    * `def.model` or `config.defaultModel`). Loses to the per-request
-   * override but wins over env / group / fallback.
+   * override but wins over env / tier / fallback.
    */
   modelId?: string;
   /**
-   * Catalog model group for internal model work. When no model id is
+   * Catalog model tier for internal model work. When no model id is
    * supplied, this bypasses request and environment model overrides so
    * background tasks such as titles and follow-ups cannot inherit the
    * primary agent's Smart Router selection. The live catalog chooses
-   * the top available model in the group.
+   * the top available model in the tier.
    */
-  modelGroup?: ModelGroup;
+  modelTier?: Tier;
   /** Profile dimension used to rank eligible automatic model candidates. */
   optimizeFor?: ModelOptimization;
   /** Require documented structured-output support for the selected endpoint. */
@@ -399,18 +399,18 @@ export async function aiDecideAvailable(
 function selectionInput(
   config: MastraPluginConfig,
   requested: string | undefined,
-  defaultGroup: ModelGroup | undefined,
+  defaultTier: Tier | undefined,
   serving = resolveServingConfig(config),
   optimization?: Pick<BuildModelOverrides, "optimizeFor" | "requiresStructuredOutput">,
 ) {
-  const requestedGroup = requested !== undefined ? parseModelGroup(requested) : null;
-  const explicit = requestedGroup === null ? requested : undefined;
-  const modelGroup = requestedGroup ?? defaultGroup;
+  const requestedTier = requested !== undefined ? parseModelTier(requested) : null;
+  const explicit = requestedTier === null ? requested : undefined;
+  const modelTier = requestedTier ?? defaultTier;
   return {
     ...(explicit !== undefined ? { explicit } : {}),
     fuzzy: serving.fuzzy,
     threshold: serving.threshold,
-    ...(modelGroup !== undefined ? { modelGroup } : {}),
+    ...(modelTier !== undefined ? { modelTier } : {}),
     ...(optimization?.optimizeFor !== undefined ? { optimizeFor: optimization.optimizeFor } : {}),
     ...(optimization?.requiresStructuredOutput !== undefined
       ? { requiresStructuredOutput: optimization.requiresStructuredOutput }
@@ -423,7 +423,7 @@ function selectionInput(
 /**
  * Resolve an agent's unpinned default against an already-loaded live catalogue.
  *
- * With no configured id/group/fallback, the generic model ranker selects the
+ * With no configured id/tier/fallback, the generic model ranker selects the
  * highest-ranked currently available GPT, then falls back to the highest-ranked
  * live chat endpoint when the workspace has no GPT.
  */
@@ -438,7 +438,7 @@ export function resolveDefaultModelId(
   const requested = overrides.modelId ?? process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
   return selection.resolveModel(
     endpoints,
-    selectionInput(config, requested, overrides.modelGroup, undefined, overrides),
+    selectionInput(config, requested, overrides.modelTier, undefined, overrides),
   ).modelId;
 }
 
@@ -452,7 +452,7 @@ export function resolveDefaultModelId(
  * ({@link MASTRA_MODEL_OVERRIDE_KEY}, only when `config.modelOverride` allows
  * it), then {@link BuildModelOverrides.modelId} from the agent / plugin
  * config, then `DATABRICKS_SERVING_ENDPOINT_NAME`. With none of those set the
- * catalog group and fallback ladder in `@dbx-tools/model` choose the
+ * catalog tier and fallback ladder in `@dbx-tools/model` choose the
  * endpoint.
  */
 export async function buildModel(
@@ -481,23 +481,23 @@ export async function buildModel(
   );
   const logger = log.logger(config);
   const serving = resolveServingConfig(config);
-  const internalGroupOnly = overrides.modelGroup !== undefined && overrides.modelId === undefined;
+  const internalTierOnly = overrides.modelTier !== undefined && overrides.modelId === undefined;
   const override =
-    serving.allowOverride && !internalGroupOnly
+    serving.allowOverride && !internalTierOnly
       ? (context.get(MASTRA_MODEL_OVERRIDE_KEY) as string | undefined)
       : undefined;
 
   // The override / agent default / env value can be either a concrete
-  // endpoint name or a catalog model-group id. A group id becomes a group
+  // endpoint name or a catalog model-tier id. A tier id becomes a tier
   // intent (let the live catalog pick the best member); anything
   // else is an explicit name fuzzy-matched against the catalogue. An
-  // internal `overrides.modelGroup` (e.g. titles, follow-ups, or the chart
+  // internal `overrides.modelTier` (e.g. titles, follow-ups, or the chart
   // planner) is authoritative unless that caller also pins `modelId`. It must
   // not inherit the primary agent's request or environment selection.
   const requested =
     override ??
     overrides.modelId ??
-    (!internalGroupOnly ? process.env.DATABRICKS_SERVING_ENDPOINT_NAME : undefined);
+    (!internalTierOnly ? process.env.DATABRICKS_SERVING_ENDPOINT_NAME : undefined);
   const smartRouterInput = overrides.smartRouterInput ?? context.get(MASTRA_SMART_ROUTER_INPUT_KEY);
   const smartRouterRequested = isSmartRouterModelId(requested);
   const aiDecideRequested = isAiDecideModelId(requested);
@@ -530,7 +530,7 @@ export async function buildModel(
       modelCatalogPolicyRecordFor(endpoint)?.modalities.input.includes("image"),
     );
   };
-  if (aiDecideRequested && overrides.modelGroup === undefined && smartRouterInput !== undefined) {
+  if (aiDecideRequested && overrides.modelTier === undefined && smartRouterInput !== undefined) {
     if (!isRecord(smartRouterInput)) {
       throw new Error("ai_decide requires an OpenAI Chat request body");
     }
@@ -582,7 +582,7 @@ export async function buildModel(
     }
   } else if (
     (requested === undefined || smartRouterRequested) &&
-    overrides.modelGroup === undefined &&
+    overrides.modelTier === undefined &&
     smartRouterInput !== undefined
   ) {
     let pending = context.get(MASTRA_SMART_ROUTER_RESOLUTION_KEY) as
@@ -626,7 +626,7 @@ export async function buildModel(
         }
         const fallback = selection.resolveModel(
           endpoints,
-          selectionInput(config, requested, overrides.modelGroup, serving, overrides),
+          selectionInput(config, requested, overrides.modelTier, serving, overrides),
         );
         return { modelId: fallback.modelId, source: fallback.source };
       })();
@@ -644,7 +644,7 @@ export async function buildModel(
     const endpoints = await loadEligibleEndpoints();
     const resolved = selection.resolveModel(
       endpoints,
-      selectionInput(config, requested, overrides.modelGroup, serving, overrides),
+      selectionInput(config, requested, overrides.modelTier, serving, overrides),
     );
     modelId = resolved.modelId;
     source = resolved.source;

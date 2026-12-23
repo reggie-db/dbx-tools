@@ -78,7 +78,7 @@ describe("model catalog 0.3 workspace overlay", () => {
     assert.equal(
       matched.catalog?.tiers?.length ?? 0,
       0,
-      "Workspace scoring must not fabricate catalog group membership.",
+      "Workspace scoring must not fabricate catalog tier membership.",
     );
     const scored = servingEndpointSummaries({
       ...effective,

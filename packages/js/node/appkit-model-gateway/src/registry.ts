@@ -29,7 +29,7 @@ const logger = log.logger("appkit/model-gateway/registry");
 /** Resolution controls passed through to the model policy owner. */
 export type ModelRegistryResolveOptions = Pick<
   ResolveModelInput,
-  "modelGroup" | "requiresTools" | "task"
+  "modelTier" | "requiresTools" | "task"
 >;
 
 /** Dynamic model catalogue used by request routing and model-list responses. */
@@ -405,8 +405,8 @@ function matchesResolveOptions(target: ModelTarget, options: ModelRegistryResolv
   if (options.requiresTools && !target.capabilities.tools) return false;
   if (options.task !== undefined && target.endpoint?.task !== options.task) return false;
   if (
-    options.modelGroup !== undefined &&
-    !target.endpoint?.catalog?.tiers?.some(({ tier }) => tier === options.modelGroup)
+    options.modelTier !== undefined &&
+    !target.endpoint?.catalog?.tiers?.some(({ tier }) => tier === options.modelTier)
   ) {
     return false;
   }

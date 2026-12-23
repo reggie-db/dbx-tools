@@ -36,7 +36,7 @@ canonical service counts once, even if several profiles can serve it. The
 catalog cannot add a route that discovery did not authorize. Fast and Economy
 are relative to this inventory. Capability selectors use the catalog's public
 measured levels: a model cannot become Frontier just because it is the only
-available model. Older feeds without level metadata retain their group filters
+available model. Older feeds without level metadata retain their tier filters
 but cannot establish a stronger model for an upgrade.
 
 Set `includeSelectors` when the AI Decide plugin is installed:

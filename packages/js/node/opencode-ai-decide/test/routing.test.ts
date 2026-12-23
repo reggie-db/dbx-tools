@@ -41,7 +41,7 @@ const affinity: CodeAffinity = {
 };
 
 describe("OpenCode routing affinity", () => {
-  it("derives selector names from catalog group identifiers", () => {
+  it("derives selector names from catalog tier identifiers", () => {
     assert.deepEqual(
       codeSelectors(definitions).map(({ id, name }) => ({ id, name })),
       [

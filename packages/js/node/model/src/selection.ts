@@ -75,7 +75,7 @@ export function resolveModel(
       : { modelId: input.explicit, source: "unmatched" };
   }
 
-  if (input.modelGroup === undefined && input.fallbacks && input.fallbacks.length > 0) {
+  if (input.modelTier === undefined && input.fallbacks && input.fallbacks.length > 0) {
     const present = new Set(
       endpoints
         .filter((endpoint) => !input.requiresTools || endpointSupportsTools(endpoint))
@@ -85,12 +85,12 @@ export function resolveModel(
     if (pinned) return { modelId: pinned, source: "fallback" };
   }
 
-  const source = input.modelGroup !== undefined ? "group" : "fallback";
+  const source = input.modelTier !== undefined ? "tier" : "fallback";
   const [top] = lookupModels(endpoints, buildQuery(input, undefined), policy);
   if (top) return { modelId: top.endpoint.name, source };
 
-  if (input.modelGroup !== undefined) {
-    throw new Error(`No model in catalog group "${input.modelGroup}" is available`);
+  if (input.modelTier !== undefined) {
+    throw new Error(`No model in catalog tier "${input.modelTier}" is available`);
   }
   if (input.liveOnly) {
     throw new Error("No matching live Model Serving endpoint is available");
@@ -114,7 +114,7 @@ export function resolveModel(
 function buildQuery(input: ResolveModelInput, search: string | undefined): ModelQuery {
   return {
     ...(search !== undefined ? { search } : {}),
-    ...(input.modelGroup !== undefined ? { modelGroup: input.modelGroup } : {}),
+    ...(input.modelTier !== undefined ? { modelTier: input.modelTier } : {}),
     ...(input.requiresTools !== undefined ? { requiresTools: input.requiresTools } : {}),
     ...(input.requiresStructuredOutput !== undefined
       ? { requiresStructuredOutput: input.requiresStructuredOutput }

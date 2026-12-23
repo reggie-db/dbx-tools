@@ -7,7 +7,7 @@
 import { z } from "zod";
 
 /** Current operational event wire contract. */
-export const MODEL_EVENT_VERSION = 4;
+export const MODEL_EVENT_VERSION = 5;
 
 /** Normalized provider-reported token counts; omitted counts are unknown, not zero. */
 export const ModelTokenUsageSchema = z
@@ -189,13 +189,13 @@ const RequestSelectionSchema = z
       .min(1)
       .optional()
       .describe("Privacy-safe client-requested model, configured default, or virtual alias."),
-    requestedModelGroup: z
+    requestedModelTier: z
       .string()
       .min(1)
       .optional()
-      .describe("Requested catalog model group when no model identifier was selected."),
+      .describe("Requested catalog model tier when no model identifier was selected."),
     selectionSource: z
-      .enum(["explicit", "configured-default", "model-group", "automatic"])
+      .enum(["explicit", "configured-default", "model-tier", "automatic"])
       .describe("How the producer received or selected the requested model intent."),
   })
   .strict();

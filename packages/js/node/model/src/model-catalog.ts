@@ -4,7 +4,7 @@
  * `@dbx-tools/dbx-model-catalog` owns endpoint listing, normalization, exact
  * public matching, provenance, refresh, persistence, stale fallback, and
  * eviction. This module converts its effective records into dbx-tools wire
- * summaries, applies workspace-recomputed catalog group membership, and
+ * summaries, applies workspace-recomputed catalog tier membership, and
  * optionally probes embedding dimensions.
  *
  * @module

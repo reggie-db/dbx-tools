@@ -254,7 +254,7 @@ const openCodeAiDecidePlugin = Plugin.define({
           );
           if (target === undefined) {
             throw new Error(
-              "No stronger measured route is available: the current model is in the highest capability group or lacks comparable evidence.",
+              "No stronger measured route is available: the current model is in the highest capability tier or lacks comparable evidence.",
             );
           }
           const upgrade = CodeUpgradeSchema.parse({
@@ -1037,7 +1037,7 @@ async function selectDecision(
     objective: selector.objective,
     ...(live
       ? {
-          modelGroupDefinitions: live.definitions,
+          modelTierDefinitions: live.definitions,
           guidanceCandidates: candidates.map(({ models: _models, ...candidate }) => candidate),
         }
       : {}),

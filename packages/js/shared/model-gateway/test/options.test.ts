@@ -76,11 +76,11 @@ describe("model-gateway options", () => {
     assert.throws(() => resolveModelGatewayCliOptions({ listen: 0 }), /Port must be an integer/);
   });
 
-  it("shares mutually exclusive model and catalog-group selectors", () => {
+  it("shares mutually exclusive model and catalog-tier selectors", () => {
     assert.equal(resolveModelGatewayOptions({ model: "gpt" }).model, "gpt");
-    assert.equal(resolveModelGatewayOptions({ modelGroup: "advanced" }).modelGroup, "advanced");
+    assert.equal(resolveModelGatewayOptions({ modelTier: "advanced" }).modelTier, "advanced");
     assert.throws(
-      () => resolveModelGatewayOptions({ model: "gpt", modelGroup: "advanced" }),
+      () => resolveModelGatewayOptions({ model: "gpt", modelTier: "advanced" }),
       /mutually exclusive/,
     );
   });

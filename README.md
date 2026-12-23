@@ -29,7 +29,7 @@ third-party runtimes.
 | [Mastra](https://mastra.ai/docs)                                      | Optional agent and workflow runtime for tools, memory, storage, MCP, processors, human approval, and durable execution.                     |
 
 An application can use AppKit without dbx-tools, and it can use dbx-tools
-without Mastra. The Mastra packages are one capability group in the larger
+without Mastra. The Mastra packages are one capability tier in the larger
 workspace.
 
 ## Use native AppKit first
@@ -278,7 +278,7 @@ dbx opencode --profile MY-PROFILE -- run --model databricks/auto "Review this re
 
 The model-provider plugin exposes compatible real workspace models. The
 separate AI Decide plugin adds Auto plus one selector for each eligible
-catalog-owned objective group. Selector IDs, names, guidance, and membership
+catalog-owned objective tier. Selector IDs, names, guidance, and membership
 follow the live model catalog. OpenCode retains its native tools, MCPs,
 permissions, history, subagents, and compaction.
 See [@dbx-tools/opencode](packages/js/node/opencode),

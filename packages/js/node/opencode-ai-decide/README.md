@@ -1,7 +1,7 @@
 # @dbx-tools/opencode-ai-decide
 
 Native OpenCode plugin that adds AI Decide - Auto plus one selector for each
-eligible catalog-owned objective group over the Databricks models already
+eligible catalog-owned objective tier over the Databricks models already
 registered in OpenCode.
 
 ## Configure AI Decide
@@ -24,7 +24,7 @@ registry and the provider's live catalog metadata. It publishes Auto plus one
 selector for every objective definition that has an accessible member. Stable
 selector IDs, membership, descriptions, additions, and removals come directly
 from the catalog. There are no fixed model names, version floors, publisher
-lists, or dbx-tools-owned group mappings.
+lists, or dbx-tools-owned tier mappings.
 
 `includeSelectors` makes the provider keep its model registry empty until AI
 Decide has completed authentication and installed every resolution hook. The
@@ -36,9 +36,9 @@ its resolver is ready. The AI Decide plugin keeps an idempotent selector
 transform for direct installations that do not use `dbx opencode`; both
 transforms use the provider-owned selector definitions.
 
-The menu starts with one objective-ranked representative per family, group,
+The menu starts with one objective-ranked representative per family, tier,
 and transport, then adds useful quality, speed, price, freshness, and context
-tradeoffs within those groups. Current-model affinity is retained when
+tradeoffs within those tiers. Current-model affinity is retained when
 eligible. The default ceiling is 24 models; the final menu also fits the AI
 Decide limits of 255 model/effort choices and 32 KiB. Byte compaction can reduce
 the menu further. All supported reasoning efforts remain available for each
@@ -118,7 +118,7 @@ Schemas that still reach a Claude request with a top-level `oneOf`, `allOf`, or
 skips equivalent profile copies without marking the model unavailable to other
 sessions. If no alternative exists, the original schema error remains visible.
 
-These are overlapping task-aware groups, not fixed model buckets. A model
+These are overlapping task-aware tiers, not fixed model buckets. A model
 generation number is not a quality score. Missing evidence remains unknown,
 and ranks are compared only within the same domain or benchmark and variant.
 Selection is probabilistic; bounded prompts and untrusted-content instructions
@@ -167,7 +167,7 @@ Observations retain the raw service choice alongside the resolved selection.
 When the top two aggregate models are close or service confidence is low, the
 uncertainty policy prefers the higher measured capability level of those two.
 If either level is unknown or both are equal, the probability winner stays first.
-It cannot escape a group-specific selector. For example, disable both uncertainty
+It cannot escape a tier-specific selector. For example, disable both uncertainty
 triggers while retaining aggregate-model selection:
 
 ```json

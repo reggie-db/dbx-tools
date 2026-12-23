@@ -43,10 +43,10 @@ native OpenCode arguments when an existing background service is intentional.
 The provider plugin exposes compatible real models. One profile uses
 `databricks/<model>`; multiple profiles use explicit dash-cased model prefixes.
 The separate AI Decide plugin adds AI Decide - Auto plus one selector for every
-eligible catalog-owned objective group and routes once per user turn by default.
-Auto considers all eligible groups. A group selector considers only accessible
-members of that group and uses the catalog's definition as routing guidance.
-The catalog owns group IDs, membership, and descriptions; dbx-tools does not
+eligible catalog-owned objective tier and routes once per user turn by default.
+Auto considers all eligible tiers. A tier selector considers only accessible
+members of that tier and uses the catalog's definition as routing guidance.
+The catalog owns tier IDs, membership, and descriptions; dbx-tools does not
 derive them from model names, versions, or publishers. Each decision publishes
 a native durable OpenCode session metadata event with readable selection text
 and the structured routing result. See the

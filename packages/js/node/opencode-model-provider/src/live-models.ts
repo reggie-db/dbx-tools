@@ -8,7 +8,7 @@ import type { OpenCodeEvents } from "./_events.ts";
 const REGISTRY_SYMBOL = Symbol.for("@dbx-tools/opencode-model-provider/live-routing-catalog-v1");
 const AI_DECIDE_READY_SYMBOL = Symbol.for("@dbx-tools/opencode-model-provider/ai-decide-ready-v1");
 
-/** Workspace-effective models and catalog-owned group definitions used for routing. */
+/** Workspace-effective models and catalog-owned tier definitions used for routing. */
 export interface LiveDatabricksRoutingCatalog {
   readonly events?: Pick<OpenCodeEvents, "select" | "decision" | "allow">;
   readonly models: ReadonlyMap<string, ServingEndpointSummary>;
@@ -36,7 +36,7 @@ interface AiDecideReadyRegistry {
 
 /** Mutable registration owned by one model-provider plugin instance. */
 export interface LiveDatabricksRoutingRegistration {
-  /** Replace the workspace-effective models and eligible catalog group definitions. */
+  /** Replace the workspace-effective models and eligible catalog tier definitions. */
   replace(catalog: LiveDatabricksRoutingCatalog): void;
   /** Remove this registration without clearing a newer replacement. */
   dispose(): void;
