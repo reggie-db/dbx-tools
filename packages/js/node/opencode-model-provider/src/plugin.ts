@@ -11,6 +11,7 @@ import { log, mapConcurrent, sleep } from "@dbx-tools/shared-core";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin } from "@opencode/plugin";
 
+import { OpenCodeEvents } from "./_events.ts";
 import {
   profileModelPrefixes,
   resolveDatabricksProviderConfig,
@@ -52,7 +53,9 @@ const databricksModelProviderPlugin = Plugin.define({
     const profiles = config.profiles?.length ? [...new Set(config.profiles)] : [""];
     const prefixes = profileModelPrefixes(profiles);
     const discoveredModels = new Set<string>();
-    const liveCatalog = registerLiveDatabricksRoutingCatalog(ctx.location);
+    const events = new OpenCodeEvents();
+    const watching = new AbortController();
+    const liveCatalog = registerLiveDatabricksRoutingCatalog(ctx.location, events);
     const clients: Awaited<ReturnType<typeof createModelClient>>[] = [];
     const registrations: Array<{ dispose(): Promise<void> }> = [];
     const pending: Array<() => Promise<boolean>> = [];
@@ -60,6 +63,8 @@ const databricksModelProviderPlugin = Plugin.define({
     let disposed = false;
     const dispose = async () => {
       disposed = true;
+      watching.abort();
+      events.close();
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
       await Promise.allSettled(clients.map((client) => client.close()));
       liveCatalog.dispose();
@@ -283,8 +288,29 @@ const databricksModelProviderPlugin = Plugin.define({
             validated.request.headers,
             await runtime.auth.headers({ login: false }),
           );
+          events.start(event, model.endpoint.name, runtimes.indexOf(runtime));
         }),
+        await ctx.session.hook("http.response", (event) => events.response(event)),
       );
+      const observeExecutions = async () => {
+        for await (const event of ctx.event.subscribe({
+          types: [
+            "session.execution.succeeded",
+            "session.execution.failed",
+            "session.execution.interrupted",
+            "session.deleted",
+          ],
+          signal: watching.signal,
+        })) {
+          events.clear(
+            event.data.sessionID,
+            event.type === "session.execution.interrupted" || event.type === "session.deleted",
+          );
+        }
+      };
+      void observeExecutions().catch(() => {
+        /* Host shutdown closes subscriptions. */
+      });
       // Re-run the native transform when slow gateway-only services arrive. Never publish
       // a partial selector set without its concrete models or write after disposal.
       for (const finish of pending) {

@@ -3,17 +3,20 @@
 import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type { Location } from "@opencode/plugin";
+import type { OpenCodeEvents } from "./_events.ts";
 
 const REGISTRY_SYMBOL = Symbol.for("@dbx-tools/opencode-model-provider/live-routing-catalog-v1");
 const AI_DECIDE_READY_SYMBOL = Symbol.for("@dbx-tools/opencode-model-provider/ai-decide-ready-v1");
 
 /** Workspace-effective models and catalog-owned group definitions used for routing. */
 export interface LiveDatabricksRoutingCatalog {
+  readonly events?: Pick<OpenCodeEvents, "select" | "decision" | "allow">;
   readonly models: ReadonlyMap<string, ServingEndpointSummary>;
   readonly definitions: readonly TierDefinition[];
 }
 
 interface LiveCatalogEntry {
+  readonly events?: LiveDatabricksRoutingCatalog["events"];
   readonly owner: object;
   models: Map<string, ServingEndpointSummary>;
   definitions: TierDefinition[];
@@ -48,11 +51,12 @@ export interface AiDecideReadyRegistration {
 /** Register the live Databricks routing catalog for one OpenCode location. */
 export function registerLiveDatabricksRoutingCatalog(
   location: Pick<Location.Info, "directory" | "workspaceID">,
+  events?: LiveDatabricksRoutingCatalog["events"],
 ): LiveDatabricksRoutingRegistration {
   const registry = liveCatalogRegistry();
   const key = locationKey(location);
   const owner = {};
-  const entry: LiveCatalogEntry = { owner, models: new Map(), definitions: [] };
+  const entry: LiveCatalogEntry = { owner, events, models: new Map(), definitions: [] };
   registry.locations.set(key, entry);
   return {
     replace(catalog) {
@@ -79,6 +83,7 @@ export function liveDatabricksRoutingCatalog(
   return entry
     ? {
         models: entry.models,
+        events: entry.events,
         definitions: entry.definitions,
       }
     : undefined;

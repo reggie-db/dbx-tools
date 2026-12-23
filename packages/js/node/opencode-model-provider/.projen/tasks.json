@@ -142,6 +142,7 @@
             "--isolate",
             "--timeout=0",
             "./test/config.test.ts",
+            "./test/events.test.ts",
             "./test/plugin-import.test.ts",
             "./test/plugin.test.ts",
             "./test/registry.test.ts",

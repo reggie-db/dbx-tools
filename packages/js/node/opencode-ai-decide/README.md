@@ -212,3 +212,10 @@ The test reports concrete models, efforts, confidence, and request bytes. It
 checks protocol and catalog membership, not answer quality or an exact expected
 model name. Its catalog-only discovery omits models with missing limits;
 OpenCode itself can fill those limits from its native catalog.
+
+## Observe selector retries
+
+The model provider publishes AI Decide attempts on its routing diagnostics
+channel. Attempts for the same decision share a request ID. The profile index
+identifies the router client, not necessarily the profile that serves the
+selected model. Local cooldown responses do not count as upstream attempts.

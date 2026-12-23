@@ -1,6 +1,6 @@
 /** Native OpenCode AI Decide selectors over registered Databricks providers. */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { createAuthClient } from "@dbx-tools/auth";
 import {
@@ -146,6 +146,8 @@ const openCodeAiDecidePlugin = Plugin.define({
     let routerProfile = 0;
     const decide: DecisionSelector = async (input) => {
       const start = routerProfile;
+      const requestId = randomUUID();
+      const events = liveDatabricksRoutingCatalog(ctx.location)?.events;
       const timeout = input.timeoutMs ?? config.routingTimeoutMs;
       if (timeout <= 0) throw new DOMException("AI Decide deadline exhausted", "TimeoutError");
       const deadline = Date.now() + timeout;
@@ -158,16 +160,27 @@ const openCodeAiDecidePlugin = Plugin.define({
       };
       for (let offset = 0; offset < routerClients.length; offset += 1) {
         const index = (start + offset) % routerClients.length;
+        remaining();
+        const report = events?.decision(
+          requestId,
+          input.objective === "automatic" ? "auto" : (input.objective ?? "auto"),
+          offset + 1,
+          index,
+        );
         try {
-          remaining();
           const selection = await withinDeadline(signal, async () => {
             const client = await routerClients[index]!();
             return selectWithAiDecide({ ...input, client, signal, timeoutMs: remaining() });
           });
           remaining();
+          report?.();
           routerProfile = index;
           return selection;
         } catch (error) {
+          report?.(
+            error instanceof AiDecideError && error.upstream ? error.status : undefined,
+            error,
+          );
           signal.throwIfAborted();
           if (offset === routerClients.length - 1 || !canRetryDecision(error)) throw error;
         }
@@ -278,6 +291,7 @@ const openCodeAiDecidePlugin = Plugin.define({
           event.model.providerID === PROVIDER_ID
             ? codeSelector(event.model.id, live?.definitions)
             : undefined;
+        if (event.kind === "primary") live?.events?.select(event.sessionID, selector?.id);
         if (!selector) {
           if (event.kind === "primary") clearAttempt(event.sessionID);
           return;
@@ -673,16 +687,18 @@ const openCodeAiDecidePlugin = Plugin.define({
     );
     registrations.push(
       await ctx.session.hook("http.request", async (event) => {
+        if (event.kind !== "primary") return;
         const attempt = attempts.get(event.sessionID);
+        const live = liveDatabricksRoutingCatalog(ctx.location);
         if (
-          event.kind !== "primary" ||
           !attempt ||
           (!attempt.synthetic && activity.retryAfterMs(modelKey(event.model)) === 0) ||
           attempt.model !== modelKey(event.model)
         ) {
+          live?.events?.allow(event.sessionID, true);
           return;
         }
-        const live = liveDatabricksRoutingCatalog(ctx.location);
+        live?.events?.allow(event.sessionID, false);
         const eligible = attemptModels(
           live,
           (await ctx.model.list()).data,

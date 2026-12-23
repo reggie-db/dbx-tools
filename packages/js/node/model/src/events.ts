@@ -94,10 +94,11 @@ export class ModelEvents {
   }
 
   /** Publish one event without awaiting subscribers. */
-  publish(event: ModelEventInput): void {
+  publish(event: ModelEventInput): ModelEvent | undefined {
     if (!this.hasSubscribers) return;
     const value = this.envelope(event);
     for (const subscriber of this.subscribers) this.enqueue(subscriber, value);
+    return value;
   }
 
   /** Release every listener and queued event on shutdown. */

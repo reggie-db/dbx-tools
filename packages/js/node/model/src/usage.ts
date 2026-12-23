@@ -397,7 +397,11 @@ export function observeModelUsage(
     if (ended) return;
     ended = true;
     signal.removeEventListener("abort", abort);
-    if (failure) reason = failure;
+    // Responses consumers can cancel the reader after the terminal frame instead of
+    // draining to EOF. That does not invalidate the provider's final usage or failure.
+    const closedAfterTerminal =
+      failure === "aborted" && terminal && !translation && protocol === "openai-responses";
+    if (failure && !closedAfterTerminal) reason = failure;
     if (translation) {
       reason ??= translation.failure;
       const reported = translation.usage;
