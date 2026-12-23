@@ -17,7 +17,7 @@ remote_operations: false
 auto_commit: false
 filesystem_only: false
 bypass_git_hooks: false
-check_active_branches: false
+check_active_branches: true
 active_branch_days: 30
 task_prefix: "task"
 backlog_directory: "backlog"
