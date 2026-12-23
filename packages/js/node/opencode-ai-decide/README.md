@@ -65,10 +65,13 @@ preserve prompt caches. A new selector, an unavailable route, or an explicit mod
 upgrade can change the choice. Set `routingMode` to `turn` to reconsider each
 user turn. `adaptive` currently follows the same rule as `turn`. In `step` mode,
 a completed assistant step or compaction starts a new decision, but a retry
-keeps the current step's ranking. Compaction prefers the current healthy model;
-title generation uses the first healthy compatible model. Neither replaces the
-primary decision. Idle, interruption, a superseding turn or plugin disposal
-invalidates pending primary decisions.
+keeps the current step's ranking.
+
+Compaction prefers the current healthy model; title generation uses the first
+healthy compatible model. Neither replaces the primary decision. OpenCode keeps
+one model for each compaction, so a rate-limited compaction waits for OpenCode's
+native retry delay instead of failing over. Idle, interruption, a superseding
+turn or plugin disposal invalidates pending primary decisions.
 
 Each new decision publishes a structured selection record under `dbx-tools.ai-decide.selection` in session
 metadata. The shared payload includes the requested selector, the concrete

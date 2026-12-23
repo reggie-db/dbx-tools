@@ -111,6 +111,9 @@ interface PrimaryAttempt extends Pick<CodeAffinity, "selector" | "turn"> {
   wait?: "pool" | "affinity";
   synthetic?: boolean;
   auxiliary?: string;
+  dispatched?: boolean;
+  /** Newest-first HTTP failures awaiting a retry hook, which does not carry a request kind. */
+  readonly failures: Array<{ primary: boolean; model: string; status: number }>;
   cooldownWaits: number;
   sameModelWaits: number;
   upgrade?: CodeUpgrade;
@@ -406,6 +409,7 @@ const openCodeAiDecidePlugin = Plugin.define({
             inputs,
             retries: 0,
             decisions: 0,
+            failures: [],
             cooldownWaits: 0,
             sameModelWaits: 0,
           };
@@ -425,6 +429,7 @@ const openCodeAiDecidePlugin = Plugin.define({
         eligible = eligible.filter(compatible);
         attempt.upgrade = upgrade;
         attempt.auxiliary = undefined;
+        attempt.dispatched = false;
         attempt.synthetic = false;
         if (attempt.recoveryUntil !== undefined && Date.now() > attempt.recoveryUntil) {
           clearAttempt(event.sessionID);
@@ -654,8 +659,13 @@ const openCodeAiDecidePlugin = Plugin.define({
       await ctx.session.hook("model.request", async (event) => {
         const live = liveDatabricksRoutingCatalog(ctx.location);
         const attempt = attempts.get(event.sessionID);
+        // Compaction before dispatch uses the resolved model without a separate resolve hook.
+        if (attempt && event.kind !== "primary" && !attempt.dispatched) {
+          attempt.auxiliary = modelKey(event.model);
+        }
         if (attempt && event.kind === "primary" && attempt.model === modelKey(event.model)) {
           attempt.auxiliary = undefined;
+          attempt.dispatched = true;
           const model = attemptModels(
             live,
             (await ctx.model.list()).data,
@@ -734,6 +744,19 @@ const openCodeAiDecidePlugin = Plugin.define({
     registrations.push(
       await ctx.session.hook("http.response", async (event) => {
         const live = liveDatabricksRoutingCatalog(ctx.location);
+        const attempt = attempts.get(event.sessionID);
+        // Other agents, such as title generation, never reach this attempt's retry handling.
+        if (
+          attempt &&
+          attempt.agent === event.agent &&
+          isAvailabilityStatus(event.response.status)
+        ) {
+          attempt.failures.unshift({
+            primary: event.kind === "primary",
+            model: modelKey(event.model),
+            status: event.response.status,
+          });
+        }
         if (
           !isRealDatabricksRef(event.model, live?.definitions) ||
           recoveryRequests.has(event.response)
@@ -766,7 +789,12 @@ const openCodeAiDecidePlugin = Plugin.define({
         ) {
           return;
         }
-        if (attempt.auxiliary === attempt.model) return;
+        const failure = attempt.failures.findIndex(
+          ({ model, status }) => model === attempt.model && status === event.error.status,
+        );
+        const [failed] = failure < 0 ? [] : attempt.failures.splice(failure, 1);
+        // Compaction cannot change models, so keep OpenCode's native delay for its failures.
+        if (failed ? !failed.primary : attempt.auxiliary === attempt.model) return;
         const incompatible = isTopLevelToolSchemaFailure(event.error);
         if (!incompatible && !isAvailabilityFailure(event.error)) {
           if (event.error.type === "aborted") clearAttempt(event.sessionID);

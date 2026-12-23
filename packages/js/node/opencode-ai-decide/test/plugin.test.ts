@@ -862,6 +862,61 @@ describe("OpenCode AI Decide plugin", () => {
     }
   });
 
+  for (const phase of ["before", "after"] as const) {
+    it(`keeps the native delay when compaction is rate limited ${phase} primary dispatch`, async () => {
+      createAuthClient.mockResolvedValue({} as never);
+      selectFirstCandidate();
+      const models = [realModel("databricks", "primary/a"), realModel("databricks", "secondary/b")];
+      const { hooks, cleanup } = await setupPlugin(models, () => [user("u1", "Test.")]);
+      try {
+        const primary = resolveEvent();
+        await hooks.get("experimental.model.resolve")!(primary as never);
+        if (phase === "after") await hooks.get("model.request")!(primary as never);
+        // OpenCode compacts on the resolved model without another resolve hook.
+        const compaction = { ...primary, kind: "compaction" };
+        const fail = async (request: { kind: string }, attempt: number) => {
+          await hooks.get("model.request")!(request as never);
+          await hooks.get("http.response")!({
+            ...request,
+            response: new Response("limited", { status: 429 }),
+          } as never);
+          const retry = {
+            sessionID: "session",
+            agent: primary.agent,
+            model: primary.model,
+            attempt,
+            error: {
+              type: "provider.rate-limit",
+              status: 429,
+              message: "Limited",
+              retryAfterMs: 60_000,
+            },
+            decision: { retry: true, delay: 60_000 },
+          };
+          await hooks.get("retry")!(retry as never);
+          return retry.decision;
+        };
+        for (const attempt of [2, 3, 4, 5]) {
+          assert.deepEqual(await fail(compaction, attempt), { retry: true, delay: 60_000 });
+        }
+        // A title failure on the same model must not be mistaken for the primary one.
+        await hooks.get("http.response")!({
+          ...primary,
+          agent: "title",
+          kind: "title",
+          response: new Response("limited", { status: 429 }),
+        } as never);
+        // The primary request still fails over, with its retry budget untouched.
+        assert.deepEqual(await fail(primary, 2), { retry: true, delay: 0 });
+        const failover = resolveEvent();
+        await hooks.get("experimental.model.resolve")!(failover as never);
+        assert.equal(failover.model.id, "secondary/b");
+      } finally {
+        await cleanup?.();
+      }
+    });
+  }
+
   it("tries an untried model before revisiting a failed route whose cooldown elapsed", async () => {
     createAuthClient.mockResolvedValue({} as never);
     selectWithAiDecide.mockImplementation(async (input) => ({
