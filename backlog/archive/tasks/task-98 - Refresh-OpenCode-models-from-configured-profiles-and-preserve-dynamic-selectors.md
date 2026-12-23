@@ -3,11 +3,11 @@ id: TASK-98
 title: >-
   Refresh OpenCode models from configured profiles and preserve dynamic
   selectors
-status: Blocked
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-12T11:33:40Z'
-updated_date: '2026-12-23T18:06:14Z'
+updated_date: '2026-12-23T18:23:17Z'
 labels:
   - opencode
 dependencies: []
@@ -148,6 +148,8 @@ December 14, 2026 missing selector runtime correction: configured local Paseo pr
 December 14, 2026 update: Models refresh, dynamic catalog-derived candidate ladders across multiple model families, durable session metadata, profile-option preservation, and native cooldown/failover shipped in releases 0.11.66 through 0.11.70. AC #1-#10 and #12 are complete. Task is set to Blocked because arbitrary full-catalog retry exhaustion (AC #11) is blocked on upstream OpenCode issue #54862 (Schedule.recurs(10) ceiling in OpenCode runner), which the user explicitly chose not to fork.
 
 December 23, 2026 backlog review: still blocked. https://github.com/anomalyco/opencode/issues/54862 is open. TASK-122 later added explicit retry limits, which conflicts with retrying until exhausted in criterion 11. Next step: ask the user whether to replace criterion 11 with the TASK-122 limits; if so, this can close.
+
+December 23, 2026: the user accepted the TASK-122 retry limits in place of retrying until every model is exhausted. Criterion 11 and Definition of Done 1 stay unchecked because that behavior was waived, not delivered. https://github.com/anomalyco/opencode/issues/54862 no longer blocks this task.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
@@ -160,4 +162,6 @@ AI Decide routes once per user turn by default and publishes each new resolution
 Focused validation passed: 22 unit tests across the provider and selector packages, both package compiles, both test TypeScript projects, targeted ESLint and Prettier, docs link validation, lockfile validation, and a frozen Bun install. Plain global `opencode models` returned identical 37-model catalogs from the worktree and `/private/tmp`. A two-turn Auto session produced exactly two assistant responses and updated durable selection metadata to the second user turn; a separate Auto run from `/private/tmp` produced one response and the same metadata. The global OpenCode service was restarted for verification only. No release was run.
 
 A final live TUI check confirmed that a turn which appeared stalled had already routed in 205 ms and was waiting on GPT-5.1 high reasoning. It produced its first visible token after 46.7 seconds and then completed normally. No additional code or runtime restart was required.
+
+Closed by user decision: availability failures cool down and fail over within the TASK-122 time and attempt limits. Exhausting the full catalog is waived.
 <!-- SECTION:FINAL_SUMMARY:END -->

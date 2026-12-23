@@ -3,7 +3,7 @@ id: doc-278
 title: Repository work tracking migration
 type: guide
 created_date: '2026-12-11T22:48:48Z'
-updated_date: '2026-12-23T18:08:48Z'
+updated_date: '2026-12-23T18:23:19Z'
 ---
 # Repository work tracking migration
 
@@ -112,7 +112,7 @@ The requested command `bunx skills add MrLesk/Backlog.md -g --all` ran on Decemb
 | `docs/enhancements/2026-11-10-core-dry-audit.md` | [TASK-85](../../tasks/task-85%20-%20Core-first-duplication-cleanup.md) | In Progress | 0/0 |
 | `docs/enhancements/2026-12-10-mastra-auth-session-lifecycle.md` | [TASK-86](../../tasks/task-86%20-%20Mastra-auth-and-session-lifecycle.md) | In Progress | 0/0 |
 | `docs/enhancements/2026-12-10-schema-driven-option-resolution.md` | [TASK-87](../../archive/tasks/task-87%20-%20Schema-driven-option-resolution.md) | In Progress | 0/0 |
-| `docs/enhancements/2026-12-10-slides-tool-payload-transforms.md` | [TASK-88](../../tasks/task-88%20-%20Slides-tool-payload-transforms.md) | In Progress | 0/0 |
+| `docs/enhancements/2026-12-10-slides-tool-payload-transforms.md` | [TASK-88](../../archive/tasks/task-88%20-%20Slides-tool-payload-transforms.md) | In Progress | 0/0 |
 
 ## Source document and evidence mapping
 
@@ -197,7 +197,7 @@ Source paths identify the imported records. SHA-256 values identify the original
 | `docs/enhancements/2026-11-10-core-dry-audit.md` | [../work/enhancements/doc-70%20-%20Core-first-duplication-cleanup.md](../work/enhancements/doc-70%20-%20Core-first-duplication-cleanup.md) | `567f8dbc470af12fdf1d0b338841ecf63bdced6e4be12fa115536099491f085d` |
 | `docs/enhancements/2026-12-10-mastra-auth-session-lifecycle.md` | [../work/enhancements/doc-71%20-%20Mastra-auth-and-session-lifecycle.md](../work/enhancements/doc-71%20-%20Mastra-auth-and-session-lifecycle.md) | `ebf395f89f059bb63c0e5edaa7e9c5a7fe283b3020990be6070c855ec36f2451` |
 | `docs/enhancements/2026-12-10-schema-driven-option-resolution.md` | [../../archive/docs/work/enhancements/doc-72%20-%20Schema-driven-option-resolution.md](../../archive/docs/work/enhancements/doc-72%20-%20Schema-driven-option-resolution.md) | `4680695eba04bdad4935870e41e1741424c5593f95faf66dd919b9eb01b94c87` |
-| `docs/enhancements/2026-12-10-slides-tool-payload-transforms.md` | [../work/enhancements/doc-73%20-%20Slides-tool-payload-transforms.md](../work/enhancements/doc-73%20-%20Slides-tool-payload-transforms.md) | `02353e031ebe5a0c10d70c337362a781d9c5b924cf2223da113fa0421148d2d9` |
+| `docs/enhancements/2026-12-10-slides-tool-payload-transforms.md` | [../../archive/docs/work/enhancements/doc-73%20-%20Slides-tool-payload-transforms.md](../../archive/docs/work/enhancements/doc-73%20-%20Slides-tool-payload-transforms.md) | `02353e031ebe5a0c10d70c337362a781d9c5b924cf2223da113fa0421148d2d9` |
 | `docs/enhancements/README.md` | [../work/enhancements/doc-74%20-%20Active-enhancements.md](../work/enhancements/doc-74%20-%20Active-enhancements.md) | `17b5cf8c71ae3b16c2e91f32a15a8e369dc15b45eff2c6be82fcb2f18458aee8` |
 | `docs/research/README.md` | [../research/doc-75%20-%20Research.md](../research/doc-75%20-%20Research.md) | `12533b5e8976f7f38c80fa65ec335e0b09a85b58ad95d9df351f49d6a34bfef1` |
 | `docs/research/bun-on-databricks-apps/bun-and-pnpm-caching-on-databricks-apps.md` | [../research/bun-on-databricks-apps/doc-76%20-%20Bun-and-pnpm-caching-on-Databricks-Apps.md](../research/bun-on-databricks-apps/doc-76%20-%20Bun-and-pnpm-caching-on-Databricks-Apps.md) | `29423c7135d6466c377a80d7318309738a503cda301fe912f2bf71a24824e9ee` |
