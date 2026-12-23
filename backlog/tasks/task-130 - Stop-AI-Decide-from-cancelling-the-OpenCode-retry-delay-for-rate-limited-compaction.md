@@ -6,7 +6,7 @@ title: >-
 status: In Review
 assignee: []
 created_date: '2026-12-23T18:10:15Z'
-updated_date: '2026-12-23T18:10:42Z'
+updated_date: '2026-12-23T18:20:39Z'
 labels:
   - backend
 dependencies: []
@@ -41,4 +41,6 @@ OpenCode 2.4.5 calls the plugin retry hook for compaction failures as well as pr
 
 <!-- SECTION:NOTES:BEGIN -->
 Fixed in c2ddb2d7b: the http.response hook records the request kind of each failure and the retry hook leaves non-primary failures alone. Two new tests fail on the old plugin and pass now; the package suite has 87 passing and 1 skipped. No live session has run the fixed plugin. The Opus failure that caused the switch and the individual compaction retries are inferred, not recorded.
+
+Released in v0.11.98 on December 23, 2026 (workflow 51403925359 succeeded). Next step for criterion 3: update the installed plugin, restart the OpenCode server, and confirm a session waits and continues after a rate-limited compaction.
 <!-- SECTION:NOTES:END -->
