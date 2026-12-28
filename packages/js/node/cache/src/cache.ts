@@ -391,6 +391,12 @@ export function cacheKeys(cache: Cacheable): IterableIterator<string> {
   return store.store.keys;
 }
 
+/** Return when a retained value was last written, including values restored from persistence. */
+export async function cacheWriteTime(cache: Cacheable, key: string): Promise<number | undefined> {
+  const cached = await cache.getRaw(key);
+  return cached ? resultWriteTimes.get(cached) : undefined;
+}
+
 /** Delete a normal cache value and its optional cached-on-error companion. */
 export async function deleteCachedValue(cache: Cacheable, key: string): Promise<boolean> {
   const [value, fallback] = await Promise.all([

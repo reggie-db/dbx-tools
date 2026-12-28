@@ -67,6 +67,34 @@ describe("Unity Gateway model-service inventory", () => {
     assert.deepEqual([...second!], ["system.ai.gpt-6-3-astra"]);
   });
 
+  it("returns an expired inventory while one background request replaces it", async () => {
+    const client = gatewayClient("https://inventory-refresh.example.com");
+    await listModelServices(client, { fetcher: listing(["system.ai.gpt-6-2-astra"]) });
+    const now = Date.now();
+    const clock = spyOn(Date, "now").mockImplementation(() => now + 6 * 60_000);
+    const started = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<Response>();
+    try {
+      const fetcher: Fetcher = () => {
+        started.resolve();
+        return released.promise;
+      };
+      const expired = await listModelServices(client, { fetcher });
+      assert.deepEqual([...expired!], ["system.ai.gpt-6-2-astra"]);
+      await started.promise;
+      released.resolve(Response.json({ data: [{ id: "system.ai.gpt-6-3-astra" }] }));
+
+      let current = expired;
+      while (!current!.has("system.ai.gpt-6-3-astra")) {
+        await new Promise((resolve) => setImmediate(resolve));
+        current = await listModelServices(client, { fetcher });
+      }
+      assert.deepEqual([...current!], ["system.ai.gpt-6-3-astra"]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("does not share an inventory between clients on the same host", async () => {
     const host = "https://inventory-shared.example.com";
     const left = await listModelServices(gatewayClient(host), {

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { WorkspaceClient } from "@databricks/appkit";
 
@@ -47,6 +50,74 @@ describe("DatabricksModelRegistry catalogue caching", () => {
 
     assert.equal(calls.value, 1);
   });
+
+  it("returns the current catalogue while an expired one reloads", async () => {
+    const source = inventory("databricks-gpt-5-6-sol");
+    const registry = new DatabricksModelRegistry({ client: source.client });
+    const now = Date.now();
+    assert.deepEqual(await ids(registry), ["databricks-gpt-5-6-sol"]);
+
+    const clock = mock.method(Date, "now", () => now + 6 * 60_000);
+    try {
+      const reload = source.hold("databricks-gpt-6-3-astra");
+      assert.deepEqual(await ids(registry), ["databricks-gpt-5-6-sol"]);
+      await reload.started;
+      assert.deepEqual(await ids(registry), ["databricks-gpt-5-6-sol"]);
+
+      reload.release();
+      await registry.refresh();
+      assert.deepEqual(await ids(registry), ["databricks-gpt-6-3-astra"]);
+    } finally {
+      clock.mock.restore();
+      await registry.close();
+    }
+  });
+
+  it("keeps the models of a profile that fails to reload", async () => {
+    const primary = inventory("databricks-gpt-5-6-sol");
+    const fallback = inventory("databricks-gpt-6-3-astra");
+    const registry = new DatabricksModelRegistry({
+      client: primary.client,
+      fallbackClients: [fallback.client],
+    });
+    try {
+      await registry.list();
+      fallback.fail();
+      primary.set("databricks-gpt-6-2-sol");
+      await registry.refresh();
+
+      assert.deepEqual(await ids(registry), ["databricks-gpt-6-2-sol", "databricks-gpt-6-3-astra"]);
+      assert.deepEqual(registry.profilesFor("databricks-gpt-6-3-astra"), [1]);
+    } finally {
+      await registry.close();
+    }
+  });
+
+  it("serves the saved catalogue after a restart, separately for each identity", async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), "dbx-model-registry-"));
+    const source = inventory("databricks-gpt-5-6-sol");
+    const open = (persistKey: string) =>
+      new DatabricksModelRegistry({ client: source.client, persistKey, cacheDir });
+    try {
+      const first = open("profile-a");
+      await first.list();
+      await first.close();
+
+      source.set("databricks-gpt-6-3-astra");
+      const restarted = open("profile-a");
+      assert.deepEqual(await ids(restarted), ["databricks-gpt-5-6-sol"]);
+      await restarted.refresh();
+      assert.deepEqual(await ids(restarted), ["databricks-gpt-6-3-astra"]);
+      await restarted.close();
+
+      source.set("databricks-gpt-6-2-sol");
+      const other = open("profile-b");
+      assert.deepEqual(await ids(other), ["databricks-gpt-6-2-sol"]);
+      await other.close();
+    } finally {
+      await rm(cacheDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("DatabricksModelRegistry fallback profiles", () => {
@@ -91,6 +162,46 @@ describe("DatabricksModelRegistry fallback profiles", () => {
     assert.deepEqual(registry.profilesFor("databricks-gpt-5-6-sol"), [0]);
   });
 });
+
+async function ids(registry: DatabricksModelRegistry): Promise<string[]> {
+  return (await registry.list()).map(({ id }) => id).sort();
+}
+
+/** Workspace whose single listed endpoint can change, fail, or wait for release. */
+function inventory(initial: string) {
+  const host = `https://inventory-${crypto.randomUUID()}.example.com`;
+  let list = async () => initial;
+  return {
+    client: {
+      async getHost() {
+        return new URL(host);
+      },
+      servingEndpoints: {
+        async *list() {
+          yield endpoint(await list());
+        },
+      },
+    } as unknown as WorkspaceClient,
+    set(name: string) {
+      list = async () => name;
+    },
+    fail() {
+      list = async () => {
+        throw new Error("offline");
+      };
+    },
+    hold(name: string) {
+      const started = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      list = async () => {
+        started.resolve();
+        await released.promise;
+        return name;
+      };
+      return { started: started.promise, release: () => released.resolve() };
+    },
+  };
+}
 
 function failingWorkspaceClient(host: string): WorkspaceClient {
   return {

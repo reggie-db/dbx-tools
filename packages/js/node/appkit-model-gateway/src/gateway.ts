@@ -146,7 +146,10 @@ export interface ModelGatewayOptions extends Readonly<
   >
 > {
   readonly modelTier?: Tier;
+  /** Age after which the current model catalogue is served while a refresh runs. */
   readonly cacheTtlMs?: number;
+  /** Save the catalogue of the configured `profiles` on disk for the next process. */
+  readonly persistCatalogue?: boolean;
   readonly smartRouterService?: SmartRouterService;
   readonly smartRouterStore?: SmartRouterStore;
   readonly aiDecideService?: AiDecideRouterService;
@@ -215,6 +218,16 @@ export class ModelGateway {
         ? {
             client: this.primaryProfile.client,
             fallbackClients: (options.profiles ?? []).slice(1).map((profile) => profile.client),
+            ...(options.persistCatalogue
+              ? {
+                  persistKey: JSON.stringify(
+                    (options.profiles ?? []).map(({ profile, workspace }) => [
+                      profile ?? null,
+                      String(workspace),
+                    ]),
+                  ),
+                }
+              : {}),
           }
         : {}),
     };

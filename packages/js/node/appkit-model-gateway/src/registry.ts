@@ -4,7 +4,10 @@
  * @module
  */
 
+import { createHash } from "node:crypto";
+
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
+import { createLoadingCache, projectCache, type LoadingCache } from "@dbx-tools/cache";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import type { ModelCatalogClient, SelectionFeed } from "@dbx-tools/dbx-model-catalog";
 import {
@@ -23,7 +26,17 @@ import type {
   ModelTarget,
 } from "@dbx-tools/shared-model-gateway";
 
-const DEFAULT_CACHE_TTL_MS = 60_000;
+import { PACKAGE_IDENTIFIER, PACKAGE_VERSION } from "../index.ts";
+
+const DEFAULT_CACHE_TTL_MS = 5 * 60_000;
+/** Refresh interval while an inventory is missing or only retained from an earlier load. */
+const INCOMPLETE_RETRY_MS = 60_000;
+/** Keep refreshing the catalogue for this long after its last use. */
+const ACTIVE_WINDOW_MS = 30 * 60_000;
+/** Longest time an inventory that cannot be reloaded stays listed. */
+const STALE_TTL_MS = 7 * 24 * 60 * 60_000;
+/** Nothing waits for a background refresh, so it allows slow workspace listings to finish. */
+const REFRESH_TIMEOUT_MS = 30_000;
 const logger = log.logger("appkit/model-gateway/registry");
 
 /** Resolution controls passed through to the model policy owner. */
@@ -49,7 +62,15 @@ export interface ModelRegistry {
 
 /** Configuration for {@link DatabricksModelRegistry}. */
 export interface ModelRegistryOptions {
+  /** Age after which the current catalogue is served while a refresh runs. Defaults to 5 minutes. */
   readonly ttlMs?: number;
+  /**
+   * Save the catalogue on disk under this identity so a restarted process can serve it at once.
+   * The identity must name every configured profile. Applies only with `client`.
+   */
+  readonly persistKey?: string;
+  /** Override the cache directory used with `persistKey`, primarily for tests. */
+  readonly cacheDir?: string;
   readonly overrides?: readonly ModelCapabilityOverride[];
   readonly preferSystemModels?: boolean;
   /** Discover models with this client instead of the AppKit execution context. */
@@ -74,6 +95,17 @@ interface ProfileContext {
   readonly context: RegistryContext;
 }
 
+/** One profile's models and when both of its inventories last loaded. */
+interface ProfileCatalogue {
+  readonly endpoints: readonly ServingEndpointSummary[];
+  /** False when an inventory was unavailable during the most recent load. */
+  readonly complete: boolean;
+  readonly loadedAt: number;
+}
+
+/** Catalogues by profile index; null when a profile has never loaded. */
+type CatalogueSnapshot = readonly (ProfileCatalogue | null)[];
+
 /** Model registry backed by the active AppKit execution context. */
 export class DatabricksModelRegistry implements ModelRegistry {
   private readonly ttlMs: number;
@@ -82,6 +114,8 @@ export class DatabricksModelRegistry implements ModelRegistry {
   private readonly client: WorkspaceClient | undefined;
   private readonly fallbackClients: readonly WorkspaceClient[];
   private readonly catalogs = new Map<string, Promise<ModelCatalogClient>>();
+  /** Holds the catalogue of explicit clients only; execution contexts belong to one request. */
+  private readonly snapshots: LoadingCache | undefined;
   private profileMembership = new Map<string, readonly number[]>();
 
   constructor(options: ModelRegistryOptions = {}) {
@@ -90,38 +124,21 @@ export class DatabricksModelRegistry implements ModelRegistry {
     this.preferSystemModels = options.preferSystemModels ?? false;
     this.client = options.client;
     this.fallbackClients = options.client ? (options.fallbackClients ?? []) : [];
+    this.snapshots = options.client
+      ? createLoadingCache(
+          options.persistKey
+            ? { cache: snapshotStore(options.persistKey, options.cacheDir) }
+            : { useClone: false },
+        )
+      : undefined;
   }
 
   async list(): Promise<ModelTarget[]> {
-    const profiles = await this.profileContexts();
-    logger.debug("loading catalogue", { hosts: profiles.map(({ context }) => context.host) });
-    const loaded = await Promise.allSettled(
-      profiles.map(async ({ index, context }) => {
-        const catalog = await this.catalog(context);
-        const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog, context.client, {
-          modelServiceTtlMs: this.ttlMs,
-        });
-        return { index, context, endpoints };
-      }),
-    );
-    const available = loaded.flatMap((result, index) => {
-      if (result.status === "fulfilled") return [result.value];
-      logger.warn("profile catalogue unavailable", {
-        host: profiles[index]?.context.host,
-        error: toError(result.reason),
-      });
-      return [];
-    });
-    if (available.length === 0) {
-      throw new Error("No configured model profile could load its catalog");
-    }
+    const snapshot = await this.snapshot();
     const merged = new Map<string, ServingEndpointSummary>();
     const membership = new Map<string, number[]>();
-    for (const { index, context, endpoints } of available) {
-      if (index > 0 && merged.size > 0) {
-        logger.debug("merging fallback profile catalogue", { host: context.host });
-      }
-      for (const endpoint of endpoints) {
+    for (const [index, profile] of snapshot.entries()) {
+      for (const endpoint of profile?.endpoints ?? []) {
         // A service-only identity must use Unity Gateway even when another
         // profile also publishes a legacy endpoint with the same name.
         if (!merged.has(endpoint.name) || endpoint.unityGatewayOnly) {
@@ -136,7 +153,7 @@ export class DatabricksModelRegistry implements ModelRegistry {
     const targets = [...merged.values()].map((endpoint) => this.target(endpoint));
     logger.debug("loaded catalogue", {
       endpointCount: merged.size,
-      profileCount: available.length,
+      profileCount: snapshot.filter(Boolean).length,
       targetCount: targets.length,
     });
     return targets;
@@ -234,6 +251,11 @@ export class DatabricksModelRegistry implements ModelRegistry {
   }
 
   async refresh(): Promise<void> {
+    if (this.snapshots) {
+      await this.snapshot();
+      await this.snapshots.refresh();
+      return;
+    }
     const profiles = await this.profileContexts();
     logger.debug("refreshing catalogue", { hosts: profiles.map(({ context }) => context.host) });
     await Promise.all(
@@ -246,9 +268,90 @@ export class DatabricksModelRegistry implements ModelRegistry {
   }
 
   async close(): Promise<void> {
+    await this.snapshots?.close();
     const catalogs = [...this.catalogs.values()];
     this.catalogs.clear();
     await Promise.all(catalogs.map(async (catalog) => (await catalog).close()));
+  }
+
+  /** The retained catalogue, or a first load when none is retained. */
+  private async snapshot(): Promise<CatalogueSnapshot> {
+    if (!this.snapshots) return this.loadSnapshot();
+    const snapshot = await this.snapshots.getOrSet<CatalogueSnapshot>(
+      // A release can change the stored shape, so each version loads its own.
+      PACKAGE_VERSION,
+      (previous) => this.loadSnapshot(previous),
+      {
+        ttl: STALE_TTL_MS,
+        refreshAfterWrite: (value) =>
+          value.every((profile) => profile?.complete)
+            ? this.ttlMs
+            : Math.min(this.ttlMs, INCOMPLETE_RETRY_MS),
+        activeWindow: ACTIVE_WINDOW_MS,
+        throwErrors: true,
+      },
+    );
+    return snapshot!;
+  }
+
+  /** Load every profile, keeping the previous models of an inventory that is unavailable now. */
+  private async loadSnapshot(previous?: CatalogueSnapshot): Promise<CatalogueSnapshot> {
+    const profiles = await this.profileContexts();
+    logger.debug("loading catalogue", { hosts: profiles.map(({ context }) => context.host) });
+    const loaded = await Promise.allSettled(
+      profiles.map(({ index, context }) => this.loadProfile(context, previous?.[index])),
+    );
+    if (loaded.every(({ status }) => status === "rejected")) {
+      throw new Error("No configured model profile could load its catalog");
+    }
+    const snapshot: (ProfileCatalogue | null)[] = Array.from(
+      { length: this.fallbackClients.length + 1 },
+      (_, index) => {
+        const kept = retained(previous?.[index]);
+        return kept ? { ...kept, complete: false } : null;
+      },
+    );
+    for (const [position, result] of loaded.entries()) {
+      const { index, context } = profiles[position]!;
+      if (result.status === "fulfilled") {
+        snapshot[index] = result.value;
+      } else {
+        logger.warn("profile catalogue unavailable", {
+          host: context.host,
+          error: toError(result.reason),
+        });
+      }
+    }
+    return snapshot;
+  }
+
+  private async loadProfile(
+    context: RegistryContext,
+    previous?: ProfileCatalogue | null,
+  ): Promise<ProfileCatalogue> {
+    const catalog = await this.catalog(context);
+    const unavailable = new Set<"endpoints" | "services">();
+    const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog, context.client, {
+      modelServiceTtlMs: this.ttlMs,
+      onUnavailable: (inventory) => unavailable.add(inventory),
+      ...(previous ? { refresh: true, modelServiceTimeoutMs: REFRESH_TIMEOUT_MS } : {}),
+    });
+    const complete = unavailable.size === 0;
+    const kept = complete ? undefined : retained(previous);
+    if (!kept) return { endpoints, complete, loadedAt: Date.now() };
+    const names = new Set(endpoints.map(({ name }) => name));
+    return {
+      endpoints: [
+        ...endpoints,
+        ...kept.endpoints.filter(
+          (endpoint) =>
+            !names.has(endpoint.name) &&
+            unavailable.has(endpoint.unityGatewayOnly ? "services" : "endpoints"),
+        ),
+      ],
+      complete,
+      loadedAt: kept.loadedAt,
+    };
   }
 
   /** Every configured profile that resolves, in order, tagged with its profile index. */
@@ -370,6 +473,21 @@ export class DatabricksModelRegistry implements ModelRegistry {
     if (this.client) return clientContext(this.client, "injected");
     return registryContext();
   }
+}
+
+/** One file per identity, so gateways with different profiles do not overwrite each other. */
+function snapshotStore(persistKey: string, cacheDir?: string) {
+  const identity = createHash("sha256").update(persistKey).digest("hex").slice(0, 16);
+  return projectCache(`model-gateway-${identity}`, {
+    projectName: PACKAGE_IDENTIFIER,
+    ...(cacheDir ? { cacheDir } : {}),
+    useClone: false,
+  });
+}
+
+/** The previous catalogue while it is recent enough to stand in for a failed load. */
+function retained(previous?: ProfileCatalogue | null): ProfileCatalogue | undefined {
+  return previous && Date.now() - previous.loadedAt < STALE_TTL_MS ? previous : undefined;
 }
 
 async function clientContext(

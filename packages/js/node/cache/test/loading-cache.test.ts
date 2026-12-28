@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, mock } from "node:test";
 
+import { projectCache } from "../src/cache.ts";
 import { createLoadingCache } from "../src/loading-cache.ts";
 
 const options = {
@@ -184,6 +188,57 @@ describe("LoadingCache", () => {
     } finally {
       await cache.close();
       mock.timers.reset();
+    }
+  });
+
+  it("refreshes an idle value on the access that reads it", async () => {
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    const cache = createLoadingCache();
+    try {
+      let loads = 0;
+      const load = () => `skill-${++loads}`;
+      const longLived = { ...options, ttl: 86_400_000 };
+      await cache.getOrSet("skill", load, longLived);
+      mock.timers.tick(1_200_000);
+      await immediate();
+      assert.equal(loads, 1);
+
+      assert.equal(await cache.getOrSet("skill", load, longLived), "skill-1");
+      await immediate();
+      assert.equal(await cache.getOrSet("skill", load, longLived), "skill-2");
+      assert.equal(loads, 2);
+    } finally {
+      await cache.close();
+      mock.timers.reset();
+    }
+  });
+
+  it("restores a persisted value, then refreshes it with the previous value", async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), "dbx-loading-cache-"));
+    const stored = { cacheDir, projectName: "example", diskWriteDelayMs: 0 };
+    const persisted = { ttl: 86_400_000, refreshAfterWrite: 300_000, activeWindow: 600_000 };
+    const now = Date.now();
+    const clock = mock.method(Date, "now", () => now);
+    try {
+      const first = createLoadingCache({ cache: projectCache("restart", stored) });
+      await first.getOrSet("models", () => "saved", persisted);
+      await first.close();
+
+      clock.mock.mockImplementation(() => now + 600_000);
+      const second = createLoadingCache({ cache: projectCache("restart", stored) });
+      const previous: unknown[] = [];
+      const load = (value?: string) => {
+        previous.push(value);
+        return "updated";
+      };
+      assert.equal(await second.getOrSet("models", load, persisted), "saved");
+      await second.refresh();
+      assert.equal(await second.getOrSet("models", load, persisted), "updated");
+      assert.deepEqual(previous, ["saved"]);
+      await second.close();
+    } finally {
+      clock.mock.restore();
+      await rm(cacheDir, { recursive: true, force: true });
     }
   });
 

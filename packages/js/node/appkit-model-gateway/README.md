@@ -48,6 +48,13 @@ Cooldowns are shared by workspace and model id, so two profiles for the same
 workspace do not bypass the same limit. After the reported retry interval
 expires, requests return to the first profile automatically.
 
+The model list refreshes in the background every five minutes while the gateway
+is in use. Requests keep receiving the current list during a refresh, so a slow
+workspace listing does not delay them and a new model can take a few minutes to
+appear. If a listing fails, its models stay listed for up to seven days and the
+gateway retries every minute. The standalone gateway also saves the list, so it
+answers immediately after a restart.
+
 ### Scope personal access tokens
 
 A scoped personal access token for a gateway profile needs these scopes:

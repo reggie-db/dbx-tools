@@ -85,6 +85,8 @@ export interface LoadServingEndpointSummariesOptions {
   modelServiceTtlMs?: number;
   /** Time limit for an uncached Unity Gateway discovery request. */
   modelServiceTimeoutMs?: ListModelServicesOptions["timeoutMs"];
+  /** Called for each inventory that could not be read, so its models are missing from the result. */
+  onUnavailable?: (inventory: "endpoints" | "services") => void;
 }
 
 /**
@@ -116,6 +118,8 @@ export async function loadServingEndpointSummaries(
         })
       : undefined,
   ]);
+  if (effective.workspace.status === "unavailable") options.onUnavailable?.("endpoints");
+  if (transport && !services) options.onUnavailable?.("services");
   const serviceSelection = services
     ? createModelCatalogIndex(effective.catalog, await catalog.searchIndex()).selection(
         {},

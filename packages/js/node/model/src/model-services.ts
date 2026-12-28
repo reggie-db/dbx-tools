@@ -33,7 +33,10 @@ export const ModelServiceListSchema = z
 
 /** Options for one authenticated inventory read. */
 export interface ListModelServicesOptions {
-  /** Freshness interval; defaults to five minutes. */
+  /**
+   * Age after which the retained inventory is returned while one background request replaces it.
+   * Defaults to five minutes.
+   */
   readonly ttlMs?: number;
   /** Time limit for the upstream inventory request, in milliseconds. Defaults to 15 seconds. */
   readonly timeoutMs?: number;
@@ -44,8 +47,8 @@ export interface ListModelServicesOptions {
 }
 
 // Identity is the authenticated client, never just its host: two principals on
-// the same workspace must not share an inventory. Cacheable owns expiration,
-// coalescing, and bounded stale-on-error retention.
+// the same workspace must not share an inventory. The cache owns background
+// refresh, coalescing, expiration, and bounded stale-on-error retention.
 const inventories = new WeakMap<WorkspaceFetchClient, ReturnType<typeof createCache>>();
 
 /** Return callable service names, or undefined if no inventory has loaded successfully. */
@@ -83,7 +86,8 @@ export async function listModelServices(
       }
     },
     {
-      ttl: options.ttlMs ?? DEFAULT_TTL_MS,
+      ttl: STALE_TTL_MS,
+      refreshAfterWrite: options.ttlMs ?? DEFAULT_TTL_MS,
       returnCachedOnError: true,
       cachedOnErrorTtl: STALE_TTL_MS,
     },

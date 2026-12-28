@@ -97,6 +97,7 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
     ...(resolved.modelTier ? { modelTier: resolved.modelTier } : {}),
     preferSystemModels: resolved.preferSystemModels,
     profiles,
+    persistCatalogue: true,
   });
   await createApp({
     client: profiles[0]!.client,

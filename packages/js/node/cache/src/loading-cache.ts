@@ -7,10 +7,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { log, toError } from "@dbx-tools/shared-core";
-import { shorthandToMilliseconds, type GetOrSetFunctionOptions } from "cacheable";
+import { shorthandToMilliseconds, type Cacheable, type GetOrSetFunctionOptions } from "cacheable";
 
 import {
   cacheKeys,
+  cacheWriteTime,
   closeCache,
   createCache,
   getOrSet,
@@ -30,7 +31,7 @@ interface RefreshContext {
 
 interface RegisteredLoader {
   readonly activeWindowMs: number;
-  readonly load: () => Promise<unknown>;
+  readonly load: LoadingCacheLoader<unknown>;
   readonly nonBlocking?: boolean;
   readonly ttl?: GetOrSetFunctionOptions["ttl"];
   refreshAfterWriteMs: number;
@@ -38,8 +39,16 @@ interface RegisteredLoader {
   writtenAt: number;
 }
 
+/** Load one value. A scheduled refresh passes the value it is about to replace. */
+export type LoadingCacheLoader<T> = (previous?: T) => T | Promise<T>;
+
 /** Options for a loading cache. */
 export interface LoadingCacheOptions extends CacheOptions {
+  /**
+   * Existing cache that stores the values, such as `projectCache()` for values that survive a
+   * restart. The loading cache closes it, and the other cache options are ignored.
+   */
+  readonly cache?: Cacheable;
   /** Maximum loaders retained for scheduled refreshes. Defaults to `maxEntries` or 1,000. */
   readonly maxLoaders?: number;
 }
@@ -62,7 +71,7 @@ export interface LoadingCacheGetOrSetOptions<T = unknown> extends GetOrSetOption
  * loader succeeds.
  */
 export class LoadingCache {
-  private readonly cache;
+  private readonly cache: Cacheable;
   private readonly loaders = new Map<string, RegisteredLoader>();
   private readonly maxLoaders: number;
   private lastActivityAt = Date.now();
@@ -72,13 +81,13 @@ export class LoadingCache {
   private closed = false;
 
   constructor(options: LoadingCacheOptions = {}) {
-    const { maxLoaders, ...cacheOptions } = options;
+    const { maxLoaders, cache, ...cacheOptions } = options;
     this.maxLoaders = positiveInteger(
       maxLoaders,
       cacheOptions.maxEntries ?? DEFAULT_MAX_LOADERS,
       "maxLoaders",
     );
-    this.cache = createCache(cacheOptions);
+    this.cache = cache ?? createCache(cacheOptions);
   }
 
   /** Record activity that should keep scheduled refreshes alive. */
@@ -90,7 +99,7 @@ export class LoadingCache {
   /** Return a retained value or load it, optionally scheduling coherent stale refreshes. */
   async getOrSet<T>(
     key: string,
-    load: () => T | Promise<T>,
+    load: LoadingCacheLoader<T>,
     options: LoadingCacheGetOrSetOptions<T> = {},
   ): Promise<T | undefined> {
     this.touch();
@@ -116,7 +125,20 @@ export class LoadingCache {
       scheduled ? cacheOptions : options,
     );
     if (scheduled && value !== undefined) {
-      this.register(key, load, cacheOptions, refreshAfterWrite, activeWindow, value, loaded);
+      // A restored or idle value keeps its age, so an old one refreshes on this access.
+      const writtenAt =
+        loaded || this.loaders.has(key) ? undefined : await cacheWriteTime(this.cache, key);
+      if (this.closed) return value;
+      this.register(
+        key,
+        load,
+        cacheOptions,
+        refreshAfterWrite,
+        activeWindow,
+        value,
+        loaded,
+        writtenAt,
+      );
       const entry = this.loaders.get(key);
       if (entry && Date.now() - entry.writtenAt >= entry.refreshAfterWriteMs) {
         void this.refresh().catch((error) => {
@@ -170,18 +192,19 @@ export class LoadingCache {
 
   private register<T>(
     key: string,
-    load: () => T | Promise<T>,
+    load: LoadingCacheLoader<T>,
     options: GetOrSetOptions<T>,
     refreshAfterWrite: RefreshAfterWrite<T>,
     activeWindow: number | string,
     value: T,
     loaded: boolean,
+    writtenAt = Date.now(),
   ): void {
     const registration: RegisteredLoader = {
-      load: () => Promise.resolve(load()),
+      load: load as LoadingCacheLoader<unknown>,
       refreshAfterWrite: refreshAfterWrite as RefreshAfterWrite<unknown>,
       refreshAfterWriteMs: resolveDuration(refreshAfterWrite, value, "refreshAfterWrite"),
-      writtenAt: Date.now(),
+      writtenAt,
       activeWindowMs: resolveDuration(activeWindow, undefined, "activeWindow"),
       ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
       ...(options.nonBlocking === undefined ? {} : { nonBlocking: options.nonBlocking }),
@@ -246,7 +269,7 @@ export class LoadingCache {
             break;
           }
           try {
-            const value = await entry.load();
+            const value = await entry.load(snapshot.get(key));
             staged.set(key, value);
             entry.refreshAfterWriteMs = resolveDuration(
               entry.refreshAfterWrite,

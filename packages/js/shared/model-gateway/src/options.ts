@@ -7,8 +7,8 @@
  * @module
  */
 
-import { listenAddressSchema, DatabricksOptionsSchema } from "@dbx-tools/shared-core";
 import { TierSchema } from "@dbx-tools/dbx-model-catalog/browser";
+import { listenAddressSchema, DatabricksOptionsSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 const SMART_ROUTER_TIMEOUT_MS_DEFAULT = 10_000;

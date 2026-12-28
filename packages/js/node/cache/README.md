@@ -61,7 +61,15 @@ the previous generation. Call `touch()` when activity occurs outside `getOrSet`,
 the source changes, and `close()` during shutdown. Call `refresh()` to request
 one immediate background generation; concurrent calls share the same refresh.
 An access after the refresh interval also starts a refresh without waiting for
-the next scheduled timer.
+the next scheduled timer. A scheduled refresh passes the current value to the
+loader, so a partial failure can keep the parts that did not reload.
+
+Pass a project cache to keep values across restarts. A restored value keeps its
+original age: it is returned immediately, and an old one starts a refresh.
+
+```ts
+const models = createLoadingCache({ cache: projectCache("models") });
+```
 
 ## Create a memory-only cache
 
