@@ -1,11 +1,11 @@
 ---
 id: TASK-132
 title: Require model gateway authentication by default
-status: In Progress
+status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-28T17:46:42Z'
-updated_date: '2026-12-28T17:52:33Z'
+updated_date: '2026-12-28T18:04:11Z'
 labels:
   - model-gateway
   - cli
@@ -23,11 +23,11 @@ The standalone model gateway listens on 0.0.0.0:4000 and admits any local proces
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Starting the gateway without auth options requires a bearer token from every peer, including loopback
-- [ ] #2 Without a configured token source the CLI creates and reuses a private token file, and the token command prints that same token
-- [ ] #3 Unauthenticated loopback access requires the explicit --allow-loopback option
-- [ ] #4 Service installation persists the token file path and never the token
-- [ ] #5 CLI reference and gateway guides describe the new default
+- [x] #1 Starting the gateway without auth options requires a bearer token from every peer, including loopback
+- [x] #2 Without a configured token source the CLI creates and reuses a private token file, and the token command prints that same token
+- [x] #3 Unauthenticated loopback access requires the explicit --allow-loopback option
+- [x] #4 Service installation persists the token file path and never the token
+- [x] #5 CLI reference and gateway guides describe the new default
 <!-- AC:END -->
 
 ## Definition of Done
@@ -47,4 +47,12 @@ The standalone model gateway listens on 0.0.0.0:4000 and admits any local proces
 
 <!-- SECTION:NOTES:BEGIN -->
 Focused option, CLI, Genie runtime, token and server smoke tests pass; compile, format and docs link checks pass. Source pushed in 1d5c05947; release started.
+
+Released in 0.11.101; release workflow 52352478454 succeeded. The first release attempt failed on stale Graphiti node bindings, regenerated in 06f92ca35. The local service now runs with --no-allow-loopback: no token and a wrong token return 401, the saved token returns 200. It is still on 0.11.84, because Lakebrain Ops on main reads only version 4 events (dbx-lakebrain TASK-5 and TASK-6).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The standalone gateway requires its bearer token from every client by default, including loopback. The CLI, service and token command share ~/.dbx-tools/model-gateway/token when no source is configured, and --allow-loopback is an explicit opt-in. Unit, CLI, smoke, compile and release validation passed. Upgrading the local service past 0.11.84 waits for the Lakebrain version 5 event reader.
+<!-- SECTION:FINAL_SUMMARY:END -->
