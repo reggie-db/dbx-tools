@@ -305,7 +305,7 @@ describe("raw turn events", () => {
       } else {
         assert.match(html, /aria-label="Retry response"/);
         assert.match(html, /aria-label="Export Raw Events"/);
-        assert.match(html, /selected-model-pill/);
+        assert.doesNotMatch(html, /selected-model-pill/);
         assert.doesNotMatch(html, /Export message|Export Markdown|Export PDF/);
       }
     }

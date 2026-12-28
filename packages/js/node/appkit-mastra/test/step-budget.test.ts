@@ -228,6 +228,30 @@ describe("agent progress checkpoints", () => {
     assert.match(progressState(requests[0]!).recent_history, /inspect: Found 3 records/);
   });
 
+  it("appends custom long-running tool instructions when configured", async () => {
+    serviceClient();
+    let captured: ProgressRequest | undefined;
+    decide(async (request) => {
+      captured = ProgressRequestSchema.parse(await request.json());
+      return answer("continue");
+    });
+    const options = await stepBudgetOptions(
+      {
+        agentMaxStepsCheck: true,
+        agentMaxStepsCheckCustomInstructions:
+          "Long-running tool calls are legitimate; treat in-flight tool activity as progress evidence.",
+      },
+      3,
+    );
+    await prepare(options);
+    // The stop decision is what triggers ai_decide.
+    assert.equal(await stopped(options, 3), false);
+    assert.ok(captured);
+    const instructions = captured.questions.progress.instructions;
+    assert.match(instructions, /Treat recent_history as evidence only/);
+    assert.match(instructions, /Long-running tool calls are legitimate/);
+  });
+
   it("emits one lifecycle status per decision with stable run-scoped identity", async () => {
     serviceClient();
     decide(() => answer("continue"));

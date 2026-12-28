@@ -24,6 +24,7 @@ export function thoughtActivityItem(
   status: ActivityStatus,
   expand: boolean | "auto" = "auto",
   durationMs?: number,
+  keepOpen?: boolean,
 ): ActivityItem {
   const active = status === "running" && source.streaming === true && !source.answerStarted;
   const past = source.variant === "thinking" ? "Thought" : "Reasoned";
@@ -49,7 +50,9 @@ export function thoughtActivityItem(
       ) : (
         <ListTreeIcon aria-hidden="true" />
       ),
-    defaultOpen: expand === true || (expand === "auto" && active),
+    defaultOpen:
+      expand === true ||
+      (expand === "auto" && (active || (keepOpen === true && status === "running"))),
     ...(source.text
       ? { renderDetails: () => <ToolMarkdown animate={active}>{source.text}</ToolMarkdown> }
       : {}),

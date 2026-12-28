@@ -372,8 +372,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     ? `genie:${genieSpace}`
     : (options.agentId ?? mastraClient.defaultAgent);
   const showModelPicker = Boolean(options.showModelPicker) && !genieSpace;
-  const showWorkspaceIndicator =
-    mastraConfig.development === true && options.showWorkspaceIndicator !== false;
+  const showWorkspaceIndicator = options.showWorkspaceIndicator !== false;
   const workspaceLabel = useMastraWorkspaceIndicator(showWorkspaceIndicator);
   const controlledModel = options.model?.trim() || undefined;
   const queueMessages = options.queueMessages !== false;

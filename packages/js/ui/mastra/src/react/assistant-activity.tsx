@@ -57,6 +57,15 @@ export function AssistantActivity({
   );
   const timing = useActivityTiming(observations, status === "running", timestamps);
   if (!items.length) return null;
+
+  const latestReasoningKey =
+    expandReasoning === "auto"
+      ? items
+          .filter((i): i is Extract<(typeof items)[number], { type: "thought" }> => i.type === "thought")
+          .filter((i) => i.variant === "reasoning")
+          .at(-1)?.key
+      : undefined;
+
   const activity = items.map((item): ActivityItem => {
     const duration = timing.duration(item.key);
     const timer = timing.elapsed(item.key);
@@ -70,7 +79,12 @@ export function AssistantActivity({
       };
     }
     if (item.type === "thought") {
-      const thought = thoughtActivityItem(item.key, item, status, expandReasoning, duration);
+      const keepOpen =
+        expandReasoning === "auto" &&
+        status === "running" &&
+        item.variant === "reasoning" &&
+        item.key === latestReasoningKey;
+      const thought = thoughtActivityItem(item.key, item, status, expandReasoning, duration, keepOpen);
       return { ...thought, elapsed: thought.status === "running" ? timer : undefined };
     }
     if (item.type === "tool") {

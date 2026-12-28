@@ -601,11 +601,18 @@ export const ChatTranscript = ({
                 <div className="flex min-h-7 min-w-0 items-center gap-1">
                   {incompleteModel &&
                   incompleteUser &&
-                  (showSelectedModel || normalizeChatMetrics(metrics).length > 0) ? (
+                  ((showSelectedModel &&
+                    (incompleteModel.route.selection === "smart-router" ||
+                      incompleteModel.route.selection === "ai-decide")) ||
+                    normalizeChatMetrics(metrics).length > 0) ? (
                     <SelectedModelPill
                       activity={incompleteModel}
                       message={incompleteUser}
-                      showModel={showSelectedModel}
+                      showModel={
+                         showSelectedModel &&
+                         (incompleteModel.route.selection === "smart-router" ||
+                           incompleteModel.route.selection === "ai-decide")
+                       }
                       metrics={metrics}
                     >
                       {recoveryActions}

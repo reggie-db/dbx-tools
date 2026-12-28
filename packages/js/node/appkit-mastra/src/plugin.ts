@@ -519,24 +519,28 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     this.registerAgentRoutes(router);
   }
 
-  /** Publish a best-effort local workspace label only while developing. */
+  /** Publish a best-effort local workspace / configured profile label. */
   private registerWorkspaceIndicatorRoute(router: IAppRouter): void {
     this.route(router, {
       name: "workspaceIndicator",
       method: "get",
       path: MASTRA_ROUTES.workspaceIndicator,
       handler: async (_req, res) => {
-        if (process.env.NODE_ENV !== "development") {
-          res.status(404).json({ error: "Workspace indicator is available only in development" });
-          return;
-        }
         const configuredProfile = process.env.DATABRICKS_CONFIG_PROFILE?.trim();
         const resolvedProfile =
           resolveProfile(configuredProfile ? { profile: configuredProfile } : {})?.name ??
           configuredProfile;
-        const workspaceName = await workspaceClient.tryGetWorkspaceName(
-          resolvedProfile ? { profile: resolvedProfile } : {},
-        );
+
+        let workspaceName: string | null = null;
+        try {
+          workspaceName = await workspaceClient.tryGetWorkspaceName(
+            resolvedProfile ? { profile: resolvedProfile } : {},
+          );
+        } catch {
+          // Best-effort only: if workspace lookup fails, still show the configured profile.
+          workspaceName = null;
+        }
+
         res.json(
           WorkspaceIndicatorResponseSchema.parse({
             label: workspaceName ?? resolvedProfile ?? null,

@@ -597,6 +597,15 @@ export interface MastraPluginConfig extends BasePluginConfig {
   /** Additional steps between progress checks. Defaults to 5. */
   agentMaxStepsCheckInterval?: z.input<typeof AgentMaxStepsCheckIntervalSchema>;
   /**
+   * Optional customer instructions appended to the AI Decide progress-check
+   * question when {@link MastraPluginConfig.agentMaxStepsCheck} is enabled.
+   *
+   * Provide guidance for interpreting legitimate long-running tool calls as
+   * progress evidence (e.g. async ETL / batch jobs) without weakening the
+   * existing continuation safeguards.
+   */
+  agentMaxStepsCheckCustomInstructions?: string;
+  /**
    * Optional post-turn follow-up questions. `true` selects sources
    * automatically; `"generated"` or `"genie"` pins one source; `false` or
    * omission disables follow-ups.
@@ -919,6 +928,12 @@ export const MastraPluginOptionsSchema = z
       ),
     agentMaxStepsCheck: AgentMaxStepsCheckSchema,
     agentMaxStepsCheckInterval: AgentMaxStepsCheckIntervalSchema,
+    agentMaxStepsCheckCustomInstructions: z
+      .string()
+      .optional()
+      .describe(
+        "Optional customer instructions appended to the AI Decide progress-check question when agentMaxStepsCheck is enabled. Use this to treat legitimate long-running tool calls as progress evidence (async ETL / batch jobs / multi-step operations) without removing the existing continuation safeguards.",
+      ),
     followUpSuggestions: z
       .union([z.boolean(), z.string(), jsonObject])
       .optional()

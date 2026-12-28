@@ -102,4 +102,40 @@ describe("approval summary route", () => {
       else process.env.DATABRICKS_CONFIG_PROFILE = previousProfile;
     }
   });
+
+  it("publishes the configured profile outside development when account lookup is unavailable", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousProfile = process.env.DATABRICKS_CONFIG_PROFILE;
+    process.env.NODE_ENV = "production";
+    process.env.DATABRICKS_CONFIG_PROFILE = "RACETRAC-DEV";
+
+    const fixture = createTestPluginContext();
+    const plugin = await fixture.attach(
+      new MastraPlugin({ telemetry: false, retry: { enabled: false } }),
+    );
+
+    const app = express();
+    const router = express.Router();
+    plugin.injectRoutes(router);
+    app.use("/api/mastra", router);
+
+    const server = app.listen(0, "127.0.0.1");
+    const port = await getListeningPort(server);
+    try {
+      assert.equal(plugin.clientConfig().development, false);
+      const response = await fetch(
+        `http://127.0.0.1:${port}/api/mastra${MASTRA_ROUTES.workspaceIndicator}`,
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { label: "RACETRAC-DEV" });
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+      if (previousProfile === undefined) delete process.env.DATABRICKS_CONFIG_PROFILE;
+      else process.env.DATABRICKS_CONFIG_PROFILE = previousProfile;
+    }
+  });
 });

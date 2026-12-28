@@ -585,9 +585,15 @@ export const AssistantBubble = ({
     Boolean(diagnosticDestination?.url) ||
     (hasText && (isLast || Boolean(onExport) || Boolean(onFeedback))) ||
     Boolean(onExportRawEvents);
+  const showSelectedModelLabel =
+    showSelectedModel &&
+    selectedModelActivity !== undefined &&
+    (selectedModelActivity.route.selection === "smart-router" ||
+      selectedModelActivity.route.selection === "ai-decide");
+
   const showTurnActivity =
     selectedModelActivity !== undefined &&
-    (showSelectedModel || normalizeChatMetrics(metrics).length > 0);
+    (showSelectedModelLabel || normalizeChatMetrics(metrics).length > 0);
   const showFooter =
     !(turnActive ?? (isLast && isActiveChatStatus(status))) &&
     (hasFooterActions || showTurnActivity);
@@ -644,7 +650,7 @@ export const AssistantBubble = ({
       <SelectedModelPill
         activity={selectedModelActivity}
         message={message}
-        showModel={showSelectedModel}
+        showModel={showSelectedModelLabel}
         metrics={metrics}
         active={selectedModelActive}
       >
