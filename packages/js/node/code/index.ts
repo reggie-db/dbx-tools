@@ -17,7 +17,7 @@ export { CodeRoutingModeSchema, CodeConfigSchema, resolveCodeConfig, workspaceAp
 export type { CodeRoutingMode, CodeConfig } from "./src/config.ts";
 export { openCodeRoutingMessages, openCodeSessionRoutingMessages } from "./src/messages.ts";
 export type { OpenCodeStoredMessage } from "./src/messages.ts";
-export { codeModels, selectorModels, codeModel } from "./src/registry.ts";
+export { codeModels, orderedCodeModels, registeredModels, selectorModels, codeModel } from "./src/registry.ts";
 export type { CodeModel } from "./src/registry.ts";
 export { reuseAffinity, routingTurn, selectorObjective } from "./src/routing.ts";
 export type { CodeAffinity } from "./src/routing.ts";

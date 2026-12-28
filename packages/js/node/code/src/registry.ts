@@ -4,7 +4,7 @@
  * @module
  */
 
-import { modelServiceName } from "@dbx-tools/model";
+import { modelFamily, modelFamilyRank, modelServiceName } from "@dbx-tools/model";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type { Model, Provider } from "@opencode/plugin";
 
@@ -71,6 +71,23 @@ export function codeModels(
     };
     return [{ endpoint, info, service }];
   });
+}
+
+/** Order real models by the shared catalog family rank, preserving catalog order within each family. */
+export function orderedCodeModels(models: readonly CodeModel[]): CodeModel[] {
+  return [...models].sort((left, right) => {
+    const leftFamily = modelFamily(left.endpoint.family ?? left.endpoint.name);
+    const rightFamily = modelFamily(right.endpoint.family ?? right.endpoint.name);
+    return modelFamilyRank(leftFamily ?? "") - modelFamilyRank(rightFamily ?? "");
+  });
+}
+
+/** List AI Decide selectors first, followed by catalog-family-ordered models. */
+export function registeredModels(models: readonly CodeModel[]): Model.Info[] {
+  return [
+    ...selectorModels(models),
+    ...orderedCodeModels(models).map(({ info }) => info),
+  ];
 }
 
 /** Add the five virtual AI Decide selectors beside the real models. */

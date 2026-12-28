@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Provider } from "@opencode/plugin";
 
-import { codeModels, selectorModels } from "../src/registry.ts";
+import { codeModels, registeredModels, selectorModels } from "../src/registry.ts";
 import { CODE_PROVIDER_ID, CODE_RESPONSES_DRIVER, CODE_SELECTORS } from "../src/selectors.ts";
 
 describe("OpenCode Databricks registry", () => {
@@ -82,6 +82,28 @@ describe("OpenCode Databricks registry", () => {
         "databricks-gpt-6-1-sol-test",
         "databricks-claude-sonnet-4-7-test",
         "databricks-claude-sonnet-4-8-test",
+      ],
+    );
+  });
+
+  it("lists selectors first, then models in shared catalog family order", () => {
+    const real = codeModels(
+      [
+        endpoint("gpt-5-6-sol", "OpenAI", "system.ai.gpt-5-6-sol"),
+        endpoint("claude-sonnet-4-8", "Anthropic", "system.ai.claude-sonnet-4-8"),
+        endpoint("gpt-5-5", "OpenAI", "system.ai.gpt-5-5"),
+      ],
+      [],
+      "https://workspace.invalid/ai-gateway/mlflow/v1",
+    );
+
+    assert.deepEqual(
+      registeredModels(real).map(({ id }) => id),
+      [
+        ...CODE_SELECTORS.map(({ id }) => id),
+        "databricks-claude-sonnet-4-8-test",
+        "databricks-gpt-5-6-sol-test",
+        "databricks-gpt-5-5-test",
       ],
     );
   });

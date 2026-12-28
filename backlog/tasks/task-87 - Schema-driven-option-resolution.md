@@ -1,9 +1,10 @@
 ---
 id: TASK-87
 title: Schema-driven option resolution
-status: In Progress
+status: In Review
 assignee: []
 created_date: '2026-12-11T22:47:02Z'
+updated_date: '2026-12-12T08:11:06Z'
 labels: []
 dependencies: []
 documentation:

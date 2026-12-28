@@ -11,7 +11,7 @@ import type { Model, Plugin } from "@opencode/plugin";
 
 import { resolveCodeConfig, workspaceApiUrl } from "./config.ts";
 import { openCodeSessionRoutingMessages } from "./messages.ts";
-import { codeModel, codeModels, selectorModels, type CodeModel } from "./registry.ts";
+import { codeModel, codeModels, registeredModels, type CodeModel } from "./registry.ts";
 import { reuseAffinity, routingTurn, selectorObjective, type CodeAffinity } from "./routing.ts";
 import {
   CODE_AUTH_MARKER,
@@ -71,10 +71,7 @@ const codePlugin: Plugin.Plugin = {
             provider.body = undefined;
             provider.headers = undefined;
           });
-          editor.models.set(CODE_PROVIDER_ID, [
-            ...models.map(({ info }) => info),
-            ...selectorModels(models),
-          ]);
+          editor.models.set(CODE_PROVIDER_ID, registeredModels(models));
         }),
       );
       registrations.push(
