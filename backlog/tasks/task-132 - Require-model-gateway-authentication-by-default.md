@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-28T17:46:42Z'
-updated_date: '2026-12-28T18:04:11Z'
+updated_date: '2026-12-28T18:04:29Z'
 labels:
   - model-gateway
   - cli
@@ -32,9 +32,9 @@ The standalone model gateway listens on 0.0.0.0:4000 and admits any local proces
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
