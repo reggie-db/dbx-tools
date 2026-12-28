@@ -5,7 +5,7 @@ status: In Review
 assignee:
   - '@claude'
 created_date: '2026-12-14T18:23:43Z'
-updated_date: '2026-12-23T18:08:04Z'
+updated_date: '2026-12-28T19:12:28Z'
 labels:
   - frontend
   - backend
@@ -62,4 +62,6 @@ Deterministic follow-up coverage added: UI now asserts rendered routed selected-
 Live validation update: observed routed label text was Auto selected GPT-5.6 Luna (high), confirming the expected selected-model disclosure for an AI Decide turn. Direct-model, reasoning-transition, and serving-profile token-label observations remain for complete live validation.
 
 December 23, 2026: 64f5ce861 and bdd081efc merged and shipped in v0.11.79. The assistant-activity (26 passed) and workspace-indicator (5 passed) suites cover criteria 1, 2, 3 and 5. For criteria 4 and 6, verify reasoning transitions, direct-model display and the serving profile label in a live chat on the affected profile. The original checklist is preserved because rewriting it with Backlog 1.57.4 hides the Definition of Done.
+
+Recovered from branch task-105-chat-reasoning-labels (recorded December 14, 2026, before the December 23 review): Merged and verified chat reasoning disclosure and workspace indicator improvements in task-105-chat-reasoning-labels branch. All 299 tests in @dbx-tools/ui-mastra and all 279 tests (272 Bun + 7 Vitest) in @dbx-tools/appkit-mastra pass cleanly.
 <!-- SECTION:NOTES:END -->
