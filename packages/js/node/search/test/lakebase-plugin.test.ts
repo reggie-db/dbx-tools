@@ -168,7 +168,10 @@ describe("Lakebase AI Search in-process deletes", () => {
   it("refuses deletes when writes are disabled", async () => {
     const { instance, deletes } = plugin({ indexes: { docs: {} } });
 
-    await assert.rejects(() => instance.exports().deleteDocuments("docs", ["a"]), /writes are disabled/);
+    await assert.rejects(
+      () => instance.exports().deleteDocuments("docs", ["a"]),
+      /writes are disabled/,
+    );
     assert.deepEqual(deletes, []);
   });
 });
