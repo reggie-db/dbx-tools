@@ -79,6 +79,9 @@ export function gatewayBearerMiddleware(options: GatewayAccessOptions): express.
 /** Start the foreground model gateway and keep its AppKit server active. */
 export async function startModelGateway(options: ModelGatewayOptions = {}): Promise<void> {
   const resolved = resolveModelGatewayOptions(options);
+  if (!resolved.allowLoopback && !resolved.bearerToken) {
+    throw new Error("A model-gateway bearer token is required unless loopback access is allowed.");
+  }
   const profiles = await createModelGatewayProfiles(resolved.profile);
   const gateway = new ModelGateway({
     smartRouter: resolved.smartRouter,

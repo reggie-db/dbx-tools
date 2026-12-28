@@ -136,6 +136,11 @@ Point an OpenAI-compatible client at
 [http://127.0.0.1:4000/v1](http://127.0.0.1:4000/v1). The generated
 command reference includes all gateway and desktop-service options.
 
+Every request needs the gateway bearer token, including requests from the same
+machine. The gateway creates it in `~/.dbx-tools/model-gateway/token` on first
+use. Print it with `dbx model-gateway token` and set it as the client's API key.
+Pass `--allow-loopback` only when local clients cannot send a token.
+
 Requests may omit `model` to select the best available chat endpoint. Clients
 can select a catalog tier per request with the `x-dbx-tools-model-tier`
 header.
@@ -1365,7 +1370,7 @@ dbx model-gateway [options] [command]
 | `--prefer-system-models`                           | Prefer system.ai services over serving endpoints for non-exact model selection. (default: false, env: PREFER_SYSTEM_MODELS)                                                                        |
 | `--no-prefer-system-models`                        | Disable prefer system.ai services over serving endpoints for non-exact model selection.                                                                                                            |
 | `-l, --listen <value>`                             | Model-gateway listener address. (default: tcp://0.0.0.0:4000, env: LISTEN)                                                                                                                         |
-| `-a, --allow-loopback`                             | Allow unauthenticated requests from a direct loopback connection. (default: true, env: MODEL_GATEWAY_ALLOW_LOOPBACK)                                                                               |
+| `-a, --allow-loopback`                             | Allow unauthenticated requests from a direct loopback connection. (default: false, env: MODEL_GATEWAY_ALLOW_LOOPBACK)                                                                              |
 | `--no-allow-loopback`                              | Disable allow unauthenticated requests from a direct loopback connection.                                                                                                                          |
 | `--profile <value>`                                | Ordered Databricks profiles used for model discovery and rate-limit fallback. (env: DATABRICKS_CONFIG_PROFILE)                                                                                     |
 | `--rate-limit-fallback-model <value>`              | Repeat as name:model1,model2 to expose ordered rate-limit fallback chains; names accept provider/name and preserve explicit providers in discovery. (env: MODEL_GATEWAY_RATE_LIMIT_FALLBACK_MODEL) |
@@ -1375,18 +1380,18 @@ dbx model-gateway [options] [command]
 | `-r, --runtime-info`                               | Print runtime implementation metadata. (default: false, env: RUNTIME_INFO)                                                                                                                         |
 | `--no-runtime-info`                                | Disable print runtime implementation metadata.                                                                                                                                                     |
 | `--select-model-from <value>`                      | Select a Smart Router model from a JSON or text file; use - for standard input. (env: SELECT_MODEL_FROM)                                                                                           |
-| `--bearer-token-file <value>`                      | File containing the model-gateway bearer token; created when missing or empty. (env: MODEL_GATEWAY_BEARER_TOKEN_FILE)                                                                              |
+| `--bearer-token-file <value>`                      | File containing the model-gateway bearer token; created when missing or empty. Uses ~/.dbx-tools/model-gateway/token when no token source is set. (env: MODEL_GATEWAY_BEARER_TOKEN_FILE)           |
 
 #### Commands
 
-| Command   | Description                                                 |
-| --------- | ----------------------------------------------------------- |
-| `token`   | Generate or print the configured model-gateway bearer token |
-| `service` | Install and manage the dbx model gateway desktop service    |
+| Command   | Description                                                         |
+| --------- | ------------------------------------------------------------------- |
+| `token`   | Print the model-gateway bearer token, creating its file when needed |
+| `service` | Install and manage the dbx model gateway desktop service            |
 
 ### `dbx model-gateway token`
 
-Generate or print the configured model-gateway bearer token
+Print the model-gateway bearer token, creating its file when needed
 
 ```sh
 dbx model-gateway token

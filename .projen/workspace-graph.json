@@ -86,6 +86,7 @@
         "@dbx-tools/databricks",
         "@dbx-tools/fs",
         "@dbx-tools/genie",
+        "@dbx-tools/mastra-code-mode",
         "@dbx-tools/model",
         "@dbx-tools/model-protocol",
         "@dbx-tools/path",
@@ -512,6 +513,16 @@
       ]
     },
     {
+      "name": "@dbx-tools/mastra-code-mode",
+      "path": "packages/js/node/mastra-code-mode",
+      "dependencies": [
+        "@dbx-tools/shared-core"
+      ],
+      "reverseDependencies": [
+        "@dbx-tools/appkit-mastra"
+      ]
+    },
+    {
       "name": "@dbx-tools/model",
       "path": "packages/js/node/model",
       "dependencies": [
@@ -715,6 +726,7 @@
         "@dbx-tools/genie",
         "@dbx-tools/lakebase",
         "@dbx-tools/lakebox",
+        "@dbx-tools/mastra-code-mode",
         "@dbx-tools/model",
         "@dbx-tools/model-protocol",
         "@dbx-tools/opencode",

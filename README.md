@@ -261,7 +261,8 @@ standard model protocol:
 dbx model-gateway --profile MY-PROFILE --listen tcp://127.0.0.1:4000
 ```
 
-Point the client at `http://127.0.0.1:4000/v1`. Register
+Point the client at `http://127.0.0.1:4000/v1` and use the output of
+`dbx model-gateway token` as its API key. Register
 [@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway) instead
 when the protocol routes belong inside a Databricks App.
 

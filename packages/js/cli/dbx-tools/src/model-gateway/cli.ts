@@ -5,8 +5,9 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { createBearerToken, resolveBearerToken } from "@dbx-tools/auth-fetch";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { type BearerTokenSources, resolveBearerToken } from "@dbx-tools/auth-fetch";
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,
@@ -35,13 +36,15 @@ import { listenClientUrl } from "../_listen-url.ts";
 export interface ModelGatewayCliDependencies {
   start: typeof startModelGateway;
   select?: typeof selectSmartRouterModel;
-  /** Optional bearer-token generator for tests and embedding. */
-  createToken?(): string;
+  /** Optional bearer-token resolver for tests and embedding. */
+  resolveToken?: typeof resolveBearerToken;
   /** Optional bearer-token output boundary for tests and embedding. */
   writeToken?(token: string): void;
   /** Optional service CLI boundary for tests and embedding. */
   readonly service?: CliServiceCliDependencies;
 }
+
+const DEFAULT_BEARER_TOKEN_FILE = join(homedir(), ".dbx-tools", "model-gateway", "token");
 
 type ModelGatewayServiceOptions = z.input<typeof ModelGatewayCliOptionsSchema>;
 
@@ -57,10 +60,17 @@ function serverOptions(options: ModelGatewayCliOptions): ModelGatewayOptions {
   ) as ModelGatewayOptions;
 }
 
+/** Configured token source, or the persistent default token file. */
+function tokenSources(options: ModelGatewayCliOptions): BearerTokenSources {
+  return options.bearerToken || options.bearerTokenFile
+    ? options
+    : { bearerTokenFile: DEFAULT_BEARER_TOKEN_FILE };
+}
+
 const DEFAULT_DEPENDENCIES: ModelGatewayCliDependencies = {
   start: startModelGateway,
   select: selectSmartRouterModel,
-  createToken: createBearerToken,
+  resolveToken: resolveBearerToken,
   writeToken: (token) => process.stdout.write(`${token}\n`),
 };
 
@@ -73,7 +83,7 @@ export function modelGatewayServiceDefinition(
   const { bearerToken: _bearerToken, ...persistedOptions } = serverOptions(resolved);
   const persisted = {
     ...persistedOptions,
-    ...(resolved.bearerTokenFile ? { bearerTokenFile: resolve(resolved.bearerTokenFile) } : {}),
+    bearerTokenFile: resolve(resolved.bearerTokenFile ?? DEFAULT_BEARER_TOKEN_FILE),
   };
   return defineService(import.meta.url, {
     id: "dbx-tools.cli-model-gateway",
@@ -83,13 +93,18 @@ export function modelGatewayServiceDefinition(
       binName: "dbx-model-gateway",
       arguments: serializeArgs(persisted),
     },
-    menu: [
-      {
-        type: "url",
-        label: "Models",
-        url: `${listenClientUrl(resolved.listen)}${MODEL_GATEWAY_ROUTES.models}`,
-      },
-    ],
+    // A browser cannot send the bearer token, so the link needs loopback access.
+    ...(resolved.allowLoopback
+      ? {
+          menu: [
+            {
+              type: "url",
+              label: "Models",
+              url: `${listenClientUrl(resolved.listen)}${MODEL_GATEWAY_ROUTES.models}`,
+            },
+          ],
+        }
+      : {}),
   });
 }
 
@@ -99,6 +114,7 @@ export function buildProgram(
   dependencies: ModelGatewayCliDependencies = DEFAULT_DEPENDENCIES,
 ): Command {
   const version = PACKAGE_VERSION;
+  const resolveToken = dependencies.resolveToken ?? resolveBearerToken;
   const program = addArgs(
     new Command()
       .name(name)
@@ -120,7 +136,7 @@ export function buildProgram(
       process.stdout.write(`${JSON.stringify(selected, null, 2)}\n`);
       return;
     }
-    const bearerToken = await resolveBearerToken(options);
+    const bearerToken = await resolveToken(tokenSources(options));
     await dependencies.start({
       ...serverOptions(options),
       ...(bearerToken ? { bearerToken } : {}),
@@ -128,13 +144,9 @@ export function buildProgram(
   });
   program
     .command("token")
-    .description("Generate or print the configured model-gateway bearer token")
+    .description("Print the model-gateway bearer token, creating its file when needed")
     .action(async () => {
-      const options = modelGatewayOptions(program);
-      const token = await resolveBearerToken(
-        options,
-        dependencies.createToken ?? createBearerToken,
-      );
+      const token = await resolveToken(tokenSources(modelGatewayOptions(program)));
       (dependencies.writeToken ?? DEFAULT_DEPENDENCIES.writeToken!)(token!);
     });
   const serviceCommand = buildServiceCommand(

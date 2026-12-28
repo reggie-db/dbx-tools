@@ -85,6 +85,10 @@ Configure the client with
 [http://127.0.0.1:4000/v1](http://127.0.0.1:4000/v1). For an embedded AppKit
 route, use the app origin plus `/api/model-gateway/v1`.
 
+The standalone gateway requires its bearer token on every request, including
+requests from the same machine. Print it with `dbx model-gateway token` and set
+it as the client's API key.
+
 The gateway supports:
 
 - OpenAI Responses and Chat Completions.
@@ -527,7 +531,14 @@ Point a Codex provider at:
 http://127.0.0.1:4000/v1
 ```
 
-Use `wire_api = "responses"` and `supports_websockets = false`.
+Use `wire_api = "responses"` and `supports_websockets = false`. Codex can read
+the gateway token from its file:
+
+```toml
+[model_providers.Databricks.auth]
+command = "/bin/cat"
+args = ["/Users/me/.dbx-tools/model-gateway/token"]
+```
 
 ## Configure model policy
 

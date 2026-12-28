@@ -82,15 +82,12 @@ export interface BearerTokenSources {
 
 /**
  * Resolve a listener bearer token: a literal token wins, then a token file
- * (created when missing or empty), then `create` when supplied.
+ * (created when missing or empty).
  */
-export async function resolveBearerToken(
-  sources: BearerTokenSources,
-  create?: () => string,
-): Promise<string | undefined> {
+export async function resolveBearerToken(sources: BearerTokenSources): Promise<string | undefined> {
   if (sources.bearerToken) return sources.bearerToken;
   if (sources.bearerTokenFile) return loadOrCreateBearerTokenFile(sources.bearerTokenFile);
-  return create?.();
+  return undefined;
 }
 
 async function tokenFileState(path: string): Promise<TokenFileState> {

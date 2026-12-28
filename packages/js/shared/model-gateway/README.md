@@ -79,7 +79,7 @@ const options = resolveModelGatewayOptions({
   smartRouter: "auto",
   smartRouterTimeoutMs: 10000,
   listen: "0.0.0.0:4400",
-  allowLoopback: true,
+  bearerToken: process.env.GATEWAY_TOKEN,
   modelTier: "advanced",
   preferSystemModels: true,
   bodyLimit: "100mb",
@@ -94,12 +94,12 @@ select the best available chat model. `preferSystemModels` defaults to `false`.
 When enabled, non-exact requests use `system.ai.*` services instead of workspace
 serving endpoints.
 
-The standalone CLI defaults to `tcp://0.0.0.0:4000`. Direct loopback
-connections may omit authentication while `allowLoopback` is enabled. Other
-connections require the bearer token configured through
-`DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN` or
-`DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN_FILE`. Disable loopback bypass with
-`--no-allow-loopback`; startup then fails unless one token source is configured.
+The standalone CLI defaults to `tcp://0.0.0.0:4000` and requires a bearer token
+from every client, including clients on the same machine. Configure the token
+through `DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN` or
+`DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN_FILE`; otherwise the CLI uses
+`~/.dbx-tools/model-gateway/token`. Pass `--allow-loopback` to let direct
+loopback connections omit the token. Other connections still need it.
 
 When a bearer-token file or its parent directory is missing, the CLI creates a
 random token while holding a cross-process file lock. It also replaces an empty

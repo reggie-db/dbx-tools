@@ -289,7 +289,7 @@ const ModelGatewayRuntimeOptionsShape = {
   ),
   allowLoopback: z
     .boolean()
-    .default(true)
+    .default(false)
     .describe("Allow unauthenticated requests from a direct loopback connection.")
     .meta({ env: "MODEL_GATEWAY_ALLOW_LOOPBACK" }),
   profile: ModelGatewayProfilesSchema,
@@ -305,7 +305,7 @@ const ModelGatewayRuntimeOptionsShape = {
     .trim()
     .min(1)
     .optional()
-    .describe("Optional bearer token required by every gateway route.")
+    .describe("Bearer token required by every gateway route.")
     .meta({
       env: "MODEL_GATEWAY_BEARER_TOKEN",
       flag: false,
@@ -313,27 +313,10 @@ const ModelGatewayRuntimeOptionsShape = {
     }),
 };
 
-/** Loopback-disabled gateways need a bearer token or a token file. */
-const bearerRequired = {
-  check: (options: {
-    readonly allowLoopback: boolean;
-    readonly bearerToken?: string;
-    readonly bearerTokenFile?: string;
-  }) =>
-    options.allowLoopback ||
-    options.bearerToken !== undefined ||
-    options.bearerTokenFile !== undefined,
-  params: {
-    message: "A bearer token is required when loopback access is disabled.",
-    path: ["bearerToken"],
-  },
-};
-
 export const ModelGatewayOptionsSchema = ModelSelectionOptionsSchema.safeExtend({
   ...ModelGatewayRuntimeOptionsShape,
   rateLimitFallbackRules: RateLimitFallbackRulesSchema,
 })
-  .refine(bearerRequired.check, bearerRequired.params)
   .strict()
   .describe("Model-gateway server configuration.");
 
@@ -351,7 +334,9 @@ export const ModelGatewayCliOptionsSchema = ModelSelectionOptionsSchema.safeExte
     .trim()
     .min(1)
     .optional()
-    .describe("File containing the model-gateway bearer token; created when missing or empty.")
+    .describe(
+      "File containing the model-gateway bearer token; created when missing or empty. Uses ~/.dbx-tools/model-gateway/token when no token source is set.",
+    )
     .meta({ env: "MODEL_GATEWAY_BEARER_TOKEN_FILE", helpDefault: false }),
 })
   .refine((options) => options.listen.port > 0, {
@@ -362,7 +347,6 @@ export const ModelGatewayCliOptionsSchema = ModelSelectionOptionsSchema.safeExte
     message: "Bearer token and bearer token file are mutually exclusive.",
     path: ["bearerTokenFile"],
   })
-  .refine(bearerRequired.check, bearerRequired.params)
   .describe("Model-gateway command-line configuration.");
 
 export type ModelGatewayOptions = z.input<typeof ModelGatewayOptionsSchema>;

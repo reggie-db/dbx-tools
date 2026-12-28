@@ -100,7 +100,7 @@ describe("model gateway server", () => {
     }
   });
 
-  it("allows direct loopback access without a configured token by default", async () => {
+  it("allows direct loopback access without a configured token when opted in", async () => {
     const plugin = createTestPlugin(server, modelGatewayServerOptions({ listen: 0 }));
     plugin.extend((application) => {
       application.use(gatewayBearerMiddleware({ allowLoopback: true }));
@@ -122,13 +122,6 @@ describe("model gateway server", () => {
         httpServer.close((error) => (error ? reject(error) : resolve()));
       });
     }
-  });
-
-  it("requires a token when loopback access is disabled", () => {
-    assert.throws(
-      () => modelGatewayServerOptions({ allowLoopback: false }),
-      /bearer token is required/i,
-    );
   });
 
   it("requires the configured token from a non-loopback socket peer", () => {

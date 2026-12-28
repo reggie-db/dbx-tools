@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
@@ -11,6 +11,10 @@ import {
   modelGatewayServiceDefinition,
   type ModelGatewayCliDependencies,
 } from "../src/model-gateway/cli.ts";
+import { startModelGateway } from "../src/model-gateway/server.ts";
+
+const DEFAULT_TOKEN_FILE = join(homedir(), ".dbx-tools", "model-gateway", "token");
+const resolveToken = async () => "test-token";
 
 describe("model gateway CLI", () => {
   it("constructs without starting the gateway", () => {
@@ -43,10 +47,11 @@ describe("model gateway CLI", () => {
     assert.equal(started, false);
   });
 
-  it("defines a tray-only service with a models URL item", () => {
+  it("defines a tray-only service with a models URL item for loopback access", () => {
     const definition = modelGatewayServiceDefinition();
 
-    assert.deepEqual(definition.menu, [
+    assert.equal(definition.menu, undefined);
+    assert.deepEqual(modelGatewayServiceDefinition({ allowLoopback: true }).menu, [
       {
         type: "url",
         label: "Models",
@@ -126,7 +131,7 @@ describe("model gateway CLI", () => {
       "--no-prefer-system-models",
       "--listen",
       "tcp://0.0.0.0:4401",
-      "--allow-loopback",
+      "--no-allow-loopback",
       "--profile",
       "SERVICE-PROFILE",
       "--profile",
@@ -134,6 +139,8 @@ describe("model gateway CLI", () => {
       "--no-events",
       "--body-limit",
       "100mb",
+      "--bearer-token-file",
+      DEFAULT_TOKEN_FILE,
     ]);
     assert.equal(definition?.waitForAuth, "true");
     assert.deepEqual(definition?.authCommand?.arguments, [
@@ -144,16 +151,11 @@ describe("model gateway CLI", () => {
       "--profile",
       "FALLBACK-PROFILE",
     ]);
-    assert.deepEqual(definition?.menu, [
-      {
-        type: "url",
-        label: "Models",
-        url: "http://127.0.0.1:4401/v1/models",
-      },
-    ]);
+    assert.equal(definition?.menu, undefined);
 
     const calls: Parameters<ModelGatewayCliDependencies["start"]>[0][] = [];
     await buildProgram("dbx-model-gateway", {
+      resolveToken,
       async start(options) {
         calls.push(options);
       },
@@ -167,7 +169,8 @@ describe("model gateway CLI", () => {
         smartRouterProbeTtlMs: 300000,
         smartRouterRouteTtlSeconds: 21600,
         listen: { scheme: "tcp", host: "0.0.0.0", port: 4401 },
-        allowLoopback: true,
+        allowLoopback: false,
+        bearerToken: "test-token",
         profile: ["SERVICE-PROFILE", "FALLBACK-PROFILE"],
         bodyLimit: "100mb",
         preferSystemModels: false,
@@ -190,6 +193,7 @@ describe("model gateway CLI", () => {
     assert.ok(args.includes("--events"));
     const calls: Parameters<ModelGatewayCliDependencies["start"]>[0][] = [];
     await buildProgram("dbx-model-gateway", {
+      resolveToken,
       async start(options) {
         calls.push(options);
       },
@@ -262,7 +266,9 @@ describe("model gateway CLI", () => {
       profile: "SERVICE-PROFILE",
     });
 
-    assert.doesNotMatch(definition.command?.arguments?.join(" ") ?? "", /secret|bearer/i);
+    const args = definition.command?.arguments ?? [];
+    assert.doesNotMatch(args.join(" "), /secret/);
+    assert.equal(args[args.indexOf("--bearer-token-file") + 1], DEFAULT_TOKEN_FILE);
   });
 
   it("persists an absolute bearer-token file path for services", () => {
@@ -281,6 +287,7 @@ describe("model gateway CLI", () => {
   it("starts the foreground gateway with typed options", async () => {
     const calls: Parameters<ModelGatewayCliDependencies["start"]>[0][] = [];
     await buildProgram("dbx model-gateway", {
+      resolveToken,
       async start(options) {
         calls.push(options);
       },
@@ -298,7 +305,8 @@ describe("model gateway CLI", () => {
         smartRouterProbeTtlMs: 300000,
         smartRouterRouteTtlSeconds: 21600,
         listen: { scheme: "tcp", host: "0.0.0.0", port: 4410 },
-        allowLoopback: true,
+        allowLoopback: false,
+        bearerToken: "test-token",
         profile: ["MODEL-PROFILE", "FALLBACK-PROFILE"],
         bodyLimit: "100mb",
         preferSystemModels: false,
@@ -310,6 +318,7 @@ describe("model gateway CLI", () => {
   it("passes the system-model preference to the foreground gateway", async () => {
     const calls: Parameters<ModelGatewayCliDependencies["start"]>[0][] = [];
     await buildProgram("dbx model-gateway", {
+      resolveToken,
       async start(options) {
         calls.push(options);
       },
@@ -374,6 +383,7 @@ describe("model gateway CLI", () => {
   it("allows public binds and rejects invalid ports", async () => {
     const calls: Parameters<ModelGatewayCliDependencies["start"]>[0][] = [];
     const dependencies: ModelGatewayCliDependencies = {
+      resolveToken,
       async start(options) {
         calls.push(options);
       },
@@ -400,7 +410,7 @@ describe("model gateway CLI", () => {
         async start(options) {
           calls.push(options);
         },
-      }).parseAsync(["--no-allow-loopback", "--bearer-token-file", path], { from: "user" });
+      }).parseAsync(["--bearer-token-file", path], { from: "user" });
 
       const token = (await readFile(path, "utf8")).trim();
       assert.match(token, /^[A-Za-z0-9_-]{43}$/);
@@ -413,28 +423,30 @@ describe("model gateway CLI", () => {
     }
   });
 
-  it("rejects disabled loopback access without a token source", async () => {
-    await assert.rejects(
-      () =>
-        buildProgram("dbx model-gateway", {
-          async start() {
-            throw new Error("should not start");
-          },
-        }).parseAsync(["--no-allow-loopback"], { from: "user" }),
-      /bearer token/i,
-    );
+  it("uses the persistent default token file for the gateway and token command", async () => {
+    const sources: unknown[] = [];
+    const output: string[] = [];
+    const dependencies: ModelGatewayCliDependencies = {
+      async start(options) {
+        output.push(options?.bearerToken ?? "missing");
+      },
+      async resolveToken(source) {
+        sources.push(source);
+        return "saved-token";
+      },
+      writeToken: (token) => output.push(token),
+    };
+    await buildProgram("dbx model-gateway", dependencies).parseAsync([], { from: "user" });
+    await buildProgram("dbx model-gateway", dependencies).parseAsync(["token"], { from: "user" });
+
+    assert.deepEqual(sources, [
+      { bearerTokenFile: DEFAULT_TOKEN_FILE },
+      { bearerTokenFile: DEFAULT_TOKEN_FILE },
+    ]);
+    assert.deepEqual(output, ["saved-token", "saved-token"]);
   });
 
-  it("prints a generated bearer token", async () => {
-    const output: string[] = [];
-    await buildProgram("dbx model-gateway", {
-      async start() {
-        throw new Error("should not start");
-      },
-      createToken: () => "generated-token",
-      writeToken: (token) => output.push(token),
-    }).parseAsync(["token"], { from: "user" });
-
-    assert.deepEqual(output, ["generated-token"]);
+  it("refuses to start without a token unless loopback access is allowed", async () => {
+    await assert.rejects(() => startModelGateway(), /bearer token is required/i);
   });
 });
