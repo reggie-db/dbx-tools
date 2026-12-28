@@ -394,7 +394,7 @@ materialization code.
 Every workspace root exposes a generic development watcher:
 
 ```bash
-bun run dev:watch <command> [args...]
+bun run dev:watch -- <command> [args...]
 ```
 
 It restarts after watched backend writes settle. Command paths
@@ -407,7 +407,7 @@ For a local service that builds browser assets outside the application's Vite
 graph, add its checkout as backend input:
 
 ```bash
-bun run dev:watch --watch-backend ../sidecar bun server/server.ts
+bun run dev:watch --watch-backend ../sidecar -- bun server/server.ts
 ```
 
 Changes there restart the host, including changes to editor/CSS sources that
@@ -445,7 +445,7 @@ export default commandDevService({
 ```
 
 ```bash
-bun run dev:watch --watch-service ./services.ts bun server/server.ts
+bun run dev:watch --watch-service ./services.ts -- bun server/server.ts
 ```
 
 One interrupt stops the backend, then the services. Another interrupt during
@@ -464,7 +464,7 @@ command by itself. For a Bun command that must stop when only its direct parent
 dies, opt into Bun's additional guard in the command argv:
 
 ```bash
-bun run dev:watch bun --no-orphans server/server.ts
+bun run dev:watch -- bun --no-orphans server/server.ts
 ```
 
 `--no-orphans` is a Bun CLI flag, not a watcher option or a requirement for

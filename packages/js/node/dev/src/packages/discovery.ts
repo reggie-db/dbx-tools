@@ -8,12 +8,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
-import {
-  configUtils,
-  readJsonFile,
-  relativePathWithin,
-  writeJsonFile,
-} from "@dbx-tools/core";
+import { configUtils, readJsonFile, relativePathWithin, writeJsonFile } from "@dbx-tools/core";
 import { ignorePatterns, toPathMatcher, type PathMatcher } from "@dbx-tools/path";
 import { toStableKey } from "@dbx-tools/shared-core";
 import { withLock } from "loqkit";
@@ -97,19 +92,11 @@ function normalizedDiscovery(options?: PackageDiscoveryOptionsInput): Normalized
     exclude: sortedUnique(resolved.exclude),
     respectIgnore: resolved.respectIgnore,
     ignores: {
-      dependencies: groupValue(
-        resolved.ignoreDependencies,
-        resolved.defaultIgnores,
-        true,
-      ),
+      dependencies: groupValue(resolved.ignoreDependencies, resolved.defaultIgnores, true),
       build: groupValue(resolved.ignoreBuildOutputs, resolved.defaultIgnores, true),
       system: groupValue(resolved.ignoreSystemData, resolved.defaultIgnores, true),
       hidden: groupValue(resolved.ignoreHiddenPaths, resolved.defaultIgnores, true),
-      temporary: groupValue(
-        resolved.ignoreTemporaryPaths,
-        resolved.defaultIgnores,
-        false,
-      ),
+      temporary: groupValue(resolved.ignoreTemporaryPaths, resolved.defaultIgnores, false),
       tests: groupValue(resolved.ignoreTests, resolved.defaultIgnores, false),
     },
   };
@@ -176,10 +163,7 @@ function inventoriesEqual(
   return true;
 }
 
-function inventorySort(
-  a: PackageManifestInventoryEntry,
-  b: PackageManifestInventoryEntry,
-): number {
+function inventorySort(a: PackageManifestInventoryEntry, b: PackageManifestInventoryEntry): number {
   return a.path.localeCompare(b.path);
 }
 
@@ -191,9 +175,7 @@ function packageSort(a: DiscoveredPackage, b: DiscoveredPackage): number {
   );
 }
 
-function duplicateLocations(
-  packages: readonly DiscoveredPackage[],
-): Record<string, string[]> {
+function duplicateLocations(packages: readonly DiscoveredPackage[]): Record<string, string[]> {
   const locations = new Map<string, string[]>();
   for (const pkg of packages) {
     const current = locations.get(pkg.name) ?? [];
@@ -206,9 +188,7 @@ function duplicateLocations(
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, paths]) => [
         name,
-        sortedUnique(paths).sort(
-          (a, b) => a.length - b.length || a.localeCompare(b),
-        ),
+        sortedUnique(paths).sort((a, b) => a.length - b.length || a.localeCompare(b)),
       ]),
   );
 }
@@ -353,7 +333,9 @@ async function scanSnapshot(
   const { options, settings, settingsHash } = normalized;
   for (const root of settings.roots) {
     const rootStat = await stat(root);
-    if (!rootStat.isDirectory()) throw new Error(`Package discovery root is not a directory: ${root}`);
+    if (!rootStat.isDirectory()) {
+      throw new Error(`Package discovery root is not a directory: ${root}`);
+    }
   }
   const rg = Bun.which("rg");
   if (!rg) throw new Error("Package discovery requires ripgrep (rg) on PATH");
@@ -519,10 +501,7 @@ export async function discoverPackages(
       preLockMtime,
     },
     async () => {
-      const current = await readCachedSnapshot(
-        normalized.cachePath,
-        normalized.settingsHash,
-      );
+      const current = await readCachedSnapshot(normalized.cachePath, normalized.settingsHash);
       const snapshot = await scanSnapshot(normalized, current?.snapshot ?? initial?.snapshot);
       await writeJsonFile(normalized.cachePath, snapshot, {
         atomic: true,
@@ -536,10 +515,7 @@ export async function discoverPackages(
       timeout: normalized.options.lockTimeoutMs,
       predicate: async ({ state }) => {
         if (state === "predicate-before") return true;
-        const current = await readCachedSnapshot(
-          normalized.cachePath,
-          normalized.settingsHash,
-        );
+        const current = await readCachedSnapshot(normalized.cachePath, normalized.settingsHash);
         if (current && current.mtimeMs > preLockMtime) {
           accepted = current.snapshot;
           return false;

@@ -40,8 +40,10 @@ const StringListSchema = z.array(z.string().min(1));
 export const PackageDiscoveryOptionsSchema = z
   .object({
     root: StringListSchema.default([homedir()])
-      .describe("Root directory to scan; repeat to scan multiple roots")
-      .meta({ env: "DEV_PACKAGE_ROOT", merge: "union" }),
+      .describe(
+        "Root directory to scan; repeat to scan multiple roots; defaults to the home directory",
+      )
+      .meta({ env: "DEV_PACKAGE_ROOT", merge: "union", helpDefault: false }),
     include: StringListSchema.default([])
       .describe("Manifest-path glob to include after ignored directories are pruned; repeatable")
       .meta({ env: "DEV_PACKAGE_INCLUDE", merge: "union" }),
@@ -97,8 +99,10 @@ export const PackageDiscoveryOptionsSchema = z
       .string()
       .min(1)
       .default(join(homedir(), ".dbx-tools", "dev", "cache"))
-      .describe("Directory containing settings-keyed package discovery snapshots")
-      .meta({ env: "DEV_PACKAGE_CACHE_DIRECTORY" }),
+      .describe(
+        "Directory containing settings-keyed package discovery snapshots; defaults to ~/.dbx-tools/dev/cache",
+      )
+      .meta({ env: "DEV_PACKAGE_CACHE_DIRECTORY", helpDefault: false }),
     refreshIntervalMs: z.coerce
       .number()
       .int()
@@ -117,30 +121,34 @@ export const PackageDiscoveryOptionsSchema = z
       .min(1)
       .max(1_024)
       .default(PACKAGE_DISCOVERY_JOBS)
-      .describe("Maximum concurrent package manifest reads")
-      .meta({ env: "DEV_PACKAGE_JOBS", short: "j" }),
+      .describe("Maximum concurrent package manifest reads; defaults to min(32, max(4, cores * 4))")
+      .meta({ env: "DEV_PACKAGE_JOBS", short: "j", helpDefault: false }),
     threads: z.coerce
       .number()
       .int()
       .min(1)
       .max(1_024)
       .default(PACKAGE_DISCOVERY_THREADS)
-      .describe("Ripgrep discovery worker threads")
-      .meta({ env: "DEV_PACKAGE_THREADS" }),
+      .describe("Ripgrep discovery worker threads; defaults to min(8, cores)")
+      .meta({ env: "DEV_PACKAGE_THREADS", helpDefault: false }),
     scanTimeoutMs: z.coerce
       .number()
       .int()
       .positive()
       .default(PACKAGE_DISCOVERY_SCAN_TIMEOUT_MS)
-      .describe("Maximum milliseconds for filesystem discovery and manifest reads")
-      .meta({ env: "DEV_PACKAGE_SCAN_TIMEOUT_MS" }),
+      .describe(
+        "Maximum milliseconds for filesystem discovery and manifest reads; defaults to clamp(60s, 30s + 5s * cores, 180s)",
+      )
+      .meta({ env: "DEV_PACKAGE_SCAN_TIMEOUT_MS", helpDefault: false }),
     lockTimeoutMs: z.coerce
       .number()
       .int()
       .positive()
       .default(PACKAGE_DISCOVERY_LOCK_TIMEOUT_MS)
-      .describe("Maximum milliseconds to wait for another package-cache refresh")
-      .meta({ env: "DEV_PACKAGE_LOCK_TIMEOUT_MS" }),
+      .describe(
+        "Maximum milliseconds to wait for another package-cache refresh; defaults to the scan timeout plus 30s",
+      )
+      .meta({ env: "DEV_PACKAGE_LOCK_TIMEOUT_MS", helpDefault: false }),
   })
   .describe("Discover local JavaScript packages with grouped ignores and a coordinated cache");
 
@@ -190,17 +198,13 @@ export const PackageManifestInventoryEntrySchema = z
   .describe("Filesystem identity for one package manifest");
 
 /** Filesystem identity used to avoid rereading unchanged manifests. */
-export type PackageManifestInventoryEntry = z.infer<
-  typeof PackageManifestInventoryEntrySchema
->;
+export type PackageManifestInventoryEntry = z.infer<typeof PackageManifestInventoryEntrySchema>;
 
 /** A skipped package manifest and the reason it was not indexed. */
 export const PackageDiscoveryIssueSchema = z
   .object({
     path: z.string().min(1).describe("Absolute manifest path"),
-    kind: z
-      .enum(["invalid", "unreadable", "unnamed"])
-      .describe("Why the manifest was skipped"),
+    kind: z.enum(["invalid", "unreadable", "unnamed"]).describe("Why the manifest was skipped"),
     message: z.string().min(1).describe("Safe diagnostic without manifest contents"),
   })
   .describe("Package discovery warning");
@@ -211,9 +215,7 @@ export type PackageDiscoveryIssue = z.infer<typeof PackageDiscoveryIssueSchema>;
 /** Versioned package discovery cache snapshot. */
 export const PackageDiscoverySnapshotSchema = z
   .object({
-    version: z
-      .literal(PACKAGE_DISCOVERY_CACHE_VERSION)
-      .describe("Persisted cache format version"),
+    version: z.literal(PACKAGE_DISCOVERY_CACHE_VERSION).describe("Persisted cache format version"),
     profileVersion: z
       .literal(PACKAGE_DISCOVERY_PROFILE_VERSION)
       .describe("Package discovery result-policy version"),

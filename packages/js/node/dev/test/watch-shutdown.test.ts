@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { writeAppFixture } from "./dev-watch-app.ts";
 import { DEV_LOOP_APPLY_FILE } from "../src/watch/dev-loop.ts";
 import { portFree, waitForPortFree } from "../src/watch/ports.ts";
-import { writeAppFixture } from "./dev-watch-app.ts";
 
 const DEV_WATCH = join(import.meta.dirname, "../src/watch/supervisor.ts");
 const CORE = fileURLToPath(import.meta.resolve("@dbx-tools/core"));
@@ -113,7 +113,12 @@ setInterval(() => {}, 1000);`,
   const spawnOptions = {
     cwd: root,
     // Exercise the supervisor's cleanup, not Bun's inherited orphan reaper.
-    env: { ...process.env, DEV_WATCH_SERVICE: "", BUN_FEATURE_FLAG_NO_ORPHANS: "0" },
+    env: {
+      ...process.env,
+      DEV_WATCH_SERVICE: "",
+      BUN_FEATURE_FLAG_NO_ORPHANS: "0",
+      CHOKIDAR_USEPOLLING: "1",
+    },
     stdin: "ignore",
     stdout: "ignore",
     stderr: "ignore",

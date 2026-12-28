@@ -87,7 +87,7 @@ describe("dev-loop Vite plugin", () => {
       appType: "custom",
       plugins: [devLoopPlugin()],
       optimizeDeps: { noDiscovery: true, include: [] },
-      server: { middlewareMode: true, watch: null, hmr: { port: HMR_PORT } },
+      server: { middlewareMode: true, hmr: { port: HMR_PORT } },
     });
     let socket: WebSocket | undefined;
     try {
@@ -117,6 +117,7 @@ describe("dev-loop Vite plugin", () => {
         startedAt: 1,
       };
       writeState(stateDir, pending);
+      vite.watcher.emit("change", join(stateDir, DEV_LOOP_STATE_FILE));
       await until(2);
       assert.deepEqual(received.at(-1), pending, "state change relayed");
 
@@ -125,7 +126,11 @@ describe("dev-loop Vite plugin", () => {
       assert.ok(existsSync(join(stateDir, DEV_LOOP_APPLY_FILE)));
       assert.ok(Number(readFileSync(join(stateDir, DEV_LOOP_APPLY_FILE), "utf8")) > 0);
     } finally {
-      socket?.close();
+      if (socket && socket.readyState !== WebSocket.CLOSED) {
+        const closed = once(socket, "close");
+        socket.close();
+        await closed;
+      }
       await vite.close();
       delete process.env[DEV_LOOP_STATE_DIR_ENV];
       rmSync(stateDir, { recursive: true, force: true });

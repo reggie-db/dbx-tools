@@ -73,6 +73,50 @@ describe("addArgs", () => {
     assert.doesNotMatch(prefixed, /DBX_TOOLS_SERVICE_DATABASE_URL/);
   });
 
+  it("binds multiple prefixed schemas to one command without short-flag collisions", async () => {
+    const link = z.object({
+      root: z.array(z.string()).default([]).describe("Package root"),
+      cache: z.boolean().default(true).describe("Use package cache"),
+    });
+    const watch = z.object({
+      include: z.array(z.string()).default([]).describe("Watch include"),
+      pause: z.boolean().default(false).describe("Pause restarts"),
+    });
+    const command = addArgs(
+      addArgs(new Command("demo"), link, { ...isolated, flagPrefix: "link" }),
+      watch,
+      { ...isolated, flagPrefix: "watch" },
+    );
+    const help = command.helpInformation();
+    assert.match(help, /--link-root <value>/);
+    assert.match(help, /--no-link-cache/);
+    assert.match(help, /--watch-include <value>/);
+    assert.match(help, /--no-watch-pause/);
+    assert.doesNotMatch(help, /-[rcip], --(?:link|watch)-/);
+
+    await command.parseAsync(
+      [
+        "--link-root",
+        "one",
+        "--link-root",
+        "two",
+        "--no-link-cache",
+        "--watch-include",
+        "packages",
+        "--watch-pause",
+      ],
+      { from: "user" },
+    );
+    assert.deepEqual(parseArgs(command, link), {
+      root: ["one", "two"],
+      cache: false,
+    });
+    assert.deepEqual(parseArgs(command, watch), {
+      include: ["packages"],
+      pause: true,
+    });
+  });
+
   it("renders layered dotenv values as help defaults", () => {
     const cwd = mkdtempSync(join(tmpdir(), "cli-args-"));
     const previousPort = process.env.PORT;
@@ -314,6 +358,19 @@ describe("serializeArgs", () => {
         "--tags",
         "two",
       ],
+    );
+  });
+
+  it("serializes values with a long-flag prefix", () => {
+    assert.deepEqual(
+      serializeArgs(
+        {
+          cache: false,
+          root: ["one", "two"],
+        },
+        { flagPrefix: "link" },
+      ),
+      ["--no-link-cache", "--link-root", "one", "--link-root", "two"],
     );
   });
 });

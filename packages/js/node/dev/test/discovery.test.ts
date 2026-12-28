@@ -12,12 +12,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import {
-  discoverPackages,
-  packageDiscoveryCachePath,
-} from "../src/packages/discovery.ts";
+import { discoverPackages, packageDiscoveryCachePath } from "../src/packages/discovery.ts";
 import { PACKAGE_DISCOVERY_REFRESH_INTERVAL_MS } from "../src/packages/options.ts";
 
 const temporary: string[] = [];
@@ -148,7 +145,10 @@ describe("package discovery", () => {
         (a, b) => a.length - b.length || a.localeCompare(b),
       ),
     );
-    assert.equal(snapshot.packages.some((pkg) => pkg.name === "@fixture/linked"), false);
+    assert.equal(
+      snapshot.packages.some((pkg) => pkg.name === "@fixture/linked"),
+      false,
+    );
   });
 
   it("reports malformed and unnamed manifests while retaining exact export targets", async () => {
@@ -186,7 +186,7 @@ describe("package discovery", () => {
         },
       ],
     );
-    assert.deepEqual(snapshot.packages[0]?.unsupportedExports, ["./wild/*"]);
+    assert.deepEqual(snapshot.packages[0]?.unsupportedExports, ["@fixture/valid/wild/*"]);
   });
 });
 
@@ -272,5 +272,63 @@ describe("package discovery cache", () => {
 
     await assert.rejects(discoverPackages({ ...options, forceRefresh: true }));
     assert.equal(readFileSync(cachePath, "utf8"), before);
+  });
+
+  it("coalesces concurrent process refreshes with check-lock-check", async () => {
+    const root = temp("dev-package-lock-root-");
+    const cacheDirectory = temp("dev-package-lock-cache-");
+    const bin = temp("dev-package-lock-bin-");
+    const count = join(bin, "count");
+    const realRg = Bun.which("rg");
+    assert.ok(realRg, "ripgrep is available");
+    manifest(root, "package", { name: "locked" });
+    const wrapper = join(bin, "rg");
+    writeFileSync(
+      wrapper,
+      [
+        "#!/bin/sh",
+        'printf x >> "$DBX_TOOLS_TEST_RG_COUNT"',
+        `exec ${JSON.stringify(realRg)} "$@"`,
+        "",
+      ].join("\n"),
+    );
+    chmodSync(wrapper, 0o755);
+    const runner = join(root, "discover.ts");
+    writeFileSync(
+      runner,
+      [
+        `import { discoverPackages } from ${JSON.stringify(
+          resolve(import.meta.dirname, "../src/packages/discovery.ts"),
+        )};`,
+        "await discoverPackages(JSON.parse(process.argv[2]!));",
+        "",
+      ].join("\n"),
+    );
+    const options = JSON.stringify({ root: [root], cacheDirectory });
+    const env = {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      DBX_TOOLS_TEST_RG_COUNT: count,
+    };
+    const children = [0, 1].map(() =>
+      Bun.spawn([process.execPath, runner, options], {
+        cwd: root,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      }),
+    );
+    const results = await Promise.all(
+      children.map(async (child) => ({
+        exitCode: await child.exited,
+        stderr: await new Response(child.stderr).text(),
+      })),
+    );
+    assert.deepEqual(
+      results.map(({ exitCode }) => exitCode),
+      [0, 0],
+      results.map(({ stderr }) => stderr).join("\n"),
+    );
+    assert.equal(readFileSync(count, "utf8"), "x");
   });
 });

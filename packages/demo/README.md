@@ -55,9 +55,9 @@ bun run demo
 ```
 
 The watcher monitors the application and its workspace dependencies. Press
-`r` to restart immediately. For client-only changes, use `bun run demo -- -d`
-so Vite can update the browser without restarting Graphiti, the model gateway,
-or the authenticated tunnel.
+`r` to restart immediately. Use `bun run demo -- --watch-pause` when client
+changes should remain live while backend changes are held for an explicit
+Apply or `r`.
 
 Local development sets `NODE_ENV=development`, which lets AppKit supply a
 development user when the Databricks Apps front door is absent. For a deployed

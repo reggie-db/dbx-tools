@@ -23,8 +23,4 @@ describe("demo server watch", () => {
       "**/*.md",
     ]);
   });
-
-  it("forwards --watch-disable into dev:watch", () => {
-    assert.deepEqual(demoWatchArgs(["-d"]).slice(0, 2), ["-d", "bun"]);
-  });
 });

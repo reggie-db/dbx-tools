@@ -43,7 +43,16 @@ export function workspacePackages(root: string): WorkspacePackage[] {
   for (const manifestPath of findFilesSync("**/package.json", {
     cwd: root,
     absolute: true,
-    ignoreOptions: { test: false, temp: false, lock: false },
+    ignoreOptions: {
+      defaults: false,
+      dependencies: true,
+      build: true,
+      system: true,
+      dot: true,
+      temp: false,
+      test: false,
+      lock: false,
+    },
   })) {
     if (!existsSync(manifestPath)) continue;
     const manifest = readManifest(manifestPath);
@@ -55,8 +64,7 @@ export function workspacePackages(root: string): WorkspacePackage[] {
     });
   }
   return packages.sort(
-    (left, right) =>
-      right.dir.length - left.dir.length || left.dir.localeCompare(right.dir),
+    (left, right) => right.dir.length - left.dir.length || left.dir.localeCompare(right.dir),
   );
 }
 
@@ -76,9 +84,7 @@ export function workspaceDependencyDirectories(
   packages: readonly WorkspacePackage[],
 ): string[] {
   const byName = new Map(
-    packages.flatMap((pkg) =>
-      pkg.name && pkg.manifest ? [[pkg.name, pkg] as const] : [],
-    ),
+    packages.flatMap((pkg) => (pkg.name && pkg.manifest ? [[pkg.name, pkg] as const] : [])),
   );
   const directories = new Set<string>();
   const visit = (name: string): void => {

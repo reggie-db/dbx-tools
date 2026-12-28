@@ -291,7 +291,8 @@ dbx [command]
 
 | Command                          | Description                                                                        |
 | -------------------------------- | ---------------------------------------------------------------------------------- |
-| `dev [projenArgs...]`            | Bootstrap or repair a dbx-tools workspace, then forward to projen                  |
+| `projen [projenArgs...]`         | Bootstrap or repair a dbx-tools workspace, then forward to projen                  |
+| `dev [options] [command...]`     | Discover local packages, link a backend Bun command, and supervise changes         |
 | `appkit`                         | AppKit helpers: resolve the environment an AppKit app would start with.            |
 | `auth [options]`                 | Authenticate to Databricks with user or machine OAuth                              |
 | `auth-proxy [options]`           | Run a local proxy that adds Databricks credentials to upstream requests            |
@@ -302,12 +303,12 @@ dbx [command]
 | `genie [options] [genieArgs...]` | Run Genie Code through an authenticated local Databricks model gateway             |
 | `graphiti [options]`             | Run Graphiti or manage its current-user desktop service                            |
 
-### `dbx dev`
+### `dbx projen`
 
 Bootstrap or repair a dbx-tools workspace, then forward to projen
 
 ```sh
-dbx dev [projenArgs...]
+dbx projen [projenArgs...]
 ```
 
 #### Arguments
@@ -315,6 +316,115 @@ dbx dev [projenArgs...]
 | Argument     | Description                                 |
 | ------------ | ------------------------------------------- |
 | `projenArgs` | Projen task and arguments, for example sync |
+
+### `dbx dev`
+
+Discover local packages, link a backend Bun command, and supervise changes
+
+```sh
+dbx dev [options] [packages] -- <actual command...>
+```
+
+#### Arguments
+
+| Argument  | Description                                      |
+| --------- | ------------------------------------------------ |
+| `command` | actual command and arguments, specified after -- |
+
+#### Options
+
+| Option                               | Description                                                                                                                                                                                  |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--link`                             | Preload exact local package mappings into the backend Bun command (default: false, env: DEV_LINK)                                                                                            |
+| `--no-link`                          | Disable preload exact local package mappings into the backend bun command                                                                                                                    |
+| `--watch`                            | Restart the command after relevant workspace changes (default: false, env: DEV_WATCH)                                                                                                        |
+| `--no-watch`                         | Disable restart the command after relevant workspace changes                                                                                                                                 |
+| `--link-root <value>`                | Root directory to scan; repeat to scan multiple roots; defaults to the home directory (env: DEV_PACKAGE_ROOT)                                                                                |
+| `--link-include <value>`             | Manifest-path glob to include after ignored directories are pruned; repeatable (default: [], env: DEV_PACKAGE_INCLUDE)                                                                       |
+| `--link-exclude <value>`             | Additional manifest-path or directory glob to exclude; repeatable (default: [], env: DEV_PACKAGE_EXCLUDE)                                                                                    |
+| `--link-default-ignores`             | Enable the default package discovery ignore profile (default: true, env: DEV_PACKAGE_DEFAULT_IGNORES)                                                                                        |
+| `--no-link-default-ignores`          | Disable enable the default package discovery ignore profile                                                                                                                                  |
+| `--link-ignore-dependencies`         | Ignore dependency directories such as node_modules and virtual environments (env: DEV_PACKAGE_IGNORE_DEPENDENCIES)                                                                           |
+| `--no-link-ignore-dependencies`      | Disable ignore dependency directories such as node_modules and virtual environments                                                                                                          |
+| `--link-ignore-build-outputs`        | Ignore generated outputs, caches, coverage, and build directories (env: DEV_PACKAGE_IGNORE_BUILD_OUTPUTS)                                                                                    |
+| `--no-link-ignore-build-outputs`     | Disable ignore generated outputs, caches, coverage, and build directories                                                                                                                    |
+| `--link-ignore-system-data`          | Ignore operating-system metadata and application-data directories (env: DEV_PACKAGE_IGNORE_SYSTEM_DATA)                                                                                      |
+| `--no-link-ignore-system-data`       | Disable ignore operating-system metadata and application-data directories                                                                                                                    |
+| `--link-ignore-hidden-paths`         | Ignore dot-prefixed files and directories (env: DEV_PACKAGE_IGNORE_HIDDEN_PATHS)                                                                                                             |
+| `--no-link-ignore-hidden-paths`      | Disable ignore dot-prefixed files and directories                                                                                                                                            |
+| `--link-ignore-temporary-paths`      | Ignore temporary and scratch directories (env: DEV_PACKAGE_IGNORE_TEMPORARY_PATHS)                                                                                                           |
+| `--no-link-ignore-temporary-paths`   | Disable ignore temporary and scratch directories                                                                                                                                             |
+| `--link-ignore-tests`                | Ignore test directories and test-named files (env: DEV_PACKAGE_IGNORE_TESTS)                                                                                                                 |
+| `--no-link-ignore-tests`             | Disable ignore test directories and test-named files                                                                                                                                         |
+| `--link-respect-ignore`              | Honor .gitignore, .ignore, and .rgignore files during discovery (default: false, env: DEV_PACKAGE_RESPECT_IGNORE)                                                                            |
+| `--no-link-respect-ignore`           | Disable honor .gitignore, .ignore, and .rgignore files during discovery                                                                                                                      |
+| `--link-cache`                       | Read and update the persistent package discovery cache (default: true, env: DEV_PACKAGE_CACHE)                                                                                               |
+| `--no-link-cache`                    | Disable read and update the persistent package discovery cache                                                                                                                               |
+| `--link-cache-directory <value>`     | Directory containing settings-keyed package discovery snapshots; defaults to ~/.dbx-tools/dev/cache (env: DEV_PACKAGE_CACHE_DIRECTORY)                                                       |
+| `--link-refresh-interval-ms <value>` | Milliseconds a checked cache snapshot remains fresh (default: 10000, env: DEV_PACKAGE_REFRESH_INTERVAL_MS)                                                                                   |
+| `--link-force-refresh`               | Refresh even when the current cache snapshot is fresh (default: false, env: DEV_PACKAGE_FORCE_REFRESH)                                                                                       |
+| `--no-link-force-refresh`            | Disable refresh even when the current cache snapshot is fresh                                                                                                                                |
+| `--link-jobs <value>`                | Maximum concurrent package manifest reads; defaults to min(32, max(4, cores * 4)) (env: DEV_PACKAGE_JOBS)                                                                                    |
+| `--link-threads <value>`             | Ripgrep discovery worker threads; defaults to min(8, cores) (env: DEV_PACKAGE_THREADS)                                                                                                       |
+| `--link-scan-timeout-ms <value>`     | Maximum milliseconds for filesystem discovery and manifest reads; defaults to clamp(60s, 30s + 5s * cores, 180s) (env: DEV_PACKAGE_SCAN_TIMEOUT_MS)                                          |
+| `--link-lock-timeout-ms <value>`     | Maximum milliseconds to wait for another package-cache refresh; defaults to the scan timeout plus 30s (env: DEV_PACKAGE_LOCK_TIMEOUT_MS)                                                     |
+| `--link-duplicate-policy <value>`    | How to handle duplicate local package names (choices: "warn", "error", default: "warn", env: DEV_LINK_DUPLICATE_POLICY)                                                                      |
+| `--watch-debounce-ms <value>`        | Quiet period before restarting the command (default: 300, env: DEV_WATCH_DEBOUNCE_MS)                                                                                                        |
+| `--watch-restart-key <value>`        | Interactive immediate-restart key (default: "r", env: DEV_WATCH_RESTART_KEY)                                                                                                                 |
+| `--watch-pause`                      | Start with backend restarts held; UI updates stay live and pending changes are listed (default: false, env: DEV_WATCH_PAUSE)                                                                 |
+| `--no-watch-pause`                   | Disable start with backend restarts held; ui updates stay live and pending changes are listed                                                                                                |
+| `--watch-include <value>`            | Glob patterns to watch; replaces the default workspace-package directories (default: [], env: DEV_WATCH_INCLUDE)                                                                             |
+| `--watch-exclude <value>`            | Glob patterns to ignore after the include set is chosen (default: [], env: DEV_WATCH_EXCLUDE)                                                                                                |
+| `--watch-backend <value>`            | Additional directories to watch as backend input, including editor assets built by sidecars; appends to normal watch paths and still honors exclusions (default: [], env: DEV_WATCH_BACKEND) |
+| `--watch-service <value>`            | Persistent service modules (`<module>[#export]`) started once and kept across backend restarts (default: [], env: DEV_WATCH_SERVICE)                                                         |
+
+#### Commands
+
+| Command              | Description                                |
+| -------------------- | ------------------------------------------ |
+| `packages [options]` | Inspect or refresh the local package index |
+
+### `dbx dev packages`
+
+Inspect or refresh the local package index
+
+```sh
+dbx dev packages [options]
+```
+
+#### Options
+
+| Option                          | Description                                                                                                                                         |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--root <value>`                | Root directory to scan; repeat to scan multiple roots; defaults to the home directory (env: DEV_PACKAGE_ROOT)                                       |
+| `--include <value>`             | Manifest-path glob to include after ignored directories are pruned; repeatable (default: [], env: DEV_PACKAGE_INCLUDE)                              |
+| `-e, --exclude <value>`         | Additional manifest-path or directory glob to exclude; repeatable (default: [], env: DEV_PACKAGE_EXCLUDE)                                           |
+| `-d, --default-ignores`         | Enable the default package discovery ignore profile (default: true, env: DEV_PACKAGE_DEFAULT_IGNORES)                                               |
+| `--no-default-ignores`          | Disable enable the default package discovery ignore profile                                                                                         |
+| `--ignore-dependencies`         | Ignore dependency directories such as node_modules and virtual environments (env: DEV_PACKAGE_IGNORE_DEPENDENCIES)                                  |
+| `--no-ignore-dependencies`      | Disable ignore dependency directories such as node_modules and virtual environments                                                                 |
+| `--ignore-build-outputs`        | Ignore generated outputs, caches, coverage, and build directories (env: DEV_PACKAGE_IGNORE_BUILD_OUTPUTS)                                           |
+| `--no-ignore-build-outputs`     | Disable ignore generated outputs, caches, coverage, and build directories                                                                           |
+| `--ignore-system-data`          | Ignore operating-system metadata and application-data directories (env: DEV_PACKAGE_IGNORE_SYSTEM_DATA)                                             |
+| `--no-ignore-system-data`       | Disable ignore operating-system metadata and application-data directories                                                                           |
+| `--ignore-hidden-paths`         | Ignore dot-prefixed files and directories (env: DEV_PACKAGE_IGNORE_HIDDEN_PATHS)                                                                    |
+| `--no-ignore-hidden-paths`      | Disable ignore dot-prefixed files and directories                                                                                                   |
+| `--ignore-temporary-paths`      | Ignore temporary and scratch directories (env: DEV_PACKAGE_IGNORE_TEMPORARY_PATHS)                                                                  |
+| `--no-ignore-temporary-paths`   | Disable ignore temporary and scratch directories                                                                                                    |
+| `--ignore-tests`                | Ignore test directories and test-named files (env: DEV_PACKAGE_IGNORE_TESTS)                                                                        |
+| `--no-ignore-tests`             | Disable ignore test directories and test-named files                                                                                                |
+| `--respect-ignore`              | Honor .gitignore, .ignore, and .rgignore files during discovery (default: false, env: DEV_PACKAGE_RESPECT_IGNORE)                                   |
+| `--no-respect-ignore`           | Disable honor .gitignore, .ignore, and .rgignore files during discovery                                                                             |
+| `--cache`                       | Read and update the persistent package discovery cache (default: true, env: DEV_PACKAGE_CACHE)                                                      |
+| `--no-cache`                    | Disable read and update the persistent package discovery cache                                                                                      |
+| `--cache-directory <value>`     | Directory containing settings-keyed package discovery snapshots; defaults to ~/.dbx-tools/dev/cache (env: DEV_PACKAGE_CACHE_DIRECTORY)              |
+| `--refresh-interval-ms <value>` | Milliseconds a checked cache snapshot remains fresh (default: 10000, env: DEV_PACKAGE_REFRESH_INTERVAL_MS)                                          |
+| `-f, --force-refresh`           | Refresh even when the current cache snapshot is fresh (default: false, env: DEV_PACKAGE_FORCE_REFRESH)                                              |
+| `--no-force-refresh`            | Disable refresh even when the current cache snapshot is fresh                                                                                       |
+| `-j, --jobs <value>`            | Maximum concurrent package manifest reads; defaults to min(32, max(4, cores * 4)) (env: DEV_PACKAGE_JOBS)                                           |
+| `-t, --threads <value>`         | Ripgrep discovery worker threads; defaults to min(8, cores) (env: DEV_PACKAGE_THREADS)                                                              |
+| `-s, --scan-timeout-ms <value>` | Maximum milliseconds for filesystem discovery and manifest reads; defaults to clamp(60s, 30s + 5s * cores, 180s) (env: DEV_PACKAGE_SCAN_TIMEOUT_MS) |
+| `-l, --lock-timeout-ms <value>` | Maximum milliseconds to wait for another package-cache refresh; defaults to the scan timeout plus 30s (env: DEV_PACKAGE_LOCK_TIMEOUT_MS)            |
 
 ### `dbx appkit`
 

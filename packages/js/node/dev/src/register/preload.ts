@@ -5,10 +5,7 @@
  */
 
 import { configUtils } from "@dbx-tools/core";
-import {
-  DEV_LINK_OPTIONS_ENV,
-  DevLinkOptionsSchema,
-} from "../link/options.ts";
+import { DEV_LINK_OPTIONS_ENV, DevLinkPreloadOptionsSchema } from "../link/options.ts";
 import { registerLocalPackages } from "../link/register.ts";
 
 function explicitOptions(): unknown {
@@ -23,8 +20,8 @@ function explicitOptions(): unknown {
 
 const supplied = explicitOptions();
 const options = configUtils.resolveOpts(
-  DevLinkOptionsSchema,
-  supplied === undefined ? undefined : DevLinkOptionsSchema.parse(supplied),
+  DevLinkPreloadOptionsSchema,
+  supplied === undefined ? undefined : DevLinkPreloadOptionsSchema.parse(supplied),
 );
 
 /**
@@ -32,6 +29,6 @@ const options = configUtils.resolveOpts(
  * linking is gated off.
  */
 export const registration =
-  process.env.NODE_ENV === "development" && options.devLink
+  process.env.NODE_ENV === "development" && options.link
     ? await registerLocalPackages(options)
     : undefined;

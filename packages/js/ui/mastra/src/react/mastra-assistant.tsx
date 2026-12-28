@@ -528,42 +528,45 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
           {...chatView}
           renderHeader={
             header
-              ? (navigation) => (
-                  <div
-                    style={toolbarHeight === undefined ? undefined : { minHeight: toolbarHeight }}
-                    className={cn(
-                      "flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-2",
-                      headerClassName,
-                    )}
-                  >
-                    {navigation ??
-                      (icon === false ? null : (
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-                          {icon ?? <BotIcon className="size-4" />}
-                        </span>
-                      ))}
-                    <div className="min-w-0 flex-1">
-                      <div
-                        data-slot="aui_assistant-title"
-                        className="truncate text-sm font-semibold"
-                      >
-                        {title}
-                      </div>
-                      {description ? (
+              ? (navigation, layout) => {
+                  if (isPage && !layout.isNarrow) return null;
+                  return (
+                    <div
+                      style={toolbarHeight === undefined ? undefined : { minHeight: toolbarHeight }}
+                      className={cn(
+                        "flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-2",
+                        headerClassName,
+                      )}
+                    >
+                      {navigation ??
+                        (icon === false ? null : (
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+                            {icon ?? <BotIcon className="size-4" />}
+                          </span>
+                        ))}
+                      <div className="min-w-0 flex-1">
                         <div
-                          data-slot="aui_assistant-caption"
-                          className="truncate text-xs text-muted-foreground"
+                          data-slot="aui_assistant-title"
+                          className="truncate text-sm font-semibold"
                         >
-                          {description}
+                          {title}
                         </div>
-                      ) : null}
+                        {description ? (
+                          <div
+                            data-slot="aui_assistant-caption"
+                            className="truncate text-xs text-muted-foreground"
+                          >
+                            {description}
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">{headerActions}</div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">{headerActions}</div>
-                  </div>
-                )
+                  );
+                }
               : undefined
           }
-          showThreadBarActions={!header}
+          showThreadBarActions={!header || isPage}
           threadBarActions={!header ? closeAction : undefined}
           threadNewIcon={newConversationIcon}
           threadHistoryIcon={historyIcon}

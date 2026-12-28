@@ -113,7 +113,9 @@ export function resolvePackageExports(
   }
 
   exports.sort((a, b) =>
-    a.specifier === b.specifier ? a.target.localeCompare(b.target) : a.specifier.localeCompare(b.specifier),
+    a.specifier === b.specifier
+      ? a.target.localeCompare(b.target)
+      : a.specifier.localeCompare(b.specifier),
   );
   unsupported.sort();
   return { exports, unsupported };

@@ -4,7 +4,7 @@
 
 export * as options from "./src/link/options.ts";
 export * as register from "./src/link/register.ts";
-export { DEV_LINK_OPTIONS_ENV, DevLinkOptionsSchema } from "./src/link/options.ts";
-export type { DevLinkOptionsInput, DevLinkOptions } from "./src/link/options.ts";
+export { DEV_LINK_OPTIONS_ENV, DevLinkOptionsSchema, DevLinkPreloadOptionsSchema } from "./src/link/options.ts";
+export type { DevLinkOptionsInput, DevLinkOptions, DevLinkPreloadOptionsInput, DevLinkPreloadOptions } from "./src/link/options.ts";
 export { registerLocalPackages } from "./src/link/register.ts";
 export type { LocalPackageMapping, LocalPackageRegistration } from "./src/link/register.ts";

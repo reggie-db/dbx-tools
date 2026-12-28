@@ -3,4 +3,4 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as cli from "./src/dev/cli.ts";
-export { buildProgram } from "./src/dev/cli.ts";
+export * from "./src/dev/cli.ts";

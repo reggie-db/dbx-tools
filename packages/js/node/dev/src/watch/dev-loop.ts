@@ -9,8 +9,10 @@
  * browser apply requests in {@link DEV_LOOP_APPLY_FILE}, which the watcher
  * treats like the terminal restart key.
  *
- * This module is dependency-free so the browser status client can import it.
+ * The browser status client imports this schema-owned contract through Vite.
  */
+
+import { z } from "zod";
 
 /** Exact process-environment key naming the watcher state directory. */
 export const DEV_LOOP_STATE_DIR_ENV = "DBX_TOOLS_DEV_LOOP_STATE_DIR";
@@ -32,38 +34,42 @@ export const DEV_LOOP_APPLY_ROUTE = "/__dbx-tools/dev-loop/apply";
 
 /** Watcher phases visible to the browser. */
 export const DEV_LOOP_PHASES = ["running", "restarting", "exited"] as const;
-/** One watcher phase. */
-export type DevLoopPhase = (typeof DEV_LOOP_PHASES)[number];
 
-/** Watcher state relayed to the browser. */
-export interface DevLoopState {
-  /** Current backend supervision phase. */
-  readonly phase: DevLoopPhase;
-  /** Whether backend restarts are held until explicitly applied. */
-  readonly paused: boolean;
-  /** Repository-relative backend files changed since the current backend started. */
-  readonly pending: readonly string[];
-  /** Epoch milliseconds when the current backend process was started. */
-  readonly startedAt: number;
-}
+/** Watcher phase visible to the browser. */
+export const DevLoopPhaseSchema = z
+  .enum(DEV_LOOP_PHASES)
+  .describe("Current development watcher supervision phase");
+
+/** Watcher phase visible to the browser. */
+export type DevLoopPhase = z.infer<typeof DevLoopPhaseSchema>;
+
+/** Watcher state persisted on disk and relayed to the browser. */
+export const DevLoopStateSchema = z
+  .object({
+    phase: DevLoopPhaseSchema.describe("Current backend supervision phase"),
+    paused: z.boolean().describe("Whether backend restarts are held until explicitly applied"),
+    pending: z
+      .array(z.string())
+      .describe("Repository-relative backend files changed since the backend started"),
+    startedAt: z
+      .number()
+      .nonnegative()
+      .describe("Epoch milliseconds when the current backend process started"),
+  })
+  .describe("Development watcher state persisted for the Vite status client");
+
+/** Watcher state persisted on disk and relayed to the browser. */
+export type DevLoopState = z.infer<typeof DevLoopStateSchema>;
 
 /**
  * Parse serialized watcher state, returning `undefined` for anything that is not
  * a complete {@link DevLoopState} (for example a partially written file).
  */
 export function parseDevLoopState(text: string): DevLoopState | undefined {
-  let value: unknown;
   try {
-    value = JSON.parse(text);
+    const parsed = DevLoopStateSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;
   }
-  if (typeof value !== "object" || value === null) return undefined;
-  const { phase, paused, pending, startedAt } = value as Record<string, unknown>;
-  if (!DEV_LOOP_PHASES.includes(phase as DevLoopPhase)) return undefined;
-  if (typeof paused !== "boolean" || typeof startedAt !== "number") return undefined;
-  if (!Array.isArray(pending) || !pending.every((item) => typeof item === "string")) {
-    return undefined;
-  }
-  return { phase: phase as DevLoopPhase, paused, pending, startedAt };
 }

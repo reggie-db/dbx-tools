@@ -14,7 +14,7 @@
  * @module
  */
 
-import { watch, writeFileSync, readFileSync, type FSWatcher } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
@@ -37,7 +37,7 @@ const CLIENT_FILE = fileURLToPath(new URL("./_client.ts", import.meta.url));
 export function devLoopPlugin(): Plugin {
   const stateDir = process.env[DEV_LOOP_STATE_DIR_ENV];
   const hmrPort = Number(process.env[DEV_LOOP_HMR_PORT_ENV]) || undefined;
-  let watcher: FSWatcher | undefined;
+  let stopWatching: (() => void) | undefined;
 
   const readState = (): DevLoopState | undefined => {
     if (!stateDir) return undefined;
@@ -70,19 +70,31 @@ export function devLoopPlugin(): Plugin {
     },
     configureServer(server) {
       if (!stateDir) return;
+      const stateFile = join(stateDir, DEV_LOOP_STATE_FILE);
+      const watchedStateFile = join(realpathSync.native(stateDir), DEV_LOOP_STATE_FILE);
       let state = readState();
       const broadcast = (): void => {
         if (state) server.ws.send({ type: "custom", event: DEV_LOOP_EVENT, data: state });
       };
-      watcher = watch(stateDir, (_event, filename) => {
-        if (filename !== DEV_LOOP_STATE_FILE) return;
+      const onChange = (path: string): void => {
+        let changedPath: string;
+        try {
+          changedPath = realpathSync.native(path);
+        } catch {
+          return;
+        }
+        if (changedPath !== watchedStateFile) return;
         const next = readState();
         if (!next) return;
         state = next;
         broadcast();
-      });
-      // The watch handle must never keep a stopping backend alive.
-      watcher.unref();
+      };
+      server.watcher.add(stateFile);
+      server.watcher.on("change", onChange);
+      stopWatching = () => {
+        server.watcher.off("change", onChange);
+        void server.watcher.unwatch(stateFile);
+      };
       server.ws.on("connection", broadcast);
       // The status client loads after the socket connects, so it asks explicitly.
       server.ws.on(DEV_LOOP_REQUEST_EVENT, (_data, client) => {
@@ -100,8 +112,8 @@ export function devLoopPlugin(): Plugin {
       });
     },
     buildEnd() {
-      watcher?.close();
-      watcher = undefined;
+      stopWatching?.();
+      stopWatching = undefined;
     },
   };
 }

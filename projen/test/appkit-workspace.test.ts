@@ -78,10 +78,15 @@ it("auto-configures one application project at packages/app", () => {
   ]);
   assert.equal(tasks.tasks.dev?.cwd, "packages/app");
   assert.equal(tasks.tasks.dev?.steps?.[0]?.exec, "bun --watch server/server.ts");
+  assert.deepEqual(tasks.tasks["dev:watch"]?.steps?.[0]?.execArgs, ["dbx-dev", "--watch"]);
 
   const prettierIgnore = readFileSync(join(root, ".prettierignore"), "utf8");
   assert.match(prettierIgnore, /packages\/app\/client\/vite\.config\.ts/);
   assert.doesNotMatch(prettierIgnore, /^client\/vite\.config\.ts$/m);
+  assert.match(
+    readFileSync(join(root, "packages/app/client/vite.config.ts"), "utf8"),
+    /from "@dbx-tools\/dev\/watch"/,
+  );
 });
 
 it("supports an overridden application root and application-owned bundle", () => {

@@ -18,7 +18,9 @@ export const NODE_PACKAGE_SPECS = [
     devCatalogDeps: ["vitest"],
     devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
     optionalCatalogPeers: ["vite"],
+    includes: ["bin/**/*.ts"],
     bins: {
+      "dbx-dev": "./bin/dev.ts",
       "dbx-dev-watch": "./bin/watch.ts",
     },
     configure: (project) => {

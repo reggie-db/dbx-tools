@@ -6,14 +6,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { bunExecutable, spawn } from "@dbx-tools/core";
-import { classifyDevWatchChange, commandEntryFile } from "../src/watch/graph.ts";
-import { loadDevServices, parseDevServiceSelection } from "../src/watch/services.ts";
+import { writeAppFixture } from "./dev-watch-app.ts";
 import {
   DEV_RESTART_DEBOUNCE_MS,
   DEV_RESTART_KEY,
   DEV_WATCH_GENERATED_IGNORES,
 } from "../src/watch/constants.ts";
-import { writeAppFixture } from "./dev-watch-app.ts";
+import { classifyDevWatchChange, commandEntryFile } from "../src/watch/graph.ts";
+import { loadDevServices, parseDevServiceSelection } from "../src/watch/services.ts";
 import {
   devWatchDirectories,
   devWatchServerGraph,
@@ -31,18 +31,17 @@ describe("development command watcher", () => {
       command: ["bun", "server.ts", "--port", "3000"],
       debounceMs: DEV_RESTART_DEBOUNCE_MS,
       restartKey: DEV_RESTART_KEY,
-      watchDisable: false,
-      watchPause: false,
-      watchInclude: [],
-      watchExclude: [],
-      watchBackend: [],
-      watchService: [],
+      pause: false,
+      include: [],
+      exclude: [],
+      backend: [],
+      service: [],
     });
     assert.deepEqual(
       parseDevWatchOptions([
-        "--debounce-ms",
+        "--watch-debounce-ms",
         "250",
-        "--restart-key",
+        "--watch-restart-key",
         "x",
         "--watch-include",
         "packages/js/ui/**",
@@ -56,16 +55,13 @@ describe("development command watcher", () => {
         command: ["bun", "--hot", "server.ts"],
         debounceMs: 250,
         restartKey: "x",
-        watchDisable: false,
-        watchPause: false,
-        watchInclude: ["packages/js/ui/**"],
-        watchExclude: ["**/*.md"],
-        watchBackend: [],
-        watchService: [],
+        pause: false,
+        include: ["packages/js/ui/**"],
+        exclude: ["**/*.md"],
+        backend: [],
+        service: [],
       },
     );
-    assert.equal(parseDevWatchOptions(["--watch-disable", "bun", "server.ts"]).watchDisable, true);
-    assert.equal(parseDevWatchOptions(["-d", "bun", "server.ts"]).watchDisable, true);
     assert.deepEqual(
       parseDevWatchOptions([
         "--watch-include",
@@ -74,49 +70,45 @@ describe("development command watcher", () => {
         "test/**",
         "bun",
         "server.ts",
-      ]).watchInclude,
+      ]).include,
       ["src/**", "test/**"],
     );
     assert.throws(
-      () => parseDevWatchOptions(["--debounce-ms", "-1", "bun", "server.ts"]),
+      () => parseDevWatchOptions(["--watch-debounce-ms", "-1", "bun", "server.ts"]),
       /non-negative number/,
     );
     assert.deepEqual(parseWatchGlobOptions(["--watch-exclude", "**", "--profile", "unused"]), {
-      watchDisable: false,
-      watchPause: false,
-      watchInclude: [],
-      watchExclude: ["**"],
-      watchBackend: [],
+      pause: false,
+      include: [],
+      exclude: ["**"],
+      backend: [],
     });
-    assert.deepEqual(parseWatchGlobOptions(["-d", "--profile", "unused"]).watchDisable, true);
     assert.deepEqual(
       serializedWatchGlobArgs({
-        watchDisable: false,
-        watchPause: false,
-        watchInclude: ["packages/js/ui/**"],
-        watchExclude: ["**/*.md"],
-        watchBackend: [],
+        pause: false,
+        include: ["packages/js/ui/**"],
+        exclude: ["**/*.md"],
+        backend: [],
       }),
       ["--watch-include", "packages/js/ui/**", "--watch-exclude", "**/*.md"],
     );
     assert.deepEqual(
       serializedWatchGlobArgs({
-        watchDisable: true,
-        watchPause: true,
-        watchInclude: [],
-        watchExclude: [],
-        watchBackend: [],
+        pause: true,
+        include: [],
+        exclude: [],
+        backend: [],
       }),
-      ["--watch-disable", "--watch-pause"],
+      ["--watch-pause"],
     );
     assert.deepEqual(
-      parseDevWatchOptions(["--watch-backend", "../sidecar", "bun", "server.ts"]).watchBackend,
+      parseDevWatchOptions(["--watch-backend", "../sidecar", "bun", "server.ts"]).backend,
       ["../sidecar"],
     );
     assert.deepEqual(
       serializedWatchGlobArgs({
         ...parseWatchGlobOptions([]),
-        watchBackend: ["../sidecar"],
+        backend: ["../sidecar"],
       }),
       ["--watch-backend", "../sidecar"],
     );
@@ -184,6 +176,13 @@ describe("development command watcher", () => {
       assert.equal(
         commandEntryFile(
           command.slice(0, 1).concat("server/server.ts"),
+          join(root, "packages/app"),
+        ),
+        join(root, "packages/app/server/server.ts"),
+      );
+      assert.equal(
+        commandEntryFile(
+          ["bun", "--preload", join(root, "register.ts"), "server/server.ts"],
           join(root, "packages/app"),
         ),
         join(root, "packages/app/server/server.ts"),
@@ -265,7 +264,7 @@ setInterval(()=>{},1000);
       bunExecutable(),
       [
         resolve(import.meta.dirname, "../src/watch/supervisor.ts"),
-        "--debounce-ms",
+        "--watch-debounce-ms",
         "0",
         "--watch-backend",
         sidecar,
@@ -311,7 +310,6 @@ setInterval(()=>{},1000);
       rmSync(sidecar, { recursive: true, force: true });
     }
   });
-
 });
 
 describe("development services", () => {
