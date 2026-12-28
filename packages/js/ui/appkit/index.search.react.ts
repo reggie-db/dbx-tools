@@ -8,5 +8,5 @@ export { SearchBox } from "./src/search/react/search-box.tsx";
 export type { SearchBoxProps } from "./src/search/react/search-box.tsx";
 export { SearchResults } from "./src/search/react/search-results.tsx";
 export type { SearchResultsProps } from "./src/search/react/search-results.tsx";
-export { parseUniversalSearchResult, parseSearchClientConfig, usesUniversalSearchRoute, useSearch } from "./src/search/react/use-search.ts";
-export type { UseSearchOptions, UseSearchState } from "./src/search/react/use-search.ts";
+export { parseUniversalSearchResult, parseSearchClientConfig, nativeSearchRequest, usesUniversalSearchRoute, useSearch } from "./src/search/react/use-search.ts";
+export type { UseSearchOptions, SearchFilters, UseSearchState } from "./src/search/react/use-search.ts";
