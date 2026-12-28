@@ -5,6 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-28T17:46:42Z'
+updated_date: '2026-12-28T17:52:33Z'
 labels:
   - model-gateway
   - cli
@@ -41,3 +42,9 @@ The standalone model gateway listens on 0.0.0.0:4000 and admits any local proces
 <!-- SECTION:PLAN:BEGIN -->
 1. Default allowLoopback to false and enforce the token at server startup. 2. Default the CLI and service token file to ~/.dbx-tools/model-gateway/token. 3. Update tests, guides and generated CLI reference. 4. Release, then reinstall the local service without loopback bypass.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Focused option, CLI, Genie runtime, token and server smoke tests pass; compile, format and docs link checks pass. Source pushed in 1d5c05947; release started.
+<!-- SECTION:NOTES:END -->
