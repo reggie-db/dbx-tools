@@ -606,6 +606,14 @@ export const DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS = [
   "Keep calls sequential when a later input depends on an earlier result or when calls mutate the same resource.",
 ].join("\n");
 
+/** Standard Skills extension guidance appended when native MCP providers are available. */
+export const MCP_SKILL_ROUTING_INSTRUCTIONS = [
+  "MCP provider guidance:",
+  "When a connected MCP provider may own instructions for the requested work, load and call mcp_list_skills before using provider tools.",
+  "Choose a relevant skill from its provider metadata, then call mcp_read_skill for the entrypoint and only the supporting files needed for the task.",
+  "Use these standard Skills extension tools instead of provider-specific list, get, or read compatibility aliases. Skill reads provide guidance only and do not authorize writes.",
+].join("\n");
+
 /** Hybrid routing guidance appended after Mastra's generated Code Mode contract. */
 export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Tool routing:",
@@ -663,10 +671,12 @@ function resolveStyleInstructions(config: MastraPluginConfig): string | null {
 function appendDefaultInstructions(
   instructions: AgentInstructions,
   style: string | null,
+  mcpSkills: boolean,
 ): AgentInstructions {
-  const suffix = style
-    ? `${DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS}\n\n${style}`
+  const workflow = mcpSkills
+    ? `${DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS}\n\n${MCP_SKILL_ROUTING_INSTRUCTIONS}`
     : DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS;
+  const suffix = style ? `${workflow}\n\n${style}` : workflow;
   if (typeof instructions === "string") {
     return `${instructions.trimEnd()}\n\n${suffix}`;
   }
@@ -688,9 +698,10 @@ function composeInstructions<TRequestContext extends Record<string, unknown> | u
   agentInstructions: AgentConfig<string, ToolsInput, undefined, TRequestContext>["instructions"],
   style: string | null,
   resolveCodeMode?: CodeModeResolver<TRequestContext>,
+  mcpSkills = false,
 ): AgentConfig<string, ToolsInput, undefined, TRequestContext>["instructions"] {
   const append = (instructions: AgentInstructions, codeModeInstructions?: string) => {
-    const composed = appendDefaultInstructions(instructions, style);
+    const composed = appendDefaultInstructions(instructions, style, mcpSkills);
     return codeModeInstructions
       ? appendInstructionBlock(
           composed,
@@ -1139,7 +1150,13 @@ export async function buildAgents(opts: {
       // metadata. Fall back to a generated one when the definition
       // omits it.
       description: def.description?.trim() || defaultAgentDescription(def.name ?? id),
-      instructions: composeInstructions(id, def.instructions, style, resolveCodeMode),
+      instructions: composeInstructions(
+        id,
+        def.instructions,
+        style,
+        resolveCodeMode,
+        nativeMcpTools.available,
+      ),
       ...(def.requestContextSchema ? { requestContextSchema: def.requestContextSchema } : {}),
       model: resolveModel(config, def.model),
       defaultOptions: async ({ requestContext }) => {

@@ -354,6 +354,9 @@ describe("standard MCP skills", () => {
       });
       for await (const chunk of result.fullStream) expect(chunk.type).not.toBe("error");
       expect(step).toBe(4);
+      expect(prompts[0]).toContain("mcp_list_skills");
+      expect(prompts[0]).toContain("mcp_read_skill");
+      expect(prompts[0]).toContain("provider-specific list, get, or read compatibility aliases");
       expect(prompts.slice(0, 3).join("")).not.toContain("Instructions for alice");
       expect(prompts[3]).toContain("Instructions for alice");
       expect(test.methods).toContain(SKILLS_LIST_METHOD);

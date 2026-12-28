@@ -49,6 +49,15 @@ Use Projen project fields and components directly. For example, configure
 component may own only a genuinely unsupported remainder and must keep it
 separate from the native component.
 
+For dependency changes in a Projen-managed project, update the owning version
+variables, catalogs, or dependency declarations in `.projenrc.ts` or its imported
+configuration first. Run the repository sync/synthesis task, such as
+`bun run sync --no-watch`, before installing. Then use `bun install` to refresh
+the lockfile and `bun install --frozen-lockfile` to verify it. Never use `bun add`
+or another package-manager add command to update Projen-owned dependencies,
+including `@dbx-tools/projen` itself, or hand-edit generated manifests. Keep
+lockstep package versions derived from their shared variable.
+
 For an existing project, reuse the narrowest matching package. Check the
 installed version and existing dependencies before introducing another helper
 or dependency. If the needed capability is absent, extend the owning package.

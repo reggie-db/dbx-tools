@@ -6,7 +6,10 @@ AppKit tool and composes them through a registered Mastra workflow.
 
 ## Register the plugin
 
-Register `webSearch()`, `generator()`, and `mastra()` in the same AppKit application:
+Register `webSearch()`, `generator()`, and `mastra()` in the same AppKit application. When
+model inference belongs to a different workspace than application data, pass that explicit
+operator-owned client as `modelWorkspaceClient`; the generator uses it for every structured and
+image model call instead of the request or ambient workspace:
 
 ```ts
 import { createApp, server } from "@databricks/appkit";
@@ -15,7 +18,12 @@ import { webSearch } from "@dbx-tools/appkit-web-search";
 import { mastra } from "@dbx-tools/appkit-mastra";
 
 const appkit = await createApp({
-  plugins: [server(), webSearch(), mastra(), generator()],
+  plugins: [
+    server(),
+    webSearch(),
+    mastra(),
+    generator({ modelWorkspaceClient: operatorModelClient }),
+  ],
 });
 
 const generated = await appkit.generator.generateBrand({

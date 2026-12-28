@@ -4,6 +4,7 @@
  * @module
  */
 
+import type { WorkspaceClient } from "@databricks/appkit";
 import { toDescription } from "@dbx-tools/shared-core";
 import {
   KpiResearchRequestSchema,
@@ -24,6 +25,8 @@ export interface ResearchKpisOptions {
   sourceMaxLength: number;
   /** Optional model preference for synthesis. */
   model?: string;
+  /** Explicit operator-owned client for synthesis. */
+  workspaceClient?: WorkspaceClient;
 }
 
 /** Build the web query that grounds KPI selection in the requested questions. */
@@ -93,6 +96,7 @@ export async function researchKpis(
     ),
     schema: KpiResearchResultSchema,
     ...(options.model ? { model: options.model } : {}),
+    ...(options.workspaceClient ? { workspaceClient: options.workspaceClient } : {}),
     ...(signal ? { signal } : {}),
   });
   return KpiResearchResultSchema.parse({

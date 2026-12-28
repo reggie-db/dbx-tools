@@ -26,6 +26,11 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   remote until requested, qualify skills by provider, and preserve trusted user
   isolation. Do not copy skills into workspace catalogs, implement the protocol
   or verification locally, or fall back to provider-specific compatibility tools.
+- When MCP providers are registered, append one concise shared instruction that tells
+  agents to discover provider guidance with `mcp_list_skills` and read selected files
+  with `mcp_read_skill`. Keep this provider-neutral and load guidance progressively.
+  Host prompts may identify a relevant domain, but must not replace the standard tools
+  with provider-specific skill aliases.
 - Surface MCP readiness and discovery failures before model execution, including
   durable turns. Do not let a failed dynamic tool resolver silently turn a
   configured agent into a tool-free agent. Exercise the native durable execution

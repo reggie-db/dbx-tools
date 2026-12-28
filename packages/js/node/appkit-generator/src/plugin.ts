@@ -363,6 +363,9 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
     this.operations = new GeneratorOperations({
       config: this.resolved,
       researchClient,
+      ...(this.config.modelWorkspaceClient
+        ? { modelWorkspaceClient: this.config.modelWorkspaceClient }
+        : {}),
     });
     this.workflow = createGeneratorWorkflow(this.operations);
     this.brandWorkflow = createBrandGenerationWorkflow(
