@@ -178,10 +178,11 @@ describe("generator brand tools", () => {
     }
   });
 
-  it("exposes caller-scoped fileRef tokens for saved brand logos and visual references", async () => {
+  it("exposes caller-scoped fileRef tokens for saved brand images only", async () => {
     const { plugin, mastra, histories } = fixture(operations);
     const logoDataUrl = "data:image/png;base64,iVBORw0KGgo=";
     const visualDataUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    const fontDataUrl = "data:font/woff2;base64,d09GMgAB";
     const brandWithArtwork = {
       ...brand,
       brand: {
@@ -189,6 +190,14 @@ describe("generator brand tools", () => {
         assets: {
           ...brand.brand.assets,
           logo: { light: logoDataUrl },
+        },
+        typography: {
+          ...brand.brand.typography,
+          webFont: {
+            family: "Verified Sans",
+            format: "woff2" as const,
+            url: fontDataUrl,
+          },
         },
       },
       visualReferences: [
@@ -215,20 +224,46 @@ describe("generator brand tools", () => {
       };
       const parsed = JSON.parse(modelOutput.value[0]!.text) as {
         package: {
-          brand: { assets: { logo: { light: { fileRef?: string } } } };
+          brand: {
+            assets: { logo: { light: { fileRef?: string } } };
+            typography: { webFont: { url: { fileRef?: string } } };
+          };
           visualReferences: Array<{ images: Array<{ dataUrl: { fileRef?: string } }> }>;
         };
       };
       const logoRef = parsed.package.brand.assets.logo.light.fileRef;
       const visualRef = parsed.package.visualReferences[0]!.images[0]!.dataUrl.fileRef;
-      assert.equal(logoRef, `file-ref:brand/${entry.id}/logo/light`);
-      assert.equal(visualRef, `file-ref:brand/${entry.id}/visual/0/0`);
+      assert.equal(logoRef, `file-ref:brand/${entry.id}/package/brand/assets/logo/light`);
+      assert.equal(
+        visualRef,
+        `file-ref:brand/${entry.id}/package/visualReferences/0/images/0/dataUrl`,
+      );
+      // Embedded fonts and tool outputs without a saved id get no reference.
+      assert.equal(parsed.package.brand.typography.webFont.url.fileRef, undefined);
+      const unsavedOutput = plugin.getAgentTools().find((tool) => tool.name === "generate_brand")!
+        .toModelOutput!(brandWithArtwork) as { value: Array<{ type: string; text: string }> };
+      assert.doesNotMatch(unsavedOutput.value[0]!.text, /"fileRef"/);
 
       assert.equal(await plugin.resolveFileReference(logoRef!, "alice"), logoDataUrl);
       assert.equal(await plugin.resolveFileReference(visualRef!, "alice"), visualDataUrl);
       // Another caller cannot resolve Alice's saved brand artwork.
       assert.equal(await plugin.resolveFileReference(logoRef!, "bob"), undefined);
       assert.equal(await plugin.resolveFileReference("file-ref:other/foo", "alice"), undefined);
+      // Fonts, other fields, prototype properties and missing paths never resolve.
+      for (const path of [
+        "/package/brand/typography/webFont/url",
+        "/package/brand/name",
+        "/package/brand/assets",
+        "/package/visualReferences/length",
+        "/__proto__/toString",
+        "/package/brand/assets/constructor/name",
+        "/package/missing/logo",
+        "/",
+        "",
+      ]) {
+        const rejected = `file-ref:brand/${entry.id}${path}`;
+        assert.equal(await plugin.resolveFileReference(rejected, "alice"), undefined, rejected);
+      }
     } finally {
       await mastra.shutdown();
     }

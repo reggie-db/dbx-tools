@@ -137,30 +137,16 @@ const STORAGE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 const BRAND_FILE_REF_PREFIX = `${MASTRA_FILE_REFERENCE_PREFIX}brand/`;
-const BRAND_FILE_PATHS: Readonly<Record<string, (entry: BrandHistoryEntry) => string | undefined>> =
-  {
-    "logo/light": (entry) => entry.package.brand.assets.logo.light,
-    "logo/dark": (entry) => entry.package.brand.assets.logo.dark,
-    "icon/light": (entry) => entry.package.brand.assets.icon.light,
-    "icon/dark": (entry) => entry.package.brand.assets.icon.dark,
-    favicon: (entry) => entry.package.brand.assets.favicon,
-  };
 
-/** Format a brand-owned file reference when this `data:` path maps to a saved image. */
-function brandFileReference(
-  brandId: string | undefined,
-  path: readonly string[],
-): string | undefined {
-  if (!brandId) return undefined;
-  const relative = path[0] === "package" ? path.slice(1) : path;
-  if (relative[0] === "brand" && relative[1] === "assets") {
-    const key = relative.slice(2).join("/");
-    if (key in BRAND_FILE_PATHS) return `${BRAND_FILE_REF_PREFIX}${brandId}/${key}`;
-  }
-  if (relative[0] === "visualReferences" && relative[2] === "images" && relative[4] === "dataUrl") {
-    return `${BRAND_FILE_REF_PREFIX}${brandId}/visual/${relative[1]}/${relative[3]}`;
-  }
-  return undefined;
+/** Whether a saved value is an embedded image, the only content a `fileRef` may name. */
+function isImageData(value: unknown): value is string {
+  return typeof value === "string" && value.startsWith("data:image/");
+}
+
+/** Saved-brand owner for the active caller, with the page's local owner for anonymous development. */
+function brandOwner(applicationUserId: string | null | undefined): string | undefined {
+  const local = applicationUserId === null && process.env.NODE_ENV === "development";
+  return getCurrentActorId() ?? (local ? LOCAL_BRAND_USER : (applicationUserId ?? undefined));
 }
 
 /** Replace embedded binary data URLs while retaining portable brand semantics and provenance. */
@@ -171,12 +157,14 @@ function compactEmbeddedData(
 ): unknown {
   if (typeof value === "string" && value.startsWith("data:")) {
     const mediaType = /^data:([^;,]+)/u.exec(value)?.[1] ?? "application/octet-stream";
-    const fileRef = brandFileReference(brandId, path);
     return {
       embeddedData: true,
       mediaType,
       characters: value.length,
-      ...(fileRef ? { fileRef } : {}),
+      // The reference is this value's path in the saved entry; only its owner can resolve it.
+      ...(brandId && isImageData(value)
+        ? { fileRef: `${BRAND_FILE_REF_PREFIX}${[brandId, ...path].join("/")}` }
+        : {}),
     } satisfies EmbeddedDataMetadata;
   }
   if (Array.isArray(value)) {
@@ -240,12 +228,7 @@ export class GeneratorPlugin
     const mutation = { effect: "write" as const, destructive: true, requiresUserContext: true };
     const read = { effect: "read" as const, requiresUserContext: true };
     const userKey = (): string => {
-      // A null application user is local anonymous use, which the page stores as development.
-      const applicationUser =
-        context?.applicationUserId === null && process.env.NODE_ENV === "development"
-          ? LOCAL_BRAND_USER
-          : context?.applicationUserId;
-      const identity = getCurrentActorId() ?? applicationUser ?? context?.resourceId;
+      const identity = brandOwner(context?.applicationUserId) ?? context?.resourceId;
       if (!identity) throw new Error("Brand tools require an authorized caller identity.");
       return identity;
     };
@@ -872,36 +855,27 @@ export class GeneratorPlugin
     return BrandGenerationRunSchema.parse({ id: runId, request: state.payload, status, events });
   }
 
-  /** Programmatic operations and workflow for trusted application code. */
   /** Resolve a saved brand image `fileRef` back to its `data:` URL for the same caller. */
   async resolveFileReference(
     reference: string,
     applicationUserId: string | null,
   ): Promise<string | undefined> {
-    if (!reference.startsWith(BRAND_FILE_REF_PREFIX)) return undefined;
-    const identity =
-      getCurrentActorId() ??
-      (applicationUserId === null && process.env.NODE_ENV === "development"
-        ? LOCAL_BRAND_USER
-        : applicationUserId);
-    if (!identity) return undefined;
-    const parts = reference.slice(BRAND_FILE_REF_PREFIX.length).split("/");
-    const [brandId, ...rest] = parts;
-    if (!brandId || rest.length === 0) return undefined;
-    const entry = (await this.readBrandHistory(identity)).find((saved) => saved.id === brandId);
-    if (!entry) return undefined;
-    const key = rest.join("/");
-    let value = BRAND_FILE_PATHS[key]?.(entry);
-    if (value === undefined && rest[0] === "visual" && rest.length === 3) {
-      const refIndex = Number(rest[1]);
-      const imageIndex = Number(rest[2]);
-      if (Number.isInteger(refIndex) && Number.isInteger(imageIndex)) {
-        value = entry.package.visualReferences[refIndex]?.images[imageIndex]?.dataUrl;
-      }
-    }
-    return typeof value === "string" && value.startsWith("data:") ? value : undefined;
+    const owner = brandOwner(applicationUserId);
+    if (!owner || !reference.startsWith(BRAND_FILE_REF_PREFIX)) return undefined;
+    const [brandId, ...path] = reference.slice(BRAND_FILE_REF_PREFIX.length).split("/");
+    const entry = (await this.readBrandHistory(owner)).find(({ id }) => id === brandId);
+    // Own properties only, so a model-supplied path cannot reach a prototype.
+    const value = path.reduce<unknown>(
+      (current, key) =>
+        current && typeof current === "object" && Object.hasOwn(current, key)
+          ? (current as Record<string, unknown>)[key]
+          : undefined,
+      entry,
+    );
+    return isImageData(value) ? value : undefined;
   }
 
+  /** Programmatic operations and workflow for trusted application code. */
   override exports() {
     return {
       generateBrand: this.requireOperations().generateBrand.bind(this.requireOperations()),
