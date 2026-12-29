@@ -84,6 +84,11 @@ export interface GenieChatOptions {
    */
   conversationId?: string;
   /**
+   * Follow a message Genie already accepted in `conversationId` instead of
+   * sending `content`. Works for messages started in either mode.
+   */
+  messageId?: string;
+  /**
    * Explicit `WorkspaceClient`. Defaults to AppKit's per-request
    * execution-context client when AppKit is installed and we're inside a
    * request; falls back to `createWorkspaceClient()` (default auth)
@@ -151,7 +156,10 @@ export async function* genieChat(
     // (via `databricks.toContext` -> `async.tieAbortSignal`), eventually tripping
     // Node's `MaxListenersExceededWarning`.
     const ctx = toContext(controller, options?.context);
-    if (options?.agentMode !== false) {
+    if (options?.messageId && !options.conversationId) {
+      throw new TypeError("Following a Genie message requires its conversationId");
+    }
+    if (options?.agentMode !== false && !options?.messageId) {
       let yielded = false;
       try {
         for await (const message of genieAgentModeChat(client, space_id, content, {
@@ -175,7 +183,7 @@ export async function* genieChat(
       }
     }
     let conversationId = options?.conversationId;
-    let messageId: string | undefined;
+    let messageId = options?.messageId;
 
     const pollProducer = async (pollCtx: PollContext<GenieMessage>): Promise<GenieMessage> => {
       if (!conversationId) {

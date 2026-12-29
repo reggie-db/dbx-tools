@@ -432,6 +432,8 @@ model instance or resolver that you supply manages its own credential.
 - Continue does not approve anything. A tool that needs approval still asks.
 - Writes pause only before they start. If the credential is rejected partway
   through a write, the tool fails instead of repeating it.
+- If Databricks rejects the credential after Genie accepted an `ask_genie`
+  question, Continue reads that question's answer and does not ask it again.
 - Workspace file reads can repeat. A failed Code Mode program can repeat only when
   every tool it called is a workspace read or declares `readOnlyHint: true`.
 - A step that is rejected again right after Continue fails instead of pausing

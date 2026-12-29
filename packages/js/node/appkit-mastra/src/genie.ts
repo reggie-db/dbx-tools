@@ -44,11 +44,14 @@ import {
 } from "@databricks/appkit";
 import type { WorkspaceClient } from "@databricks/appkit";
 import {
+  acceptedWork,
   callerPolicy,
   STREAMING_TOOL_META_KEY,
   type PluginContextLike,
   type IdentityMode,
   instance,
+  isCredentialRejection,
+  type ResolvedCaller,
   withCaller,
   type WithCallerOptions,
 } from "@dbx-tools/appkit";
@@ -125,14 +128,26 @@ const ASK_BUDGET_MS = 2 * 60_000;
 /** Budget for a single space or statement read. */
 const READ_BUDGET_MS = 60_000;
 
+/** Genie message that a paused `ask_genie` call reads when the user continues. */
+const AcceptedQuestionSchema = z
+  .object({
+    conversationId: z.string().min(1).describe("Genie conversation holding the question."),
+    messageId: z.string().min(1).describe("Genie message created for the question."),
+  })
+  .describe("Question that Genie accepted before the user's credential was rejected.");
+
 /** Run one Genie tool with the credential {@link MastraPluginConfig.genieIdentity} selects. */
 function withGenieCaller<T>(
   ctx: ToolExecuteCtx,
   options: { tool: string; identityMode: IdentityMode } & Pick<
     WithCallerOptions,
-    "budgetMs" | "replaySafe"
+    "budgetMs" | "replaySafe" | "accepted"
   >,
-  fn: (client: WorkspaceClient, requestContext: RequestContext) => Promise<T>,
+  fn: (
+    client: WorkspaceClient,
+    requestContext: RequestContext,
+    caller: ResolvedCaller,
+  ) => Promise<T>,
 ): Promise<T | undefined> {
   const { identityMode, ...callerOptions } = options;
   return withCaller(
@@ -143,9 +158,9 @@ function withGenieCaller<T>(
       ...callerOptions,
       policy: callerPolicy(identityMode),
     },
-    ({ client, auth }) => {
-      recordActiveTraceAuth(auth);
-      return fn(client, ctx?.requestContext ?? new RequestContext());
+    (caller) => {
+      recordActiveTraceAuth(caller.auth);
+      return fn(caller.client, ctx?.requestContext ?? new RequestContext(), caller);
     },
   );
 }
@@ -456,13 +471,20 @@ function buildAskGenieTool(opts: {
     execute: async ({ question }, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
       stampGenieToolSpan();
-      // Genie accepted the question once it reports an event. Asking again would
-      // duplicate it, so a later credential rejection is reported instead.
-      let asked = false;
+      // Genie accepted the question once it reports an event, and keeps working on
+      // it. Asking again would duplicate it, so a continued call reads that message.
+      let accepted = AcceptedQuestionSchema.safeParse(acceptedWork(ctx)).data;
+      let asked = accepted !== undefined;
       return withGenieCaller(
         ctx,
-        { tool: toolId, identityMode, budgetMs: ASK_BUDGET_MS, replaySafe: () => !asked },
-        async (client, requestContext) => {
+        {
+          tool: toolId,
+          identityMode,
+          budgetMs: ASK_BUDGET_MS,
+          replaySafe: () => !asked || accepted !== undefined,
+          accepted: () => accepted,
+        },
+        async (client, requestContext, caller) => {
           const writer = ctx?.writer;
           const toolCallId = ctx?.agent?.toolCallId;
           const signal = ctx?.abortSignal;
@@ -485,7 +507,7 @@ function buildAskGenieTool(opts: {
           }
 
           const state = conversationState(requestContext, spaceId);
-          const ownsReusableConversation = reserveConversation(state);
+          let ownsReusableConversation = reserveConversation(state);
           try {
             // Only the reserved lane seeds and updates the thread's reusable
             // conversation. Concurrent lanes deliberately start fresh conversations.
@@ -494,11 +516,22 @@ function buildAskGenieTool(opts: {
               : undefined;
             if (ownsReusableConversation) {
               await ensureConversationSeeded(state, cacheKey);
+              if (
+                accepted &&
+                state.conversationId &&
+                state.conversationId !== accepted.conversationId
+              ) {
+                // The paused question ran in its own conversation; keep the thread's.
+                ownsReusableConversation = false;
+                state.reusableConversationInFlight = false;
+              }
             }
 
             // Each invocation keeps its conversation id locally. Only the reusable
             // lane publishes updates to shared request and cross-request state.
-            let conversationId = ownsReusableConversation ? state.conversationId : undefined;
+            let conversationId =
+              accepted?.conversationId ??
+              (ownsReusableConversation ? state.conversationId : undefined);
 
             const startedEvent: StartedEvent = {
               type: "started",
@@ -514,10 +547,17 @@ function buildAskGenieTool(opts: {
                 workspaceClient: client,
                 ...(agentMode !== undefined ? { agentMode } : {}),
                 ...(seedConversationId ? { conversationId: seedConversationId } : {}),
+                ...(accepted ? { messageId: accepted.messageId } : {}),
                 ...(signal ? { context: signal } : {}),
               })) {
                 asked = true;
-                if (event.type !== "message") {
+                if (event.type === "message") {
+                  accepted =
+                    AcceptedQuestionSchema.safeParse({
+                      conversationId: event.message.conversation_id,
+                      messageId: event.message_id,
+                    }).data ?? accepted;
+                } else {
                   if (event.type === "suggested_questions") {
                     const current = requestContext.getRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY);
                     const questions = Array.isArray(current)
@@ -549,9 +589,15 @@ function buildAskGenieTool(opts: {
               finalMessage = await runTurn();
             } catch (err) {
               // A rejected conversation id is stale or inaccessible. Reset this
-              // lane and retry once with a fresh Genie conversation.
+              // lane and retry once with a fresh Genie conversation, unless Genie
+              // already has the question or it was the credential that failed.
               const rejectedConversationId = conversationId;
-              if (rejectedConversationId && errorContext(err).notAccessible) {
+              if (
+                rejectedConversationId &&
+                !asked &&
+                errorContext(err).notAccessible &&
+                !(await isCredentialRejection(caller, err))
+              ) {
                 logger.warn("conversation-cache:stale, resetting", {
                   spaceId,
                   conversationId: rejectedConversationId,

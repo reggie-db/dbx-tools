@@ -26,6 +26,12 @@ export const ReauthSuspendPayloadSchema = z
       .describe(
         "Whether the credential was too close to expiry to start, or Databricks rejected it.",
       ),
+    accepted: z
+      .record(z.string(), z.string())
+      .optional()
+      .describe(
+        "Identifiers of work a service already accepted, so continuing reads it instead of repeating it.",
+      ),
   })
   .describe("Tool suspension waiting for the same user to continue with a fresh credential.");
 

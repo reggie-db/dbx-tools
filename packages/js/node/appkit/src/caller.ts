@@ -111,6 +111,7 @@ export interface CallerToolContext {
   agent?: {
     suspend?(payload: ReauthSuspendPayload): Promise<unknown>;
     resumeData?: unknown;
+    suspendPayload?: unknown;
   };
 }
 
@@ -150,6 +151,12 @@ export interface WithCallerOptions extends ResolveCallerOptions {
    * once a service accepts them.
    */
   replaySafe?: boolean | (() => boolean);
+  /**
+   * Identifiers of work a service already accepted, read when the credential is
+   * rejected. They are stored with the suspension, and the continued call reads
+   * them with {@link acceptedWork}.
+   */
+  accepted?: () => Record<string, string> | undefined;
   /** Clock used to compare the remaining lifetime with the budget. */
   now?: () => number;
 }
@@ -331,6 +338,14 @@ function isRejectedCredential(error: unknown): boolean {
   return false;
 }
 
+/** Identifiers the call saved through `accepted` before it paused, once the user continues it. */
+export function acceptedWork(
+  context: CallerToolContext | undefined,
+): Record<string, string> | undefined {
+  if (!ReauthResumeDataSchema.safeParse(context?.agent?.resumeData).success) return undefined;
+  return ReauthSuspendPayloadSchema.safeParse(context?.agent?.suspendPayload).data?.accepted;
+}
+
 /**
  * Whether `error` means `caller`'s user credential expired or was rejected, so a
  * fresh credential could make the same call succeed.
@@ -402,8 +417,13 @@ export async function withCaller<T>(
     ) {
       throw error;
     }
+    const accepted = error.trigger === "rejected" ? options.accepted?.() : undefined;
     await suspend(
-      ReauthSuspendPayloadSchema.parse({ reason: REAUTH_REQUIRED_REASON, trigger: error.trigger }),
+      ReauthSuspendPayloadSchema.parse({
+        reason: REAUTH_REQUIRED_REASON,
+        trigger: error.trigger,
+        ...(accepted ? { accepted } : {}),
+      }),
     );
     return undefined;
   }
