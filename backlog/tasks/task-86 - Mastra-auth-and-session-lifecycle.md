@@ -1,10 +1,11 @@
 ---
 id: TASK-86
 title: Mastra auth and session lifecycle
-status: Ready
-assignee: []
+status: In Progress
+assignee:
+  - '@opencode'
 created_date: '2026-12-11T22:47:02Z'
-updated_date: '2026-12-28T19:12:27Z'
+updated_date: '2026-12-29T01:32:58Z'
 labels: []
 dependencies: []
 documentation:
@@ -21,6 +22,14 @@ Imported existing repository work. The source document was active.
 Supporting documents retain the original scope, decisions, evidence, and dates. Acceptance criteria and check states were imported from the recorded checklist. Migration does not constitute a new implementation or verification run.
 <!-- SECTION:DESCRIPTION:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+First address request-scoped catalog and lookup lifetime, probe isolation, workspace creation, sidebar retry and MLflow deadlines. Then verify caller policy and expiry requirements against doc-71.
+
+Use the trusted AppKit user in RequestContext for model and tool calls, require the configured identity on detached and resumed paths, and assess native suspension, token lifetime and caller isolation against installed Mastra. Verify observed behavior separately from deployment-only checks.
+<!-- SECTION:PLAN:END -->
+
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
@@ -33,4 +42,6 @@ Checkpoint: landed and validated a focused Phase 1/early-Phase 2 slice. Phase 1:
 December 23, 2026 backlog review: The first slice (fb59f4be7) shipped in v0.11.79. Model, Genie and MCP readiness suites passed (19, 3 and 4 tests). Resume doc-71 by checking explicit caller policies in appkit-memory and search, which still read ambient context. Verify detached and resumed runs before tackling expiry and reauthorization. Also check sidebar thread error recovery and the MLflow experiment lookup timeout.
 
 Recovered from branch task-86-mastra-auth-session (recorded December 14, 2026, before the December 23 review): Progress note: Identity and server context tests pass (18/18). Phase 1 correctness (model SP fallback rules, Genie auth check, token payload logging) and Phase 2 memoization remain tracked in doc-71.
+
+73a9e27cc, c1a52b9b3, 6dde1322b and 9f7d67017 addressed thread-list errors with Retry, MLflow deadlines, per-identity probes, current-token catalog refresh, step-budget client priority and redundant demo workspaces. Local chat and durable tool replay verified against FEVM. Deployed dbx-tools-demo currently reports CRASHED; logs at 2026-12-22T22:17:30Z show unexpected PostgreSQL termination. An actual forwarded-user expiry/resume test remains outstanding.
 <!-- SECTION:NOTES:END -->
