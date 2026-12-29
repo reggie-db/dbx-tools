@@ -38,7 +38,7 @@
   "dependencies": {
     "@dbx-tools/shared-core": "workspace:*",
     "extract-zip": "^2.0.1",
-    "loqkit": "1.1.1",
+    "loqkit": "catalog:",
     "semver": "catalog:",
     "tar": "^7.5.22",
     "yaml": "catalog:",

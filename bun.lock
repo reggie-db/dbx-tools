@@ -640,7 +640,7 @@
       "dependencies": {
         "@dbx-tools/shared-core": "workspace:*",
         "extract-zip": "^2.0.1",
-        "loqkit": "1.1.1",
+        "loqkit": "catalog:",
         "semver": "catalog:",
         "tar": "^7.5.22",
         "yaml": "catalog:",
@@ -703,7 +703,7 @@
         "@dbx-tools/path": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
         "commander": "catalog:",
-        "loqkit": "1.1.1",
+        "loqkit": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -1342,6 +1342,7 @@
         "echarts-for-react": "catalog:",
         "lucide-react": "catalog:",
         "marked": "catalog:",
+        "prettier": "catalog:",
         "sql-formatter": "catalog:",
         "streamdown": "catalog:",
         "zod": "catalog:",
@@ -1459,7 +1460,7 @@
     "@databricks/sdk-experimental": "0.18.1",
     "@databricks/sdk-modelserving": "0.53.0",
     "@databricks/sdk-postgres": "0.52.0",
-    "@dbx-tools/dbx-model-catalog": "^0.6.0",
+    "@dbx-tools/dbx-model-catalog": "^0.8.1",
     "@dbx-tools/slides": "0.1.9",
     "@fontsource/dm-sans": "5.3.0",
     "@mastra/ai-sdk": "1.12.1",
@@ -1522,10 +1523,12 @@
     "jsonc-parser": "3.3.1",
     "keyv": "5.6.0",
     "keyv-file": "5.3.5",
+    "loqkit": "1.2.1",
     "lucide-react": "^0.554.0",
     "marked": "^18.0.5",
     "pg": "^8.22.0",
-    "pynect": "1.1.1",
+    "prettier": "^3.9.4",
+    "pynect": "1.2.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "^7.6.2",
@@ -1820,7 +1823,7 @@
 
     "@dbx-tools/databricks-zerobus": ["@dbx-tools/databricks-zerobus@workspace:packages/js/node/databricks-zerobus"],
 
-    "@dbx-tools/dbx-model-catalog": ["@dbx-tools/dbx-model-catalog@0.6.0", "", { "dependencies": { "env-paths": "^4.0.0", "keyv-file": "5.3.5", "zod": "^4.6.7" }, "peerDependencies": { "@chanx-js/client": "2.3.2", "pynect": "1.0.0" }, "optionalPeers": ["@chanx-js/client", "pynect"], "bin": { "dbx-model-catalog": "dist/cli.js" } }, "sha512-PLOFKUsQv9bdbbWun7gTLe7kWYEbZ2o5QBwnyZgxIvJGHGa/0dhjNb4mrvuYAmS2ycMR5qkrLLHOk7kGtuoFwQ=="],
+    "@dbx-tools/dbx-model-catalog": ["@dbx-tools/dbx-model-catalog@0.8.1", "", { "dependencies": { "env-paths": "^4.0.0", "keyv-file": "5.3.5", "zod": "^4.6.7" }, "peerDependencies": { "@chanx-js/client": "^201.0.0", "pynect": "^1.2.0" }, "optionalPeers": ["@chanx-js/client", "pynect"], "bin": { "dbx-model-catalog": "dist/cli.js" } }, "sha512-qusqoPpSDOG1XtgO9F33F7qT/Jy0iq6ryHtqzkfz6oTGcIHD1JMQMk1a+shfukDCL+Yul/q2y9hP8bkJoZ+AmQ=="],
 
     "@dbx-tools/demo": ["@dbx-tools/demo@workspace:packages/demo"],
 
@@ -3966,7 +3969,7 @@
 
     "longest-streak": ["longest-streak@3.1.0", "", {}, "sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g=="],
 
-    "loqkit": ["loqkit@1.1.1", "", { "dependencies": { "async-mutex": "^0.5.0", "ohash": "^2.0.12", "proper-lockfile": "^4.1.2", "read-package-up": "^12.0.0", "zod": "^4.6.7" }, "optionalDependencies": { "fs-ext": "^2.1.1" } }, "sha512-GAz2gweHlwhcxxep/0o4cyqOJZroSd6nKBHgOLiTYocs795jhf76z43UOLzEByxcU/6RgyCmiP6t6chkdW8SAQ=="],
+    "loqkit": ["loqkit@1.2.1", "", { "dependencies": { "async-mutex": "^0.5.0", "ohash": "^2.0.12", "proper-lockfile": "^4.1.2", "read-package-up": "^12.0.0", "zod": "^4.6.7" }, "optionalDependencies": { "fs-ext": "^2.1.1" } }, "sha512-gYBWFv2K+Pky2dv0NsS+xdx2+yaEnWbyZaOFp/T6f39enZmvA0z3M4Lg7EB+Hxncbx+1O6abXJ5Shkv6UHdxeA=="],
 
     "loupe": ["loupe@3.2.1", "", {}, "sha512-CdzqowRJCeLU72bHvWqwRBBlLcMEtIvGrlvef74kMnV2AolS9Y8xUv1I0U/MNAWMhBlKIoyuEgoJ0t/bbwHbLQ=="],
 
@@ -4228,7 +4231,7 @@
 
     "optionator": ["optionator@0.9.4", "", { "dependencies": { "deep-is": "^0.1.3", "fast-levenshtein": "^2.0.6", "levn": "^0.4.1", "prelude-ls": "^1.2.1", "type-check": "^0.4.0", "word-wrap": "^1.2.5" } }, "sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g=="],
 
-    "optionkit": ["optionkit@1.1.1", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "semver": "^7.8.6" }, "peerDependencies": { "fireargs": "^0.6.2", "zod": "^4.6.7" }, "optionalPeers": ["fireargs", "zod"] }, "sha512-L8Nhcycj72yZ7LB94Lqukc+WLwD8tg1d8/CWPuI8e7lHmrkGhfLw7oFo/eesLKcmI95VuKGQWmkYwfZ31JM6gw=="],
+    "optionkit": ["optionkit@1.2.1", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "semver": "^7.8.6" }, "peerDependencies": { "fireargs": "^0.6.2", "zod": "^4.6.7" }, "optionalPeers": ["fireargs", "zod"] }, "sha512-hzr6VYhVSynTZToQv1bUxBmY/RYn0KW9FFDRGV/3MSk1/6YJJUGZgkRZTzXz0eGOoQzstRzYEO6OctIsD4ZfBg=="],
 
     "os-browserify": ["os-browserify@0.3.0", "", {}, "sha512-gjcpUc3clBf9+210TRaDWbf+rZZZEshZ+DlXMRCeAjp0xhTrnQsKHypIy1J3d5hKdUzj69t708EHtU8P6bUn0A=="],
 
@@ -4390,9 +4393,9 @@
 
     "pvutils": ["pvutils@1.2.0", "", {}, "sha512-BbubeCEyTuQjVMakvJQ/Sxbc93F2pwmbsxONT/ZRrwU7Ua38d8unYTwXpTVLAKJ4BDuH9IGztCjQcd/N/39Dvg=="],
 
-    "pyfig": ["pyfig@1.1.1", "", { "dependencies": { "@renovatebot/pep440": "^6.0.1", "fflate": "^0.8.4", "loqkit": "1.1.1", "optionkit": "1.1.1", "tar": "^8.1.12", "undici": "^8.14.1", "which": "^7.0.0", "zod": "^4.6.7" }, "bin": { "pyfig": "./dist/cli.js" } }, "sha512-HmC9A++MT8Tuec8U7Mkexs/y2VRXLOKHRyBllwsyfAgnvaTu4JgqewECqB9BXvgv63mXFmgSbrHf/S1kLCh5SQ=="],
+    "pyfig": ["pyfig@1.2.1", "", { "dependencies": { "@renovatebot/pep440": "^6.0.1", "fflate": "^0.8.4", "loqkit": "1.2.1", "optionkit": "1.2.1", "tar": "^8.1.12", "undici": "^8.14.1", "which": "^7.0.0", "zod": "^4.6.7" }, "bin": { "pyfig": "./dist/cli.js" } }, "sha512-r9HQ6E8nFP6RAbAChVBiN0CAyNsIGCB/dYd98oB/yWj9iwTgCmPv1M42FhdexQM+0bbRgummoNMPuPhb1HTSag=="],
 
-    "pynect": ["pynect@1.1.1", "", { "dependencies": { "@chanx-js/client": "^201.0.0", "@chanx-js/codegen": "^201.0.0", "optionkit": "1.1.1", "pyfig": "1.1.1", "smol-toml": "^1.9.1", "zod": "^4.6.7" }, "bin": { "pynect": "dist/cli.js" } }, "sha512-aLKEChXsZwo35XC/sKq9qyx/ck1hFFVc5AC94/d808OOQhzVag8qRAmkU/zq51xjFjmBzRweSQKGn8U1WUjTOw=="],
+    "pynect": ["pynect@1.2.1", "", { "dependencies": { "@chanx-js/client": "^201.0.0", "@chanx-js/codegen": "^201.0.0", "optionkit": "1.2.1", "pyfig": "1.2.1", "smol-toml": "^1.9.1", "zod": "^4.6.7" }, "bin": { "pynect": "dist/cli.js" } }, "sha512-9r3RftuIXYscms4xVHD+57psqJ8/QvNQZxhZi/kC6HF5LiC48v68JdyCgK4pqMCglis1+hCQlFQ7Ii8pqGtPOg=="],
 
     "qified": ["qified@0.10.1", "", { "dependencies": { "hookified": "^2.1.1" } }, "sha512-+Owyggi9IxT1ePKGafcI87ubSmxol6smwJ+RAHDQlx9+9cPwFWDiKFFCPuWhr9ignlGpZ9vDQLw67N4dcTVFEA=="],
 

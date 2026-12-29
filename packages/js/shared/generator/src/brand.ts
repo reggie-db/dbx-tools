@@ -31,7 +31,7 @@ export const BrandGenerationRequestSchema = z
   .object({
     historyId: nonBlankString
       .optional()
-      .describe("Current user's saved brand to replace after a successful update."),
+      .describe("Id from list_brands of a saved brand to replace. Omit it to create a new brand."),
     name: nonBlankString
       .max(200)
       .optional()

@@ -5,10 +5,13 @@ import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
 /** OpenCode packages installed together for the native coding capability. */
 export const OPENCODE_VERSION = "2.4.5";
 
+/** Loqkit and Pynect ship together from lfp-common. */
+const LFP_COMMON_VERSION = "1.2.1";
+
 /** Shared dependency versions exposed through the workspace catalog. */
 export const CATALOG: Catalog = {
   "@chanx-js/client": "201.0.0",
-  "@dbx-tools/dbx-model-catalog": "^0.6.0",
+  "@dbx-tools/dbx-model-catalog": "^0.8.1",
   "@dbx-tools/slides": "0.1.9",
   "@fontsource/dm-sans": "5.3.0",
   "@databricks/sdk-modelserving": "0.53.0",
@@ -24,7 +27,8 @@ export const CATALOG: Catalog = {
   "eventsource-parser": "^4.1.3",
   marked: "^18.0.5",
   pg: "^8.22.0",
-  pynect: "1.1.1",
+  loqkit: LFP_COMMON_VERSION,
+  pynect: LFP_COMMON_VERSION,
   semver: "^7.7.3",
   sharp: "^0.35.5",
   "smol-toml": "1.8.0",
@@ -87,6 +91,7 @@ export const CATALOG: Catalog = {
   ai: "7.0.183",
   echarts: "^6.0.0",
   "echarts-for-react": "^3.0.2",
+  prettier: "^3.9.4",
   shiki: "^3.0.0",
   "sql-formatter": "^15.6.9",
   systray2: "^2.1.4",

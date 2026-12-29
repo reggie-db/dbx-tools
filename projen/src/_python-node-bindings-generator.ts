@@ -288,8 +288,6 @@ export async function runPythonNodeBindings(
       format: "cjs",
       target: "browser",
       conditions: ["require"],
-      // Loqkit's optional native addon; consumers disable the flock layer that loads it.
-      external: ["fs-ext"],
       plugins: [runtimePlugin],
     });
     if (!result.success) {

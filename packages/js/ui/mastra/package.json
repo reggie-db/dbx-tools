@@ -61,6 +61,7 @@
     "echarts-for-react": "catalog:",
     "lucide-react": "catalog:",
     "marked": "catalog:",
+    "prettier": "catalog:",
     "sql-formatter": "catalog:",
     "streamdown": "catalog:",
     "zod": "catalog:"

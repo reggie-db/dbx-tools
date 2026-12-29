@@ -65,7 +65,7 @@ describe("withFileLock", () => {
            await withFileLock("cross-process", async () => {
              process.stdout.write("locked");
              await new Promise((resolve) => process.stdin.once("data", resolve));
-           }, { lockDirectory: ${JSON.stringify(lockDirectory)} });
+           }, { lockDirectory: ${JSON.stringify(lockDirectory)}, timeout: 0 });
            process.exit(0);`,
         ].slice(runtime === "bun" ? 1 : 0),
         { cwd: tmpdir(), stdio: ["pipe", "pipe", "inherit"] },

@@ -434,26 +434,59 @@ export const ToolMarkdown = ({
   </Streamdown>
 );
 
+/** Longest source worth reformatting while a row opens. */
+const MAX_PRETTY_SOURCE_LENGTH = 100_000;
+
 /**
- * Pretty-print a Genie SQL string for display. Genie often emits the
- * query as one long line; `sql-formatter`'s Spark dialect (the closest
- * fit to Databricks SQL) re-indents it with uppercased keywords. The
- * formatter throws on syntax it can't parse (e.g. Databricks-specific
- * constructs or a partial query), so we fall back to the raw string
- * rather than dropping the preview.
+ * Lay out source for reading. Models often write a query or a whole program on one line.
+ * Each formatter loads on first use. Text it cannot parse, such as a cut-off program or
+ * Databricks-specific SQL, and languages without a browser formatter stay as written.
  */
-async function _prettySql(sql: string): Promise<string> {
+export async function prettySource(source: string, language: string): Promise<string> {
+  if (source.length > MAX_PRETTY_SOURCE_LENGTH) return source;
   try {
-    const { format } = await import("sql-formatter");
-    return format(sql, { language: "spark", keywordCase: "upper" });
+    if (language === "sql") {
+      const { format } = await import("sql-formatter");
+      // Spark is the closest dialect to Databricks SQL.
+      return format(source, { language: "spark", keywordCase: "upper" });
+    }
+    if (language === "typescript" || language === "javascript") {
+      const [{ format }, babel, estree] = await Promise.all([
+        import("prettier/standalone"),
+        import("prettier/plugins/babel"),
+        import("prettier/plugins/estree"),
+      ]);
+      const pretty = await format(source, {
+        parser: "babel-ts",
+        plugins: [babel, estree],
+        printWidth: 100,
+      });
+      return pretty.trimEnd();
+    }
   } catch {
-    return sql;
+    // Keep the original text.
   }
+  return source;
+}
+
+/** The readable layout of `source`, or `source` itself until that is ready. */
+function usePrettySource(source: string, language: string): string {
+  const [pretty, setPretty] = useState({ source, language, text: source });
+  useEffect(() => {
+    let active = true;
+    void prettySource(source, language).then((text) => {
+      if (active) setPretty({ source, language, text });
+    });
+    return () => {
+      active = false;
+    };
+  }, [source, language]);
+  return pretty.source === source && pretty.language === language ? pretty.text : source;
 }
 
 /**
  * Render a SQL string as a syntax-highlighted code block. The query is
- * first run through {@link _prettySql} so one-line Genie output reads as
+ * first run through {@link prettySource} so one-line Genie output reads as
  * formatted SQL, then highlighted to minimal inline HTML via
  * {@link highlightToHtml} (shiki). Unlike Streamdown's code renderer,
  * this emits a plain `<pre><code>` with only per-token color spans - no
@@ -463,17 +496,7 @@ async function _prettySql(sql: string): Promise<string> {
  * the tokens are ready to avoid a flash of empty space.
  */
 export const SqlBlock = ({ sql }: { sql: string }) => {
-  const [formatted, setFormatted] = useState(sql);
-  useEffect(() => {
-    let active = true;
-    setFormatted(sql);
-    void _prettySql(sql).then((source) => {
-      if (active) setFormatted(source);
-    });
-    return () => {
-      active = false;
-    };
-  }, [sql]);
+  const formatted = usePrettySource(sql, "sql");
   return (
     <CopyableCodeBlock
       source={formatted}
@@ -484,19 +507,23 @@ export const SqlBlock = ({ sql }: { sql: string }) => {
   );
 };
 
-/** Compact syntax-highlighted source block for tool request previews. */
+/** Compact syntax-highlighted source block for tool payloads, laid out for reading. */
 export const SourceBlock = ({
   source,
   language,
   className,
+  maxLength,
 }: {
   source: string;
   language: string;
   className?: string;
+  /** Characters shown. The whole source is formatted first, since a cut-off one cannot be. */
+  maxLength?: number;
 }) => {
+  const pretty = usePrettySource(source, language);
   return (
     <CopyableCodeBlock
-      source={source}
+      source={maxLength === undefined ? pretty : pretty.slice(0, maxLength)}
       language={language}
       className={cn(
         "max-w-full overflow-auto overscroll-contain text-xs leading-tight sm:leading-snug",

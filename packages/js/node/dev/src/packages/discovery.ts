@@ -515,7 +515,7 @@ export async function discoverPackages(
       // Loqkit otherwise derives the namespace from the working directory, which would let
       // processes sharing this cache take different locks.
       namespace: "@dbx-tools/dev",
-      // Native flock depends on whether fs-ext built, and holders of it skip the polling lock.
+      // Keep polling with loqkit 1.1.1 processes during the rolling upgrade.
       scope: { flock: false },
       lockDirectory: join(normalized.options.cacheDirectory, ".locks"),
       timeout: normalized.options.lockTimeoutMs,

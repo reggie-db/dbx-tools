@@ -304,8 +304,7 @@ describe("native durable Raw Events replay", () => {
     const observe = test.agent.observe.bind(test.agent);
     test.agent.observe = async (runId, options) => {
       await options?.onError?.({
-        error: new Error("Observation idle"),
-        runDead: false,
+        error: new Error("Durable agent stream idle for 15000ms with no live producer"),
       } as Parameters<NonNullable<typeof options.onError>>[0]);
       return observe(runId, options);
     };
@@ -313,6 +312,6 @@ describe("native durable Raw Events replay", () => {
     const replay = await response.text();
     assert.match(replay, /READY/);
     assert.match(replay, /"complete":false,"reason":"unavailable"/);
-    assert.doesNotMatch(replay, /Observation idle/);
+    assert.doesNotMatch(replay, /stream idle/);
   });
 });

@@ -411,8 +411,9 @@ await fileLock.withFileLock(["cache", name], async () => {
 [loqkit](https://github.com/regbo/lfp-common/tree/main/packages/js/loqkit) provides
 the lock: Bun and Node share its polling file protocol, with heartbeats and
 stale-lock reclamation. Set `timeout` in milliseconds to throw instead of waiting
-indefinitely, or `lockDirectory` to choose where lock files live. The
-`LOQKIT_LOCK_DIR` environment variable sets the default directory.
+indefinitely. Processes sharing a key must use the same writable, absolute
+`lockDirectory`. `LOQKIT_LOCK_DIR` sets the default directory. Native `flock`
+stays disabled during the rolling upgrade from loqkit 1.1.1.
 
 Releases through 0.11.106 used a different lock file. Stop processes running
 those releases, including installed services, before starting a newer one against

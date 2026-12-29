@@ -39,13 +39,17 @@ cumulative raw snapshot counts as semantic step counts. Genie uses the existing
 lamp glyph; its full question belongs in details. Reconcile native result
 artifacts through statement/query relationships, preserving separate narrative
 parts and native operation completion. Use the existing interactive grid for
-typed previews and subtle Request/Response tabs only for two meaningful payloads.
+typed previews. Every tool call, nested or not, shows its payloads under the same
+Request/Response bar, including calls with one payload, no parameters or an error.
 Keep final model/metric and action footers hidden while a turn is submitted,
 streaming or finishing, including earlier assistant segments in that turn.
 Show only a necessary response-in-progress indicator until the turn settles.
 A failed turn stays marked as failed, including after reload: read Mastra's
 saved `error` message part, mark its Activity as failed and keep Retry on the
 latest turn. Never render the saved provider error itself.
+A turn outlives its connection: hosting proxies end a response after about ten
+minutes. Follow a background run with `followWithReconnect` until it ends, and
+report a failure only when the server does or every attempt fails.
 A nested call renders through the same `toolActivityItem` as a top-level call, at
 any depth; never add a renderer for one producer's nested work. The closed row
 names the current nested call, and step and issue counts include nested calls. Formatted payload views omit null and empty

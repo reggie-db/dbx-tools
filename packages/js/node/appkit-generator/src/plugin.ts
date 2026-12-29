@@ -244,7 +244,10 @@ export class GeneratorPlugin
           execute: async (input, signal) => {
             signal?.throwIfAborted();
             const identity = userKey();
-            const initial = await this.startBrandRun(identity, input);
+            const initial = await this.startBrandRun(
+              identity,
+              await this.knownBrand(identity, input),
+            );
             const report = this.reportBrandProgress(context, initial.id);
             for await (const event of this.brandRunEvents(identity, initial.id, signal)) {
               if (event.type === "progress") {
@@ -269,9 +272,10 @@ export class GeneratorPlugin
         schema: BrandGenerationRequestSchema,
         annotations: { effect: "write", requiresUserContext: true },
         autoInheritable: false,
-        execute: (input, signal) => {
+        execute: async (input, signal) => {
           signal?.throwIfAborted();
-          return this.startBrandRun(userKey(), input);
+          const identity = userKey();
+          return this.startBrandRun(identity, await this.knownBrand(identity, input));
         },
       }),
       list_brands: defineTool({
@@ -770,6 +774,20 @@ export class GeneratorPlugin
       await run.cancel();
     }
     return BrandGenerationRunSchema.parse(await this.readBrandRun(userKey, snapshot.id));
+  }
+
+  /**
+   * Drop a `historyId` that names no saved brand. Models fill it with a guess such as "nvidia"
+   * when creating a brand, where there is nothing to replace.
+   */
+  private async knownBrand(
+    userKey: string,
+    request: BrandGenerationRequest,
+  ): Promise<BrandGenerationRequest> {
+    const { historyId, ...rest } = request;
+    if (!historyId) return request;
+    const saved = await this.readBrandHistory(userKey);
+    return saved.some(({ id }) => id === historyId) ? request : rest;
   }
 
   private async startBrandRun(

@@ -141,6 +141,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "echarts-for-react",
       "lucide-react",
       "marked",
+      "prettier",
       "sql-formatter",
       "streamdown",
       "zod",

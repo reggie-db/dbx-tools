@@ -38,11 +38,11 @@ export async function withFileLock<T>(
   const result = await withLock({}, fn, {
     ...options,
     key,
-    // Loqkit otherwise derives the namespace from the working directory.
+    // Loqkit otherwise derives the namespace from the working directory, so processes
+    // started in different directories would take different locks.
     namespace: "@dbx-tools/core",
-    // Use the same portable lock in every process. No runtime-specific layers
-    // are needed: the polling lock also excludes callers in the same process.
-    scope: { memory: false, worker: false, flock: false, poll: true },
+    // Keep polling with loqkit 1.1.1 processes during the rolling upgrade.
+    scope: { flock: false },
   });
   return result.value as T;
 }

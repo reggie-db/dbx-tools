@@ -394,6 +394,9 @@ async function observeBackgroundRun(agent: DurableAgent, runId: string) {
   ]);
 }
 
+/** Mastra reports an observer's own timeout like a run error, told apart only by its message. */
+const OBSERVER_IDLE_ERROR = /^Durable agent stream idle for/;
+
 /** Replay one durable run from native server cache for an on-demand raw export. */
 async function replayBackgroundRun(agent: DurableAgent, runId: string) {
   let unavailable = false;
@@ -405,10 +408,9 @@ async function replayBackgroundRun(agent: DurableAgent, runId: string) {
       suspended = true;
     },
     onError(event) {
-      // Native observation timeouts carry runDead, unlike persisted run errors.
-      // Preserve genuine failed-run events but never export an observer timeout
-      // as if it were part of the original turn.
-      if ("runDead" in event) unavailable = true;
+      // A run that is still working can be quiet longer than the observer waits. Never
+      // export that timeout as if the turn had failed; keep genuine failed-run events.
+      if (OBSERVER_IDLE_ERROR.test(toError(event.error).message)) unavailable = true;
     },
   });
   return {
