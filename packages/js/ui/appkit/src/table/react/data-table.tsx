@@ -383,11 +383,7 @@ function HeaderFilter<TData extends RowData>({
           <FilterIcon aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="dbx-data-table__filter-menu"
-        onCloseAutoFocus={(event) => event.preventDefault()}
-      >
+      <DropdownMenuContent align="start" className="dbx-data-table__filter-menu">
         <div className="flex items-center justify-between gap-2">
           <DropdownMenuLabel>Filter {label}</DropdownMenuLabel>
           <Button
@@ -469,7 +465,7 @@ function HeaderFilter<TData extends RowData>({
             <Input
               autoFocus
               inputMode={filter.type === "number" ? "decimal" : "search"}
-              min={filter.type === "number" ? 0 : undefined}
+              step={filter.type === "number" ? "any" : undefined}
               type={filter.type === "number" ? "number" : "search"}
               value={String(current ?? "")}
               onChange={(event) => column.setFilterValue(event.target.value || undefined)}
@@ -734,7 +730,14 @@ export function DataTable<TData extends RowData>({
         (previous.loadedCount === 0 ||
           (isSameRow(previous.firstRow, view.firstRow) &&
             isSameRow(previous.lastRow, loadedRows[previous.loadedCount - 1])));
+      // A stable row count alone cannot distinguish a replacement from a rerender.
+      // Only use explicit row ids here: callers may rebuild equivalent objects on every render.
+      const replaced =
+        getRowId &&
+        view.loadedCount === previous.loadedCount &&
+        (view.firstRow?.id !== previous.firstRow?.id || view.lastRow?.id !== previous.lastRow?.id);
       if (
+        !replaced &&
         (view.rowCount === previous.rowCount || appended) &&
         initialRowCount === previous.initialRowCount &&
         deepEqual(columnFilters, previous.columnFilters) &&
@@ -760,7 +763,10 @@ export function DataTable<TData extends RowData>({
   const canLoadMore = hasMore && onLoadMore !== undefined && !loading && !loadingMore;
   // A page that failed or added no visible rows waits for the button, so an empty page or a
   // filter that hides every new row cannot request the whole result.
-  const autoLoadMore = canLoadMore && (!loadAttempt || rows.length > loadAttempt.rowCount);
+  const autoLoadMore =
+    typeof IntersectionObserver !== "undefined" &&
+    canLoadMore &&
+    (!loadAttempt || (loadAttempt.status === "settled" && rows.length > loadAttempt.rowCount));
   const loadFailed = loadAttempt?.status === "failed";
   const revealMore = lazy && visibleRowCount < rows.length;
   const loadMore = async () => {
@@ -918,17 +924,9 @@ export function DataTable<TData extends RowData>({
     setSorting,
   ]);
 
-  const menuColumns = useMemo(() => {
-    const index = new Map(columnOrder.map((columnId, position) => [columnId, position]));
-    return table
-      .getAllLeafColumns()
-      .filter((column) => !columnMeta(column).hideFromColumnMenu)
-      .sort(
-        (left, right) =>
-          (index.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
-          (index.get(right.id) ?? Number.MAX_SAFE_INTEGER),
-      );
-  }, [columnOrder, table]);
+  const menuColumns = table
+    .getAllLeafColumns()
+    .filter((column) => !columnMeta(column).hideFromColumnMenu);
   const visibleRows = lazy ? rows.slice(0, visibleRowCount) : rows;
   const tableWidth = `max(100%, ${table.getTotalSize()}px)`;
   const filteredCount = table.getFilteredRowModel().rows.length;
@@ -976,12 +974,7 @@ export function DataTable<TData extends RowData>({
           onRowClick
             ? (event) => {
                 if (event.key !== "Enter" && event.key !== " ") return;
-                if (
-                  event.target instanceof Element &&
-                  event.target.closest(interactiveSelector) !== event.currentTarget
-                ) {
-                  return;
-                }
+                if (event.target !== event.currentTarget) return;
                 event.preventDefault();
                 onRowClick(row.original, row);
               }
@@ -1009,7 +1002,7 @@ export function DataTable<TData extends RowData>({
       className={cn("dbx-data-table", className)}
       style={{ height: "100%", ...style }}
       aria-label={ariaLabel}
-      aria-busy={loading}
+      aria-busy={loading || loadingMore}
       aria-live="polite"
     >
       <div className="dbx-data-table__toolbar">

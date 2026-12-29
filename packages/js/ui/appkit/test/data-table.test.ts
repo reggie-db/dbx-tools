@@ -203,6 +203,39 @@ const type = async (label: string, value: string) => {
 };
 
 describe("DataTable header filters", () => {
+  it("activates focused rows without intercepting nested buttons", async () => {
+    const activated: string[] = [];
+    await renderSites({ onRowClick: (site) => activated.push(site.id) }, [
+      { accessorKey: "state", cell: () => createElement("button", {}, "Edit") },
+    ]);
+    const row = container.querySelector<HTMLElement>(".dbx-data-table__row")!;
+    row.focus();
+    for (const target of [row, row.querySelector("button")!]) {
+      for (const key of ["Enter", " "]) {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        );
+      }
+    }
+    assert.deepEqual(activated, ["a", "a"]);
+  });
+
+  it("uses the current column definitions in the visibility menu", async () => {
+    await renderSites({}, [{ accessorKey: "state", header: "Old" }]);
+    await renderSites({}, [{ accessorKey: "state", header: "New" }]);
+    await act(async () => {
+      container
+        .querySelector('button[aria-label="Columns"]')!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+        );
+    });
+    const labels = [...document.querySelectorAll('[role="menuitemcheckbox"]')].map(
+      (item) => item.textContent,
+    );
+    assert.deepEqual(labels, ["ID", "New"]);
+  });
+
   it("shows rows matching any selected option and restores all rows when reset", async () => {
     await renderSites({}, [
       {
@@ -257,6 +290,9 @@ describe("DataTable header filters", () => {
       { accessorKey: "amount", header: "Amount", meta: { headerFilter: { type: "number" } } },
     ]);
     await openFilter("Amount");
+    await type("Minimum amount", "-0.5");
+    assert.ok(document.querySelector<HTMLInputElement>('input[type="number"]')?.checkValidity());
+    assert.deepEqual(shownIds(), ["a", "b", "c", "d"]);
     await type("Minimum amount", "10");
     assert.deepEqual(shownIds(), ["b", "c", "d"]);
     await type("Minimum amount", "0");
@@ -411,6 +447,28 @@ describe("DataTable paging", () => {
     assert.equal(viewport().scrollTop, 0);
   });
 
+  it("ignores a stale failure when the same number of different rows replaces a page", async () => {
+    const getRowId = (row: Entry) => String(row.id);
+    await renderEntries(entries(0, 10), { getRowId });
+    await nearEnd();
+    await renderEntries(entries(400, 10), { getRowId });
+    await settle(0, new Error("obsolete"));
+    assert.doesNotMatch(container.textContent ?? "", /Could not load/);
+    await nearEnd();
+    assert.equal(calls.length, 2);
+  });
+
+  it("does not retry a rejected request when some rows were appended before failure", async () => {
+    const data = entries(0, 10);
+    await renderEntries(data);
+    await nearEnd();
+    await renderEntries([...data, ...entries(10, 4)]);
+    await settle(0, new Error("partial"));
+    await nearEnd();
+    assert.equal(calls.length, 1);
+    assert.equal(more()?.textContent, "Retry");
+  });
+
   it("waits for a retry after a failed load", async () => {
     const data = entries(0, 10);
     await renderEntries(data);
@@ -505,6 +563,9 @@ describe("DataTable paging", () => {
     assert.equal(rowCount(), 70);
 
     Reflect.deleteProperty(globalThis, "IntersectionObserver");
+    await renderEntries([]);
+    assert.doesNotMatch(container.textContent ?? "", /Loading rows/);
+    assert.equal(more()?.textContent, "Load more rows");
     await renderEntries(entries(0, 75));
     assert.equal(rowCount(), 75);
     await act(async () => more()!.click());
