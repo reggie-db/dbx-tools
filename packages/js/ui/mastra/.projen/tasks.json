@@ -186,7 +186,8 @@
             "./test/thread-tabs.test.ts",
             "./test/tool-events.test.ts",
             "./test/tool-pill.test.ts",
-            "./test/turn-failure.test.ts"
+            "./test/turn-failure.test.ts",
+            "./test/unanswered-run.test.ts"
           ]
         }
       ]

@@ -49,7 +49,8 @@ saved `error` message part, mark its Activity as failed and keep Retry on the
 latest turn. Never render the saved provider error itself.
 A turn outlives its connection: hosting proxies end a response after about ten
 minutes. Follow a background run with `followWithReconnect` until it ends, and
-report a failure only when the server does or every attempt fails.
+report a failure only when the server does or every attempt fails. A tab that did
+not start the run finds it from the unanswered message in saved history.
 A nested call renders through the same `toolActivityItem` as a top-level call, at
 any depth; never add a renderer for one producer's nested work. The closed row
 names the current nested call, and step and issue counts include nested calls. Formatted payload views omit null and empty

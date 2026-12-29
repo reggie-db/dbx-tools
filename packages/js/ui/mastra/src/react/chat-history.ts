@@ -8,6 +8,7 @@ import type {
   ThreadSessionReader,
   ThreadSessionUpdater,
 } from "./chat-sessions.ts";
+import { selectedModelRoute } from "./selected-model-pill.tsx";
 import type { PendingApproval, MessageFeedback } from "./types.ts";
 import type { MastraPluginClient } from "../support/mastra-client.ts";
 import { isReauthSuspension } from "../support/reauthorization.ts";
@@ -77,6 +78,19 @@ export function pendingApprovals(
     }
   }
   return approvals;
+}
+
+/**
+ * The run answering the newest message, when history has no answer yet. The server saves
+ * the run's id with the user's message as it starts, so any tab can follow it.
+ */
+export function unansweredRun(
+  messages: UIMessage[],
+): { runId: string; userMessage: UIMessage } | undefined {
+  const userMessage = messages.at(-1);
+  if (userMessage?.role !== "user") return undefined;
+  const runId = selectedModelRoute(userMessage)?.runId;
+  return runId ? { runId, userMessage } : undefined;
 }
 
 /** Hydrate and page the active thread while other thread sessions keep running. */

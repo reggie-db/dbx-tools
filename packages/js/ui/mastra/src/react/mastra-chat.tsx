@@ -21,7 +21,7 @@ import { useChatExport } from "./_chat-export.ts";
 import { toChronologicalUiMessages } from "./_history-messages.ts";
 import { useChatApprovals } from "./chat-approvals.ts";
 import { useChatFeedback } from "./chat-feedback.ts";
-import { useChatHistory } from "./chat-history.ts";
+import { unansweredRun, useChatHistory } from "./chat-history.ts";
 import { useChatSessions } from "./chat-sessions.ts";
 import { useChatStream, waitForTerminalChunk } from "./chat-stream.ts";
 import { ChatView } from "./chat-view.tsx";
@@ -33,6 +33,7 @@ import {
   readStoredActiveRuns,
   removeStoredActiveRun,
   storeActiveRun,
+  type StoredActiveRun,
 } from "../support/active-runs.ts";
 import { followWithReconnect } from "../support/reconnect.ts";
 import {
@@ -1074,6 +1075,37 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     [activeRunsKey, driveStream, mastraClient, agentId, updateSession],
   );
 
+  /** Show a run this tab is not following yet, then its saved answer. */
+  const recoverRun = useCallback(
+    (run: Omit<StoredActiveRun, "startedAt">) => {
+      const session = getSession(run.threadId);
+      if (isSessionRunning(session) || session.runId === run.runId) return;
+      updateSession(run.threadId, (current) => ({
+        ...current,
+        messages: current.messages.some((message) => message.id === run.userMessage.id)
+          ? current.messages
+          : [...current.messages, run.userMessage],
+        assistantId: run.assistantId,
+        runId: run.runId,
+        runs: {
+          ...current.runs,
+          [run.runId]: { assistantId: run.assistantId, userMessageId: run.userMessage.id },
+        },
+      }));
+      const threadId = run.threadId === DEFAULT_THREAD_SESSION_KEY ? undefined : run.threadId;
+      void driveStream(run.threadId, run.assistantId, (signal) =>
+        mastraClient.observeAgentStream({ agentId, runId: run.runId, threadId, signal }),
+      ).then(async () => {
+        if (!threadId) return;
+        const history = await mastraClient
+          .history({ agentId, threadId, page: 0, perPage: 20 })
+          .catch(() => undefined);
+        if (history) writeMessages(run.threadId, toChronologicalUiMessages(history));
+      });
+    },
+    [agentId, driveStream, getSession, mastraClient, updateSession, writeMessages],
+  );
+
   const recoveredRunsKeyRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!activeRunsKey || mastraClient.backgroundTurns) return;
@@ -1102,54 +1134,37 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       // Strict Mode can restart the effect before the storage read finishes.
       recoveredRunsKeyRef.current = activeRunsKey;
       for (const run of activeRunsForThread(runs, requestedThreadId)) {
-        const session = getSession(run.threadId);
-        if (isSessionRunning(session) || session.runId === run.runId) continue;
-        updateSession(run.threadId, (current) => ({
-          ...current,
-          messages: current.messages.some((message) => message.id === run.userMessage.id)
-            ? current.messages
-            : [...current.messages, run.userMessage],
-          assistantId: run.assistantId,
-          runId: run.runId,
-          runs: {
-            ...current.runs,
-            [run.runId]: { assistantId: run.assistantId, userMessageId: run.userMessage.id },
-          },
-        }));
-        void driveStream(run.threadId, run.assistantId, (signal) =>
-          mastraClient.observeAgentStream({
-            agentId,
-            runId: run.runId,
-            threadId: run.threadId === DEFAULT_THREAD_SESSION_KEY ? undefined : run.threadId,
-            signal,
-          }),
-        ).then(async () => {
-          if (run.threadId === DEFAULT_THREAD_SESSION_KEY) return;
-          const history = await mastraClient
-            .history({
-              agentId,
-              threadId: run.threadId,
-              page: 0,
-              perPage: 20,
-            })
-            .catch(() => undefined);
-          if (history) writeMessages(run.threadId, toChronologicalUiMessages(history));
-        });
+        recoverRun(run);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [
-    activeRunsKey,
-    agentId,
-    driveStream,
-    getSession,
-    mastraClient,
-    requestedThreadId,
-    updateSession,
-    writeMessages,
-  ]);
+  }, [activeRunsKey, mastraClient, recoverRun, requestedThreadId]);
+  // A run started in another tab or browser is known only from saved history.
+  useEffect(() => {
+    if (!mastraClient.backgroundTurns || !activeSession.historyLoaded) return;
+    if (activeKey === DEFAULT_THREAD_SESSION_KEY || isSessionRunning(activeSession)) return;
+    const run = unansweredRun(activeSession.messages);
+    if (!run || activeSession.runId === run.runId) return;
+    const controller = new AbortController();
+    mastraClient
+      .agentReplayAvailable({
+        agentId,
+        runId: run.runId,
+        threadId: activeKey,
+        signal: controller.signal,
+      })
+      .then((available) => {
+        if (!available || controller.signal.aborted) return;
+        recoverRun({ ...run, threadId: activeKey, assistantId: hash.id() });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        logger.warn("active run check failed", { runId: run.runId, error: toError(error) });
+      });
+    return () => controller.abort();
+  }, [activeKey, activeSession, agentId, mastraClient, recoverRun]);
 
   // Start the oldest queued steer as the next turn (FIFO drain). Called from
   // `driveStream` when a turn ends normally; a no-op when the queue is empty.
