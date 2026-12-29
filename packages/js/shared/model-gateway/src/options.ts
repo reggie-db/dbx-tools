@@ -8,7 +8,7 @@
  */
 
 import { TierSchema } from "@dbx-tools/dbx-model-catalog/browser";
-import { listenAddressSchema, DatabricksOptionsSchema } from "@dbx-tools/shared-core";
+import { listenAddressSchema, options as sharedOptions } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 const SMART_ROUTER_TIMEOUT_MS_DEFAULT = 10_000;
@@ -87,8 +87,6 @@ export const SmartRouterModeSchema = z
   .describe(
     "Smart Router mode: auto advertises it only when available, true requires it, and false disables it.",
   );
-
-const DatabricksProfileNameSchema = DatabricksOptionsSchema.shape.profile.unwrap();
 
 /** One validated virtual-model chain derived from a serialized declaration. */
 export const RateLimitFallbackModelSchema = z
@@ -258,14 +256,9 @@ const RateLimitFallbackModelsSchema = z
   )
   .meta({ env: "MODEL_GATEWAY_RATE_LIMIT_FALLBACK_MODEL", short: false });
 
-export const ModelGatewayProfilesSchema = z
-  .preprocess(
-    (value: string | readonly string[] | undefined) =>
-      typeof value === "string" ? [value] : value,
-    z.array(DatabricksProfileNameSchema).min(1).optional(),
-  )
-  .meta(DatabricksOptionsSchema.shape.profile.meta() ?? {})
-  .describe("Ordered Databricks profiles used for model discovery and rate-limit fallback.");
+export const ModelGatewayProfilesSchema = sharedOptions.DatabricksProfileListSchema.describe(
+  "Ordered Databricks profiles used for model discovery and rate-limit fallback.",
+);
 
 const ModelGatewayRuntimeOptionsShape = {
   smartRouter: SmartRouterModeSchema.default("auto"),

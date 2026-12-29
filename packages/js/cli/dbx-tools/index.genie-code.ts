@@ -9,7 +9,7 @@ export * as install from "./src/genie-code/install.ts";
 export * as options from "./src/genie-code/options.ts";
 export * as runner from "./src/genie-code/runner.ts";
 export * as runtime from "./src/genie-code/runtime.ts";
-export { buildProgram, runCli } from "./src/genie-code/cli.ts";
+export { buildProgram } from "./src/genie-code/cli.ts";
 export type { GenieCodeCliDependencies } from "./src/genie-code/cli.ts";
 export { GENIE_CODE_GATEWAY_PROVIDER, genieCodeHome, genieCodeBaseConfig, genieCodeProviderOverlay, genieCodeConfig, writeGenieCodeConfig } from "./src/genie-code/config.ts";
 export type { WriteGenieCodeConfigOptions, GenieCodeProfileHome } from "./src/genie-code/config.ts";

@@ -3,5 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as serviceAuth from "./src/databricks/service-auth.ts";
-export { resolveServiceAuthEntrypoint, DatabricksServiceAuthOptionsSchema, databricksServiceAuth, databricksServiceAuthCommand, runDatabricksServiceAuth, runDatabricksServiceAuthCli } from "./src/databricks/service-auth.ts";
+export { resolveServiceAuthEntrypoint, DatabricksServiceAuthOptionsSchema, databricksServiceAuth, databricksServiceAuthCommand, runDatabricksServiceAuth, runDatabricksServiceAuthCli, defineDatabricksService } from "./src/databricks/service-auth.ts";
 export type { DatabricksServiceAuthOptions, DatabricksServiceAuthDependencies } from "./src/databricks/service-auth.ts";

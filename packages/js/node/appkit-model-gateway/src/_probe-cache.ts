@@ -8,6 +8,8 @@ const PROBE_CACHE_NAMESPACE = "model-gateway-probe";
 const PROBE_CACHE_VERSION = 1;
 const NEGATIVE_PROBE_TTL_MS = 30_000;
 const logger = log.logger("appkit/model-gateway/probe-cache");
+const unresolvedClientIds = new WeakMap<object, string>();
+let nextUnresolvedClientId = 0;
 
 const ProbeRecordSchema = z.object({
   enabled: z.boolean().describe("Whether the live capability probe succeeded."),
@@ -171,8 +173,16 @@ async function capabilityIdentity(client: WorkspaceClient): Promise<string> {
     return (await storedKey("", client)).slice(0, -1);
   } catch {
     // Deterministic test doubles and non-AppKit clients may not expose auth
-    // methods. They remain isolated under one explicit fallback identity.
-    return "unresolved-client-identity";
+    // methods. Isolate each client instance so unrelated callers never share
+    // one fallback entry.
+    const object = client as object;
+    let id = unresolvedClientIds.get(object);
+    if (!id) {
+      nextUnresolvedClientId += 1;
+      id = `unresolved-client-${nextUnresolvedClientId}`;
+      unresolvedClientIds.set(object, id);
+    }
+    return id;
   }
 }
 

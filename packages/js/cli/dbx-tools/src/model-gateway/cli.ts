@@ -8,15 +8,14 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { type BearerTokenSources, resolveBearerToken } from "@dbx-tools/auth-fetch";
-import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
+import { addArgs, parseArgs, pickArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,
   type CliServiceCliDependencies,
-  defineService,
   type CliServiceDefinition,
   type CliServiceInstallOptions,
 } from "@dbx-tools/cli-service";
-import { databricksServiceAuth } from "@dbx-tools/cli-service/databricks";
+import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
 import {
   MODEL_GATEWAY_ROUTES,
   ModelGatewayCliOptionsSchema,
@@ -25,12 +24,12 @@ import {
   type ModelGatewayCliOptions,
   type ModelGatewayOptions,
 } from "@dbx-tools/shared-model-gateway";
+import { listenClientUrl } from "@dbx-tools/shared-core";
 import { Command } from "commander";
 import { z } from "zod";
 
 import { selectSmartRouterModel, startModelGateway } from "./server.ts";
 import { PACKAGE_VERSION } from "../../index.ts";
-import { listenClientUrl } from "../_listen-url.ts";
 
 /** Injectable foreground gateway boundary for CLI tests. */
 export interface ModelGatewayCliDependencies {
@@ -48,16 +47,9 @@ const DEFAULT_BEARER_TOKEN_FILE = join(homedir(), ".dbx-tools", "model-gateway",
 
 type ModelGatewayServiceOptions = z.input<typeof ModelGatewayCliOptionsSchema>;
 
-/** CLI fields that select a command mode or a token source rather than server options. */
-const CLI_ONLY_KEYS = Object.keys(ModelGatewayCliOptionsSchema.shape).filter(
-  (key) => !(key in ModelGatewayOptionsSchema.shape),
-);
-
 /** CLI options without fields the server does not accept. */
 function serverOptions(options: ModelGatewayCliOptions): ModelGatewayOptions {
-  return Object.fromEntries(
-    Object.entries(options).filter(([key]) => !CLI_ONLY_KEYS.includes(key)),
-  ) as ModelGatewayOptions;
+  return pickArgs(options, ModelGatewayOptionsSchema) as ModelGatewayOptions;
 }
 
 /** Configured token source, or the persistent default token file. */
@@ -85,27 +77,29 @@ export function modelGatewayServiceDefinition(
     ...persistedOptions,
     bearerTokenFile: resolve(resolved.bearerTokenFile ?? DEFAULT_BEARER_TOKEN_FILE),
   };
-  return defineService(import.meta.url, {
-    id: "dbx-tools.cli-model-gateway",
-    name: "dbx model gateway",
-    ...databricksServiceAuth(serviceOptions, resolved.profile),
-    command: {
-      binName: "dbx-model-gateway",
-      arguments: serializeArgs(persisted),
+  return defineDatabricksService(
+    import.meta.url,
+    "model-gateway",
+    serviceOptions,
+    resolved.profile,
+    {
+      command: {
+        arguments: serializeArgs(persisted),
+      },
+      // A browser cannot send the bearer token, so the link needs loopback access.
+      ...(resolved.allowLoopback
+        ? {
+            menu: [
+              {
+                type: "url",
+                label: "Models",
+                url: `${listenClientUrl(resolved.listen)}${MODEL_GATEWAY_ROUTES.models}`,
+              },
+            ],
+          }
+        : {}),
     },
-    // A browser cannot send the bearer token, so the link needs loopback access.
-    ...(resolved.allowLoopback
-      ? {
-          menu: [
-            {
-              type: "url",
-              label: "Models",
-              url: `${listenClientUrl(resolved.listen)}${MODEL_GATEWAY_ROUTES.models}`,
-            },
-          ],
-        }
-      : {}),
-  });
+  );
 }
 
 /** Build foreground and service model-gateway commands without starting a server. */

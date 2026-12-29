@@ -144,6 +144,25 @@ describe("Smart Router service", () => {
     service.dispose();
   });
 
+  it("does not share probes between clients whose identity cannot be resolved", async () => {
+    const allowed = fakeClient();
+    const denied = fakeClient();
+    const calls: WorkspaceClient[] = [];
+    const service = new SmartRouterService(SETTINGS, (client, request) => {
+      calls.push(client);
+      if (client === denied) return Promise.reject(new Error("denied"));
+      return Promise.resolve({ route_selection: [{ route_option: request.route_options[0] }] });
+    });
+    const candidates = smartRouterCandidates(targets(), "codex");
+
+    for (let round = 0; round < 2; round += 1) {
+      assert.equal(await service.isEnabled(candidates, allowed), true);
+      assert.equal(await service.isEnabled(candidates, denied), false);
+    }
+    assert.deepEqual(calls, [allowed, denied]);
+    service.dispose();
+  });
+
   it("refreshes a cached positive probe after access and observes disablement", async () => {
     let calls = 0;
     const service = new SmartRouterService(

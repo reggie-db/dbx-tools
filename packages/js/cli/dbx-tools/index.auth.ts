@@ -4,6 +4,6 @@
 
 export * as cli from "./src/auth/cli.ts";
 export * as options from "./src/auth/options.ts";
-export { buildProgram, runCli } from "./src/auth/cli.ts";
+export { buildProgram } from "./src/auth/cli.ts";
 export { AuthCliOptionsSchema, TokenCommandOptionsSchema, databricksAuthOptions } from "./src/auth/options.ts";
 export type { AuthCliOptions, TokenCommandOptions } from "./src/auth/options.ts";

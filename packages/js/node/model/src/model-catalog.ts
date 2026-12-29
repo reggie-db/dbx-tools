@@ -32,7 +32,7 @@ import {
   type ServingEndpointSummary,
 } from "@dbx-tools/shared-model";
 
-import { rankEndpoints } from "./_ranking.ts";
+import { DEFAULT_FUZZY_THRESHOLD, rankEndpoints } from "./_ranking.ts";
 import { endpointCapabilities } from "./classify.ts";
 import { listModelServices, type ListModelServicesOptions } from "./model-services.ts";
 import { modelFamily, modelServiceName, modelServiceNames } from "./policy.ts";
@@ -67,8 +67,8 @@ export type WorkspaceClientLike =
 /** Default refresh interval for the catalog-owned workspace overlay. */
 export const DEFAULT_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 
-/** Default fuzzy distance threshold below which a match is accepted. */
-export const DEFAULT_FUZZY_THRESHOLD = 0.4;
+// The ranker owns the value; it is published here because `_ranking.ts` has no barrel entry.
+export { DEFAULT_FUZZY_THRESHOLD };
 
 /** Options for reading summaries from a consumer-owned catalog client. */
 export interface LoadServingEndpointSummariesOptions {
@@ -467,7 +467,7 @@ export function searchServingEndpoints(
       search: input,
       ...(options.requiresTools !== undefined ? { requiresTools: options.requiresTools } : {}),
       ...(options.modelSource !== undefined ? { modelSource: options.modelSource } : {}),
-      threshold: options.threshold ?? DEFAULT_FUZZY_THRESHOLD,
+      ...(options.threshold !== undefined ? { threshold: options.threshold } : {}),
     },
     {
       includeDeprecated: true,

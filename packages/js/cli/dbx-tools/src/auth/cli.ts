@@ -166,8 +166,3 @@ export function buildProgram(
 
   return program;
 }
-
-/** Parse `argv` and run the selected auth operation. */
-export async function runCli(argv: string[]): Promise<void> {
-  await buildProgram().parseAsync(argv);
-}

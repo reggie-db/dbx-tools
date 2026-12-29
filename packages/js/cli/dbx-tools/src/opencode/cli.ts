@@ -51,8 +51,3 @@ export function buildProgram(
   });
   return program;
 }
-
-/** Parse argv and run native OpenCode. */
-export async function runCli(argv: string[]): Promise<void> {
-  await buildProgram().parseAsync(argv);
-}

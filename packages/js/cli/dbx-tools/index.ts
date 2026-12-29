@@ -7,4 +7,4 @@ export const PACKAGE_VERSION = "0.11.102";
 export * as bun from "./src/bun.ts";
 export * as root from "./src/root.ts";
 export { bunRegistryArgs, bunUsesRegistry, childEnv, runBun, ensureWorkspaceReady, runProjen } from "./src/bun.ts";
-export { findWorkspaceRoot, needsBootstrap, needsInstall, needsToolchain, workspaceRoot, rootLabel } from "./src/root.ts";
+export { findWorkspaceRoot, needsBootstrap, needsInstall, needsToolchain, rootLabel } from "./src/root.ts";

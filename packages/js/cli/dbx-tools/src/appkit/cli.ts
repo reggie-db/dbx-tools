@@ -15,7 +15,7 @@
 import { autoConfigure } from "@dbx-tools/appkit/auto-configure";
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import { log } from "@dbx-tools/shared-core";
-import { Command, CommanderError } from "commander";
+import { Command } from "commander";
 
 import {
   diffEnv,
@@ -62,9 +62,4 @@ export function buildProgram(name = "dbx appkit"): Command {
     .description("AppKit helpers: resolve the environment an AppKit app would start with.")
     .addCommand(buildEnvCommand())
     .showHelpAfterError();
-}
-
-/** Parse `argv` and run the matching command. Throws {@link CommanderError} on flag errors. */
-export async function runCli(argv: string[]): Promise<void> {
-  await buildProgram().parseAsync(argv);
 }

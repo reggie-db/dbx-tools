@@ -3,6 +3,9 @@ import { activeLevel, errorMessage, toError } from "@dbx-tools/shared-core";
 import cleanStack from "clean-stack";
 import { z } from "zod";
 
+import { prepareFeature } from "./_install.ts";
+import type { FeatureName } from "./features/features.ts";
+
 type CliTask = () => Promise<unknown> | unknown;
 type CliErrorWriter = (message: string) => void;
 type CliExitCodeWriter = (code: number) => void;
@@ -40,4 +43,18 @@ export async function runCliMain(
     writeError(formatCliError(error));
     writeExitCode(1);
   }
+}
+
+/** Prepare a command before loading it, then parse its arguments. */
+export function runFeatureCli(
+  feature: FeatureName,
+  load: () => Promise<{
+    buildProgram(name: string): { parseAsync(argv: string[]): Promise<unknown> };
+  }>,
+): Promise<void> {
+  return runCliMain(async () => {
+    await prepareFeature(feature);
+    const { buildProgram } = await load();
+    await buildProgram(`dbx-${feature}`).parseAsync(process.argv);
+  });
 }

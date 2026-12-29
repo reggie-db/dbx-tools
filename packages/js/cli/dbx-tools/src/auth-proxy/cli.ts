@@ -24,19 +24,19 @@ import {
   type VerificationResult,
 } from "@dbx-tools/auth-fetch";
 import { startAuthProxyServer } from "@dbx-tools/auth-fetch/server";
-import { addArgs, explicitArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
+import { addArgs, explicitArgs, parseArgs, pickArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,
   type CliServiceCliDependencies,
   type CliServiceDefinition,
   type CliServiceInstallOptions,
-  defineService,
 } from "@dbx-tools/cli-service";
-import { databricksServiceAuth } from "@dbx-tools/cli-service/databricks";
+import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
+import { waitForParentTerminationSignal } from "@dbx-tools/core";
+import { listenClientUrl } from "@dbx-tools/shared-core";
 import { Command } from "commander";
 
 import { PACKAGE_VERSION } from "../../index.ts";
-import { listenClientUrl } from "../_listen-url.ts";
 
 /** Injectable boundaries for CLI tests and embedding. */
 export interface AuthProxyCliDependencies {
@@ -52,13 +52,6 @@ const DEFAULT_DEPENDENCIES: AuthProxyCliDependencies = {
   start: runAuthProxy,
   readConfig: (path) => readFile(path, "utf8"),
 };
-
-/** CLI-only fields that never reach the runtime options. */
-const CLI_ONLY = new Set(
-  Object.keys(AuthProxyCliOptionsSchema.shape).filter(
-    (key) => !(key in DatabricksFetchOptionsSchema.shape),
-  ),
-);
 
 /** Build the foreground and service auth-proxy commands without starting a server. */
 export function buildProgram(
@@ -109,12 +102,8 @@ export function authProxyServiceDefinition(
     ...(config ? { config: resolve(config) } : {}),
     ...(bearerTokenFile ? { bearerTokenFile: resolve(bearerTokenFile) } : {}),
   };
-  return defineService(import.meta.url, {
-    id: "dbx-tools.cli-auth-proxy",
-    name: "dbx auth proxy",
-    ...databricksServiceAuth(serviceOptions, resolved.profile),
+  return defineDatabricksService(import.meta.url, "auth-proxy", serviceOptions, resolved.profile, {
     command: {
-      binName: "dbx-auth-proxy",
       arguments: serializeArgs(persisted),
     },
     menu: [{ type: "url", label: "Auth proxy", url: listenClientUrl(resolved.listen) }],
@@ -136,9 +125,7 @@ async function authProxyOptions(
   const base = parsed.config
     ? await readConfigFile(parsed.config, dependencies)
     : (parsed as Record<string, unknown>);
-  const merged = Object.fromEntries(
-    Object.entries({ ...base, ...explicit }).filter(([key]) => !CLI_ONLY.has(key)),
-  );
+  const merged = pickArgs({ ...base, ...explicit }, DatabricksFetchOptionsSchema);
   const bearerToken = await resolveBearerToken(parsed);
   if (bearerToken) merged.bearerToken = bearerToken;
   const validated = DatabricksFetchOptionsSchema.safeParse(merged);
@@ -192,11 +179,8 @@ export async function runAuthProxy(options: DatabricksFetchOptions): Promise<voi
     lines.push(`  http://<databricks-host>.localhost:${new URL(server.url).port}/<path>`);
   }
   process.stdout.write(`${lines.join("\n")}\n`);
-  await new Promise<void>((done) => {
-    const stop = () => void server.close().then(done);
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
-  });
+  await waitForParentTerminationSignal();
+  await server.close();
 }
 
 function staticUpstreams(options: ReturnType<typeof resolveDatabricksFetchOptions>): string[] {

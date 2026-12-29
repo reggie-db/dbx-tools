@@ -23,7 +23,7 @@ export type { SearchIndexConfig, SearchIngestConfig, EnsureOnSetupConfig, Search
 export { toCreateIndexOptions } from "./src/index-options.ts";
 export { INGEST_STATE_DIRECTORY, IngestStateSchema, documentSetHash, fileIngestStateStore, runDocumentIngest, SearchNotReadyError } from "./src/ingest.ts";
 export type { IngestState, IngestStateStore, IngestStatus, RunDocumentIngestOptions } from "./src/ingest.ts";
-export { DEFAULT_NUM_RESULTS, LakebaseAiSearchPlugin, lakebaseAiSearch } from "./src/lakebase-plugin.ts";
+export { DEFAULT_NUM_RESULTS, LakebaseAiSearchIndexConfigSchema, LakebaseAiSearchOptionsSchema, LakebaseAiSearchPlugin, lakebaseAiSearch } from "./src/lakebase-plugin.ts";
 export type { LakebaseAiSearchIndexConfig, LakebaseAiSearchConfig } from "./src/lakebase-plugin.ts";
 export { DEFAULT_TEXT_COLUMN, toSearchTerms, toTsQuery, LakebaseSearchBackend } from "./src/lakebase.ts";
 export type { LakebaseSearchOptions, LakebaseProvisionOptions } from "./src/lakebase.ts";

@@ -6,7 +6,6 @@
 import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { projectUtils } from "@dbx-tools/core";
-import { memoize } from "@dbx-tools/shared-core";
 
 /**
  * Walk upward from `startDir` for `.projenrc.ts`. If none is found, try git
@@ -50,9 +49,6 @@ export function needsToolchain(root: string): boolean {
   if (!existsSync(modules)) return true;
   return !existsSync(join(modules, "projen")) || !existsSync(join(modules, "@dbx-tools", "projen"));
 }
-
-/** Async, memoized root lookup from the process cwd at first use. */
-export const workspaceRoot = memoize(() => findWorkspaceRoot());
 
 /** Short label for log output (`basename` of the resolved root). */
 export function rootLabel(root: string): string {

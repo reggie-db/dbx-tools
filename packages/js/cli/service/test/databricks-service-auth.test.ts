@@ -5,6 +5,7 @@ import { WorkspaceClient } from "@dbx-tools/databricks";
 
 import {
   databricksServiceAuthCommand,
+  defineDatabricksService,
   resolveServiceAuthEntrypoint,
   runDatabricksServiceAuth,
 } from "../src/databricks/service-auth.ts";
@@ -138,5 +139,25 @@ describe("Databricks service authentication", () => {
     );
     assert.equal(resolved, false);
     assert.equal(waited, true);
+  });
+
+  it("builds standard dbx command service definitions", () => {
+    const definition = defineDatabricksService(
+      import.meta.url,
+      "model-gateway",
+      { waitForAuth: "true" },
+      "E2-DOGFOOD",
+      { command: { arguments: ["--listen", "tcp://127.0.0.1:4000"] } },
+    );
+    assert.equal(definition.id, "dbx-tools.cli-model-gateway");
+    assert.equal(definition.name, "dbx model gateway");
+    assert.equal(definition.command?.binName, "dbx-model-gateway");
+    assert.equal(definition.waitForAuth, "true");
+    assert.deepEqual(definition.authCommand?.arguments, [
+      "--wait-for-auth",
+      "true",
+      "--profile",
+      "E2-DOGFOOD",
+    ]);
   });
 });

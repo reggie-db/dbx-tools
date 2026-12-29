@@ -26,7 +26,7 @@ export { missingDependencies, resolveVersion, resolveDependencies } from "./src/
 export type { DependencyResolverOptions, DependencyInfo, ResolvedNpmVersion, NpmSpecifierInput, ResolvedNpmDependencies, MissingDependencyInfo } from "./src/dependency-resolver.ts";
 export { isDevService, commandDevService } from "./src/dev-service.ts";
 export type { DevServiceContext, DevServiceHandle, DevService, CommandDevServiceOptions } from "./src/dev-service.ts";
-export { COMMAND_NOT_FOUND_EXIT_CODE, PARENT_TERMINATION_SIGNALS, onParentTerminationSignal, onParentExit, shutdownProcessTree, shutdownChildProcesses, spawn, spawnSync, shlex } from "./src/exec.ts";
+export { COMMAND_NOT_FOUND_EXIT_CODE, PARENT_TERMINATION_SIGNALS, onParentTerminationSignal, waitForParentTerminationSignal, onParentExit, shutdownProcessTree, shutdownChildProcesses, spawn, spawnSync, shlex } from "./src/exec.ts";
 export type { ExecStdio, ExecOutput, LineHandler, LineOutputOptions, StdioOption, ExecResult, ChildProcessResult, ChildProcessTerminationOptions, ExecOptions, SyncExecStdio, SyncExecOptions, SpawnArgs } from "./src/exec.ts";
 export { withFileLock, acquireFileLock } from "./src/file-lock.ts";
 export type { FileLockBackend, FileLockAcquisition, FileLockOptions, FileLockLease } from "./src/file-lock.ts";

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getPluginManifest } from "@databricks/appkit";
 import {
   createMockRequest,
   createMockResponse,
@@ -6,7 +7,14 @@ import {
 } from "@databricks/appkit/testing";
 import { describe, it } from "vitest";
 
-import { LakebaseAiSearchPlugin, type LakebaseAiSearchConfig } from "../src/lakebase-plugin.ts";
+import { LakebaseAiSearchPlugin as PublishedPlugin } from "../index.ts";
+import {
+  DEFAULT_NUM_RESULTS,
+  LakebaseAiSearchOptionsSchema,
+  LakebaseAiSearchPlugin,
+  type LakebaseAiSearchConfig,
+} from "../src/lakebase-plugin.ts";
+import { DEFAULT_TEXT_COLUMN } from "../src/lakebase.ts";
 
 function plugin(config: LakebaseAiSearchConfig) {
   const instance = new LakebaseAiSearchPlugin(config);
@@ -44,6 +52,37 @@ function plugin(config: LakebaseAiSearchConfig) {
 function responseJson(response: ReturnType<typeof createMockResponse>): unknown {
   return response.json.mock.calls[0]?.[0];
 }
+
+describe("Lakebase AI Search configuration", () => {
+  it("publishes the manifest schema derived from the options schema", () => {
+    const schema = getPluginManifest(PublishedPlugin).config?.schema;
+    assert.deepEqual(
+      schema,
+      LakebaseAiSearchOptionsSchema.toJSONSchema({ target: "draft-7", io: "input" }),
+    );
+    assert.deepEqual(schema?.required, ["indexes"]);
+    const { properties } = LakebaseAiSearchOptionsSchema.shape.indexes.valueType.toJSONSchema({
+      io: "input",
+    });
+    assert.deepEqual(Object.keys(properties ?? {}).sort(), [
+      "auth",
+      "columns",
+      "documents",
+      "indexName",
+      "numResults",
+      "queryType",
+      "textColumn",
+    ]);
+    const defaults = LakebaseAiSearchOptionsSchema.parse({ indexes: { docs: {} } });
+    assert.deepEqual(defaults, {
+      indexes: { docs: { numResults: DEFAULT_NUM_RESULTS, textColumn: DEFAULT_TEXT_COLUMN } },
+    });
+  });
+
+  it("still starts without configured indexes", () => {
+    assert.deepEqual(new LakebaseAiSearchPlugin({}).clientConfig(), { indexes: [] });
+  });
+});
 
 describe("Lakebase AI Search HTTP policy", () => {
   it("cannot widen configured columns over HTTP", async () => {

@@ -218,6 +218,16 @@ export const DatabricksOptionsSchema = z
 
 export type DatabricksOptions = z.input<typeof DatabricksOptionsSchema>;
 
+/** Optional ordered profile names; one bare name is accepted as a single-entry list. */
+export const DatabricksProfileListSchema = z
+  .preprocess(
+    (value: string | readonly string[] | undefined) =>
+      typeof value === "string" ? [value] : value,
+    z.array(DatabricksOptionsSchema.shape.profile.unwrap()).min(1).optional(),
+  )
+  .meta(DatabricksOptionsSchema.shape.profile.meta() ?? {})
+  .describe("Ordered Databricks CLI profiles.");
+
 /** Key format used when serializing parsed options. */
 export type OptionSerializationFormat = "flag" | "env";
 
@@ -537,6 +547,13 @@ export function formatListenAddress(address: ListenAddress): string {
   }
   const host = address.host.includes(":") ? `[${address.host}]` : address.host;
   return `tcp://${host}:${address.port}`;
+}
+
+/** HTTP URL for connecting to a local listener. Wildcards use loopback; Unix stays `unix://`. */
+export function listenClientUrl(listen: ListenAddress): string {
+  if (listen.scheme !== "tcp") return formatListenAddress(listen);
+  const host = listen.host === "0.0.0.0" ? "127.0.0.1" : listen.host === "::" ? "::1" : listen.host;
+  return `http://${host.includes(":") ? `[${host}]` : host}:${listen.port}`;
 }
 
 function parseListenAddress(

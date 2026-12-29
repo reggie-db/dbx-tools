@@ -424,6 +424,34 @@ describe("parent signal forwarding", () => {
     }
   });
 
+  it(
+    "finishes foreground cleanup before exiting, even when interrupted again",
+    { skip: process.platform === "win32" },
+    async () => {
+      const directory = mkdtempSync(join(tmpdir(), "dbx-tools-signal-wait-"));
+      const readyPath = join(directory, "ready");
+      const signalPath = join(directory, "signals");
+      const parent = nativeSpawn(
+        process.execPath,
+        [SIGNAL_FORWARDING_FIXTURE, "wait-cleanup", readyPath, signalPath],
+        { stdio: "ignore" },
+      );
+      try {
+        for (let attempt = 0; attempt < 500 && !existsSync(readyPath); attempt += 1) {
+          await delay(10);
+        }
+        parent.kill("SIGTERM");
+        assert.deepEqual(await signalLines(signalPath, 2), ["closing:SIGTERM", "closed"]);
+        await childExit(parent);
+        assert.equal(parent.exitCode, 0);
+        assert.equal(parent.signalCode, null);
+      } finally {
+        forceKill(parent.pid);
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("does not install or forward signals when disabled", async () => {
     const directory = mkdtempSync(join(tmpdir(), "dbx-tools-signals-disabled-"));
     const readyPath = join(directory, "ready.json");

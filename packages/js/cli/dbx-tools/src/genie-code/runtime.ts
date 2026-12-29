@@ -12,7 +12,7 @@ import { DatabricksModelRegistry, codexModelSlug } from "@dbx-tools/appkit-model
 import * as auth from "@dbx-tools/auth";
 import { resolveServicePackageBin } from "@dbx-tools/cli-service";
 import { configUtils, type BinContext } from "@dbx-tools/core";
-import { formatListenAddress, log } from "@dbx-tools/shared-core";
+import { formatListenAddress, listenClientUrl, log } from "@dbx-tools/shared-core";
 import type { ResolveModelInput } from "@dbx-tools/shared-model";
 import concurrently from "concurrently";
 import getPort from "get-port";
@@ -25,7 +25,6 @@ import {
   type GenieCodeRunnerOptions,
 } from "./options.ts";
 import { RUNNER_OPTIONS_KEY } from "./runner.ts";
-import { listenClientUrl } from "../_listen-url.ts";
 
 const logger = log.logger("genie-code");
 

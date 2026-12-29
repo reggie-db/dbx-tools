@@ -4,12 +4,12 @@ import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildConfiguredServiceCommand,
   type CliServiceCliDependencies,
-  defineService,
   type CliServiceDefinition,
   type CliServiceInstallOptions,
 } from "@dbx-tools/cli-service";
 import { serviceTrayIcon } from "@dbx-tools/cli-service";
-import { databricksServiceAuth } from "@dbx-tools/cli-service/databricks";
+import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
+import { waitForParentTerminationSignal } from "@dbx-tools/core";
 import { connectionUrl } from "@dbx-tools/lakebase";
 import { Command } from "commander";
 
@@ -33,16 +33,16 @@ export function lakebaseProxyServiceDefinition(
   serviceOptions: Pick<CliServiceInstallOptions, "waitForAuth"> = {},
 ): CliServiceDefinition {
   const resolved = resolveLakebaseProxyOptions(options);
-  return defineService(import.meta.url, {
-    id: "dbx-tools.cli-lakebase-proxy",
-    name: "dbx lakebase proxy",
-    icon: serviceTrayIcon("lakebase"),
-    ...databricksServiceAuth(serviceOptions, resolved.profile),
-    command: {
-      binName: "dbx-lakebase-proxy",
-      arguments: serializeArgs(resolved),
+  return defineDatabricksService(
+    import.meta.url,
+    "lakebase-proxy",
+    serviceOptions,
+    resolved.profile,
+    {
+      icon: serviceTrayIcon("lakebase"),
+      command: { arguments: serializeArgs(resolved) },
     },
-  });
+  );
 }
 
 /** Build the Lakebase proxy command-line program. */
@@ -59,7 +59,7 @@ export function buildProgram(
   ).action(async () => {
     const proxy = new LakebaseProxy(parseArgs(program, LakebaseProxyOptionsSchema));
     await proxy.listen();
-    await waitForShutdown();
+    await waitForParentTerminationSignal();
     await proxy.close();
   });
 
@@ -80,12 +80,4 @@ export function buildProgram(
     ),
   );
   return program;
-}
-
-function waitForShutdown(): Promise<void> {
-  return new Promise((resolve) => {
-    const shutdown = () => resolve();
-    process.once("SIGINT", shutdown);
-    process.once("SIGTERM", shutdown);
-  });
 }

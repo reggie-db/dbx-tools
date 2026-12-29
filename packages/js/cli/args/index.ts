@@ -5,5 +5,5 @@
 export const PACKAGE_IDENTIFIER = "@dbx-tools/cli-args";
 export const PACKAGE_VERSION = "0.11.102";
 export * as args from "./src/args.ts";
-export { addArgs, parseArgs, explicitArgs, parseArgv, addModuleArgs, parseModuleArgv, serializeArgs } from "./src/args.ts";
+export { addArgs, parseArgs, explicitArgs, pickArgs, parseArgv, addModuleArgs, parseModuleArgv, serializeArgs } from "./src/args.ts";
 export type { CliArgsOptions, ModuleArgsOptions, CliArgMeta, CliObjectSchema, ArgumentSource } from "./src/args.ts";

@@ -15,12 +15,11 @@ import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import {
   buildConfiguredServiceCommand,
   type CliServiceCliDependencies,
-  defineService,
   type CliServiceDefinition,
   type CliServiceInstallOptions,
 } from "@dbx-tools/cli-service";
 import { serviceTrayIcon } from "@dbx-tools/cli-service";
-import { databricksServiceAuth } from "@dbx-tools/cli-service/databricks";
+import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
 import {
   GraphitiCliOptionsSchema,
   GraphitiOptionsSchema,
@@ -51,19 +50,13 @@ export function graphitiServiceDefinition(
     ...options,
     graphitiHome: options.graphitiHome ?? DEFAULT_SERVICE_HOME,
   });
-  return defineService(import.meta.url, {
-    id: "dbx-tools.cli-graphiti",
-    name: "dbx graphiti",
+  return defineDatabricksService(import.meta.url, "graphiti", serviceOptions, resolved.profile, {
     icon: serviceTrayIcon("graphiti"),
     dataDirectory: DEFAULT_SERVICE_DIRECTORY,
-    ...databricksServiceAuth(serviceOptions, resolved.profile),
     pythonPackage: {
       name: resolved.databaseUrl ? "dbx-tools-graphiti" : "dbx-tools-graphiti[dev]",
     },
-    command: {
-      binName: "dbx-graphiti",
-      environment: graphitiOptionsEnvironment(resolved),
-    },
+    command: { environment: graphitiOptionsEnvironment(resolved) },
   });
 }
 

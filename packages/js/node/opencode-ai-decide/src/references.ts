@@ -2,7 +2,8 @@
 
 import { constants } from "node:fs";
 import { open, readdir, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { relativePathWithin } from "@dbx-tools/core";
 import type { AiDecideRoutingMessage } from "@dbx-tools/model";
 import { Lexer, type Tokens } from "marked";
 import { parse } from "yaml";
@@ -105,8 +106,7 @@ async function backlogLocation(directory: string) {
       const config = BacklogLocationSchema.parse(parse(source));
       const root = await realpath(current);
       const tasks = await realpath(resolve(current, config.backlog_directory, "tasks"));
-      const path = relative(root, tasks);
-      if (isAbsolute(path) || path === ".." || path.startsWith(`..${sep}`)) return undefined;
+      if (relativePathWithin(root, tasks) === undefined) return undefined;
       return { tasks, prefix: config.task_prefix };
     }
     const parent = dirname(current);

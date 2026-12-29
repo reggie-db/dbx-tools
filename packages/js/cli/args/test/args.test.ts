@@ -12,6 +12,7 @@ import {
   explicitArgs,
   parseArgs,
   parseArgv,
+  pickArgs,
   parseModuleArgv,
   serializeArgs,
 } from "../src/args.ts";
@@ -416,5 +417,12 @@ describe("explicitArgs", () => {
     } finally {
       restoreEnvironment("DEBUG", previous);
     }
+  });
+});
+
+describe("pickArgs", () => {
+  it("keeps only runtime fields and leaves omitted defaults to their owner", () => {
+    const schema = z.object({ port: z.number().default(4000), debug: z.boolean().optional() });
+    assert.deepEqual(pickArgs({ debug: false, config: "local.json" }, schema), { debug: false });
   });
 });

@@ -13,62 +13,76 @@ import {
   type IAppRouter,
   type PluginManifest,
 } from "@databricks/appkit";
-import type { IndexConfig, SearchRequest, SearchResponse } from "@databricks/appkit/beta";
+import type { SearchRequest, SearchResponse } from "@databricks/appkit/beta";
 import { bootTrace, require } from "@dbx-tools/appkit";
 import { log, isRecord, trimToNull } from "@dbx-tools/shared-core";
-import type { SearchDocument } from "@dbx-tools/shared-search";
+import { searchDocumentSchema, type SearchDocument } from "@dbx-tools/shared-search";
 import type express from "express";
 import type { JSONSchema7 } from "json-schema";
+import { z } from "zod";
 import { DEFAULT_TEXT_COLUMN, LakebaseSearchBackend } from "./lakebase.ts";
 
 const logger = log.logger("search/lakebase-plugin");
 
-/** Per-alias Lakebase search configuration. */
-export interface LakebaseAiSearchIndexConfig extends Omit<
-  IndexConfig,
-  "embeddingFn" | "endpointName" | "pagination" | "reranker"
-> {
-  /** Documents used to seed an empty full-text table during setup. */
-  documents?: SearchDocument[];
-  /** Document field indexed first. Defaults to {@link DEFAULT_TEXT_COLUMN}. */
-  textColumn?: string;
-}
-
-/** Configuration for the Lakebase implementation of AppKit AI Search. */
-export interface LakebaseAiSearchConfig extends BasePluginConfig {
-  indexes?: Record<string, LakebaseAiSearchIndexConfig>;
-  /** PostgreSQL schema that owns the generated full-text tables. */
-  schema?: string;
-  /** Enable the document upsert route and exported method. */
-  allowWrite?: boolean;
-}
-
 /** Max results per query when neither the request nor the index sets one. */
 export const DEFAULT_NUM_RESULTS = 20;
 
-const CONFIG_SCHEMA: JSONSchema7 = {
-  type: "object",
-  required: ["indexes"],
-  properties: {
-    indexes: {
-      type: "object",
-      additionalProperties: {
-        type: "object",
-        properties: {
-          indexName: { type: "string" },
-          columns: { type: "array", items: { type: "string" } },
-          numResults: { type: "number", default: DEFAULT_NUM_RESULTS },
-          queryType: { enum: ["full_text"] },
-          auth: { enum: ["service-principal", "on-behalf-of-user"] },
-          textColumn: { type: "string", default: DEFAULT_TEXT_COLUMN },
-          documents: { type: "array", items: { type: "object" } },
-        },
-      },
-    },
-    schema: { type: "string" },
-    allowWrite: { type: "boolean" },
-  },
-};
+/** Per-alias Lakebase search configuration. */
+export const LakebaseAiSearchIndexConfigSchema = z
+  .object({
+    indexName: z.string().optional().describe("Full-text table name. Defaults to the index alias."),
+    columns: z.array(z.string()).optional().describe("Document fields returned for each hit."),
+    numResults: z
+      .number()
+      .default(DEFAULT_NUM_RESULTS)
+      .describe("Maximum results per query when the request sets none."),
+    queryType: z
+      .enum(["full_text"])
+      .optional()
+      .describe("Search mode. Lakebase supports only full-text queries."),
+    auth: z
+      .enum(["service-principal", "on-behalf-of-user"])
+      .optional()
+      .describe("Identity used by the HTTP routes. Defaults to the app service principal."),
+    textColumn: z.string().default(DEFAULT_TEXT_COLUMN).describe("Document field indexed first."),
+    documents: z
+      .array(searchDocumentSchema)
+      .optional()
+      .describe("Documents used to seed an empty full-text table during setup."),
+  })
+  .describe("Lakebase full-text index configuration for one alias.");
+
+/** Per-alias Lakebase search configuration. */
+export type LakebaseAiSearchIndexConfig = z.input<typeof LakebaseAiSearchIndexConfigSchema>;
+
+/** Options for the Lakebase implementation of AppKit AI Search. */
+export const LakebaseAiSearchOptionsSchema = z
+  .object({
+    indexes: z
+      .record(z.string(), LakebaseAiSearchIndexConfigSchema)
+      .describe("Full-text indexes keyed by the alias used in routes and queries."),
+    schema: z
+      .string()
+      .optional()
+      .describe("PostgreSQL schema that owns the generated full-text tables."),
+    allowWrite: z
+      .boolean()
+      .optional()
+      .describe("Enable the document upsert route and the document write methods."),
+  })
+  .describe("Lakebase AI Search plugin options.");
+
+/**
+ * Configuration for the Lakebase implementation of AppKit AI Search. The manifest
+ * requires `indexes`, but the plugin also starts with none configured.
+ */
+export type LakebaseAiSearchConfig = BasePluginConfig &
+  Partial<z.input<typeof LakebaseAiSearchOptionsSchema>>;
+
+const CONFIG_SCHEMA = z.toJSONSchema(LakebaseAiSearchOptionsSchema, {
+  target: "draft-7",
+  io: "input",
+}) as JSONSchema7;
 
 interface ResolvedLakebaseIndex {
   alias: string;
@@ -285,8 +299,7 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
   }
 
   private validateAuth(index: ResolvedLakebaseIndex): void {
-    const auth = (index.config as { auth?: unknown }).auth;
-    if (auth !== undefined && auth !== "service-principal" && auth !== "on-behalf-of-user") {
+    if (!LakebaseAiSearchIndexConfigSchema.shape.auth.safeParse(index.config.auth).success) {
       throw new ValidationError(`Unknown AI Search auth mode for "${index.alias}"`);
     }
   }

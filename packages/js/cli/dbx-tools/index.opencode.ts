@@ -3,5 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as cli from "./src/opencode/cli.ts";
-export { buildProgram, runCli } from "./src/opencode/cli.ts";
+export { buildProgram } from "./src/opencode/cli.ts";
 export type { OpenCodeCliDependencies } from "./src/opencode/cli.ts";

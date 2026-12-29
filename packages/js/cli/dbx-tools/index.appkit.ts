@@ -4,6 +4,6 @@
 
 export * as cli from "./src/appkit/cli.ts";
 export * as envExport from "./src/appkit/env-export.ts";
-export { buildEnvCommand, buildProgram, runCli } from "./src/appkit/cli.ts";
+export { buildEnvCommand, buildProgram } from "./src/appkit/cli.ts";
 export { EnvExportFormatSchema, snapshotEnv, diffEnv, defaultEnvExportFormat, EnvCommandOptionsSchema, formatEnvExport, parseEnvExportFormat } from "./src/appkit/env-export.ts";
 export type { EnvExportFormat, EnvCommandOptions } from "./src/appkit/env-export.ts";

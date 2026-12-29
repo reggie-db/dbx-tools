@@ -47,8 +47,3 @@ export function buildProgram(
   });
   return program;
 }
-
-/** Parse argv and run managed Genie Code. */
-export async function runCli(argv: string[]): Promise<void> {
-  await buildProgram().parseAsync(argv);
-}

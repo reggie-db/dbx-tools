@@ -21,6 +21,15 @@ if (mode === "child") {
   }
   process.stdout.write("ready\n");
   setInterval(() => undefined, 1_000);
+} else if (mode === "wait-cleanup") {
+  const waiting = exec.waitForParentTerminationSignal();
+  writeFileSync(readyPath!, "ready");
+  const signal = await waiting;
+  appendFileSync(signalPath!, `closing:${signal}\n`);
+  // A repeated interrupt must not end the process before cleanup finishes.
+  process.kill(process.pid, signal);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  appendFileSync(signalPath!, "closed\n");
 } else if (mode === "sync-default") {
   exec.spawnSync(process.execPath, [fixturePath, "child", readyPath!, signalPath!, "sync"], {
     stdin: "ignore",

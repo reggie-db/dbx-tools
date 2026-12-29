@@ -5,12 +5,15 @@ import { fileURLToPath } from "node:url";
 import { resolveProfile, type DatabricksAuthOptions } from "@dbx-tools/auth";
 import { parseArgv } from "@dbx-tools/cli-args";
 import { createWorkspaceClient, waitForWorkspaceAuth } from "@dbx-tools/databricks";
-import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
+import { options as sharedOptions } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 import {
   CliServiceWaitForAuthSchema,
+  defineService,
   type CliServiceCommand,
+  type CliServiceCommandInput,
+  type CliServiceDefinition,
   type CliServiceDefinitionOptions,
   type CliServiceWaitForAuth,
   WAIT_FOR_AUTH_DEFAULT,
@@ -29,14 +32,9 @@ const SERVICE_AUTH_ENTRYPOINT = resolveServiceAuthEntrypoint(import.meta.url);
 export const DatabricksServiceAuthOptionsSchema = z
   .object({
     waitForAuth: CliServiceWaitForAuthSchema.default(WAIT_FOR_AUTH_DEFAULT),
-    profile: z
-      .preprocess(
-        (value: string | readonly string[] | undefined) =>
-          typeof value === "string" ? [value] : value,
-        z.array(DatabricksOptionsSchema.shape.profile.unwrap()).min(1).optional(),
-      )
-      .meta(DatabricksOptionsSchema.shape.profile.meta() ?? {})
-      .describe("Databricks profiles requiring authentication preflight."),
+    profile: sharedOptions.DatabricksProfileListSchema.describe(
+      "Databricks profiles requiring authentication preflight.",
+    ),
   })
   .strict()
   .describe("Databricks authentication preflight options for an installed CLI service.");
@@ -105,4 +103,26 @@ export async function runDatabricksServiceAuth(
 /** Parse and run the installed service authentication preflight. */
 export async function runDatabricksServiceAuthCli(argv: readonly string[]): Promise<void> {
   await runDatabricksServiceAuth(parseArgv(DatabricksServiceAuthOptionsSchema, argv));
+}
+
+/** Define the common dbx command-service identity and Databricks auth preflight. */
+export function defineDatabricksService(
+  packageReference: string,
+  feature: string,
+  installOptions: Pick<CliServiceInstallOptions, "waitForAuth">,
+  profile: Parameters<typeof databricksServiceAuth>[1],
+  options: Omit<
+    CliServiceDefinitionOptions,
+    "id" | "name" | "command" | "authCommand" | "waitForAuth"
+  > & {
+    readonly command: Omit<CliServiceCommandInput, "binName" | "executable">;
+  },
+): CliServiceDefinition {
+  return defineService(packageReference, {
+    id: `dbx-tools.cli-${feature}`,
+    name: `dbx ${feature.replaceAll("-", " ")}`,
+    ...databricksServiceAuth(installOptions, profile),
+    ...options,
+    command: { ...options.command, binName: `dbx-${feature}` },
+  });
 }

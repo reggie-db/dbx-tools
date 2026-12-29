@@ -96,4 +96,29 @@ describe("referenced local Backlog task data", () => {
       assert.deepEqual(await openCodeReferencedTaskData([user("TASK-2")], root), []);
     });
   });
+
+  it("rejects existing external Backlog directories, including through a symlink", async () => {
+    await project(async (outside) => {
+      await writeFile(join(outside, "backlog/tasks/task-2 - Outside.md"), task("Outside"));
+      await project(async (root) => {
+        await symlink(join(outside, "backlog"), join(root, "linked"));
+        for (const directory of [join(outside, "backlog"), "linked"]) {
+          await writeFile(
+            join(root, "backlog.config.yml"),
+            `backlog_directory: ${JSON.stringify(directory)}\n`,
+          );
+          assert.deepEqual(await openCodeReferencedTaskData([user("TASK-2")], root), []);
+        }
+      });
+    });
+  });
+
+  it("accepts a contained directory whose name starts with two dots", async () => {
+    await project(async (root) => {
+      await mkdir(join(root, "..backlog/tasks"), { recursive: true });
+      await writeFile(join(root, "..backlog/tasks/task-2 - Dotted.md"), task("Contained"));
+      await writeFile(join(root, "backlog.config.yml"), "backlog_directory: ..backlog\n");
+      assert.equal((await openCodeReferencedTaskData([user("TASK-2")], root)).length, 1);
+    });
+  });
 });

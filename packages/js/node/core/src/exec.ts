@@ -311,6 +311,27 @@ export function onParentTerminationSignal(listener: (signal: NodeJS.Signals) => 
   };
 }
 
+/**
+ * Wait for a termination signal so a foreground server can close before exiting.
+ *
+ * Unlike {@link onParentTerminationSignal}, this owns real `process` listeners.
+ * They stop the shared trap from re-raising the signal, which would end the
+ * process during cleanup, and stay installed so a repeated interrupt cannot
+ * bypass it. The process then exits normally once its handles close.
+ */
+export function waitForParentTerminationSignal(): Promise<NodeJS.Signals> {
+  return new Promise((resolve) => {
+    // Signal listeners do not keep the event loop alive.
+    const keepAlive = setInterval(() => undefined, 2_147_483_647);
+    for (const signal of PARENT_TERMINATION_SIGNALS) {
+      process.on(signal, () => {
+        clearInterval(keepAlive);
+        resolve(signal);
+      });
+    }
+  });
+}
+
 /** Observe launcher death, including SIGKILL, without keeping this process alive. */
 export function onParentExit(listener: () => void): () => void {
   const parentPid = process.ppid;

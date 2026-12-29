@@ -136,6 +136,16 @@ export function explicitArgs(
   );
 }
 
+/** Select the fields accepted by a runtime schema without adding its defaults. */
+export function pickArgs(
+  values: Readonly<Record<string, unknown>>,
+  schema: { readonly shape: Readonly<Record<string, unknown>> },
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).filter(([key]) => Object.hasOwn(schema.shape, key)),
+  );
+}
+
 /** Parse a standalone argv array through Commander and an owning Zod schema. */
 export function parseArgv<TSchema extends CliObjectSchema>(
   schema: TSchema,

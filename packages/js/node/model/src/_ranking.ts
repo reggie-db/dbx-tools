@@ -4,7 +4,8 @@ import Fuse from "fuse.js";
 import { endpointCapabilities, versionTuple } from "./classify.ts";
 import { isOpenWeightsGpt, modelFamily } from "./policy.ts";
 
-const DEFAULT_FUZZY_THRESHOLD = 0.4;
+/** Default fuzzy distance threshold below which a match is accepted. */
+export const DEFAULT_FUZZY_THRESHOLD = 0.4;
 
 interface NativeRankingOptions {
   readonly includeDeprecated?: boolean;

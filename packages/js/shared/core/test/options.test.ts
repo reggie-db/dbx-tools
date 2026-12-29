@@ -4,12 +4,14 @@ import { z } from "zod";
 import {
   DatabricksEnvironmentNamesSchema,
   DatabricksOptionsSchema,
+  DatabricksProfileListSchema,
   LakebaseOptionsSchema,
   PostgresConfigOptionsSchema,
   PostgresEnvironmentNamesSchema,
   PostgresOptionsSchema,
   databricksEnvironmentNames,
   formatListenAddress,
+  listenClientUrl,
   listenAddressSchema,
   coerceOptionValue,
   environmentKeys,
@@ -81,6 +83,20 @@ describe("shared option schemas", () => {
     assert.throws(() => schema.parse("0.0.0.0:4444"), /loopback/);
   });
 
+  it("builds reachable local client URLs", () => {
+    for (const [host, expected] of [
+      ["0.0.0.0", "127.0.0.1"],
+      ["::", "[::1]"],
+      ["localhost", "localhost"],
+    ] as const) {
+      assert.equal(listenClientUrl({ scheme: "tcp", host, port: 4000 }), `http://${expected}:4000`);
+    }
+    assert.equal(
+      listenClientUrl({ scheme: "unix", path: "/tmp/gateway.sock" }),
+      "unix:///tmp/gateway.sock",
+    );
+  });
+
   it("parses Unix listeners and allows overriding the default scheme", () => {
     const schema = listenAddressSchema({
       port: 6379,
@@ -105,6 +121,28 @@ describe("shared option schemas", () => {
 
   it("normalizes URL and bare-host inputs", () => {
     assert.equal(normalizedUrlSchema.parse("example.com"), "https://example.com");
+  });
+
+  it("normalizes one or many profiles with the single-profile option policy", () => {
+    assert.equal(DatabricksProfileListSchema.parse(undefined), undefined);
+    assert.deepEqual(DatabricksProfileListSchema.parse(" ONE "), ["ONE"]);
+    assert.deepEqual(DatabricksProfileListSchema.parse(["ONE", " TWO "]), ["ONE", "TWO"]);
+    for (const invalid of [[], "", [" "], [1]]) {
+      assert.throws(() => DatabricksProfileListSchema.parse(invalid));
+    }
+
+    const description = "Profiles for one command.";
+    const [single] = optionFields(DatabricksOptionsSchema.pick({ profile: true }));
+    const [list] = optionFields(
+      z.object({ profile: DatabricksProfileListSchema.describe(description) }),
+    );
+    assert.ok(single && list);
+    assert.equal(list.description, description);
+    assert.equal(list.type, "array");
+    assert.deepEqual(
+      [list.env, list.flag, list.helpDefault],
+      [single.env, single.flag, single.helpDefault],
+    );
   });
 
   it("parses nullable flag maps over environment maps", () => {
