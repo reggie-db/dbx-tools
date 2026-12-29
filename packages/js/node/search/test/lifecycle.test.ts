@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { ApiError } from "@databricks/sdk-experimental";
 import { SearchClient } from "../src/client.ts";
 import {
   DEFAULT_MODE,
@@ -7,6 +8,8 @@ import {
   DEFAULT_TIMEOUT_MS,
   resolveSearchConfig,
 } from "../src/config.ts";
+
+const apiError = (status: number, code: string) => new ApiError(code, code, status, {}, []);
 
 // A minimal fake of the pieces of the SDK workspace client the lifecycle
 // helpers touch, recording the requests they build so we can assert the
@@ -27,7 +30,8 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
       },
       getIndex: async (request: { index_name: string }) => {
         calls.push({ op: "getIndex", request });
-        if (overrides.missing) throw new Error("RESOURCE_DOES_NOT_EXIST");
+        if (overrides.missing) throw apiError(404, "RESOURCE_DOES_NOT_EXIST");
+        if (overrides.denied) throw apiError(403, "PERMISSION_DENIED");
         return {
           name: request.index_name,
           endpoint_name: "vs-endpoint",
@@ -53,7 +57,8 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
     vectorSearchEndpoints: {
       getEndpoint: async (request: unknown) => {
         calls.push({ op: "getEndpoint", request });
-        if (overrides.missingEndpoint) throw new Error("not found");
+        if (overrides.missingEndpoint) throw apiError(404, "RESOURCE_DOES_NOT_EXIST");
+        if (overrides.denied) throw apiError(403, "PERMISSION_DENIED");
         return { name: "vs-endpoint" };
       },
       createEndpoint: async (request: unknown) => {
@@ -217,6 +222,17 @@ describe("search index lifecycle", () => {
       await assert.rejects(call, /no index configured/);
     }
     assert.deepEqual(fake.calls, []);
+  });
+
+  it("does not create an index or endpoint after a lookup that was refused", async () => {
+    const fake = fakeClient({ denied: true });
+    const client = makeClient(fake);
+    await assert.rejects(client.ensureIndex("main.docs.index"), /PERMISSION_DENIED/);
+    await assert.rejects(client.ensureEndpoint(), /PERMISSION_DENIED/);
+    assert.deepEqual(
+      fake.calls.map(({ op }) => op),
+      ["getIndex", "getEndpoint"],
+    );
   });
 
   it("ensureEndpoint creates only when missing", async () => {

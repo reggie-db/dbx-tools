@@ -627,7 +627,8 @@ export class SearchClient {
     this.requireLifecycle("ensureIndex");
     try {
       return await this.getIndex(name, options.signal);
-    } catch {
+    } catch (error) {
+      if (!isMissing(error)) throw error;
       return this.createIndex(name, options);
     }
   }
@@ -780,7 +781,8 @@ export class SearchClient {
       try {
         await client.vectorSearchEndpoints.getEndpoint({ endpoint_name: endpoint }, context);
         return;
-      } catch {
+      } catch (error) {
+        if (!isMissing(error)) throw error;
         const waiter = await client.vectorSearchEndpoints.createEndpoint(
           { name: endpoint, endpoint_type: "STANDARD" },
           context,
@@ -816,6 +818,11 @@ export class SearchClient {
       clearTimeout(timer);
     }
   }
+}
+
+/** Whether a lookup failed because the resource does not exist, not for lack of access or an outage. */
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && "statusCode" in error && error.statusCode === 404;
 }
 
 /** Client for the credential in AppKit's current scope. */

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ApiError } from "@databricks/sdk-experimental";
 import type { SearchReadBackend } from "../src/client.ts";
 import { createSearchClient } from "../src/client.ts";
 import { SearchPlugin } from "../src/plugin.ts";
@@ -81,7 +82,7 @@ describe("ensureOnSetup cancellation", () => {
       },
       vectorSearchEndpoints: {
         getEndpoint: async () => {
-          throw new Error("missing");
+          throw new ApiError("missing", "NOT_FOUND", 404, {}, []);
         },
         createEndpoint: async () => ({ wait: () => neverReady }),
       },

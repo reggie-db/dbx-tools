@@ -112,7 +112,7 @@ const SmartRouter = () => {
   const regenerateAfterResponse = useRef(false);
   const defaultsInitialized = useRef(false);
   const mastraClient = useMastraClient();
-  const { models, loading: modelsLoading } = useMastraModels();
+  const { models, loading: modelsLoading, error: modelsError } = useMastraModels();
 
   const generateSuggestions = useCallback(() => {
     const recent = new Set(recentPrompts.current.map((value) => value.trim().toLowerCase()));
@@ -172,8 +172,9 @@ const SmartRouter = () => {
     };
   }, [genieAvailable, identityLoading, models, modelsLoading, panesKey, rankedModels]);
   useEffect(() => {
-    if (panesInitialized && panesKey) void storePanes(panesKey, panes);
-  }, [panes, panesInitialized, panesKey]);
+    // Without the model list every saved model pane was filtered out; keep the saved copy.
+    if (panesInitialized && panesKey && !modelsError) void storePanes(panesKey, panes);
+  }, [modelsError, panes, panesInitialized, panesKey]);
 
   const registerPane = useCallback((id: string, controller?: PaneController) => {
     if (controller) controllers.current.set(id, controller);
