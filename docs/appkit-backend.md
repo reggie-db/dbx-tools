@@ -7,13 +7,13 @@ backend helpers for code that also runs in scripts, tests, or background work.
 
 ## Choose native AppKit or dbx-tools
 
-| Requirement                                                                                | Use                                                           |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| The app already has complete runtime environment variables and uses native plugin behavior | Native AppKit `createApp()`                                   |
-| Lakebase or Postgres values must be discovered before a plugin reads them                  | `appkit.createApp()` from `@dbx-tools/appkit`                 |
+| Requirement                                                                                | Use                                                                       |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| The app already has complete runtime environment variables and uses native plugin behavior | Native AppKit `createApp()`                                               |
+| Lakebase or Postgres values must be discovered before a plugin reads them                  | `appkit.createApp()` from `@dbx-tools/appkit`                             |
 | A handler, script, or background task needs safe access to AppKit request context          | `appkit.tryGetExecutionContext()` and `identity` from `@dbx-tools/appkit` |
-| One plugin needs typed access to another plugin's exports                                  | The plugin lookup helpers from `@dbx-tools/appkit`            |
-| Standalone Bun or Node code needs profile-aware Lakebase discovery                         | `@dbx-tools/lakebase`                                         |
+| One plugin needs typed access to another plugin's exports                                  | The plugin lookup helpers from `@dbx-tools/appkit`                        |
+| Standalone Bun or Node code needs profile-aware Lakebase discovery                         | `@dbx-tools/lakebase`                                                     |
 
 Use the wrapper only for the setup and reuse behavior that AppKit does not own.
 Continue to register native AppKit plugins and use their public APIs directly.
@@ -355,17 +355,17 @@ See [Development skill cache](../packages/js/node/appkit/README.md#development-s
 
 `lakebaseResolver.resolveLakebaseConnection()` accepts:
 
-| Option       | Type                                 | Default                                  | Description                                                                                                    |
-| ------------ | ------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `endpoint`   | `string`                             | `LAKEBASE_ENDPOINT`                      | Any address `parseAddress()` understands: resource path, Postgres URI, hostname, or bare project id. |
-| `project`    | `string`                             | discovered                               | Lakebase project id. Resolved from the workspace when unset.                                                   |
-| `branch`     | `string`                             | project default                          | Branch id within the project.                                                                                  |
-| `database` | `string` | `PGDATABASE`, then URI, then discovery | Prefer `databricks_postgres` during discovery. Otherwise select the only database or require an explicit name. |
-| `bundleProfile` | `string` | resolved profile | Profile for configuration and workspace lookups. |
-| `host`       | `string`                             | `PGHOST`, else the endpoint's host       | Postgres hostname.                                                                                             |
-| `port`       | `number`                             | `PGPORT`, else `5432`                    | Postgres port.                                                                                                 |
-| `sslMode`    | `"require" \| "disable" \| "prefer"` | `PGSSLMODE`, else `require`              | Postgres TLS mode.                                                                                             |
-| `autoCreate` | `string \| false`                    | slug of the package name                 | Project id to create when the workspace has none. `false` fails instead of creating.                           |
+| Option          | Type                                 | Default                                | Description                                                                                                    |
+| --------------- | ------------------------------------ | -------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `endpoint`      | `string`                             | `LAKEBASE_ENDPOINT`                    | Any address `parseAddress()` understands: resource path, Postgres URI, hostname, or bare project id.           |
+| `project`       | `string`                             | discovered                             | Lakebase project id. Resolved from the workspace when unset.                                                   |
+| `branch`        | `string`                             | project default                        | Branch id within the project.                                                                                  |
+| `database`      | `string`                             | `PGDATABASE`, then URI, then discovery | Prefer `databricks_postgres` during discovery. Otherwise select the only database or require an explicit name. |
+| `bundleProfile` | `string`                             | resolved profile                       | Profile for configuration and workspace lookups.                                                               |
+| `host`          | `string`                             | `PGHOST`, else the endpoint's host     | Postgres hostname.                                                                                             |
+| `port`          | `number`                             | `PGPORT`, else `5432`                  | Postgres port.                                                                                                 |
+| `sslMode`       | `"require" \| "disable" \| "prefer"` | `PGSSLMODE`, else `require`            | Postgres TLS mode.                                                                                             |
+| `autoCreate`    | `string \| false`                    | slug of the package name               | Project id to create when the workspace has none. `false` fails instead of creating.                           |
 
 Environment variables read during resolution:
 

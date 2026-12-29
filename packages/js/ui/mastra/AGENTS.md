@@ -20,9 +20,7 @@ toolbar row. Keep this composition in the shared chat layout.
 
 ## Agent events, activity, and approvals
 
-Emit user-visible lifecycle updates through the shared agent-status event contract.
-Producers own readable labels and pertinent details; renderers must not maintain
-service-specific label maps. Distinguish native reasoning from ordinary text:
+The root file defines the agent-status event contract. Distinguish native reasoning from ordinary text:
 pre-tool text may be shown as a progress update, never relabeled as reasoning
 based on its wording. Render native reasoning and explicitly typed thinking inline
 in native event order through the shared recursive Activity owner. Default
