@@ -39,7 +39,8 @@ cumulative raw snapshot counts as semantic step counts. Genie uses the existing
 lamp glyph; its full question belongs in details. Reconcile native result
 artifacts through statement/query relationships, preserving separate narrative
 parts and native operation completion. Use the existing interactive grid for
-typed previews and subtle Request/Response tabs only for two meaningful payloads.
+typed previews. Every tool call, nested or not, shows its payloads under the same
+Request/Response bar, including calls with one payload, no parameters or an error.
 Keep final model/metric and action footers hidden while a turn is submitted,
 streaming or finishing, including earlier assistant segments in that turn.
 Show only a necessary response-in-progress indicator until the turn settles.

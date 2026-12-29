@@ -30,6 +30,8 @@ import {
   webSearchResultLabel,
 } from "../src/react/tool-pill.tsx";
 
+import type { ToolEvent } from "../src/react/types.ts";
+
 describe("tool activity adapter", () => {
   it("uses live status labels and does not invent an expansion for empty calls", () => {
     const item = toolActivityItem({ id: "tool-1", toolName: "ask_genie", status: "running" });
@@ -949,21 +951,27 @@ it("opens Genie semantic rows before lazily mounting raw inspection in live and 
       assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
       assert.equal(container.querySelector('[data-slot="record-preview-header"]'), null);
       await click("Details");
-      assert.match(container.textContent ?? "", /REQUEST_ONLY/);
-      assert.doesNotMatch(container.textContent ?? "", /RESPONSE_ONLY/);
+      // A failed call opens on its response, where the error is.
+      const [shown, hidden] =
+        status === "error" ? [/RESPONSE_ONLY/, /REQUEST_ONLY/] : [/REQUEST_ONLY/, /RESPONSE_ONLY/];
+      assert.match(container.textContent ?? "", shown);
+      assert.doesNotMatch(container.textContent ?? "", hidden);
       assert.equal(container.querySelectorAll('[role="tab"]').length, 2);
       const toolbar = container.querySelector('[data-slot="tool-payload-toolbar"]');
       assert.equal(toolbar?.querySelectorAll('button[aria-label="Show raw JSON"]').length, 1);
       assert.equal(container.querySelector('[data-slot="record-preview-header"]'), null);
       await click("Show raw JSON");
-      assert.match(container.querySelector("pre")?.textContent ?? "", /"question"/);
+      assert.match(
+        container.querySelector("pre")?.textContent ?? "",
+        status === "error" ? /"message_id"/ : /"question"/,
+      );
       assert.ok(container.querySelector('[data-slot="code-copy"]'));
       await click("Show structured value");
       assert.equal(container.querySelector("pre"), null);
       await click("Details");
       assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
       await click("Expand all activity details");
-      assert.match(container.textContent ?? "", /REQUEST_ONLY/);
+      assert.match(container.textContent ?? "", shown);
       await click("Collapse all activity details");
       assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
     }
@@ -1011,27 +1019,35 @@ describe("minimal payload sections", () => {
         event: { id: "a", toolName: "native", status: "done", input: {}, output: {} },
       }),
     );
-    assert.match(html, />Request</);
-    assert.match(html, />Empty response</);
-    assert.doesNotMatch(html, /table|tablist|Show raw JSON/);
-    const pending = renderToStaticMarkup(
-      createElement(ToolCallDetails, {
-        event: { id: "a", toolName: "native", status: "running", input: {} },
-      }),
+    assert.match(html, />No parameters</);
+    assert.doesNotMatch(html, /table|Show raw JSON/);
+  });
+
+  it("shows every call under the same request and response bar", () => {
+    const tabs = (event: Pick<ToolEvent, "status" | "input" | "output">) => {
+      const html = renderToStaticMarkup(
+        createElement(ToolCallDetails, { event: { id: "a", toolName: "native", ...event } }),
+      );
+      return {
+        html,
+        names: [...html.matchAll(/role="tab"[^>]*>(\w+)</g)].map(([, name]) => name),
+        active: html.match(/aria-selected="true"[^>]*>(\w+)</)?.[1],
+      };
+    };
+    const pending = tabs({ status: "running", input: { code: "select 1" } });
+    assert.deepEqual([pending.names, pending.active], [["Request"], "Request"]);
+    const noParameters = tabs({ status: "done", input: {}, output: { name: "dbx" } });
+    assert.deepEqual(
+      [noParameters.names, noParameters.active],
+      [["Request", "Response"], "Response"],
     );
-    assert.doesNotMatch(pending, /Empty response/);
-    const absentOutput = renderToStaticMarkup(
-      createElement(ToolCallDetails, {
-        event: {
-          id: "a",
-          toolName: "native",
-          status: "running",
-          input: { code: "select 1" },
-          output: undefined,
-        },
-      }),
-    );
-    assert.doesNotMatch(absentOutput, /tablist|role="tab"|Empty response/);
+    const failed = tabs({
+      status: "error",
+      input: { a: 1 },
+      output: { error: "Brand not found." },
+    });
+    assert.deepEqual([failed.names, failed.active], [["Request", "Response"], "Response"]);
+    assert.match(failed.html, /Brand not found\./);
   });
   it("starts Genie details structured and keeps raw JSON available from the payload header", async () => {
     const { genieMessage } = await import("./fixtures/genie-events.ts");

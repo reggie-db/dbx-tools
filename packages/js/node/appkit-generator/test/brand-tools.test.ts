@@ -439,6 +439,30 @@ describe("generator brand tools", () => {
     }
   });
 
+  it("creates a brand when the model guesses an id that names no saved one", async () => {
+    const { plugin, mastra, histories } = fixture(operations);
+    try {
+      await plugin.executeAgentTool(
+        "generate_brand",
+        { historyId: "nvidia", name: "NVIDIA" },
+        undefined,
+        { resourceId: "alice" },
+      );
+      const [entry] = histories.get("alice")!;
+      assert.equal(entry!.request.name, "NVIDIA");
+      assert.equal(entry!.request.historyId, undefined);
+      await plugin.executeAgentTool(
+        "generate_brand",
+        { historyId: entry!.id, name: "NVIDIA" },
+        undefined,
+        { resourceId: "alice" },
+      );
+      assert.equal(histories.get("alice")!.length, 1);
+    } finally {
+      await mastra.shutdown();
+    }
+  });
+
   it("scopes background status, cancellation, and deletion to the caller", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {

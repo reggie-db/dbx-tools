@@ -140,7 +140,7 @@ describe("delegated activity", () => {
       );
       // A saved turn keeps a bounded copy of each payload.
       const progress = chunks.filter((chunk) => chunk.type === TOOL_PROGRESS_PART_TYPE);
-      assert.ok(JSON.stringify(progress).length < 24_000);
+      assert.ok(JSON.stringify(progress).length < 40_000);
 
       const history = await memory.recall({ threadId: "thread", resourceId: "alice" });
       const saved = convertMessages(JSON.parse(JSON.stringify(history.messages)))
@@ -150,67 +150,73 @@ describe("delegated activity", () => {
     });
   }
 
-  it("ends the call of a child tool that threw", async () => {
-    const base = { ambientTools: false, backgroundTurns: false, workspace: () => undefined };
-    const built = await buildAgents({
-      config: {
-        agentMaxStepsCheck: false,
-        genieOne: false,
-        workspaceSkills: false,
-        agents: {
-          main: {
-            ...base,
-            instructions: "Delegate.",
-            agents: ["builder"],
-            model: scripted({ tool: "agent-builder", input: { prompt: "Build." } }),
-          },
-          builder: {
-            ...base,
-            description: "Builds.",
-            instructions: "Build.",
-            tools: {
-              publish: createTool({
-                id: "publish",
-                description: "Publish.",
-                inputSchema: z.object({}),
-                execute: async () => {
-                  throw new Error("unavailable");
-                },
-              }),
+  for (const backgroundTurns of [false, true]) {
+    it(`ends the call of a child tool that threw with its error (backgroundTurns: ${backgroundTurns})`, async () => {
+      const base = { ambientTools: false, backgroundTurns, workspace: () => undefined };
+      const built = await buildAgents({
+        config: {
+          agentMaxStepsCheck: false,
+          genieOne: false,
+          workspaceSkills: false,
+          agents: {
+            main: {
+              ...base,
+              instructions: "Delegate.",
+              agents: ["builder"],
+              model: scripted({ tool: "agent-builder", input: { prompt: "Build." } }),
             },
-            model: scripted({ tool: "publish", input: {} }),
+            builder: {
+              ...base,
+              description: "Builds.",
+              instructions: "Build.",
+              tools: {
+                publish: createTool({
+                  id: "publish",
+                  description: "Publish.",
+                  inputSchema: z.object({}),
+                  execute: async () => {
+                    throw new Error("unavailable");
+                  },
+                }),
+              },
+              model: scripted({ tool: "publish", input: {} }),
+            },
           },
         },
-      },
-      context: { getPlugins: () => new Map() },
-      log: logger("test/delegated-activity"),
+        context: { getPlugins: () => new Map() },
+        log: logger("test/delegated-activity"),
+      });
+      const mastra = new Mastra({
+        agents: built.agents,
+        storage: new InMemoryStore(),
+        logger: false,
+      });
+      const requestContext = new RequestContext();
+      requestContext.set(MASTRA_APPLICATION_USER_KEY, "alice");
+      const stream = await handleChatStream({
+        mastra,
+        agentId: "main",
+        includeSubAgentMetadata: false,
+        version: "v7",
+        params: {
+          messages: [{ id: "u", role: "user", parts: [{ type: "text", text: "Go" }] }],
+          requestContext,
+        },
+      });
+      const chunks: Array<{ type: string; data?: unknown }> = [];
+      for await (const chunk of stream as unknown as AsyncIterable<(typeof chunks)[number]>) {
+        chunks.push(chunk);
+      }
+      assert.deepEqual(callsIn(chunks), [
+        ["agent-builder-1", "publish", "running"],
+        ["agent-builder-1", "publish", "error"],
+      ]);
+      const failed = chunks
+        .map((chunk) => ToolProgressPartDataSchema.safeParse(chunk.data).data?.event)
+        .find((event) => event?.type === "tool_call" && event.status === "error");
+      assert.match(JSON.stringify(failed), /unavailable/);
     });
-    const mastra = new Mastra({
-      agents: built.agents,
-      storage: new InMemoryStore(),
-      logger: false,
-    });
-    const requestContext = new RequestContext();
-    requestContext.set(MASTRA_APPLICATION_USER_KEY, "alice");
-    const stream = await handleChatStream({
-      mastra,
-      agentId: "main",
-      includeSubAgentMetadata: false,
-      version: "v7",
-      params: {
-        messages: [{ id: "u", role: "user", parts: [{ type: "text", text: "Go" }] }],
-        requestContext,
-      },
-    });
-    const chunks: Array<{ type: string; data?: unknown }> = [];
-    for await (const chunk of stream as unknown as AsyncIterable<(typeof chunks)[number]>) {
-      chunks.push(chunk);
-    }
-    assert.deepEqual(callsIn(chunks), [
-      ["agent-builder-1", "publish", "running"],
-      ["agent-builder-1", "publish", "error"],
-    ]);
-  });
+  }
 
   it("keeps a nested delegation's calls under the call that made them and replays them", async () => {
     const base = { ambientTools: false, backgroundTurns: true, workspace: () => undefined };

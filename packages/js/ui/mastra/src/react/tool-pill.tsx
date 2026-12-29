@@ -662,27 +662,11 @@ export function structuredToolPayload(value: unknown): unknown | undefined {
 export const isEmptyToolObject = (value: unknown): boolean =>
   isRecord(value) && Object.keys(value).length === 0;
 
-const RawToolPayload = ({
-  label,
-  value,
-  showLabel = true,
-  raw,
-}: {
-  label: "Request" | "Response" | "Output";
-  value: unknown;
-  showLabel?: boolean;
-  raw?: boolean;
-}) =>
+const RawToolPayload = ({ value, empty, raw }: { value: unknown; empty: string; raw: boolean }) =>
   isEmptyToolObject(value) ? (
-    <p className="px-1 py-1 text-xs text-muted-foreground">
-      {label === "Request" ? "Request" : "Empty response"}
-    </p>
+    <p className="px-1 py-1 text-xs text-muted-foreground">{empty}</p>
   ) : (
-    <ToolPayloadPreview
-      value={value}
-      label={showLabel ? (label === "Request" ? "Input" : "Output") : ""}
-      raw={raw}
-    />
+    <ToolPayloadPreview value={value} label="" raw={raw} />
   );
 
 const ToolPayloadPreview = ({
@@ -1010,45 +994,53 @@ export const ToolCallDetails = ({
 }) => {
   const [raw, setRaw] = useState(false);
   const question = askGenieQuestion(event);
-  const tabs =
-    event.input !== undefined &&
-    event.output !== undefined &&
-    !isEmptyToolObject(event.input) &&
-    !isEmptyToolObject(event.output);
   const inputPresentation = toolInputPresentation(event.toolName, event.input);
   const outputPresentation =
-    event.toolName === "execute_typescript" && "output" in event
+    event.toolName === "execute_typescript" && event.output !== undefined
       ? toolOutputPresentation(event.toolName, boundedPayload(event.output).value)
       : undefined;
-  const input =
-    inputPresentation && !raw ? (
-      <ToolInputSource presentation={inputPresentation} />
-    ) : event.input !== undefined ? (
-      <RawToolPayload
-        label="Request"
-        value={event.input}
-        showLabel={!tabs}
-        raw={tabs ? raw : undefined}
-      />
-    ) : null;
-  const output =
-    outputPresentation?.language === "json" && !raw ? (
-      <RawToolPayload
-        label="Output"
-        value={outputPresentation.source}
-        showLabel={!tabs}
-        raw={tabs ? raw : undefined}
-      />
-    ) : outputPresentation && !raw ? (
-      <ToolInputSource presentation={outputPresentation} />
-    ) : event.output !== undefined ? (
-      <RawToolPayload
-        label="Response"
-        value={event.output}
-        showLabel={!tabs}
-        raw={tabs ? raw : undefined}
-      />
-    ) : null;
+  const tabs = [
+    ...(event.input !== undefined
+      ? [
+          {
+            id: "request",
+            label: "Request",
+            empty: isEmptyToolObject(event.input),
+            content:
+              inputPresentation && !raw ? (
+                <ToolInputSource presentation={inputPresentation} />
+              ) : (
+                <RawToolPayload value={event.input} empty="No parameters" raw={raw} />
+              ),
+          },
+        ]
+      : []),
+    ...(event.output !== undefined
+      ? [
+          {
+            id: "response",
+            label: "Response",
+            empty: isEmptyToolObject(event.output),
+            content:
+              outputPresentation && outputPresentation.language !== "json" && !raw ? (
+                <ToolInputSource presentation={outputPresentation} />
+              ) : (
+                <RawToolPayload
+                  value={outputPresentation && !raw ? outputPresentation.source : event.output}
+                  empty="Empty response"
+                  raw={raw}
+                />
+              ),
+          },
+        ]
+      : []),
+  ];
+  // An error is what a failed call is opened for.
+  const initial =
+    event.status === "error" && event.output !== undefined
+      ? "response"
+      : (tabs.find((tab) => !tab.empty) ?? tabs[0])?.id;
+  const [selected, setSelected] = useState<string>();
 
   return (
     <div className="flex flex-col gap-0.5">
@@ -1057,38 +1049,38 @@ export const ToolCallDetails = ({
           {question}
         </p>
       ) : null}
-      {tabs ? (
-        <Tabs defaultValue="request" className="min-w-0 max-w-full gap-1.5">
+      {tabs.length ? (
+        <Tabs
+          value={selected ?? initial}
+          onValueChange={setSelected}
+          className="min-w-0 max-w-full gap-1.5"
+        >
           <div
             className="flex min-w-0 items-center justify-between gap-2 rounded-t-md border-b border-border bg-muted px-2"
             data-slot="tool-payload-toolbar"
           >
             <TabsList className="h-7 gap-2 rounded-none bg-transparent p-0">
-              {(["request", "response"] as const).map((value) => (
+              {tabs.map((tab) => (
                 <TabsTrigger
-                  key={value}
-                  value={value}
+                  key={tab.id}
+                  value={tab.id}
                   className="h-full flex-none rounded-none border-0 border-b border-transparent bg-transparent px-1.5 text-xs font-normal text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-foreground/70 data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-foreground/70 dark:data-[state=active]:bg-transparent"
                 >
-                  {value === "request" ? "Request" : "Response"}
+                  {tab.label}
                 </TabsTrigger>
               ))}
             </TabsList>
-            <RecordPreviewToggle raw={raw} onClick={() => setRaw((current) => !current)} />
+            {tabs.every((tab) => tab.empty) ? null : (
+              <RecordPreviewToggle raw={raw} onClick={() => setRaw((current) => !current)} />
+            )}
           </div>
-          <TabsContent value="request" className="min-w-0 mt-0">
-            {input}
-          </TabsContent>
-          <TabsContent value="response" className="min-w-0 mt-0">
-            {output}
-          </TabsContent>
+          {tabs.map((tab) => (
+            <TabsContent key={tab.id} value={tab.id} className="min-w-0 mt-0">
+              {tab.content}
+            </TabsContent>
+          ))}
         </Tabs>
-      ) : (
-        <>
-          {input}
-          {output}
-        </>
-      )}
+      ) : null}
       <WebSearchProgressDetails event={event} />
       <ToolStatusProgressDetails event={event} />
     </div>

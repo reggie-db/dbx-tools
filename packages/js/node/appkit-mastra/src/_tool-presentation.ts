@@ -151,8 +151,21 @@ function codeModePresentation(
   };
 }
 
-/** Payload kept for a delegated call. A long run makes many, and all are saved with the turn. */
-const NESTED_PAYLOAD_LIMITS = { items: 60, characters: 6_000, stringLength: 6_000 };
+/** The message a failed call left for the model; a thrown tool reaches no result hook. */
+function toolErrorText(
+  args: Pick<ProcessorMessageContext, "messageList">,
+  toolCallId: string,
+): string | undefined {
+  for (const message of args.messageList.get.all.db()) {
+    for (const part of message.content.parts) {
+      if (part.type !== "tool-invocation" || part.toolInvocation.toolCallId !== toolCallId)
+        continue;
+      const { errorText } = part.toolInvocation as { errorText?: unknown };
+      if (typeof errorText === "string") return errorText;
+    }
+  }
+  return undefined;
+}
 
 const toolPresentation = (toolName: string, args: unknown, result?: unknown) =>
   toolName === "execute_typescript"
@@ -191,10 +204,8 @@ export function buildToolPresentationProcessor(log: Logger): OutputProcessor {
     const event: NestedToolCallEvent = {
       ...call,
       type: "tool_call",
-      input: boundedPayload(call.input, NESTED_PAYLOAD_LIMITS).value,
-      ...("output" in call
-        ? { output: boundedPayload(call.output, NESTED_PAYLOAD_LIMITS).value }
-        : {}),
+      input: boundedPayload(call.input).value,
+      ...("output" in call ? { output: boundedPayload(call.output).value } : {}),
     };
     await safeWriteProgress(log, args.writer, parentCallId, event, {}, `nested-call-${call.id}`);
   };
@@ -205,7 +216,8 @@ export function buildToolPresentationProcessor(log: Logger): OutputProcessor {
       const open = (args.state.openCalls ??= {}) as OpenCalls;
       // A tool that threw has no result, so its call is still open at the next model step.
       for (const [id, call] of Object.entries(open)) {
-        await nest(args, { id, ...call, status: "error" });
+        const error = toolErrorText(args, id) ?? "The tool failed without a message.";
+        await nest(args, { id, ...call, status: "error", output: { error } });
         delete open[id];
       }
       for (const { toolCallId, toolName, args: input } of args.toolCalls ?? []) {
