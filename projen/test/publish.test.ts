@@ -11,11 +11,17 @@
  * `applyCompiledPublish` reads the FINAL exports map, so these synthesize.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
+import { dirname, join } from "node:path";
+import { after, afterEach, before, describe, it } from "node:test";
+import {
+  clearCompiledPublishOutput,
+  releaseCompileGroups,
+  WORKSPACE_COMPILER,
+} from "../src/_workspace-compile.ts";
 import { applyExports, DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-js.ts";
+import { COMPILED_DIR } from "../src/publish.ts";
 import { WORKSPACE_PREPACK_COMPILED_ENV } from "../src/workspace-prepack.ts";
 
 let outdir: string;
@@ -206,5 +212,121 @@ describe("compiled publish surface", () => {
     const cli = manifest("packages/cli/tool");
     assert.deepEqual(cli.bin, { tool: "./bin/tool.ts" });
     assert.deepEqual(cli.publishConfig.bin, { tool: "./lib/bin/tool.js" });
+  });
+});
+
+const fixtures: string[] = [];
+afterEach(() => {
+  for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+const MEMBERS = ["a", "b", "c"];
+
+function write(path: string, value: unknown): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value));
+}
+
+interface Overrides {
+  readonly scripts?: Record<string, string>;
+  readonly task?: Record<string, unknown>;
+  readonly manifest?: Record<string, unknown>;
+  readonly config?: Record<string, unknown>;
+}
+
+function fixture(overrides: Overrides = {}) {
+  const root = mkdtempSync(join(tmpdir(), "workspace-compile-"));
+  fixtures.push(root);
+  write(join(root, "package.json"), {
+    scripts: { compile: "projen compile", ...overrides.scripts },
+  });
+  write(join(root, ".projen/tasks.json"), {
+    ...overrides.manifest,
+    tasks: {
+      compile: {
+        name: "compile",
+        description: "Only compile",
+        steps: [
+          {
+            execArgs: [
+              ...WORKSPACE_COMPILER,
+              "tsconfig.json",
+              "app/tsconfig.json",
+              ...MEMBERS.map((member) => `${member}/tsconfig.json`),
+            ],
+          },
+        ],
+        ...overrides.task,
+      },
+    },
+  });
+  for (const member of MEMBERS) {
+    write(join(root, member, "tsconfig.json"), {
+      compilerOptions: { outDir: "lib", tsBuildInfoFile: `../.tmp/${member}.tsbuildinfo` },
+      ...(member === "a" ? overrides.config : {}),
+    });
+  }
+  return { root, directories: MEMBERS.map((member) => join(root, member)) };
+}
+
+describe("release compile groups", () => {
+  it("covers each published project once and leaves private roots out", () => {
+    const { root, directories } = fixture();
+    assert.deepEqual(releaseCompileGroups(root, directories, COMPILED_DIR, 2), [
+      ["a/tsconfig.json", "c/tsconfig.json"],
+      ["b/tsconfig.json"],
+    ]);
+    assert.deepEqual(releaseCompileGroups(root, directories, COMPILED_DIR, 1), [
+      MEMBERS.map((member) => `${member}/tsconfig.json`),
+    ]);
+  });
+
+  for (const [name, overrides] of Object.entries<Overrides>({
+    "a custom compile script": { scripts: { compile: "make" } },
+    "a lifecycle script": { scripts: { precompile: "generate" } },
+    "an extra task step": { task: { steps: [{ exec: "generate" }, { exec: "tsc" }] } },
+    "a task condition": { task: { condition: "test -f ready" } },
+    "task environment": { manifest: { env: { NODE_OPTIONS: "--x" } } },
+    "a custom toolchain": { manifest: { env: { PATH: "/other/bin" } } },
+    "project references": {
+      config: {
+        compilerOptions: { outDir: "lib", tsBuildInfoFile: "../.tmp/a.tsbuildinfo" },
+        references: [{ path: "../b" }],
+      },
+    },
+    "a shared build-info file": {
+      config: { compilerOptions: { outDir: "lib", tsBuildInfoFile: "../.tmp/b.tsbuildinfo" } },
+    },
+    "another output directory": {
+      config: { compilerOptions: { outDir: "dist", tsBuildInfoFile: "../.tmp/a.tsbuildinfo" } },
+    },
+  })) {
+    it(`defers to the workspace compile task for ${name}`, () => {
+      const { root, directories } = fixture(overrides);
+      assert.equal(releaseCompileGroups(root, directories, COMPILED_DIR, 2), undefined);
+    });
+  }
+
+  it("defers when a published project is missing from the task", () => {
+    const { root, directories } = fixture();
+    const groups = releaseCompileGroups(root, [...directories, join(root, "d")], COMPILED_DIR, 2);
+    assert.equal(groups, undefined);
+  });
+
+  it("clears output with its build info and rejects paths outside the workspace", () => {
+    const { root, directories } = fixture();
+    write(join(root, "a/lib/deleted.js"), "stale");
+    write(join(root, ".tmp/a.tsbuildinfo"), "{}");
+    clearCompiledPublishOutput(root, directories, COMPILED_DIR);
+    assert.equal(existsSync(join(root, "a/lib")), false);
+    assert.equal(existsSync(join(root, ".tmp/a.tsbuildinfo")), false);
+
+    write(join(root, "a/tsconfig.json"), {
+      compilerOptions: { tsBuildInfoFile: "../../escape.tsbuildinfo" },
+    });
+    assert.throws(
+      () => clearCompiledPublishOutput(root, directories, COMPILED_DIR),
+      /Invalid workspace TypeScript build info/,
+    );
   });
 });

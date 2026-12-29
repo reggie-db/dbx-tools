@@ -11,14 +11,23 @@ import {
   readNpmArchiveManifest,
 } from "../src/npm-release.ts";
 
-const DEFAULT_PUBLISH_CONCURRENCY = 4;
+export const DEFAULT_PUBLISH_CONCURRENCY = 4;
 const logger = log.logger("projen:publish-npm");
 
-function npmArchiveLayers(archives: readonly string[]): string[][] {
+/** Validate the complete batch before any dependency layer can upload. */
+export function npmArchiveLayers(directory: string, version?: string): string[][] {
+  const archives = readdirSync(directory)
+    .filter((file) => file.endsWith(".tgz"))
+    .sort()
+    .map((file) => join(directory, file));
+  if (!archives.length) throw new Error(`No npm archives found in ${directory}`);
   const byName = new Map(
     archives.map((archive) => {
       const manifest = readNpmArchiveManifest(archive);
       if (!manifest.name) throw new Error(`npm archive has no package name: ${archive}`);
+      if (version && manifest.version !== version) {
+        throw new Error(`npm archive ${archive} carries ${manifest.version}, expected ${version}`);
+      }
       return [manifest.name, { archive, manifest }] as const;
     }),
   );
@@ -63,13 +72,10 @@ export async function publishNpmArchives(options: {
   readonly version?: string;
 }): Promise<void> {
   const directory = resolve(options.directory);
-  const layers = npmArchiveLayers(
-    readdirSync(directory)
-      .filter((file) => file.endsWith(".tgz"))
-      .sort()
-      .map((file) => join(directory, file)),
+  const layers = npmArchiveLayers(directory, options.version);
+  logger.info(
+    `publishing ${layers.length} dependency layers with up to ${options.concurrency ?? DEFAULT_PUBLISH_CONCURRENCY} workers`,
   );
-  if (layers.length === 0) throw new Error(`No npm archives found in ${directory}`);
 
   for (const archives of layers) {
     await mapConcurrent(

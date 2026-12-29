@@ -1,6 +1,19 @@
-import { existsSync, lstatSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { relativePathWithin, spawnSync } from "@dbx-tools/core";
+
+/** Remove a private staging directory even if a package supplied read-only directories. */
+export function removeTemporaryTree(root: string): void {
+  if (!existsSync(root)) return;
+  const makeWritable = (directory: string): void => {
+    chmodSync(directory, 0o700);
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory()) makeWritable(join(directory, entry.name));
+    }
+  };
+  makeWritable(root);
+  rmSync(root, { recursive: true, force: true });
+}
 
 /** Reject destructive packaging destinations that overlap workspace source. */
 export function assertPackagingOutput(

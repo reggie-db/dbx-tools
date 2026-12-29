@@ -5,8 +5,10 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -236,6 +238,58 @@ describe("npm release recovery", () => {
     assert.equal(readNpmArchiveIdentity(packed).name, "@fixture/native");
     assert.deepEqual(readFileSync(manifest), contents);
     assert.equal(statSync(manifest).mode & 0o777, 0o444);
+  });
+
+  it("leaves the checkout unchanged when packing fails and never replaces an archive", () => {
+    const manifest = join(packageDir, "package.json");
+    const source = join(packageDir, "index.ts");
+    const before = [readFileSync(manifest), statSync(manifest).mode, statSync(source).mode];
+    const temporary = join(outdir, "pack-temporary");
+    const destination = join(outdir, "packed-failure");
+    mkdirSync(temporary);
+    mkdirSync(destination);
+    const previousTemporary = process.env.TMPDIR;
+    process.env.TMPDIR = temporary;
+    try {
+      assert.throws(() =>
+        packNpmPackage(packageDir, destination, process.env.PATH, () => ({ version: "1.2.3" })),
+      );
+      const archive = packNpmPackage(packageDir, destination);
+      const bytes = readFileSync(archive);
+      assert.throws(() => packNpmPackage(packageDir, destination), /EEXIST/);
+      assert.deepEqual(readFileSync(archive), bytes);
+      assert.deepEqual(
+        readdirSync(temporary).filter((entry) => entry.startsWith("projen-npm-pack-")),
+        [],
+      );
+    } finally {
+      if (previousTemporary === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previousTemporary;
+    }
+    assert.deepEqual(
+      [readFileSync(manifest), statSync(manifest).mode, statSync(source).mode],
+      before,
+    );
+  });
+
+  it("keeps bundled workspace dependencies in the archive", () => {
+    const bundled = join(outdir, "bundled");
+    const destination = join(outdir, "packed-bundled");
+    mkdirSync(join(bundled, "node_modules/@fixture"), { recursive: true });
+    mkdirSync(destination);
+    symlinkSync("../../../dependency", join(bundled, "node_modules/@fixture/dependency"));
+    writeFileSync(
+      join(bundled, "package.json"),
+      JSON.stringify({
+        name: "@fixture/bundled",
+        version: "1.2.3",
+        dependencies: { "@fixture/dependency": "workspace:*" },
+        bundledDependencies: ["@fixture/dependency"],
+      }),
+    );
+    const archive = packNpmPackage(bundled, destination, process.env.PATH, undefined, outdir);
+    const entries = spawnSync("tar", ["-tzf", archive], { encoding: "utf8" });
+    assert.match(entries.stdout, /node_modules\/@fixture\/dependency\/package\.json/);
   });
 
   it("rejects an existing version with different content", () => {

@@ -1,9 +1,20 @@
-/** Side-effect-free npm archive packing helpers. */
-import { chmodSync, lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { bunExecutable, spawnSync, root } from "@dbx-tools/core";
-
+/** npm archive packing helpers. */
+import {
+  chmodSync,
+  constants,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, join } from "node:path";
+import { bunExecutable, spawnSync, root, temporaryDirectorySync } from "@dbx-tools/core";
+import { removeTemporaryTree } from "./_packaging-output.ts";
 import type { NpmArchiveManifest } from "./npm-release.ts";
 import { materializeWorkspaceManifest } from "./workspace-manifest.ts";
 
@@ -13,35 +24,16 @@ export type NpmArchiveManifestTransform = (
 ) => Readonly<Record<string, unknown>>;
 
 const PUBLISH_CONFIG_ENTRY_FIELDS = ["main", "types", "bin", "exports"] as const;
-const PACK_MODE_IGNORED_DIRECTORIES = new Set([".git", "node_modules"]);
+const PACK_IGNORED_DIRECTORIES = new Set([".git", "node_modules"]);
 
-interface PackageFileMode {
-  readonly path: string;
-  readonly mode: number;
-}
-
-function normalizePackageFileModes(directory: string): ReadonlyArray<PackageFileMode> {
-  const changed: PackageFileMode[] = [];
-  try {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (entry.isDirectory()) {
-        if (!PACK_MODE_IGNORED_DIRECTORIES.has(entry.name)) {
-          changed.push(...normalizePackageFileModes(join(directory, entry.name)));
-        }
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      const path = join(directory, entry.name);
-      const mode = lstatSync(path).mode & 0o777;
-      const normalizedMode = (mode & 0o111) === 0 ? 0o644 : 0o755;
-      if (mode === normalizedMode) continue;
-      chmodSync(path, normalizedMode);
-      changed.push({ path, mode });
-    }
-    return changed;
-  } catch (error) {
-    for (const file of changed.reverse()) chmodSync(file.path, file.mode);
-    throw error;
+function normalizePackageFileModes(directory: string): void {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) normalizePackageFileModes(path);
+    if (!entry.isFile()) continue;
+    const mode = lstatSync(path).mode & 0o777;
+    const normalized = (mode & 0o111) === 0 ? 0o644 : 0o755;
+    if (mode !== normalized) chmodSync(path, normalized);
   }
 }
 
@@ -58,58 +50,62 @@ export function applyPublishConfig(
   return manifest;
 }
 
-/** Pack one workspace package and optionally transform its temporary manifest. */
+/** Pack from a private copy so interrupted packers never leave edits in the checkout. */
 export function packNpmPackage(
   directory: string,
   destination: string,
   path = process.env.PATH ?? "",
   transformManifest?: NpmArchiveManifestTransform,
+  workspaceRoot = root(directory) ?? directory,
 ): string {
-  const manifest = join(directory, "package.json");
-  const originalManifest = readFileSync(manifest, "utf8");
-  const workspaceRoot = root(directory) ?? directory;
+  const source = JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as Record<
+    string,
+    unknown
+  >;
   const workspaceManifest = JSON.parse(
     readFileSync(join(workspaceRoot, "package.json"), "utf8"),
   ) as Record<string, unknown>;
-  const materializedManifest = materializeWorkspaceManifest(
-    JSON.parse(originalManifest) as Record<string, unknown>,
-    workspaceManifest,
-  );
-  const packedManifest = `${JSON.stringify(
-    transformManifest
-      ? transformManifest(materializedManifest as NpmArchiveManifest)
-      : materializedManifest,
-    null,
-    2,
-  )}\n`;
-  const existingArchives = new Set(readdirSync(destination));
-  const changedModes = normalizePackageFileModes(directory);
+  const materialized = materializeWorkspaceManifest(source, workspaceManifest);
+  const manifest = transformManifest ? transformManifest(materialized) : materialized;
+  const scratch = temporaryDirectorySync("projen-npm-pack-");
   try {
-    writeFileSync(manifest, packedManifest);
+    const input = join(scratch, "input");
+    cpSync(realpathSync(directory), input, {
+      recursive: true,
+      verbatimSymlinks: true,
+      filter: (file) => !PACK_IGNORED_DIRECTORIES.has(basename(file)),
+    });
+    normalizePackageFileModes(input);
+    // Bundled dependencies stay in the install; its relative links would not survive a copy.
+    const modules = join(directory, "node_modules");
+    if ((manifest.bundleDependencies || manifest.bundledDependencies) && existsSync(modules)) {
+      symlinkSync(realpathSync(modules), join(input, "node_modules"), "junction");
+    }
+    const stagedManifest = join(input, "package.json");
+    if (!lstatSync(stagedManifest).isFile()) {
+      throw new Error(`Expected a regular manifest in ${directory}`);
+    }
+    writeFileSync(stagedManifest, `${JSON.stringify(manifest, null, 2)}\n`);
     spawnSync(
       bunExecutable(),
-      ["pm", "pack", "--destination", destination, "--ignore-scripts", "--quiet"],
+      ["pm", "pack", "--destination", scratch, "--ignore-scripts", "--quiet"],
       {
-        cwd: directory,
+        cwd: input,
         env: { ...process.env, PATH: path },
-        stdout: "inherit",
+        stdout: "ignore",
         stderr: "inherit",
         stdin: "ignore",
         check: true,
       },
     );
-  } finally {
-    try {
-      writeFileSync(manifest, originalManifest);
-    } finally {
-      for (const file of [...changedModes].reverse()) chmodSync(file.path, file.mode);
+    const archives = readdirSync(scratch).filter((file) => file.endsWith(".tgz"));
+    if (archives.length !== 1) {
+      throw new Error(`Expected one packed npm archive, found ${archives.length}`);
     }
+    const target = join(destination, archives[0]!);
+    copyFileSync(join(scratch, archives[0]!), target, constants.COPYFILE_EXCL);
+    return target;
+  } finally {
+    removeTemporaryTree(scratch);
   }
-  const archives = readdirSync(destination).filter(
-    (file) => file.endsWith(".tgz") && !existingArchives.has(file),
-  );
-  if (archives.length !== 1) {
-    throw new Error(`Expected one packed npm archive, found ${archives.length}`);
-  }
-  return join(destination, archives[0]!);
 }

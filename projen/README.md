@@ -701,8 +701,9 @@ bootstrap a folder that has no `.projenrc.ts` or toolchain yet.
 
 ## Run tasks from the root
 
-Every repo-wide task lives on the root. `compile` runs package pre-compile
-lifecycles, one incremental `tsc --build`, and package post-compile lifecycles.
+Every repo-wide task lives on the root. `compile` runs one incremental
+`tsc --build`. The root `build` runs package pre-compile and post-compile
+lifecycles around its validation lanes.
 `test` runs lint, formatting, generated-artifact freshness, Ruff, deterministic
 Python tests, JavaScript/TypeScript unit and integration tests, and documentation
 checks concurrently with complete failure reporting. `build` adds `compile` to
@@ -782,8 +783,8 @@ command then aligns the source branch with its remote, commits pending source
 changes locally, and builds the exact candidate that will advance `main`. It
 runs the configured `releaseValidationTasks` once on that candidate before any
 remote push, version bump, release commit, tag, publication, or deployment. In
-this repository that task is the root `test` task, whose deterministic
-validation lanes run concurrently unless
+this repository `test` runs before `compile`. The deterministic validation
+lanes in `test` run concurrently unless
 `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set.
 
 Run `bun run release` from any branch. When a non-`main` source branch and
@@ -821,11 +822,68 @@ publisher without a checkout or workspace install. If npm reports that a version
 is already staged, that publisher waits for the public artifact instead of
 publishing the version again. GitHub Actions does not wait for public-registry
 propagation after a successful publish. Documentation deployment waits for its
-build artifact and the selected publishers. Local npm and Python registry
-publication remains available through the direct local publication tooling and
-does not wait for registry propagation. Those local publishers run concurrently;
-a failure or release termination stops every live publisher before the command
-returns.
+build artifact and the selected publishers.
+
+### Local registry publication
+
+Local npm and Python archives build concurrently into a private directory under
+`.tmp/`. Uploads start only after every selected ecosystem has built and checked
+its archives, the checkout is still clean at the tagged commit, and the archives
+are unchanged since their build finished. A build or check failure therefore
+leaves both registries untouched. Editing the checkout while local archives build
+also stops the attempt.
+
+- **Compilation:** the npm build deletes the published packages' `lib/` output and
+  incremental state, then compiles only published projects in two `tsc --build`
+  processes. It uses one process when fewer than two CPUs or less than 12 GiB of
+  memory is available, or when `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set. A
+  customized root `compile` task, or projects that use references or share output
+  state, run through `bun run compile` instead.
+- **Packing:** packages are packed one at a time from private copies, so an
+  interrupted pack cannot leave manifest or file-mode edits in the checkout.
+- **Uploads:** npm uploads up to four packages at a time within each dependency
+  layer while the Python upload runs beside it. Local publication does not wait
+  for registry propagation.
+- **Reuse:** archives are used only by the attempt that built them. A retry
+  recompiles and repacks. `--skip-compile` requires `--output` inside GitHub
+  Actions, where the archive job compiles in the same fresh checkout just before
+  packing. It checks only that the compiled targets exist.
+
+A failure or release termination stops every live child process. An upload failure
+names the ecosystems that completed and those that may be partially published. To
+finish it, check out the tagged commit and rerun only local publication; do not
+bump or tag again:
+
+```bash
+bun node_modules/@dbx-tools/projen/tasks/local-publish.ts
+```
+
+The retry requires a clean checkout whose `HEAD` is the commit tagged with the
+current `VERSION`. npm packages whose registry content already matches are
+skipped, and different content under the same version fails. Python files are sent
+to devpi again, and devpi applies the index's own overwrite policy.
+
+Measurements on December 28, 2026 used 55 npm packages (50 compiled), an Apple M4
+Pro with 14 CPUs and 48 GiB of memory, Bun 1.4.5, and TypeScript 5.9.3. Memory is
+the sampled peak of the process tree. Other work was running on the machine, so
+treat small differences as noise.
+
+| Phase                                  | Before           | Current          |
+| -------------------------------------- | ---------------- | ---------------- |
+| Compile, no previous output            | 92 s, 3.2 GiB    | 42 s, 5.4 GiB    |
+| Compile, retry after a full compile    | 66 s, 3.3 GiB    | 43 s, 5.0 GiB    |
+| Pack and check 55 archives             | 16 s, 0.2 GiB    | 7-8 s, 0.2 GiB   |
+| Compile and pack                       | 91-93 s, 3.4 GiB | 48-52 s, 5.3 GiB |
+| Compile and pack, then vendor the demo | 131-132 s        | 79-81 s          |
+
+Compiling with one process per package, the layout used before the single root
+compile, took 35-37 s and peaked at 12.6 GiB of summed process memory. Release
+publication does not use it because the process count grows with the workspace.
+Compile and pack with a single compiler took 81 s at 3.0 GiB. A packing
+prototype with two or four workers saved about one second over serial packing, so
+packing stays serial. Demo vendoring still runs the full root compile and is
+slower on its own after the narrower release compile (28-30 s against 15 s); the
+combined time is lower. Upload time to a real registry was not measured.
 
 To verify exact npm archives or Python distributions against the public
 registries after a release, run the local task explicitly:
@@ -889,7 +947,8 @@ second place for a contributor to run the same operation:
 - `compile` / `test` - what the root's `--filter '*'` delegation calls.
 - `prepack` - standalone-publish safety that compiles one package before packing
   when that package has a compiled publication surface. The workspace release
-  driver compiles from the root and publishes with lifecycle scripts disabled.
+  driver compiles the published projects from the root and publishes with
+  lifecycle scripts disabled.
   AppKit workspace vendoring also compiles once through the root, then runs every
   selected native prepack hook before packing; generated hooks reuse the root
   compile while custom hooks retain their package-owned behavior.

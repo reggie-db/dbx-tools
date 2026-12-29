@@ -69,6 +69,34 @@ export function spawnTaskCommand(
   return spawn(subprocess.command, subprocess.args, subprocess.options);
 }
 
+/** Start a group together and stop all live siblings on launch or execution failure. */
+export async function runTaskGroup(
+  commands: readonly (() => ChildProcessResult)[],
+  onSuccess?: (index: number) => void,
+): Promise<void> {
+  const children: ChildProcessResult[] = [];
+  try {
+    for (const start of commands) children.push(start());
+    await Promise.all(children.map((child, index) => child.then(() => onSuccess?.(index))));
+  } catch (error) {
+    // Attach rejection handlers even if a later spawn threw synchronously.
+    const settled = Promise.allSettled(children);
+    const stopped = await Promise.allSettled(
+      children.map(async (child) => {
+        if (child.exitCode === null && child.signalCode === null) await child.shutdown();
+      }),
+    );
+    const failures = stopped.flatMap((result) =>
+      result.status === "rejected" ? [result.reason] : [],
+    );
+    if (failures.length) {
+      throw new AggregateError([error, ...failures], "Failed to stop task siblings");
+    }
+    await settled;
+    throw error;
+  }
+}
+
 /** Capture trimmed stdout, optionally throwing when the command fails. */
 export function captureTaskCommand(
   cwd: string,

@@ -123,7 +123,13 @@ export function vendorWorkspaceDependencies(
   const links = Object.fromEntries(
     selected.map(({ directory, name }) => {
       const archive = _contentAddressArchive(
-        packNpmPackage(directory, archiveDirectory, process.env.PATH, applyPublishConfig),
+        packNpmPackage(
+          directory,
+          archiveDirectory,
+          process.env.PATH,
+          applyPublishConfig,
+          sourceRoot,
+        ),
       );
       return [name, `file:./vendor/npm/${basename(archive)}`];
     }),

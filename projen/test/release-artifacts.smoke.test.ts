@@ -40,7 +40,7 @@ describe("shared release artifacts", () => {
           'test "$1" = build && test "$2" = --out-dir || exit 1',
           'mkdir -p "$3"',
           'name=$(basename "$4")',
-          'touch "$3/$name-1.2.3-py3-none-any.whl" "$3/$name-1.2.3.tar.gz"',
+          'touch "$3/fixture_$name-1.2.3-py3-none-any.whl" "$3/fixture_$name-1.2.3.tar.gz"',
           `printf '%s\\n' "$name" >> "${join(root, "builds")}"`,
         ].join("\n"),
       );
@@ -198,6 +198,21 @@ writeFileSync(join(root, \`done-\${name}\`), "");
           ),
         /expected 9\.9\.9/,
       );
+      // A bad archive in a later dependency layer must stop the first layer too.
+      for (const name of Object.keys(manifests)) rmSync(join(root, `done-${name}`));
+      writeFileSync(
+        join(packageRoot, "package.json"),
+        JSON.stringify({ ...manifests.app, version: "1.2.4" }),
+      );
+      execFileSync("tar", ["-czf", join(output, "app.tgz"), "-C", root, "package"]);
+      assert.throws(() =>
+        execFileSync(
+          process.execPath,
+          [publisher, "--directory", output, "--version", "1.2.3", "--dry-run"],
+          { cwd: root, env, stdio: "pipe" },
+        ),
+      );
+      assert.equal(existsSync(join(root, "done-core")), false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

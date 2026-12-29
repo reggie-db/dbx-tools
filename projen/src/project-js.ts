@@ -33,6 +33,7 @@ import {
 } from "projen";
 import { JobPermission, type JobStep } from "projen/lib/github/workflows-model";
 import type { ReleaseProjectOptions } from "projen/lib/release";
+import { WORKSPACE_COMPILER } from "./_workspace-compile.ts";
 import {
   AppKitWorkspace,
   isAppKitApplication,
@@ -1176,7 +1177,7 @@ class WorkspaceValidationTasks extends Component {
       }
     }
     project.compileTask.reset();
-    project.compileTask.execArgs(["bunx", "tsc", "--build", ...typescriptConfigs]);
+    project.compileTask.execArgs([...WORKSPACE_COMPILER, ...typescriptConfigs]);
     for (const lifecycle of lifecycleProjects) {
       if (taskHasLifecycle(lifecycle.project.preCompileTask)) {
         project.preCompileTask.execArgs(["bun", "run", "pre-compile"], {

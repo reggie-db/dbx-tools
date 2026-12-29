@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { spawnSync } from "@dbx-tools/core";
 import { assertPackagingOutput } from "../src/_packaging-output.ts";
-import { clearCompiledPublishOutput, compiledPublishTargetExists, main } from "../tasks/publish.ts";
+import { clearCompiledPublishOutput } from "../src/_workspace-compile.ts";
+import { COMPILED_DIR } from "../src/publish.ts";
+import { main as retryLocalPublication } from "../tasks/local-publish.ts";
+import { compiledPublishTargetExists, main } from "../tasks/publish.ts";
 
 let outdir: string;
 
@@ -38,7 +41,7 @@ describe("compiled publish target validation", () => {
   });
 
   it("clears stale compiled output before rebuilding", () => {
-    clearCompiledPublishOutput([outdir]);
+    clearCompiledPublishOutput(outdir, [outdir], COMPILED_DIR);
 
     assert.equal(compiledPublishTargetExists(outdir, "./lib/index.js"), false);
     assert.equal(compiledPublishTargetExists(outdir, "./lib/src/*/index.js"), false);
@@ -89,6 +92,19 @@ describe("packaging output safety", () => {
     }
   });
 
+  it("rejects reuse of compiled output outside a fresh CI archive build", async () => {
+    const previous = process.env.GITHUB_ACTIONS;
+    try {
+      delete process.env.GITHUB_ACTIONS;
+      await assert.rejects(main(["1.2.3", "--skip-compile", "--output", "dist"]), /reserved for/);
+      process.env.GITHUB_ACTIONS = "true";
+      await assert.rejects(main(["1.2.3", "--skip-compile"]), /reserved for/);
+    } finally {
+      if (previous === undefined) delete process.env.GITHUB_ACTIONS;
+      else process.env.GITHUB_ACTIONS = previous;
+    }
+  });
+
   it("rejects npm package output before compilation or deletion", async () => {
     const root = mkdtempSync(join(tmpdir(), "publish-output-"));
     try {
@@ -104,4 +120,33 @@ describe("packaging output safety", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+it("requires the tagged commit when retrying local publication", async () => {
+  const root = mkdtempSync(join(tmpdir(), "local-retry-"));
+  const git = (...args: string[]) =>
+    assert.equal(
+      spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+        cwd: root,
+      }).exitCode,
+      0,
+    );
+  const retry = (registry: string) =>
+    retryLocalPublication(["--root", root, "--local-registry", registry, "--local-pypi", "false"]);
+  try {
+    git("init", "--quiet");
+    writeFileSync(join(root, "VERSION"), "1.2.3\n");
+    git("add", "VERSION");
+    git("commit", "--quiet", "-m", "release");
+    await assert.rejects(retry("false"), /commit tagged v1\.2\.3/);
+    git("tag", "-a", "v1.2.3", "-m", "v1.2.3");
+    await retry("false");
+    writeFileSync(join(root, "changed"), "dirty");
+    await assert.rejects(retry("http://127.0.0.1:1/"), /requires a clean checkout/);
+    rmSync(join(root, "changed"));
+    git("commit", "--quiet", "--allow-empty", "-m", "later");
+    await assert.rejects(retry("false"), /commit tagged v1\.2\.3/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

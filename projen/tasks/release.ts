@@ -8,7 +8,7 @@ import { log, parse, sleep, toError } from "@dbx-tools/shared-core";
 import type { Command } from "commander";
 import { z } from "zod";
 import { parsedTaskOptions, runTaskMain, taskCommand } from "./cli.ts";
-import { publishLocalRelease } from "./local-publish.ts";
+import { LocalPublishOptionsSchema, publishLocalRelease } from "./local-publish.ts";
 import { writeReleaseNotes } from "./release-notes.ts";
 import { assertReleaseVersion } from "./release-version.ts";
 import {
@@ -777,6 +777,7 @@ export async function runRelease(
   // publishing are owned by local-publish.ts; this no-ops on standard registries.
   if ((options.localPublish ?? true) && releasePublishesLocally(options.publish)) {
     await publishLocalRelease({
+      head,
       localPypi: options.pypi === false ? "false" : (options.localPypi ?? "auto"),
       localRegistry: options.npm === false ? "false" : (options.localRegistry ?? "auto"),
       pythonRoot: options.pythonRoot ?? "packages/py",
@@ -821,19 +822,15 @@ export async function runRelease(
   return tag;
 }
 
+const localPublishFields = LocalPublishOptionsSchema.shape;
 const releaseStepFields = ReleaseStepSelectionSchema.unwrap().shape;
 
 export const ReleaseOptionsSchema = z.object({
-  root: z.string().trim().min(1).optional().describe("Repository or workspace root"),
+  root: localPublishFields.root,
   branch: z.string().trim().min(1).default("main").describe("Release branch"),
-  prefix: z.string().default("v").describe("Release tag prefix"),
+  prefix: localPublishFields.prefix,
   remote: z.string().trim().min(1).default("origin").describe("Git remote"),
-  pythonRoot: z
-    .string()
-    .trim()
-    .min(1)
-    .default("packages/py")
-    .describe("Python package root for local publish"),
+  pythonRoot: localPublishFields.pythonRoot,
   validate: z
     .array(z.string().trim().min(1))
     .default([])
@@ -889,18 +886,8 @@ export const ReleaseOptionsSchema = z.object({
     .optional()
     .describe("Optional Databricks CLI profile passed to the demo deployment"),
   localPublish: z.boolean().default(true).describe("Publish to configured local registries"),
-  localRegistry: z
-    .string()
-    .trim()
-    .min(1)
-    .default("auto")
-    .describe("Local npm registry selection: auto, false, or URL"),
-  localPypi: z
-    .string()
-    .trim()
-    .min(1)
-    .default("auto")
-    .describe("Local devpi registry selection: auto, false, or URL"),
+  localRegistry: localPublishFields.localRegistry,
+  localPypi: localPublishFields.localPypi,
 });
 
 /** Build the release task's schema-driven parser without executing release operations. */

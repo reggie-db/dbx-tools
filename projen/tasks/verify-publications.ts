@@ -6,6 +6,7 @@ import { basename, join, resolve } from "node:path";
 import { log, poll, mapConcurrent, toError } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { runTaskMain } from "./cli.ts";
+import { pythonDistributionName } from "../src/_python-upload.ts";
 import {
   npmReleaseMatches,
   publishedNpmRelease,
@@ -159,22 +160,6 @@ function distributionFiles(directory: string): string[] {
     if (entry.isDirectory()) return distributionFiles(path);
     return entry.name.endsWith(".whl") || entry.name.endsWith(".tar.gz") ? [path] : [];
   });
-}
-
-function pythonDistributionName(file: string, version: string): string {
-  const name = basename(file);
-  const sourceSuffix = `-${version}.tar.gz`;
-  if (name.endsWith(sourceSuffix)) {
-    return name.slice(0, -sourceSuffix.length).replaceAll("_", "-").toLowerCase();
-  }
-  if (name.endsWith(".whl")) {
-    const marker = `-${version}-`;
-    const markerIndex = name.lastIndexOf(marker);
-    if (markerIndex > 0) {
-      return name.slice(0, markerIndex).replaceAll("_", "-").toLowerCase();
-    }
-  }
-  throw new Error(`Python distribution ${name} does not carry release version ${version}`);
 }
 
 function pypiReleaseIdentities(directory: string, version: string): PypiReleaseIdentity[] {

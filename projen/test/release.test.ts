@@ -298,13 +298,13 @@ describe("release task contracts", () => {
     const driver = readFileSync(join(import.meta.dirname, "..", "tasks", "publish.ts"), "utf8");
     assert.ok(
       driver.indexOf("compiling ${compiled.length}") <
-        driver.indexOf("packNpmPackage(dir, packed, path, applyPublishConfig)"),
+        driver.indexOf("const archive = packNpmPackage("),
     );
     assert.doesNotMatch(driver, /applyPublishConfig\(manifestPath\)/);
     assert.match(driver, /import \{ delimiter,/);
     assert.doesNotMatch(driver, /split\(":"\)/);
     assert.match(driver, /publishNpmArchives\(/);
-    assert.match(driver, /runTaskCommand\(root, "bun", \["run", "compile"\]/);
+    assert.match(driver, /\["bun", "run", "compile"\]/);
     assert.doesNotMatch(driver, /compiled\.flatMap\(\(pkg\) => \["--filter", pkg\.name\]\)/);
     assert.doesNotMatch(driver, /runAsync\(dir, "bun", \["publish", \.\.\.publishArgs\]/);
     assert.doesNotMatch(driver, /restoreManifestMode|chmodSync|lstatSync/);

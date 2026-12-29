@@ -12,7 +12,8 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { projectUtils, temporaryDirectorySync } from "@dbx-tools/core";
 import { parse, stringify } from "smol-toml";
-import { assertPackagingOutput } from "./_packaging-output.ts";
+import { assertPackagingOutput, removeTemporaryTree } from "./_packaging-output.ts";
+import { devpiUpload, pythonDistributionName } from "./_python-upload.ts";
 import { runTaskCommand } from "./_task-command.ts";
 import { preparePythonProjectForPublication, pythonProjectInfo } from "./python-release.ts";
 
@@ -28,18 +29,6 @@ export function pythonDistributionPaths(directory: string): string[] {
     .filter((file) => file.endsWith(".whl") || file.endsWith(".tar.gz"))
     .sort()
     .map((file) => join(directory, file));
-}
-
-function removeTemporaryTree(root: string): void {
-  if (!existsSync(root)) return;
-  const makeWritable = (directory: string): void => {
-    chmodSync(directory, 0o700);
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (entry.isDirectory()) makeWritable(join(directory, entry.name));
-    }
-  };
-  makeWritable(root);
-  rmSync(root, { recursive: true, force: true });
 }
 
 function pythonProjects(root: string): PythonProjectFile[] {
@@ -74,22 +63,7 @@ export function publishPythonProjects(options: {
   const output = temporaryDirectorySync("projen-python-publish-");
   try {
     buildPythonProjectsInternal({ ...options, output }, true);
-    runTaskCommand(
-      process.cwd(),
-      "uvx",
-      [
-        "--from",
-        "devpi-client",
-        "devpi",
-        "upload",
-        "--index",
-        options.publishUrl,
-        "--from-dir",
-        ...(options.dryRun ? ["--dry-run"] : []),
-        output,
-      ],
-      { env: { ...process.env, UV_DEFAULT_INDEX: options.indexUrl } },
-    );
+    runTaskCommand(process.cwd(), ...devpiUpload(options, output));
   } finally {
     removeTemporaryTree(output);
   }
@@ -158,9 +132,18 @@ function buildPythonProjectsInternal(
       chmodSync(manifestPath, 0o644);
       writeFileSync(manifestPath, source);
       const packageOutput = options.packageDirectories ? join(output, project.directory) : output;
+      const previous = new Set(
+        existsSync(packageOutput) ? pythonDistributionPaths(packageOutput) : [],
+      );
       runTaskCommand(root, "uv", ["build", "--out-dir", packageOutput, packageRoot]);
-      if (pythonDistributionPaths(packageOutput).length === 0) {
-        throw new Error(`No Python distributions found for ${project.name}`);
+      const built = pythonDistributionPaths(packageOutput).filter((file) => !previous.has(file));
+      const name = project.name.replace(/[-_.]+/g, "-").toLowerCase();
+      if (
+        !built.some((file) => file.endsWith(".whl")) ||
+        !built.some((file) => file.endsWith(".tar.gz")) ||
+        built.some((file) => pythonDistributionName(file, options.version) !== name)
+      ) {
+        throw new Error(`Expected a wheel and sdist for ${project.name}==${options.version}`);
       }
     }
     const distributions = options.packageDirectories

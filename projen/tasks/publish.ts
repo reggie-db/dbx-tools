@@ -1,67 +1,50 @@
 #!/usr/bin/env -S bun
 /**
- * `bun tasks/publish.ts <version> [--registry <url>] [--exclude <dir>] [--dry-run] [--skip-compile]`
- * - verify every workspace member carries the release version, then pack and
- * publish each package owned by the standard Node release.
+ * `bun tasks/publish.ts <version> [--registry <url>] [--exclude <dir>] [--dry-run] [--output <dir>]`
+ * validates member versions, compiles and packs every selected package, then
+ * publishes the batch. With `--output` it stops after validating the archives.
  *
- * Bun has no `pnpm -r publish`, so this loop is the recursive-publish stand-in.
- * It leans on native bun for everything bun already does:
- *
- *   - **version validation** fails when any member differs from the reviewed
- *     `VERSION`; publication never repairs committed release metadata;
- *   - **`workspace:` / `catalog:` rewriting** is NOT done here - `bun pm pack`
- *     strips both protocols in the PACKED tarball, resolving `workspace:*` to the
- *     sibling's version and `catalog:` to the root catalog entry. (Verified: a
- *     packed manifest shows `"@scope/x": "<version>"` and the real catalog range,
- *     while the on-disk manifest keeps the protocols.) Setting each member's
- *     version first is the only prerequisite, so a sibling resolves the release
- *   - **`publishConfig` substitution** (compiled `lib/` entry points) is done
- *     in the temporary manifest used only for packing, NOT in the checkout:
- *     unlike pnpm/npm, `bun
- *     publish`/`bun pm pack` do NOT fold `publishConfig`'s `main`/`types`/`bin`/
- *     `exports` into the packed manifest (verified: the packed manifest keeps the
- *     raw `.ts` source paths and an inert `publishConfig`). Left unsubstituted, a
- *     published CLI's `bin` points at `./bin/x.ts`, and because the bin runs via
- *     its `#!/usr/bin/env node` shebang, node chokes on the `.ts`
- *     (ERR_UNKNOWN_FILE_EXTENSION). We merge `publishConfig` onto the temporary
- *     top-level manifest so Bun emits the compiled `lib/` entry points directly;
- *   - **compiled output** is emitted once, before packing, by the generated root
- *     compile task.
- *     Existing `lib/` trees are removed first so deleted or renamed outputs
- *     cannot survive into a local release built from a long-lived checkout.
- *     Every package is then packed once with lifecycle scripts disabled. The
- *     exact validated archive is passed to `npm publish`, so upload never
- *     repacks or repeats a member's `prepack`. Packages retain `prepack` for
- *     standalone publishes.
- *   - **release recovery** compares each packed archive's integrity and
- *     repository identity with registry metadata. A matching immutable version
- *     is skipped. A 409 for a previously staged version waits for that exact
- *     public artifact instead of publishing again. Any other mismatch fails.
- *
- * `--dry-run` forwards to `npm publish`: it packs + validates
- * but uploads nothing. `--registry` targets a non-default registry (a local
- * verdaccio); `--exclude <dir>` (repeatable, repo-relative) skips a member owned
- * by another publication flow.
- *
- * The checkout remains byte-for-byte unchanged. A stale manifest is a release
- * error rather than something publication repairs. Local lockfiles are ignored
- * because configured registries can leak into them.
+ *   - Members must already carry the reviewed `VERSION`; publication never
+ *     repairs committed metadata and leaves the checkout's sources unchanged.
+ *   - Compiled output and incremental state are removed together before every
+ *     compile, so deleted or renamed modules cannot survive in a long-lived
+ *     checkout. A plain generated root compile is narrowed to the published
+ *     projects; any customized compile task runs unchanged.
+ *   - Archives are packed from private copies because `bun pm pack` does not fold
+ *     `publishConfig` entry points into the manifest. Without that substitution a
+ *     published CLI's `bin` would point at TypeScript source, which Node rejects.
+ *   - `npm publish` receives the exact validated archive with lifecycle scripts
+ *     disabled, so upload never repacks. Packages keep `prepack` for standalone use.
+ *   - Exact registry matches are skipped, staged versions are awaited, and any
+ *     other content mismatch fails.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
+import { availableParallelism, totalmem } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { relativePathWithin, root, temporaryDirectorySync } from "@dbx-tools/core";
-import { isRecord, log, mapConcurrent, sequence } from "@dbx-tools/shared-core";
+import { setImmediate } from "node:timers/promises";
+import { temporaryDirectorySync, withFileLock } from "@dbx-tools/core";
+import { isRecord, log, sequence } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { runTaskMain, taskCommand, taskOptions, taskPositionals, taskRoot } from "./cli.ts";
-import { publishNpmArchives } from "./publish-npm.ts";
+import {
+  DEFAULT_PUBLISH_CONCURRENCY,
+  npmArchiveLayers,
+  publishNpmArchives,
+} from "./publish-npm.ts";
 import { assertPackagingOutput } from "../src/_packaging-output.ts";
-import { runTaskCommand } from "../src/_task-command.ts";
+import { runTaskGroup, spawnTaskCommand } from "../src/_task-command.ts";
+import {
+  clearCompiledPublishOutput,
+  releaseCompileGroups,
+  WORKSPACE_COMPILER,
+} from "../src/_workspace-compile.ts";
 import { applyPublishConfig, packNpmPackage } from "../src/npm-packaging.ts";
 import { readNpmArchiveIdentity, verifyNpmArchiveRelativeImports } from "../src/npm-release.ts";
 import { recordedPackages, type RecordedPackage } from "../src/packages.ts";
+import { COMPILED_DIR } from "../src/publish.ts";
 
 const logger = log.logger("projen:publish");
-const COMPILED_PUBLISH_PREFIX = "./lib/";
+const COMPILED_PUBLISH_PREFIX = `./${COMPILED_DIR}/`;
 
 /** Whether selected workspace members carry readable manifests at the reviewed version. */
 function manifestsMatchVersion(members: readonly RecordedPackage[], version: string): boolean {
@@ -82,35 +65,7 @@ export function compiledPublishTargetExists(dir: string, target: string): boolea
   return existsSync(resolve(dir, staticRoot));
 }
 
-function compiledBuildInfoFile(directory: string): string | undefined {
-  const tsconfig = resolve(directory, "tsconfig.json");
-  if (!existsSync(tsconfig)) return undefined;
-  const parsed = JSON.parse(readFileSync(tsconfig, "utf8").replace(/^\s*\/\/.*$/gm, "")) as {
-    compilerOptions?: { tsBuildInfoFile?: unknown };
-  };
-  const configured = parsed.compilerOptions?.tsBuildInfoFile;
-  if (typeof configured !== "string" || configured.trim().length === 0) return undefined;
-  const buildInfo = resolve(directory, configured);
-  const workspaceRoot = root(directory) ?? directory;
-  if (!relativePathWithin(workspaceRoot, buildInfo)) {
-    throw new Error(`TypeScript build info must stay inside the workspace: ${buildInfo}`);
-  }
-  return buildInfo;
-}
-
-/** Remove prior compiled output and incremental state so the rebuild emits every file. */
-export function clearCompiledPublishOutput(directories: readonly string[]): void {
-  for (const directory of directories) {
-    rmSync(resolve(directory, COMPILED_PUBLISH_PREFIX), { recursive: true, force: true });
-    const buildInfo = compiledBuildInfoFile(directory);
-    if (buildInfo) rmSync(buildInfo, { force: true });
-  }
-}
-
-/**
- * PATH with the workspace-root `node_modules/.bin` prepended. The generated
- * root compile resolves `tsc` from that workspace-owned binary directory.
- */
+/** PATH with the workspace-root `node_modules/.bin` prepended. */
 function enrichedPath(root: string): string {
   const binDir = join(root, "node_modules", ".bin");
   const current = process.env.PATH ?? "";
@@ -132,8 +87,17 @@ export const PublishOptionsSchema = z.object({
     .default([])
     .describe("Repeatable workspace directory to exclude"),
   dryRun: z.boolean().default(false).describe("Validate artifacts without publishing them"),
-  skipCompile: z.boolean().default(false).describe("Reuse already validated compiled output"),
-  concurrency: z.coerce.number().int().positive().default(4).describe("Maximum concurrent workers"),
+  skipCompile: z
+    .boolean()
+    .default(false)
+    .describe("Pack the preceding GitHub Actions compile in the same build job")
+    .meta({ env: [] }),
+  concurrency: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_PUBLISH_CONCURRENCY)
+    .describe("Maximum concurrent npm uploads per dependency layer"),
 });
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
@@ -147,120 +111,98 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const root = taskRoot(options.root);
   const output = options.output ? resolve(root, options.output) : undefined;
   const { registry, dryRun, skipCompile, concurrency } = options;
+  if (skipCompile && (!output || process.env.GITHUB_ACTIONS !== "true")) {
+    throw new Error("--skip-compile is reserved for the fresh GitHub Actions archive build");
+  }
   const excluded = new Set(options.exclude);
-
   const path = enrichedPath(root);
   const workspaceMembers = recordedPackages(root);
-  if (output) {
-    assertPackagingOutput(
-      root,
-      output,
-      workspaceMembers.map((member) => member.dir),
-    );
-  }
   const members = workspaceMembers.filter(({ path: packagePath }) => !excluded.has(packagePath));
-
   if (!manifestsMatchVersion(members, version)) {
     throw new Error(`workspace manifests do not match release ${version}; run projen`);
   }
   logger.info(`validated ${members.length} selected member manifests`);
 
-  const publishable: Array<{
-    dir: string;
-    name: string;
-    version: string;
-    compile: boolean;
-    compiledTargets: string[];
-    access?: "public" | "restricted";
-  }> = [];
-  for (const member of members) {
-    const { dir, manifest } = member;
-    if (!manifest) {
-      throw new Error(`Missing package manifest for ${member.path}`);
-    }
-    const name = member.name ?? dirname(dir);
-    if (manifest.private === true) {
-      logger.info(`skip private ${name}`);
-      continue;
-    }
-    const packageVersion = manifest.version;
-    if (typeof packageVersion !== "string") {
-      throw new Error(`Missing package version for ${name}`);
-    }
-    const publishConfig = isRecord(manifest.publishConfig) ? manifest.publishConfig : undefined;
-    const access = publishConfig?.access;
-    if (access !== undefined && access !== "public" && access !== "restricted") {
-      throw new Error(`${name} has invalid publishConfig.access ${String(access)}`);
-    }
-    const compiledTargets = [...sequence(compiledPublishTargets(publishConfig)).distinct()];
-    publishable.push({
-      dir,
-      name,
-      version: packageVersion,
-      compile: compiledTargets.length > 0,
-      compiledTargets,
-      ...(access ? { access } : {}),
+  const publishable = members
+    .filter((member) => !member.manifest?.private)
+    .map((member) => {
+      const { dir, manifest } = member;
+      if (!manifest) throw new Error(`Missing package manifest for ${member.path}`);
+      const name = member.name ?? dirname(dir);
+      const publishConfig = isRecord(manifest.publishConfig) ? manifest.publishConfig : undefined;
+      const access = publishConfig?.access;
+      if (access !== undefined && access !== "public" && access !== "restricted") {
+        throw new Error(`${name} has invalid publishConfig.access ${String(access)}`);
+      }
+      const compiledTargets = [...sequence(compiledPublishTargets(publishConfig)).distinct()];
+      return { dir, name, compiledTargets, access };
     });
-  }
-
-  const compiled = publishable.filter((pkg) => pkg.compile);
-  if (compiled.length > 0) {
-    if (skipCompile) {
+  const compiled = publishable.filter((pkg) => pkg.compiledTargets.length);
+  const archiveDirectory = output ?? temporaryDirectorySync("projen-npm-publish-");
+  try {
+    // The selected projects share their checkout's lib and build-info paths.
+    await withFileLock(["projen-npm-build", realpathSync(root)], async () => {
+      if (output) {
+        assertPackagingOutput(
+          root,
+          output,
+          workspaceMembers.map((member) => member.dir),
+        );
+      }
+      if (compiled.length && !skipCompile) {
+        const directories = compiled.map((pkg) => pkg.dir);
+        // Two groups peaked near 6 GiB on this workspace; one peaked near 3.5 GiB.
+        const memory = Math.min(totalmem(), process.constrainedMemory?.() || Infinity);
+        const workers =
+          process.env.DBX_TOOLS_SEQUENTIAL_VALIDATION === "1" ||
+          availableParallelism() < 2 ||
+          memory < 12 * 1024 ** 3
+            ? 1
+            : 2;
+        const groups = releaseCompileGroups(root, directories, COMPILED_DIR, workers);
+        clearCompiledPublishOutput(root, directories, COMPILED_DIR);
+        const commands = groups?.map((group) => [...WORKSPACE_COMPILER, ...group]) ?? [
+          ["bun", "run", "compile"],
+        ];
+        logger.info(
+          `compiling ${compiled.length} publishable packages with ${groups ? `${groups.length} root compiler group(s)` : "the workspace compile task"}`,
+        );
+        await runTaskGroup(
+          commands.map(
+            ([command, ...args]) =>
+              () =>
+                spawnTaskCommand(root, command!, args, { env: { ...process.env, PATH: path } }),
+          ),
+        );
+      }
       const missing = compiled.flatMap((pkg) =>
         pkg.compiledTargets
           .filter((target) => !compiledPublishTargetExists(pkg.dir, target))
           .map((target) => `${pkg.name}:${target}`),
       );
-      if (missing.length > 0) {
-        throw new Error(
-          `--skip-compile requires validated compiled output; missing ${missing.join(", ")}`,
-        );
-      }
-      logger.info(`reusing validated compiled output for ${compiled.length} publishable packages`);
-    } else {
-      clearCompiledPublishOutput(compiled.map((pkg) => pkg.dir));
-      logger.info(`compiling ${compiled.length} publishable packages from the workspace root`);
-      runTaskCommand(root, "bun", ["run", "compile"], {
-        env: { ...process.env, PATH: path },
-      });
-    }
-  }
-
-  logger.info(`packing ${publishable.length} packages with concurrency ${concurrency}`);
-  const archiveDirectory = output ?? temporaryDirectorySync("projen-npm-publish-");
-  if (output) rmSync(archiveDirectory, { recursive: true, force: true });
-  mkdirSync(archiveDirectory, { recursive: true });
-  try {
-    await mapConcurrent(
-      publishable,
-      async ({ dir, name, version: packageVersion, access }) => {
-        const packed = temporaryDirectorySync("projen-npm-release-");
-        try {
-          const archive = packNpmPackage(dir, packed, path, applyPublishConfig);
-          const local = readNpmArchiveIdentity(archive);
-          if (local.name !== name || local.version !== packageVersion) {
-            throw new Error(
-              `Packed npm identity ${local.name}@${local.version} does not match ${name}@${packageVersion}`,
-            );
-          }
-          if (local.access !== access) {
-            throw new Error(
-              `Packed npm access ${String(local.access)} does not match ${String(access)} for ${name}`,
-            );
-          }
-          verifyNpmArchiveRelativeImports(archive);
-          const destination = join(archiveDirectory, archive.split(/[\\/]/).at(-1)!);
-          if (existsSync(destination)) {
-            throw new Error(`Duplicate npm archive name: ${destination}`);
-          }
-          copyFileSync(archive, destination);
-          logger.info(`packed ${name} @ ${packageVersion}`);
-        } finally {
-          rmSync(packed, { recursive: true, force: true });
+      if (missing.length) throw new Error(`Missing compiled output: ${missing.join(", ")}`);
+      logger.info(`packing ${publishable.length} packages serially`);
+      if (output) rmSync(archiveDirectory, { recursive: true, force: true });
+      mkdirSync(archiveDirectory, { recursive: true });
+      for (const { dir, name, access } of publishable) {
+        const archive = packNpmPackage(dir, archiveDirectory, path, applyPublishConfig, root);
+        const local = readNpmArchiveIdentity(archive);
+        if (local.name !== name || local.version !== version) {
+          throw new Error(
+            `Packed npm identity ${local.name}@${local.version} does not match ${name}@${version}`,
+          );
         }
-      },
-      { concurrency, errorMode: "settle" },
-    );
+        if (local.access !== access) {
+          throw new Error(
+            `Packed npm access ${String(local.access)} does not match ${String(access)} for ${name}`,
+          );
+        }
+        verifyNpmArchiveRelativeImports(archive);
+        logger.info(`packed ${name} @ ${version}`);
+        await setImmediate(); // Let lock renewal and cancellation run between packages.
+      }
+      if (output) npmArchiveLayers(archiveDirectory, version);
+    });
     if (!output) {
       await publishNpmArchives({
         concurrency,
