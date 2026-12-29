@@ -17,8 +17,7 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     description:
       "Cached local package discovery, Bun development linking, and development command supervision",
     workspaceDeps: ["cli-args", "core", "path", "shared-core"],
-    catalogDeps: ["commander", "zod"],
-    deps: ["loqkit@1.0.0"],
+    catalogDeps: ["commander", "loqkit", "zod"],
     devCatalogDeps: ["vite", "vitest"],
     devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
     optionalPeers: [VITE_PEER],
@@ -47,10 +46,9 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     description:
       "Node helpers for layered configuration, binary installation, process execution, locking, project discovery, and npm dependency resolution",
     workspaceDeps: ["shared-core"],
-    catalogDeps: ["semver", "yaml", "zod"],
-    deps: ["extract-zip@^2.0.1", "proper-lockfile@^4.1.2", "tar@^7.5.22"],
+    catalogDeps: ["loqkit", "semver", "yaml", "zod"],
+    deps: ["extract-zip@^2.0.1", "tar@^7.5.22"],
     devCatalogDeps: ["@types/semver"],
-    devDeps: ["@types/proper-lockfile@^4.1.4"],
     optionalWorkspacePeers: ["auth"],
   },
   {

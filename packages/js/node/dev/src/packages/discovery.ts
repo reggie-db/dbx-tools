@@ -512,6 +512,9 @@ export async function discoverPackages(
     },
     {
       key: normalized.settingsHash,
+      // Loqkit otherwise derives the namespace from the working directory, which would let
+      // processes sharing this cache take different locks.
+      namespace: "@dbx-tools/dev",
       lockDirectory: join(normalized.options.cacheDirectory, ".locks"),
       timeout: normalized.options.lockTimeoutMs,
       predicate: async ({ state }) => {

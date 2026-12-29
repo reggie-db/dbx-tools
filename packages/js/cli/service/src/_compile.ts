@@ -8,13 +8,6 @@ import { log } from "@dbx-tools/shared-core";
 const logger = log.logger("cli:service");
 
 /**
- * Optional native addons that dependencies load behind a guarded dynamic import. Bun cannot
- * bundle an addon whose `.node` binary was never built, and each importer falls back when the
- * package is absent, so these stay out of the compiled executable.
- */
-export const OPTIONAL_NATIVE_PACKAGES: readonly string[] = ["fs-ext"];
-
-/**
  * Build script run by Bun for compiles that must stub absent optional peers.
  *
  * `bun build --compile` hoists the external imports of lazily loaded modules to startup, so an
@@ -74,7 +67,7 @@ export async function compileWithBun(
     output: absoluteOutput,
   });
   try {
-    const external = [...new Set([...externalPackages, ...OPTIONAL_NATIVE_PACKAGES])];
+    const external = [...new Set(externalPackages)];
     if (stub.length > 0) {
       const script = join(compileDirectory, "build.mjs");
       await writeFile(script, STUB_BUILD_SCRIPT);

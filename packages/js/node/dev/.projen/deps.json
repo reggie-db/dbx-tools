@@ -57,7 +57,7 @@
     },
     {
       "name": "loqkit",
-      "version": "1.0.0",
+      "version": "catalog:",
       "type": "runtime"
     },
     {

@@ -11,11 +11,6 @@
       "type": "build"
     },
     {
-      "name": "@types/proper-lockfile",
-      "version": "^4.1.4",
-      "type": "build"
-    },
-    {
       "name": "@types/semver",
       "version": "catalog:",
       "type": "build"
@@ -41,8 +36,8 @@
       "type": "runtime"
     },
     {
-      "name": "proper-lockfile",
-      "version": "^4.1.2",
+      "name": "loqkit",
+      "version": "catalog:",
       "type": "runtime"
     },
     {
