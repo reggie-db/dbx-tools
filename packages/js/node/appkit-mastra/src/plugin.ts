@@ -486,7 +486,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       // Reflect the agents actually registered so the browser never reconnects
       // to a run owned by a plain agent.
       backgroundTurns: backgroundTurnsAvailable(this.built?.agents ?? {}),
-      development: process.env.NODE_ENV === "development",
+      workspaceIndicator: process.env.NODE_ENV === "development",
       followUpSources: followUpSuggestionSources(followUps?.mode ?? "none"),
       followUpSuggestionLimit: followUps?.limit,
       // In `service-principal` mode the chat works for any caller who can open

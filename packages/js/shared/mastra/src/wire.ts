@@ -100,14 +100,13 @@ export type TurnReplayPartData = z.infer<typeof TurnReplayPartDataSchema>;
  *   - `backgroundTurns`: whether turns use Mastra evented durable execution
  *     and can be observed after the initiating HTTP stream disconnects.
  *     Defaults to `false` for compatibility with older servers.
- *   - `development`: whether the plugin server is running in development mode.
- *     The client uses this to enable development-only diagnostics without
- *     relying on a browser build-time environment.
  *   - `followUpSources`: which post-turn suggestion sources are enabled, as
  *     booleans. AppKit redacts any client-config string that matches a
  *     server environment value, and a mode string such as `"auto"` collides
  *     with ordinary settings like `MASTRA_GENIE_IDENTITY=auto`, so the policy
  *     crosses the wire as flags and {@link followUpSuggestionMode} rebuilds it.
+ *     Keys are redacted the same way, so a field name must not contain a likely
+ *     environment value such as `development`.
  *   - `followUpSuggestionLimit`: maximum rendered post-turn questions.
  */
 /** Post-turn follow-up sources enabled for a browser client. */
@@ -166,10 +165,10 @@ export const MastraClientConfigSchema = z
       .boolean()
       .default(false)
       .describe("Whether agent turns continue through durable background execution."),
-    development: z
+    workspaceIndicator: z
       .boolean()
       .default(false)
-      .describe("Whether the plugin server is running in development mode."),
+      .describe("Whether the server offers a development workspace label."),
     followUpSources: FollowUpSuggestionSourcesSchema.default({
       genie: false,
       generated: false,

@@ -205,8 +205,8 @@ export interface UseMastraChatOptions<
    */
   showModelPicker?: boolean;
   /**
-   * Show the subtle workspace/profile indicator while the plugin server is in
-   * development mode. Defaults to true in development; set false to disable it.
+   * Show the subtle workspace/profile indicator. The server returns a label only
+   * in development mode. Set false to skip the request.
    */
   showWorkspaceIndicator?: boolean;
   /**
@@ -372,9 +372,9 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     ? `genie:${genieSpace}`
     : (options.agentId ?? mastraClient.defaultAgent);
   const showModelPicker = Boolean(options.showModelPicker) && !genieSpace;
-  const showWorkspaceIndicator =
-    mastraConfig.development === true && options.showWorkspaceIndicator !== false;
-  const workspaceLabel = useMastraWorkspaceIndicator(showWorkspaceIndicator);
+  const workspaceLabel = useMastraWorkspaceIndicator(
+    mastraConfig.workspaceIndicator === true && options.showWorkspaceIndicator !== false,
+  );
   const controlledModel = options.model?.trim() || undefined;
   const queueMessages = options.queueMessages !== false;
   const conversationHistory = options.conversationHistory ?? "memory";

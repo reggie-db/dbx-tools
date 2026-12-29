@@ -86,7 +86,9 @@ describe("approval summary route", () => {
     const server = app.listen(0, "127.0.0.1");
     const port = await getListeningPort(server);
     try {
-      assert.equal(plugin.clientConfig().development, true);
+      // AppKit redacts client-config keys that contain an environment value.
+      assert.equal(plugin.clientConfig().workspaceIndicator, true);
+      assert.ok(!Object.keys(plugin.clientConfig()).includes(process.env.NODE_ENV));
       const response = await fetch(
         `http://127.0.0.1:${port}/api/mastra${MASTRA_ROUTES.workspaceIndicator}`,
       );

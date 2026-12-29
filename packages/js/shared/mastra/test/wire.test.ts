@@ -12,13 +12,13 @@ import {
 } from "../src/wire.ts";
 
 describe("development workspace indicator", () => {
-  it("defaults old client configs to production behavior", () => {
-    const config = MastraClientConfigSchema.parse({
-      basePath: "/api/mastra",
-      defaultAgent: "support",
-      agents: ["support"],
-    });
-    assert.equal(config.development, false);
+  it("requires the server to explicitly offer the indicator", () => {
+    const config = { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] };
+    assert.equal(MastraClientConfigSchema.parse(config).workspaceIndicator, false);
+    assert.equal(
+      MastraClientConfigSchema.parse({ ...config, workspaceIndicator: true }).workspaceIndicator,
+      true,
+    );
   });
 
   it("accepts a workspace or profile label and rejects an empty token", () => {
