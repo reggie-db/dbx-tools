@@ -31,6 +31,9 @@ describe("approval summaries", () => {
     expect(prompt.length).toBeLessThan(3_000);
     expect(instructions).toContain("pertinent destinations");
     expect(instructions).toContain("Start with a direct, specific question");
+    expect(instructions).toContain("the action this tool actually performs");
+    // A quoted example question gets copied onto unrelated tools.
+    expect(instructions).not.toMatch(/such as "|checkpoint/);
     expect(instructions).toContain('Do not say "You are being asked to approve"');
   });
 

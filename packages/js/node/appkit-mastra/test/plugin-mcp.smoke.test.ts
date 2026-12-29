@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { logger } from "@dbx-tools/shared-core";
@@ -151,6 +151,38 @@ describe("native Mastra MCP service discovery", () => {
       const other = new RequestContext(alice.entries());
       other.set(key, value);
       expect(await needsApproval(args, other)).toBe(true);
+    }
+  });
+
+  it("runs only the non-destructive writes a provider allows, even after its catalog expires", async () => {
+    for (const grouped of [true, false]) {
+      const { tools, request, provider } = await fixture(grouped);
+      let allowed = true;
+      const asked: string[] = [];
+      provider.mastraMcpRunsWithoutApproval = ({ name }) => {
+        asked.push(name);
+        return allowed;
+      };
+      delete provider.mastraMcpApprovalScope;
+      const alice = request("alice");
+      const native = (await tools.resolve(alice)).native_write as Tool;
+      const needsApproval = () =>
+        native.needsApprovalFn!(
+          { value: "write" },
+          { requestContext: Object.fromEntries(alice.entries()) },
+        );
+      // `grouped` fixtures declare the write non-destructive; the others are destructive.
+      expect(await needsApproval()).toBe(!grouped);
+      setSystemTime(new Date(Date.now() + 10 * 60_000));
+      try {
+        expect(await needsApproval()).toBe(!grouped);
+      } finally {
+        setSystemTime();
+      }
+      allowed = false;
+      expect(await needsApproval()).toBe(true);
+      expect(asked.every((name) => name === "write")).toBe(true);
+      expect(asked.length).toBe(grouped ? 3 : 0);
     }
   });
 

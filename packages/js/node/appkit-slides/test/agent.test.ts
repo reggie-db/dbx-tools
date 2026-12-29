@@ -3,6 +3,22 @@ import { SLIDES_LOCAL_USER, SLIDES_USER_HEADER } from "@dbx-tools/shared-slides"
 import { SlidesPlugin, slides } from "../index.ts";
 
 describe("published native slides MCP connection", () => {
+  it("asks only for deck changes that are destructive or visible to others", () => {
+    const plugin = new SlidesPlugin();
+    const runs = (name: string, scope?: string) =>
+      plugin.mastraMcpRunsWithoutApproval({
+        name,
+        inputSchema: { type: "object" },
+        ...(scope ? { _meta: { "turboslide.dev/approval-scope": scope } } : {}),
+      });
+    expect(runs("deck_version_save", "deck-edit")).toBe(true);
+    expect(runs("deck_insert_slide", "deck-edit")).toBe(true);
+    for (const name of ["deck_create", "deck_copy", "deck_set_html"]) expect(runs(name)).toBe(true);
+    for (const name of ["deck_trash", "deck_invite", "deck_publish", "deck_delete_template"]) {
+      expect(runs(name)).toBe(false);
+    }
+  });
+
   it("keeps independent services opt-in and managed discovery explicitly disableable", async () => {
     expect(slides().name).toBe("slides");
     expect(await new SlidesPlugin({ agentTools: false }).mastraMcpServer("alice")).toBeUndefined();

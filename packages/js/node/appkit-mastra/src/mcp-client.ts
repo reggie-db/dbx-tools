@@ -50,13 +50,26 @@ export function registerMCP(context: PluginContextLike | undefined) {
   const approvalPolicies = new Map(
     providers.map(([name, provider]) => {
       const callbacks = new Map<RequireToolApproval, RequireToolApprovalFn>();
+      const nonDestructive = ({ annotations }: RequireToolApprovalContext): boolean =>
+        annotations?.readOnlyHint === false && annotations.destructiveHint === false;
+      const definitionOf = async (call: RequireToolApprovalContext) => {
+        const identity = call.requestContext?.[MASTRA_APPLICATION_USER_KEY];
+        if (typeof identity !== "string" && identity !== null) return undefined;
+        const id = JSON.stringify([scope, identity]);
+        // A long turn outlives the catalog, so reload it instead of asking again.
+        const client = active.get(id);
+        const catalog = client
+          ? await loadDefinitions(id, client)
+          : await catalogs.get<SerializableMCPToolCatalog>(id);
+        return catalog?.[name]?.[call.toolName];
+      };
+      const runsWithoutApproval = async (call: RequireToolApprovalContext): Promise<boolean> => {
+        if (!provider.mastraMcpRunsWithoutApproval || !nonDestructive(call)) return false;
+        const definition = await definitionOf(call);
+        return definition ? provider.mastraMcpRunsWithoutApproval(definition) : false;
+      };
       const groupKey = async (call: RequireToolApprovalContext): Promise<string | undefined> => {
-        if (
-          call.annotations?.readOnlyHint !== false ||
-          call.annotations.destructiveHint !== false
-        ) {
-          return undefined;
-        }
+        if (!provider.mastraMcpApprovalScope || !nonDestructive(call)) return undefined;
         const identity = call.requestContext?.[MASTRA_APPLICATION_USER_KEY];
         const runId = call.requestContext?.[MASTRA_MCP_APPROVAL_RUN_KEY];
         const threadId = call.requestContext?.[MASTRA_THREAD_ID_KEY];
@@ -69,12 +82,9 @@ export function registerMCP(context: PluginContextLike | undefined) {
         ) {
           return undefined;
         }
-        const catalog = await catalogs.get<SerializableMCPToolCatalog>(
-          JSON.stringify([scope, identity]),
-        );
-        const definition = catalog?.[name]?.[call.toolName];
+        const definition = await definitionOf(call);
         if (!definition) return undefined;
-        const resource = provider.mastraMcpApprovalScope?.(call, definition);
+        const resource = provider.mastraMcpApprovalScope(call, definition);
         return resource ? JSON.stringify([identity, threadId, runId, name, resource]) : undefined;
       };
       return [
@@ -87,6 +97,7 @@ export function registerMCP(context: PluginContextLike | undefined) {
               callback = async (call) => {
                 if (!(typeof base === "function" ? await base(call) : base)) return false;
                 try {
+                  if (await runsWithoutApproval(call)) return false;
                   const key = await groupKey(call);
                   return !key || (await approvals.get(key)) !== true;
                 } catch (error) {
@@ -130,6 +141,21 @@ export function registerMCP(context: PluginContextLike | undefined) {
   const active = new Map<string, MCPClient>();
   let closed = false;
 
+  const loadDefinitions = (id: string, client: MCPClient) =>
+    getOrSet(
+      catalogs,
+      id,
+      async () => {
+        const result = await client.listToolDefinitionsWithErrors();
+        if (Object.keys(result.errors).length) {
+          throw new Error(`MCP discovery failed: ${Object.keys(result.errors).join(", ")}`);
+        }
+        if (closed) throw new Error("MCP connections are shutting down.");
+        return result.definitions;
+      },
+      { throwErrors: true },
+    );
+
   const connection = async (requestContext: RequestContext) => {
     if (closed) throw new Error("MCP connections are shutting down.");
     if (!providers.length) return undefined;
@@ -145,7 +171,9 @@ export function registerMCP(context: PluginContextLike | undefined) {
             return [
               [
                 name,
-                provider.mastraMcpApprovalScope && server.requireToolApproval && policy
+                (provider.mastraMcpApprovalScope || provider.mastraMcpRunsWithoutApproval) &&
+                server.requireToolApproval &&
+                policy
                   ? { ...server, requireToolApproval: policy.wrap(server.requireToolApproval) }
                   : server,
               ] as const,
@@ -170,19 +198,7 @@ export function registerMCP(context: PluginContextLike | undefined) {
     const connected = await connection(requestContext);
     if (!connected) return {};
     const { client, id } = connected;
-    const definitions = await getOrSet(
-      catalogs,
-      id,
-      async () => {
-        const result = await client.listToolDefinitionsWithErrors();
-        if (Object.keys(result.errors).length) {
-          throw new Error(`MCP discovery failed: ${Object.keys(result.errors).join(", ")}`);
-        }
-        if (closed) throw new Error("MCP connections are shutting down.");
-        return result.definitions;
-      },
-      { throwErrors: true },
-    );
+    const definitions = await loadDefinitions(id, client);
     if (closed) throw new Error("MCP connections are shutting down.");
     if (!definitions) throw new Error("MCP tool definitions are unavailable.");
     const tools = await client.toolsFromDefinitions({ definitions });

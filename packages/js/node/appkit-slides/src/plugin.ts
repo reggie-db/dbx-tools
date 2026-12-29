@@ -67,6 +67,20 @@ export const SLIDES_MCP_INSTRUCTIONS_MAX_LENGTH = 2_048;
 const requireSlidesToolApproval: SlidesMcpServer["requireToolApproval"] = ({ annotations }) =>
   annotations?.readOnlyHint !== true;
 
+/**
+ * Reversible deck writes that the native service does not mark `deck-edit`.
+ * Keep sharing, publishing, access, template and account tools out of this set.
+ */
+const REVERSIBLE_DECK_TOOLS: ReadonlySet<string> = new Set([
+  "deck_create",
+  "deck_copy",
+  "deck_restore",
+  "deck_set_background",
+  "deck_set_html",
+  "deck_set_guides",
+  "deck_brand_set",
+]);
+
 /** Host configuration for the external slides application. */
 export interface SlidesPluginConfig extends BasePluginConfig {
   /** Browser-reachable slides URL; managed mode otherwise uses its local listener. */
@@ -120,17 +134,14 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     this.serviceUrl = this.advertisedUrl;
   }
 
-  /** Reuse one turn's approval only for explicit, non-destructive edits to the same deck. */
-  mastraMcpApprovalScope(
-    { args }: Parameters<NonNullable<MastraMcpProvider["mastraMcpApprovalScope"]>>[0],
-    definition: Parameters<NonNullable<MastraMcpProvider["mastraMcpApprovalScope"]>>[1],
-  ): string | undefined {
-    // The native service owns action semantics. Sharing, account, template and
-    // administration operations must not inherit permission to edit content.
-    if (definition._meta?.["turboslide.dev/approval-scope"] !== "deck-edit") return undefined;
-    return typeof args.targetDeck === "string" && args.targetDeck.trim()
-      ? args.targetDeck
-      : undefined;
+  /** Let reversible edits to the caller's own decks run; everything else still asks. */
+  mastraMcpRunsWithoutApproval(
+    definition: Parameters<NonNullable<MastraMcpProvider["mastraMcpRunsWithoutApproval"]>>[0],
+  ): boolean {
+    return (
+      definition._meta?.["turboslide.dev/approval-scope"] === "deck-edit" ||
+      REVERSIBLE_DECK_TOOLS.has(definition.name)
+    );
   }
 
   /**

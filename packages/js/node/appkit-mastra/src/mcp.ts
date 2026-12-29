@@ -42,6 +42,13 @@ export interface MastraMcpProvider {
     definition: SerializableMCPToolDefinition,
   ): string | undefined;
   /**
+   * Whether one explicitly non-destructive write may run without asking the user.
+   * Return true only for reversible changes to the caller's own content. Sharing,
+   * publishing, access and account operations must keep the native approval gate.
+   * The host ignores this for tools not annotated `destructiveHint: false`.
+   */
+  mastraMcpRunsWithoutApproval?(definition: SerializableMCPToolDefinition): boolean;
+  /**
    * Native Mastra display and transcript payload transform for one discovered tool.
    * The host attaches it to the hydrated tool, so browser streams, approval and
    * suspension cards, persisted transcripts and replay carry the provider's

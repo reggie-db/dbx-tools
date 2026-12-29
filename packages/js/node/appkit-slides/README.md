@@ -113,10 +113,11 @@ reuses native clients per application user; it does not cache skill bodies or
 authorization decisions. Readiness failures stop a turn before model execution,
 including durable turns. Clients disconnect at application shutdown.
 
-Read-only tools run directly. Other tools require approval. Native,
-non-destructive `deck-edit` operations may reuse a successful approval within
-one turn for the same explicit `targetDeck`. Implicit targets, destructive
-operations, sharing and administration remain individually gated.
+Reading, creating, copying, and editing decks run without asking, including
+revision increments and saved versions. Deleting or trashing content, restoring an
+earlier version, sharing, publishing, comments, templates, and account or
+administration tools ask for approval each time. Tools without explicit safety
+annotations also ask.
 
 When the native schema declares `targetDeck`, carry the created deck's returned
 id on every subsequent read, revisioned write and final check. Creation and

@@ -151,6 +151,11 @@ without caching it. Mastra's `toolsFromDefinitions` rebuilds executable tools
 without a handshake on every turn. Catalogs do not store tool results or
 authorization decisions.
 
+Providers can implement `mastraMcpRunsWithoutApproval(definition)` to let
+reversible writes to the caller's own content run without asking. The host honors
+it only when the tool declares both `readOnlyHint: false` and
+`destructiveHint: false`. Keep sharing, publishing, access, and account tools gated.
+
 Providers can implement `mastraMcpApprovalScope(call, definition)` to identify
 an explicit resource for repeated edits in one turn. Return no scope for implicit
 targets or operations that need separate permission. The native tool definition
