@@ -28,7 +28,7 @@ import {
   ConfigurationError,
   ConnectionError,
   ExecutionError,
-  getExecutionContext,
+  getCallerContext,
   toPlugin,
   ValidationError,
   type AppKitError,
@@ -37,8 +37,8 @@ import {
   type PluginManifest,
 } from "@databricks/appkit";
 import { defineTool, type ToolRegistry } from "@databricks/appkit/beta";
-import { ToolRegistryPlugin, getBrandContext } from "@dbx-tools/appkit";
-import { log, toError, trimToNull, ACCESS_TOKEN_HEADER } from "@dbx-tools/shared-core";
+import { ToolRegistryPlugin, getBrandContext, requestAccessToken } from "@dbx-tools/appkit";
+import { log, toError } from "@dbx-tools/shared-core";
 import {
   type EmailMessage,
   type EmailResult,
@@ -188,36 +188,15 @@ export class EmailPlugin extends ToolRegistryPlugin<EmailPluginConfig> {
   }
 
   /**
-   * Abort in-flight work. AppKit's graceful shutdown only invokes this hook -
-   * it never calls {@link shutdown} - so the SMTP pool is closed from here or
-   * it leaks at SIGTERM. The teardown is synchronous and idempotent, so the
-   * un-awaited call costs nothing.
-   */
-  override abortActiveOperations(): void {
-    super.abortActiveOperations();
-    void this.shutdown();
-  }
-
-  /**
    * Expose the sender-options lookup so UI compose views can populate a
    * `From` dropdown from the configured allow-list. Mounted under the
    * plugin base path, i.e. `GET /api/email/senders`. Runs in the OBO
    * user scope so domain wildcards resolve against the caller's own
    * local part.
    *
-   * OBO is used only WHEN the request can support it. `asUser(req)` throws
-   * `AuthenticationError` outside `NODE_ENV=development` if the request carries
-   * no forwarded OBO token, and AppKit does not catch a rejection raised inside
-   * a handler - so unconditionally wrapping this route takes the process down
-   * for a caller that authenticated some other way (a `@dbx-tools/tunnel`
-   * OTP session, a health probe, a local `curl`). The user context is only ever
-   * an ENRICHMENT here: without it, wildcard senders simply expand against no
-   * local part. Degrading to the service context therefore answers correctly
-   * instead of failing, and a front-door request is unchanged.
-   *
-   * This is the same rule `@dbx-tools/appkit`'s `identity` module applies in
-   * `"auto"` mode; the header check is inlined rather than taking a dependency
-   * on that package for one predicate.
+   * OBO only when the request carries a token: outside development `asUser(req)`
+   * rejects a request without one, such as a `@dbx-tools/tunnel` session or a
+   * health probe. Without a user, wildcard senders expand against no local part.
    */
   override injectRoutes(router: IAppRouter): void {
     this.route(router, {
@@ -225,8 +204,7 @@ export class EmailPlugin extends ToolRegistryPlugin<EmailPluginConfig> {
       method: "get",
       path: SENDERS_ROUTE,
       handler: async (req, res) => {
-        const oboToken = trimToNull(req.header(ACCESS_TOKEN_HEADER));
-        const scoped = oboToken === null ? this : this._asUserScoped(req);
+        const scoped = requestAccessToken(req) ? this._asUserScoped(req) : this;
         const result = await scoped.executeListSenders();
         if (!result.ok) {
           res.status(result.status).json({ error: result.message });
@@ -312,8 +290,7 @@ export class EmailPlugin extends ToolRegistryPlugin<EmailPluginConfig> {
 
 /** The OBO user's address, or undefined outside a user context. */
 function currentUserEmail(): string | undefined {
-  const ctx = getExecutionContext();
-  return "isUserContext" in ctx ? ctx.userEmail : undefined;
+  return getCallerContext()?.principal.userEmail;
 }
 
 /**

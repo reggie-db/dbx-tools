@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import type { EmailMessage } from "@dbx-tools/shared-email";
 import { EMAIL_SEND_SETTINGS, type EmailExecutionSettings } from "../src/defaults.ts";
+import { EmailPlugin } from "../src/plugin.ts";
 import {
   getEmailRuntime,
   resetEmailRuntime,
@@ -100,6 +101,17 @@ describe("send executor registration", () => {
     resetEmailRuntime();
     await sendEmail(message(), FROM);
     assert.equal(calls.length, 0);
+  });
+});
+
+describe("plugin shutdown", () => {
+  it("keeps the transport while peers drain and drops it in shutdown()", async () => {
+    const plugin = new EmailPlugin({});
+    const active = getEmailRuntime();
+    plugin.abortActiveOperations();
+    assert.equal(getEmailRuntime(), active);
+    await plugin.shutdown();
+    assert.notEqual(getEmailRuntime(), active);
   });
 });
 
