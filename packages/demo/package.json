@@ -67,6 +67,7 @@
     "@dbx-tools/ui-mastra": "workspace:*",
     "@dbx-tools/ui-slides": "workspace:*",
     "@mastra/core": "catalog:",
+    "@mlflow/core": "catalog:",
     "@simplewebauthn/browser": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@vitejs/plugin-react": "catalog:",

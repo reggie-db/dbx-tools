@@ -1418,6 +1418,11 @@ do not become traces. Before export it also writes the resolved email, user
 name, or resource id to MLflow's trace user field. Direct mode requires a
 UC-linked experiment.
 
+A Databricks App also needs the optional peer dependency `@mlflow/core` to
+promote trace information and to log MLflow feedback, and permission to read the
+experiment or an explicit trace prefix. When promotion cannot start, the app logs
+the missing item once and chat keeps working.
+
 Inside a Databricks App (`environmentUtils.isDatabricksAppEnv()`), this provider
 stays off so AppKit remains the single global OTel provider and the platform
 telemetry sidecar owns export. Agent execution is explicitly parented to the

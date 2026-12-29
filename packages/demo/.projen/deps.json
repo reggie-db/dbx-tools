@@ -206,6 +206,11 @@
       "type": "runtime"
     },
     {
+      "name": "@mlflow/core",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@simplewebauthn/browser",
       "version": "catalog:",
       "type": "runtime"

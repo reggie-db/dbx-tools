@@ -380,6 +380,27 @@ describe("Databricks Apps MLflow trace-info promotion", () => {
     assert.equal(requests, 2);
   });
 
+  it("names the missing permission or setting once across startup and request retries", async () => {
+    process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "true";
+    process.env.MLFLOW_EXPERIMENT_ID = "123";
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4314";
+    mock.method(globalThis, "fetch", async () => new Response("forbidden", { status: 403 }));
+    const lines: string[] = [];
+    const warnings = mock.method(process.stderr, "write", (chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    });
+    try {
+      assert.equal(await initializeAppMlflowTraceInfo(workspaceClient()), false);
+      assert.equal(await initializeRequestMlflowTraceInfo(workspaceClient()), false);
+    } finally {
+      warnings.mock.restore();
+    }
+    const reported = lines.filter((line) => line.includes("promotion unavailable"));
+    assert.equal(reported.length, 1);
+    assert.match(reported[0]!, /Grant CAN_READ.*MLFLOW_UC_TRACE_PREFIX/);
+  });
+
   it("persists trace tags and user metadata without uploading spans", async () => {
     process.env.DBX_TOOLS_DATABRICKS_APP_ENV = "true";
     process.env.MLFLOW_EXPERIMENT_ID = "123";

@@ -103,6 +103,7 @@ const MAX_PENDING_TRACE_PROMOTIONS = 32;
 const TRACE_PROMOTION_TIMEOUT_MS = 5_000;
 const EXPERIMENT_LOOKUP_TIMEOUT_MS = 10_000;
 let invalidTraceDestinationReported = false;
+let reportedTraceInfoFailure = false;
 
 const NOISY_INSTRUMENTATION_SCOPES = new Set([
   "@opentelemetry/instrumentation-express",
@@ -456,6 +457,13 @@ export function appMlflowTraceInfoConfigured(): boolean {
   );
 }
 
+/** Report once across startup and request retries. Never log raw workspace errors. */
+function reportTraceInfoFailure(reason: string): void {
+  if (reportedTraceInfoFailure) return;
+  reportedTraceInfoFailure = true;
+  logger.warn(`Databricks Apps MLflow trace-info promotion unavailable. ${reason}`);
+}
+
 /** Initialize the App service-principal client used to persist V4 trace tags and metadata. */
 export async function initializeAppMlflowTraceInfo(
   client?: WorkspaceClient,
@@ -466,13 +474,23 @@ export async function initializeAppMlflowTraceInfo(
   if (appMlflowTraceInfoInitStarted || !appMlflowTraceInfoConfigured()) return false;
   appMlflowTraceInfoInitStarted = true;
   try {
+    // Explicit UC prefixes skip experiment discovery but still need the SDK to persist tags.
+    mlflowRuntime();
+  } catch {
+    reportTraceInfoFailure(
+      "Install the compatible @mlflow/core peer dependency for trace promotion and MLflow feedback.",
+    );
+    return false;
+  }
+  try {
     const retainClient = options.retainClient ?? true;
     const resolvedClient = client ?? (await createWorkspaceClient());
     const prefix = await resolveUcTracePrefix(resolvedClient);
     if (!prefix) {
-      throw new ConfigurationError(
-        "Databricks Apps MLflow trace-info promotion requires a UC-linked experiment or catalog.schema.prefix.",
+      reportTraceInfoFailure(
+        "The experiment has no readable Unity Catalog trace location. Grant CAN_READ on it, link it to a Unity Catalog table prefix, or set MLFLOW_UC_TRACE_PREFIX to catalog.schema.prefix.",
       );
+      return false;
     }
     // A request-scoped client may discover the prefix, but only the app-owned
     // service-principal client is retained for asynchronous promotion. Reuse
@@ -487,12 +505,9 @@ export async function initializeAppMlflowTraceInfo(
     logger.info("Databricks Apps MLflow trace-info promotion enabled", { prefix });
     return true;
   } catch {
-    logger.warn(
-      "Databricks Apps MLflow trace-info promotion unavailable; verify experiment access and catalog.schema.prefix configuration.",
+    reportTraceInfoFailure(
+      "Check the app's workspace connection and CAN_READ permission on the MLflow experiment.",
     );
-    // Startup uses the service principal. Permit one later request-scoped
-    // client to resolve experiment metadata when that principal cannot read it.
-    if (client === undefined) appMlflowTraceInfoInitStarted = false;
     return false;
   }
 }
@@ -570,6 +585,7 @@ export function persistAppMlflowTraceInfo(params: AppMlflowTraceInfo): void {
 
 /** Reset Apps trace-info promotion state for tests. */
 export function resetAppMlflowTraceInfo(): void {
+  reportedTraceInfoFailure = false;
   appMlflowTraceInfoInitStarted = false;
   appMlflowTraceInfoRequestInitStarted = false;
   appMlflowTraceInfoClient = undefined;

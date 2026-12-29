@@ -186,6 +186,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "@better-auth/utils",
       "@better-fetch/fetch",
       "@mastra/core",
+      "@mlflow/core",
       "@simplewebauthn/browser",
       "better-auth",
       "better-call",
